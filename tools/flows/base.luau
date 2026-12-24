@@ -212,7 +212,10 @@ local function diodes(x: number, y: number)
 	-- not of the large one: it reaches as far as the batteries behind the diodes
 	put("power-node", x + 6, y + 2, 0, function(build: any)
 		for i = 0, 8 do
-			build:configured(nil, Vars.world:tile(x + 7 + i, y + (if i % 3 == 0 then 0 elseif i % 3 == 1 then 3 else 5)):pos())
+			build:configured(
+				nil,
+				Vars.world:tile(x + 7 + i, y + (if i % 3 == 0 then 0 elseif i % 3 == 1 then 3 else 5)):pos()
+			)
 		end
 	end)
 end
@@ -260,10 +263,22 @@ local function logic(x: number, y: number, number: number)
 		local parts: { { x: number, y: number } } = {}
 		for k, block in one.parts do
 			local px, py = at + (k - 1) % 2 * 2, y + 4 + (k - 1) // 2 * 2
-			put(block, px, py, 0, if block == "container" then base.stock({ copper = 120, lead = 80, silicon = 40 }) else nil)
+			put(
+				block,
+				px,
+				py,
+				0,
+				if block == "container" then base.stock({ copper = 120, lead = 80, silicon = 40 }) else nil
+			)
 			table.insert(parts, { x = px, y = py })
 		end
-		put(({ "micro-processor", "logic-processor", "logic-processor" })[(number + i) % 3 + 1], at, y, 0, program(one.code, parts))
+		put(
+			({ "micro-processor", "logic-processor", "logic-processor" })[(number + i) % 3 + 1],
+			at,
+			y,
+			0,
+			program(one.code, parts)
+		)
 	end
 end
 
@@ -300,7 +315,14 @@ return table.freeze({
 		canvas = Canvas.new(width, height)
 		table.clear(ground)
 		table.clear(feeds)
-		canvas:put(TEAM, "core-foundation", 2, height - 8, 0, base.stock({ copper = 1000, lead = 1000, silicon = 1000 }))
+		canvas:put(
+			TEAM,
+			"core-foundation",
+			2,
+			height - 8,
+			0,
+			base.stock({ copper = 1000, lead = 1000, silicon = 1000 })
+		)
 		canvas:put("crux", "core-shard", width - 6, height - 8)
 		for number = 0, ACROSS * ROWS - 1 do
 			local x, y = number % ACROSS * WIDE, number // ACROSS * HIGH

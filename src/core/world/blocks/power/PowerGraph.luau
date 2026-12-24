@@ -1,7 +1,7 @@
 --!strict
 --!native
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/PowerGraph.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: the two constructors are new(noEntity?); float steps round with Num.f32, what a consumer needs that rests or stands still is kept, a graph that nothing feeds passes over its updates, and a host may rest after a walk (Threads.rest).
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: the two constructors are new(noEntity?); float steps round with Num.f32, what a building needs or makes that rests or stands still is kept, and so are the sums, a graph that nothing feeds passes over its updates, and a host may rest after a walk (Threads.rest).
 
 -- One connected power network: its producers, consumers and batteries, the per-tick balance, and the split and
 -- merge of graphs as buildings come and go. A PowerGraphUpdater entity ticks each graph; new(true) makes one
@@ -32,6 +32,56 @@ end
 
 local PowerGraph = {}
 PowerGraph.__index = PowerGraph
+
+-- A sum of floats, one after the other as Java adds them up, so that each step's rounding is Java's. `values` are in their order, `marks` has what the sum was
+-- before each BLOCK of them, and `from` is the first that is another since: what is before its block isn't added up again.
+type Sum = { values: { number }, marks: { number }, from: number, sum: number }
+local BLOCK = 64
+
+local function Sum(): Sum
+	return { values = {}, marks = { 0 }, from = 1, sum = 0 }
+end
+
+local function put(self: Sum, i: number, value: number)
+	if self.values[i] ~= value then
+		self.values[i] = value
+		if i < self.from then
+			self.from = i
+		end
+	end
+end
+
+local function add(self: Sum, size: number): number
+	if self.from > size then
+		return self.sum
+	end
+	local values, marks = self.values, self.marks
+	local block = (self.from - 1) // BLOCK
+	local sum: number = marks[block + 1]
+	for first = block * BLOCK + 1, size, BLOCK do
+		for i = first, math.min(first + BLOCK - 1, size) do
+			sum = f32(sum + values[i])
+		end
+		block += 1
+		marks[block + 1] = sum
+	end
+	self.from, self.sum = math.huge, sum
+	return sum
+end
+
+-- Lists of places that know where each place is in them: `sign` is 1 for the first of two that share `where`, and -1 for the other.
+local function join(list: { number }, where: { number }, place: number, sign: number)
+	table.insert(list, place)
+	where[place] = #list * sign
+end
+
+local function leave(list: { number }, where: { number }, place: number, sign: number)
+	local at, count = where[place] * sign, #list
+	local last = list[count]
+	list[at], where[last] = last, at * sign
+	list[count] = nil
+	where[place] = 0
+end
 
 export type PowerGraph = any
 
@@ -82,6 +132,22 @@ function PowerGraph.new(noEntity: boolean?): PowerGraph
 	self.coverage = 0
 	-- How many places those lists have: from the first on, so that they are arrays.
 	self.places = 0
+	-- The places of the consumers that are asked in each update, as they don't rest, and of those that rest and may get another status than
+	-- they have. Where a place is in the first, or below 0 in the second, or 0 if it is in neither.
+	self.open, self.loose, self.where = {}, {}, {}
+	-- What an update reads of each consumer, so that it needn't go through the tables of thousands: its power module, and its class's
+	-- shouldConsume.
+	self.modules, self.should = {}, {}
+	-- What `loose` was last given its status by, or NaN if anybody has joined it since. While that stays the same, so does all that they have.
+	self.gaveNeeded, self.gaveProduced, self.gaveDelta = 0 / 0, 0 / 0, 0 / 0
+	-- What each needed in the last update, and the sum of it (Sum).
+	self.needed = Sum()
+	-- The same for the producers. Of one that rests: what it makes in a tick of delta 1, or for one that goes by the light what that is
+	-- multiplied with, and its time scale. They hold for this delta and this light.
+	self.makes, self.makesScales, self.sunny = {}, {}, {}
+	self.makers, self.makersOpen, self.makersWhere = 0, {}, {}
+	self.makesDelta, self.makesLight = 0, 0
+	self.produced = Sum()
 	-- Whether nothing makes or holds power here, every consumer rests, and has none (settles). Then an update gives what the last one
 	-- did, until a consumer stops resting (forget), has another time scale (rescale), has another place (forgetAll) or somebody joins (add).
 	self.still = false
@@ -168,17 +234,74 @@ function PowerGraph.getSatisfaction(self: PowerGraph): number
 	return Mathf.clamp(f32(self.lastPowerProduced / self.lastPowerNeeded))
 end
 
+-- What the producers make in this tick. One that rests makes what it did when it was last asked.
 function PowerGraph.getPowerProduced(self: PowerGraph): number
-	local powerProduced = 0
-	local items = self.producers.items
-	for i = 1, self.producers.size do
-		local producer = items[i]
-		local production = producer:getPowerProduction()
-		if production ~= 0 then
-			powerProduced = f32(powerProduced + f32(production * producer:delta()))
+	local items, size = self.producers.items, self.producers.size
+	local open, where, makes = self.makersOpen, self.makersWhere, self.makes
+	for i = self.makers + 1, size do
+		makes[i], self.makesScales[i], self.sunny[i], self.produced.values[i] = false, 1, false, 0
+		join(open, where, i, 1)
+	end
+	if self.makers < size then
+		self.produced.from = math.min(self.produced.from, self.makers + 1)
+		self.makers = size
+	end
+	local produced, delta = self.produced, Time.delta
+	local idle = if Idle.on then groups().build.idle else nil
+	-- In the midst of the buildings' updates some have had this tick's light, and some haven't.
+	local light = if idle == nil then 0 elseif idle.at == nil then idle.light else 0 / 0
+	if self.makesDelta ~= delta or self.makesLight ~= light then
+		local other = self.makesDelta ~= delta
+		self.makesDelta, self.makesLight = delta, light
+		local scales, sunny = self.makesScales, self.sunny
+		for i = 1, size do
+			local made = makes[i]
+			if made and sunny[i] then
+				if light == light then
+					put(produced, i, f32(f32(made * light) * f32(delta * scales[i])))
+				else
+					put(produced, i, f32(items[i]:getPowerProduction() * items[i]:delta()))
+				end
+			elseif made and other then
+				put(produced, i, f32(made * f32(delta * scales[i])))
+			end
 		end
 	end
-	return powerProduced
+	for k = #open, 1, -1 do
+		local i = open[k]
+		local producer = items[i]
+		local production = producer:getPowerProduction()
+		put(produced, i, if production ~= 0 then f32(production * producer:delta()) else 0)
+		if
+			idle ~= nil
+			and producer.steadyPower == producer.getPowerProduction
+			-- its place is kept as one that needs power
+			and not producer.block.consumesPower
+			and Idle.keep(producer, self, -i)
+		then
+			local place = producer.index__build + 1
+			-- one that stands still doesn't follow the light
+			local follows = producer.followsLight and producer.enabled and idle.untils[place] > 0
+			makes[i] = if follows then producer.block.powerProduction else production
+			self.makesScales[i], self.sunny[i] = producer.timeScale, follows
+			leave(open, where, i, 1)
+		end
+	end
+	return add(produced, size)
+end
+
+-- The producer in this place doesn't rest any more.
+local function forgetMaker(self: PowerGraph, i: number)
+	if self.makes[i] then
+		self.makes[i] = false
+		join(self.makersOpen, self.makersWhere, i, 1)
+	end
+end
+
+local function forgetMakers(self: PowerGraph)
+	self.makes, self.makesScales, self.sunny = {}, {}, {}
+	self.makers, self.makersOpen, self.makersWhere = 0, {}, {}
+	self.produced = Sum()
 end
 
 -- What a consumer asks for in each tick, or false if that may change without a change of the consumer.
@@ -197,9 +320,19 @@ end
 local wants: { boolean } = {}
 local wantsOf: number? = nil
 
--- The consumer in this place doesn't rest any more (Idle.luau).
+-- The consumer in this place doesn't rest any more (Idle.luau). A place below 0 is a producer's.
 function PowerGraph.forget(self: PowerGraph, consumer: number)
+	if consumer < 0 then
+		forgetMaker(self, -consumer)
+		return
+	end
 	self.still = false
+	if self.needs[consumer] then
+		if self.where[consumer] < 0 then
+			leave(self.loose, self.where, consumer, -1)
+		end
+		join(self.open, self.where, consumer, 1)
+	end
 	self.needs[consumer], self.asks[consumer], self.given[consumer] = false, false, false
 	-- it may be between the two
 	wants[consumer] = false
@@ -215,11 +348,17 @@ end
 
 -- One that rests on has another time scale now, by which it needs more or less. What it asks for and what it was given stay.
 function PowerGraph.rescale(self: PowerGraph, consumer: number, scale: number)
+	if consumer < 0 then
+		forgetMaker(self, -consumer)
+		return
+	end
 	local ask = self.asks[consumer]
 	if ask then
 		self.still = false
 		self.scales[consumer] = scale
-		self.needs[consumer] = f32(ask * f32(self.needsDelta * scale))
+		local need = f32(ask * f32(self.needsDelta * scale))
+		self.needs[consumer] = need
+		put(self.needed, consumer, need)
 	end
 end
 
@@ -227,6 +366,9 @@ end
 local function forgetAll(self: PowerGraph)
 	self.needs, self.asks, self.scales, self.given, self.apart = {}, {}, {}, {}, {}
 	self.places = 0
+	self.open, self.loose, self.where = {}, {}, {}
+	self.modules, self.should = {}, {}
+	self.needed = Sum()
 	self.still = false
 end
 
@@ -234,7 +376,12 @@ end
 local function makePlaces(self: PowerGraph, size: number)
 	for i = self.places + 1, size do
 		self.needs[i], self.asks[i], self.scales[i], self.given[i], self.apart[i] = false, false, 1, false, false
+		self.needed.values[i] = 0
+		local consumer = self.consumers.items[i]
+		self.modules[i], self.should[i] = consumer.power, consumer.shouldConsume
+		join(self.open, self.where, i, 1)
 	end
+	self.needed.from = math.min(self.needed.from, self.places + 1)
 	self.places = size
 	for i = #wants + 1, size do
 		wants[i] = false
@@ -242,38 +389,37 @@ local function makePlaces(self: PowerGraph, size: number)
 end
 
 function PowerGraph.getPowerNeeded(self: PowerGraph): number
-	if self.places < self.consumers.size then
-		makePlaces(self, self.consumers.size)
+	local size, delta = self.consumers.size, Time.delta
+	if self.places < size then
+		makePlaces(self, size)
 	end
-	local powerNeeded = 0
-	local items = self.consumers.items
+	local items, needed = self.consumers.items, self.needed
+	local needs, plain = self.needs, plainRequest()
 	-- One that rests needs what it did when it was last asked.
-	if self.needsDelta ~= Time.delta then
-		local delta, asks, scales = Time.delta, self.asks, self.scales
+	if self.needsDelta ~= delta then
+		local asks, scales = self.asks, self.scales
 		self.needsDelta = delta
-		for i = 1, self.consumers.size do
+		for i = 1, size do
 			local ask = asks[i]
 			if ask then
 				-- as consumer:delta() rounds
-				self.needs[i] = f32(ask * f32(delta * scales[i]))
+				local need = f32(ask * f32(delta * scales[i]))
+				needs[i] = need
+				put(needed, i, need)
 			end
 		end
 	end
-	local needs, plain = self.needs, plainRequest()
 	-- By a building's place in Groups.build, above 0 for one that rests (Idle.luau). Most rests are short, so one is kept from its first tick.
 	local idle = if Idle.on then groups().build.idle else nil
 	local untils: { number } = if idle ~= nil then idle.untils else {}
 	local live = if idle ~= nil then idle.live else nil
-	for i = 1, self.consumers.size do
-		local known = needs[i]
-		if known then
-			if known ~= 0 then
-				powerNeeded = f32(powerNeeded + known)
-			end
-			continue
-		end
+	local open, loose, where, should = self.open, self.loose, self.where, self.should
+	-- backwards, since one that rests now leaves the list, and the last takes its place
+	for k = #open, 1, -1 do
+		local i = open[k]
 		local consumer = items[i]
 		local place = (consumer.index__build or -1) + 1
+		local kept = false
 		if live ~= nil and place > 0 and not live[place] and not consumer.block.consPower.buffered then
 			-- It has no update that would say whether it should have power, so it is asked here, and then not before something in it changes.
 			consumer:updateConsumption()
@@ -281,7 +427,8 @@ function PowerGraph.getPowerNeeded(self: PowerGraph): number
 			if Idle.keep(consumer, self, i) then
 				local need = f32(ask * consumer:delta())
 				self.asks[i], self.scales[i], self.apart[i], needs[i] = ask, consumer.timeScale, true, need
-				powerNeeded = f32(powerNeeded + need)
+				put(needed, i, need)
+				leave(open, where, i, 1)
 				continue
 			end
 		elseif (untils[place] or 0) > 0 then
@@ -289,26 +436,35 @@ function PowerGraph.getPowerNeeded(self: PowerGraph): number
 			if ask and Idle.keep(consumer, self, i) then
 				self.asks[i], self.scales[i] = ask, consumer.timeScale
 				needs[i] = f32(ask * consumer:delta())
+				kept = true
 			end
 		end
 		local consumePower = consumer.block.consPower
+		local need: number = 0
 		if consumer.shouldConsumePower then
 			local requested
 			if consumePower.requestedPower == plain and not consumePower.buffered then
-				requested = if consumer:shouldConsume() then consumePower.usage else 0
+				requested = if should[i](consumer) then consumePower.usage else 0
 				wants[i] = true
 			else
 				requested = consumePower:requestedPower(consumer)
 				wants[i] = not consumePower.buffered
 			end
 			if requested ~= 0 then
-				powerNeeded = f32(powerNeeded + f32(requested * consumer:delta()))
+				-- consumer:delta()
+				need = f32(requested * f32(delta * consumer.timeScale))
 			end
 		else
 			wants[i] = false
 		end
+		put(needed, i, need)
+		if kept then
+			leave(open, where, i, 1)
+			join(loose, where, i, -1)
+			self.gaveDelta = 0 / 0
+		end
 	end
-	return powerNeeded
+	return add(needed, size)
 end
 
 function PowerGraph.getBatteryStored(self: PowerGraph): number
@@ -347,12 +503,29 @@ function PowerGraph.getTotalBatteryCapacity(self: PowerGraph): number
 	return totalCapacity
 end
 
-function PowerGraph.useBatteries(self: PowerGraph, needed: number): number
+-- What getTotalBatteryCapacity, getBatteryStored and getBatteryCapacity say, in one pass over the batteries.
+local function survey(self: PowerGraph): (number, number, number)
+	local total, stored, missing = 0, 0, 0
+	local items = self.batteries.items
+	for i = 1, self.batteries.size do
+		local battery = items[i]
+		if battery.enabled then
+			local status, capacity = battery.power.status, battery.block.consPower.capacity
+			total = f32(total + capacity)
+			stored = f32(stored + f32(status * capacity))
+			missing = f32(missing + f32(f32(1 - status) * capacity))
+		end
+	end
+	return total, stored, missing
+end
+
+-- `known` is what is stored, if that is known, and in chargeBatteries what still goes in.
+function PowerGraph.useBatteries(self: PowerGraph, needed: number, known: number?): number
 	if self.batteries.size == 0 then
 		return 0
 	end
 	needed = f32(needed)
-	local stored = self:getBatteryStored()
+	local stored = known or self:getBatteryStored()
 	if Mathf.equal(stored, 0) then
 		return 0
 	end
@@ -369,12 +542,12 @@ function PowerGraph.useBatteries(self: PowerGraph, needed: number): number
 	return used
 end
 
-function PowerGraph.chargeBatteries(self: PowerGraph, excess: number): number
+function PowerGraph.chargeBatteries(self: PowerGraph, excess: number, known: number?): number
 	if self.batteries.size == 0 then
 		return 0
 	end
 	excess = f32(excess)
-	local capacity = self:getBatteryCapacity()
+	local capacity = known or self:getBatteryCapacity()
 	--how much of the missing in each battery % is charged
 	local chargedPercent = Num.min(f32(excess / capacity), 1)
 	if Mathf.equal(capacity, 0) then
@@ -392,6 +565,37 @@ function PowerGraph.chargeBatteries(self: PowerGraph, excess: number): number
 	return Num.min(excess, capacity)
 end
 
+-- What distributePower does for one consumer.
+local function give(self: PowerGraph, i: number, needed: number, produced: number, coverage: number)
+	local consumer = self.consumers.items[i]
+	--TODO how would it even be null
+	local cons = consumer.block.consPower
+	if cons.buffered then
+		if not Mathf.zero(cons.capacity) then
+			-- Add an equal percentage of power to all buffers, based on the global power coverage in this graph
+			local maximumRate = f32(f32(cons:requestedPower(consumer) * coverage) * consumer:delta())
+			consumer.power:setStatus(Mathf.clamp(f32(consumer.power.status + f32(maximumRate / cons.capacity))))
+		end
+	else
+		--valid consumers get power as usual, invalid consumers get an estimate, if they were to activate
+		local status = coverage
+		if not consumer.shouldConsumePower then
+			status = Num.min(1, f32(produced / f32(needed + f32(cons.usage * consumer:delta()))))
+			--just in case
+			if status ~= status then
+				status = 0
+			end
+		end
+		local power = consumer.power
+		if power.status ~= status then
+			self.given[i] = false
+			power:setStatus(status)
+		elseif consumer.shouldConsumePower and self.needs[i] then
+			self.given[i] = status
+		end
+	end
+end
+
 function PowerGraph.distributePower(self: PowerGraph, needed: number, produced: number, charged: boolean)
 	needed = f32(needed)
 	produced = f32(produced)
@@ -403,48 +607,48 @@ function PowerGraph.distributePower(self: PowerGraph, needed: number, produced: 
 		then 0
 		elseif Mathf.zero(needed) then 1
 		else Num.min(1, f32(produced / needed))
-	self.coverage = coverage
-	local items = self.consumers.items
-	local given, needs, apart = self.given, self.needs, self.apart
-	local fresh = wantsOf == self.graphID
-	for i = 1, self.consumers.size do
-		-- It rests, and has what it would get, or nobody sees what it has.
-		if given[i] == coverage or apart[i] then
-			continue
+	local modules = self.modules
+	local given, apart = self.given, self.apart
+	local open, loose, where = self.open, self.loose, self.where
+	if self.places < self.consumers.size then
+		-- nobody asked what they need
+		makePlaces(self, self.consumers.size)
+	end
+	if self.coverage ~= coverage then
+		-- Those that rest get another status, too. Else each has what it would get, but for those in `loose`.
+		self.coverage, self.gaveDelta = coverage, 0 / 0
+		for i = 1, self.places do
+			-- of one that stands still nobody sees what it has
+			if where[i] == 0 and not apart[i] then
+				join(loose, where, i, -1)
+			end
 		end
-		if fresh and not needs[i] and wants[i] then
-			local power = items[i].power
+	end
+	-- One that is given another status may wake, and join the first list, or leave the second.
+	local fresh = wantsOf == self.graphID
+	for k = 1, #open do
+		local i = open[k]
+		if fresh and wants[i] then
+			local power = modules[i]
 			if power.status ~= coverage then
-				given[i] = false
 				power:setStatus(coverage)
 			end
-			continue
-		end
-		local consumer = items[i]
-		--TODO how would it even be null
-		local cons = consumer.block.consPower
-		if cons.buffered then
-			if not Mathf.zero(cons.capacity) then
-				-- Add an equal percentage of power to all buffers, based on the global power coverage in this graph
-				local maximumRate = f32(f32(cons:requestedPower(consumer) * coverage) * consumer:delta())
-				consumer.power:setStatus(Mathf.clamp(f32(consumer.power.status + f32(maximumRate / cons.capacity))))
-			end
 		else
-			--valid consumers get power as usual, invalid consumers get an estimate, if they were to activate
-			local status = coverage
-			if not consumer.shouldConsumePower then
-				status = Num.min(1, f32(produced / f32(needed + f32(cons.usage * consumer:delta()))))
-				--just in case
-				if status ~= status then
-					status = 0
-				end
+			give(self, i, needed, produced, coverage)
+		end
+	end
+	if self.gaveDelta == Time.delta and self.gaveNeeded == needed and self.gaveProduced == produced then
+		return
+	end
+	self.gaveNeeded, self.gaveProduced, self.gaveDelta = needed, produced, Time.delta
+	for k = #loose, 1, -1 do
+		local i = loose[k]
+		if i ~= nil then
+			if given[i] ~= coverage then
+				give(self, i, needed, produced, coverage)
 			end
-			local power = consumer.power
-			if power.status ~= status then
-				given[i] = false
-				power:setStatus(status)
-			elseif consumer.shouldConsumePower and needs[i] then
-				given[i] = status
+			if given[i] == coverage and where[i] < 0 then
+				leave(loose, where, i, -1)
 			end
 		end
 	end
@@ -456,13 +660,7 @@ local function settles(self: PowerGraph): boolean
 	if self.producers.size > 0 or self.batteries.size > 0 then
 		return false
 	end
-	local needs = self.needs
-	for i = 1, self.consumers.size do
-		if not needs[i] then
-			return false
-		end
-	end
-	return true
+	return #self.open == 0
 end
 
 function PowerGraph.update(self: PowerGraph)
@@ -495,8 +693,9 @@ function PowerGraph.update(self: PowerGraph)
 	local delta, energyDelta = Time.delta, self.energyDelta
 	self.lastScaledPowerIn = f32(f32(powerProduced + energyDelta) / delta)
 	self.lastScaledPowerOut = f32(powerNeeded / delta)
-	self.lastCapacity = self:getTotalBatteryCapacity()
-	self.lastPowerStored = self:getBatteryStored()
+	local capacity, stored, missing = survey(self)
+	self.lastCapacity = capacity
+	self.lastPowerStored = stored
 
 	self.lastBalance = f32(f32(f32(powerProduced - powerNeeded) + energyDelta) / delta)
 	self.powerBalance:add(self.lastBalance)
@@ -507,12 +706,12 @@ function PowerGraph.update(self: PowerGraph)
 
 		if not Mathf.equal(powerNeeded, powerProduced) then
 			if powerNeeded > powerProduced then
-				local powerBatteryUsed = self:useBatteries(f32(powerNeeded - powerProduced))
+				local powerBatteryUsed = self:useBatteries(f32(powerNeeded - powerProduced), stored)
 				powerProduced = f32(powerProduced + powerBatteryUsed)
 				self.lastPowerProduced = f32(self.lastPowerProduced + powerBatteryUsed)
 			elseif powerProduced > powerNeeded then
 				charged = true
-				powerProduced = f32(powerProduced - self:chargeBatteries(f32(powerProduced - powerNeeded)))
+				powerProduced = f32(powerProduced - self:chargeBatteries(f32(powerProduced - powerNeeded), missing))
 			end
 		end
 
@@ -586,6 +785,7 @@ function PowerGraph.clear(self: PowerGraph)
 	self.producers:clear()
 	self.consumers:clear()
 	forgetAll(self)
+	forgetMakers(self)
 	self.batteries:clear()
 	--nothing left
 	if self.entity ~= nil then
@@ -615,6 +815,7 @@ function PowerGraph.removeList(self: PowerGraph, build: any)
 	self.producers:remove(build)
 	self.consumers:remove(build)
 	forgetAll(self)
+	forgetMakers(self)
 	self.batteries:remove(build)
 end
 

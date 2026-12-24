@@ -225,6 +225,9 @@ function ConsumeGeneratorBuild.updateTile(self: any)
 		f32(self.generateTime - f32(self:delta() / f32(block.itemDuration * self.itemDurationMultiplier)))
 end
 
+-- While it rests, its power graph doesn't ask what it makes: catchUp leaves productionEfficiency as it is.
+ConsumeGeneratorBuild.steadyPower = PowerGenerator.GeneratorBuild.getPowerProduction
+
 -- What burns one item, and gives no liquid, rests until that is burnt.
 function ConsumeGeneratorBuild.idleFor(self: any): (number, number?)
 	local block = self.block
