@@ -13,7 +13,11 @@ local Host = require("../../src/api/Host")
 local JsonIO: any = require("../../src/core/io/JsonIO")
 local Items: any = require("../../src/core/content/Items")
 local PatchAsset: any = require("../../src/core/mod/data/PatchAsset")
+local SaveIO: any = require("../../src/core/io/SaveIO")
+local SaveOptions: any = require("../../src/core/io/SaveOptions")
 local Seq = require("../../src/core/arc/struct/Seq")
+local SpawnGroup: any = require("../../src/core/game/SpawnGroup")
+local StringMap: any = require("../../src/core/arc/struct/StringMap")
 local Vars: any = require("../../src/core/Vars")
 local assert = require("../assert")
 local baseparts = require("../baseparts")
@@ -359,7 +363,6 @@ return keep({ Core, Vars }, {
 	["a map whose tiles are more than its tags say is refused before they are made"] = closing(function()
 		local world = create(small())
 		-- A save whose map region names a size of its own.
-		local SaveIO: any = require("../../src/core/io/SaveIO")
 		local ver = SaveIO.getVersion()
 		ver.writeMap = function(_: any, stream: any)
 			stream:writeShort(30000)
@@ -407,6 +410,73 @@ return keep({ Core, Vars }, {
 					end, message)
 				end
 			end
+		end
+	),
+
+	["a map whose waves no server could update is refused, and one that is only hard is played"] = closing(function()
+		-- The small map with one group of daggers in its waves, saved: the editor's dialogs take any number.
+		local function waves(units: number, spawns: number, rules: { [string]: any }?): buffer
+			local world = create(small())
+			local group = SpawnGroup.new(Vars.content:unit("dagger"))
+			group.begin, group.unitAmount, group.max = 40, units, units
+			Vars.state.rules.spawns = Seq.with(group)
+			for name, value in rules or {} do
+				Vars.state.rules[name] = value
+			end
+			for x = 1, spawns - 1 do
+				Vars.world:tile(30 + x, 5):setOverlay(Vars.content:block("spawn"))
+			end
+			local data = world:save()
+			world:close()
+			return data
+		end
+		local function plays(data: buffer, rules: any?)
+			local world = create({ map = data, rules = rules })
+			world:step(5)
+			world:close()
+		end
+		local function refused(data: buffer, wave: number, units: number)
+			refuses(function()
+				Api.createWorld({ map = data })
+			end, `by its wave {wave}, the map's waves bring {units} units within a minute, and 3000 is the most`)
+		end
+		local slow = { waveSpacing = 7200 }
+		refused(waves(1000000, 1, slow), 41, 1000000)
+		-- As many come at each spawn.
+		refused(waves(301, 10, slow), 41, 3010)
+		plays(waves(300, 10, slow))
+		-- One without its waves is as good as any.
+		plays(waves(1000000, 1, slow), { waves = false })
+		-- Those that come soon after another count together, unless they wait for the enemies.
+		refused(waves(300, 1, { waveSpacing = 60 }), 51, 3300)
+		plays(waves(300, 1, { waveSpacing = 60, waitEnemies = true }))
+		plays(waves(300, 1, { waveSpacing = 60, waveTimer = false }))
+		-- Without any time between them one comes each tick, and nothing makes them wait.
+		refused(waves(1, 1, { waveSpacing = 0, waitEnemies = true }), 3041, 3001)
+	end),
+
+	["a map whose filters would never end is refused, and one with all that the editor gives is played"] = closing(
+		function()
+			local function filters(text: string): buffer
+				local world = create(small())
+				local options = SaveOptions.new()
+				options.extraTags = StringMap.of("genfilters", text)
+				local bytes = ByteArrayOutputStream.new(1024)
+				SaveIO.write(FastDeflaterOutputStream.new(bytes), options)
+				world:close()
+				return bytes:toByteArray()
+			end
+			for _, name in { "noise", "ore", "riverNoise", "terrain" } do
+				refuses(function()
+					Api.createWorld({ map = filters(`[\{class:{name},octaves:1000000000}]`) })
+				end, "octaves = 1000000000, and 10 is the most")
+			end
+			for _, name in { "median", "oreMedian", "blend", "spawnPath" } do
+				refuses(function()
+					Api.createWorld({ map = filters(`[\{class:{name},radius:100000}]`) })
+				end, "radius = 100000, and 12 is the most")
+			end
+			create({ map = filters("[{class:noise,octaves:10},{class:oreMedian,radius:12}]") }):step(2)
 		end
 	),
 

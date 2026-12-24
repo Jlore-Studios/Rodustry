@@ -43,6 +43,11 @@ that loads it.
 7. A file whose generation filter goes around more often than the editor's sliders let it (a billion octaves) held a server for
    good. `api/Files` refuses it.
 
+`lane/editor-04-damaged`:
+
+8. A mass driver whose state in the file is none of the three was loaded with none, and the world could then never be saved. Java
+   refuses such a file, and so do both kinds of driver now.
+
 ## Looked at and found right
 
 - 18 runs of random presses, typing and drags in the editor's dialogs, each saved and opened again: the same tiles, size and
@@ -55,15 +60,28 @@ that loads it.
 - As in Java: Load from Clipboard in the filters' dialog, with the waves' text in the clipboard, stops the game (its preview gets
   things that are no filters). This is from reading Java's `Json`, not from a run of it.
 - `Astar`, and so the enemies' path filter, rests.
+- What a server gets, by scripts that change it at random: 52,000 programs of a world processor with odd values (one line at a
+  time: a loop of `spawnwave` stops the server, which `docs/API.md` says), 3,800 maps with one value of their rules, waves,
+  weather, objectives or markers changed, 3,200 with some bytes changed, 1,600 with bytes of their units changed, and each byte
+  of each block's saved building at six values. All were refused with a reason or played and could be saved, but for 8 and for
+  a unit factory with a plan below -1, whose first update errors in Java too.
+- Each block alone, and all of them, saved and opened again. The four `legacy-` ones can't be, in Java neither: no editor has them.
+- Import Map: all 18 maps of the game opened, saved under another name and opened again are the same, tile for tile. Files can't be
+  imported or exported on Roblox, and the player is told so.
+- The tools at each size, undo, redo, resizes and links are held to Java's results by `MapEditor.spec`, and the dialogs by theirs.
+- Objectives whose parents go in a circle never start, and do nothing else.
+- Names: the field takes 50 of Java's characters, 150 bytes at most, so a kept map's name is never too long.
+- The pictures of many kept maps are made one a frame as the client starts (`Launcher`).
+- Memory: a new map takes some 250 bytes a tile, and drawn and filled with walls some 750, which levels off over many fills and undos.
+  So one of 800x800 takes half a gigabyte.
 
 - What the filters make: the same tiles, previews and random numbers before and after slice 1, over six mixed maps and every
   filter.
 - `GenerateDialog`'s texture and its buffers go as it closes, also in the middle of a preview.
 
-## Next
+## Left as it is
 
-To prove or to rule out: a map's name of 48 emoji or more makes a kept file's name longer than the 200 bytes that
-`KeptFiles.isName` allows, and it may be lost without a word; undo of copper walls (20 seconds at 500x500, with rests); a resize
-with large buildings and links; objectives whose parents go in a circle, and world processors, on a server; weather; locales;
-banned blocks; Import and Export; a phone's screens; the pictures of many kept maps, which are made again at each visit. Units
-that nobody kills pile up over many waves: nothing bounds those, as in Java.
+- Undoing a fill of buildings takes some 50 us for each: 2 seconds for 40,000. It rests, but no frame is drawn meanwhile. Two
+  thirds of it is what `Tile.changeBuild` does with a building's neighbors, as in Java.
+- Units that nobody kills pile up over many waves, and nothing bounds those, as in Java.
+- What a phone's screens look like in the editor is the lane `screens`'.
