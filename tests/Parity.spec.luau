@@ -235,4 +235,11 @@ return {
 		local run = process.exec("lune", { "run", "tools/parity", "check" })
 		assert.truthy(run.ok, `parity check:\n{run.stdout}{run.stderr}`)
 	end,
+
+	-- What the made-up worlds do is where a building that rests (docs/lanes/bases.md) might miss something. They agree with
+	-- Java above, where buildings rest, and must with every building updated in every tick.
+	["the made-up worlds agree with no building at rest too"] = function()
+		local run = process.exec("lune", { "run", "tools/parity", "awake", "made-up-*", "teams-*" })
+		assert.truthy(run.ok, `parity awake:\n{run.stdout}{run.stderr}`)
+	end,
 }

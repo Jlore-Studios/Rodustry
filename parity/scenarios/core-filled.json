@@ -1,0 +1,16 @@
+{
+  "about": "A core that its team's rule fills holds half of an int's range of each item, so what it holds in all goes round, below zero for some numbers of items. A container beside it that is linked has the same, and an unloader takes from it as ever.",
+  "map": {"width": 24, "height": 16, "floor": "stone"},
+  "rules": {"waves": false, "canGameOver": false, "teams": {"sharded": {"fillItems": true}}},
+  "blocks": [
+    {"block": "core-shard", "x": 6, "y": 6},
+    {"block": "container", "x": 8, "y": 6},
+    {"block": "unloader", "x": 6, "y": 8, "config": {"item": "lead"}},
+    {"block": "conveyor", "x": 7, "x2": 12, "y": 8, "rotation": 0},
+    {"block": "container", "x": 13, "y": 8}
+  ],
+  "ticks": 90,
+  "sample": 30,
+  "metrics": ["builds", "cores", "lastId", "rand"],
+  "probe": {"core-shard": ["items.total()", "items.any()", "senses"], "container": ["items.total()", "senses"]}
+}
