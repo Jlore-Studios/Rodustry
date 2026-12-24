@@ -108,10 +108,11 @@ local function keyOf(z: number): number
 	return readi32(bits, 0)
 end
 
-function DrawList.new(): DrawList
+-- room: for how many records it has room at first, 256 without it. One that is full takes twice as much.
+function DrawList.new(room: number?): DrawList
 	local self: any = setmetatable({}, DrawList)
 	Batch.construct(self)
-	self.data = buffer.create(STRIDE * 256)
+	self.data = buffer.create(STRIDE * (room or 256))
 	-- How many records data holds, drawn or waiting.
 	self.records = 0
 	-- By record, from 1: what it draws, its Blending, and the shader set when it was drawn, or false.
