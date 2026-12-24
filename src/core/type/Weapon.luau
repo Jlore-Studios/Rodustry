@@ -431,12 +431,11 @@ function Weapon.update(self: Weapon, unit: any, mount: any)
 			or mount.charging
 		then 1
 		else 0
-	if mount.warmup == warmupTarget then
-		-- It stays.
-	elseif self.linearWarmup then
-		mount.warmup = Mathf.approachDelta(mount.warmup, warmupTarget, self.shootWarmupSpeed)
-	else
-		mount.warmup = Mathf.lerpDelta(mount.warmup, warmupTarget, self.shootWarmupSpeed)
+	-- It stays where it is once it is there.
+	if mount.warmup ~= warmupTarget then
+		mount.warmup = if self.linearWarmup
+			then Mathf.approachDelta(mount.warmup, warmupTarget, self.shootWarmupSpeed)
+			else Mathf.lerpDelta(mount.warmup, warmupTarget, self.shootWarmupSpeed)
 	end
 
 	-- worked out below for what asks for it, which a weapon at rest doesn't

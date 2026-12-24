@@ -40,3 +40,21 @@ ROWS=130 BY=function FPS=20 FRAME=1 MODE=towerDefense WINDOW=911x416 sh tools/pl
 ## Slices
 
 1. `lane/fights-01-measure`: `fight` in the bench, `tools/before.sh`, `tools/frame/pair.sh`, the profiler, this baseline. Nothing in the port changes.
+2. `lane/fights-02-units`: a unit's update. `hex` takes 0.93 of the time, `fight` 0.95, a client's frame in `fight.txt` 0.97.
+   - **The trees of all units and of all bullets are filled when they are asked** (`src/core/entities/LateTree.luau`), which is half of the gain. Java
+     fills both in each update, but turrets, units and bullets look in their enemies' own trees (`TeamData`). It is the tree that Java would have,
+     node by node: who was in the group, and where, is noted at `updatePhysics`. `tests/core/entities/EntityGroup.spec` holds it to one filled then.
+   - `EntityCollisions.moveDelta` looks up the tiles that the unit's box can touch, one to four of nine.
+   - A weapon at rest doesn't work out where it is mounted, nor eases what is 0.
+   - A unit without a status, without items or without a shield's flash passes over what would do nothing. A client asks whether a unit stands in
+     something solid only for one that would boost out of it.
+   - `LegsComp` and `InverseKinematics` work on numbers, rounded where Java's vectors round. Java's vectors (`UnitBodies.spec`) hold them to the bit.
+
+## What was found out
+
+- **The profile is flat.** The largest function has 6% of a tick, and one that is made a third faster gives 1% or 2%. What pays is work that nobody uses.
+- Optimization level 1, which Studio playtests compile with (a live place has level 2), makes no difference that can be told: 32 and 33 ms against 32 and 32.
+- A tick of `fight` makes 28 KB of garbage, so the collector isn't where the time is.
+- In `bench/pair` the side that is made first is faster by a percent or two: take the runs with and without `--swap 1`.
+- **A client's frames come in two kinds**, by `tools/play/fight.txt` with 20 frames a second. One that draws the world takes 31 ms: 6.6 for the game, 10.5 to draw what
+  moves, 9 to show some 1,560 commands. One that draws the interface takes 28: 14 for the game, since the units have their updates then, and 8.6 for the interface.

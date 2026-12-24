@@ -48,8 +48,8 @@ local function hold(vec: any, x: number, y: number, min: number, max: number)
 	local dx, dy = f32(vec.x - x), f32(vec.y - y)
 	local len2, min2, max2 = f32(f32(dx * dx) + f32(dy * dy)), f32(min * min), f32(max * max)
 	local scale = 1
-	if len2 > max2 then
-		scale = f32(math.sqrt(f32(max2 / len2)))
+	if len2 >= max2 then
+		scale = if len2 > max2 then f32(math.sqrt(f32(max2 / len2))) else 1
 	elseif len2 <= min2 and len2 ~= 0 then
 		scale = f32(math.sqrt(f32(min2 / len2)))
 	end
