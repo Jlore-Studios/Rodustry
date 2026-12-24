@@ -438,6 +438,10 @@ local function loadPreviewFile(self: SaveSlot): Fi.Fi
 end
 
 local function savePreview(self: SaveSlot)
+	-- Upstream's server keeps no slots. Ours does, a campaign's, and has no minimap to take a picture of.
+	if Vars.headless then
+		return
+	end
 	if Core.assets:isLoaded(loadPreviewFile(self):path()) then
 		Core.assets:unload(loadPreviewFile(self):path())
 	end

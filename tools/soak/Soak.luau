@@ -76,6 +76,8 @@ local UNITS = {
 	"merui",
 	"elude",
 }
+-- Those that come against the players: a round is to last for some minutes.
+local ENEMIES = { "dagger", "nova", "crawler", "flare", "horizon", "mono", "risso", "retusa", "poly" }
 local NAMES = { "ana", "ben", "cleo", "dan" }
 -- How long the clients have to have the server's world once nobody does anything: a block snapshot comes every six seconds.
 local SETTLE = 60 * 14
@@ -236,12 +238,13 @@ local function happen(self: Soak)
 		if core == nil then
 			continue
 		end
-		local kind = Vars.content:unit(Units[1 + self:part(#Units)])
 		local enemy = if Vars.state.rules.waveTeam == player.team then nil else Vars.state.rules.waveTeam
 		if self:part(3) == 0 and enemy ~= nil then
 			local angle = self:part(628) / 100
+			local kind = Vars.content:unit(ENEMIES[1 + self:part(#ENEMIES)])
 			kind:spawn(enemy, core.x + math.cos(angle) * 300, core.y + math.sin(angle) * 300)
 		else
+			local kind = Vars.content:unit(Units[1 + self:part(#Units)])
 			kind:spawn(player.team, core.x + self:part(80) - 40, core.y + self:part(80) - 40)
 		end
 	end

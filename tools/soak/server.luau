@@ -6,6 +6,7 @@ local fs = require("@lune/fs")
 local roblox: any = require("@lune/roblox")
 local task = require("@lune/task")
 
+local baseparts = require("../../tests/baseparts")
 local Groups = require("../../src/core/gen/Groups") :: any
 local Host = require("../../src/api/Host")
 local host = require("../../tests/roblox/host")
@@ -117,7 +118,9 @@ function server.start(options: Options): any
 		end
 	end
 	world.load("roblox/server/Files").read = function(path: string): buffer?
-		return if fs.isFile(ASSETS .. path) then buffer.fromstring(fs.readFile(ASSETS .. path)) else nil
+		return if fs.isFile(ASSETS .. path)
+			then buffer.fromstring(fs.readFile(ASSETS .. path))
+			else baseparts.read(path)
 	end
 
 	local Server = world.load("roblox/server")

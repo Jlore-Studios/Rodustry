@@ -46,6 +46,8 @@ end
 -- once it was read, and before that it has none to say. The mission is what each player is told of their own.
 local function rulesOf(json: string): string
 	json = string.gsub(string.gsub(json, ",effect:none", ""), `,mission:"[^"]*"`, "")
+	-- Only the server counts these down.
+	json = string.gsub(json, ",cooldown:[%d%.]+", "")
 	return (
 		string.gsub(json, "values:%[([^%[%]{}]*)%]", function(values: string): string
 			local all = string.split(values, ",")

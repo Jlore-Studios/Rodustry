@@ -86,7 +86,7 @@ local WORDS = { "iron", "west", "help", "core", "wave", "more", "duo", "here", "
 
 export type Player = { act: (ticks: number) -> (), done: { [string]: number }, busy: boolean }
 
--- busy: whether they do things. When they don't, they only fly where they were going and let everything go on.
+-- busy: whether they do things. When they don't, they stay where they are and let everything go on.
 function acts.new(seed: number, team: string?): Player
 	local rand = Rand.new(seed)
 	local self: any = { busy = true, done = {} }
@@ -521,7 +521,7 @@ function acts.new(seed: number, team: string?): Player
 			shooting = part(3)
 		end
 		local move = Vec2.new(goalX - unit.x, goalY - unit.y)
-		if move:len() > 10 then
+		if self.busy and move:len() > 10 then
 			unit:movePref(move:nor():scl(unit:speed()))
 		else
 			unit:movePref(Vec2.new(0, 0))
