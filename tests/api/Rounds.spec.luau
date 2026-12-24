@@ -341,16 +341,22 @@ return keep({ Core, Vars }, {
 		for i = 1, 3 do
 			plans[i] = { x = 20 + 3 * i, y = 12, block = "graphite-press" }
 		end
+		-- One where Ana will build, one that only has a corner there, and one right beside it.
 		table.insert(plans, { x = 15, y = 9, block = "hail" })
-		table.insert(plans, { x = 17, y = 9, block = "hail" })
+		table.insert(plans, { x = 14, y = 8, block = "salvo" })
+		table.insert(plans, { x = 16, y = 9, block = "hail" })
 		assert.equal({ world:apply("b", { type = "clientSnapshot", plans = plans, building = true }) }, { true })
+		-- What a salvo costs, that it isn't for want of it that none is built.
+		for _, item in Vars.content:items() do
+			Team.sharded:core().items:set(item, 1000)
+		end
 		builds(world, "a", { x = 15, y = 9, block = "duo" }, 100)
 		assert.equal(Vars.world:build(15, 9).block.name, "duo")
-		assert.equal(Vars.world:build(17, 9), nil)
+		assert.truthy(Vars.world:build(16, 9) == nil)
 		world:step(900)
 		assert.equal({
 			Vars.world:build(15, 9).block.name,
-			Vars.world:build(17, 9).block.name,
+			Vars.world:build(16, 9).block.name,
 			Vars.world:build(23, 12).block.name,
 		}, { "duo", "hail", "graphite-press" })
 	end),
