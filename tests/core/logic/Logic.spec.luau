@@ -201,8 +201,9 @@ local function rulesText(): string
 	return table.concat(out, " ")
 end
 
--- Runs one program as Java's program() does. Returns the lines that differ, or the error.
-local function run(case: any): { string }
+-- Runs one program as Java's program() does, by runOnce, or with `ready` as a processor does, by runWhile. Returns the lines that differ, or
+-- the error.
+local function run(case: any, ready: boolean): { string }
 	vars.state = GameState.new()
 	if string.find(case.code, "block", 1, true) then
 		makeWorld()
@@ -227,11 +228,16 @@ local function run(case: any): { string }
 		local counter = exec.counter.numval
 		local at = if counter >= 0 and counter < #exec.instructions then exec.instructions[counter // 1 + 1] else nil
 		vars.headless = not (at ~= nil and getmetatable(at) == LExecutor.DrawI)
-		exec:runOnce()
-		if exec.yield then
-			yields += 1
+		if ready then
+			-- what is left of 1 is 1 if it yielded
+			yields += exec:runWhile(1)
+		else
+			exec:runOnce()
+			if exec.yield then
+				yields += 1
+			end
+			exec.yield = false
 		end
-		exec.yield = false
 	end
 	vars.headless = true
 	local out: { string } = {}
@@ -414,10 +420,15 @@ return keep({}, {
 		restoring(function()
 			local wrong: { string } = {}
 			for i, case in vectors.programs do
-				local ok, out = pcall(run, case)
-				vars.headless = true
-				for _, line in if ok then out else { tostring(out) } do
-					table.insert(wrong, `program {i} ({string.sub(case.code, 1, 60)}): {line}`)
+				for _, ready in { false, true } do
+					local ok, out = pcall(run, case, ready)
+					vars.headless = true
+					for _, line in if ok then out else { tostring(out) } do
+						table.insert(
+							wrong,
+							`program {i}{if ready then ", made ready" else ""} ({string.sub(case.code, 1, 60)}): {line}`
+						)
+					end
 				end
 			end
 			assert.none(wrong, "programs that differ from Java's")

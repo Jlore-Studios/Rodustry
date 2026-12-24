@@ -6,6 +6,7 @@
 --
 --   local files = Files.new()
 --   HostFiles.new(kept, files.resource, files.has)
+--   files.fetch(path)      waits for one, or for all of a folder's
 --   files.ahead(paths)     asks for them all at once, without a wait: whoever reads one later has it, or waits for what is left of its way
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -20,6 +21,8 @@ export type Files = {
 	resource: (path: string) -> buffer?,
 	-- Whether the game has it. One of Pictures is there, though it doesn't come: it is shown by its name (Textures).
 	has: (path: string) -> boolean,
+	-- Waits for a file, or for all of one of GameFiles.FOLDERS. Returns whether the server answered.
+	fetch: (path: string) -> boolean,
 	-- All of the files of one of GameFiles.FOLDERS, by path.
 	folder: (folder: string) -> { [string]: buffer },
 	ahead: (paths: { string }) -> (),
@@ -60,12 +63,24 @@ function Files.new(): Files
 			return nil
 		end
 		asks[path] = nil
-		if not one.ok then
+		-- A folder has an answer, if only an empty one: without any, the player has asked for too much at once (Files.ASKS).
+		if not one.ok or (one.answer == nil and string.sub(path, -1) == "/") then
 			warn(`Rodustry: couldn't get {path}: {one.answer}`)
 			return nil
 		end
 		asked[path] = true
 		return one.answer
+	end
+	local function fetch(path: string): boolean
+		local answer = ask(path)
+		if type(answer) == "table" then
+			for name, bytes in answer do
+				known[name] = bytes
+			end
+		elseif answer ~= nil then
+			known[path] = answer
+		end
+		return asked[path] == true
 	end
 	local function resource(path: string): buffer?
 		if known[path] ~= nil or not GameFiles.forClients(path) then
@@ -75,16 +90,11 @@ function Files.new(): Files
 		end
 		for _, folder in GameFiles.FOLDERS do
 			if string.sub(path, 1, #folder) == folder then
-				for name, bytes in ask(folder) or {} do
-					known[name] = bytes
-				end
+				fetch(folder)
 				return known[path]
 			end
 		end
-		local bytes = ask(path)
-		if bytes ~= nil then
-			known[path] = bytes
-		end
+		fetch(path)
 		return known[path]
 	end
 	local there: { [string]: boolean } = {}
@@ -96,8 +106,16 @@ function Files.new(): Files
 				end
 			end
 		end,
+		fetch = fetch,
 		folder = function(folder: string): { [string]: buffer }
-			return ask(folder) or {}
+			fetch(folder)
+			local out = {}
+			for path, bytes in known do
+				if string.sub(path, 1, #folder) == folder then
+					out[path] = bytes
+				end
+			end
+			return out
 		end,
 		resource = resource,
 		has = function(path: string): boolean

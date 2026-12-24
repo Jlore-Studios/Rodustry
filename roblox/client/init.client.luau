@@ -23,6 +23,7 @@ local HostFiles = require("@self/host/HostFiles")
 local HostNet = require("@self/host/HostNet")
 local Interface = require("@self/Interface")
 local Kept = require("@self/Kept")
+local Later = require("@self/Later")
 local Launcher = require("@self/Launcher")
 local Link = require("@self/Link")
 local Notices = require("@self/Notices")
@@ -57,6 +58,8 @@ local PlayerListFragment =
 local Planet = require(core:WaitForChild("type"):WaitForChild("Planet")) :: any
 local Logic = require(core:WaitForChild("core"):WaitForChild("Logic")) :: any
 local OverlayRenderer = require(core:WaitForChild("graphics"):WaitForChild("OverlayRenderer")) :: any
+local SettingsMenuDialog =
+	require(core:WaitForChild("ui"):WaitForChild("dialogs"):WaitForChild("SettingsMenuDialog")) :: any
 local Schematics = require(core:WaitForChild("game"):WaitForChild("Schematics")) :: any
 local UI = require(core:WaitForChild("core"):WaitForChild("UI")) :: any
 local Vars = require(core:WaitForChild("Vars")) :: any
@@ -120,9 +123,6 @@ local sounds = SoundPack.new(if heard ~= nil then SoundPack.parse(require(heard)
 Notices.heard = sounds:credits()
 local kept, saving, keepsNone, most, listed = Kept.get()
 local own = HostFiles.new(kept, sounds:files(files.resource, files.has))
-for name, bytes in files.folder("previews/") do
-	own:put(name, bytes)
-end
 local app = HostApplication.new(playerGui, stage.assets, own)
 -- What is drawn into buffers is there to read, as for a schematic's preview.
 app.graphics.images = stage.images
@@ -164,6 +164,7 @@ BlockRenderer.joins = true
 OverlayRenderer.apart = 2
 -- A world is there before all of its floor and of its small map are, and the game before the planets.
 FloorRenderer.dynamic, MinimapRenderer.later, Planet.later, EffectsDialog.later = true, true, true, true
+SettingsMenuDialog.once = true
 -- Between two entities that draw, nothing is half done.
 DrawList.sees = function(entity: any): boolean
 	Breaks.slice()
@@ -228,7 +229,7 @@ end
 PlayerListFragment.statsOf = PlayerStats.ofUser
 ChatNames.show(TextChatService, styles)
 WatchPad.listen()
-app:addListener(Launcher.new(stage, screen, provider, Place.new(link:said(), provider)))
+app:addListener(Launcher.new(stage, screen, provider, Place.new(link:said(), provider), Later.new(files, own)))
 app.recover = function()
 	stage:recover()
 	screen:recover()

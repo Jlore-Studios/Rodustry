@@ -4,16 +4,17 @@
 -- and shows the loading screen, and once all are there the modules start, and the main menu is up.
 --
 --   Interface.prepare()
---   app:addListener(Launcher.new(stage, screen, provider, place))     provider: host/HostNet, the way to the server
---                                                                     place: the way in and out (Place)
+--   app:addListener(Launcher.new(stage, screen, provider, place, later))     provider: host/HostNet, the way to the server
+--                                                                            place: the way in and out (Place)
+--                                                                            later: the maps (Later)
 --
 -- What differs from upstream's setup():
 --   - Interface.prepare() has done what waits for the server's files: the settings, the texts and the atlas.
 --   - Vars.renderer draws into Stage's list, and the interface into Screen's. What a module draws as it starts goes into
 --     the list of the frames it draws.
 --   - The sounds and the music are those of the place's SoundPack, through HostFiles. One that isn't in it is silent.
---   - The enemies' base parts, the planets' meshes and the maps' pictures are loaded when something needs them, or beside the menu
---     (lateBases, planets, previews).
+--   - The enemies' base parts, the planets' meshes, the maps and their pictures are loaded when something needs them, or beside the menu
+--     (lateBases, planets, Later, previews).
 --   - block_colors.png is made by upstream's packer (tools/sprites/run.sh). In a place built without it, a block's color on
 --     a map is its own only where the code says it.
 --   - There is no code in a mod (Mods), no OpenGL to describe and no limit on frames but Roblox's.
@@ -26,6 +27,7 @@ local Fitting = require("./Fitting")
 local HostNet = require("./host/HostNet")
 local HostPlatform = require("./host/HostPlatform")
 local Invites = require("./Invites")
+local Later = require("./Later")
 local OwnMenu = require("./OwnMenu")
 local PlayerStats = require("./PlayerStats")
 local MenuKey = require("./MenuKey")
@@ -117,11 +119,12 @@ function Launcher.new(
 	stage: Stage.Stage,
 	screen: Screen.Screen,
 	provider: HostNet.HostNet,
-	place: Place.Place
+	place: Place.Place,
+	later: Later.Later
 ): Launcher
 	local self: any = setmetatable({}, Launcher)
 	ApplicationCore.construct(self)
-	self.stage, self.screen, self.provider, self.place = stage, screen, provider, place
+	self.stage, self.screen, self.provider, self.place, self.later = stage, screen, provider, place, later
 	self.finished, self.written = false, false
 	self.loader = nil
 	self.beginTime = 0
@@ -254,12 +257,13 @@ local function makePreviews()
 end
 
 -- The pictures of the maps, for the menu's lists. Upstream loads them before anything is up. Here Control loads one after another, while the
--- menu is there: each takes some milliseconds.
-local function previews(place: any)
+-- menu is there: each takes some milliseconds. Calls done once all that the place has are there.
+local function previews(place: any, done: () -> ())
 	local waiting = Vars.maps:all():copy()
 	local function next_()
 		if inMenu(place) and Core.assets:isFinished() then
 			if waiting.size == 0 then
+				done()
 				makePreviews()
 				return
 			end
@@ -314,10 +318,6 @@ function Launcher.setup(self: Launcher)
 	Vars.editor = MapEditor.new()
 	Vars.modDirectory:mkdirs()
 	Vars.mods:load()
-	-- The specs' place has a few of upstream's files, and Maps.load needs all of its maps.
-	if Core.files:internal("maps/default/maze.msav"):exists() then
-		Vars.maps:load()
-	end
 	Vars.schematics = Schematics.new()
 
 	Fonts.loadDefaultFont()
@@ -363,6 +363,7 @@ function Launcher.setup(self: Launcher)
 			Fitting.fit()
 			self.provider:update()
 			self.place:update()
+			self.later:update(not self.place.hidden)
 			Vars.ui:update()
 		end, stage.rests)
 	end)
@@ -418,6 +419,9 @@ local function start(self: Launcher)
 	end
 	MapObjectives.drawText = Signs.draw
 	self.place:prepare()
+	self.later:install(function(pictured: () -> ())
+		previews(self.place, pictured)
+	end)
 	self.finished = true
 	Events.fire(EventType.ClientLoadEvent.new())
 	Log.info("Total time to load: @ms", { Time.timeSinceMillis(self.beginTime) })
@@ -442,7 +446,6 @@ local function start(self: Launcher)
 		-- Marks the start as done.
 		Vars.finishLaunch()
 		self.place:start()
-		previews(self.place)
 		planets(self.place)
 	end)
 end
