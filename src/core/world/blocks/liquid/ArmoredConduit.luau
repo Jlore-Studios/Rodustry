@@ -6,6 +6,7 @@
 -- outputs liquid facing it, from what it faces, or through a liquid junction.
 local Conduit = require("./Conduit")
 local DirectionLiquidBridge = require("../distribution/DirectionLiquidBridge")
+local Idle = require("../../../entities/Idle")
 local LiquidJunction = require("./LiquidJunction")
 
 local ArmoredConduit = setmetatable({}, Conduit)
@@ -57,6 +58,8 @@ function ArmoredConduitBuild.acceptLiquid(self: any, source: any, liquid: any): 
 			or not source.proximity:contains(self)
 		)
 end
+-- What its source is beside, which that tells of.
+Idle.acceptingLiquid(ArmoredConduitBuild.acceptLiquid, Conduit.ConduitBuild.saysLiquid)
 
 -- Whether x is an ArmoredConduit: its class, or a superclass of its class, is ArmoredConduit.
 function ArmoredConduit.instanceOf(x: any): boolean

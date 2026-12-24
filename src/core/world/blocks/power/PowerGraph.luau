@@ -174,9 +174,10 @@ local function steadyAsk(consumer: any): number | false
 end
 
 -- By a consumer's place, for those that don't rest: whether getPowerNeeded just found it to be one without a buffer that should
--- have power. distributePower goes by it in the same update, and so needs to look at few of them again.
+-- have power. distributePower goes by it in the same update, and so needs to look at few of them again. wantsOf is the graph's ID, as the
+-- graph itself would keep its world here.
 local wants: { boolean } = {}
-local wantsOf: any = nil
+local wantsOf: number? = nil
 
 -- The consumer in this place doesn't rest any more (Idle.luau).
 function PowerGraph.forget(self: PowerGraph, consumer: number)
@@ -354,7 +355,7 @@ function PowerGraph.distributePower(self: PowerGraph, needed: number, produced: 
 		else Num.min(1, f32(produced / needed))
 	local items = self.consumers.items
 	local given, needs = self.given, self.needs
-	local fresh = wantsOf == self
+	local fresh = wantsOf == self.graphID
 	for i = 1, self.consumers.size do
 		-- It rests, and has what it would get.
 		if given[i] == coverage then
@@ -414,7 +415,7 @@ function PowerGraph.update(self: PowerGraph)
 	end
 
 	local powerNeeded = self:getPowerNeeded()
-	wantsOf = self
+	wantsOf = self.graphID
 	local powerProduced = self:getPowerProduced()
 
 	self.lastPowerNeeded = powerNeeded

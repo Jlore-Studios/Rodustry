@@ -30,6 +30,7 @@ type Stub = { [any]: any }
 local function stub(log: { number }, updated: { number }): Stub
 	return {
 		dead = false,
+		timeScale = 1,
 		timeScaleDuration = 0,
 		remove = function() end,
 		update = function(self: Stub)

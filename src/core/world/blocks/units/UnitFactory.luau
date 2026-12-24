@@ -502,6 +502,7 @@ function UnitFactoryBuild.config(self: UnitFactoryBuild): any?
 end
 
 function UnitFactoryBuild.draw(self: UnitFactoryBuild)
+	Idle.settled(self)
 	local block = self.block
 	Draw.rect(block.region, self.x, self.y)
 	Draw.rect(block.outRegion, self.x, self.y, self:rotdeg())
@@ -588,6 +589,27 @@ function UnitFactoryBuild.updateTile(self: UnitFactoryBuild)
 	else
 		self.progressField = 0
 	end
+end
+
+-- It rests while it builds nothing (Idle.luau). When factories begin to work goes by the world's time, which wakes nobody.
+function UnitFactoryBuild.idleFor(self: UnitFactoryBuild): number
+	local plans, plan = self.block.plans, self.currentPlan
+	if
+		getmetatable(self :: any).updateTile ~= UnitFactoryBuild.updateTile
+		or not self.enabled
+		or self.payload ~= nil
+		or self.efficiency > 0
+		or not self.team:activateUnitFactories()
+	then
+		return 0
+	elseif plan ~= -1 and (plans:get(plan).unit:isBanned() or self.progressField >= plans:get(plan).time) then
+		return 0
+	end
+	return Idle.steady(self)
+end
+
+function UnitFactoryBuild.catchUp(self: UnitFactoryBuild, idle: any, from: number, to: number)
+	self.speedScl = Idle.lerps(idle, self.speedScl, 0, f32(0.05), from, to)
 end
 
 function UnitFactoryBuild.shouldConsume(self: UnitFactoryBuild): boolean

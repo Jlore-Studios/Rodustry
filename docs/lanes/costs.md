@@ -61,7 +61,11 @@ Only `Groups.build` updates, and gates, containers and walls aren't in it: whoev
 
 1. `lane/costs-01-liquids`: liquids, dumps, bridges, unloaders and gates ask less. An update of 4 ticks takes 0.83 to 0.84 of main's time, 50 to 61 pulses from 61 to 75, in four runs of `pair`.
 
-2. `lane/costs-02-update`: consumers in one list, and `Drill`, `BufferedItemBridge`, `ItemBridge`, `LiquidJunction`, `Unloader`, `PowerGraph` and the pumps ask less. 0.87 of main's time: 0.883 and 0.878, and 0.852 and 0.857 with `--swap 1`.
+2. `lane/costs-02-update`: consumers in one list, and `Drill`, `BufferedItemBridge`, `ItemBridge`, `LiquidJunction`, `Unloader`, `PowerGraph` and the pumps ask less. 0.87 of main's time with `lane/bases-07-kinds` in it (the pull request has the runs).
+
+**A local of a module never keeps a building after the call that put it there**, nor a stat, a graph or a list with one in it: a building leads to its whole base, and that stays in
+memory when its world is closed. Keep numbers in such a list (where in `near.takers` it is, a graph's ID), or let go of the slots on the way out. `IdleMemory.spec` closes a world and runs
+an empty one after it, since a world like the first overwrites the slots and hides this.
 
 **Tried and left out:**
 
@@ -83,4 +87,4 @@ For the lane `bases`, measured and not done here:
   `elseif untils[place] == -1 or untils[place] == -2 then`. `pair` went from 0.857 to 0.800, 7 % of a tick, with the same hash, and `--check` passes for 40 updates with and without `--stir`. The same for those that a change woke
   gives 0.768, but another hash: some kind's answer doesn't hold after its first update.
 - Questions are a fifth of a tick, 4,100 of them, and 1,900 are answered no: bridge conduits, liquid routers and water extractors nearly always. One that keeps saying no could be asked less and less often.
-- `Idle.still` could go by what is kept in `near`, as `BuildingComp.dumpBlocked` does for `Idle.blocked`, which nobody calls any more.
+- `Idle.still` could go by what is kept in `near`, as `BuildingComp.dumpBlocked` does for `Idle.blocked`, which nobody calls any more: crafters ask `dumpBlocked(item)` now.

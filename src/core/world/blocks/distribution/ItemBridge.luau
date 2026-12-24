@@ -520,6 +520,8 @@ function ItemBridgeBuild.updateTile(self: any)
 	end
 end
 
+local isSettled: (self: any, who: any) -> boolean
+
 -- A bridge that moves nothing rests (Idle.luau): one without items, or whose items nobody takes. Its arrows have to have
 -- stopped, which takes them a while.
 function ItemBridgeBuild.idleFor(self: any, updated: boolean?): number
@@ -531,7 +533,7 @@ function ItemBridgeBuild.idleFor(self: any, updated: boolean?): number
 			then Idle.steady(self)
 			else 0
 	end
-	return if self.link == -1 and self:dumpRests(updated) then Idle.steady(self) else 0
+	return if isSettled(self, self) and self:dumpRests(updated) then Idle.steady(self) else 0
 end
 
 -- The id of the bridge whose dump ended with nobody who takes anything, in the last update of one that dumps.
@@ -725,18 +727,28 @@ function ItemBridgeBuild.acceptItem(self: any, source: any, _item: any): boolean
 		and (not block.noAcceptDisabled or self.enabled)
 end
 
--- Whether it leads somewhere, or nowhere: one whose other end is still to be built is told by nobody when it is.
-local function isSettled(self: any): boolean
+-- Whether `who` can wait for a change of where it leads. A link to something that isn't the other end of a bridge, or that links back, is
+-- none until that changes. One to where nothing stands is told by nobody when something does.
+function isSettled(self: any, who: any): boolean
 	if self.link == -1 then
 		return true
-	elseif self.linksAt == ItemBridge.changes then
-		return self.linkBuild ~= false
+	elseif self.linkBuild and self.linksAt == ItemBridge.changes then
+		-- the other end, as checkLinks found it
+		Idle.follow(self.linkBuild, who)
+		return true
 	end
-	return self.block:linkValid(self.tile, Vars.world:tile(self.link))
+	local other = Vars.world:tile(self.link)
+	if other == nil then
+		return true
+	elseif other.build == nil then
+		return false
+	end
+	Idle.follow(other.build, who)
+	return true
 end
 
 Idle.accepting(ItemBridgeBuild, function(self: any, source: any, who: any, depth: number): boolean
-	return isSettled(self) and Idle.byItems(self, source, who, depth)
+	return isSettled(self, who) and Idle.byItems(self, source, who, depth)
 end)
 
 function ItemBridgeBuild.canDumpLiquid(self: any, to: any, _liquid: any): boolean

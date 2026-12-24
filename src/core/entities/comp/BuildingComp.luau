@@ -702,11 +702,10 @@ function BuildingComp.applyBoost(entity: any, intensity: number, duration: numbe
 	if not entity.block.canOverdrive then
 		return
 	end
-	-- one that rests, rests on at the scale that it has
+	-- one that rests, rests on
+	Idle.boosted(entity)
 	if intensity > entity.timeScale then
-		Idle.nudge(entity)
-	else
-		Idle.boosted(entity)
+		Idle.faster(entity)
 	end
 	-- do not refresh time scale when getting a lower intensity
 	if intensity >= f32(entity.timeScale - f32(0.001)) then
@@ -1531,15 +1530,16 @@ function BuildingComp.waitsForTakers(entity: any): boolean
 	return true
 end
 
--- The slots of the items that a dump has to give, while it asks around.
+-- The slots of the items that a dump has to give, while it asks around, and where in the list of takers those are that refused. Numbers
+-- only: what a local of a module holds stays when its world is gone, and a building leads to its whole base.
 local holding: { number } = {}
+local waiting: { number } = {}
 
 -- For idleFor: whether dump() finds nobody to take an item, and won't until something changes that it now watches. As Idle.blocked, but it
--- goes by what is kept of the neighbors, and has nobody watched before all have refused.
-local waiting: { any } = {}
-function BuildingComp.dumpBlocked(entity: any): boolean
+-- goes by what is kept of the neighbors, and has nobody watched before all have refused. Or dump(only), if there is one.
+function BuildingComp.dumpBlocked(entity: any, only: any?): boolean
 	local items = entity.items
-	if items.totalField == 0 then
+	if items.totalField == 0 or (only ~= nil and items.items[only.id + 1] == 0) then
 		return true
 	end
 	local near = entity.near
@@ -1548,10 +1548,15 @@ function BuildingComp.dumpBlocked(entity: any): boolean
 		return true
 	end
 	local held = 0
-	for slot, amount in items.items do
-		if amount > 0 then
-			held += 1
-			holding[held] = slot
+	if only ~= nil then
+		held = 1
+		holding[1] = only.id + 1
+	else
+		for slot, amount in items.items do
+			if amount > 0 then
+				held += 1
+				holding[held] = slot
+			end
 		end
 	end
 	local all = (varsModule or vars()).content:items().items
@@ -1574,11 +1579,11 @@ function BuildingComp.dumpBlocked(entity: any): boolean
 		end
 		if refused then
 			count += 1
-			waiting[count] = other
+			waiting[count] = at + 1
 		end
 	end
 	for i = 1, count do
-		if not Idle.watchAccept(waiting[i], entity, entity) then
+		if not Idle.watchAccept(takers[waiting[i]], entity, entity) then
 			return false
 		end
 	end
@@ -2458,6 +2463,10 @@ function BuildingComp.updateProximity(entity: any)
 		local other = if at == nil then nil else at.build
 
 		if other == nil or other == last or other.team ~= team then
+			if other ~= nil and other ~= last then
+				-- a liquid junction gives to whoever stands behind it
+				Idle.tell(other)
+			end
 			continue
 		end
 		last = other
@@ -3258,6 +3267,7 @@ function BuildingComp.updateFogVisibility(entity: any)
 		local hi, lo = Long.shl(0, 1, team.id % 64) -- as Java shifts
 		entity.visibleFlagsHi, entity.visibleFlagsLo = Long.bor(entity.visibleFlagsHi, entity.visibleFlagsLo, hi, lo)
 		entity.wasVisible = true
+		Idle.wake(entity)
 		local renderer = vars().renderer
 		renderer.blocks:updateShadow(entity)
 		renderer.minimap:update(entity.tile)

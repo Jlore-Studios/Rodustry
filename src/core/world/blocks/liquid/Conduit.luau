@@ -21,6 +21,7 @@ local DirectionBridge = require("../distribution/DirectionBridge")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Drawf = require("../../../graphics/Drawf")
 local Geometry = require("../../../arc/math/geom/Geometry")
+local Idle = require("../../../entities/Idle")
 local ItemBridge = require("../distribution/ItemBridge")
 local Layer = require("../../../graphics/Layer")
 local Liquid = require("../../../type/Liquid")
@@ -253,6 +254,7 @@ function ConduitBuild.draw(self: any)
 end
 
 function ConduitBuild.drawBool(self: any, under: boolean)
+	Idle.settled(self)
 	local block, x, y, r = self.block, self.x, self.y, self.rotation
 
 	if under then
@@ -362,6 +364,13 @@ function ConduitBuild.acceptLiquid(self: any, source: any, liquid: any): boolean
 		and (tile == nil or source == self or (source:relativeTo(tile.x, tile.y) + 2) % 4 ~= self.rotation)
 end
 
+-- Each question keeps an empty one from its sleep, which would change its place among those that are updated. So whoever asks
+-- an empty one has to go on asking.
+function ConduitBuild.saysLiquid(self: any): boolean
+	return self.liquids:currentAmount() > f32(0.0001)
+end
+Idle.acceptingLiquid(ConduitBuild.acceptLiquid, ConduitBuild.saysLiquid)
+
 function ConduitBuild.updateTile(self: any)
 	local block, liquids = self.block, self.liquids
 	self.smoothLiquid =
@@ -372,6 +381,51 @@ function ConduitBuild.updateTile(self: any)
 		self:noSleep()
 	else
 		self:sleep()
+	end
+end
+
+-- It rests while nothing flows on. What shows of its liquid still evens out. An empty one soon sleeps by upstream's own rule.
+function ConduitBuild.idleFor(self: any): number
+	local block, liquids = self.block, self.liquids
+	if
+		getmetatable(self).updateTile ~= ConduitBuild.updateTile
+		or not self.enabled
+		or liquids:currentAmount() <= f32(0.0001)
+	then
+		return 0
+	end
+	local next = self.tile:nearby(self.rotation)
+	if next ~= nil then
+		if next.build == nil then
+			if block.leaks then
+				return 0
+			end
+		elseif not Idle.stays(self, next.build, liquids:current()) then
+			return 0
+		end
+	end
+	return Idle.steady(self)
+end
+
+function ConduitBuild.catchUp(self: any, idle: any, from: number, to: number)
+	local block = self.block
+	local full = f32(self.liquids:currentAmount() / block.liquidCapacity)
+	self.smoothLiquid = Idle.lerps(idle, self.smoothLiquid, full, f32(0.05), from, to)
+	-- An update that its timer has nothing flow in counts as sleep.
+	local held, slept = self.timerField.times, self.sleepTime
+	local came = held[block.timerFlow + 1]
+	for pass = from + 1, to do
+		local slot = pass % Idle.KEPT + 1
+		local now = idle.times[slot]
+		if f32(now - came) >= 1 or now < came then
+			came, slept = now, 0
+		else
+			slept = f32(slept + idle.deltas[slot])
+		end
+	end
+	held[block.timerFlow + 1] = came
+	if slept ~= self.sleepTime then
+		self.sleepTime = slept
 	end
 end
 
