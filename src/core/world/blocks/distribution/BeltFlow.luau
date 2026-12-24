@@ -566,13 +566,13 @@ end
 
 -- Has the building's fields be what they are here.
 local function show(flow: Flow, slot: number, build: any)
-	local ids, xs, ys = build.idsField, build.xsField, build.ysField
+	local ids, xs, ys = build.idsAway, build.xsAway, build.ysAway
 	setmetatable(build, build.flowClass)
 	if not flow.counted[slot] then
-		local module = build.itemsField
+		local module = build.itemsAway
 		setmetatable(module, ItemModule)
-		module.items, module.owner = module.itemsField, nil
-		module.totalField = count(flow, slot, module.itemsField, 1)
+		module.items, module.owner = module.itemsAway, nil
+		module.totalField = count(flow, slot, module.itemsAway, 1)
 		build.items = module
 	end
 	local all = Vars.content:items().items
@@ -619,11 +619,11 @@ local function hide(flow: Flow, slot: number, build: any)
 	if not flow.counted[slot] then
 		local module = build.items
 		count(flow, slot, module.items, -1)
-		module.itemsField, module.items, module.totalField, module.owner = module.items, nil, nil, build
+		module.itemsAway, module.items, module.totalField, module.owner = module.items, nil, nil, build
 		setmetatable(module, Hidden)
-		build.itemsField, build.items = module, nil
+		build.itemsAway, build.items = module, nil
 	end
-	build.idsField, build.xsField, build.ysField = ids, xs, ys
+	build.idsAway, build.xsAway, build.ysAway = ids, xs, ys
 	build.ids, build.xs, build.ys, build.len = nil, nil, nil, nil
 	build.minitem, build.mid, build.clogHeat, build.sleepTime = nil, nil, nil, nil
 	build.belt, build.held, build.tail = nil, nil, nil
@@ -1241,17 +1241,17 @@ end
 
 -- What a save has of its items comes first, and then where they are.
 local function writeBase(self: any, write: any)
-	local flow: Flow, slot, module = self.flow, self.flowSlot, self.itemsField
+	local flow: Flow, slot, module = self.flow, self.flowSlot, self.itemsAway
 	if flow.counted[slot] then
 		self.flowClass.writeBase(self, write)
 		return
 	end
 	setmetatable(module, ItemModule)
-	module.items, module.totalField = module.itemsField, count(flow, slot, module.itemsField, 1)
+	module.items, module.totalField = module.itemsAway, count(flow, slot, module.itemsAway, 1)
 	rawset(self, "items", module)
 	self.flowClass.writeBase(self, write)
 	rawset(self, "items", nil)
-	count(flow, slot, module.itemsField, -1)
+	count(flow, slot, module.itemsAway, -1)
 	module.items, module.totalField = nil, nil
 	setmetatable(module, Hidden)
 end
