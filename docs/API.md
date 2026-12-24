@@ -584,7 +584,9 @@ the folder `rodustry` of yours (a git submodule, say):
 			"StarterPlayerScripts": {
 				"RodustryClient": { "$path": "rodustry/roblox/client" }
 			}
-		}
+		},
+		"Lighting": { "$properties": { "Technology": "Voxel" } },
+		"TextChatService": { "$properties": { "ChatVersion": "TextChatService" } }
 	}
 }
 ```
@@ -593,23 +595,35 @@ the folder `rodustry` of yours (a git submodule, say):
   ModuleScript, which may have any name and be anywhere on the server. It does nothing by itself.
 - `RodustryClient` is a LocalScript. It starts by itself, once, and waits for the server's game to be there. Between places
   nothing differs in it: what a place says of it are options of the server ("How players come and go", below).
+- A place that is built from a file has Roblox's old chat, unless the project names the `ChatVersion` as here. In the old one players
+  see neither name styles nor titles, and the chat window lies over the game's own texts. A script can't change it.
 - `rodustry/build` isn't in the repository. You make it once for each release, in the folder `rodustry`, with a shell (on Windows, WSL):
 
   ```sh
   sh tools/install-tools.sh     # lune and rojo, for Linux; elsewhere: rokit install
   . tools/env.sh
   sh tools/fetch-upstream.sh    # Mindustry's own files
-  lune run tools/files          # build/files: the texts and maps, without which the client doesn't start
   sh tools/sprites/run.sh       # the images; needs a JDK 21
-  ROBLOX_API_KEY=... lune run tools/upload user 1234567     # or: group 7654321
+  lune run tools/files          # build/files: the texts and maps, without which the client doesn't start
+  ROBLOX_API_KEY=... lune run tools/upload user 1234567     # the images onto Roblox; or: group 7654321
+  lune run tools/sounds/made    # the effects
+  ROBLOX_API_KEY=... lune run tools/sounds user 1234567     # the effects and the music onto Roblox; or: group 7654321
   ```
 
-  The last one puts the images on Roblox, under the user or group that owns the place, and writes `build/RodustryImages.luau`. Its
-  key is one from Roblox's Creator Dashboard with the Assets API's Read and Write. Without the images everything is plain rectangles.
-- `lune run tools/sounds` uploads the music and the effects, without which the game is silent: 15 of Mindustry's tracks, and effects of
-  Rodustry's own that `lune run tools/sounds/made` makes first. `lune run tools/sounds pack` only packs them, to listen to. Upload under the
-  account or the group that owns the place, since Roblox plays them nowhere else, and see there how many files it is: an account may
+  In this order: `tools/files` makes the pictures of Mindustry's maps too, for which it needs the images. If it says that there is no
+  `block_colors.png`, each player's game makes the pictures itself, and stands still for some twenty seconds as it starts.
+- **Upload under the user or the group that owns the place.** Roblox lets the game read no others' images, and plays no others' sounds.
+  The key is one from Roblox's Creator Dashboard with the Assets API's Read and Write. `tools/upload` writes `build/RodustryImages.luau`, and
+  `tools/sounds` `build/RodustrySounds.luau`. Build the place after them.
+- Without the images everything is plain rectangles, and without the sounds the game is silent. They are 15 of Mindustry's tracks, and
+  effects of Rodustry's own. `lune run tools/sounds pack` only packs them, to listen to, and says how many files it is: an account may
   upload only so many in a month.
+- **Before you publish it, allow the game to make images**: in Studio, Experience Settings, Security, "Allow Mesh / Image APIs", or in the
+  Creator Dashboard, Configure, Settings, "Enable Mesh / Image APIs". A published game may make none otherwise, however right all
+  looks in Studio, and the baked floors, the shadows, the fog, the lights in the dark and sloped shapes are such images.
+- `Server.dataStore` and `Server.campaignStore` keep nothing in Studio unless Experience Settings, Security, "Enable Studio Access to API
+  Services" is on. The server's log says that files weren't loaded. Studio has the same data stores as your published game then,
+  so do that in a place for tests.
 - The game draws its world in the Workspace, moves the camera itself, and makes no characters. Leave the Workspace empty.
 
 ### A whole script

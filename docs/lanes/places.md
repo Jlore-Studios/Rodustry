@@ -62,6 +62,10 @@ most of that, and this one adds to it.
      `mayEnter` refused heard nothing. A map's name as long let nobody in, and one that is a number or a table was shown as such.
      `Guard.wrongText` is the one check for all of them.
    - `letOut` said `false` for a user id, and `setAppearance` failed inside for one. The first is an error as for `say`, the second goes by it.
+   - The page's project left out what `demo.project.json` sets: a place that is built from a file has the legacy chat then, without name styles and
+     titles. And its commands had `tools/files` before `tools/sprites/run.sh`, which makes what `tools/files` draws the maps' pictures of: each
+     player's game drew them itself. It said nothing of "Allow Mesh / Image APIs" and "Enable Studio Access to API Services", or of how
+     `tools/sounds` is called. `Places.spec` holds the first two, and the project of the page was built by hand with Rojo.
    - `Builder.spec` plays a campaign too, by functions and by messages: a launch, a world in between, and the next server.
 
 ## Decisions
