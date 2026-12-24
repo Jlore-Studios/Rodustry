@@ -17,17 +17,23 @@
 --
 --   Notices.LEAVING               while the place is to send the player elsewhere
 --   Notices.scripts()             in place of Vars.mods:getScripts(), which runs what is typed into the console
---   Notices.about(dialog)         what the game is, whose work, and where its source is, in the About dialog
+--   Notices.about(dialog, source) what the game is, whose work, and where its source is, in the About dialog
+--   Notices.license()             the license's whole text
 --
 -- What of the files is told while the game still loads is shown once it is there.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local core = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core")
+local BaseDialog = require(core:WaitForChild("ui"):WaitForChild("dialogs"):WaitForChild("BaseDialog")) :: any
 local Core = require(core:WaitForChild("arc"):WaitForChild("Core")) :: any
 local Events = require(core:WaitForChild("arc"):WaitForChild("Events")) :: any
 local EventType = require(core:WaitForChild("game"):WaitForChild("EventType")) :: any
+local License = require("./License")
 local Scl = require(
 	core:WaitForChild("arc"):WaitForChild("scene"):WaitForChild("ui"):WaitForChild("layout"):WaitForChild("Scl")
+) :: any
+local Table = require(
+	core:WaitForChild("arc"):WaitForChild("scene"):WaitForChild("ui"):WaitForChild("layout"):WaitForChild("Table")
 ) :: any
 local Time = require(core:WaitForChild("arc"):WaitForChild("util"):WaitForChild("Time")) :: any
 local Vars = require(core:WaitForChild("Vars")) :: any
@@ -200,19 +206,53 @@ function Notices.scripts(): any
 	return Scripts
 end
 
--- The GPL asks that who plays can learn it. Roblox allows a game no links, so it is the repository's name.
-Notices.ABOUT = "Rodustry is Mindustry on Roblox, by Jlore Studios. Mindustry is by Anuken and contributors, "
-	.. "who aren't affiliated with Rodustry and don't endorse it.\n\n"
-	.. "It is free software under the GNU General Public License, version 3, and comes with no warranty. "
-	.. "Its source code is on GitHub, as Jlore-Studios/Rodustry."
+-- Whose work this is, under which license, and where its source is: the license asks that who plays can learn it. Roblox allows a
+-- game no links, so the places are named. It says what the game comes from, and not that it is that game: the name is Anuken's.
+local ABOUT = "Rodustry is an unofficial port of Mindustry to Roblox, by Jlore Studios. Mindustry is by Anuke and contributors "
+	.. "(on GitHub: Anuken/Mindustry), who aren't affiliated with Rodustry and don't endorse it.\n\n"
+	.. "Copyright (C) Anuke and contributors\nCopyright (C) 2026 Jlore Studios\n\n"
+	.. "Rodustry has Mindustry's code, translated to Luau and changed, and its art, maps and texts, and parts of Arc (Anuken/Arc), "
+	.. "which are under the Apache License 2.0. It is free software under the GNU General Public License, version 3, and comes "
+	.. "with no warranty. You may copy, change and share it under that license.\n\nIts complete source code: "
+Notices.SOURCE = "on GitHub, Jlore-Studios/Rodustry"
 
--- Upstream's dialog has links, which Launcher takes away.
-function Notices.about(dialog: any)
+-- The license's paragraphs, each on one line. It breaks its lines where they are 70 letters long.
+local function paragraphs(text: string): { string }
+	local out = {}
+	for _, paragraph in string.split(string.gsub(text, "\n%s*\n", "\0"), "\0") do
+		local line = string.gsub(string.gsub(paragraph, "^%s+", ""), "%s+", " ")
+		if line ~= "" then
+			table.insert(out, line)
+		end
+	end
+	return out
+end
+
+function Notices.license()
+	local dialog = BaseDialog.new("GNU General Public License")
+	dialog:addCloseButton()
+	local text = Table.new()
+	-- The scroll bar takes this much of the pane, on the right.
+	local bar = 40
+	local width = math.min(700, Core.graphics:getWidth() / Scl.scl() - 40 - bar)
+	for _, paragraph in paragraphs(License) do
+		text:add(paragraph):width(width):wrap():padBottom(12):padRight(bar):row()
+	end
+	dialog.cont:pane(text)
+	dialog:show()
+end
+
+-- Upstream's dialog has links, which Launcher takes away. source: where the source of this place is (Said), SOURCE if nil.
+function Notices.about(dialog: any, source: string?)
 	local setup = dialog.setup
 	function dialog.setup(self: any)
 		setup(self)
 		self.cont:clear()
-		self.cont:add(Notices.ABOUT):width(math.min(500, Core.graphics:getWidth() / Scl.scl() - 40)):wrap()
+		self.cont
+			:add(`{ABOUT}{source or Notices.SOURCE}.`)
+			:width(math.min(600, Core.graphics:getWidth() / Scl.scl() - 40))
+			:wrap()
+		self.buttons:button("License", Notices.license):size(200, 64)
 	end
 end
 

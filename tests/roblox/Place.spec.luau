@@ -30,6 +30,7 @@ local function says(said: any): (player: players.Player) -> ()
 			leaves = said.leaves == true,
 			menu = said.menu,
 			paused = said.paused,
+			source = said.source,
 		}
 	end
 end
@@ -252,8 +253,71 @@ tests["the menus have the entries that the place says, on a phone"] = clients.pl
 	Vars.ui.join:connect("roblox", Vars.port)
 	shown.frame(5)
 	paused:rebuild()
-	assert.equal(buttons(paused.cont), { "@back", "@load", "@quit" })
+	-- The credits are here, since the place's main menu has none.
+	assert.equal(buttons(paused.cont), { "@back", "@load", "@about.button", "@quit" })
 end, says({ menu = { "settings", "join" }, paused = { "database", "quit" } }))
+
+for _, mobile in { false, true } do
+	tests[`a player who never sees the main menu reads whose work it is in the world's, on a {if mobile
+		then "phone"
+		else "computer"}`] = clients.playing(
+		mobile,
+		function(shown: Shown)
+			shown.load()
+			shown.frame(30)
+			local paused, about = Vars.ui.paused, Vars.ui.about
+			assert.equal(Vars.net:client(), true)
+			paused:show()
+			shown.frame(30)
+			assert.truthy(table.find(buttons(paused.cont), "@about.button") ~= nil)
+			local function press(of: any, text: string)
+				local at = table.find(buttons(of), text)
+				of:getChildren():get((at :: number) - 1):fireClick()
+			end
+			press(paused.cont, "@about.button")
+			shown.frame(30)
+			assert.equal(about:isShown(), true)
+			local text = tostring(about.cont:getChildren():first():getText())
+			for _, part in
+				{
+					"unofficial port of Mindustry",
+					"Anuken/Mindustry",
+					"aren't affiliated with Rodustry",
+					"Copyright (C) Anuke and contributors",
+					"Copyright (C) 2026 Jlore Studios",
+					"GNU General Public License, version 3",
+					"no warranty",
+					"Its complete source code: on GitHub, Somebody/TheirPlace, release 5.",
+				}
+			do
+				assert.truthy(string.find(text, part, 1, true), part)
+			end
+			-- All of the license, down to its end.
+			press(about.buttons, "License")
+			shown.frame(30)
+			local all = {}
+			for _, child in Core.scene.root:getChildren() do
+				if child.title ~= nil and tostring(child.title:getText()) == "GNU General Public License" then
+					local pane = child.cont:getChildren():first()
+					assert.truthy(pane:getHeight() > 100 and pane.widget:getHeight() > pane:getHeight() * 3)
+					local text = pane.widget:getChildren():first()
+					assert.truthy(text.x + text:getWidth() <= pane.areaWidth, "clear of the bar")
+					for _, paragraph in pane.widget:getChildren() do
+						table.insert(all, tostring(paragraph:getText()))
+					end
+				end
+			end
+			assert.equal(all[1], "GNU GENERAL PUBLIC LICENSE Version 3, 29 June 2007")
+			assert.truthy(table.find(all, "END OF TERMS AND CONDITIONS") ~= nil)
+			assert.truthy(string.find(all[#all], "why-not-lgpl.html", 1, true))
+		end,
+		says({
+			straight = true,
+			paused = { "quit" },
+			source = "on GitHub, Somebody/TheirPlace, release 5",
+		})
+	)
+end
 
 -- The texts of the buttons of a menu, row by row. One that takes two columns has a 2 after it.
 local function rows(of: any): { { string } }
