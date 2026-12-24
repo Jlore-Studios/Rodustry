@@ -1,7 +1,7 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- Upstream's maps and their pictures, which only a player's own games and the campaign's screens need. Upstream reads them before the
--- main menu. That would be some 460 KB for each player to wait for, nine seconds of a common connection, and who comes to play in the
+-- main menu. That would be some 400 KB for each player to wait for, eight seconds at 50 KB a second, and who comes to play in the
 -- server's world needs none of it.
 --
 --   local later = Later.new(files, own)      files: Files, own: HostFiles

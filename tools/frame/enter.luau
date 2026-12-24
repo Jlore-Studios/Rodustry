@@ -5,7 +5,8 @@
 -- for Android), with a clock around each part of the start, and none of its frames has a break, as if Roblox drew nothing meanwhile.
 --
 -- Out of the clock are what Roblox has done before or does elsewhere (compiling, decoding its images) and the answers of the server.
--- Those are counted instead: each ask for a file is a way there and back, and the bytes come at 50 KB a second.
+-- Those are counted instead: how often it asked, and the bytes, which come at 50 KB a second. The ways there and back aren't in the
+-- seconds, since most are asked for at once (Files.ahead).
 --
 -- BY=function has a clock around every function there is (bench/Profiler), and prints where each part's time went, ROWS lines of it. The
 -- clocks take longer than the game: it says where to look, and not how long it is.
@@ -20,8 +21,8 @@ local standins = require("./standins")
 
 local folder, port, script = table.unpack(process.args :: { string })
 
--- Seconds of a way there and back, and bytes a second (docs/lanes/network.md).
-local WAY, LINE = 0.1, 50000
+-- Bytes a second (docs/lanes/network.md).
+local LINE = 50000
 
 local profiler = if process.env.BY == "function" then Profiler.new("time") else nil
 
@@ -46,8 +47,7 @@ local function mark(name: string?)
 		for _, ask in asks do
 			size += ask.size
 		end
-		local waits = #asks * WAY + size / LINE
-		print(string.format("%s|%.0f|%d|%d|%.1f", name, took * 1000, #asks, size, waits))
+		print(string.format("%s|%.0f|%d|%d|%.1f", name, took * 1000, #asks, size, size / LINE))
 		if process.env.ASKS ~= nil then
 			for _, ask in asks do
 				print(string.format("  %8d %s", ask.size, ask.path))
@@ -132,15 +132,8 @@ local client = side(
 			local world = player.world
 			local remote = world.replicated.RodustryFiles
 			local invoke = aside(remote.InvokeServer)
-			-- An answer that is made of others is one.
-			local within = false
 			function remote.InvokeServer(self: any, path: string): any
-				if within then
-					return invoke(self, path)
-				end
-				within = true
 				local answer = invoke(self, path)
-				within = false
 				table.insert(asks, { path = path, size = sizeOf(answer) })
 				return answer
 			end

@@ -246,6 +246,42 @@ return keep({ Core, FileSystem }, {
 		assert.equal(#asked, 4)
 	end,
 
+	["who waits for a folder is told if it doesn't come, and the next one asks again"] = function()
+		local world = host.new()
+		local asked, answers = 0, {} :: { any }
+		world.replicated.RodustryFiles = {
+			InvokeServer = function(_self: any, _path: string): any
+				asked += 1
+				local answer = table.remove(answers, 1)
+				if answer == "none" then
+					error("no answer")
+				end
+				return answer
+			end,
+		}
+		local files = world.load("roblox/client/Files").new()
+		-- A server that is asked for too much at once says nothing.
+		answers = { "none" }
+		assert.equal(files.fetch("previews/"), false)
+		assert.equal(files.fetch("previews/"), false)
+		answers = { { ["previews/a.png"] = buffer.fromstring("a") } }
+		assert.equal(files.fetch("previews/"), true)
+		assert.equal(files.fetch("previews/"), true)
+		assert.equal(asked, 3)
+		-- What came is there for whoever asks for the folder, each time.
+		for _ = 1, 2 do
+			local names = {}
+			for name, bytes in files.folder("previews/") do
+				table.insert(names, `{name} {text(bytes)}`)
+			end
+			assert.equal(names, { "previews/a.png a" })
+		end
+		-- One that there isn't has an answer.
+		assert.equal(files.fetch("contributors"), true)
+		assert.equal(files.resource("contributors"), nil)
+		assert.equal(asked, 4)
+	end,
+
 	["the game's files are there before they have come"] = function()
 		local world = host.new()
 		local read = {}

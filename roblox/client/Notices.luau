@@ -220,11 +220,11 @@ function Notices.notSaving()
 	end)
 end
 
--- In place of the dialog that opens a player's own game to others.
 function Notices.notLoaded()
 	Vars.ui:showInfo("The server didn't send what this needs. Try again.")
 end
 
+-- In place of the dialog that opens a player's own game to others.
 function Notices.cantHost()
 	Vars.ui:showInfo("Nobody can join a game of your own. To play with others, choose Join Game in the main menu.")
 end

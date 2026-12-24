@@ -80,16 +80,17 @@ client's `Api.packetReader` makes upstream's stream of that again, to the byte, 
 
 To write a building settles it (`Idle.settled`), which changes nothing in the world: the hashes of `tools/wire` are what they were.
 
-**Entering a place.** A client's start reads only what every start needs, and asks the server once: `start/<locale>` answers with the list of the game's files, the
-texts of the player's language and the two sprites' files (`GameFiles.atStart`). `roblox/client/Files` has one answer for all who want the same file.
-What only a player's own games need comes later (`roblox/client/Later`), as four works, one file and one work at a time, beside the menu's frames:
-- the planets' ground (`ground`), upstream's maps (`maps`), the parts of the enemy's bases (`bases`) and the maps' pictures (`pictures`).
-- They begin once the menu has been seen for `Later.SOON` frames, and only if it has an entry that leads to them. A player in the server's world is sent none of it.
-- Whoever needs one before that waits for it: a screen (`hold`) behind the loading screen, whose button gives up, and a method of `Maps` that reads the list (`Later.OF_MAPS`).
-  A planet that is drawn before its ground is made has it made then. **A new method of `Maps` that reads `self.maps` belongs in `OF_MAPS`**, and `Later.spec` says so.
-- If the server doesn't answer, the menu asks no more by itself. The next one who needs it asks again, and is told if that fails.
+**Entering a place.** What a start asks the server for is what the first screens show (`Interface.files`, all at once: `Files.ahead`). Upstream's maps and their pictures aren't among it: they are
+two thirds of what it was, and only a player's own games and the campaign's screens need them. `roblox/client/Later` has them come after:
+- They are asked for once the menu has been seen for `Later.SOON` frames, one folder after the other, and only if the menu has an entry that leads to them. A player in the server's world is sent none of it.
+  The parts of the enemies' bases follow, which the game reads in the middle of a frame.
+- Whoever needs them before that waits: a screen (`hold`) behind the loading screen, whose button gives up, and a method of `Maps` that reads the list (`Later.OF_MAPS`).
+  **A new method of `Maps` that reads `self.maps` belongs in `OF_MAPS`**, and `Later.spec` says so.
+- If the server doesn't answer, the menu asks no more by itself. The next one who needs them asks again, and is told if that fails.
 
-`UI.once` has the settings and the effects dialog make their pages once. Upstream makes them again with each setting that is added, and their specs hold them to that, so it is the host's choice.
+What else a start leaves for later (the planets, the list of effects, the enemies' parts) is the lane `arrive`'s ([arrive.md](arrive.md)).
+
+`SettingsMenuDialog.once`, a host's to set, has the settings make their pages once. Upstream makes them again with each setting that is added.
 
 ## Done
 
@@ -163,8 +164,24 @@ What only a player's own games need comes later (`roblox/client/Later`), as four
    Mutation check: 42 faults, 12 of which the specs missed at first. Eight are caught now. Four are left. Three write to the buffer that `writeMap` had before it made room: it always has room there, as it
    begins with twice a piece. The fourth leaves out the comparison of how many kinds a grid has, which follows from its cells unless two blocks lie over each other.
 
-## Next
+7. `lane/network-10-entering` (begun as `-09-`): entering a place, as above. `sh tools/frame/enter.sh`, the middle of three runs each, taken in turn:
 
-1. The rest of what writing the world takes. In a small one much of it is the rules, as JSON.
-2. From entering a place to the first tile.
-3. A bad connection: 200 ms, 5 % lost, bursts.
+   | | script, ms | bytes from the server | their seconds at 50 KB a second |
+   |---|---|---|---|
+   | the scripts begin | 964 to 721 | 650,399 to 214,858 | 13.0 to 4.3 |
+   | the loading screen | 1,604 to 1,506 | none | |
+   | the menu, until the player joins | 1,423 to 1,150 | none | |
+   | joining, up to the world | 405 to 431 | none | |
+
+   The maps are 309 KB of it and their pictures 126. Those were made with stand-in colors for the blocks, as Maven Central refused the container what `tools/sprites/run.sh` needs, so
+   the real ones may be some KB more or less.
+
+## What is left
+
+Nothing of it is begun. By size:
+
+1. **The texts** are nearly all of what a start still waits for: 200 KB in English, and as much again or more in another language, as they are in the files. gzip makes
+   56 KB of the English ones, and 132 of the 522 that a Russian player gets: eight seconds less for them.
+2. The times at which items came into jammed bridges and junctions, in the world of a large base (5, above).
+3. The rest of what writing a small world takes, much of which is the rules, as JSON.
+4. A bad connection, 200 ms and 5 % lost, with bursts: `tools/wire --delay --loss` plays the first two. Nobody has looked at how evenly units go on with them.

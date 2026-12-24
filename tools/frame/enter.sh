@@ -2,8 +2,8 @@
 # Rodustry: original file (GPL-3.0).
 # What a player waits for when they enter a place, before a change and now: sh tools/frame/enter.sh [another checkout] [times].
 # `sh tools/before.sh` lays that out in build/before. Each time there is a start of both, one after the other, and who is first
-# alternates. It prints the middle one of each part's times, in ms, and what the client asked the server for in it: how many ways there
-# and back, bytes, and the seconds of both (enter.luau). ASKS=1 names each file. MODE, WINDOW and PHONE are tools/play/run.sh's.
+# alternates. It prints the middle one of each part's times, in ms, and what the client asked the server for in it: how often,
+# the bytes, and their seconds (enter.luau). ASKS=1 names each file. MODE, WINDOW and PHONE are tools/play/run.sh's.
 #
 # Needs what tools/play/run.sh needs, and build/files (tools/files), without which the client draws the maps' pictures itself.
 set -eu

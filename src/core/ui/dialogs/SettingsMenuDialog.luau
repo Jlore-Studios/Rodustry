@@ -690,7 +690,10 @@ function SettingsMenuDialog.construct(self: any)
 	self:row()
 	self:add(self.buttons):fillX()
 
-	local pages = if SettingsMenuDialog.once then { self.sound, self.game, self.graphics, self.dev } else {}
+	local pages: { any } = {}
+	if SettingsMenuDialog.once then
+		pages = { self.sound, self.game, self.graphics, self.dev }
+	end
 	for _, page in pages do
 		page.filling = true
 	end
