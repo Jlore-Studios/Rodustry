@@ -93,6 +93,7 @@ end
 
 local function point(shown: clients.Shown, x: number, y: number)
 	shown.player.mouse = roblox.Vector2.new(x, y)
+	shown.player.uis.InputChanged:fire(players.event("MouseMovement"), false)
 	shown.frame(1)
 end
 
