@@ -145,10 +145,10 @@ upstream has it: no hitbox before it is needed, and the target loop without look
   until a cluster is calculated or the pass ends. The way depends on nothing else, so upstream's would be the same.
 - **What its mutation check leaves:** the guards for the map's edge (`cx ~= 0`, `cx >= cwidth`), where no portal is,
   and what only saves time (`nodeDone`, and leaving an edge before its cost is rounded).
-- **`innerAstar` stays a search for each pair of portals.** Its estimate, to the middle of the portal, is more than what
-  is left to the portal's near end, so it doesn't always find the cheapest way, and one flood over the cluster would give
-  other costs. Its mutation check leaves the rounding of a cost before it is compared, which could only queue a tile
-  twice.
+- **`innerAstar` is a search for each pair of portals.** Its estimate, to the middle of the portal, is more than what
+  is left to the portal's near end, so it doesn't always find the cheapest way there. `floodCost` ([paths.md](paths.md))
+  has its answer from one flood over the cluster, and leaves it the pairs where ties decide. Its mutation check leaves
+  the rounding of a cost before it is compared, which could only queue a tile twice.
 
 - **What the mutation check leaves** (slice 17). The tests notice 3,933 of 4,435 breaks. Left, of each file's:
   `ControlPathfinder` 252 of 2,177, `Pathfinder` 112 of 898, `BlockIndexer` 40 of 428, `UnitGroup` 31 of 266,

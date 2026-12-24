@@ -624,6 +624,68 @@ return {
 		cleanup()
 	end,
 
+	["a sprite of nearly the mix color, as a mech's leg that steps, needs no second one"] = function()
+		local list = drawn.setup()
+		-- A leg's two grays: Pal.darkMetal, which it turns toward, and a darker one. And one that is a little too far from it.
+		local ranges = { plain = { 86, 86, 104, 110, 112, 128 }, wide = { 80, 86, 104, 110, 112, 128 } }
+		local asked, there = 0, false
+		local whites = {
+			get = function(_self: any, name: string): (any?, any?)
+				asked += 1
+				for own, range in ranges do
+					if there and name == Core.atlas:find(own).texture.name then
+						return { name = own, Size = { X = 8, Y = 8 } }, range
+					end
+				end
+				return nil
+			end,
+		}
+		local leg = Color.valueOf("6e7080")
+		for _, long in { false, true } do
+			local backend = newBackend()
+			local sprites = SpriteFrame.new(backend, { whites = whites } :: any)
+			local function shown(name: string, own: any, toward: any, strength: number): { any }
+				frame(list, sprites, function()
+					if long then
+						list:call({ name = "scissor", x = 0, y = 0, width = 2000, height = 2000 })
+					end
+					Draw.color(own)
+					Draw.mixcol(toward, strength)
+					Draw.rect(name, 0, 0, 8, 8, 30)
+					Draw.reset()
+				end)
+				return backend.visible()
+			end
+			there = false
+			-- Its image isn't there yet: a tint alone.
+			assert.equal(#shown("plain", Color.white, leg, 0.5), 1)
+			assert.truthy(shown("plain", Color.white, leg, 0.5)[1].r < 0.9)
+			there = true
+			shown("plain", Color.white, leg, 0.5)
+			local before = asked
+			-- As it is, at each strength. Also faint, and to the full, so that a step has nothing that comes and goes.
+			for _, strength in { 0.02, 0.05, 0.1, 0.11, 0.3, 0.64, 0.99, 1 } do
+				local sprite = shown("plain", Color.white, leg, strength)
+				assert.equal(#sprite, 1, `{strength}`)
+				assert.equal(sprite[1].look.object, nil, `{strength}`)
+				for _, field in { "r", "g", "b", "a" } do
+					assert.near(sprite[1][field], 1, 1e-6, `{field} at {strength}`)
+				end
+			end
+			-- And its white image isn't asked for again.
+			assert.equal(asked, before)
+			-- A hit turns it white, and in dark water it is further from its color.
+			assert.equal(#shown("plain", Color.white, Color.white, 0.5), 2)
+			assert.equal(#shown("plain", Color.valueOf("909090"), leg, 0.5), 2)
+			assert.equal(#shown("plain", Color.white, leg, 0.5), 1)
+			-- Another, one of whose pixels is 30 of 255 from it.
+			assert.equal(#shown("wide", Color.white, leg, 0.5), 2)
+			assert.equal(#shown("wide", Color.white, leg, 0.5), 2)
+			sprites:destroy()
+		end
+		cleanup()
+	end,
+
 	["a region without a texture shows as the error sprite"] = function()
 		local list, sprites, backend = setup()
 		frame(list, sprites, function()

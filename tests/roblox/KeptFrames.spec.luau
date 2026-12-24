@@ -376,6 +376,75 @@ local tests = {
 		end
 	end,
 
+	["levels: nothing of the frames before counts, wherever the view goes and however large it gets"] = function()
+		local rand = require("../../src/core/arc/math/Rand").new(5) :: any
+		-- One that goes on from frame to frame, beside a new one for each that knows of no view.
+		local going = Levels.new(8, 4)
+		local larges, most = 0, 0
+		for frame = 1, 120 do
+			local x, y = rand:random(-900, 900), rand:random(-900, 900)
+			local halfX, halfY = rand:random(100, 400), rand:random(60, 300)
+			if frame % 10 == 0 then
+				-- A list that is kept has no view.
+				going:within(-math.huge, -math.huge, math.huge, math.huge)
+			else
+				going:within(x - halfX, y - halfY, x + halfX, y + halfY)
+			end
+			local base = if frame % 3 == 0 then frame else nil
+			going:clear(base)
+			local new = Levels.new(8, 4)
+			new:clear(base)
+			for i = 1, 60 do
+				local large = rand:chance(0.1)
+				local w = math.min(if large then rand:random(80, 200) else rand:random(0, 40), halfX)
+				local h = math.min(if large then rand:random(80, 200) else rand:random(0, 40), halfY)
+				local atX = x + rand:random(-1, 1) * (halfX - w / 2)
+				local atY = y + rand:random(-1, 1) * (halfY - h / 2)
+				local tall = if i % 7 == 0 then 3 else nil
+				local want = new:put(atX, atY, w / 2, h / 2, tall)
+				assert.equal(going:put(atX, atY, w / 2, h / 2, tall), want, `frame {frame}, sprite {i}`)
+				larges += if new.larges then 1 else 0
+				most = math.max(most, want)
+			end
+			assert.equal(going.top, new.top)
+		end
+		-- Of all kinds: under large ones, and on top of each other.
+		assert.truthy(larges > 1000 and most > 10, `{larges} {most}`)
+	end,
+
+	["levels: what reaches out of the view, or lies beside it, is in order too"] = function()
+		local rand = require("../../src/core/arc/math/Rand").new(7) :: any
+		local levels = Levels.new()
+		for round = 1, 60 do
+			levels:within(-100, -60, 100, 60)
+			levels:clear()
+			local boxes = {}
+			for i = 1, 60 do
+				local far = if round % 2 == 0 then 1 else 3
+				local w = if rand:chance(0.2) then rand:random(80, 260) else rand:random(2, 40)
+				local h = if rand:chance(0.2) then rand:random(80, 260) else rand:random(2, 40)
+				local x, y = rand:random(-100, 100) * far, rand:random(-60, 60) * far
+				-- Some are several on top of each other.
+				local tall = if i % 3 == 0 then 4 else 1
+				local level = levels:put(x, y, w / 2, h / 2, tall)
+				for _, box in boxes do
+					local touch = math.abs(box.x - x) < (box.w + w) / 2 and math.abs(box.y - y) < (box.h + h) / 2
+					if touch and box.level >= level then
+						error(`round {round}: sprite {i} at level {level} is under one at {box.level}`)
+					end
+				end
+				table.insert(boxes, { x = x, y = y, w = w, h = h, level = level + tall - 1 })
+			end
+		end
+		-- What reaches out on one side isn't in the way on the other.
+		levels:within(-100, -60, 100, 60)
+		levels:clear()
+		assert.equal(levels:place(-100, 0, 40, 24, 0), 1)
+		assert.equal(levels:place(100, 0, 40, 60, 0), 1)
+		assert.equal(levels:place(0, -60, 24, 40, 0), 1)
+		assert.equal(levels:place(0, 60, 24, 40, 0), 1)
+	end,
+
 	["a shader's edge is around what is drawn into its buffer, over it, and around nothing else"] = function()
 		local shield, other, buffer = { name = "shield" }, { name = "other" }, FrameBuffer.new(8, 8)
 		local _, sprites, frame = setup({

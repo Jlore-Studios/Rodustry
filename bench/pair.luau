@@ -5,6 +5,7 @@
 --
 --   lune run bench/pair build/before hex [--ticks 150] [--swap 1] [--opening 1] [--as server] [--against native]
 --   UNITS=500 lune run bench/pair build/before crowd      a fight of any size (bench/crowd)
+--   lune run bench/pair build/before tools/bullets/heavy    any other scene by its path: large turrets, lasers and shields
 --
 -- `build/before` is another checkout, inside of this one (docs/lanes/costs.md). The ticks after the opening are timed, and who comes first
 -- alternates. Both have to have the same hash at the end. Which one is made first matters by a percent or two: `--swap 1` makes this one
@@ -61,8 +62,9 @@ local function make(name: string, at: string, kind: loader.Kind): Side
 	local function own(path: string): any
 		return load(at .. path)
 	end
-	-- `crowd` is none of the bench's own, which have a baseline.
-	local scenario = own(if scenarioName == "crowd" then "bench/crowd" else `bench/scenarios/{scenarioName}`)
+	-- `crowd` is none of the bench's own, which have a baseline. Neither is one by its path.
+	local path = if string.find(scenarioName, "/") then scenarioName else `bench/scenarios/{scenarioName}`
+	local scenario = own(if scenarioName == "crowd" then "bench/crowd" else path)
 	local world = scenario.start(scenario.seed)
 	own("src/api").settleClasses()
 	return {

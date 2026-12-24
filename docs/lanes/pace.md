@@ -165,7 +165,7 @@ glides had its parts moved in one frame and the other half in the next, never mo
   with 3 pixels. A shorter run before had 32.1, 33.1 and 36.9.
 
 So the number of parts that are moved isn't what costs, and nor are draw calls (#550, #555). `MOVED` of `tools/play/client` stays 0. What costs is our
-own script: with nothing drawn at all a frame still took 19.2 of 24.5 ms. By part, in Studio on a slowed machine, ms a frame of 23.5:
+own script: with nothing drawn at all a frame still took 19.2 of 24.5 ms. By part, in Studio on a machine that was busy with other work, ms a frame of 23.5 (7.1 on a quiet one):
 
 | Stage | in it WorldView.show | Renderer (Groups.draw) | glide | Logic | in it updateEntities (units, buildings) | Screen | UI |
 |---|---|---|---|---|---|---|---|
@@ -208,6 +208,22 @@ Frames a second on a screen with 60 pictures a second and 8 ms of Roblox's own, 
 
 The last two rows show no gain in frames a second that can be told from chance. A slow client has some 17 of the game's frames a second for 19, and shows others 5 to 23 ms later on average.
 
+**In Studio** (#575, the fight with 121 units, 911x416, a quiet laptop): in 24 turns within one run 47.1 frames a second with a limit of 0.065 and 46.6 with 0.06, 95 in 100
+within 26.1 and 26.5 ms, 99 within 28.8 and 29.6. No difference: `apart` is 0.019 to 0.022 there and never comes near the limit, `most` is 5, and `typical` 0.0036 to 0.0059. So the change is for slower clients only, and only the model says that it helps them.
+
+### Roblox's render thread: open
+
+That frame has 7.1 ms of script and 12.8 of Roblox's render thread (`RenderCPUFrameTime`), with 1,137 primitives and 625 calls. What is known of the 12.8:
+
+- 7.2 to 7.7 are there without any world of ours: Studio's own, and not ours to save.
+- In an earlier fight it was 12.9 with 1,700 of 2,289 parts moving, and 8.3 with all of them standing. So nearly all of the world's part came with movement, and little with what stands.
+- Yet a third fewer parts that move (#550), or 238 for 400 between two pictures (#554), gave no frames that could be told from chance. Neither trial read `RenderCPUFrameTime`.
+- What it isn't, by [objects.md](objects.md) and [sheets.md](sheets.md): draw calls (0.6 ms at most for 500), overlap, shadows and materials, kinds of changes. Nor is it images written as the game runs, which the
+  replay of a fight left out: `CHANGES=1` counts none in the fight here.
+
+One guess fits all of it: Roblox works by the frame in which anything moves, on groups of parts, and not by the part. Nobody has tested that. `tools/frame/render.luau` does, in Studio, in a minute: all glides, half of it in turns, all of it
+in every second frame, and nothing. If "every second frame" has a clearly shorter render thread than "half of them", the guess holds, and gliding in every second frame on a client that is short of time is the next slice, with the camera in each as now. If neither differs from "all", there is nothing to gain in how parts move.
+
 ## Other lanes' files
 
 `src/view/DrawList` (`shift`), `SpriteFrame.glide` and `WorldView.glide` (places can be given, and steps too small to see add up), `Screen.frame`,
@@ -218,6 +234,7 @@ between two writes that belong together. A long piece without one is what limits
 
 ## Next
 
-3. **Less work in a picture**, which is the only thing that helps a slow client (slice 4): the lanes that draw and show have that.
-4. What glides, and `Breaks.beside` with its 4 ms, come on top of the budget. They should be a part of it.
-5. Worlds with something behind them (`edged`): the picture behind would have to glide too, at its own speed.
+1. `tools/frame/render.luau` in Studio (above). Nothing else here is known to be worth a slice.
+2. Less work in a picture, which helps a slow client (slice 4): the lanes that draw and show have that.
+3. What glides, and `Breaks.beside` with its 4 ms, come on top of the budget. Taking them out of it gains nothing on a slow client in `tools/frame/pace`, where a budget of 5 ms was as good as 6.
+4. Worlds with something behind them (`edged`): the picture behind would have to glide too, at its own speed.
