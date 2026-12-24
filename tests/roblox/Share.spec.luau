@@ -192,6 +192,18 @@ return {
 		assert.truthy(it.pace.share.spared > 0.001, tostring(it.pace.share.spared))
 	end,
 
+	["if the game's frames become dearer it has enough for thirty of them at once"] = function()
+		local it = played(0.004, 0.0136)
+		it.run(1200)
+		assert.truthy(it.pace.share.spared > 0.001, tostring(it.pace.share.spared))
+		-- As when a fight begins: 7 ms each are 3.7 of each of Roblox's.
+		it.cost = 0.007
+		it.run(60)
+		it.run(60)
+		local span = mean(it.lengths) * 60
+		assert.truthy(it.games / span > 28, tostring(it.games / span))
+	end,
+
 	["a long halt says nothing, and another world begins anew"] = function()
 		local it = played(0.007, 0.009)
 		it.run(30)

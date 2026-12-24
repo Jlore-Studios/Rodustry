@@ -101,12 +101,14 @@ function Share.frame(self: Share, seconds: number, used: number, games: number, 
 		return
 	end
 	local looked, took, had = self.seconds, self.seconds / self.frames, self.used / self.frames
+	local cost = 0
 	if self.games > 0 then
-		local cost = self.used / self.games
+		cost = self.used / self.games
 		self.cost = if self.cost == 0 then cost else self.cost + (cost - self.cost) / MEAN
 	end
-	-- With less, its frames would be further apart than GAP.
-	local least = if self.cost > 0 then self.cost * took / Share.GAP else budget
+	-- With less, its frames would be further apart than GAP. The mean is slow, so that one cheap second has nothing given back that is missed in
+	-- the next. A dear one is believed at once, as when a fight begins.
+	local least = if self.cost > 0 then math.max(self.cost, cost) * took / Share.GAP else budget
 	look(self)
 	self.rests = math.max(0, self.rests - looked)
 	local before = self.before
