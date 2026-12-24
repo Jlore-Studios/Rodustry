@@ -69,6 +69,29 @@ The replays of Java's own worlds (`BridgesReplay`, `MixedReplay`, `StorageReplay
 - When a building has its turn, those after it are a pass behind. What makes one leave at the beginning of its own turn must not count that turn (`quit`).
 - `acceptItem` answers no before it asks from which side, so `giver` may be another one's when `watched` is asked.
 
+## 2: the others that move items rest sooner
+
+By kind, what `works` spent on the rest of its buildings: routers, plastanium conveyors, ducts, drills and unloaders some 0.4 to 0.5 ms each, interpreted.
+
+- **Plastanium and surge conveyors rest** (`StackConveyorBuild.idleFor`): while a stack is on its way, while there is none, and while nobody takes it. 528 of them had 528 updates a tick and have 13.
+- **One that is sure says so once.** Idle has a building say after two updates in a row that it can rest, since the first may have been worked out from what was before it. A third result of
+  `idleFor`, true, says that this can't be. Routers, ducts, junctions and plastanium conveyors always are, a drill once the speed that it shows has caught up, and a crafter if it hasn't just made something.
+  One whose last rest was a sure one is asked right after the update that something woke it for, not in the next of its turns.
+- **A junction rests until its first item is due**, not just when it is empty or blocked.
+
+| `works`, against step 1 | as it is | `--swap 1` |
+|---|---|---|
+| Interpreted | 0.897, 0.895, 0.889 | 0.923 |
+| `--as server` | 0.938, 0.911, 0.896 | 0.896 |
+
+`StackRest.spec.luau` plays random worlds of such lines, in which things are done to them, with every update and without. Taking out any one of what wakes them makes it fail.
+
+### Traps
+
+- A loading dock takes nothing until it has cooled down by one, and only its own update tells whoever waits. So its rest ends there.
+- A drill shows (`lastDrillSpeed`) what its warmup was before its last update. A crafter that has just made something learns only in the next update that it lacks something.
+- Only those that were sure may be asked at once after a wake: `Idle.spec` holds the others to their turn.
+
 ## Tried and left out
 
 - **Conveyors whose items touch rest too, as buildings** (each made up for item by item, by a short record of where the next one's last item was). Updates went from 1,068 to 737 a tick, all
@@ -77,3 +100,7 @@ The replays of Java's own worlds (`BridgesReplay`, `MixedReplay`, `StorageReplay
   next one's record, so whenever one of a line has a step, all in front of it are made up for by one pass. The short step (`run`) gives more: 0.96 and 0.86 of the step's time before it.
 - **All of it in one buffer** in place of a list for each thing: 0.96 of the time interpreted, where the lists had 0.90. Native about the same. A vector of three floats is one read in a list
   and three in a buffer.
+- **A short way through `step`** for one that passes an item on, and for the first step after a rest, by the sum that `run` has: 0.98 of the time interpreted, 1.01 and 1.02 as a server.
+- Not tried, by what they cost at most: unloaders between two items (30 updates a tick that only count, 0.06 ms), bridges whose arrows move (0.3 ms, but they may not rest while those do),
+  ducts (an item takes four ticks, and less than four aren't worth a rest). Separators, liquids and power belong to the lane `flows`: 0.4 ms, 0.2 ms and 1.2 ms of a tick of `works`.
+- In a campaign's sector nothing is gained. In sector 27 nearly all 2,237 belts stand still, and those rest already.
