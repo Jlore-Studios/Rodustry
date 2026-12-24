@@ -575,6 +575,7 @@ may talk do so equally loud wherever they are, `"everyone"` in the place or a `"
   `EnableDefaultVoice` to false. The server warns if these two aren't so. A place for more than 100 players has no voice.
 - Who may talk at all, and with whom, is Roblox's to say, by age and settings. Players mute themselves and others with Roblox's own buttons.
 - Who joins or changes teams is heard by the right ones within a second. With `"team"` those who aren't in the world hear nobody, and nobody hears them.
+  Those who only watch talk among themselves, and hear none of the teams.
 
 #### Gamepads
 
