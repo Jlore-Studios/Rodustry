@@ -91,8 +91,13 @@ function Lights.draw(self: Lights, list: any, i: number)
 	end
 end
 
--- Ends a frame's drawing, over an ambient color.
-function Lights.finish(self: Lights, ambient: any)
+-- Ends a frame's drawing, over an ambient color. The image stays as it is until finish.
+function Lights.mix(self: Lights, ambient: any)
+	self.map:write(ambient.r, ambient.g, ambient.b, ambient.a)
+end
+
+-- Puts it into the image.
+function Lights.finish(self: Lights)
 	local map = self.map
 	local size, key = Vector2.new(map.columns, map.rows), map.columns * 65536 + map.rows
 	local kept = self.images[key]
@@ -105,7 +110,6 @@ function Lights.finish(self: Lights, ambient: any)
 	end
 	local image = kept.image
 	if image ~= nil then
-		map:write(ambient.r, ambient.g, ambient.b, ambient.a)
 		image:WritePixelsBuffer(Vector2.zero, size, map.pixels)
 	end
 end

@@ -154,7 +154,9 @@ export type Lights = {
 	-- Starts on what a box of the world has, and so far beside it. False if it stays as it was.
 	begin: (self: any, left: number, bottom: number, right: number, top: number, beside: number) -> boolean,
 	draw: (self: any, list: any, index: number) -> (),
-	finish: (self: any, ambient: any) -> (),
+	-- All of them are there. What is shown stays as it was until finish.
+	mix: (self: any, ambient: any) -> (),
+	finish: (self: any) -> (),
 	-- The image of the dark with the lights in it, and where it goes: its middle, its width and its height.
 	shown: (self: any) -> (any?, number, number, number, number),
 }
@@ -259,7 +261,7 @@ type Kept = {
 	hidden: boolean,
 }
 
-type Mode = "screen" | "draw" | "skip" | "light" | "background" | "mask"
+type Mode = "screen" | "draw" | "skip" | "background" | "mask"
 
 -- The sprites of one look: the first `used` show this frame, and `last` did in the frame before.
 type Pool = {
@@ -399,6 +401,9 @@ export type SpriteFrame = typeof(setmetatable(
 		fade: number,
 		-- The scissor now, in the list's units: left, bottom, right, top.
 		scissored: boolean,
+		-- Whether this frame's lights are worked out (light), and whether that made them new.
+		lighted: boolean,
+		lit: boolean,
 		-- Whether a stencil is on, the box around what its mask has so far, and the scissor that was there before it, or none.
 		masked: boolean,
 		mask: { number },
@@ -500,6 +505,8 @@ function SpriteFrame.new(backend: Backend.Backend, options: Options?): SpriteFra
 		modes = {},
 		fade = 1,
 		scissored = false,
+		lighted = false,
+		lit = false,
 		masked = false,
 		mask = { 0, 0, 0, 0 },
 		before = nil :: { number }?,
@@ -1491,6 +1498,43 @@ local function shield(self: SpriteFrame)
 	end)
 end
 
+-- How many lights to work out between two places to wait.
+local LIGHTS = 16
+
+-- Works out the lights that a list draws from its command i on, a "lightBegin", in a box and so far beside it. What is shown stays as it was. wait, if it is
+-- there, is called wherever that can wait.
+local function gather(
+	self: SpriteFrame,
+	list: any,
+	i: number,
+	left: number,
+	bottom: number,
+	right: number,
+	top: number,
+	beside: number,
+	wait: (() -> ())?
+)
+	local lights = self.options.lights
+	self.lit = lights ~= nil and lights:begin(left, bottom, right, top, beside)
+	if lights == nil or not self.lit then
+		return
+	end
+	for n = i + 1, list.count - 1 do
+		if wait ~= nil and (n - i) % LIGHTS == 0 then
+			wait()
+		end
+		if list:kind(n) ~= list.CALL then
+			lights:draw(list, n)
+		elseif list:source(n).name == "lightEnd" then
+			if wait ~= nil then
+				wait()
+			end
+			lights:mix(list:source(n).ambient)
+			return
+		end
+	end
+end
+
 -- Heeds a step that says what is drawn into. True if that is all there is to it.
 local function target(self: SpriteFrame, list: any, i: number, pixels: number): boolean
 	local source = list:source(i)
@@ -1521,14 +1565,17 @@ local function target(self: SpriteFrame, list: any, i: number, pixels: number): 
 		self.mode = (table.remove(self.modes) or "screen") :: Mode
 	elseif name == "lightBegin" then
 		table.insert(self.modes, self.mode)
-		local lights, box = self.options.lights, self.box
-		local lit = self.mode == "screen"
-			and lights ~= nil
-			and lights:begin(box[1], box[2], box[3], box[4], self.beside)
-		self.mode = if lit then "light" else "skip"
+		if self.mode ~= "screen" then
+			self.lit = false
+		elseif not self.lighted then
+			local box = self.box
+			gather(self, list, i, box[1], box[2], box[3], box[4], self.beside)
+		end
+		self.lighted = false
+		self.mode = "skip"
 	elseif name == "lightEnd" then
-		if self.mode == "light" then
-			(self.options.lights :: Lights):finish(source.ambient)
+		if self.lit then
+			(self.options.lights :: Lights):finish()
 		end
 		self.mode = (table.remove(self.modes) or "screen") :: Mode
 		return self.mode ~= "screen"
@@ -1644,6 +1691,37 @@ function SpriteFrame.show(
 	local finish = self.backend.finish
 	if finish ~= nil then
 		finish(self.backend)
+	end
+	self.lighted = false
+end
+
+-- Works out the lights of a finished list that sees such a box and so far beside it, which show then shows. What is shown now stays as it is, so this can wait
+-- (Breaks.slice), and showing the world, which can't, is that much shorter.
+function SpriteFrame.light(
+	self: SpriteFrame,
+	list: any,
+	left: number,
+	bottom: number,
+	right: number,
+	top: number,
+	beside: number,
+	wait: (() -> ())?
+)
+	self.lighted = false
+	local depth = 0
+	for i = 0, list.count - 1 do
+		if list:kind(i) == list.CALL then
+			local name = list:source(i).name
+			if name == "bufferBegin" then
+				depth += 1
+			elseif name == "bufferEnd" then
+				depth -= 1
+			elseif name == "lightBegin" and depth == 0 then
+				gather(self, list, i, left, bottom, right, top, beside, wait)
+				self.lighted = true
+				return
+			end
+		end
 	end
 end
 
@@ -2596,8 +2674,6 @@ function run(self: SpriteFrame, list: any, left: number, bottom: number, right: 
 		elseif self.mode ~= "screen" then
 			if self.mode == "draw" then
 				(images :: Images):draw(list, i)
-			elseif self.mode == "light" then
-				(self.options.lights :: Lights):draw(list, i)
 			elseif self.mode == "background" and kind == CALL then
 				(self.options.background :: Background):step(list:source(i))
 			elseif self.mode == "mask" and (kind == SPRITE or kind == QUAD) then

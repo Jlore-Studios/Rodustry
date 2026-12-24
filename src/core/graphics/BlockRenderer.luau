@@ -45,6 +45,7 @@ local Shaders = require("./Shaders")
 local Texture = require("../arc/graphics/Texture")
 local Threads = require("../arc/util/Threads")
 local Time = require("../arc/util/Time")
+local TileTree = require("./TileTree")
 local Tmp = require("../arc/util/Tmp")
 
 local f32, idiv, toInt = Num.f32, Num.idiv, Num.toInt
@@ -52,6 +53,8 @@ local f32, idiv, toInt = Num.f32, Num.idiv, Num.toInt
 local tilesize = 8
 -- How many shadows to draw between two calls of Threads.rest: a fill of the map editor's has one for each tile.
 local REST = 2048
+-- How many blocks to draw between two places to wait for the screen's next frame.
+local SLICE = 16
 
 local BlockRenderer = {}
 BlockRenderer.__index = BlockRenderer
@@ -125,11 +128,12 @@ end
 
 -- A QuadTree<Tile> whose hitbox is size(tile) wide around where the tile is, or off the tile by its block's offset.
 local function quadtree(size: (any) -> number, offset: boolean): any
-	local class: any = setmetatable({}, QuadTree)
+	-- A tile leaves the tree before what is on it changes.
+	local class: any = setmetatable({}, TileTree)
 	class.__index = class
 
 	function class.new(bounds: Rect.Rect): any
-		return setmetatable(QuadTree.new(bounds) :: any, class)
+		return setmetatable(TileTree.new(bounds), class)
 	end
 
 	function class.hitbox(_self: any, tile: any)
@@ -1097,6 +1101,9 @@ function BlockRenderer.drawBlocks(self: BlockRenderer)
 	-- Upstream sets the layer for each. Each leaves it as it was, and the colors too.
 	Draw.z(Layer.block)
 	for i = 1, tileview.size do
+		if i % SLICE == 0 then
+			Threads.slice()
+		end
 		local tile = tileview.items[i]
 		local block, build = tile:block(), tile.build
 
@@ -1135,6 +1142,8 @@ function BlockRenderer.drawBlocks(self: BlockRenderer)
 		end
 	end
 
+	Threads.slice()
+
 	-- draw overlay of extra cached tiles (they otherwise wouldn't draw cracks / status overlays)
 	local extra = self.tileExtraCachedView
 	for i = 1, extra.size do
@@ -1169,6 +1178,9 @@ function BlockRenderer.drawBlocks(self: BlockRenderer)
 		-- draw lights
 		local lightview = self.lightview
 		for i = 1, lightview.size do
+			if i % SLICE == 1 then
+				Threads.slice()
+			end
 			local tile = lightview.items[i]
 			local entity, block = tile.build, tile:block()
 

@@ -12,6 +12,7 @@
 local process = require("@lune/process") :: any
 
 local Profiler = require("../../bench/Profiler")
+local clock = require("./clock")
 
 local budget = {}
 
@@ -26,7 +27,7 @@ budget.profiler = nil :: Profiler.Profiler?
 -- The clock of the game's slices.
 local ran, since, running = 0, 0, false
 function budget.now(): number
-	return if running then ran + (os.clock() - since) else ran
+	return if running then ran + (clock.now() - since) else ran
 end
 
 type Kind = { name: string, count: number, took: number, stages: { [string]: { took: number, calls: number } } }
@@ -100,11 +101,11 @@ function budget.watch(file: string, module: any)
 	if file == "roblox/client/Breaks.luau" then
 		local resume = module.resume
 		function module.resume(...: any)
-			running, since = true, os.clock()
+			running, since = true, clock.now()
 			slices += 1
 			local ok, fault = pcall(resume, ...)
-			ran += os.clock() - since
-			sliced += os.clock() - since
+			ran += clock.now() - since
+			sliced += clock.now() - since
 			running = false
 			if not ok then
 				error(fault, 0)
@@ -125,9 +126,9 @@ function budget.watch(file: string, module: any)
 	elseif file == "roblox/client/Stage.luau" then
 		local between = module.between
 		function module.between(...: any)
-			local at = os.clock()
+			local at = clock.now()
 			between(...)
-			glided += os.clock() - at
+			glided += clock.now() - at
 		end
 	end
 end

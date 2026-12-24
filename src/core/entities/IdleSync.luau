@@ -109,9 +109,12 @@ function IdleSync.read(build: any, read: any, revision: number, input: any, byte
 	end
 	build.potentialEfficiency, build.efficiency, build.optionalEfficiency = potential, efficiency, optional
 	Idle.boostLeft(build, build.timeScaleDuration)
-	-- Nobody tells of one that never has an update, as a container: it is read each time.
-	if build.block.update then
-		local size, mark = input:position() - at, string.find(before, MARKED, 1, true)
+	local size, mark = input:position() - at, string.find(before, MARKED, 1, true)
+	if size ~= #before then
+		-- One of the two is boosted, and the other isn't: its bytes have no time scale in them, and leave this one's as it is.
+		last[build] = nil
+	elseif build.block.update then
+		-- Nobody tells of one that never has an update, as a container: it is read each time.
 		last[build] = {
 			head = buffer.readstring(bytes, at, if mark == nil then size else mark - 1),
 			tail = if mark == nil then nil else buffer.readstring(bytes, at + mark + 3, size - mark - 3),
