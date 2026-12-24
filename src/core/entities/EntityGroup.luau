@@ -163,7 +163,7 @@ local function updateAwake(self: EntityGroup, idle: Idle.Idle)
 				self.indexField += 1
 				continue
 			end
-			untils[place] = 0
+			Idle.stand(idle, place)
 		end
 		idle.at = place
 		item:update()

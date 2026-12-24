@@ -50,6 +50,9 @@ export type Idle = {
 	-- when it was last asked, and the last pass it had.
 	untils: { number },
 	since: { number },
+	-- The power graph that keeps what it needs while it rests, or false, and its place among the graph's consumers.
+	graphs: { any },
+	consumers: { number },
 	-- Passes over the group so far, and the sum of their deltas.
 	pass: number,
 	clock: number,
@@ -72,6 +75,8 @@ function Idle.new(): Idle
 	return {
 		untils = {},
 		since = {},
+		graphs = {},
+		consumers = {},
 		pass = 0,
 		clock = 0,
 		deltas = table.create(KEPT, 0),
@@ -134,6 +139,17 @@ local function settle(idle: Idle, build: any, place: number)
 	end
 end
 
+-- It doesn't rest any more, and its power graph asks it again.
+local function stand(idle: Idle, place: number)
+	idle.untils[place] = 0
+	local graph = idle.graphs[place]
+	if graph then
+		idle.graphs[place] = false
+		graph:forget(idle.consumers[place])
+	end
+end
+Idle.stand = stand
+
 -- Has it updated again from its next turn on, which is in this pass if that hasn't come to it yet.
 function Idle.wake(build: any)
 	local group = builds()
@@ -159,7 +175,7 @@ function Idle.wake(build: any)
 		if till > 0 then
 			settle(idle, build, place)
 		end
-		untils[place] = 0
+		stand(idle, place)
 	end
 end
 
@@ -244,7 +260,7 @@ function Idle.wakeAt(idle: Idle, build: any, place: number)
 		if till > 0 then
 			settle(idle, build, place)
 		end
-		idle.untils[place] = 0
+		stand(idle, place)
 	end
 end
 
@@ -571,6 +587,18 @@ end
 -- Before the update of one that rested, whose time is up or whose rest is only checked.
 function Idle.settle(idle: Idle, build: any, place: number)
 	settle(idle, build, place)
+end
+
+-- Has the graph keep what a consumer needs for as long as it rests. False if it doesn't.
+function Idle.keep(build: any, graph: any, consumer: number): boolean
+	local group = builds()
+	local idle = if group ~= nil and Idle.on then group.idle else nil
+	local place = (build.index__build or -1) + 1
+	if idle == nil or place <= 0 or group.array.items[place] ~= build or idle.untils[place] <= 0 then
+		return false
+	end
+	idle.graphs[place], idle.consumers[place] = graph, consumer
+	return true
 end
 
 -- Whether one whose time is up can rest on. It is settled up to the last pass, so this one's delta is to come.
