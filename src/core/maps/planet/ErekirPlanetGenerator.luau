@@ -402,6 +402,7 @@ function ErekirPlanetGenerator.generate_(self: any)
 	-- smooth out slag to prevent random 1-tile patches
 	self:median(3, 0.6, Blocks.slag)
 
+	local edge = world:edgeDarkness()
 	self:pass(function(x: number, y: number)
 		-- rough rhyolite
 		if self:noise(x, y + 600 + x, 5, f32(0.86), 60, 1) < f32(0.41) and self.floor == Blocks.rhyolite then
@@ -422,7 +423,13 @@ function ErekirPlanetGenerator.generate_(self: any)
 		local max = 0
 		for _, p in Geometry.d8Field do
 			-- TODO I think this is the cause of lag
-			max = math.max(max, world:getDarkness(x + p.x, y + p.y))
+			-- max = math.max(max, world:getDarkness(x + p.x, y + p.y))
+			local nx, ny = x + p.x, y + p.y
+			max = math.max(max, edge(nx, ny))
+			local other = tiles:get(nx, ny)
+			if other ~= nil and other.data > max and other:isDarkened() then
+				max = other.data
+			end
 		end
 		if max > 0 then
 			self.block = self.floor:asFloor().wall

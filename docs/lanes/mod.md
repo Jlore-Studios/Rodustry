@@ -109,8 +109,8 @@ See [LANES.md](../LANES.md).
     the same of a pack of our own.
   - `UnlockableContent.instanceOf(x)` is `Content`'s and true of any content: use `Obj.instanceOf(x, UnlockableContent)`.
     `Log`'s `@` prints an enum constant as `[]`: pass its `name`.
-  - A module that listens as it loads (`Mods` now does) must be in `api/Host`'s list, and a spec's `Events.clear()` gives
-    such listeners back (`tests/globals.luau`).
+  - A module that listens as it loads (`Mods` now does) does so with `Events.onStatic`, which `Events.collect` leaves alone,
+    and must be in `api/Host`'s list. A spec's `Events.clear()` gives such listeners back (`tests/globals.luau`).
 
 - **Slice 11, the mods' dialogs** (`lane/mod-11-mod-browser`): `ModsDialog`, `ModBrowserDialog`, all of `ModListing`, and nulls
   in arrays:

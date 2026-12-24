@@ -269,8 +269,8 @@ function PlanetGenerator.noiseAt(
 	scl: number,
 	mag: number
 ): number
-	local v = self.sector.rect:project(x, y)
-	return f32(Simplex.noise3d(0, octaves, falloff, 1 / scl, v.x, v.y, v.z) * f32(mag))
+	local vx, vy, vz = self.sector.rect:coordinates(x, y)
+	return f32(Simplex.noise3d(0, octaves, falloff, 1 / scl, vx, vy, vz) * f32(mag))
 end
 
 -- The scaling factor for sector rects.

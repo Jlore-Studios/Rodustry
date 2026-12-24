@@ -44,8 +44,9 @@ local Team: any = require("../core/game/Team")
 local Time = require("../core/arc/util/Time")
 local Vars = require("../core/Vars")
 
--- These listen to events from the moment they load, for good, as Java's static blocks do. They load here, before a
--- launch collects the listeners that leave() drops. (tests/api/Host.spec.luau checks that the list is whole.)
+-- These listen to events from the moment they load, for good, as Java's static blocks do (Events.onStatic). They load
+-- here, so that every host has their listeners in the same order, before those of its launch.
+-- (tests/api/Host.spec.luau checks that the list is whole.)
 require("../core/ai/RtsAI")
 require("../core/logic/LExecutor")
 require("../core/mod/Mods")

@@ -8,7 +8,7 @@
 --   app:frame(seconds)                                           a frame, which raises what goes wrong in it
 --   app:step(seconds, loaded)                                    on RenderStepped: a frame, and what comes after a fault
 --
--- A phone or a tablet, whose player only has fingers, is Android to the game; anything else is a desktop.
+-- A phone or a tablet, whose player has fingers, is Android to the game; anything else is a desktop.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
@@ -49,9 +49,14 @@ export type HostApplication = any
 
 -- files are the player's from their last visit, none without them. What sounds there are, they say too (SoundPack).
 function HostApplication.new(parent: Instance, assets: Assets.Assets, files: HostFiles.HostFiles?): HostApplication
-	local fingers = UserInputService.TouchEnabled
-		and not UserInputService.MouseEnabled
-		and not UserInputService.KeyboardEnabled
+	-- Roblox says which the player is likely to use, and a device with fingers alone may still say that it has a mouse and
+	-- a keyboard. With a gamepad on a phone it says that, so what the device has counts too.
+	local fingers = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+		or (
+			UserInputService.TouchEnabled
+			and not UserInputService.MouseEnabled
+			and not UserInputService.KeyboardEnabled
+		)
 	local kinds = Application.ApplicationType
 	local self: any = setmetatable({
 		listeners = Seq.new(),
