@@ -65,6 +65,16 @@ local function shownAt(part: any, u: number, v: number, x: number, y: number, la
 	end
 end
 
+-- Checks which part of its image a sprite's decal shows, in images: where its left top corner is, and how much of it from there.
+local function showsPart(sprite: any, u: number, v: number, wide: number, tall: number, label: string)
+	assert.equal(#sprite.part:GetChildren(), 1, `{label}: one decal, and no gui`)
+	local offset, scale = sprite.decal.UVOffset, sprite.decal.UVScale
+	assert.near(offset.X, u, 1e-6, `{label} u`)
+	assert.near(offset.Y, v, 1e-6, `{label} v`)
+	assert.near(scale.X, wide, 1e-6, `{label} width`)
+	assert.near(scale.Y, tall, 1e-6, `{label} height`)
+end
+
 local function vector(got: any, x: number, y: number, z: number, label: string)
 	assert.near(got.X, x, 1e-6, `{label} X`)
 	assert.near(got.Y, y, 1e-6, `{label} Y`)
@@ -253,50 +263,41 @@ return {
 		end
 	end,
 
-	["an image is a decal, and a label once it is mirrored or a part of one"] = function()
+	["an image is a decal that shows the part of it that is asked for, mirrored or not"] = function()
 		local backend = setup()
-		local whole = backend:create(look("image", "duo"))
-		assert.equal(whole.part.Transparency, 1)
-		backend:setColor(whole, 1, 0, 0, 0.5)
-		assert.equal(whole.decal.Texture, "rbxassetid://7")
-		assert.equal(whole.decal.Face, roblox.Enum.NormalId.Top)
-		assert.near(whole.decal.Transparency, 0.5, 1e-6)
-		backend:setFlip(whole, true, false)
-		assert.equal(whole.decal, nil)
-		assert.equal(whole.part:FindFirstChildOfClass("Decal"), nil)
-		-- The color it had stays.
-		assert.near(whole.label.ImageTransparency, 0.5, 1e-6)
-		assert.near(whole.label.ImageColor3.G, 0, 0.01)
-		assert.equal(whole.label.ImageRectOffset, roblox.Vector2.new(32, 0))
-		assert.equal(whole.label.ImageRectSize, roblox.Vector2.new(-32, 64))
-		backend:setFlip(whole, false, false)
-		assert.equal(whole.label.ImageRectOffset, roblox.Vector2.new(0, 0))
-		assert.equal(whole.label.ImageRectSize, roblox.Vector2.new(32, 64))
+		local sprite = backend:create(look("image", "duo"))
+		local decal = sprite.decal
+		assert.equal(sprite.part.Transparency, 1)
+		backend:setColor(sprite, 1, 0, 0, 0.5)
+		assert.equal(decal.Texture, "rbxassetid://7")
+		assert.equal(decal.Face, roblox.Enum.NormalId.Top)
+		assert.near(decal.Transparency, 0.5, 1e-6)
+		showsPart(sprite, 0, 0, 1, 1, "whole")
+		backend:setFlip(sprite, true, false)
+		showsPart(sprite, 1, 0, -1, 1, "mirrored")
+		-- It is the same decal still, and the color it had stays.
+		assert.equal(sprite.decal, decal)
+		assert.near(decal.Transparency, 0.5, 1e-6)
+		assert.near(decal.Color3.G, 0, 0.01)
+		backend:setFlip(sprite, false, false)
+		showsPart(sprite, 0, 0, 1, 1, "whole again")
 
 		local half = backend:create(look("image", "duo", 0.5, 1))
-		assert.equal(half.decal, nil)
-		assert.equal(half.label.ImageRectOffset, roblox.Vector2.new(16, 0))
-		assert.equal(half.label.ImageRectSize, roblox.Vector2.new(16, 64))
+		showsPart(half, 0.5, 0, 0.5, 1, "half")
 		backend:setFlip(half, false, true)
-		assert.equal(half.label.ImageRectOffset, roblox.Vector2.new(16, 64))
-		assert.equal(half.label.ImageRectSize, roblox.Vector2.new(16, -64))
+		showsPart(half, 0.5, 1, 0.5, -1, "half, upside down")
 		backend:setColor(half, 0, 1, 0, 1)
-		assert.near(half.label.ImageColor3.G, 1, 0.01)
+		assert.near(half.decal.Color3.G, 1, 0.01)
 		backend:setColor(half, 0, 1, 0, 0.25)
-		assert.near(half.label.ImageTransparency, 0.75, 1e-6)
-		assert.equal(half.label.BackgroundTransparency, 1)
-		assert.equal(half.label.Size, roblox.UDim2.fromScale(1, 1))
-		assert.equal(half.label.Parent.Face, roblox.Enum.NormalId.Top)
-		assert.equal(half.label.Parent.LightInfluence, 0)
+		assert.near(half.decal.Transparency, 0.75, 1e-6)
+		assert.equal(half.decal.Face, roblox.Enum.NormalId.Top)
 		-- The bottom half of the right half.
 		local quarter = look("image", "duo", 0.5, 1)
 		quarter.v = 0.5
 		quarter = backend:create(quarter)
-		assert.equal(quarter.label.ImageRectOffset, roblox.Vector2.new(16, 32))
-		assert.equal(quarter.label.ImageRectSize, roblox.Vector2.new(16, 32))
+		showsPart(quarter, 0.5, 0.5, 0.5, 0.5, "quarter")
 		backend:setFlip(quarter, true, true)
-		assert.equal(quarter.label.ImageRectOffset, roblox.Vector2.new(32, 64))
-		assert.equal(quarter.label.ImageRectSize, roblox.Vector2.new(-16, -32))
+		showsPart(quarter, 1, 1, -0.5, -0.5, "quarter, mirrored both ways")
 
 		-- One with no image shows that, whatever its tint.
 		local missing = backend:create(look("image", "nothing"))
@@ -330,7 +331,7 @@ return {
 			for _, turn in { 0, 30, 90, 200 } do
 				backend:move({ sprite }, { -5, 8, 1, turn }, 1)
 				if name == "mirrored" and turn == 30 then
-					-- It becomes a label where it is, and neither its size nor its place is set again.
+					-- It is mirrored where it is, and neither its size nor its place is set again.
 					backend:setFlip(sprite, true, false)
 				end
 				local cos, sin = math.cos(math.rad(turn)), math.sin(math.rad(turn))
@@ -351,17 +352,18 @@ return {
 		assert.equal(seen, 6 * 4 * 5)
 	end,
 
-	["an image on a page is a label from the start"] = function()
+	["an image on a page is a decal with its own part of that, of whatever size the page is"] = function()
 		local backend, _, assets = setup()
 		assets:add({ duo = { image = "rbxassetid://7", width = 32, height = 64, left = 100, top = -2 } })
-		local whole = backend:create(look("image", "duo"))
-		assert.equal(whole.decal, nil)
-		assert.equal(whole.label.Image, "rbxassetid://7")
-		assert.equal(whole.label.ImageRectOffset, roblox.Vector2.new(100, -2))
-		assert.equal(whole.label.ImageRectSize, roblox.Vector2.new(32, 64))
-		backend:setFlip(whole, true, true)
-		assert.equal(whole.label.ImageRectOffset, roblox.Vector2.new(132, 62))
-		assert.equal(whole.label.ImageRectSize, roblox.Vector2.new(-32, -64))
+		local sprite = backend:create(look("image", "duo"))
+		assert.equal(sprite.decal.Texture, "rbxassetid://7")
+		showsPart(sprite, 100 / 1024, -2 / 1024, 32 / 1024, 64 / 1024, "on a page of tools/upload's")
+		backend:setFlip(sprite, true, true)
+		showsPart(sprite, 132 / 1024, 62 / 1024, -32 / 1024, -64 / 1024, "mirrored")
+		local small: any = { image = "rbxassetid://6", width = 32, height = 64, left = 64, top = 32 }
+		small.pageWidth, small.pageHeight = 256, 128
+		assets:add({ small = small })
+		showsPart(backend:create(look("image", "small")), 0.25, 0.25, 0.125, 0.5, "on a page of another size")
 	end,
 
 	["a sprite that is done with is made the next of its form, and looks as a new one does"] = function()
@@ -397,7 +399,7 @@ return {
 			for _, object in sprite.part:GetDescendants() do
 				children += 1
 				if object:IsA("Decal") then
-					read(object, { "Texture", "Face", "Color3", "Transparency" })
+					read(object, { "Texture", "Face", "Color3", "Transparency", "UVScale", "UVOffset" })
 				elseif object:IsA("SurfaceGui") then
 					read(object, { "Face", "CanvasSize", "LightInfluence" })
 				else

@@ -69,12 +69,13 @@ local function seen(rig: Rig): ({ string }, { [string]: { number } })
 	for _, part in rig.folder:FindFirstChild("Sprites"):GetChildren() do
 		if part.CFrame.Y > -1000 then
 			local decal, gui = part:FindFirstChildOfClass("Decal"), part:FindFirstChildOfClass("SurfaceGui")
-			-- What is on it, and where the picture's right side points, which is another way for each (TopFace). One that was
-			-- mirrored once stays a gui.
+			-- What is on it, and where the picture's right side points, which is another way for each (TopFace).
 			local at, size = part.CFrame, part.Size
 			local image, rest, right, width, height = "", "", at.RightVector, size.X, size.Z
 			if decal ~= nil then
-				image, rest, right = decal.Texture, `0, 0 32, 32 {decal.Color3} {decal.Transparency}`, -right
+				-- The part of it that shows, in the pixels of its 32 by 32.
+				image, right = decal.Texture, -right
+				rest = `{decal.UVOffset * 32} {decal.UVScale * 32} {decal.Color3} {decal.Transparency}`
 			elseif gui ~= nil then
 				local label = gui:FindFirstChildOfClass("ImageLabel")
 				image = label.Image

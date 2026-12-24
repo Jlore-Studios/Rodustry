@@ -952,7 +952,9 @@ Besides the world's there are:
 #### Packs of a place
 
 One is `{ name, planets?, sprites?, instances? }`: `sprites` is by the names of the game's sprites,
-`{ image, width, height, left?, top? }` each, and `instances` a list. A player's client gets those whose content their world has.
+`{ image, width, height, left?, top?, pageWidth?, pageHeight? }` each, and `instances` a list. A player's client gets those whose content their world has.
+`left` and `top` are for a sprite on a page of many. Such a page is taken to be 1024 by 1024 pixels, as `tools/upload` makes them: if yours has other sides, say
+so in `pageWidth` and `pageHeight`, or its sprites show the wrong part of it.
 As a ModuleScript in a folder, it returns the table, its Name is the pack's and its children are the `instances`.
 
 These packs show the content of the game. New content is a content pack ("Packs", above), an option of a round's world, and brings

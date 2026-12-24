@@ -105,9 +105,8 @@ MB in use, by slice:
 
 Of a client in sector 27, 669 MB at its core and 755 after a long flight over the base:
 
-1. **A sprite from a page is three Instances**: a part, a SurfaceGui and an ImageLabel. A Decal has `UVOffset` and `UVScale` in Roblox's API
-   now, and could show a part of a page, mirrored too: two Instances, and no gui to draw. Only Studio can say whether it does. Asked
-   for in the pull request of slice 2.
+1. **A sprite from a page** was three Instances: a part, a SurfaceGui and an ImageLabel. Since `lane/objects-02-decals` it is two, a part and a Decal ([objects.md](objects.md)).
+   What that saves hasn't been measured.
 2. **Buildings**, what is left on a server: the lists of neighbors 7.5 MB, the items 6.8 (22 numbers in a list for each), the timers of those that update
    2.2. A turret has some 50 fields and so room for 64, a bridge 39: below 33 each would take half, but they are read in every tick.
 3. **The interface**, some 20 MB that a tally sees: 5,000 elements at 4 to 5 KB. A button has 62 fields of its own, two lists of listeners and a cell for defaults.
