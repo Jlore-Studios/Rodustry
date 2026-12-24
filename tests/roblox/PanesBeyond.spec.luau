@@ -107,7 +107,7 @@ return keep({ Core, FileSystem, Time, UI, Vars }, {
 		assert.equal(taken, { 1, 1, 1 })
 	end),
 
-	["the hint of a derelict building sees the pointer pass over one"] = game(function(shown, built)
+	["the hint of a derelict building sees the pointer pass over one"] = game(function(shown)
 		local hints = Vars.ui.hints
 		local x, y = Core.graphics:getWidth() / 2, Core.graphics:getHeight() / 2
 		-- None is there to be shown now.
