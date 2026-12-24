@@ -321,7 +321,7 @@ for name, length in LENGTHS do
 	end
 end
 
--- With many teams a server notes where units are (src/core/entities/Squares), and turrets look there. Whoever moves one tells of it.
+-- With many teams a server notes where units are (src/core/entities/Squares), and turrets look there. A rest moves nobody, so it has nothing to tell.
 tests["a fight is the same with rests and units found by squares as with neither"] = function()
 	local many = Teams.MANY
 	local ok, err = pcall(function()
