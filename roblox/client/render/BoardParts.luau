@@ -16,8 +16,8 @@ type Piece = {
 	height: number,
 	flipX: boolean,
 	flipY: boolean,
-	-- Whether a member has it.
-	taken: boolean,
+	-- Whether it is among those that come in this turn.
+	comes: boolean,
 }
 
 -- A picture of a group: by member's place, its piece, its part and where that goes.
@@ -90,19 +90,24 @@ local function take(self: BoardParts, look: Backend.Look): Piece
 	for _, pieces in { self.spare[look] or {}, self.old[look] or {} } do
 		local piece = table.remove(pieces)
 		if piece ~= nil then
-			piece.taken = true
 			return piece
 		end
 	end
 	local sprite = self.backend:create(look)
 	self.backend:setColor(sprite, 1, 1, 1, 1)
-	return { sprite = sprite, look = look, width = -1, height = -1, flipX = false, flipY = false, taken = true }
+	return { sprite = sprite, look = look, width = -1, height = -1, flipX = false, flipY = false, comes = false }
 end
 
 -- Nobody has it any more. It goes away if it was on the screen.
 local function release(self: BoardParts, piece: Piece, visible: boolean)
-	piece.taken = false
-	if visible then
+	if piece.comes then
+		-- It came and leaves in the same turn.
+		local n = table.find(self.come, piece) :: number
+		table.remove(self.come, n)
+		table.remove(self.comeParts, n)
+		table.remove(self.comeTo, n)
+		piece.comes = false
+	elseif visible then
 		table.insert(self.gone, piece.sprite.part)
 		table.insert(self.goneTo, self.backend.AWAY)
 	end
@@ -178,6 +183,7 @@ local function follow(self: BoardParts, shown: Shown, group: any)
 				if picture ~= nil then
 					local piece = add(self, picture, group.regions[n], shown.level, op)
 					if n == shown.frame + 1 then
+						piece.comes = true
 						table.insert(self.come, piece)
 						table.insert(self.comeParts, piece.sprite.part)
 						table.insert(self.comeTo, picture.frames[#picture.frames])
@@ -198,16 +204,9 @@ local function flush(self: BoardParts)
 		table.clear(self.goneTo)
 	end
 	if #come > 0 then
-		for n = #come, 1, -1 do
-			if not come[n].taken then
-				-- It left again in the same turn.
-				table.remove(come, n)
-				table.remove(self.comeParts, n)
-				table.remove(self.comeTo, n)
-			end
-		end
-		if #come > 0 then
-			self.backend:send(self.comeParts, self.comeTo)
+		self.backend:send(self.comeParts, self.comeTo)
+		for _, piece in come do
+			piece.comes = false
 		end
 		table.clear(come)
 		table.clear(self.comeParts)

@@ -182,6 +182,58 @@ return keep({ Core }, {
 		assert.truthy(sprites > 200, "the scripts draw")
 	end,
 
+	["a layer and a sprite in one call are the same as in two"] = function()
+		local list = drawn.setup()
+		local function lines(
+			draw: (z: number, region: any, x: number, y: number, w: number, h: number) -> ()
+		): { string }
+			list:begin()
+			Draw.reset()
+			Draw.sort(true)
+			for i = 0, 60 do
+				local region = Core.atlas:find(if i % 3 == 0 then "plain" else "wide")
+				if i % 10 == 0 then
+					Draw.color(color({ i / 60, 0.5, 1, 1 - i / 100 }))
+				end
+				Draw.mixcol(color({ 0.25, 0.5, 1, 1 }), if i % 7 == 3 then 0.5 else 0)
+				draw((i * 37 % 61) / 7 - 20, region, i / 3, -i * 1.7, 5 + i % 4, 6)
+				-- on the layer that it left
+				Draw.rect(region, i, i)
+				assert.equal(Draw.z(), f32((i * 37 % 61) / 7 - 20))
+			end
+			Draw.sort(false)
+			Draw.reset()
+			local out = {}
+			for i = 0, list.count - 1 do
+				local parts: { any } =
+					{ list:source(i).name, list:kind(i), list:layer(i), list:color(i), list:mixColor(i) }
+				for _, value in { list:sprite(i) } do
+					table.insert(parts, value)
+				end
+				for _, value in { list:uv(i) } do
+					table.insert(parts, value)
+				end
+				out[i + 1] = table.concat(parts, " ")
+			end
+			return out
+		end
+		local two = lines(function(z, region, x, y, w, h)
+			Draw.z(z)
+			Draw.rect(region, x, y, w, h)
+		end)
+		assert.equal(#two, 122)
+		assert.equal(table.concat(lines(Draw.rectAt), "\n"), table.concat(two, "\n"))
+		-- What raises all layers raises these.
+		local function raised(z: number): number
+			return z + 3
+		end
+		Draw.zTransform(raised)
+		local high = lines(Draw.rectAt)
+		Draw.zTransform(nil)
+		assert.truthy(high[1] ~= two[1], "raised")
+		assert.equal(#high, 122)
+	end,
+
 	["a sprite reads back as its center, size and turn"] = function()
 		local list = drawn.setup()
 		Draw.reset()
