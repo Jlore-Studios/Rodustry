@@ -19,8 +19,9 @@
 --   a building's hitbox from its fields, where turrets that look for a target ask 19,000 buildings in a tick.
 -- - Nor is sized.hitbox: the hitbox method of units and bullets, a square of hitSize around x and y. HitboxComp sets it. Queries with
 --   intersect, fill and insert work out that box themselves for objects that have this very method, and ask all others.
--- - A node has sixteen fields: with one more, a Luau table takes twice the room, and a large map's trees have some 30,000 nodes.
---   So all trees have one tmp, which a hitbox is read from as soon as it is there.
+-- - A node has sixteen fields: with one more, a Luau table takes twice the room, and a large map's trees have some 50,000 nodes.
+--   So all trees have one tmp, which a hitbox is read from as soon as it is there. A leaf, as most are, has six, in half the room:
+--   the children and their edges come with makeChildren.
 local Rect = require("./Rect")
 local Seq = require("../../struct/Seq")
 
@@ -78,27 +79,8 @@ export type QuadTree = typeof(setmetatable({} :: Fields, QuadTree))
 local TMP = Rect.new()
 
 function QuadTree.new(bounds: Rect.Rect): QuadTree
-	return setmetatable(
-		{
-			tmp = TMP,
-			bounds = bounds,
-			objects = Seq.new(false),
-			botLeft = nil,
-			botRight = nil,
-			topLeft = nil,
-			topRight = nil,
-			leaf = true,
-			totalObjects = 0,
-			nearLeft = 0,
-			middleX = 0,
-			farRight = 0,
-			nearBottom = 0,
-			middleY = 0,
-			farTop = 0,
-			tileSize = nil,
-		} :: Fields,
-		QuadTree
-	)
+	local leaf = { tmp = TMP, bounds = bounds, objects = Seq.new(false), leaf = true, totalObjects = 0, tileSize = nil }
+	return setmetatable(leaf :: any, QuadTree)
 end
 
 -- The four children, made on the first split or fill.
