@@ -50,5 +50,18 @@
 		"units": 100.000,
 		"speed": 1.933,
 		"hash": "d6da4c41-11d718-c29e-837a446d"
+	},
+	"factory": {
+		"mean": 4.574,
+		"p95": 5.560,
+		"worst": 6.986,
+		"over": 0.000,
+		"opening": 9.293,
+		"memory": 156.884,
+		"start": 1.854,
+		"buildings": 3888.000,
+		"units": 0.000,
+		"speed": 2.332,
+		"hash": "ded3afe6-c06b5"
 	}
 }
