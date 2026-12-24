@@ -2,7 +2,7 @@
 -- Rodustry: original file (GPL-3.0).
 -- What is awake on a client in a sector with a large base, by kind and by how far it is from the view (docs/lanes/horizon.md):
 --
---   lune run tools/bases/awake [--sector serpulo-27] [--frames 60] [--length 1] [--rows 24]
+--   lune run tools/bases/awake [--sector serpulo-27] [--frames 120] [--length 1] [--rows 24]
 --
 -- One world, whose buildings and power graphs are updated as a client's are, interpreted, from three views one after another: at the
 -- core and over the most crowded place, both as wide as a small window shows, and there again as wide as a large one does with the view
@@ -13,7 +13,7 @@ local process = require("@lune/process")
 local landing = require("./landing")
 local loader = require("../../bench/loader")
 
-local options: { [string]: string } = { sector = "serpulo-27", frames = "60", length = "1", rows = "24" }
+local options: { [string]: string } = { sector = "serpulo-27", frames = "120", length = "1", rows = "24" }
 do
 	local i = 1
 	while i <= #process.args do
@@ -72,6 +72,30 @@ host.closing(function()
 		Turrets.update(not drawn)
 	end
 
+	-- Plays so many frames, each `by` units further to the right, and prints how long the usual ones and the long ones were. Returns ms in all.
+	local function timed(count: number, by: number?): number
+		local took, whole = {}, 0
+		for i = 1, count do
+			Core.camera.position.x += by or 0
+			local start = os.clock()
+			frame()
+			took[i] = (os.clock() - start) * 1000
+			whole += took[i]
+		end
+		table.sort(took)
+		print(
+			string.format(
+				"  %d frames of %.2f ms, the middle one %.2f, 95 in 100 within %.2f, the longest %.2f",
+				count,
+				whole / count,
+				took[math.ceil(count / 2)],
+				took[math.ceil(count * 0.95)],
+				took[count]
+			)
+		)
+		return whole
+	end
+
 	local function look(name: string, x: number, y: number, width: number, height: number)
 		Core.camera:resize(width * 8, height * 8)
 		Core.camera.position:set(x, y)
@@ -96,17 +120,14 @@ host.closing(function()
 			end
 			return #BANDS
 		end
+		print(string.format("\n%s: %d by %d tiles at %d, %d", name, width, height, x // 8, y // 8))
 		-- until those that can have come to rest
 		for _ = 1, 160 // length do
 			frame()
 		end
 
 		-- without a clock around each update, which costs too
-		local start = os.clock()
-		for _ = 1, frames do
-			frame()
-		end
-		local whole = (os.clock() - start) * 1000
+		local whole = timed(frames)
 
 		type Row = { name: string, counts: { number }, times: { number }, all: number, took: number }
 		local found: { [string]: Row } = {}
@@ -149,7 +170,6 @@ host.closing(function()
 		for _, build in builds do
 			standing[band(build)] += 1
 		end
-		print(string.format("\n%s: %d by %d tiles at %d, %d", name, width, height, x // 8, y // 8))
 		local function line(title: string, values: { number }, form: string, last: string)
 			local text = string.format("  %-22s", title)
 			for _, value in values do
@@ -234,6 +254,11 @@ host.closing(function()
 	look("the most crowded place", x, y, 60, 34)
 	x, y = crowded(160, 90)
 	look("drawn out over it", x, y, 160, 90)
+
+	print("\na flight over it, a tile a frame")
+	Core.camera:resize(480, 272)
+	Core.camera.position:set(800, y)
+	timed(400, 8)
 
 	Core.camera, net.client = camera, nil
 	world:close()
