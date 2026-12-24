@@ -923,6 +923,16 @@ local function buildingOf(seat: Seat, intent: any): any?
 	return nil
 end
 
+-- When the player had the whole world sent again last (/sync).
+local function syncedAt(seat: Seat): number?
+	for _, player in Groups.player do
+		if player:uuid() == seat.id then
+			return player:getInfo().lastSyncTime
+		end
+	end
+	return nil
+end
+
 -- A program that waited, with the links its processor has now: the editor doesn't change them, and what was linked since
 -- is.
 local function relinked(intent: any): any
@@ -1013,6 +1023,7 @@ function Game.take(self: Game, player: Player, data: buffer)
 		return
 	end
 	local session, round, state = seat.session, self.round, Vars.state
+	local synced = if intent.type == "tileConfig" then syncedAt(seat) else nil
 	-- While the filter had it, they may have left, or a new round or another sector of the campaign begun, which has another
 	-- state.
 	local function here(): boolean
@@ -1031,6 +1042,9 @@ function Game.take(self: Game, player: Player, data: buffer)
 				end
 				-- Their campaign goes on in another sector. Before anyone writes there.
 				hear(self)
+			elseif taken and waited and syncedAt(seat) ~= synced then
+				-- The world hears of it but for its writer, whose client has lost it with the world it had then.
+				self.world:apply(seat.id, { type = "requestBlockSnapshot", pos = intent.build })
 			end
 		end
 		if self.loading ~= nil then
