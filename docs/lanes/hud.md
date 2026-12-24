@@ -1,0 +1,72 @@
+# Lane: hud
+
+What the interface costs a player's frame. See [LANES.md](../LANES.md), and [speed.md](speed.md) for the scenes that are measured.
+
+The goal of six lanes together is 60 frames a second for a player: this client's script at most 6 ms a frame on average. In
+Studio (2026-12-24, a window of 911x416, interpreted) the interface took 7.5 ms in each frame that it had, every other one of a
+fight. Next to nothing on it changes, so next to nothing should be done.
+
+This lane has `roblox/client/Screen` (but whose turn it is: `Screen.turn` is the pace lane's), `render/ScreenBackend`,
+`src/core/arc/scene` and `src/core/ui`.
+
+## How the interface is drawn
+
+`HostApplication.frame` → `Launcher` → `Screen.turn` (does the interface have this frame?) → `Screen.frame` → `UI.update` →
+`Scene.act` and `Scene.draw`, which go to the panes → `Screen` shows those that changed.
+
+- **A pane** (`src/view/Panes.luau`) is a child of the scene's root or of a group that only holds others (`hudGroup`): the minimap, the
+  waves, the items of the core, the blocks to build, the chat, each dialog. It has a draw list of its own, and on the screen a
+  `SpriteFrame` of its own in a frame of the ScreenGui (`ScreenBackend.layer`).
+- The header of `Panes` says when one is due. In short: one that changes, 30 times a second; one that shows the same again, 5 times;
+  at once, what is new, was laid out anew, moves, is pointed at, held or written in. A press is acted by all in its own frame.
+- A pane that drew the same as before isn't shown again: the bytes of the two lists are compared.
+- `Panes.KEEPS = false` gives every pane every frame, as upstream does. Two specs play the interface both ways and compare the
+  pictures: `tests/view/Panes.spec` (random scenes, and each reason to be due by itself) and `tests/roblox/Panes.spec` (the whole
+  client: the menu, a game, its dialogs, chat, another window).
+
+### What to mind
+
+- Whoever adds, removes or resizes an element needs nothing: that invalidates the layout up to the pane, and it shows in the next frame.
+  A change of a color or of a flag from outside of the scene shows a fifth of a second later at most.
+- What has to follow something in the world faster is hurried by `Screen` (`follow`, `point`).
+- `Time.delta` in an element's `act` or `draw` is what went by since the pane's last one, and nothing while it was hidden.
+- A step of the draw list that isn't a scissor (a planet's mesh, the editor's floor, a buffer) has its pane drawn in each of the
+  interface's frames, since `Charts`, `Sheets` and `Scene` work on over several frames.
+- `Core.scene:act(0)` from within an element's update acts its pane alone.
+
+## Measuring
+
+```sh
+FRAME=1 MODE=towerDefense WINDOW=911x416 sh tools/play/run.sh tools/play/interface.txt   # each fragment and dialog by itself
+sh tools/before.sh origin/main
+FPS=30 MODE=towerDefense WINDOW=911x416 sh tools/frame/pair.sh build/before tools/play/fight.txt
+MENU=1 FPS=15 MODE=campaign SECTOR=serpulo-27 WINDOW=911x416 sh tools/frame/pair.sh build/before tools/bases/client.txt
+```
+
+What one time of each costs in a container, in ms, interpreted (`interface.txt`), with nothing kept:
+
+| | elements | commands | act | draw | show |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| minimap (no units) | 3 | 16 | 0.01 | 0.06 | 0.04 |
+| waves, menu button | 23 | 70 | 0.03 | 0.16 | 0.20 |
+| items of the core | 17 | 24 | 0.03 | 0.07 | 0.07 |
+| "enemy spawn near", clear | 3 | 55 | 0.01 | 0.05 | 0.04 |
+| blocks to build | 67 | 78 | 0.25 | 0.42 | 0.17 |
+| the same, pointing at a turret | 81 | 150 | 0.27 | 0.69 | 0.34 |
+| chat, 5 lines | 1 | 267 | 0.00 | 0.20 | 0.44 |
+| list of players, 1 | 17 | 96 | 0.03 | 0.20 | 0.22 |
+| tech tree | 43 | 235 | 0.16 | 0.64 | 0.43 |
+| database | 918 | 399 | 0.83 | 1.76 | 0.61 |
+| settings | 32 | 132 | 0.02 | 0.28 | 0.31 |
+
+## Slices
+
+1. `lane/hud-01-panes`: the panes. In the fight at 30 frames a second, in a container, interpreted, three runs in turns, a frame's mean:
+   `Screen.frame` 2.58 → 0.85 ms, of which `UI.update` 1.42 → 0.67. The whole frame takes 0.90 of the time in the fight, 0.92 in the factory
+   and 0.97 to 1.00 in the largest base, by `tools/frame/pair`.
+
+## Next
+
+- The minimap with many units is the largest thing left in a fight: 136 commands for 120 units, each of which turns and moves.
+- The database: 918 elements for the 100 that are seen.
+- Within a pane: labels' suppliers less often, and elements with nothing to act.

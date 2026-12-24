@@ -1177,7 +1177,9 @@ local function reads(): string
 	local lines: { [number]: { { x: number, text: string } } } = {}
 	local rows: { number } = {}
 	for _, object in player.parent:FindFirstChild("Rodustry"):GetDescendants() do
-		local place = if object.ClassName == "TextLabel" and object.Visible then object.Position else nil
+		local layer = object:FindFirstAncestor("Layer")
+		local seen = object.ClassName == "TextLabel" and object.Visible and (layer == nil or layer.Visible)
+		local place = if seen then object.Position else nil
 		-- From the bottom left, down: what is off the screen isn't read, and neither is what is clear.
 		if
 			place ~= nil
