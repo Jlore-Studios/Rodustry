@@ -129,10 +129,12 @@ return keep({ Core, Vars }, {
 	["each intent of the page is one, and has the fields that it says and no others"] = closing(function()
 		local world = Rodustry.createWorld({ mode = "towerDefense", seed = 1 })
 		world:join({ id = "1", name = "Ann", admin = true })
+		-- One is only for who watches.
+		world:join({ id = "2", name = "Ben", watches = { canStep = true } })
 		world:step(60)
 		-- What a field that isn't there gets, and one that is there but wrong doesn't.
 		local function takes(name: string, field: string): boolean
-			local ok, why = world:apply("1", { type = name, [field] = print })
+			local ok, why = world:apply(if name == "watch" then "2" else "1", { type = name, [field] = print })
 			assert.equal(ok, false)
 			assert.truthy(string.find(why, "one of those in docs/API.md", 1, true) == nil, name)
 			return why ~= `{name} has a field it can't have`
@@ -140,6 +142,7 @@ return keep({ Core, Vars }, {
 		-- The server fills these in.
 		local hidden = { snapshotID = true, unitID = true, dead = true, finalBatch = true }
 		local count = 0
+		local watch: { [string]: any } = {}
 		for row in string.gmatch(under("## Intents"), "\n(| `[^\n]+ |)") do
 			local first, fields = string.match(row, "^| ([^|]+) | (.*) |$")
 			for name in string.gmatch(first :: string, "`(%w+)`") do
@@ -152,6 +155,13 @@ return keep({ Core, Vars }, {
 				for field in string.gmatch(fields :: string, "`(%w+)%?`") do
 					assert.truthy(takes(name, field), `{name}: {field}`)
 				end
+				if name == "watch" then
+					-- One of them has to be there, so none is said to be left out.
+					for field in string.gmatch(string.split(fields :: string, ":")[1], "`(%w+)`") do
+						assert.truthy(takes(name, field), `{name}: {field}`)
+						watch[field] = true
+					end
+				end
 				for _, param in if CallData[name] ~= nil then CallData[name][1].params else {} do
 					local java, field = string.match(param, "^(%S+) (%S+)$")
 					if java == "Player" and field ~= "other" or hidden[field :: string] then
@@ -162,10 +172,37 @@ return keep({ Core, Vars }, {
 				end
 			end
 		end
-		assert.equal(count, 29)
+		assert.equal(count, 30)
+		-- It is no call of upstream's, and says itself what it has.
+		local _, has = world:apply("2", { type = "watch" })
+		assert.equal(has, "watch has one of step, player and everything")
+		assert.equal(sorted(watch), { "everything", "player", "step" })
+		local _, whose = world:apply("1", { type = "watch", step = 1 })
+		assert.truthy(whose ~= nil, "nobody who plays steps")
 		for _, name in rows(under("## The campaign")) do
 			assert.truthy(name == "type" or Campaign.takes(name), name)
 		end
+	end),
+
+	["what one who watches may see has the fields that the page says and no others"] = closing(function()
+		local world = Rodustry.createWorld(SMALL)
+		world:join({ id = "1", name = "Ann" })
+		world:join({ id = "2", name = "Ben", watches = {} })
+		local fields = rows(under("## Watching"))
+		for _, name in fields do
+			assert.equal(
+				(pcall(world.watch, world, "2", { [name] = if name == "player" then "1" else true })),
+				true,
+				name
+			)
+		end
+		assert.equal((pcall(world.watch, world, "2", { noSuchField = true })), false)
+		local list = string.match(fs.readFile("src/api/World.luau"), "\nlocal WATCHES[^\n]-= {(.-)}") :: string
+		local taken = {}
+		for name in string.gmatch(list, "(%w+) = ") do
+			taken[name] = true
+		end
+		assert.equal(fields, sorted(taken))
 	end),
 
 	["the first script makes a world and closes it"] = closing(function()

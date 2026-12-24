@@ -76,6 +76,7 @@ It is a frozen handle that holds nothing. What its methods return is frozen too,
 |---|---|
 | `step(ticks?, length?)` | Runs the game on by that many ticks (1), sixty of which are a second, in updates of `length` ticks each ("Steps", below). |
 | `join(options)`, `leave(id, reason?)`, `players()` | Lets a player in or out, and lists those who play. A `reason`, a text, is shown to the one who is out. |
+| `watch(id, watches)`, `watchers()` | Says anew what somebody may see who only watches, and lists those who do ("Watching", below). |
 | `packets(id)` | The bytes for a player's client since the last call ("Clients", below). |
 | `apply(id, intent)` | Does what a player asks, or says why not. |
 | `startRound(which?)`, `hexes()` | For modes that play in rounds ("Rounds", below). |
@@ -836,7 +837,7 @@ error is a warning in the server's log:
   does. If it takes longer, fails or returns what is no whole number, its last answer for that player counts. If there is none yet
   they have no limit, for a fault in your script shouldn't cost a player their work, and it is asked again for the next schematic.
 
-**What `start` returns** has these functions. A text that you give for players to read (a reason, a text of `say`, the server's `name`, a
+**What `start` returns** has these functions. A text that you give for players to read (a reason, a text of `say` or `tell`, the server's `name`, a
 map's name) is UTF-8 and has 10,000 bytes at most. A `player` is a `Player`. Anything else is an error, before anything is done:
 
 | Function | What it does |
@@ -1329,8 +1330,8 @@ The demo place is such a server if the attributes of its `ServerStorage` say so:
 ### Which names are yours to use
 
 - `Server`, what `require(RodustryServer)` returns: `start`, `playlist`, `dataStore`, `campaignStore`, `packsIn`, `admins`, and `MENU` and `PAUSED`, the lists of the
-  menus' entries. Of what `start` returns, the eleven functions above.
-- `ReplicatedStorage.Rodustry.api`, on the server: this module ("The module", above), for `readPack`, `maps` and the like. The
+  menus' entries. Of what `start` returns, the twelve functions above.
+- `ReplicatedStorage.Rodustry.api`, on the server: this module ("The module", above), for `readPack`, `readMap` and the like. The
   server's world is its one world, and is `Server`'s to change: `createWorld` of your own would fail while it is there.
 
 - In `ServerStorage.RodustryMessages`, if `roblox/messages` is in the place: `Ask`, `Question` and `Told`, with the messages above.
