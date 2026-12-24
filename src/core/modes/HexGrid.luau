@@ -16,6 +16,8 @@ export type HexGrid = typeof(setmetatable(
 		-- The middle tiles, of the hexes and then of one more ring around them, which is wall. From 1: hex h is at h + 1.
 		xs: { number },
 		ys: { number },
+		-- How far a hex's tiles are from its middle at most, in x and in y.
+		reach: number,
 	},
 	HexGrid
 ))
@@ -51,7 +53,11 @@ function HexGrid.new(config: HexConfig.HexConfig): HexGrid
 		end
 	end
 
-	return table.freeze(setmetatable({ size = reach * 2 + 1, count = count, xs = xs, ys = ys }, HexGrid))
+	-- A hex's corner is spacing / sqrt(3) from its middle, and every middle is rounded, to half a tile off in x and in y.
+	local corner = math.ceil(spacing / math.sqrt(3)) + 2
+	return table.freeze(
+		setmetatable({ size = reach * 2 + 1, count = count, xs = xs, ys = ys, reach = corner }, HexGrid)
+	)
 end
 
 -- The indices from 1, in xs and ys, of the middle nearest to a tile and of the next nearest, and the two distances
