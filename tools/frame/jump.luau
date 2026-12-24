@@ -136,12 +136,12 @@ end
 
 -- What a jump took: go puts the camera somewhere, frame plays one frame and returns the seconds of its script, and box is what the camera sees.
 function jump.measure(name: string, go: () -> (), frame: () -> number, floors: any, chunks: any, box: () -> { number })
-	reads, fixes, fresh = 0, 0, 0
-	local began = now
 	local longest, first = 0, 0
 	local whole, half = nil :: number?, nil :: number?
 	local all, there, after = 0, 0, 0
 	go()
+	reads, fixes, fresh = 0, 0, 0
+	local began = now
 	for i = 1, 240 do
 		local took = frame()
 		if i <= 2 then

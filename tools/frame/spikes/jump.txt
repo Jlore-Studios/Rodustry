@@ -50,10 +50,10 @@ end)
 -- The player's unit is far from the core when it dies, where the camera went with it. Then they come back at the core.
 look()
 local far = places[1]
-Vars.player:unit():set(far[1] * tile, far[2] * tile)
+Vars.player.unit:set(far[1] * tile, far[2] * tile)
 play(120)
 jump("a respawn", function()
-	server("for _, player in Groups.player do if not player:dead() then player:unit():kill() end end")
+	server("for _, player in Groups.player do if not player:dead() then player.unit:kill() end end")
 	local ticks = 0
 	repeat
 		play(1)
