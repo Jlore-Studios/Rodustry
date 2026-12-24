@@ -52,10 +52,20 @@ function SectorRect.new(radius: number, center: any, top: any, right: any, rotat
 	return self
 end
 
-function SectorRect.project(self: any, sx: number, sy: number): any
+-- project's x, y and z, each float step as Vec3.add takes it, without the vector.
+function SectorRect.coordinates(self: any, sx: number, sy: number): (number, number, number)
 	local nx = f32(f32(sx - 0.5) * 2)
 	local ny = f32(f32(sy - 0.5) * 2)
-	return self.result:set(self.center):add(self.right, nx):add(self.top, ny)
+	local center, right, top = self.center, self.right, self.top
+	return f32(f32(center.x + f32(right.x * nx)) + f32(top.x * ny)),
+		f32(f32(center.y + f32(right.y * nx)) + f32(top.y * ny)),
+		f32(f32(center.z + f32(right.z * nx)) + f32(top.z * ny))
+end
+
+function SectorRect.project(self: any, sx: number, sy: number): any
+	local result = self.result
+	result.x, result.y, result.z = self:coordinates(sx, sy)
+	return result
 end
 
 function Sector.construct(self: Sector, planet: any, tile: any)

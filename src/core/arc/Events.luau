@@ -1,7 +1,7 @@
 --!strict
 --!native
 -- Rodustry: derived from Arc arc-core/src/arc/Events.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-10. Changes: classes are metatables; fire(Class, T) is fireAs, and collect is new.
+-- Translated to Luau by Jlore Studios, 2026-12-10. Changes: classes are metatables; fire(Class, T) is fireAs, and onStatic and collect are new.
 
 -- Simple global event listener system.
 --
@@ -45,6 +45,12 @@ function Events.run(trigger: any, listener: () -> ())
 	end)
 end
 
+-- on(), for what a module listens for as it loads: Java's static blocks. Such a listener stays for good, so collect()
+-- leaves it alone. A module loads once, often in the middle of what somebody collects, and nothing would add it again.
+function Events.onStatic(class: any, listener: Listener)
+	table.insert(get(class), listener)
+end
+
 -- Only use this method if you have the reference to the exact listener object that was used.
 function Events.remove(class: any, listener: Listener): boolean
 	local listeners = get(class)
@@ -79,9 +85,9 @@ function Events.fireAs(class: any, event: any)
 	fire(class, event)
 end
 
--- Runs fn, and returns a function that removes every listener fn added, and one that adds them again, after the others
--- there are. Not upstream's: Java makes the objects that listen once per process, but here a process can hold one game
--- after another.
+-- Runs fn, and returns a function that removes every listener fn added, but for onStatic's, and one that adds them again,
+-- after the others there are. Not upstream's: Java makes the objects that listen once per process, but here a process can
+-- hold one game after another.
 function Events.collect(fn: () -> ()): (() -> (), () -> ())
 	local outer = collecting
 	local mine = {}

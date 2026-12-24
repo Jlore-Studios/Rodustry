@@ -68,7 +68,7 @@ LandingPad.waiting = ObjectMap.new()
 LandingPad.lastUpdateIdHi = 4294967295
 LandingPad.lastUpdateIdLo = 4294967295
 
-Events.on(EventType.ResetEvent, function(_e: any)
+Events.onStatic(EventType.ResetEvent, function(_e: any)
 	LandingPad.waiting:clear()
 	LandingPad.lastUpdateIdHi = 4294967295
 	LandingPad.lastUpdateIdLo = 4294967295

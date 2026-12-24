@@ -170,6 +170,21 @@ another part of their image and 121 sized and placed.
    14.70 ms before and 14.77 after. What Roblox itself saves can only be measured in Studio. 3 pixels of 379,000 differ in two of the three pictures, by 20 of 255 at most.
    - Only a ring that goes all of the way around, in one solid color. A larger one is one rectangle a side, as before.
    - Tried and left out: one indicator for all enemies in the same direction, to a quarter of a degree. It saved 8 of 42.
+10. `lane/speed-12-steps`: what of the simulation can wait. `Logic.update` 8.0 to 7.0 ms and a frame 22.3 to 21.3, the medians of three
+   pairs that ran side by side with 20 frames a second, better in each.
+   - **A client's turrets** have their update in the frame that draws the world, with the time of both (`src/view/Turrets.luau`, by
+     `Logic.updateBuildings`): the buildings' share 1.6 to 1.2 ms. Not those that a player controls, that have a beam or another
+     `updateTile` of their own, or that reload in under 18 ticks. In 400 frames of the fight they shot 128 times and not 124, with 236
+     bullets and not 232.
+   - **A weapon at rest** isn't asked where its bullet would leave it (`Weapon.update`). That changes no state, on a server either: units
+     4.0 to 3.5 ms.
+   - **Left in every frame**, since all of it is some 0.5 ms and it would look worse: bullets (their first step is none and their
+     last is cut short, so with longer steps they end before their target, and they would stand while all else glides), and with
+     them their collisions; effects, whose timing would double for 0.03 ms; fires, puddles and weather, of which the fight has none.
+   - **Conveyors** and what else hands on items pass one an update at most. With 20 frames a second a titanium conveyor, 11 items a
+     second, would back up on the client alone. Buildings far away or at rest are the lane `bases`'s: its work can go into the same
+     hook.
+   - Pictures can't be held to the byte here: a shot that comes a frame later shakes the camera at another moment.
 
 ## Where a client differs from upstream
 
@@ -180,6 +195,8 @@ another part of their image and 121 sized and placed.
   are and how they are turned is as ever in each. What shoots, holds a beam, draws a trail, builds, mines or falls, tanks and
   players don't wait. **The teams' statistics** (what `Units` searches, and what is counted) are up to two frames old.
 
+- **Turrets** (`Turrets`, 10. above) turn and shoot in every other frame, the one that draws, so a shot and its sound come up to a
+  frame later.
 - **Far units** (`FarUnits`, by `Logic.updateUnits`, which only the client's entry script sets, and only in a server's game). A
   unit more than 4 tiles outside the view takes its place and turn from the snapshots in every frame, as upstream's. The rest of
   its update comes every 24 ticks, with `Time.delta` and its way being those of all the frames since: its weapons turn, its legs
@@ -195,8 +212,9 @@ another part of their image and 121 sized and placed.
 The profile is flat: no function has more than 2 ms of its own, few more than 0.8. Of 22 ms a frame here (20 frames a second),
 `Logic.update` is 7, `Renderer.update` 4, `WorldView.show` 3.8, the interface 3 and the rest 2.5.
 
-- Turrets without a target could wait for the frame that doesn't draw, as units do: some 0.3 ms. They would find a target a frame
-  later, so what they shoot on this client would too.
+- **What Studio says** of 27.4 ms of script a frame, on 2026-12-23: `Stage.game` 13.7, `Logic.update` 8.1, `Screen.turn` 2.8. A frame
+  there is our script plus a constant: Studio's own 10 ms, which a player doesn't have, and some 6 to draw the world. Telling
+  Roblox nothing at all would save 5 of 49 ms, nearly all of it our script's. So only less script helps.
 - **By kind of frame**, 60 frames in each of three runs: one that draws the world takes about 14.5 ms, one that draws the
   interface 15.5, both 24, neither 9.5 (only 5 of 60, so a rough figure). The simulation runs in all of them. By these, the world
   in every third frame, not every second, would save some 0.8 ms of 14.7, and what moves by itself would step more coarsely.

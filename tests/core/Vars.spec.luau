@@ -15,6 +15,7 @@ local Vars: any = require("../../src/core/Vars")
 local Version = require("../../src/core/core/Version")
 local assert = require("../assert")
 local json = require("../../tools/json")
+local steps = require("../steps")
 
 return {
 	["each initWorld replaces the last one's world, and init drops it"] = function()
@@ -70,6 +71,54 @@ return {
 		Core.settings = settings
 		Vars.init()
 		assert.equal(Vars.universe, nil)
+	end,
+
+	-- Mods does, which a world's making loads: its listener went with the first world of a process, for good.
+	["what listens as it loads outlives the world it loaded for"] = function()
+		-- Modules of their own, none of them loaded yet: another spec may have loaded these.
+		local fresh = steps.new().require
+		local events = fresh("src/core/arc/Events")
+		-- By its line of code, how many listeners a module's body has added.
+		local static: { [string]: number } = {}
+		local function count(listener: any, by: number)
+			local source, line = debug.info(listener, "sl")
+			local path = string.match(source, "src/core/[%w/]+")
+			if path == nil then
+				return
+			end
+			local code = string.split(fs.readFile(`{path}.luau`), "\n")[line]
+			if string.find(code, "^Events%.%a+%(") ~= nil then
+				static[`{path}:{line}`] = (static[`{path}:{line}`] or 0) + by
+			end
+		end
+		local remove = events.remove
+		for _, name in { "on", "onStatic" } do
+			local on = events[name]
+			events[name] = function(class: any, listener: any)
+				count(listener, 1)
+				on(class, listener)
+			end
+		end
+		events.remove = function(class: any, listener: any): boolean
+			count(listener, -1)
+			return remove(class, listener)
+		end
+		local vars = fresh("src/core/Vars")
+		vars.headless = true
+		vars.init()
+		vars.content:createBaseContent()
+		vars.initWorld()
+		vars.init()
+		local seen, gone = 0, {}
+		for where, left in static do
+			seen += 1
+			if left ~= 1 then
+				table.insert(gone, `{where}: {left}`)
+			end
+		end
+		assert.none(gone, "listeners of a module's own, and how many are left")
+		-- Vars has one itself, and so have Mods and what the content loads.
+		assert.truthy(seen >= 5, `{seen} seen`)
 	end,
 
 	["init lists the locales by their names, as Java's, and the router's last"] = function()

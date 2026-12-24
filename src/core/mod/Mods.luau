@@ -420,7 +420,7 @@ function Mods.new(): Mods
 	}, Mods) :: any
 end
 
-Events.on(EventType.ClientLoadEvent, function()
+Events.onStatic(EventType.ClientLoadEvent, function()
 	local mods = Vars.mods
 	-- A spec may have a stand-in there.
 	if Obj.instanceOf(mods, Mods) then
