@@ -71,6 +71,19 @@ A frame that waits there, or for an answer of the server's, goes on by itself, a
 - What is further off than 48 units was put there, and is there at once. A camera that went further than it sees, too.
 - If the game's frame is done in Roblox's own, all is shown just where the game has it, to the bit.
 
+**On a slow client the parts take turns** (`Glides.hold`). A part that is moved costs Roblox about as much as us, in each frame anew. So while
+frames take longer than 1/54 s on average, half of the entities have their parts moved in one frame and the other half in the next, and
+one that went less than a pixel (`LEAST`) waits until that adds up. The places themselves (`x` and `y`) go on in each frame as before.
+
+- One that goes is put half a step ahead, though never beyond the place that the game has it at. So it is as far ahead of its place in one
+  frame as it is behind in the next, and nothing seems slower or later. Without that it would be a whole step behind.
+- Nothing is ever more than `Glides.MOST`, 2 pixels, from its place. What is so fast that it would be, as most bullets, moves in each frame.
+- So do the player's own unit, what is within 24 world units (`NEAR`) of where they point, and the camera.
+- A new picture has everything in its place, and that frame moves nothing else.
+- A client that has 60 pictures a second is never slow, so nothing changes for it. One that has them only by taking turns stops doing so after 2
+  seconds, finds out, and waits twice as long before it tries again, up to 32.
+- `Glides.MOST = 0` turns it off while the game runs.
+
 A new picture has everything where it is shown now, not where the game drew it (`Glides.adopt`, `DrawList.shift`), so nothing jumps back.
 
 ### Input
@@ -153,6 +166,28 @@ Three runs of each in turn, against the train that this slice was joined to (`tr
 
 `sh tools/frame/pair.sh` has a clock that stands, so there every frame is whole: it says what the change costs a client without slices.
 
+### Slice 2: fewer parts moved between two pictures
+
+Studio, with the tenth batch in the fight: 41 to 44 frames a second, and 54 with `WorldView.glide` doing nothing. So gliding cost 2.2 to 4.5 ms
+of a frame, 1.3 of them our script and the rest Roblox's.
+
+`VSYNC=0` has the model wait for no picture, as Studio does, and `MOVED=6` counts so many µs for each part moved: with `ROBLOX=11`, gliding costs
+what it did in Studio. `sh tools/before.sh`, then `FPS=real SPEED=1.9 PACE=6 VSYNC=0 ROBLOX=11 MOVED=6` and `tools/frame/even.txt` as above.
+
+Three runs of each in turn against `train/1224-m`:
+
+| | fight, before | now | flying over it, before | now |
+|---|---|---|---|---|
+| frames a second | 48.2, 48.7, 49.0 | 51.2, 51.0, 50.5 | 52.0, 52.0, 52.0 | 52.5, 52.5, 52.5 |
+| parts moved in a frame that glides | 401, 400, 398 | 232, 240, 241 | 260, 256, 250 | 220, 211, 220 |
+| in one with a new picture | 844, 850, 841 | 827, 834, 824 | 411, 384, 396 | 395, 402, 386 |
+| script, ms a frame | 6.7, 6.5, 6.3 | 6.2, 6.1, 6.5 | 6.5, 6.4, 6.4 | 6.4, 6.5, 6.5 |
+| units off an even way, px on average | 0.38, 0.40, 0.38 | 0.86, 0.79, 0.80 | 0.34, 0.43, 0.31 | 0.85, 0.98, 0.91 |
+| 99 in 100 within, px | 1.6, 1.6, 1.7 | 2.7, 2.2, 2.2 | 1.3, 1.4, 1.0 | 2.2, 2.9, 3.2 |
+
+So it saves two fifths of the parts and some 2 frames a second, and what glides is less even for it: a little under a pixel off, twice as much as
+before. Whether that shows is for an eye in Studio.
+
 ## Other lanes' files
 
 `src/view/DrawList` (`shift`), `SpriteFrame.glide` and `WorldView.glide` (places can be given, and steps too small to see add up), `Screen.frame`,
@@ -163,8 +198,8 @@ between two writes that belong together. A long piece without one is what limits
 
 ## Next
 
-2. **Fewer parts moved between two of the game's frames**: it costs Roblox as much as our script. What lies outside the view needn't glide, and of
-   what does, not every part in each frame.
+2. **Fewer parts moved by a new picture**: 850 in a fight, against 240 in a frame that glides. A mech's legs and body stray from the way the unit
+   goes, so many of them move by less than anybody sees.
 3. **Showing the world is one piece of 4 to 7 ms**, and once in a while, as a picture is first shown, 30 to 40. A backend that notes what it is told
    and does it all at once would let `SpriteFrame.show` wait inside. The interface has 2 to 4 ms of the same.
 4. What glides, and `Breaks.beside` with its 4 ms, come on top of the budget. They should be a part of it.

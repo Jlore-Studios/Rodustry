@@ -847,6 +847,72 @@ local tests = {
 		end)
 	end,
 
+	["on a slow client a unit's parts move in every other frame and stay within two pixels, and on another in each"] = function()
+		with(false, nil, function(shown)
+			local camera: any = { ViewportSize = roblox.Vector2.new(WIDTH, HEIGHT) }
+			local folder = roblox.Instance.new("Folder")
+			local atlas, seen = Core.atlas, Core.camera
+			local stage = shown.host.load("roblox/client/Stage").new(camera, folder)
+			Core.atlas, Core.camera = atlas, seen
+			local pace = { clock = 0, time = 0, seconds = 0, sliced = true }
+			stage.pace = pace
+			local renderer, delta, input = Vars.renderer, Time.delta, Core.input
+			Core.input = setmetatable({
+				getKeyboard = function(): any
+					return { justPressed = { size = 0 }, justReleased = { size = 0 }, axes = { size = 0 } }
+				end,
+			}, { __index = input })
+			local unit: any = nil
+			for _, other in Groups.unit do
+				unit = other
+			end
+			local ok, why = pcall(function()
+				Time.delta = 1
+				renderer.update = function()
+					busyworld.look(240, 200, 4)
+					renderer:draw()
+				end
+				for _, case in { { 1 / 60, 1 }, { 0.022, 0.5 } } do
+					local seconds, share = case[1], case[2]
+					unit:set(200, 200)
+					-- Nine frames of the screen's to one of the game's, 80 pixels a second.
+					local moved, frames, most = 0, 0, 0
+					for f = 1, 270 do
+						pace.time += seconds
+						if f % 9 == 0 then
+							unit.x += 20 * seconds * 9
+							pace.clock, pace.seconds = pace.time, seconds
+							stage:game()
+						end
+						if stage.view == nil then
+							continue
+						end
+						local sprites, glides = stage.view.sprites, stage.glides
+						local number: number? = nil
+						for n = 1, sprites.entityCount do
+							number = if sprites.entities[n] == unit then n else number
+						end
+						local before = if number ~= nil then sprites.entityX[number] else 0
+						stage:between(seconds, pace.time)
+						if f > 90 and f % 9 ~= 0 and number ~= nil then
+							local at = sprites.entityX[number]
+							frames += 1
+							moved += if at ~= before then 1 else 0
+							most = math.max(most, math.abs(at - glides.x[number]) * 4)
+						end
+					end
+					assert.truthy(frames > 100, tostring(frames))
+					assert.near(moved / frames, share, 0.1)
+					assert.truthy(most <= (if share == 1 then 1 / 8 else 2 + 1 / 8), tostring(most))
+				end
+			end)
+			Core.input, Time.delta, renderer.update = input, delta, nil
+			if not ok then
+				error(why, 0)
+			end
+		end)
+	end,
+
 	["a click means what the player saw, though the game's camera is elsewhere by then"] = function()
 		with(false, nil, function(shown)
 			local camera: any = { ViewportSize = roblox.Vector2.new(WIDTH, HEIGHT) }
