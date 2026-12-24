@@ -61,7 +61,9 @@ What one time of each costs in a container, in ms, interpreted (`interface.txt`)
 
 ## Slices
 
-1. `lane/hud-01-panes`: the panes.
+1. `lane/hud-01-panes`: the panes. In the fight at 30 frames a second, in a container, interpreted, three runs in turns, a frame's mean:
+   `Screen.frame` 2.58 → 0.85 ms, of which `UI.update` 1.42 → 0.67. The whole frame takes 0.90 of the time in the fight, 0.92 in the factory
+   and 0.97 to 1.00 in the largest base, by `tools/frame/pair`.
 
 ## Next
 
