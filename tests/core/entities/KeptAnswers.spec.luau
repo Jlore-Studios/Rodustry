@@ -78,8 +78,47 @@ return keep({ Idle, Vars }, {
 			assert.equal(Idle.watchAccept(bridge, router, router), true)
 			at(13, 10).tile:remove()
 			assert.equal(Idle.watchAccept(bridge, router, router), false)
+			world:step(2)
+			assert.equal(Idle.watchAccept(bridge, router, router), false, "nor once it has looked")
 			set("bridge-conveyor", 13, 10)
 			assert.equal(Idle.watchAccept(bridge, router, router), true)
+		end
+	),
+
+	["who waits for a bridge follows its other end, whether the bridge has looked at it yet or not"] = within(
+		{ { "bridge-conveyor", 10, 10 }, { "bridge-conveyor", 13, 10 }, { "router", 9, 10 } },
+		function(world)
+			local bridge, router = at(10, 10), at(9, 10)
+			bridge:configured(nil, at(13, 10):pos())
+			local function follows(): boolean
+				local followers = rawget(at(13, 10), "followers")
+				return followers and table.find(followers, router) ~= nil or false
+			end
+			assert.equal(Idle.watchAccept(bridge, router, router), true)
+			assert.equal(follows(), true, "before the bridge's update")
+			world:step(3)
+			Idle.changed(at(13, 10))
+			assert.equal(follows(), false, "it was told")
+			world:step()
+			assert.equal(Idle.watchAccept(bridge, router, router), true)
+			assert.equal(follows(), true, "after it")
+		end
+	),
+
+	["whether the dump of one item is refused goes by that item"] = within(
+		{ { "mechanical-drill", 10, 10 }, { "container", 12, 10 } },
+		function()
+			local drill, container = at(10, 10), at(12, 10)
+			local copper, lead = Vars.content:item("copper"), Vars.content:item("lead")
+			container.items:add(copper, container:getMaximumAccepted(copper))
+			drill.items:add(copper, 3)
+			assert.equal(drill:dumpBlocked(lead), true, "it has none")
+			drill.items:add(lead, 3)
+			assert.equal(drill:dumpBlocked(copper), true, "no room")
+			assert.equal(drill:dumpBlocked(lead), false, "room")
+			assert.equal(drill:dumpBlocked(), false, "room for one of them")
+			container.items:add(lead, container:getMaximumAccepted(lead))
+			assert.equal(drill:dumpBlocked(lead), true, "no room for either")
 		end
 	),
 

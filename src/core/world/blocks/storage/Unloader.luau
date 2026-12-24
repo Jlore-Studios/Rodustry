@@ -232,8 +232,9 @@ function UnloaderBuild.isPossibleItem(self: any, item: any): boolean
 	return providers > 0 and receivers > 0 and (providers > 1 or receivers > 1 or provider ~= receiver)
 end
 
--- While nextItem looks: for each that can give something now, how much it holds by slot, and its ContainerStat.
-local stocks: { { number } }, givers: { any } = {}, {}
+-- While nextItem looks: for each that can give something now, how much it holds by slot, and where in the trades its ContainerStat is.
+-- Nothing of a building may stay in them: it would hold its whole world once that is gone. So givers are numbers, and stocks are let go of.
+local stocks: { { number } | false }, givers: { number } = {}, {}
 
 -- The item to move next, or nil, and the last that upstream's search asks isPossibleItem of. Goes by what isPossibleItem would say,
 -- without the stats, and so with no more questions than that takes.
@@ -245,13 +246,14 @@ local function nextItem(self: any): (any, any)
 	local allItems = Unloader.allItems
 	local l, rotations = #allItems, self.rotations
 	local giving = 0
+	local found: any = nil
 	-- whether anybody takes
 	if last >= first then
 		for at = 2, first - 1, GIVER do
 			local other = trades[at + 1]
 			if not trades[at + 2] or other:canUnload() then
 				giving += 1
-				stocks[giving], givers[giving] = other.items.items, trades[at]
+				stocks[giving], givers[giving] = other.items.items, at
 			end
 		end
 	end
@@ -264,12 +266,12 @@ local function nextItem(self: any): (any, any)
 			local slot = if i == 0 then sortItem.id + 1 else (rotations + i) % l + 1
 			local provider: any, more = nil, false
 			for giver = 1, giving do
-				if stocks[giver][slot] > 0 then
+				if (stocks[giver] :: { number })[slot] > 0 then
 					if provider ~= nil then
 						more = true
 						break
 					end
-					provider = givers[giver]
+					provider = trades[givers[giver]]
 				end
 			end
 			if provider == nil then
@@ -281,9 +283,19 @@ local function nextItem(self: any): (any, any)
 					(more or trades[at] ~= provider)
 					and takesItem(self, trades[at + 1], trades[at + 2], trades[at + 3], item, slot)
 				then
-					return item, item
+					found = item
+					break
 				end
 			end
+			if found ~= nil then
+				break
+			end
+		end
+		for giver = 1, giving do
+			stocks[giver] = false
+		end
+		if found ~= nil then
+			return found, found
 		end
 	end
 	return nil, if sortItem ~= nil then sortItem else allItems[rotations % l + 1]

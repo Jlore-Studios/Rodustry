@@ -375,6 +375,7 @@ function ReconstructorBuild.overwrote(self: ReconstructorBuild, builds: any)
 end
 
 function ReconstructorBuild.draw(self: ReconstructorBuild)
+	Idle.settled(self)
 	local block = self.block
 	Draw.rect(block.region, self.x, self.y)
 
@@ -483,6 +484,24 @@ function ReconstructorBuild.sense(self: ReconstructorBuild, sensor: any): number
 		return Mathf.round(f32(self.block.itemCapacity * Rules.unitCost(Vars.state.rules, self.team)))
 	end
 	return UnitBuild.sense(self, sensor)
+end
+
+-- It rests while it has no unit (Idle.luau).
+function ReconstructorBuild.idleFor(self: ReconstructorBuild): number
+	if
+		getmetatable(self :: any).updateTile ~= ReconstructorBuild.updateTile
+		or not self.enabled
+		or self.payload ~= nil
+		or self.constructingField
+		or self.efficiency > 0
+	then
+		return 0
+	end
+	return Idle.steady(self)
+end
+
+function ReconstructorBuild.catchUp(self: ReconstructorBuild, idle: any, from: number, to: number)
+	self.speedScl = Idle.lerps(idle, self.speedScl, 0, f32(0.05), from, to)
 end
 
 function ReconstructorBuild.shouldConsume(self: ReconstructorBuild): boolean

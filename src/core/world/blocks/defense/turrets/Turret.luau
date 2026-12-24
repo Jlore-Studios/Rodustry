@@ -409,6 +409,7 @@ function TurretBuild.getAmmoFraction(_self: any): number
 end
 
 function TurretBuild.estimateDps(self: any): number
+	Idle.settled(self)
 	if not self:hasAmmo() then
 		return 0
 	end
@@ -775,7 +776,13 @@ function TurretBuild.idleFor(self: any): number
 			return 0
 		end
 	end
-	return Idle.steady(self)
+	return Idle.steady(self, not self:shouldConsume() and self:coolOnly())
+end
+
+-- Whether its liquid is there to cool it, and no more: then it means nothing to one that doesn't reload.
+function TurretBuild.coolOnly(self: any): boolean
+	local coolant = self.block.coolant
+	return coolant ~= nil and coolant.optional
 end
 
 function TurretBuild.catchUp(self: any, idle: any, from: number, to: number)

@@ -308,6 +308,76 @@ function GenericCrafterBuild.updateTile(self: any)
 	self:dumpOutputs()
 end
 
+-- It rests while it stands still, and between two crafts, as long as nobody takes what it has made (Idle.luau). One that makes or takes
+-- a liquid does so in each update.
+function GenericCrafterBuild.idleFor(self: any): (number, number?)
+	local class, block = getmetatable(self), self.block
+	local runs = self.efficiency > 0
+	if
+		class.updateTile ~= GenericCrafterBuild.updateTile
+		or class.dumpOutputs ~= GenericCrafterBuild.dumpOutputs
+		or not self.enabled
+		or self.progressField >= 1
+	then
+		return 0
+	elseif
+		runs
+		and (
+			block.outputLiquids ~= nil
+			or class.getProgressIncrease ~= GenericCrafterBuild.getProgressIncrease
+			or class.warmupTarget ~= GenericCrafterBuild.warmupTarget
+		)
+	then
+		return 0
+	end
+	if block.outputItems ~= nil then
+		for _, output in block.outputItems do
+			if not self:dumpBlocked(output.item) then
+				return 0
+			end
+		end
+	end
+	if block.outputLiquids ~= nil then
+		for _, output in block.outputLiquids do
+			if not Idle.still(self, output.liquid, 2) then
+				return 0
+			end
+		end
+	end
+	local most = Idle.steady(self)
+	if not runs then
+		return most
+	end
+	local rate = self.efficiency * self.timeScale / block.craftTime
+	return math.min(most, (1 - self.progressField) / rate - 0.5),
+		if self.wasVisible then block.updateEffectChance else nil
+end
+
+function GenericCrafterBuild.catchUp(self: any, idle: any, from: number, to: number)
+	local block, efficiency, scale = self.block, self.efficiency, self.timeScale
+	if block.outputItems ~= nil then
+		Idle.timer(idle, self, block.timerDump, f32(block.dumpTime / scale), from, to)
+	end
+	local progress, warmup, total = self.progressField, self.warmupField, self.totalProgressField
+	local target, whole = if efficiency > 0 then 1 else 0, f32(1 / block.craftTime)
+	if target == 0 and warmup == 0 then
+		return
+	end
+	local deltas, kept = idle.deltas, Idle.KEPT
+	for pass = from + 1, to do
+		local delta = deltas[pass % kept + 1]
+		if target == 1 then
+			-- as getProgressIncrease rounds
+			progress = f32(progress + f32(whole * f32(efficiency * f32(delta * scale))))
+		end
+		if warmup ~= target then
+			warmup = Mathf.approach(warmup, target, f32(block.warmupSpeed * delta))
+		end
+		total = f32(total + f32(warmup * delta))
+	end
+	self.progressField, self.warmupField, self.totalProgressField = progress, warmup, total
+end
+
 function GenericCrafterBuild.getProgressIncrease(self: any, baseTime: number): number
 	local block = self.block
 	if block.ignoreLiquidFullness then
@@ -338,10 +408,12 @@ function GenericCrafterBuild.warmupTarget(_self: any): number
 end
 
 function GenericCrafterBuild.warmup(self: any): number
+	Idle.settled(self)
 	return self.warmupField
 end
 
 function GenericCrafterBuild.totalProgress(self: any): number
+	Idle.settled(self)
 	return self.totalProgressField
 end
 
@@ -410,6 +482,7 @@ function GenericCrafterBuild.sense(self: any, sensor: any): any
 end
 
 function GenericCrafterBuild.progress(self: any): number
+	Idle.settled(self)
 	return Mathf.clamp(self.progressField)
 end
 

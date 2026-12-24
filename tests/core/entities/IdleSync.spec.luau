@@ -190,8 +190,10 @@ return {
 			assert.equal(duo.timeScaleDuration, 90)
 			assert.truthy(Idle.rests(duo))
 			step(80)
+			Idle.settled(duo)
 			assert.equal(duo.timeScale, 1.5)
 			step(12)
+			Idle.settled(duo)
 			assert.equal(duo.timeScale, 1)
 			-- one whose time is up on the server is boosted no more
 			duo:applyBoost(1.5, 200)
