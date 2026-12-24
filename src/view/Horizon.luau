@@ -13,8 +13,8 @@
 --   - those that reach into the view from outside: projectors, menders, mass drivers, and turrets, which are heard as well (EARSHOT);
 --   - cores, world processors, and a processor that has a link to one that is live, with what it is linked to.
 --
--- One that comes live goes on from where it stood, and is owed no time. Only how a mender or an overdrive projector looks and how far it
--- reaches is at once as if it had gone on (ease). What it holds by now the server is asked for (src/view/Asks), of
+-- One that comes live goes on from where it stood, and is owed no time. Only what a mender or an overdrive projector does is at once
+-- as if it had gone on (ease). What it holds by now the server is asked for (src/view/Asks), of
 -- carriers: what a server sends by itself has the rest.
 --
 -- What is near goes by squares of SIDE tiles, and is live in the frame in which its square comes within MARGIN. All the rest is found by a
@@ -197,6 +197,8 @@ end
 
 -- What eases to how well one is supplied has long come to it. A mender's or an overdrive projector's glow, light and reach would else grow or fade
 -- as it comes into view, for some 85 updates of each. No server sends them, and their light isn't in the world's data either.
+-- And an overdrive projector boosts what it reaches: belts there would run slower than the server's until its charge comes round, up to a second.
+-- The charge stays as it was, since those that boost in one tick would do so together from then on.
 local function ease(build: any)
 	local block = build.block
 	local mends = MendProjector.instanceOf(block)
@@ -209,6 +211,12 @@ local function ease(build: any)
 	build.heat = if efficiency > 0 and not (mends and build:isHealSuppressed()) then 1 else 0
 	if mends or block.hasBoost then
 		build.phaseHeat = build.optionalEfficiency
+	end
+	if not mends and efficiency > 0 then
+		local charge = build.charge
+		build.charge = block.reload
+		build:updateTile()
+		build.charge = charge
 	end
 end
 

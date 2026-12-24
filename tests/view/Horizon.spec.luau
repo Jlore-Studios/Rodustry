@@ -347,7 +347,7 @@ return keep({ Core, Vars, Time }, {
 
 	["a mender or an overdrive projector that comes near glows at once as it is supplied, and rests"] = function()
 		local seen: { [string]: { any } } = {}
-		local rested = {}
+		local rested, hurt = {}, 0
 		play({
 			-- the first two have power, the others none
 			blocks = {
@@ -358,6 +358,7 @@ return keep({ Core, Vars, Time }, {
 				{ "mend-projector", 150, 12 },
 				{ "overdrive-projector", 154, 12 },
 				{ "mend-projector", 146, 20 },
+				{ "copper-wall", 150, 17 },
 			},
 			frames = 1400,
 			prepare = function(at)
@@ -378,14 +379,22 @@ return keep({ Core, Vars, Time }, {
 						build.charge = 7
 					end
 					at(146, 20):applyHealSuppression(600)
+					hurt = 10
+					at(150, 17).health = hurt
+					Vars.indexer:notifyHealthChanged(at(150, 17))
 					Core.camera.position:set(150 * 8, 160)
 				elseif frame == 1201 then
 					local held = at(146, 20)
 					assert.equal({ held.heat, held.smoothEfficiency }, { 0, 1 }, "one that can't mend is dark")
+					assert.equal(at(150, 17).health, hurt, "none mends before its time")
+					-- by a tick, of 1.5 for the mender that the projector beside it boosts
 					for i, build in all do
 						Idle.settled(build)
 						seen[tostring(i)] = { build.heat, build.smoothEfficiency, build.phaseHeat }
-						assert.truthy(build.charge >= 7 and build.charge <= 8, "the charge goes on from where it stood")
+						assert.truthy(
+							build.charge >= 7 and build.charge <= 8.5,
+							`{i}: the charge goes on from where it stood, {build.charge}`
+						)
 					end
 				elseif frame == 1400 then
 					for i, build in all do
@@ -398,6 +407,42 @@ return keep({ Core, Vars, Time }, {
 		for i, count in rested do
 			-- easing takes some 85
 			assert.truthy(count < 40, `{i}: {count} updates in 200 frames`)
+		end
+	end,
+
+	["what comes near is boosted in that frame, if the projector that reaches it is supplied"] = function()
+		local scales, later = {}, {}
+		play({
+			blocks = {
+				{ "overdrive-projector", 154, 20 },
+				{ "power-source", 152, 23 },
+				{ "conveyor", 150, 20, 0 },
+				-- without power
+				{ "overdrive-projector", 154, 5 },
+				{ "conveyor", 150, 5, 0 },
+			},
+			frames = 1290,
+			prepare = function(at)
+				at(152, 23):configureAny(nil)
+				at(154, 20).power.graph:addGraph(at(152, 23).power.graph)
+			end,
+			each = function(frame, at)
+				if frame == 1200 then
+					at(154, 20).charge = 3
+					at(150, 20).timeScale, at(150, 20).timeScaleDuration = 1, 0
+					Core.camera.position:set(150 * 8, 100)
+				elseif frame == 1201 then
+					scales = { at(150, 20).timeScale, at(150, 5).timeScale }
+					Idle.settled(at(154, 20))
+					assert.truthy(at(154, 20).charge < 6, "its next boost comes when it would have")
+				elseif frame > 1201 then
+					table.insert(later, at(150, 20).timeScale)
+				end
+			end,
+		})
+		assert.equal(scales, { 1.5, 1 })
+		for frame, scale in later do
+			assert.equal(scale, 1.5, `{frame} frames on`)
 		end
 	end,
 
