@@ -589,6 +589,24 @@ function Running.letOut(self: Server, player: Player, reason: string): boolean
 	return self.game:letOut(player, reason)
 end
 
+-- How many bytes a text of say's may have: many screens full, and well within what one message to a client takes.
+local MOST_SAID = 10000
+
+-- Shows a player a text over their game, which stays until they press OK. Who isn't in the world yet sees it once they are.
+-- Returns whether they are still in the place. This never yields.
+function Running.say(self: Server, player: Player, text: string): boolean
+	if table.find({ "nil", "number", "string" }, type(player)) ~= nil then
+		error("Rodustry: say takes a Player", 2)
+	elseif type(text) ~= "string" or utf8.len(text) == nil then
+		error("Rodustry: say takes a text, in UTF-8", 2)
+	elseif not string.find(text, "%S") then
+		error("Rodustry: say has nothing to say: the text is empty", 2)
+	elseif #text > MOST_SAID then
+		error(`Rodustry: a text to say has {MOST_SAID} bytes at most, not {#text}`, 2)
+	end
+	return self.game:say(player, text)
+end
+
 -- Ends the round now. The next one is what `rounds` says, or this world, given as `rounds` gives it. Those who play go
 -- along. A campaign that is given here is the server's own as soon as the old world is gone, if this server plays one. Returns
 -- true, or false and why.

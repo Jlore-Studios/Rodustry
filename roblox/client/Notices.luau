@@ -24,11 +24,14 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local core = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core")
+local Align = require(core:WaitForChild("arc"):WaitForChild("util"):WaitForChild("Align")) :: any
 local BaseDialog = require(core:WaitForChild("ui"):WaitForChild("dialogs"):WaitForChild("BaseDialog")) :: any
 local Core = require(core:WaitForChild("arc"):WaitForChild("Core")) :: any
+local Dialog = require(core:WaitForChild("arc"):WaitForChild("scene"):WaitForChild("ui"):WaitForChild("Dialog")) :: any
 local Events = require(core:WaitForChild("arc"):WaitForChild("Events")) :: any
 local EventType = require(core:WaitForChild("game"):WaitForChild("EventType")) :: any
 local License = require("./License")
+local Pal = require(core:WaitForChild("graphics"):WaitForChild("Pal")) :: any
 local Scl = require(
 	core:WaitForChild("arc"):WaitForChild("scene"):WaitForChild("ui"):WaitForChild("layout"):WaitForChild("Scl")
 ) :: any
@@ -131,6 +134,27 @@ function Notices.refused(refusal: string | { why: string, build: { x: number, y:
 		text ..= "\nYour program is in the game's clipboard: Edit, Load from Clipboard."
 	end
 	Vars.ui:showInfoToast(text, Notices.SECONDS)
+end
+
+-- What the place says to this player (Server's `say`). It looks as what upstream's server says does (Call.infoMessage), but one
+-- that is longer than the screen is high can be scrolled, for its button has to be on the screen.
+function Notices.said(text: string)
+	local dialog: any = Dialog.new("")
+	local cont = dialog.cont
+	cont:image():width(400):pad(2):height(4):color(Pal.accent)
+	cont:row()
+	cont:paneCons(function(inner: any)
+		-- A text whose first letter is an "@" is no name of one of the game's.
+		inner:add((string.gsub(text, "^@", " @"))):width(400):wrap():get():setAlignment(Align.center, Align.center)
+	end)
+	dialog.buttons
+		:button("@ok", function()
+			dialog:hide()
+		end)
+		:size(110, 50)
+		:pad(4)
+	dialog:closeOnBack()
+	dialog:show()
 end
 
 -- On the loading screen, once the player has left the world of a place that sends them on (Place).

@@ -154,6 +154,11 @@ end, {
 	textRefused = Notices.refused,
 	textWaits = Notices.waits,
 	notKept = Notices.notKept,
+	said = function(text: string)
+		app:post(function()
+			Notices.said(text)
+		end)
+	end,
 	mostSchematics = function(now: number | false | nil)
 		if room ~= nil then
 			room:set(now)

@@ -120,6 +120,7 @@ function players.setup(): Player
 	world.services.UserInputService = uis
 	world.services.GuiService = {
 		TouchControlsEnabled = true,
+		MenuOpened = host.signal(),
 		-- As Roblox's docs have it: a rectangle of the screen, from the corner of the part that nothing covers.
 		GetInsetArea = function(_self: any, insets: any): any
 			local size, edges, bars = player.camera.ViewportSize, player.edges, player.bars

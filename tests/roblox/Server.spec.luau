@@ -446,6 +446,120 @@ return keep({ Core, Vars }, {
 		end)
 	end,
 
+	["a player is told something, once they are in the world"] = function()
+		setup(function(it)
+			it.start({ rounds = noting({}) })
+			local Game = it.place.server.load("roblox/server/Game")
+			local function said(machine: any): string
+				local texts = {}
+				for i, event in machine.events do
+					assert.equal(event[1], "said")
+					texts[i] = event[2]
+				end
+				table.clear(machine.events)
+				return table.concat(texts, "|")
+			end
+			local ana, bo = it.enter("ana"), it.enter("bo")
+			it.beat(1)
+			assert.equal(it.server:say(ana.player, "Hello."), true)
+			assert.equal({ said(ana), said(bo) }, { "Hello.", "" })
+			assert.equal(names(it), { "ana", "bo" })
+
+			-- One who has just come to the place, and then loads the world.
+			local cy = it.place.machine("cy")
+			assert.equal(it.server:say(cy.player, "Welcome."), true)
+			it.beat(5)
+			cy.link:enter({})
+			it.beat(5)
+			assert.equal(it.server:say(cy.player, "Twice."), true)
+			assert.equal(said(cy), "")
+			cy.link:send({ type = "connectConfirm" })
+			it.beat(2)
+			assert.equal(said(cy), "Welcome.|Twice.")
+			it.beat(60)
+			assert.equal(said(cy), "")
+
+			-- Who hadn't got it in the old round gets it in the new one, and who still loads that waits.
+			it.server:letOut(bo.player, "Out.")
+			it.server:say(bo.player, "Back?")
+			it.server:nextRound()
+			it.server:say(ana.player, "Next.")
+			it.beat(5)
+			assert.equal({ said(ana), said(bo) }, { "", "" })
+			ana.link:send({ type = "connectConfirm" })
+			bo.link:enter({})
+			it.beat(5)
+			bo.link:send({ type = "connectConfirm" })
+			it.beat(2)
+			assert.equal({ said(ana), said(bo) }, { "Next.", "Back?" })
+
+			-- Only so many wait, and none for who left.
+			local dee = it.place.machine("dee")
+			for i = 1, Game.MOST_WAITING + 2 do
+				it.server:say(dee.player, `{i}`)
+			end
+			dee.link:enter({})
+			dee.link:send({ type = "connectConfirm" })
+			it.beat(2)
+			assert.equal(said(dee), "3|4|5|6|7|8|9|10|11|12")
+			it.server:letOut(dee.player, "Out.")
+			it.server:say(dee.player, "Late.")
+			it.leave(dee)
+			assert.equal(it.server:say(dee.player, "Later."), false)
+			assert.equal(next((it.server.game :: any).saying), nil)
+
+			for _, case in
+				{
+					{ ana.player, "", "the text is empty" },
+					{ ana.player, " \n", "the text is empty" },
+					{ ana.player, "\255", "takes a text, in UTF-8" },
+					{ ana.player, 5, "takes a text, in UTF-8" },
+					{ ana.player, string.rep("a", 10001), "10000 bytes at most, not 10001" },
+					{ ana.player.UserId, "Hello.", "takes a Player" },
+				} :: { { any } }
+			do
+				assert.errors(function()
+					it.server:say(case[1], case[2])
+				end, case[3])
+			end
+			assert.equal(it.server:say(ana.player, string.rep("a", 10000)), true)
+			assert.equal(#said(ana), 10000)
+			it.server:stop()
+			assert.equal(it.server:say(ana.player, "Hello."), false)
+		end)
+	end,
+
+	["one who is told something while a world is made hears it in that"] = function()
+		setup(function(it)
+			it.start({ rounds = noting({}) })
+			local ana = it.enter("ana")
+			it.beat(1)
+			it.look = 0.05
+			local over = false
+			coroutine.wrap(function()
+				it.server:nextRound()
+				over = true
+			end)()
+			assert.equal(over, false)
+			-- It doesn't wait for the world.
+			assert.equal(it.server:say(ana.player, "Soon."), true)
+			assert.equal({ over, #ana.events } :: { any }, { false, 0 } :: { any })
+			for _ = 1, 2000 do
+				if over then
+					break
+				end
+				it.beat(1)
+			end
+			assert.equal(over, true)
+			it.look = 0
+			it.beat(5)
+			assert.equal(#ana.events, 0)
+			ana.link:send({ type = "connectConfirm" })
+			it.beat(2)
+			assert.equal(ana.events, { { "said", "Soon." } })
+		end)
+	end,
+
 	["the clients hear how the place has them come and go"] = function()
 		setup(function(it)
 			it.start({ rounds = noting({}) })
