@@ -664,7 +664,7 @@ function QuadTree.newChild(_self: QuadTree, rect: Rect.Rect): QuadTree
 	return QuadTree.new(rect)
 end
 
-function QuadTree.hitbox(self: QuadTree, t: QuadTreeObject)
+function QuadTree.hitbox(_self: QuadTree, t: QuadTreeObject)
 	t:hitbox(TMP)
 end
 
