@@ -276,7 +276,7 @@ local function cacheChunkLayer(self: FloorRenderer, cx: number, cy: number, laye
 	end
 
 	return ChunkMesh.new(
-		list,
+		list:seal(),
 		(self.cache :: any)[cx + 1][cy + 1],
 		cx,
 		cy,

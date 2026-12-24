@@ -23,6 +23,11 @@ local OUTSIDE = {
 	index__build = true,
 	near = true,
 	linksAt = true,
+	-- what a conveyor keeps of its rest (BeltRest.luau)
+	belt = true,
+	tail = true,
+	trusts = true,
+	followers = true,
 }
 
 -- Whether a building's table is its own, and not another building, a kind of item or a class.

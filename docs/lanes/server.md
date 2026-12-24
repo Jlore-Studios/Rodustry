@@ -39,8 +39,8 @@ What goes over the remotes (`shared/Remotes`):
   `packetsReceived`, some ten times a second, says which snapshots came.
 - `Packets`, server to client, reliable: the player's session, then the next chunk of the stream of packets that must
   arrive. A packet that may be lost but is too large for an unreliable event is in it too.
-- `Snapshots`, server to client, unreliable: the session, then a bundle of packets that may be lost, 960 bytes at most. Those
-  of entities are what changed since one that has come (`src/net/EntityDeltas`).
+- `Snapshots`, server to client, unreliable: the session, then a bundle of packets that may be lost, 960 bytes at most. The
+  snapshots are what changed since one that has come (`src/net/EntityDeltas`).
 - `Events`, server to client: a name and its data, for what isn't the game's own: `textRefused`, with why
   (`"chat"`, `"code"`, `"filter"` or `"soon"`), and `notKept`, with the name of a file that there is no room for, or
   with none when nothing more of this visit is kept.

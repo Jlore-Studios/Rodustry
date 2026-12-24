@@ -5,12 +5,14 @@
 local assert = require("../../assert")
 local keep = require("../../keep")
 local Api = require("../../../src/api")
+local BuildingComp: any = require("../../../src/core/entities/comp/BuildingComp")
 local ConsumeLiquid: any = require("../../../src/core/world/consumers/ConsumeLiquid")
 local DataPatcher: any = require("../../../src/core/mod/DataPatcher")
 local Fixture: any = require("../../upstream/mindustry/power/PowerTestFixture")
 local Idle: any = require("../../../src/core/entities/Idle")
 local PatchAsset: any = require("../../../src/core/mod/data/PatchAsset")
 local PowerGraph: any = require("../../../src/core/world/blocks/power/PowerGraph")
+local Rand: any = require("../../../src/core/arc/math/Rand")
 local Seq: any = require("../../../src/core/arc/struct/Seq")
 local Team: any = require("../../../src/core/game/Team")
 local Vars = require("../../../src/core/Vars")
@@ -53,6 +55,70 @@ local function within(places: { { any } }, body: (world: any) -> ()): () -> ()
 end
 
 return keep({ Idle, Vars }, {
+	["a power network that loses a building is what upstream's own search finds, in its order"] = within(
+		{},
+		function(world)
+			local rand = Rand.new(7)
+			local names =
+				{ "battery", "battery", "combustion-generator", "power-node", "diode", "plastanium-wall", "mender" }
+			local function change()
+				local x, y = 5 + rand:randomInt(7), 5 + rand:randomInt(7)
+				set(names[1 + rand:randomInt(#names - 1)], x, y, if rand:randomInt(9) == 0 then Team.crux else nil)
+			end
+			for _ = 1, 160 do
+				change()
+			end
+			local seen, split = 0, 0
+			for _ = 1, 400 do
+				change()
+				local tile = Vars.world:tile(5 + rand:randomInt(7), 5 + rand:randomInt(7))
+				local build = tile.build
+				if build == nil or build.power == nil then
+					continue
+				end
+				-- PowerGraph.java's remove, by what each building says of its connections now.
+				local old, found, of = build.power.graph, {}, {} :: { [any]: any }
+				for _, other in build:getPowerConnections(Seq.new()):copy() do
+					if other.power.graph ~= old or of[other] ~= nil then
+						continue
+					end
+					local all = { other }
+					of[other] = all
+					local i = 1
+					while all[i] ~= nil do
+						for _, next in all[i]:getPowerConnections(Seq.new()) do
+							if next ~= build and of[next] ~= all then
+								of[next] = all
+								table.insert(all, next)
+							end
+						end
+						i += 1
+					end
+					table.insert(found, all)
+				end
+				if rand:randomInt(3) == 0 then
+					-- one of another team in its place, or its neighbors' lasers
+					build:changeTeam(if build.team == Team.sharded then Team.crux else Team.sharded)
+					continue
+				end
+				old:remove(build)
+				for _, all in found do
+					local graph = all[1].power.graph
+					assert.truthy(graph ~= old, "a network of its own")
+					assert.equal(graph.all.size, #all)
+					for k, one in all do
+						assert.truthy(rawequal(graph.all.items[k], one), "the same order")
+					end
+					seen += #all
+				end
+				split += if #found > 1 then 1 else 0
+				tile:remove()
+			end
+			assert.truthy(seen > 300 and split > 20, `{seen} buildings in networks, {split} fell apart`)
+			world:step(2)
+		end
+	),
+
 	["a bridge asks anew for a source that stands elsewhere"] = within(
 		{ { "bridge-conveyor", 10, 10 }, { "bridge-conveyor", 13, 10 }, { "router", 9, 10 } },
 		function(world)
@@ -246,6 +312,59 @@ return keep({ Idle, Vars }, {
 			class.efficiencyScale = own
 			block.consumePlan = nil
 			assert.truthy(ok, err)
+		end
+	),
+
+	["who says what items it takes takes no other"] = within({
+		{ "ground-factory", 10, 10 },
+		{ "bridge-conveyor", 14, 10 },
+		{ "bridge-conveyor", 14, 13 },
+		{ "bridge-conduit", 16, 10 },
+		{ "bridge-conduit", 16, 13 },
+		{ "duo", 18, 10 },
+		{ "router", 20, 10 },
+	}, function()
+		local source, factory = at(20, 10), at(10, 10)
+		local function holds(build: any): number
+			local filter, taken = BuildingComp.itemsWanted(build), 0
+			for slot, item in Vars.content:items().items do
+				if build:acceptItem(source, item) then
+					taken += 1
+					assert.truthy(filter == false or (filter and filter[slot]), `{build.block.name} takes {item.name}`)
+				end
+			end
+			return taken
+		end
+		at(14, 10):configured(nil, at(14, 13):pos())
+		at(16, 10):configured(nil, at(16, 13):pos())
+		for plan = 0, factory.block.plans.size - 1 do
+			factory.currentPlan = plan
+			assert.truthy(holds(factory) > 0)
+		end
+		assert.truthy(holds(at(14, 10)) > 0)
+		assert.equal(holds(at(16, 10)), 0)
+		assert.equal(BuildingComp.itemsWanted(at(16, 10)), nil, "nothing is offered to it")
+		assert.truthy(holds(at(18, 10)) > 0)
+	end),
+
+	["an unloader brings a factory what a patch has it ask for"] = within(
+		{ { "ground-factory", 10, 10 }, { "unloader", 12, 10 }, { "container", 13, 10 } },
+		function(world)
+			local factory, container = at(10, 10), at(13, 10)
+			local scrap = Vars.content:item("scrap")
+			factory.currentPlan = 0
+			container.items:add(scrap, 100)
+			world:step(60)
+			assert.equal(factory.items:get(scrap), 0)
+			local back = patch("block.ground-factory.plans.+: {\n unit: nova\n requirements: [scrap/20]\n time: 600\n}")
+			factory.currentPlan = factory.block.plans.size - 1
+			world:step(60)
+			local got = factory.items:get(scrap)
+			back()
+			assert.truthy(got > 0, "none came")
+			factory.currentPlan = 0
+			world:step(60)
+			assert.truthy(factory.items:get(scrap) <= got, "it asks for none again")
 		end
 	),
 
