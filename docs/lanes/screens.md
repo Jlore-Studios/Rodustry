@@ -60,14 +60,13 @@ Every screen a player can reach, on a desktop and on a phone: does it open, fit,
 - "Congratulations" at a campaign's end takes six seconds to come up from under the screen. As upstream.
 - The buttons of the join dialog and of the lists of maps lie over the end of the list, which scrolls on. As upstream.
 - At a desktop, Backspace doesn't close a dialog while a text field has the keys (it deletes there). The Back button does.
-
 - At a computer, a list isn't laid out anew when the window gets smaller while its search field has the keys, so that its
   sides are cut until it is opened again. As upstream: `BaseDialog.onResize` asks for a dialog that has the focus. The
   weather and a launch's loadout are laid out only as they open, on every device. As upstream.
 - What a block holds is written under it, below the screen's edge if the block is down there. As upstream.
 - The players' list for a player and an admin, votes and what an admin does there; every hint; what there is to build,
   each category and with a block chosen; the kinds of "Game Over"; pause in a sector: on all sizes.
-- Lines of chat lie over a long hint until they fade. As upstream, whose chat is in the same place.
+- Lines of chat lie over a long hint until they fade. The chat is where upstream has it.
 
 ## Next
 
