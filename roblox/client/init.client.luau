@@ -149,6 +149,7 @@ Detail.reset()
 Effect.spares = Detail.spares
 Logic.updateUnits, Logic.updateBuildings, Logic.updateTeamStats =
 	Turns.updateUnits, Turns.updateBuildings, Turns.updateTeamStats
+Logic.updateBullets, Logic.updateEffects, Logic.updateAll = Turns.updateBullets, Turns.updateEffects, Turns.updateAll
 Logic.updateGraphs = PowerGraphs.update
 -- What a processor prints is only shown once Roblox's filter has seen it.
 local printed = Printed.new(os.clock, task.spawn)

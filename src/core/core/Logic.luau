@@ -42,6 +42,10 @@ Logic.updateUnits = nil :: (() -> ())?
 Logic.updateGraphs = nil :: (() -> ())?
 -- And the buildings, in place of Groups.build:update() (src/view/Turrets).
 Logic.updateBuildings = nil :: (() -> ())?
+-- And the effects, what is in no group of its own, and the bullets with what they hit (src/view/Shots).
+Logic.updateEffects = nil :: (() -> ())?
+Logic.updateAll = nil :: (() -> ())?
+Logic.updateBullets = nil :: (() -> ())?
 -- And what runs in place of the teams' own updateTeamStats (roblox/client/Turns).
 Logic.updateTeamStats = nil :: ((teams: any) -> ())?
 
@@ -620,9 +624,17 @@ function Logic.updateEntities(_self: Logic)
 	Groups.bullet:updatePhysics()
 	Groups.unit:updatePhysics()
 	Groups.player:update()
-	Groups.effect:update()
+	if Logic.updateEffects ~= nil then
+		Logic.updateEffects()
+	else
+		Groups.effect:update()
+	end
 	if not editor then
-		Groups.all:update()
+		if Logic.updateAll ~= nil then
+			Logic.updateAll()
+		else
+			Groups.all:update()
+		end
 	end
 	PerfCounter.entityMisc:end_()
 
@@ -660,10 +672,12 @@ function Logic.updateEntities(_self: Logic)
 
 	PerfCounter.bulletUpdate:begin()
 	if not editor then
-		Groups.bullet:update()
-	end
-	if not editor then
-		Groups.bullet:collide()
+		if Logic.updateBullets ~= nil then
+			Logic.updateBullets()
+		else
+			Groups.bullet:update()
+			Groups.bullet:collide()
+		end
 	end
 	PerfCounter.bulletUpdate:end_()
 

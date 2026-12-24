@@ -157,6 +157,16 @@ local function staticWall(): any
 	return staticWallModule
 end
 
+-- Vars.tilesize
+local tilesize = 8
+
+-- World.toTile
+local function tileOf(coord: number): number
+	local whole = math.floor(f32(coord / tilesize) + 0.5)
+	-- toTile, but for what no map reaches
+	return if whole > -2147483648 and whole < 2147483647 then whole else worldClass().toTile(coord)
+end
+
 -- Rotc, which a building isn't.
 local function rotationOf(x: any): number?
 	return if is(x, "RotComp") then x.rotation else nil
@@ -296,8 +306,7 @@ function BulletComp.update(entity: any)
 			entity.vel:setAngle(entity.rotationField)
 		end
 	elseif type_.collidesTiles and type_.collides and type_.collidesGround then
-		local toTile = worldClass().toTile
-		entity:tileRaycast(toTile(entity.lastX), toTile(entity.lastY), entity:tileX(), entity:tileY())
+		entity:tileRaycast(tileOf(entity.lastX), tileOf(entity.lastY), tileOf(entity.x), tileOf(entity.y))
 	end
 
 	if type_.removeAfterPierce and type_.pierceCap ~= -1 and entity.collided.size >= type_.pierceCap then
@@ -344,18 +353,21 @@ end
 --copy-paste of World#raycastEach, inlined for lambda capture performance.
 function BulletComp.tileRaycast(entity: any, x1: number, y1: number, x2: number, y2: number)
 	local type_ = entity.type
-	local world, tilesize = vars().world, vars().tilesize
+	local world = vars().world
 	local x, dx, sx = x1, math.abs(x2 - x1), if x1 < x2 then 1 else -1
 	local y, dy, sy = y1, math.abs(y2 - y1), if y1 < y2 then 1 else -1
 	local err = dx - dy
 	local ww, wh = world:width(), world:height()
+	local floors = type_.collideFloor or type_.collideTerrain
 
 	while x >= 0 and y >= 0 and x < ww and y < wh do
-		local build = world:build(x, y)
+		-- world.build(x, y), without its calls: a bullet asks one or two tiles in every tick
+		local tiles = world.tiles
+		local tile = tiles.array[y * tiles.width + x + 1]
+		local build = if tile ~= nil then tile.build else nil
 		local wx, wy = x * tilesize, y * tilesize
 
-		if type_.collideFloor or type_.collideTerrain then
-			local tile = world:tile(x, y)
+		if floors then
 			if
 				type_.collideFloor and (tile == nil or tile:floor():hasSurface() or tile:block() ~= blocks().air)
 				or type_.collideTerrain and tile ~= nil and staticWall().instanceOf(tile:block())
