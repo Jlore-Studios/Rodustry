@@ -21,14 +21,32 @@ local loader = require("../../bench/loader")
 local Profiler = require("../../bench/Profiler")
 local side = require("./side")
 local recorder = require("./recorder")
+local STAGES = require("./stages")
 local spikes = require("./spikes")
 local standins = require("./standins")
 
 local FOLDER = process.env.FOLDER or ""
 local KIND = (process.env.KIND or "none") :: loader.Kind
 
-local profiler = Profiler.new(if process.env.BY == "memory" then "memory" else "time", clock.now)
+local budget: any = nil
+local profiler = Profiler.new(
+	if process.env.BY == "memory" then "memory" else "time",
+	if process.env.BUDGET ~= nil
+		then function(): number
+			return budget.now()
+		end
+		else clock.now
+)
+-- All functions have a clock, or only the stages: those of a frame's that draws are called thousands of times.
 local stages: { [string]: boolean }? = nil
+if spikes.on then
+	stages = if spikes.byFunction then nil else {}
+elseif process.env.BY ~= "function" and process.env.BY ~= "memory" then
+	stages = {}
+	for _, name in STAGES do
+		(stages :: any)[name] = true
+	end
+end
 
 local client = side(
 	KIND,
@@ -36,10 +54,17 @@ local client = side(
 	if FOLDER == "" then nil else checkout(FOLDER, process.args),
 	function(file: string, module: any)
 		profiler:watch(file, module, stages)
+		if budget ~= nil then
+			budget.watch(file, module)
+		end
 	end,
 	standins.tell
 )
 local meter = client.meter
+budget = if process.env.BUDGET ~= nil then client.load("tools/frame/budget") else nil
+if budget ~= nil then
+	budget.profiler, budget.told = profiler, standins.told
+end
 meter.profiler, meter.told, meter.census = profiler, standins.told, standins.census
 if recorder.path ~= nil then
 	meter.recorder = recorder
@@ -49,13 +74,5 @@ if spikes.on then
 	if spikes.byFunction then
 		spikes.profiler = profiler
 	end
-elseif not (meter.byFunction or meter.memory) then
-	stages = {}
-	for _, name in meter.STAGES do
-		(stages :: any)[name] = true
-	end
-end
-if spikes.on and not spikes.byFunction then
-	stages = {}
 end
 client.start()

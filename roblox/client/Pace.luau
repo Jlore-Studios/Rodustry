@@ -18,7 +18,13 @@
 -- No client falls behind for ever: a game's frame ends within `most` of Roblox's, however much is left of it. That is as many as
 -- there is time for: if the game's frames then are more than LIMIT seconds apart on average, it is one less, until a client so slow
 -- that its own frames are longer than that has the game's whole, one in each. Now and then more are tried again.
+--
+-- And no client is late for more of the game's frames than it needs: if Roblox's come late, the game has less of each (Share).
+--
+--   pace:hurry()              the player pressed something: the game has all of its budget until the frame that hears it is over
+--   pace.eager                whether it has that now anyway. The host sets it
 local Breaks = require("./Breaks")
+local Share = require("./Share")
 
 local Pace = {}
 Pace.__index = Pace
@@ -75,6 +81,15 @@ export type Pace = typeof(setmetatable(
 		most: number,
 		tries: number,
 		waits: number,
+		-- How much less than BUDGET it has, and what of the last one of Roblox's frames the game had, and how many of its own ended.
+		share: Share.Share,
+		used: number,
+		ended: number,
+		-- Whether a press waits to be heard, or its frame is under way.
+		hurries: "asked" | "heard" | nil,
+		eager: (() -> boolean)?,
+		-- Whether this one of Roblox's frames gives the game all of its budget for one of the two.
+		full: boolean,
 	},
 	Pace
 ))
@@ -102,7 +117,22 @@ function Pace.new(run: (seconds: number) -> (), between: (seconds: number, at: n
 		most = FIRST,
 		tries = 0,
 		waits = SOON,
+		share = Share.new(),
+		used = 0,
+		ended = 0,
+		hurries = nil :: any,
+		eager = nil :: any,
+		full = false,
 	}, Pace)
+end
+
+function Pace.hurry(self: Pace)
+	self.hurries = "asked"
+end
+
+-- What the game has of this one of Roblox's frames, if it is to end in time. BUDGET may have become less than what is given back of it.
+local function has(self: Pace): number
+	return if self.full then Pace.BUDGET else math.max(Pace.BUDGET - self.share.spared, Pace.BUDGET / 8)
 end
 
 -- How many seconds the game's frame has in this one of Roblox's.
@@ -111,7 +141,7 @@ function Pace.budget(self: Pace): number
 	if left <= 1 then
 		return math.huge
 	end
-	return math.max(Pace.BUDGET, (math.max(self.cost, self.costBefore) - self.spent) / left)
+	return math.max(has(self), (math.max(self.cost, self.costBefore) - self.spent) / left)
 end
 
 -- A frame of the game's begins, so many seconds after the last one did, which took `slices` of Roblox's.
@@ -147,6 +177,7 @@ end
 function Pace.forget(self: Pace)
 	self.most, self.apart, self.tries, self.waits = FIRST, 0, self.time + SOON, SOON
 	self.dear = 0
+	self.share:forget()
 end
 
 function Pace.step(self: Pace, seconds: number)
@@ -172,6 +203,12 @@ function Pace.step(self: Pace, seconds: number)
 			self:frame()
 		end
 	else
+		-- What the last one of Roblox's took is known now. One that had all for the player's sake says nothing of what is enough.
+		if not self.full then
+			self.share:frame(seconds, self.used, self.ended, Pace.BUDGET)
+		end
+		self.used, self.ended = 0, 0
+		self.full = self.hurries ~= nil or (self.eager ~= nil and self.eager())
 		self:slice()
 	end
 	self.between(seconds, self.time)
@@ -180,7 +217,7 @@ end
 -- Runs the game's frame, or as much of it as this one of Roblox's has room for, and of the next.
 function Pace.slice(self: Pace)
 	-- What a frame that is over leaves is the next one's, which then has not had one of Roblox's for itself.
-	local left, whole = Pace.BUDGET, true
+	local left, whole = has(self), true
 	while left > 0 do
 		if self.thread == nil then
 			if self.time <= self.began then
@@ -194,21 +231,23 @@ function Pace.slice(self: Pace)
 		elseif not Breaks.waits(self.thread :: thread) then
 			return
 		end
-		local has = if whole then self:budget() else left
+		local room = if whole then self:budget() else left
 		if whole then
 			self.slices += 1
 		end
 		local since = os.clock()
-		Breaks.resume(self.thread :: thread, since + has)
+		Breaks.resume(self.thread :: thread, since + room)
 		local took = os.clock() - since
 		self.spent += took
-		self.hung = self.hung or (took > Pace.LIMIT and has < Pace.LIMIT)
+		self.used += took
+		self.hung = self.hung or (took > Pace.LIMIT and room < Pace.LIMIT)
 		left -= took
 		whole = false
 		if self.thread ~= nil then
 			-- It may have waited before its time was over, as what comes next is long.
 			return
 		end
+		self.ended += 1
 		self.costBefore, self.cost = self.cost, self.spent
 		self.typical += (self.spent - self.typical) / MEAN
 	end
@@ -224,10 +263,16 @@ function Pace.frame(self: Pace)
 		left = math.max(0, seconds - Pace.LONGEST)
 	end
 	self.owed, self.began, self.clock = left, self.time, self.time - left
+	if self.hurries == "asked" then
+		self.hurries = "heard"
+	end
 	Breaks.begin()
 	local ok, fault = xpcall(self.run :: (number) -> any, traced, seconds - left)
 	-- Whatever went wrong, the next one begins.
 	self.thread = nil
+	if self.hurries == "heard" then
+		self.hurries = nil
+	end
 	if not ok then
 		error(fault, 0)
 	end

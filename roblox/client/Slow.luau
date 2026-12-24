@@ -113,7 +113,7 @@ function Slow.step(): number
 end
 
 -- Whether the player has something in hand that is drawn with the world: a block, plans, an area.
-local function handles(): boolean
+function Slow.handles(): boolean
 	local control = Vars.control
 	local input = if control ~= nil then control.input else nil
 	return input ~= nil
@@ -126,9 +126,16 @@ local function handles(): boolean
 		)
 end
 
+-- Whether what the player does is to be seen as soon as can be: they have something in hand, or hold a button or a finger down (held) to drag
+-- something, as the camera, a list or a slider. Who shoots holds one too, and for long, but nothing is dragged by it.
+function Slow.busy(held: boolean): boolean
+	local player = Vars.player
+	return Slow.handles() or (held and not (player ~= nil and player.shooting))
+end
+
 -- For how many ticks the world may wait now. 0: for its turn only.
 function Slow.waits(): number
-	return if step == 0 or handles() then 0 else Slow.STEPS[step]
+	return if step == 0 or Slow.handles() then 0 else Slow.STEPS[step]
 end
 
 return Slow
