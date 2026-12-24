@@ -10,8 +10,9 @@ local Space = {}
 
 Space.STUDS_PER_UNIT = 0.05
 
--- How far one level (Levels) is above the next, in studs. Roblox lifts a decal over a clear part of the same height, and a
--- SurfaceGui over both: at 0.02 one still showed through a part a level higher, and at 0.03 none did.
+-- How far one level (Levels) is above the next, in studs. Decals and plain parts keep to their order at this height, half
+-- clear ones too. A SurfaceGui, which characters have, can still show over a plain part one level higher, but not over a
+-- Decal (tools/probe's Order, in Studio on 2026-12-24).
 Space.LEVEL_HEIGHT = 0.03
 
 -- The camera looks straight down from as high as it may, which is as near to upstream's orthographic camera as it gets,
