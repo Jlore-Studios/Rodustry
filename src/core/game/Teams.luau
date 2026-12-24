@@ -286,7 +286,7 @@ Teams.COUNT = 10
 -- more than it saves (docs/lanes/targets.md).
 Teams.MANY = 5
 -- A list of more units than this isn't gone through one by one (TeamData.listed).
-Teams.LISTED = 24
+Teams.LISTED = 64
 
 -- A unit goes into its team's tree, as data:tree():insert(unit) puts it there: the tree is filled when somebody asks for it, and most are
 -- never asked. By then the units have moved, so where each was is noted.

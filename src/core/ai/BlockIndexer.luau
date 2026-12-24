@@ -107,9 +107,13 @@ type Kept = {
 	pred: any,
 	source: any,
 	capture: boolean,
+	-- the building, and its id, its priority and how far it is
 	found: any,
+	id: number?,
+	rank: number,
+	distance: number,
 }
--- Whether the last searches met two buildings that were as near.
+-- Whether findTile's last search met another building that was as near as the one that it found.
 local tied = false
 
 -- The edges of the hitboxes that were put in a tree since it was empty.
@@ -411,6 +415,7 @@ function BlockIndexer.removeIndex(self: BlockIndexer, tile: any)
 			Zones.built(build, team.id, -1)
 			build:hitbox(rect)
 			self.squares:put(team.id, rect.x, rect.y, rect.x + rect.width, rect.y + rect.height, -1)
+			self.squares:changed(-1, team.id, build.x, build.y, rect.width / 2, build.block.priority, build.id)
 			self:notifyChanged(team)
 		end
 		local hurt = self.hurt[team.id + 1]
@@ -804,6 +809,7 @@ local function insert(self: BlockIndexer, team: any, tree: any, build: any)
 	end
 	build:hitbox(rect)
 	self.squares:put(team.id, rect.x, rect.y, rect.x + rect.width, rect.y + rect.height, 1)
+	self.squares:changed(1, team.id, build.x, build.y, rect.width / 2, build.block.priority, build.id)
 	if reach ~= nil and reach.tree == tree then
 		reach.left = math.min(reach.left, rect.x)
 		reach.bottom = math.min(reach.bottom, rect.y)
@@ -863,7 +869,7 @@ local function stillKept(
 		and (
 			if kept.tied
 				then kept.puts == squares.puts
-				else squares:since(kept.puts, f32(x - range), f32(y - range), f32(x + range), f32(y + range))
+				else squares:holds(kept.puts, team.id, x, y, range, kept.id, kept.rank, kept.distance)
 		)
 end
 
@@ -914,7 +920,7 @@ function BlockIndexer.findEnemyTile(
 			end
 		end
 	end
-	tied = false
+	local targetTied = false
 
 	local function discovered(build: any): boolean
 		return pred(build) and build:isDiscovered(team)
@@ -955,13 +961,19 @@ function BlockIndexer.findEnemyTile(
 		then
 			target = candidate
 			targetDist = dist
+			targetTied = tied
 		end
 	end
 
 	if kept ~= nil then
-		kept.puts, kept.tied = self.squares.puts, tied
+		kept.puts, kept.tied = self.squares.puts, targetTied
 		kept.team, kept.x, kept.y, kept.range, kept.pred = team, x, y, range, pred
 		kept.source, kept.capture, kept.found = source, Vars.state.rules.coreCapture, target
+		if target == nil then
+			kept.id, kept.rank, kept.distance = nil, 0, 0
+		else
+			kept.id, kept.rank, kept.distance = target.id, target.block.priority, targetDist
+		end
 	end
 	return target
 end
@@ -1015,6 +1027,7 @@ function BlockIndexer.findTile(
 		then
 			dst = bdst
 			closest = next
+			tied = false
 		elseif bdst == dst and closest ~= nil and closest.block.priority == next.block.priority then
 			-- Which of two comes first goes by the whole tree.
 			tied = true

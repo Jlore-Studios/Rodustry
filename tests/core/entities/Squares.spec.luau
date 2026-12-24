@@ -459,6 +459,12 @@ return keep({ Vars }, {
 				Vars.world:tile(2 + i * 3, 3):setNet(wall, teamOf(3), 0)
 			end
 			assert.truthy(not rawequal(both(110), first), "now the other one is first")
+			-- the one that was found goes, and then the last one in reach
+			for left = 1, 0, -1 do
+				local found = both(110)
+				found.tile:setNet(Vars.content:block("air"))
+				assert.truthy(not rawequal(both(110), found) and (both(110) ~= nil) == (left > 0))
+			end
 		end)
 	end,
 
@@ -490,12 +496,47 @@ return keep({ Vars }, {
 		end
 		assert.equal(squares:look(-1, -2000, -2000, 2000, 2000), true, "too wide a look can't say")
 		assert.equal(squares:look(-1, -1300, -1300, 1300, 1300), false)
-		-- since
-		local puts = squares.puts
-		assert.truthy(squares:since(puts, 0, 0, 100, 100))
-		squares:put(1, 1200, 0, 1208, 8, 1)
-		assert.truthy(squares:since(puts, 0, 0, 100, 100) and not squares:since(puts, 1100, 0, 1210, 100))
-		squares:expire()
-		assert.truthy(not squares:since(puts, 0, 0, 100, 100))
+		-- holds: one of team 2 was found at 100 from here, with priority 1
+		local function kept(change: (squares: any) -> ()): (boolean, boolean)
+			local puts = squares.puts
+			change(squares)
+			return squares:holds(puts, 1, 0, 0, 200, 77, 1, 100), squares:holds(puts, 1, 0, 0, 200, nil, 0, 0)
+		end
+		local function both(name: string, found: boolean, nobody: boolean, change: (squares: any) -> ())
+			assert.equal({ kept(change) }, { found, nobody }, name)
+		end
+		both("nothing", true, true, function() end)
+		both("an own building", true, true, function(it)
+			it:changed(1, 1, 50, 0, 4, 1, 80)
+		end)
+		both("a nearer one", false, false, function(it)
+			it:changed(1, 2, 50, 0, 4, 1, 80)
+		end)
+		both("one farther away", true, false, function(it)
+			it:changed(1, 3, 150, 0, 4, 1, 80)
+		end)
+		both("one farther away that comes first", false, false, function(it)
+			it:changed(1, 3, 150, 0, 4, 2, 80)
+		end)
+		both("a nearer one that comes later", true, false, function(it)
+			it:changed(1, 3, 50, 0, 4, 0, 80)
+		end)
+		both("one out of reach", true, true, function(it)
+			it:changed(1, 3, 250, 0, 4, 2, 80)
+		end)
+		both("another one goes", true, true, function(it)
+			it:changed(-1, 2, 50, 0, 4, 1, 80)
+		end)
+		both("this one goes", false, true, function(it)
+			it:changed(-1, 2, 104, 0, 4, 1, 77)
+		end)
+		both("more than the log has", false, false, function(it)
+			for _ = 1, 257 do
+				it:changed(1, 1, 50, 0, 4, 1, 80)
+			end
+		end)
+		both("a patch", false, false, function(it)
+			it:expire()
+		end)
 	end,
 })

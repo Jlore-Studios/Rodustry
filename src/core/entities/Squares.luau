@@ -23,6 +23,8 @@ local ROW, OFF, FAR = 65536, 32768, 2000000
 local MOST = 12
 -- How far a unit may go from where it was noted until it is noted again.
 local MARGIN = 16
+-- How many changes of buildings are kept.
+local LOG = 256
 -- After so many ticks all units are noted anew, and where they once were is forgotten.
 local KEPT = 64
 
@@ -38,10 +40,17 @@ type Fields = {
 	-- By team the last look that found it, and how many looks there were.
 	seen: { [number]: number },
 	looks: number,
-	-- By broad square the number of the last `put` there, counted on from one world to the next, and up to which one all are over.
-	stamps: { [number]: number },
+	-- How many buildings came or left, counted on from one world to the next, and the last LOG of them (`changed`): the one with number n is
+	-- at n % LOG + 1. What was found before `over` is to be looked for again.
 	puts: number,
 	over: number,
+	logBy: { number },
+	logTeam: { number },
+	logX: { number },
+	logY: { number },
+	logHalf: { number },
+	logRank: { number },
+	logId: { number },
 }
 export type Squares = typeof(setmetatable({} :: Fields, Squares))
 
@@ -56,9 +65,15 @@ function Squares.new(): Squares
 			used = 0,
 			seen = {},
 			looks = 0,
-			stamps = {},
 			puts = 0,
 			over = 0,
+			logBy = {},
+			logTeam = {},
+			logX = {},
+			logY = {},
+			logHalf = {},
+			logRank = {},
+			logId = {},
 		} :: Fields,
 		Squares
 	)
@@ -67,35 +82,62 @@ end
 function Squares.clear(self: Squares)
 	table.clear(self.fine)
 	table.clear(self.broad)
-	table.clear(self.stamps)
 	self.used = 0
 	self:expire()
 end
 
--- Whatever was kept by `since` is to be looked for again.
+-- Whatever was found (`holds`) is to be looked for again.
 function Squares.expire(self: Squares)
 	self.puts += 1
 	self.over = self.puts
 end
 
--- Whether nobody came or left in the rectangle with these edges since `puts` was this number.
-function Squares.since(self: Squares, puts: number, left: number, bottom: number, right: number, top: number): boolean
-	if puts == self.puts then
-		return true
-	elseif puts < self.over then
+-- A building came (`by` is 1) or left (-1): whose it is, where its middle is, half its size, its block's priority and its id.
+function Squares.changed(
+	self: Squares,
+	by: number,
+	team: number,
+	x: number,
+	y: number,
+	half: number,
+	rank: number,
+	id: number
+)
+	self.puts += 1
+	local at = self.puts % LOG + 1
+	self.logBy[at], self.logTeam[at], self.logId[at], self.logRank[at] = by, team, id, rank
+	self.logX[at], self.logY[at], self.logHalf[at] = x, y, half
+end
+
+-- Whether somebody of this team who looks from here for the building of an enemy that has the highest priority, and of those for the nearest,
+-- finds what was found when `puts` was this number: one with this id, priority and distance, or nobody if the id is nil.
+function Squares.holds(
+	self: Squares,
+	puts: number,
+	team: number,
+	x: number,
+	y: number,
+	range: number,
+	id: number?,
+	rank: number,
+	distance: number
+): boolean
+	local now = self.puts
+	if puts < self.over or now - puts > LOG then
 		return false
 	end
-	left, right = math.clamp(left, -FAR, FAR), math.clamp(right, -FAR, FAR)
-	bottom, top = math.clamp(bottom, -FAR, FAR), math.clamp(top, -FAR, FAR)
-	local from, to = left // BROAD + OFF, right // BROAD + OFF
-	local low, high = bottom // BROAD + OFF, top // BROAD + OFF
-	if not (to - from < MOST and high - low < MOST) then
-		return false
-	end
-	local stamps = self.stamps
-	for row = low, high do
-		for at = row * ROW + from, row * ROW + to do
-			if (stamps[at] or 0) > puts then
+	local bys, teams, ids, ranks = self.logBy, self.logTeam, self.logId, self.logRank
+	for change = puts + 1, now do
+		local at = change % LOG + 1
+		if bys[at] < 0 then
+			if ids[at] == id then
+				return false
+			end
+		elseif teams[at] ~= team and (id == nil or ranks[at] >= rank) then
+			-- With a unit more than it may take: distances are rounded.
+			local reach = (if id == nil or ranks[at] > rank then range else distance) + self.logHalf[at] + 1
+			local dx, dy = self.logX[at] - x, self.logY[at] - y
+			if not (dx * dx + dy * dy > reach * reach) then
 				return false
 			end
 		end
@@ -139,15 +181,6 @@ function Squares.put(self: Squares, team: number, left: number, bottom: number, 
 	bottom, top = math.clamp(bottom - 1, -FAR, FAR), math.clamp(top + 1, -FAR, FAR)
 	add(self, self.fine, FINE, team, left, bottom, right, top, by)
 	add(self, self.broad, BROAD, team, left, bottom, right, top, by)
-
-	local puts, stamps = self.puts + 1, self.stamps
-	self.puts = puts
-	local from, to = left // BROAD + OFF, right // BROAD + OFF
-	for row = bottom // BROAD + OFF, top // BROAD + OFF do
-		for at = row * ROW + from, row * ROW + to do
-			stamps[at] = puts
-		end
-	end
 end
 
 -- Whether anybody who isn't of this team may be in the rectangle with these edges, and the number of this look: a team may have somebody
