@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/input/InputHandler.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: names that clash are renamed, and a rejected action is an error.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: names that clash are renamed, a rejected action is an error, and answers about plans are kept (KeptPlans).
 
 -- A player's input: what they place, configure and command. The remote methods are what a player, a processor or the AI
 -- asks of the game; gen/Call runs them.
@@ -57,6 +57,7 @@ local BuildPlan = require("../entities/units/BuildPlan")
 local ChainedBuilding = require("../world/blocks/distribution/ChainedBuilding")
 local ConstructBlock = require("../world/blocks/ConstructBlock")
 local ControlBlock = require("../world/blocks/ControlBlock")
+local Block: any = require("../world/Block")
 local Core = require("../arc/Core")
 local Draw = require("../arc/graphics/g2d/Draw")
 local Drawf: any = require("../graphics/Drawf")
@@ -69,6 +70,7 @@ local InputProcessor: any = require("../arc/input/InputProcessor")
 local IntSeq = require("../arc/struct/IntSeq")
 local IntSet = require("../arc/struct/IntSet")
 local Interval = require("../arc/util/Interval")
+local KeptPlans = require("./KeptPlans")
 local Layer = require("../graphics/Layer")
 local Lines = require("../arc/graphics/g2d/Lines")
 local LogicAI = require("../ai/types/LogicAI")
@@ -129,7 +131,10 @@ local QueryEachable = {}
 QueryEachable.__index = QueryEachable
 InputHandler.QueryEachable = QueryEachable
 
-export type QueryEachable = typeof(setmetatable({} :: { tree: any, fallback: { any }, handler: any? }, QueryEachable))
+export type QueryEachable = typeof(setmetatable(
+	{} :: { tree: any, fallback: { any }, handler: any?, kept: any? },
+	QueryEachable
+))
 
 -- Loading a key binding reads the settings, which a handler has and a server's remote methods and QueryEachable may not.
 local function binding(): any
@@ -194,6 +199,8 @@ function InputHandler.construct(self: any)
 	self.plansOut = Seq.new()
 	self.playerPlanTree = QuadTree.new(Rect.new())
 	self.selectPlanTree = QuadTree.new(Rect.new())
+	-- what is known of the plans, from one picture to the next
+	self.keptPlans = KeptPlans.new(self)
 
 	self.group = WidgetGroup.new()
 	self.group.touchableField = Touchable.childrenOnly
@@ -1136,13 +1143,32 @@ end
 function InputHandler.createPlanLists(self: any)
 	local all: any = QueryEachable.new(self.playerPlanTree, { self.linePlans })
 	all.handler = self
+	all.kept = self.keptPlans
 	self.allPlansField = all
 	self.allSelectLines = QueryEachable.new(nil, { self.selectPlans, self.linePlans })
 	self.allRenderPlansConfig = QueryEachable.new(self.playerPlanTree, { self.selectPlans })
 end
 
+-- A part of upstream's update(), which fills the tree in every frame.
+function InputHandler.updatePlanTree(self: any)
+	local player, kept = Vars.player, self.keptPlans
+	if kept:changed(kept.queue, self.playerPlanTree, if player:dead() then nil else player.unit.plans) then
+		self.playerPlanTree:clear()
+		if not player:dead() then
+			player.unit.plans:each(function(plan: any)
+				self.playerPlanTree:insert(plan)
+			end)
+		end
+		kept:doubt()
+	end
+end
+
 function InputHandler.updateSelectQuadtree(self: any)
-	self.selectPlanTree:fill(self.selectPlans)
+	local kept = self.keptPlans
+	if kept:changed(kept.hand, self.selectPlanTree, self.selectPlans) then
+		self.selectPlanTree:fill(self.selectPlans)
+		kept:doubt()
+	end
 end
 
 -- Adds an input lock; if this function returns true, input is locked. Used for mod 'cutscenes' or custom camera panning.
@@ -1236,12 +1262,7 @@ function InputHandler.update(self: any)
 
 	self.lastUnit = player.unit
 
-	self.playerPlanTree:clear()
-	if not player:dead() then
-		player.unit.plans:each(function(plan: any)
-			self.playerPlanTree:insert(plan)
-		end)
-	end
+	self:updatePlanTree()
 
 	player.typing = Vars.ui.chatfrag:shown()
 
@@ -1817,6 +1838,16 @@ function InputHandler.drawOtherBuildPlans(self: any)
 	end
 end
 
+-- Whether a plan in the queue can still be placed, or is being built.
+local function queueValid(self: any, plan: any): boolean
+	return Build.validPlace(plan.block, Vars.player.team, plan.x, plan.y, plan.rotation) or self:planMatches(plan)
+end
+
+-- validPlace(plan), of one that isn't in the queue yet.
+local function handValid(self: any, plan: any): boolean
+	return self:validPlace(plan.x, plan.y, plan.block, plan.rotation)
+end
+
 function InputHandler.drawBuildPlans(self: any)
 	local player = Vars.player
 	if not player:isBuilder() then
@@ -1849,22 +1880,19 @@ function InputHandler.drawBuildPlans(self: any)
 		if plan.breaking then
 			self:drawBreaking(plan)
 		else
-			plan.block:drawPlan(
-				plan,
-				self.allPlansField,
-				Build.validPlace(plan.block, player.team, plan.x, plan.y, plan.rotation) or self:planMatches(plan),
-				1
-			)
+			plan.block:drawPlan(plan, self.allPlansField, self.keptPlans:valid(plan, queueValid), 1)
 		end
 	end
 
 	Core.camera:bounds(Tmp.r3)
 
 	Draw.reset()
+	local nothing = Block.drawPlanConfigTop
 
 	--TODO: cannot query for links that are offscreen
 	for _, plan in u.plans do
-		if plan.breaking or started(plan) then
+		-- Most blocks have nothing to draw there.
+		if plan.breaking or plan.block.drawPlanConfigTop == nothing or started(plan) then
 			continue
 		end
 
@@ -2024,7 +2052,10 @@ function InputHandler.getPlan(self: any, x: number, y: number, size_: number?, s
 	self.resultplan = nil
 
 	local function test(plan: any): boolean
-		if plan == skip then
+		-- Most plans are farther off than the two are large. What a breaking one removes may be of any size.
+		local far = (size + (if plan.breaking then Vars.maxBlockSize else plan.block.size)) / 2 + 1
+		local dx, dy = plan.x - x, plan.y - y
+		if dx > far or dx < -far or dy > far or dy < -far or plan == skip then
 			return false
 		end
 		local other = plan:tile()
@@ -2249,7 +2280,7 @@ function InputHandler.drawPlan(self: any, a: any, b: any, block: any?, rotation:
 	if block == nil then
 		local plan, valid = a, b
 		if valid == nil then
-			valid = self:validPlace(plan.x, plan.y, plan.block, plan.rotation)
+			valid = self.keptPlans:valid(plan, handValid)
 			plan.cachedValid = valid
 		end
 		plan.block:drawPlan(plan, self.allPlansField, valid)
@@ -3116,7 +3147,7 @@ end
 -- In the interest of preserving compatibility, this implementation replaces Eachable with its own methods, and requires
 -- blocks to cast it to use it properly. It's a massive hack.
 function QueryEachable.new(tree: any, fallback: { any }): QueryEachable
-	return setmetatable({ tree = tree, fallback = fallback, handler = nil :: any? }, QueryEachable)
+	return setmetatable({ tree = tree, fallback = fallback, handler = nil :: any?, kept = nil :: any? }, QueryEachable)
 end
 
 --you're not supposed to use this method anymore

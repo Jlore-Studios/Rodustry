@@ -20,6 +20,12 @@ local FLOOR, DEEP, WALLS = { id = 0 }, { id = 1 }, { id = 2 }
 local function setup(pause: (() -> ())?): any
 	drawn.setup()
 	local world = host.new()
+	-- It stands still: on a busy machine a chunk can take longer than a frame may, and the next one comes later.
+	world.os = {
+		clock = function(): number
+			return 0
+		end,
+	}
 	local service = pixels.service()
 	world.services.AssetService = service
 	-- Each chunk shows its image, but where a case says otherwise.

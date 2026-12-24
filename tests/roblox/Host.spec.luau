@@ -266,10 +266,19 @@ local tests = {
 
 			-- Roblox's menu lets go of all of it, and has the gamepad while it is open.
 			press("DPadDown")
+			leave("DPadDown")
+			app:frame(0.1)
+			said({ "keyDown period", "keyUp period" })
+			-- With Y the D-pad has its other keys.
+			press("ButtonY")
+			press("DPadDown")
+			leave("ButtonY")
+			app:frame(0)
+			said({ "keyDown controlLeft", "keyDown space", "keyUp controlLeft" })
 			press("ButtonA")
 			stick("Thumbstick1", -1, 0)
 			app:frame(0.1)
-			said({ "keyDown space", "touchDown 113 55 0 mouseLeft", "keyDown a" })
+			said({ "touchDown 113 55 0 mouseLeft", "keyDown a" })
 			guis.MenuOpened:fire()
 			guis.MenuIsOpen = true
 			press("ButtonB")
