@@ -94,15 +94,16 @@ end
 -- What a filter of a map's file may be given, where that is how often it goes around for each tile: as much as upstream's
 -- editor gives (the sliders of NoiseFilter and OreMedianFilter), and any other text can be in a file. A billion octaves
 -- take a server years, in one go.
-local MOST_OCTAVES, MOST_RADIUS = 10, 12
+local MOST: { { field: string, most: number } } = { { field = "octaves", most = 10 }, { field = "radius", most = 12 } }
 
 local function checkFilters(map: any)
-	for _, filter in map:filters() do
-		for field, most in { octaves = MOST_OCTAVES, radius = MOST_RADIUS } do
-			local value = filter[field]
+	for _, one in map:filters() do
+		local filter: any = one
+		for _, limit in MOST do
+			local value = filter[limit.field]
 			-- NaN isn't at most anything.
-			if type(value) == "number" and not (value <= most) then
-				fail(`its {filter:simpleName()} filter has {field} = {value}, and {most} is the most`)
+			if type(value) == "number" and not (value <= limit.most) then
+				fail(`its {filter:simpleName()} filter has {limit.field} = {value}, and {limit.most} is the most`)
 			end
 		end
 	end
