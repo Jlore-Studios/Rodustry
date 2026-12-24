@@ -216,6 +216,10 @@ return keep({ Core, Vars, Fonts }, {
 			player.textFadeTime = 0
 			assert.equal({ #said, said[4], said[5] } :: { any }, { 5, "ffffff", "ffffff" } :: { any })
 			assert.equal(rawget(Fonts.outline, "draw"), nil)
+			-- Another name.
+			player.name = "Bo"
+			assert.equal(scene.colors(), NameStyles.colors(styles.fire, 2))
+			player.name = "Ana"
 
 			-- One that moves is where the time has it.
 			local before = Time.globalTime
@@ -225,18 +229,22 @@ return keep({ Core, Vars, Fonts }, {
 				assert.equal(scene.colors(), NameStyles.colors(styles.wave, 3, seconds))
 			end
 			Time.globalTime = before
-			-- Another name, a style that there isn't, and none.
-			player.name = "Bo"
-			assert.equal(#scene.colors(), 2)
+			-- A style that there isn't, and none.
 			scene.say(`P {player.id}\tgold\tother`)
-			assert.equal(scene.colors(), { "00ff00", "00ff00" })
+			assert.equal(scene.colors(), { "00ff00", "00ff00", "00ff00" })
 			assert.equal(scene.appearances:named(player), nil)
 			scene.say(`P {player.id}\t\t`)
-			assert.equal(scene.colors(), { "00ff00", "00ff00" })
+			assert.equal(scene.colors(), { "00ff00", "00ff00", "00ff00" })
 			assert.equal(rawget(player, "drawName"), nil)
 			-- Their unit's.
 			scene.say(`U {unit.id}\t\tfire`)
-			assert.equal(scene.colors(), { "ff0000", "ffff00" })
+			assert.equal(scene.colors(), NameStyles.colors(styles.fire, 3))
+			-- One who only watches has no unit, and their name in the list has it all the same.
+			scene.say(`P {player.id}\t\twave`)
+			player:clearUnit()
+			player:setTeam(Team.derelict)
+			assert.equal(scene.colors(), {})
+			assert.equal((scene.appearances:named(player) :: any)(), NameStyles.markup("Ana", styles.wave, before / 60))
 		end, styles)
 	end,
 })
