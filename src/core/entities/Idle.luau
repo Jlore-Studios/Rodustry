@@ -123,6 +123,9 @@ export type Idle = {
 	lengthened: number,
 	-- The place that tidy has come to.
 	tidied: number,
+	-- What a solar panel makes of the light (SolarGenerator.light), in the last pass and in the one before.
+	light: number,
+	lightBefore: number,
 	-- The teams that cheat, as the last pass had them.
 	cheats: string,
 }
@@ -165,12 +168,14 @@ function Idle.new(): Idle
 		longest = math.huge,
 		lengthened = -EVEN,
 		tidied = 0,
+		light = 0,
+		lightBefore = 0,
 		cheats = "",
 	}
 end
 
 -- These load EntityGroup, which loads this, so they are asked for when they are first needed.
-local groups: any, consume: any, ofLiquid: any = nil, nil, nil
+local groups: any, consume: any, ofLiquid: any, ofExplosive: any = nil, nil, nil, nil
 local function builds(): any
 	if groups == nil then
 		groups = (require :: any)("../gen/Groups")
@@ -181,6 +186,7 @@ end
 local function takes(cons: any, build: any): boolean
 	if consume == nil then
 		ofLiquid = (require :: any)("../world/consumers/ConsumeLiquid").updateBuilding
+		ofExplosive = (require :: any)("../world/consumers/ConsumeItemExplode").updateBuilding
 		consume = {
 			[(require :: any)("../world/consumers/Consume").updateBuilding] = true,
 			[(require :: any)("../world/consumers/ConsumeItemFilter").updateBuilding] = true,
@@ -191,6 +197,9 @@ local function takes(cons: any, build: any): boolean
 		-- One that isn't there, as the water that would speed up a drill. Its tank is watched.
 		local liquids = build.liquids
 		return liquids:get(cons.liquid) ~= 0 or liquids.currentField ~= cons.liquid
+	elseif update == ofExplosive then
+		-- Nothing in it that could explode. Its items are watched.
+		return cons:getConsumed(build) ~= nil
 	end
 	return not consume[update]
 end
@@ -232,6 +241,14 @@ end
 -- Those that have rested since a read of what a server sent changed nothing in them (IdleSync.luau).
 local untouched: { [any]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 Idle.untouched = untouched
+
+local solar: any = nil
+local function lightNow(): number
+	if solar == nil then
+		solar = (require :: any)("../world/blocks/power/SolarGenerator")
+	end
+	return solar.light()
+end
 
 -- Of a building that rests: does what it owes up to this pass.
 local function settle(idle: Idle, build: any, place: number)
@@ -701,6 +718,27 @@ function Idle.wakeAll()
 	end
 end
 
+-- A rule that the light goes by was just changed. Between two passes nobody minds. Within one, the panels whose turn is over have had the old
+-- light, and those to come have the new one: so none rests on.
+function Idle.relight()
+	local group = builds()
+	local idle = if group ~= nil then group.idle else nil
+	if idle == nil or idle.at == nil then
+		return
+	end
+	local light = lightNow()
+	if light == idle.light then
+		return
+	end
+	local items, untils = group.array.items, idle.untils
+	for place = 1, group.array.size do
+		if untils[place] > 0 and items[place].followsLight then
+			Idle.wakeAt(idle, items[place], place)
+		end
+	end
+	idle.light = light
+end
+
 -- Has a change of a module (its `watch` field, false for nobody) wake a building.
 function Idle.watch(module: any, build: any)
 	local list = module.watch
@@ -777,6 +815,7 @@ local function ones(block: any): boolean
 	local Filter = (require :: any)("../world/consumers/ConsumeItemFilter")
 	local others = {
 		(require :: any)("../world/consumers/ConsumePower").efficiency,
+		(require :: any)("../world/consumers/ConsumeItemExplode").efficiency,
 		(require :: any)("../world/consumers/ConsumeLiquid").efficiency,
 		(require :: any)("../world/consumers/ConsumeLiquids").efficiency,
 		(require :: any)("../world/consumers/ConsumeLiquidFilter").efficiency,
@@ -1276,6 +1315,7 @@ function Idle.begin(idle: Idle)
 	idle.pass += 1
 	Marks.note(idle.marked, idle.pass, Time.delta)
 	idle.clock += Time.delta
+	idle.lightBefore, idle.light = idle.light, lightNow()
 	local slot = idle.pass % KEPT + 1
 	if idle.deltas[(idle.pass - 1) % KEPT + 1] ~= Time.delta then
 		idle.turned = idle.pass
@@ -1305,7 +1345,8 @@ function Idle.drawn(chance: number): boolean
 	return true
 end
 
--- Has the graph keep what a consumer needs for as long as it rests or stands still. False if it does neither.
+-- Has the graph keep what a consumer needs for as long as it rests or stands still, or what a producer makes, whose place is below 0. False if
+-- it does neither.
 function Idle.keep(build: any, graph: any, consumer: number): boolean
 	local group = builds()
 	local idle = if group ~= nil and Idle.on then group.idle else nil

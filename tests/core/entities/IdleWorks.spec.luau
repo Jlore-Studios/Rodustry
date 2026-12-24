@@ -116,6 +116,9 @@ local function play(resting: boolean, watching: boolean, length: number): ({ str
 				give(at(11, 5), "spore-pod", 2)
 			elseif tick == 600 then
 				at(26, 12).items:clear()
+			elseif tick == 640 then
+				-- What burns meanwhile has it rest, and this may explode in it at any time.
+				give(at(11, 5), "blast-compound", 1)
 			elseif tick == 700 then
 				at(30, 25).items:clear()
 			end

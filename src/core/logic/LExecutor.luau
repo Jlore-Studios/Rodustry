@@ -1802,6 +1802,7 @@ local setters: { [any]: RuleSetter } = {
 	end,
 	[LogicRule.lighting] = function(rules, value)
 		rules.lighting = value:bool()
+		Idle.relight()
 	end,
 	[LogicRule.canGameOver] = function(rules, value)
 		rules.canGameOver = value:bool()
@@ -1820,12 +1821,14 @@ local setters: { [any]: RuleSetter } = {
 	end,
 	[LogicRule.ambientLight] = function(rules, value)
 		rules.ambientLight:fromDouble(value:num())
+		Idle.relight()
 	end,
 	[LogicRule.unitLight] = function(rules, value)
 		rules.unitLight = value:bool()
 	end,
 	[LogicRule.solarMultiplier] = function(rules, value)
 		rules.solarMultiplier = Num.max(value:numf(), 0)
+		Idle.relight()
 	end,
 	[LogicRule.dragMultiplier] = function(rules, value)
 		rules.dragMultiplier = Num.max(value:numf(), 0)

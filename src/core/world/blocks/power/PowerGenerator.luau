@@ -17,6 +17,7 @@ local EnumSet = require("../../../arc/struct/EnumSet")
 local Fires = require("../../../entities/Fires")
 local Fx = require("../../../content/Fx")
 local Geometry = require("../../../arc/math/geom/Geometry")
+local Idle = require("../../../entities/Idle")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
@@ -111,6 +112,7 @@ function PowerGenerator.setBars(self: PowerGenerator)
 			end, function(): any
 				return Pal.powerBar
 			end, function(): number
+				Idle.settled(entity)
 				return entity.productionEfficiency
 			end)
 		end)
