@@ -17,7 +17,7 @@
 --
 -- No client falls behind for ever: a game's frame ends within `most` of Roblox's, however much is left of it. That is as many as
 -- there is time for: if the game's frames then are more than LIMIT seconds apart on average, it is one less, until a client so slow
--- that its own frames are longer than that has the game's whole, one in each. Now and then one more is tried again.
+-- that its own frames are longer than that has the game's whole, one in each. Now and then more are tried again.
 local Breaks = require("./Breaks")
 
 local Pace = {}
@@ -34,8 +34,9 @@ Pace.LONGEST = 4 / 60
 local MEAN = 4
 -- How many of Roblox's frames one of the game's may take at the start, and at most: a screen can have 240 a second.
 local FIRST, MOST = 3, 12
--- After how many seconds one more is tried, the first time and at most: each time that it fails, twice as many.
-local SOON, LATE = 0.5, 8
+-- After how many seconds more are tried, the first time and at most: each time that it fails, twice as many. A try costs little: the
+-- game's frames are as long as they were, and what Roblox does between the slices longer.
+local SOON, LATE = 0.5, 4
 
 export type Pace = typeof(setmetatable(
 	{} :: {
@@ -56,6 +57,8 @@ export type Pace = typeof(setmetatable(
 		sliced: boolean,
 		-- How far apart they are of late.
 		apart: number,
+		-- Whether the one that is under way had something in it that slices don't help.
+		hung: boolean,
 		-- What it cost so far, and what the last two did. They come in two kinds, one that draws the world and one that draws the
 		-- interface.
 		spent: number,
@@ -82,6 +85,7 @@ function Pace.new(run: (seconds: number) -> (), between: (seconds: number, at: n
 		slices = 0,
 		sliced = false,
 		apart = 0,
+		hung = false,
 		spent = 0,
 		cost = 0,
 		costBefore = 0,
@@ -102,16 +106,27 @@ end
 
 -- A frame of the game's begins, so many seconds after the last one did, which took `slices` of Roblox's.
 local function learn(self: Pace, seconds: number)
-	self.apart += (math.min(seconds, 0.25) - self.apart) / MEAN
+	if self.hung then
+		-- One that waited, or whose piece no slice has room for, as while something loads, says nothing of how many to take.
+		self.hung = false
+		return
+	end
+	self.apart += (math.min(seconds, Pace.LIMIT * 2) - self.apart) / MEAN
 	if self.apart > Pace.LIMIT and self.slices > 1 then
 		self.apart = Pace.LIMIT / 2
 		self.most = math.max(1, math.min(self.most, self.slices) - 1)
 		self.waits = if self.time < self.tries + self.waits then math.min(self.waits * 2, LATE) else SOON
 		self.tries = self.time + self.waits
 	elseif self.time >= self.tries and self.most < MOST and self.slices >= self.most then
-		self.most += 1
+		-- Two may miss the screen's next picture each time where three don't.
+		self.most = math.max(self.most + 1, FIRST)
 		self.tries = self.time + self.waits
 	end
+end
+
+-- What it has learned is of another world.
+function Pace.forget(self: Pace)
+	self.most, self.apart, self.tries, self.waits = FIRST, 0, self.time + SOON, SOON
 end
 
 function Pace.step(self: Pace, seconds: number)
@@ -124,6 +139,7 @@ function Pace.step(self: Pace, seconds: number)
 	else
 		-- It waits for something of Roblox's, as the server's answer, and goes on by itself. That time isn't the game's.
 		self.began += seconds
+		self.hung = true
 	end
 	if not self.sliced then
 		if self.thread == nil then
@@ -162,6 +178,7 @@ function Pace.slice(self: Pace)
 		Breaks.resume(self.thread :: thread, since + has)
 		local took = os.clock() - since
 		self.spent += took
+		self.hung = self.hung or (took > Pace.LIMIT and has < Pace.LIMIT)
 		left -= took
 		whole = false
 		if self.thread ~= nil then

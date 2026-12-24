@@ -76,7 +76,7 @@ export type Stage = typeof(setmetatable(
 		width: number,
 		last: Drawn,
 		-- What says what time it is in the frame of the game's and what it is now, if its frames can take several of the screen's.
-		pace: { clock: number, time: number, seconds: number, sliced: boolean }?,
+		pace: { clock: number, time: number, seconds: number, sliced: boolean, forget: ((self: any) -> ())? }?,
 		-- Where all is shown, which the game doesn't know, and how far a shake has the camera from there.
 		glides: any,
 		shakeX: number,
@@ -228,6 +228,10 @@ local function draw(self: Stage, renderer: any)
 		far = math.min(far * 1.5, camera.height / 4)
 	end
 	last.margin = if far > camera.height / 4 or edged(renderer) then 0 else far
+	local forget = if self.pace ~= nil then self.pace.forget else nil
+	if last.world ~= Vars.world.tiles and forget ~= nil then
+		forget(self.pace)
+	end
 	last.renderer, last.world = renderer, Vars.world.tiles
 	last.x, last.y, last.width, last.height = x, y, camera.width, camera.height
 	self.x, self.y, self.width = x, y, camera.width

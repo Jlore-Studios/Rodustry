@@ -189,7 +189,7 @@ end
 -- The game's frame that began at a time has its places, and its camera is at (x, y). One that went further than it sees was put
 -- there, as by a click on the minimap. now: the time that is shown. follows: what the camera goes along with, which has its place.
 function Glides.aim(self: Glides, at: number, now: number, x: number, y: number, height: number, follows: Ahead?)
-	if follows ~= self.follows then
+	if (follows :: any) ~= self.follows then
 		-- It is shown where it was.
 		self.follows = follows
 		self:put(self.eye.x, self.eye.y, self.eye.height, now)
@@ -233,7 +233,7 @@ function Glides.advance(self: Glides, at: number, seconds: number)
 	self.offX += (self.toOffX - self.offX) * part
 	self.offY += (self.toOffY - self.offY) * part
 	eye.height += (toEye.height - eye.height) * part
-	local follows = self.follows
+	local follows: any = self.follows
 	if part == 1 and (follows == nil or (follows.at == at and follows.offX == 0 and follows.offY == 0)) then
 		-- Just there, without what adding and taking away rounds.
 		eye.x, eye.y, eye.height = toEye.x, toEye.y, toEye.height

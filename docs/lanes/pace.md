@@ -1,0 +1,127 @@
+# Lane: pace
+
+When the work of a frame is done. The lane owns `roblox/client/Pace`, `Breaks`, `Turns`, `Stage`, `Screen.turn` and
+`host/HostApplication`, `src/view/Glides`, and the measure of how even the frames are (`tools/frame/evenness.luau`).
+
+The aim is 60 frames a second for a player: our script at most 6 ms a frame on average, and 9 in 99 of 100 frames, in a fight
+(`tools/play/fight.txt`) and in the largest base (`tools/bases/client.sh`).
+
+## The design
+
+A frame of the game (input, `Logic`, `Control`, `Renderer`, `UI`, the packets) is 15 to 35 ms of script. Until now one of Roblox's
+frames ran one of the game's from its beginning to its end, so the screen stood for as long. Now the two are independent.
+
+**In each of Roblox's frames** `HostApplication.step` runs `Pace.step`, which does two things:
+
+1. It goes on with the game's frame for `Pace.BUDGET`, 6 ms. That runs in a coroutine of its own and waits only where it says so
+   (`Breaks.slice`, or `Threads.slice` in `src/`). If it ends with time to spare, the next one begins at once, if time went by since it
+   began. So a small world still has one whole frame of the game in each of Roblox's.
+2. `Stage.between` moves what glides: the camera, the player's unit, the other units and the bullets. That is 1 to 2 ms.
+
+**What is under way is the game's alone.** Between two slices nothing reads or changes the game's state: `Stage.between` works on
+copies of the places (`Glides`), and on the sprites that are already on the screen. So it doesn't matter where a slice ends, as long
+as no code around that place holds something half done.
+
+**What a slice has made is shown all at once.** The renderer draws into a list, which nobody sees. `WorldView.show` then shows it in one
+piece, and so does the interface. Neither has a place to wait inside.
+
+### Where a frame may wait
+
+| Place | What is around it |
+|---|---|
+| `Launcher`'s and `HostApplication`'s listeners | between two modules: `Logic`, `Control`, `Renderer`, `UI`, `NetServer`, `NetClient` |
+| `FarUnits.update`, `Turrets.update` | before each unit and each building, in a server's game. `EntityGroup.update` allows entities to come and go there anyway |
+| `DrawList.sees`, which the entry script sets | before each entity that draws |
+| `Renderer.draw` | before the blocks draw, and before the list is sorted |
+| `Stage.game` | before the list is finished, and before it is shown |
+| `UI.update`, `Screen.frame` | between act and draw, before the list is finished, and before it is shown |
+
+`Breaks.slice("the world")` names a piece that is long. What it took of late is remembered, and it waits for the next slice if this one
+has no room for it. Without that, 5 ms of showing began at the end of a slice, and the frame was 11 ms.
+
+`Breaks.rest` stays for work that takes seconds (loading): it may leave the screen half made, and it waits for as long as Roblox likes.
+A frame that waits there, or for an answer of the server's, goes on by itself, and `Pace` lets it. The screen goes on meanwhile.
+
+### The clock, and slow devices
+
+- The game's frame is given the real time since its last one began. Its clock can't pass more than 4 ticks in one
+  (`Vars.maxDeltaClient`). What a late frame has over that is the next one's, so that nothing runs slower.
+- **No client falls behind for ever.** Each of the game's frames has to end within `most` of Roblox's: the budget grows to what the last
+  two cost, shared out, and the last slice has no end. `most` is 3 at first. If the game's frames then are more than `Pace.LIMIT`, 60 ms,
+  apart on average, it is one less, until each is whole, as before this lane. After 0.5 to 4 seconds it tries three again.
+- That is learned by trying and not worked out from the lengths of the frames. The first version did work it out, and stayed at
+  whole frames for good: a whole frame makes Roblox's long, and long ones left no time for slices. A screen shows a picture every 60th of
+  a second or misses it, so two slices can be worse than one where three are fine.
+- `Detail` (fewer small effects on a slow client) and the frames a second that a player can have shown go by Roblox's frames.
+
+### What glides
+
+`src/view/Glides.luau` has the places. When a frame of the game begins, the time and the places of everything are noted (`aim`).
+
+- **What others move, and the bullets, are shown a little late**: they go to the game's last places at the speed that they had, and arrive
+  as the next ones come. How late is learned: as little as the longest wait of the last 30 frames of the game allows, and 8 ms more. It
+  is made up for at a twentieth of the speed, so nobody sees it. If the game's next frame is late all the same, things stand
+  for a moment, and never go further than the game had them.
+- **The player's own unit isn't late.** It goes on as it went (`Ahead`), and if the game has it elsewhere, what is shown is there within
+  a few frames, without a jump.
+- **The camera** glides as the others do. If it follows the player's unit, only its distance from that is late. Otherwise the unit would
+  shiver on the screen.
+- What is further off than 48 units was put there, and is there at once. A camera that went further than it sees, too.
+- If the game's frame is done in Roblox's own, all is shown just where the game has it, to the bit.
+
+A new picture has everything where it is shown now, not where the game drew it (`Glides.adopt`, `DrawList.shift`), so nothing jumps back.
+
+### Input
+
+An event comes between two frames and is heard at the beginning of the game's next one, in its order, once. By then the camera on the
+screen may be elsewhere than the game's. So each event notes what the player saw (`Stage.sees`) and is run with the game's camera put
+there (`Stage.through`): a click means what was under it. What the event itself moves of the camera stays.
+
+### What was thought through
+
+- **Snapshots and packets** were posted to the end of a frame of the game before, and still are. None comes in the middle.
+- **A world that ends or changes** does so in the game's frame, so never between two slices of its own. A menu clears the glides.
+- **A fault** in a slice is caught by the same code as before (`guarded`): it is told once, the frame ends, the next one begins. A fault
+  in `between` is told the same way and doesn't end the frame.
+- **A window without focus**: Roblox runs no or few frames then. One that is longer than 0.13 seconds is given to the game whole.
+- **Light, weather and a background** (`edged` in Stage) are drawn for just the view, so there the camera moves only when the world is drawn.
+  Units still glide. This is what looks least even, and is for slice 3.
+- **A world of one's own, the editor and the menu** have the places between modules and drawn entities, and none in their updates.
+- **A place's scripts** that call the client's functions can now run between two slices. Between two units or two buildings, all of them
+  are whole, but some have this frame's update and some not yet. `docs/API.md` says to hand packets over between two frames. `Core.app:post`
+  is what does that, as `HostNet` has it.
+
+## The numbers
+
+`FPS=real` in `tools/play/client.luau` has each of Roblox's frames last as long as it would: our script, and `ROBLOX=8` ms for Roblox, up to
+the next picture of a screen with 60 a second. `SPEED=1.9` says that the player's computer is so many times as fast as this
+container, which makes the fight's script what Studio had. `PACE=6` turns the slices on: `tools/play` has whole frames otherwise, so that its
+pictures don't go by the machine's speed.
+
+```sh
+sh tools/before.sh            # origin/main in build/before
+E="FPS=real SPEED=1.9 FRAME=1 MODE=towerDefense WINDOW=911x416"
+env $E FOLDER=build/before/ sh tools/play/run.sh tools/frame/even.txt
+env $E PACE=6 sh tools/play/run.sh tools/frame/even.txt
+FPS=real SPEED=1.9 PACE=6 sh tools/bases/client.sh        # and tools/factories/client.sh
+```
+
+NUMBERS
+
+`sh tools/frame/pair.sh` has a clock that stands, so there every frame is whole: it says what the change costs a client without slices.
+
+## Other lanes' files
+
+`src/view/DrawList` (`shift`), `SpriteFrame.glide` and `WorldView.glide` (places can be given, and steps too small to see add up), `Screen.frame`,
+`UI.update`, `Renderer.draw`, `FarUnits` and `Turrets` (a place to wait each), and `Threads.slice`, which isn't upstream's.
+
+**For whoever changes those:** a place to wait must not be put where a local still holds a building or a unit that may be gone after it, nor
+between two writes that belong together. A long piece without one is what limits the frame, so new work of more than a millisecond needs one.
+
+## Next
+
+2. **Showing the world is one piece of 4 to 7 ms**, and once in a while, as a picture is first shown, 30 to 40. A backend that notes what it is told
+   and does it all at once would let `SpriteFrame.show` wait inside. The interface has 2 to 4 ms of the same.
+3. Worlds with light, weather or a background: draw for a view that is a little larger, so that the camera can glide.
+4. Places to wait in `PowerGraph`s, the teams' statistics and `NetClient`, if the largest base shows that they are long.
+5. `Breaks.beside` has 4 ms of its own on top of the budget. It should be a part of it.

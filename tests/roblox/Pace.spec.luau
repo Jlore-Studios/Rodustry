@@ -151,9 +151,32 @@ local tests: { [string]: () -> () } = {
 				longest = math.max(longest, since)
 			end
 		end
-		-- Now and then it tries whether two do, and that is all.
-		assert.truthy(longest <= 1, tostring(longest))
-		assert.truthy(#it.runs > 330, tostring(#it.runs))
+		-- Now and then it tries whether three do, and that is all.
+		assert.truthy(longest <= 2, tostring(longest))
+		assert.truthy(#it.runs > 320, tostring(#it.runs))
+	end,
+
+	["it finds its pace again after a world has loaded, though two slices would be no better than one"] = function()
+		local it = played()
+		it.run = pieces(it, 60, 0.0003)
+		-- The screen shows a picture every 60th of a second, or misses it: 9 ms of script and 8 of Roblox's own do.
+		local at = 0
+		local function screen()
+			it.step((math.ceil((at + 0.008) * 60 - 1e-6)) / 60)
+			at = it.frames[#it.frames]
+		end
+		for _ = 1, 3 do
+			for _ = 1, 20 do
+				at = 0.2
+				screen()
+			end
+			for _ = 1, 300 do
+				screen()
+			end
+			for i = #it.frames - 50, #it.frames do
+				assert.truthy(it.frames[i] < 0.0085, tostring(it.frames[i]))
+			end
+		end
 	end,
 
 	["if there is time for three of Roblox's and no more, it takes three"] = function()
