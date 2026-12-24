@@ -832,6 +832,10 @@ function BlockIndexer.findEnemyTile(
 	local target: any = nil
 	local targetDist = 0
 
+	if pred == UnitSorts.noBuilding then
+		return nil
+	end
+
 	local function discovered(build: any): boolean
 		return pred(build) and build:isDiscovered(team)
 	end
@@ -904,11 +908,9 @@ function BlockIndexer.findTile(
 		i += 1
 		local next = breturnArray.items[i]
 
-		if not pred(next) or (next.team ~= source and not next.block.targetable) then
-			continue
-		end
-
-		local bdst = f32(next:dst(x, y) - f32(next:hitSize() / 2))
+		-- next.dst(x, y), in place
+		local dx, dy = f32(next.x - x), f32(next.y - y)
+		local bdst = f32(f32(math.sqrt(f32(f32(dx * dx) + f32(dy * dy)))) - f32(next:hitSize() / 2))
 		if
 			bdst < range
 			and (
@@ -918,6 +920,9 @@ function BlockIndexer.findTile(
 				-- priority is used, and new block has higher priority regardless of range
 				or (usePriority and closest.block.priority < next.block.priority)
 			)
+			-- Upstream asks this first, but half of what is in the square is out of the range, and what the others ask changes nothing.
+			and pred(next)
+			and (next.team == source or next.block.targetable)
 		then
 			dst = bdst
 			closest = next

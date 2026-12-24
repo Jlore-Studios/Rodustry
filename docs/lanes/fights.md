@@ -53,6 +53,13 @@ ROWS=130 BY=function FPS=20 FRAME=1 MODE=towerDefense WINDOW=911x416 sh tools/pl
    - A sprite with a mix color (a unit that was hit) goes the short way of `SpriteFrame.draw`, and `Whites.get` finds its white image by numbers, not by a text
      made of them. `SpriteFrame.spec` compares the short way with the long one.
    - A quad that isn't turned, as letters, icons and boxes are, is a rectangle without `Shapes.box`, and isn't asked whether it begins a ring.
+4. `lane/fights-04-clusters`: the long ticks of a large battle, which are what a player feels. In `hex`, 99 ticks in 100 are within 60 ms where it was 80, and in its first
+   second within 90 where it was 140. The mean is 0.95.
+   - **`ControlPathfinder.innerCost` keeps what a search inside a cluster answered, by what the cluster's tiles cost.** 80 of 100 searches were one that had been
+     done: teams see the same costs, and most of what is built or broken doesn't change any. The key is all of the costs, so nothing can go stale.
+   - `BlockIndexer.findTile` asks how far a building is before it asks whether it may be targeted. Turrets that were placed together look in the same tick, every
+     20 ticks. A turret that targets no building passes `UnitSorts.noBuilding`, and the indexer doesn't look.
+   - `bench/pair` tells the long ticks, and `--opening 1` times the first ones too.
 
 ## What was found out
 
@@ -66,3 +73,7 @@ ROWS=130 BY=function FPS=20 FRAME=1 MODE=towerDefense WINDOW=911x416 sh tools/pl
 - **What would help a client most isn't a function.** Every one of them has under 8% of a frame. A frame that draws the world and one that draws the interface could
   be two of three instead of two of two, with the units' updates in the third. By the numbers above that is some 6 ms of 29, but legs, weapons and
   bars would then move 20 times a second where they have 30 now. That is a choice about how the game looks, so it isn't made here.
+- `lune run bench profile` times few ticks. What comes in bursts, as the searches for ways, hides in a mean or fills it, by which ticks those are. Look at the long
+  ticks of `bench/pair` too.
+- Tried and left out: keeping that a turret found no building until one is built or broken. In `hex` that is a third of the looks, but the cheap ones: a tenth of their time.
+- What the replays of Java's vectors record is part of the port: that a turret asks the indexer at all, and that a building's own `isDiscovered` is asked.

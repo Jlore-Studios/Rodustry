@@ -861,9 +861,7 @@ function TurretBuild.findEnemy(self: any, range: number): any
 				and (e:isGrounded() or block.targetAir)
 				and (not e:isGrounded() or block.targetGround)
 				and (missiles or not has(e, "TimedKillComp"))
-		end, function(b: any): boolean
-			return buildings and block.buildingFilter(b)
-		end, sort)
+		end, if buildings then block.buildingFilter else UnitSorts.noBuilding, sort)
 	end
 end
 
