@@ -81,6 +81,8 @@ local function firstMap(): any
 end
 
 local LONG = "What a server says can be long, and then it takes several lines, on a phone as well as on a computer."
+-- As much as a server writes of its rules, more than a screen.
+local PAGE = string.rep("Please read all of the rules before you play here. ", 40)
 
 -- The console, which a setting gives a player: the button that a phone then has, or a key.
 local function console(): Screen
@@ -192,6 +194,20 @@ everyscreen.MENU = {
 	end),
 	shown("a server's menu", function()
 		Menus.menu(3, "Shop", LONG, { { "Copper", "Lead", "Graphite" }, { "Titanium" }, { "Close" } })
+	end),
+	shown("a text of a page", function()
+		Menus.infoMessage(PAGE)
+	end),
+	shown("a question of a page", function()
+		Vars.ui:showConfirm("@confirm", PAGE, nothing)
+	end),
+	shown("a server's wide menu", function()
+		local many = {}
+		for i = 1, 8 do
+			many[i] = tostring(i)
+		end
+		local offer = "Buy a whole squad of daggers for 500 copper and 200 lead"
+		Menus.menu(3, "Shop", PAGE, { many, { offer }, { "Close" } })
 	end),
 	shown("a server's long menu", function()
 		local options = {}
