@@ -90,13 +90,15 @@ export type Gun = {
 	burst: { number },
 	-- The recoil: a tone that does the same.
 	thump: { number },
-	-- How loud the recoil is to the charge.
+	-- How heavy it is: how loud the recoil is to the charge.
 	weight: number,
 	-- The barrel, and how loud it rings.
 	barrel: Body?,
 	ringing: number?,
 	-- The bolt that goes back: how many seconds later, at what frequency, how loud.
 	bolt: { number }?,
+	-- What rolls away after it, and until when: only a great gun's shot does.
+	tail: number?,
 	-- How hard it is pushed together, 1 to 6.
 	drive: number?,
 	-- The yard around it: size and loudness.
@@ -109,7 +111,17 @@ function Parts.gun(kit: Kit, gun: Gun): Signal
 	local burst, thump = gun.burst, gun.thump
 	local out = kit:mix(
 		{ Parts.burst(kit, burst[1], burst[2], burst[3], burst[4]), 0.85 },
-		{ Parts.thump(kit, thump[1], thump[2], thump[3], thump[4]), gun.weight }
+		{ Parts.thump(kit, thump[1], thump[2], thump[3], thump[4]), gun.weight * 0.72 },
+		-- Its chest: what is left of a great gun in a small loudspeaker, which has no thump.
+		{
+			kit:full(
+				kit:shaped(
+					kit:band(kit:noise(), glide({ 0, 640 }, { burst[3] * 1.5, 300 }), 0.9),
+					hit(0.0015, burst[4] * 1.15)
+				)
+			),
+			gun.weight * 0.62,
+		}
 	)
 	local barrel = gun.barrel
 	if barrel ~= nil then
@@ -117,6 +129,10 @@ function Parts.gun(kit: Kit, gun: Gun): Signal
 		kit:add(out, kit:ring(kit:strike(0, 0.004), tones), gun.ringing or 0.3)
 	end
 	out = kit:driven(out, gun.drive or 2)
+	if gun.tail ~= nil then
+		local far = kit:low(kit:noise(), glide({ 0, 800 }, { gun.tail * 0.5, 260 }), 0.7)
+		kit:add(out, kit:full(kit:shaped(far, hit(0.015, gun.tail))), 0.55)
+	end
 	local bolt = gun.bolt
 	if bolt ~= nil then
 		local tones = kit:body("plate", bolt[2], 0.05, 0.75)
@@ -272,6 +288,106 @@ function Parts.laser(kit: Kit, laser: Laser): Signal
 	return kit:room(out, room[1], room[2])
 end
 
+-- What gathers before a great shot: a tone that climbs, a second that beats against it faster and faster, and air drawn in.
+-- It is at its height after `peak` seconds, when the shot leaves, and gives way to it.
+export type Charge = {
+	from: number,
+	to: number,
+	peak: number,
+	-- How much is metal, and how much is air.
+	index: number,
+	air: number,
+	top: number?,
+}
+
+function Parts.charge(kit: Kit, charge: Charge): Signal
+	local peak = charge.peak
+	local rise = glide({ 0, charge.from }, { peak * 0.6, charge.from * 0.6 + charge.to * 0.4 }, { peak, charge.to })
+	local shape = glide(
+		{ 0, 0.03 },
+		{ peak * 0.5, 0.25 },
+		{ peak * 0.96, 1 },
+		{ peak + 0.06, 0.12 },
+		{ peak + 0.35, 0.001 }
+	)
+	local out = kit:mix(
+		{ kit:shaped(kit:fm(rise, 1.5, glide({ 0, 0.15 }, { peak, charge.index })), shape), 0.5 },
+		{ kit:shaped(kit:tone(times(rise, glide({ 0, 1.004 }, { peak, 1.03 })), "triangle"), shape), 0.4 },
+		{ kit:shaped(kit:tone(times(rise, 0.5), "sine"), shape), 0.45 },
+		{
+			kit:full(kit:shaped(kit:band(kit:noise(), times(rise, 3.2), 1.2), shape)),
+			charge.air,
+		}
+	)
+	local heard = kit:room(kit:low(kit:driven(out, 1.5), charge.top or 3800, 0.6), 0.35, 0.35)
+	-- What is left of it doesn't outlive its file.
+	return kit:shaped(heard, line({ kit.seconds - 0.1, 1 }, { kit.seconds - 0.022, 0 }))
+end
+
+-- A beam, as long as it burns: low saws that lean on each other, and a hiss that is never still. For loops.
+export type Beam = {
+	-- Its lowest tone, and which overtones of it there are, each { ratio, loudness }.
+	tone: number,
+	over: { { number } },
+	-- How far the saws are opened, in Hz, and how much that moves, in octaves.
+	open: number,
+	moves: number,
+	-- The hiss: where, how loud.
+	hiss: number,
+	hissing: number,
+	-- What burns below: up to which Hz, how loud.
+	burn: number,
+	burning: number,
+	drive: number?,
+	top: number?,
+}
+
+function Parts.beam(kit: Kit, beam: Beam): Signal
+	local slow, quick = kit:life(1, 5), kit:life(6, 23)
+	local saws = kit:silence()
+	for _, over in beam.over do
+		for _, lean in { 0.996, 1.0045 } do
+			kit:add(saws, kit:tone(beam.tone * over[1] * lean, "saw", kit:random(0, 1)), over[2] * 0.5)
+		end
+	end
+	local opened = kit:low(saws, Kit.waver(beam.open, beam.moves, slow), 1.1)
+	local hiss = kit:shaped(
+		kit:band(kit:noise(), Kit.waver(beam.hiss, 0.25, slow), 0.9),
+		function(seconds: number): number
+			return 0.8 + 0.2 * quick(seconds)
+		end
+	)
+	local out = kit:mix(
+		{ opened, 0.6 },
+		{ kit:full(hiss), beam.hissing },
+		{ kit:full(kit:low(kit:noise(), beam.burn, 0.9)), beam.burning }
+	)
+	return kit:low(kit:driven(out, beam.drive or 1.8), beam.top or 4200, 0.6)
+end
+
+-- A rail that throws: all of its current at once, a crack, and the rails that ring on and sink.
+export type Rail = {
+	-- The ringing: from one tone to another, in seconds, gone after.
+	ring: { number },
+	thump: { number },
+	crack: number,
+	fall: number,
+	room: { number },
+}
+
+function Parts.rail(kit: Kit, rail: Rail): Signal
+	local ring, fall = rail.ring, rail.fall
+	local sink = glide({ 0, ring[1] }, { ring[3], ring[2] })
+	local out = kit:mix(
+		{ Parts.burst(kit, 6000, 500, 0.12, fall * 0.65), rail.crack },
+		{ Parts.thump(kit, rail.thump[1], rail.thump[2], rail.thump[3], rail.thump[4]), 0.85 },
+		{ kit:shaped(kit:fm(sink, 1.41, times(hit(0.001, ring[4]), 3)), hit(0.002, ring[4])), 0.28 },
+		{ kit:shaped(kit:fm(times(sink, 2.02), 0.5, 1.2), hit(0.002, ring[4] * 0.7)), 0.14 },
+		{ kit:full(kit:shaped(kit:low(kit:noise(), 240, 0.8), hit(0.02, fall * 1.2))), 0.4 }
+	)
+	return kit:room(kit:low(kit:driven(out, 2.8), 5200, 0.6), rail.room[1], rail.room[2])
+end
+
 -- A rocket that leaves: a pop, then a rush that opens and closes as it goes away.
 export type Rocket = {
 	pop: number,
@@ -324,7 +440,7 @@ export type Knock = {
 function Parts.knock(kit: Kit, knock: Knock): Signal
 	local thump, body, at = knock.thump, knock.body, knock.at or 0
 	local out = kit:mix(
-		{ Parts.thump(kit, thump[1], thump[2], thump[3], thump[4], at), 0.8 },
+		{ Parts.thump(kit, thump[1], thump[2], thump[3], thump[4], at), 0.62 },
 		{ kit:ring(kit:strike(at, knock.touch), tonesOf(kit, body)), knock.ringing }
 	)
 	local dust = knock.dust

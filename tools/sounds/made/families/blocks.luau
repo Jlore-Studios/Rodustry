@@ -56,7 +56,7 @@ local family: Family.Family = {
 			make = function(kit)
 				local out = Parts.knock(kit, {
 					thump = { 160, NOTE.D2, 0.07, 0.3 },
-					body = { of = "box", tone = NOTE.D3, rings = 0.24, dull = 0.65 },
+					body = { of = "box", tone = NOTE.D3, rings = 0.24, dull = 0.82 },
 					ringing = 0.6,
 					touch = 0.008,
 					dust = 0.3,

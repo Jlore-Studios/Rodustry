@@ -37,6 +37,10 @@ lune run tests/run MadeSounds          # the check
 
 1. `lane/effects-01-most-heard`: the tool, the page, the check, and the 38 sounds that are heard most.
 
+2. `lane/effects-02-guns`: every gun, laser, beam, missile, flame, arc and charge. Large guns that fire fast are a family between the small and the heavy.
+   A phone's loudspeaker has nothing below 250 Hz, and there the first heavy guns were quieter than a duo: they have a chest now, and the check holds
+   them over the small ones on a phone too.
+
 ## Next
 
 The other names, by families: `pending.luau`. What the lane `sounds` clears needs no sound of ours: take it out there, and say so in `pending.luau`.

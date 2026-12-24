@@ -18,8 +18,10 @@ Sounds.LEAST = 4
 -- The families, in the order in which one listens to them.
 local FAMILIES: { { file: string, family: Family.Family } } = {
 	{ file = "smallGuns", family = require("./families/smallGuns") },
+	{ file = "mediumGuns", family = require("./families/mediumGuns") },
 	{ file = "heavyGuns", family = require("./families/heavyGuns") },
 	{ file = "lasers", family = require("./families/lasers") },
+	{ file = "beams", family = require("./families/beams") },
 	{ file = "missiles", family = require("./families/missiles") },
 	{ file = "flames", family = require("./families/flames") },
 	{ file = "electricity", family = require("./families/electricity") },

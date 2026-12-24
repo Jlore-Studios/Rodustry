@@ -87,6 +87,11 @@ function Meter.loudness(signal: { number }, loop: boolean): number
 	return Meter.units(Meter.square(signal, loop))
 end
 
+-- How loud it is from a phone, whose loudspeaker has next to nothing below 250 Hz.
+function Meter.phone(kit: Kit.Kit, signal: { number }): number
+	return Meter.loudness(kit:high(kit:high(signal, 250, 0.54), 250, 1.31), kit.loop)
+end
+
 function Meter.peak(signal: { number }): number
 	local most = 0
 	for i = 1, #signal do

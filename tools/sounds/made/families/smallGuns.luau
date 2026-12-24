@@ -97,6 +97,65 @@ local family: Family.Family = {
 				return kit:add(gun, kit:low(scrap, 3200), 0.16)
 			end,
 		},
+		shootSap = {
+			use = "Spirocts and arkyids, which drain what they hit, six times a second from each",
+			volume = 1,
+			over = -1.5,
+			make = function(kit)
+				local gun = Parts.gun(kit, {
+					burst = { 1500, 380, 0.06, 0.13 },
+					thump = { 270, 120, 0.05, 0.12 },
+					weight = 0.6,
+					drive = 1.6,
+					top = 2600,
+				})
+				-- A wet pull, after which it lets go.
+				local pull = kit:band(kit:noise(), Kit.glide({ 0, 480 }, { 0.09, 1250 }, { 0.2, 420 }), 2.4)
+				return kit:add(gun, kit:full(kit:shaped(pull, Kit.hit(0.02, 0.24))), 0.45)
+			end,
+		},
+		shootAtrax = {
+			use = "The atrax, which spits slag over walls, seven times a second",
+			doubt = "whether it spits, or bubbles like water in a pipe",
+			volume = 1,
+			over = -2,
+			make = function(kit)
+				-- A mouthful that leaves: air, then drops.
+				local spit = kit:shaped(
+					kit:band(kit:noise(), Kit.glide({ 0, 380 }, { 0.05, 1000 }, { 0.3, 300 }), 1.1),
+					Kit.hit(0.012, 0.32)
+				)
+				local drops = kit:silence()
+				for i = 1, 7 do
+					local at = kit:random(0.02, 0.28)
+					local tone = kit:random(260, 620)
+					local drop = kit:tone(Kit.glide({ at, tone }, { at + 0.03, tone * 1.7 }))
+					kit:add(drops, kit:shaped(drop, Kit.hit(0.003, 0.05, at)), 0.5 / math.sqrt(i))
+				end
+				local out = kit:mix(
+					{ kit:full(spit), 0.7 },
+					{ drops, 0.35 },
+					{ Parts.thump(kit, 210, 110, 0.05, 0.12), 0.45 }
+				)
+				return kit:room(kit:low(kit:driven(out, 1.5), 2600, 0.6), 0.2, 0.3)
+			end,
+		},
+		shootSegment = {
+			use = "The segment, which shoots bullets out of the air, a few a second",
+			volume = 1,
+			over = -2,
+			make = function(kit)
+				local gun = Parts.gun(kit, {
+					burst = { 3400, 900, 0.03, 0.08 },
+					thump = { 380, 170, 0.03, 0.09 },
+					weight = 0.5,
+					drive = 1.8,
+					top = 4200,
+				})
+				local spark = kit:tone(Kit.glide({ 0, 1500 }, { 0.06, 620 }), "triangle")
+				return kit:add(gun, kit:shaped(spark, Kit.hit(0.001, 0.12)), 0.3)
+			end,
+		},
 	},
 }
 
