@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/input/MobileInput.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the clashing names are renamed, as InputHandler's are.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the clashing names are renamed, as InputHandler's are, and answers about plans are kept (KeptPlans).
 
 -- The handler for a touch screen.
 --
@@ -506,6 +506,16 @@ end
 -- the same plan in the same drawing, this keeps the answer: it is most of what a big schematic's drawing takes.
 local lineValid: { boolean } = {}
 
+-- What KeptPlans asks of a plan in the hand, and of one in the line: whether nothing else is planned there, too.
+local function handAsk(self: any, plan: any): boolean
+	return self:validPlace(plan.x, plan.y, plan.block, plan.rotation)
+end
+
+local function lineAsk(self: any, plan: any): (boolean, boolean)
+	local valid = handAsk(self, plan)
+	return valid, valid and self:getPlan(plan.x, plan.y, plan.block.size, nil) == nil
+end
+
 function MobileInput.drawBottom(self: any)
 	Lines.stroke(1)
 
@@ -542,13 +552,9 @@ function MobileInput.drawBottom(self: any)
 				if i == linePlans.size - 1 and plan.block.rotate and plan.block.drawArrow then
 					self:drawArrow(self.block, plan.x, plan.y, plan.rotation)
 				end
-				local valid = self:validPlace(plan.x, plan.y, plan.block, plan.rotation)
+				local valid, free = self.keptPlans:valid(plan, lineAsk)
 				lineValid[i + 1] = valid
-				plan.block:drawPlan(
-					plan,
-					self.allPlansField,
-					valid and self:getPlan(plan.x, plan.y, plan.block.size, nil) == nil
-				)
+				plan.block:drawPlan(plan, self.allPlansField, free)
 				self:drawSelected(plan.x, plan.y, plan.block, Pal.accent)
 			end
 			for i = 0, linePlans.size - 1 do
@@ -592,7 +598,7 @@ function MobileInput.drawOverSelect(self: any)
 			continue
 		end
 
-		local canPlace = not plan.breaking and self:validPlace(tile.x, tile.y, plan.block, plan.rotation)
+		local canPlace = not plan.breaking and self.keptPlans:valid(plan, handAsk)
 		if canPlace or (plan.breaking and self:validBreak(tile.x, tile.y)) then
 			plan.animScale = Mathf.lerpDelta(plan.animScale, 1, f32(0.2))
 		else

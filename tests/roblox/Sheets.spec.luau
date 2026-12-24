@@ -18,6 +18,13 @@ local SpriteFrame = require("../../roblox/client/render/SpriteFrame")
 local function setup(pause: (() -> ())?): any
 	drawn.setup()
 	local world = host.new()
+	-- The time only a test moves: on a busy machine an image can take longer than a frame may, and the next one comes later.
+	local clock = { now = 0 }
+	world.os = {
+		clock = function(): number
+			return clock.now
+		end,
+	}
 	local service = pixels.service()
 	world.services.AssetService = service
 	service.stays = false
@@ -29,7 +36,15 @@ local function setup(pause: (() -> ())?): any
 	local sources = world.load("roblox/client/render/Sources").new(assets)
 	local room = world.load("roblox/client/render/Prints").room()
 	local sheets = world.load("roblox/client/render/Sheets").new(assets, sources, pause, room)
-	return { world = world, service = service, assets = assets, sources = sources, sheets = sheets, room = room }
+	return {
+		world = world,
+		clock = clock,
+		service = service,
+		assets = assets,
+		sources = sources,
+		sheets = sheets,
+		room = room,
+	}
 end
 
 -- A step of sprites of 8 by 8 with their middles at the spots, each in its color, if it has one.
@@ -115,10 +130,7 @@ local tests = {
 		-- At first each image takes longer than a frame may.
 		local create = set.service.CreateEditableImage
 		set.service.CreateEditableImage = function(self: any, options: any): any
-			local till = os.clock() + 0.011
-			repeat
-				local now = os.clock()
-			until now > till
+			set.clock.now += 0.011
 			return create(self, options)
 		end
 		local spots = {}

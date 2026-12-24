@@ -113,6 +113,27 @@ stats, and what of Roblox's own features the client uses or gets in the way of.
   each player sees once.
 - It is made at the first sign of a gamepad, and shown once a player uses one. Whoever moves a mouse has that back at once.
 - Who only watches has `WatchPad`'s buttons instead, and this one only opens the menu. In the menu it is the other way round.
+- `tools/play/pad.txt` plays what a console player does most in the first level, with a hand that sees the pointer 0.2 s late, and counts. Three hands,
+  1920x1080, and what each took before and after slice 12:
+
+  | | Before | Now | |
+  | --- | --- | --- | --- |
+  | A conveyor from the menu | 2 presses, 3.0 s | 4 presses, 1.3 s | The D-pad chooses, from any place. The same block again is one press |
+  | A line of 9 | 1, 3.1 s | 1, 2.7 s | The pointer doesn't come from the menu |
+  | The next one turned, and placed | 2, 1.0 s | 2, 0.9 s | |
+  | A built one, turned | 3, 1.3 s | 3, 1.2 s | |
+  | Ore by hand | 1, 1.4 s | 1, 1.4 s | |
+  | The research, opened | 1, 1.7 s | 1, 1.7 s | |
+  | A node beyond the edge | 2, 4.8 s | 1, 2.8 s | The left stick moves the tree |
+  | All of it | 12, 16.3 s | 13, 12.0 s | At 1280x720 it was 17.2 s and is 12.8 s |
+
+- The D-pad's keys are upstream's own for choosing blocks (arrows, comma, period). What it did before (the map, pause, clear, hold) is with Y held.
+  In menus it goes from button to button, `roblox/client/host/Buttons.luau`, which looks for them only when it is pressed.
+- That the pointer is drawn to what it is for shows in no number: with `WAY=pointer` that hand takes 16.1 s for all of it. It aims well by itself, and
+  whether a player's hand has more of it has to be felt. A faster pointer (2 heights of the screen a second for 1.3) was tried: what it saves on a
+  long way it loses on a short one.
+- The pointer is drawn to a button only while the stick leans slowly toward it, and in the world to none that it isn't on: building beside the menu
+  would be a trouble. Nothing of it runs for a mouse or a finger.
 - Keys that the player bound otherwise in the game's settings aren't followed: a button presses the key, and not what it is for.
 - A game for fingers (a phone or a tablet, also with a gamepad) takes none: it has no pointer.
 
@@ -133,5 +154,6 @@ stats, and what of Roblox's own features the client uses or gets in the way of.
 - On a television the interface may be small from a sofa. Players have UI Scaling. `GuiService.ViewportDisplaySize` could choose a larger one at first.
 - Texts typed on a console go through Roblox's own keyboard for a `TextBox`, which nobody has tried with the game's fields.
 - Buttons of the gamepad that players can choose themselves.
+- A built block is still turned with three presses, and the research opened with the pointer: no button of the gamepad is left for them.
 - Entering while the client still loads would save the time of the world's data. The network lane is at work on both ends of
   that.
