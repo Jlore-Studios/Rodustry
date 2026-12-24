@@ -23,6 +23,8 @@ export type Style = {
 	-- Presses and smelters at the core.
 	presses: number,
 	smelters: number,
+	-- How many duos the team has at most before these players build no more, but for those along belts.
+	duos: number,
 	-- Rows of duos along a belt from the core, for the whole team, and what it carries.
 	belts: { string },
 	-- What factories make, standing by the path.
@@ -41,6 +43,7 @@ local function with(changes: { [string]: any }): Style
 		quits = 0,
 		presses = 2,
 		smelters = 1,
+		duos = 1e9,
 		belts = {},
 		makes = nil,
 	}
@@ -73,6 +76,16 @@ Tower.STYLES = {
 	ripple = with({ turrets = { "ripple", "duo" }, votes = 0 }),
 	-- As a player who knows the game: belts past rows of duos, and what else is good once there is enough for it.
 	belt = with({ belts = { "copper", "graphite", "copper" }, votes = 0 }),
+	-- One belt of duos to begin with, then silicon, and lancers with the power they take.
+	power = with({
+		mines = { "copper", "lead", "titanium", "coal", "sand", "copper", "coal", "sand", "lead" },
+		turrets = { "lancer", "duo" },
+		duos = 8,
+		belts = { "copper" },
+		presses = 0,
+		smelters = 3,
+		votes = 0,
+	}),
 	mace = with({ turrets = { "duo" }, votes = 0, smelters = 2, makes = "dagger" }),
 } :: { [string]: Style }
 
@@ -84,7 +97,7 @@ local AMMO: { [string]: { string } } = {
 	ripple = { "graphite" },
 }
 -- What each takes of power, in panels.
-local PANELS: { [string]: number } = { lancer = 5, arc = 14 }
+local PANELS: { [string]: number } = { lancer = 10, arc = 4 }
 
 export type Tower = typeof(setmetatable(
 	{} :: {
@@ -390,6 +403,9 @@ local function develop(self: Tower, ground: Ground.Ground, mode: any, team: any,
 		return false
 	end
 	for _, name in style.turrets do
+		if name == "duo" and count(team, "duo") >= style.duos then
+			continue
+		end
 		local ammo = AMMO[name]
 		local plan: Player.Plan? = { x = 0, y = 0, block = name }
 		local fed = ammo == nil
