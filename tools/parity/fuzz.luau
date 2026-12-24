@@ -93,6 +93,10 @@ export type Theme = {
 	speed: number?,
 	-- each block there is and each thing that can happen to it, so many of them to a world: PAIRS
 	each: number?,
+	-- and one or two more things soon before or after
+	twice: boolean?,
+	-- not what happens to a block, but what it is beside, given and set to: CASES
+	cases: boolean?,
 }
 
 -- One kind of such a line: what comes (blocks or units), what may make it, and what takes it.
@@ -582,7 +586,15 @@ do
 		speed = 4,
 		core = "core-nucleus",
 	}
+	THEMES.twice = table.clone(THEMES.each)
+	THEMES.twice.twice = true
+	THEMES.cases = table.clone(THEMES.each)
+	THEMES.cases.cases = true
 end
+
+-- What can happen to a block, or to a site where one is built, and leaves it there.
+local STAYS = words("off hurt slow fast team burn health off slow fast turn set clear cut choked")
+local ANYWHERE = 7
 
 -- What the theme `each` goes through, always in the same order: every block with a building, by what happens to it.
 local PAIRS: { { string } } = {}
@@ -801,6 +813,188 @@ for name, block in blocks do
 end
 table.sort(BUILDABLE)
 
+-- What the theme `cases` goes through, always in the same order. "beside": a block that passes things on, between its source and
+-- each block that may take them, and again behind that. "given": a block and one of the things it takes. "set": a block and
+-- one of the things it can be set to. "carried": what a payload source makes, a block or a unit, down a line of payload blocks.
+-- "asked": a block and four of the things that a client can send for it, of whatever kind, or a processor can do to it.
+type Case = { kind: string, block: string, with: any, far: string? }
+local CASES: { Case } = {}
+do
+	local all = {}
+	for name in fields do
+		if blocks[name] and not string.find(blocks[name].buildVisibility["$static"], "hidden") then
+			table.insert(all, name)
+		end
+	end
+	table.sort(all)
+	local function has(name: string, ...: string): boolean
+		for _, field in { ... } do
+			if blocks[name][field] then
+				return true
+			end
+		end
+		return false
+	end
+	local function beside(movers: { string }, ...: string)
+		for _, mover in movers do
+			for _, name in all do
+				if has(name, ...) then
+					table.insert(CASES, { kind = "beside", block = mover, with = name, far = (...) })
+				end
+			end
+		end
+	end
+	beside(
+		words(
+			"conveyor titanium-conveyor armored-conveyor plastanium-conveyor junction bridge-conveyor sorter inverted-sorter "
+				.. "router distributor overflow-gate underflow-gate unloader mass-driver duct armored-duct duct-router "
+				.. "overflow-duct underflow-duct duct-bridge duct-unloader surge-conveyor surge-router container"
+		),
+		"acceptsItems",
+		"hasItems"
+	)
+	beside(
+		words(
+			"conduit pulse-conduit plated-conduit liquid-router liquid-junction bridge-conduit reinforced-conduit "
+				.. "reinforced-liquid-junction reinforced-bridge-conduit reinforced-liquid-router"
+		),
+		"hasLiquids"
+	)
+	beside(
+		words(
+			"payload-conveyor payload-router reinforced-payload-conveyor reinforced-payload-router payload-mass-driver "
+				.. "payload-loader payload-unloader constructor ground-factory additive-reconstructor deconstructor"
+		),
+		"acceptsPayload",
+		"outputsPayload"
+	)
+	for _, name in all do
+		local block = blocks[name]
+		for _, item in filtered(block.itemFilter, ITEMS) do
+			table.insert(CASES, { kind = "given", block = name, with = { item = item } })
+		end
+		for _, liquid in filtered(block.liquidFilter, LIQUIDS) do
+			table.insert(CASES, { kind = "given", block = name, with = { liquid = liquid } })
+		end
+		local class = classOf(block)
+		local ofItems = false
+		for _, entry in (block.configurations or { ["$map"] = {} })["$map"] do
+			if type(entry[1]) == "table" and entry[1]["$javaclass"] == "mindustry.type.Item" then
+				ofItems = true
+			end
+		end
+		if ofItems then
+			for _, item in ITEMS do
+				table.insert(CASES, { kind = "set", block = name, with = { item = item } })
+			end
+		end
+		for _, unit in PLANS[name] or {} do
+			table.insert(CASES, { kind = "set", block = name, with = { unit = unit } })
+		end
+		if PLANS[name] or class == "Reconstructor" then
+			for _, command in COMMANDS do
+				table.insert(CASES, { kind = "set", block = name, with = { command = command } })
+			end
+		end
+		if
+			blocks[name].buildVisibility["$static"] == "mindustry.world.meta.BuildVisibility.shown"
+			and block.size <= 4
+		then
+			table.insert(CASES, { kind = "carried", block = "payload-source", with = { block = name } })
+			if class ~= "CoreBlock" then
+				table.insert(CASES, {
+					kind = "set",
+					block = if block.size <= 2 then "constructor" else "large-constructor",
+					with = { block = name },
+				})
+			end
+		end
+	end
+	-- what a block is set to, right or wrong (src/api/Plain.luau refuses a number that is not whole)
+	local ANY: { any } = {
+		NULL,
+		{ item = "lead" },
+		{ liquid = "cryofluid" },
+		{ block = "duo" },
+		{ block = "vault" },
+		{ block = "air" },
+		{ unit = "dagger" },
+		{ unit = "eclipse" },
+		{ command = "rebuild" },
+		{ status = "burning" },
+		{ planet = "erekir" },
+		{ team = "crux" },
+		{ point = { 1, 0 } },
+		{ point = { 0, 0 } },
+		{ point = { -90, 3 } },
+		{ points = { { 1, 1 }, { 0, 0 }, { 90, 90 } } },
+		{ points = {} },
+		{ ints = { 3, 1, 4 } },
+		0,
+		7,
+		-1,
+		2147483647,
+		true,
+		false,
+		"",
+		"text",
+	}
+	math.randomseed(3)
+	for _, name in all do
+		local block = blocks[name]
+		local asks: { any } = {}
+		local function ask(kind: string, more: any)
+			more["do"] = kind
+			table.insert(asks, more)
+		end
+		if block.configurable then
+			for _, set in ANY do
+				ask("config", { config = set })
+			end
+		end
+		for _, amount in { 0, -3, 2, 40, 1e9 } do
+			if has(name, "hasItems", "acceptsItems") then
+				local wanted = filtered(block.itemFilter, ITEMS)
+				ask("prop", { what = { item = pick(if #wanted > 0 then wanted else ITEMS) }, value = amount })
+			end
+			if block.hasLiquids then
+				local wanted = filtered(block.liquidFilter, LIQUIDS)
+				ask("prop", { what = { liquid = pick(if #wanted > 0 then wanted else LIQUIDS) }, value = amount + 0.5 })
+			end
+			if block.hasPower and amount ~= 40 then
+				ask("prop", { what = "totalPower", value = amount * 100 })
+			end
+		end
+		ask("prop", { what = "health", value = 1e9 })
+		ask("prop", { what = "health", value = pick({ 0, -5 }) })
+		ask("prop", { what = "team", value = pick({ 0, 2, 99, 300 }) })
+		ask("prop", { what = pick(words("x rotation armor shield speed flag")), value = 3 })
+		ask("control", { what = "enabled", p1 = pick({ 0, 0.5, -1 }) })
+		ask("control", { what = "shoot", p1 = 20, p2 = 9, p3 = 1 })
+		ask("control", { what = "shootp", p1 = NULL, p2 = 1 })
+		ask("control", { what = "color", p1 = 1e6 })
+		ask("control", { what = "config", p1 = pick(ANY) })
+		ask("control", { what = "config", p1 = pick(ANY) })
+		for i = #asks, 2, -1 do
+			local j = math.random(i)
+			asks[i], asks[j] = asks[j], asks[i]
+		end
+		for i = 1, #asks, 4 do
+			table.insert(CASES, { kind = "asked", block = name, with = table.move(asks, i, i + 3, 1, {}) })
+		end
+	end
+	for _, unit in names("unit") do
+		if not blocks[unit] and not string.find(unit, "missile") and not string.find(unit, "^turret%-") then
+			table.insert(CASES, { kind = "carried", block = "payload-source", with = { unit = unit } })
+		end
+	end
+	math.randomseed(2)
+	for i = #CASES, 2, -1 do
+		local j = math.random(i)
+		CASES[i], CASES[j] = CASES[j], CASES[i]
+	end
+end
+
 -- A power node's reach and a bridge's, in tiles.
 local LINKED: { [string]: { reach: number, straight: boolean, many: number? } } = {
 	["bridge-conveyor"] = { reach = 3, straight = true },
@@ -971,6 +1165,11 @@ local function make(themeName: string, seed: number, times: number): Object
 	local lots: { Object } = {}
 	-- What happens to which, and what is to be built where nothing stands yet.
 	local happens: { { record: Object, what: string, near: { Object }? } } = {}
+	local enemies: { Object } = {}
+	-- what is asked of which
+	local asked: { Object } = {}
+	-- the bridges that lead where they are to already
+	local leads: { [Object]: boolean } = {}
 	-- Now and then the blocks go up to the very edge of the map.
 	local edge = if chance(0.3) then 0 else 1
 	-- Whether there is less power than is wanted.
@@ -1320,6 +1519,142 @@ local function make(themeName: string, seed: number, times: number): Object
 		if advanced then
 			surround("basic-assembler-module", x, y + 5)
 		end
+	elseif theme.cases then
+		-- A stack conveyor works by three, a bridge and a mass driver by two, one tile apart: how long that is, and
+		-- where each of them stands.
+		local function leg(name: string): (number, { number })
+			local s = blocks[name].size
+			if name == "plastanium-conveyor" or name == "surge-conveyor" then
+				return 3, { 0, 1, 2 }
+			elseif
+				LINKED[name] and LINKED[name].many == nil
+				or name == "duct-bridge"
+				or name == "reinforced-bridge-conduit"
+			then
+				return 2 * s + 1, { 0, s + 1 }
+			end
+			return s, { 0 }
+		end
+		local x, y, tall = 2, 2, 0
+		for i = (seed - 1) * theme.each :: number + 1, seed * theme.each :: number do
+			local case = CASES[(i - 1) % #CASES + 1]
+			local name = case.block
+			local s = blocks[name].size
+			local other = if case.kind == "beside" then blocks[case.with] else nil
+			local wide = if other
+				then 2 * leg(name) + other.size + (if case.far == "acceptsPayload" then 9 else 5)
+				elseif case.kind == "carried" then 5 + 3 + 3 + 4
+				else s + 6 + (blocks[name].areaSize or 0)
+			local high = math.max(s, if other then other.size else 0) + 5 + (blocks[name].areaSize or 0)
+			if x + wide > size - 8 then
+				x, y, tall = 2, y + tall, 0
+			end
+			if y + high > size - 2 then
+				break
+			end
+			tall = math.max(tall, high)
+			local payload = case.kind == "beside" and case.far == "acceptsPayload"
+			local bx, by = x + (if payload then 6 else 2), y + 2 + (blocks[name].areaSize or 0) // 2
+			x += wide
+			if case.kind == "beside" then
+				-- a source, the one that passes it on, the other, and the first once more
+				local wanted = filtered(other.itemFilter, ITEMS)
+				local source: string, what: any
+				if case.far == "hasLiquids" then
+					wanted = filtered(other.liquidFilter, LIQUIDS)
+					source, what = "liquid-source", { liquid = pick(if #wanted > 0 then wanted else LIQUIDS) }
+				elseif case.far == "acceptsPayload" then
+					source, what = "payload-source", config("payload-source")
+				else
+					source, what = "item-source", { item = pick(if #wanted > 0 then wanted else ITEMS) }
+				end
+				local middle = by + (math.max(s, other.size) - 1) // 2
+				local sy, oy = middle - (s - 1) // 2, middle - (other.size - 1) // 2
+				local long, places = leg(name)
+				local between = put(case.with, bx + long, oy, 0)
+				for _, start in { bx, bx + long + other.size } do
+					for n, dx in places do
+						local one = put(name, start + dx, sy, 0)
+						if one == nil then
+							continue
+						elseif LINKED[name] then
+							one.config = if n == 1 then { point = { s + 1, 0 } } else nil
+							leads[one] = true
+							if blocks[name].consPower then
+								put("power-source", start + dx, sy + s, 0)
+							end
+						elseif blocks[name].configurable and what.item and (one.config == nil or chance(0.5)) then
+							one.config = what
+						end
+					end
+				end
+				local fed = if source == "payload-source"
+					then put(source, bx - 5, middle - 2, 0)
+					else put(source, bx - 1, sy + math.random(0, s - 1), 0)
+				if fed then
+					fed.config = what
+				end
+				if between then
+					stock(between)
+					surround(case.with, bx + s, oy, between.config)
+				end
+			elseif case.kind == "carried" then
+				local source = put("payload-source", bx, by, 0)
+				if source then
+					source.config = case.with
+				end
+				local line = if chance(0.5)
+					then { "payload-conveyor", "payload-router" }
+					else { "reinforced-payload-conveyor", "reinforced-payload-router" }
+				put(line[1], bx + 5, by + 1, 0)
+				put(
+					if chance(0.4)
+						then line[2]
+						else pick(words("deconstructor payload-void payload-loader payload-unloader")),
+					bx + 8,
+					by + 1,
+					0
+				)
+				put("power-source", bx + 5, by, 0)
+			else
+				local record = put(name, bx, by, if blocks[name].areaSize then 0 else math.random(0, 3))
+				if record then
+					ground(name, bx, by, record.rotation or 0)
+					if case.kind == "set" then
+						record.config = case.with
+					elseif case.kind == "asked" then
+						stock(record)
+						for _, one in case.with do
+							local action = table.clone(one)
+							action.x, action.y, action.ifThere = record.x, record.y, true
+							if action.what == "shootp" and chance(0.7) then
+								action.p1 = { build = { record.x, record.y } }
+							end
+							table.insert(asked, action)
+						end
+					else
+						-- what is asked for is there whatever else is
+						local given = put(
+							if case.with.item then "item-source" else "liquid-source",
+							bx - 1,
+							by + math.random(0, s - 1)
+						)
+						if given then
+							given.config = case.with
+						end
+						if string.find(classOf(blocks[name]), "Turret") then
+							table.insert(enemies, {
+								type = pick(words("dagger flare")),
+								team = "crux",
+								x = bx + math.random(-1, 1),
+								y = by + s + 2,
+							})
+						end
+					end
+					surround(name, bx, by, record.config)
+				end
+			end
+		end
 	elseif theme.each then
 		local x, y, tall = 2, 2, 0
 		for i = (seed - 1) * theme.each + 1, seed * theme.each do
@@ -1438,7 +1773,7 @@ local function make(themeName: string, seed: number, times: number): Object
 	-- Where the bridges, the nodes and the mass drivers lead.
 	for _, record in list do
 		local linked = LINKED[record.block]
-		if linked == nil then
+		if linked == nil or leads[record] then
 			continue
 		end
 		local targets = {}
@@ -1601,6 +1936,7 @@ local function make(themeName: string, seed: number, times: number): Object
 		for key, v in more do
 			action[key] = v
 		end
+		action.tick = math.min(action.tick, ticks - 1)
 		table.insert(actions, action)
 	end
 	if theme.each then
@@ -1609,11 +1945,42 @@ local function make(themeName: string, seed: number, times: number): Object
 			scenario.rules[rule] = nil
 		end
 	end
+	for _, action in asked do
+		action.tick = math.random(20, ticks - 30)
+		table.insert(actions, action)
+	end
 	local workers: { Object } = {}
+	local sooner: { [any]: number } = {}
+	if theme.twice then
+		local all = {}
+		for _, one in happens do
+			local record, what = one.record, one.what
+			local site = what == "built" or what == "stopped"
+			local stays = site or what == "half" or table.find(STAYS, what) ~= nil
+			local block = blocks[record.block]
+			local at = math.random(60, ticks // 2)
+			local more = {}
+			for _ = 1, math.random(2) do
+				local other = STAYS[math.random(if site then ANYWHERE else #STAYS)]
+				if
+					(other ~= "turn" or block.rotate) and (other ~= "set" and other ~= "clear" or block.configurable)
+				then
+					local extra: any = { record = record, what = other, near = one.near }
+					table.insert(more, extra)
+					-- what is gone has to be the last
+					sooner[extra] = math.max(at + math.random(if stays then -40 else -90, if stays then 90 else -1), 5)
+				end
+			end
+			sooner[one] = at
+			table.move(more, 1, #more, #all + 1, all)
+			table.insert(all, one)
+		end
+		happens = all
+	end
 	for _, one in happens do
 		local record, what = one.record, one.what
 		local block = blocks[record.block]
-		local at = math.random(60, ticks // 2)
+		local at = sooner[one] or math.random(60, ticks // 2)
 		if what == "off" then
 			act("control", record, { tick = at, what = "enabled", p1 = 0 })
 			act("control", record, { tick = at + math.random(30, 120), what = "enabled", p1 = 1 })
@@ -1651,7 +2018,7 @@ local function make(themeName: string, seed: number, times: number): Object
 				if (string.find(other.block, "%-source$") ~= nil) == (what == "cut") and not gone[other] then
 					act("remove", other, { tick = at })
 					act("place", other, {
-						tick = math.min(back + math.random(0, 9), ticks - 1),
+						tick = back + math.random(0, 9),
 						block = other.block,
 						rotation = other.rotation,
 						config = other.config,
@@ -1815,6 +2182,7 @@ local function make(themeName: string, seed: number, times: number): Object
 			})
 		end
 	end
+	table.move(enemies, 1, #enemies, #units + 1, units)
 	for i, worker in workers do
 		table.insert(units, {
 			type = pick(words("poly mega poly")),

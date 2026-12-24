@@ -7,7 +7,9 @@
 -- (core/mod/DataManager), which a map can bring too: applied when the world starts, sent to every client with the world,
 -- and undone when it ends. So a pack's content is named as upstream names it: "tin" is "dp-tin" in the game.
 local ContentAsset = require("../core/mod/data/ContentAsset")
+local ContentParser: any = require("../core/mod/ContentParser")
 local ContentType = require("../core/ctype/ContentType")
+local DataAssetType: any = require("../core/mod/data/DataAssetType")
 local EventType = require("../core/game/EventType")
 local Events = require("../core/arc/Events")
 local Jval = require("../core/arc/util/serialization/Jval")
@@ -68,7 +70,12 @@ export type Loaded = {
 }
 
 type Part = { what: string, asset: any }
-type Pack = { info: Info, parts: { Part } }
+type Pack = {
+	info: Info,
+	parts: { Part },
+	-- every word of its content and its patches, what a sprite may be named for
+	words: { [string]: boolean },
+}
 
 local function fail(message: string): never
 	error(Throwable.new("java.lang.IllegalArgumentException", message), 0)
@@ -133,6 +140,13 @@ local PACK = { name = true, planets = true, content = true, patches = true, spri
 local PIECE = { type = true, name = true, data = true }
 local SPRITE = { image = true, width = true, height = true }
 
+-- Notes each word of a text that can be a name, without the game's prefix.
+local function note(words: { [string]: boolean }, text: string)
+	for word in string.gmatch(text, "[%w_-]+") do
+		words[if string.sub(word, 1, #PREFIX) == PREFIX then string.sub(word, #PREFIX + 1) else word] = true
+	end
+end
+
 local function parse(text: string): Pack
 	local ok, value = (pcall :: any)(Jval.read, text)
 	if not ok then
@@ -157,7 +171,7 @@ local function parse(text: string): Pack
 	end
 
 	local parts: { Part }, content: { Piece } = {}, {}
-	local taken: { [string]: boolean } = {}
+	local taken: { [string]: boolean }, words: { [string]: boolean } = {}, {}
 	for i, piece in listOf("content", value:get("content"), Packs.MAX_CONTENT) do
 		local what = `content {i}`
 		known(what, piece, PIECE)
@@ -177,10 +191,10 @@ local function parse(text: string): Pack
 		end
 		taken[called] = true
 		table.insert(content, table.freeze({ type = type.name, name = PREFIX .. pieceName }))
-		table.insert(parts, {
-			what = called,
-			asset = ContentAsset.new(`{name}/{pieceName}.json`, type, data:toString(Jval.Jformat.plain)),
-		})
+		local written = data:toString(Jval.Jformat.plain)
+		words[pieceName] = true
+		note(words, written)
+		table.insert(parts, { what = called, asset = ContentAsset.new(`{name}/{pieceName}.json`, type, written) })
 	end
 
 	local patches = listOf("patches", value:get("patches"), Packs.MAX_PATCHES)
@@ -188,7 +202,9 @@ local function parse(text: string): Pack
 		if not patch:isObject() then
 			fail(`patch {i} is an object`)
 		end
-		local asset = PatchAsset.new(patch:toString(Jval.Jformat.plain))
+		local written = patch:toString(Jval.Jformat.plain)
+		note(words, written)
+		local asset = PatchAsset.new(written)
 		asset:setPath(`{name}/{i}.json`)
 		table.insert(parts, { what = `patch {i}`, asset = asset })
 	end
@@ -229,6 +245,7 @@ local function parse(text: string): Pack
 			bytes = #text,
 		}),
 		parts = parts,
+		words = words,
 	}
 end
 
@@ -254,6 +271,17 @@ function Packs.read(text: string): (Info?, string?)
 	return if pack ~= nil then pack.info else nil, why
 end
 
+-- Runs what reads content, and has it warn of a sound or a track that nobody has, as a client's does. A server's passes it over, for it
+-- loads none, and only the players' machines would tell. brought: whether the map brings one of this name.
+local function hearing(brought: (name: string) -> boolean, run: () -> ())
+	ContentParser.bringsAudio = brought
+	local ok, thrown = (pcall :: any)(run)
+	ContentParser.bringsAudio = nil
+	if not ok then
+		error(thrown, 0)
+	end
+end
+
 -- An asset's warnings in plain text, a line each: upstream writes them for a dialog, in the colors that ContentParser's
 -- makeError uses.
 local function warningsOf(asset: any): { string }
@@ -269,8 +297,37 @@ local function warningsOf(asset: any): { string }
 	return out
 end
 
--- What world.packs() gives of the packs in it.
-local function told(all: { Pack }): { Loaded }
+-- Whether a sprite can be of something with one of these names: it is one of them, or has more behind it ("tin-wall-top", "slate1"),
+-- or its type before it ("block-tin-wall-ui"). Upstream makes no other name of a content's.
+local function isOf(words: { [string]: boolean }, sprite: string): boolean
+	for _, whole in { sprite, string.match(sprite, "^%l+%-(.+)$") or sprite } do
+		local word: string? = whole
+		while word ~= nil do
+			if words[word] or words[(string.gsub(word, "%d+$", ""))] then
+				return true
+			end
+			word = string.match(word, "^(.+)%-[^%-]*$")
+		end
+	end
+	return false
+end
+
+-- What world.packs() gives of the packs in it. read: these and those that are left out, for other planets.
+local function told(all: { Pack }, read: { Pack }): { Loaded }
+	local words: { [string]: boolean } = {}
+	for _, pack in read do
+		for word in pack.words do
+			words[word] = true
+		end
+	end
+	for _, type in ContentType.all do
+		for _, content in Vars.content:getBy(type) do
+			-- A map's own.
+			if content.name ~= nil and string.sub(content.name, 1, #PREFIX) == PREFIX then
+				words[string.sub(content.name, #PREFIX + 1)] = true
+			end
+		end
+	end
 	local out: { Loaded } = {}
 	for i, pack in all do
 		local warnings: { string } = {}
@@ -278,6 +335,17 @@ local function told(all: { Pack }): { Loaded }
 			for _, text in warningsOf(part.asset) do
 				table.insert(warnings, `{part.what}: {text}`)
 			end
+		end
+		local lost: { string } = {}
+		for sprite in pack.info.sprites do
+			local name = string.sub(sprite, #PREFIX + 1)
+			if not isOf(words, name) then
+				table.insert(lost, name)
+			end
+		end
+		table.sort(lost)
+		for _, name in lost do
+			table.insert(warnings, `the sprite {name}: nothing in the packs has this name, so it is never shown`)
 		end
 		out[i] = table.freeze({
 			name = pack.info.name,
@@ -303,7 +371,7 @@ function Packs.load(texts: { string }, allowed: { string }?, loadMap: (() -> ())
 	elseif #texts > Packs.MAX_PACKS then
 		fail(`{#texts} packs, and {Packs.MAX_PACKS} are the most`)
 	end
-	local all: { Pack }, bytes = {}, 0
+	local all: { Pack }, read: { Pack }, bytes = {}, {}, 0
 	local names: { [string]: boolean }, owners: { [string]: string } = {}, {}
 	for i, text in texts do
 		local pack, why = tryParse(text)
@@ -316,6 +384,7 @@ function Packs.load(texts: { string }, allowed: { string }?, loadMap: (() -> ())
 			fail(`two packs are "{info.name}"`)
 		end
 		names[info.name] = true
+		table.insert(read, pack)
 		local wanted = info.planets == nil or allowed == nil
 		for _, planet in info.planets or ({} :: { string }) do
 			if Vars.content:planet(planet) == nil then
@@ -346,12 +415,15 @@ function Packs.load(texts: { string }, allowed: { string }?, loadMap: (() -> ())
 		end
 	end
 	if loadMap ~= nil then
-		local clash: string? = nil
+		local clash: string?, audio: { [string]: boolean } = nil, {}
 		local stop = Events.collect(function()
 			Events.on(EventType.DataPatchLoadEvent, function(e: any)
 				for _, asset in e.assets do
 					if getmetatable(asset) == ContentAsset :: any then
 						clash = clash or owners[`{asset.type.name}/{PREFIX}{asset.name}`]
+					elseif asset:getType() == DataAssetType.sound or asset:getType() == DataAssetType.music then
+						-- As DataAudioLoader names it.
+						audio[PREFIX .. string.gsub(asset.name, " ", "_")] = true
 					end
 				end
 				if clash == nil then
@@ -362,7 +434,9 @@ function Packs.load(texts: { string }, allowed: { string }?, loadMap: (() -> ())
 				end
 			end)
 		end)
-		local ok, thrown = (pcall :: any)(loadMap)
+		local ok, thrown = (pcall :: any)(hearing, function(name: string): boolean
+			return audio[name] == true
+		end, loadMap)
 		stop()
 		if not ok then
 			error(thrown, 0)
@@ -370,12 +444,16 @@ function Packs.load(texts: { string }, allowed: { string }?, loadMap: (() -> ())
 			fail(`the map and the pack "{clash}" both have content of one type and name`)
 		end
 	elseif assets:isEmpty() then
-		return told(all)
+		return told(all, read)
 	else
 		-- What is wrong is told by the error, or by World.packs.
 		local level = Log.level
 		Log.level = Log.LogLevel.none
-		local ok, thrown = (pcall :: any)(SaveVersion.loadAssets, assets)
+		local ok, thrown = (pcall :: any)(hearing, function(): boolean
+			return false
+		end, function()
+			SaveVersion.loadAssets(assets)
+		end)
 		Log.level = level
 		if not ok then
 			error(thrown, 0)
@@ -402,7 +480,7 @@ function Packs.load(texts: { string }, allowed: { string }?, loadMap: (() -> ())
 			fail(`the packs bring {type.name}s to {size}, and {Packs.MAX_IDS} are the most`)
 		end
 	end
-	return told(all)
+	return told(all, read)
 end
 
 return table.freeze(Packs)

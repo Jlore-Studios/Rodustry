@@ -45,6 +45,8 @@ export type Player = typeof(setmetatable(
 		given: number,
 		-- When something was last given: the server takes two gifts a second.
 		gave: number,
+		-- Since when errands have waited for the plans to be done.
+		waits: number?,
 	},
 	Player
 ))
@@ -58,6 +60,8 @@ local NEAR = 180
 local REACH = 190
 -- How long to wait for one plan before giving it up, in ticks.
 local PATIENCE = 40 * 60
+-- How long errands wait for plans, in ticks. After that the player goes, and builds on when they are run.
+local WAITS = 15 * 60
 
 function Player.new(world: Api.World, id: string, seed: number): Player
 	return setmetatable({
@@ -74,6 +78,7 @@ function Player.new(world: Api.World, id: string, seed: number): Player
 		refused = {},
 		given = 0,
 		gave = 0,
+		waits = nil,
 	}, Player) :: any
 end
 
@@ -82,6 +87,7 @@ function Player.reset(self: Player)
 	table.clear(self.queue)
 	table.clear(self.errands)
 	self.carrying, self.goalX, self.goalY, self.target, self.mining = nil, nil, nil, nil, nil
+	self.waits = nil
 end
 
 -- The player's entity, or nil while they aren't here.
@@ -212,6 +218,8 @@ function Player.act(self: Player, now: number)
 	local unit = body.unit
 	local plans = plansNow(self, now)
 	local carries = self.carrying ~= nil or #self.errands > 0
+	self.waits = if carries then self.waits or now else nil
+	local late = self.waits ~= nil and now - self.waits > WAITS
 
 	-- Near what is to be built or shot, else where they mean to be.
 	local toX, toY, near = self.goalX or unit.x, self.goalY or unit.y, 8
@@ -220,7 +228,7 @@ function Player.act(self: Player, now: number)
 		target, self.target = nil, nil
 	end
 	local core = body.team:core()
-	if carries and core ~= nil and (self.carrying ~= nil or #plans == 0) then
+	if carries and core ~= nil and (self.carrying ~= nil or #plans == 0 or late) then
 		-- To the core for it, and on from there.
 		local to = self.carrying
 		toX, toY, near = if to ~= nil then to.x * 8 else core.x, if to ~= nil then to.y * 8 else core.y, REACH

@@ -109,9 +109,15 @@ local function dialog(it: any, width: number, height: number)
 		width - (it:getMinWidth() - held:getMinWidth()),
 		height - (it:getMinHeight() - held:getMinHeight())
 	)
-	-- One that doesn't fill the screen is as large as it would like to be.
-	if it:getWidth() > width or it:getHeight() > height then
-		it:setSize(math.min(it:getWidth(), width), math.min(it:getHeight(), height))
+	-- One that doesn't fill the screen is as large as it would like to be. As it opened it knew nothing of the scroll bar
+	-- that its content has here, nor of the room that a larger window gives it.
+	local wide, tall = it:getWidth(), it:getHeight()
+	if panes[content] ~= nil and panes[content].parent == it and not it.fillParent then
+		wide, tall = math.max(wide, it:getPrefWidth()), math.max(tall, it:getPrefHeight())
+	end
+	wide, tall = math.min(wide, width), math.min(tall, height)
+	if wide ~= it:getWidth() or tall ~= it:getHeight() then
+		it:setSize(wide, tall)
 	end
 end
 

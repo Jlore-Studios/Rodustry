@@ -249,6 +249,54 @@ local function fillRun(cells: buffer, from: number, count: number, kind: number)
 	end
 end
 
+-- One of the three grids: its cells, how many are in a row, how many kinds there are and for the blocks how wide each is.
+type Grid = { cells: buffer, width: number, kinds: number, squares: buffer? }
+
+-- The grids that were packed last, and what became of them. Coding them is most of the work, and those of the next player who
+-- joins are often the same: all three as a round begins with everybody, and the ground at any time.
+export type Kept = { [number]: { grid: Grid, coded: buffer } }
+
+local function same(a: buffer?, b: buffer?): boolean
+	if a == nil or b == nil then
+		return a == b
+	end
+	local size = buffer.len(a)
+	if size ~= buffer.len(b) then
+		return false
+	end
+	local words = size // 4 * 4
+	for at = 0, words - 4, 4 do
+		if buffer.readu32(a, at) ~= buffer.readu32(b, at) then
+			return false
+		end
+	end
+	for at = words, size - 1 do
+		if buffer.readu8(a, at) ~= buffer.readu8(b, at) then
+			return false
+		end
+	end
+	return true
+end
+
+local function encode(kept: Kept?, which: number, grid: Grid): buffer
+	local last = if kept ~= nil then kept[which] else nil
+	if
+		last ~= nil
+		and last.grid.width == grid.width
+		and last.grid.kinds == grid.kinds
+		and same(last.grid.cells, grid.cells)
+		and same(last.grid.squares, grid.squares)
+	then
+		return last.coded
+	end
+	local height = buffer.len(grid.cells) // 2 // grid.width
+	local coded = GridCoder.encode(grid.cells, grid.width, height, grid.kinds, grid.squares)
+	if kept ~= nil then
+		kept[which] = { grid = grid, coded = coded }
+	end
+	return coded
+end
+
 -- What the stream says of the content just before the map, as this game would write it (writeContentHeader).
 function WorldPack.names(): buffer
 	local out = ByteArrayOutputStream.new()
@@ -262,9 +310,16 @@ function WorldPack.id(names: buffer): string
 end
 
 -- The packet for what NetworkIO.writeWorld wrote. Its marks are where the names begin, where the map does (writeMap) and where that
--- ends. sizeOf gives a block's size by its id, and `has` is the id of the names that the client has. nil if the map isn't quite as
--- writeMap writes it: then it has to go as it is.
-function WorldPack.pack(raw: buffer, marks: { number }, sizeOf: (block: number) -> number, has: string?): buffer?
+-- ends. sizeOf gives a block's size by its id, and `has` is the id of the names that the client has. `kept` is a table of the
+-- caller's, empty at first, for what this call and the next have alike: the packet is the same without it. nil if the map isn't
+-- quite as writeMap writes it: then it has to go as it is.
+function WorldPack.pack(
+	raw: buffer,
+	marks: { number },
+	sizeOf: (block: number) -> number,
+	has: string?,
+	kept: Kept?
+): buffer?
 	local namesAt, from, to = marks[1], marks[2], marks[3]
 	local width, height = u16(raw, from), u16(raw, from + 2)
 	local count = width * height
@@ -458,9 +513,9 @@ function WorldPack.pack(raw: buffer, marks: { number }, sizeOf: (block: number) 
 		buffer.writeu8(squares, kind, size)
 	end
 	local parts = {
-		GridCoder.encode(floors, width, height, #floorKinds.list, nil),
-		GridCoder.encode(overlays, width, height, #overlayKinds.list, nil),
-		GridCoder.encode(blocks, width, height, #blockKinds.list, squares),
+		encode(kept, 1, { cells = floors, width = width, kinds = #floorKinds.list }),
+		encode(kept, 2, { cells = overlays, width = width, kinds = #overlayKinds.list }),
+		encode(kept, 3, { cells = blocks, width = width, kinds = #blockKinds.list, squares = squares }),
 	}
 	local packet: Out = { data = buffer.create(START), size = 0 }
 	putByte(packet, WorldPack.PACKET)

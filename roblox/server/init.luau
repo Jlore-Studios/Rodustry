@@ -25,6 +25,7 @@ local Campaign = require("@self/Campaign")
 local CampaignStore = require("@self/CampaignStore")
 local Files = require("@self/Files")
 local Game = require("@self/Game")
+local Guard = require("@self/Guard")
 local Invites = require("@self/Invites")
 local Kept = require("@self/Kept")
 local Link = require("@self/Link")
@@ -63,10 +64,13 @@ export type Options = {
 	name: string?,
 	-- How many players may be in the world at once, besides admins: as many as the place takes, if nil.
 	most: number?,
+	-- How many may watch besides (mayEnter, server:watch), admins aside: no limit of its own, if nil.
+	mostWatchers: number?,
 	-- Who may use the game's own admin tools: nobody, if nil. Asked each time a player enters.
 	isAdmin: ((player: Player) -> boolean)?,
-	-- Whether a player may enter the world, and if not, why, for them to read: everyone may, if nil. Asked each time.
-	mayEnter: ((player: Player) -> (boolean, string?))?,
+	-- Whether a player may enter the world, and if not, why, for them to read: everyone may, if nil. Asked each time. True and a
+	-- Watches lets them in to watch only.
+	mayEnter: ((player: Player) -> (boolean, (string | Game.Watches)?))?,
 	-- Where the players' files (settings, saves, schematics) are between visits: nowhere, if nil.
 	store: Store.Interface?,
 	-- How many schematics a player may keep, a whole number: as many as there is room for, if nil. Asked as their files are
@@ -74,7 +78,7 @@ export type Options = {
 	mostSchematics: ((player: Player) -> number?)?,
 	-- Where the players' schematics are, if the place has them itself: with the other files, if nil.
 	schematics: SchematicStore.Functions?,
-	-- Images, sounds and Instances that show the content (server/Packs). A world's own content is an option of its round.
+	-- Images and Instances that show the content (server/Packs). A world's own content is an option of its round.
 	packs: { Packs.Pack }?,
 	-- Whether players go straight into the world, without the main menu: they don't, if nil.
 	straight: boolean?,
@@ -105,6 +109,7 @@ local OPTIONS: { [string]: string } = {
 	campaign = "table",
 	name = "string",
 	most = "number",
+	mostWatchers = "number",
 	isAdmin = "function",
 	mayEnter = "function",
 	store = "table",
@@ -131,6 +136,9 @@ export type PlayerInfo = {
 	unit: number?,
 	x: number,
 	y: number,
+	-- Whether they only watch: then x and y are where they look, and `watches` is the id of whom they follow, if anyone.
+	watcher: boolean?,
+	watches: string?,
 }
 
 local Running = {}
@@ -205,6 +213,9 @@ local function check(options: Options)
 	if options.most ~= nil and not (options.most >= 1 and options.most % 1 == 0) then
 		error(`Rodustry: the option "most" is a whole number from 1`, 0)
 	end
+	if options.mostWatchers ~= nil and not (options.mostWatchers >= 0 and options.mostWatchers % 1 == 0) then
+		error(`Rodustry: the option "mostWatchers" is a whole number from 0`, 0)
+	end
 	local store: any = options.store
 	if store ~= nil and (type(store.load) ~= "function" or type(store.save) ~= "function") then
 		error(`Rodustry: the option "store" has the functions load and save`, 0)
@@ -212,8 +223,18 @@ local function check(options: Options)
 	if options.schematics ~= nil then
 		SchematicStore.check(options.schematics)
 	end
+	for _, name in { "name", "source" } do
+		local text = (options :: any)[name]
+		local wrong = if text ~= nil then Guard.wrongText(text) else nil
+		if wrong ~= nil then
+			error(`Rodustry: the option "{name}": {wrong}`, 0)
+		end
+	end
 	if options.nameStyles ~= nil then
 		NameStyles.check(options.nameStyles)
+	end
+	if options.packs ~= nil then
+		Packs.check(options.packs)
 	end
 	checkEntries("menu", options.menu, Server.MENU)
 	checkEntries("paused", options.paused, Server.PAUSED)
@@ -242,6 +263,7 @@ end
 
 -- The packs in a folder of ModuleScripts (server/Packs), as `packs`.
 function Server.packsIn(folder: Instance?): { Packs.Pack }
+	Packs.checkFolder(folder)
 	return Packs.read(folder)
 end
 
@@ -267,9 +289,9 @@ local function resting(waits: (() -> ())?): () -> ()
 end
 
 -- The first world, before there is a game.
-local function make(made: any): any
+local function make(made: any, name: any): any
 	Api.setRest(resting())
-	local ok, world = pcall(Game.make, made)
+	local ok, world = pcall(Game.make :: any, made, name)
 	Api.setRest(nil)
 	return if ok then world else error(world, 0)
 end
@@ -361,7 +383,7 @@ local function start(options: Options): Server
 		game:BindToClose(closing)
 	end
 	-- Before anything that a client can find: if this can't be, the place may start with something else.
-	first.world = if campaign ~= nil then campaign:begin(make) else make(first.options)
+	first.world = if campaign ~= nil then campaign:begin(make) else make(first.options, first.name)
 
 	Files.serve(os.clock)
 	local texts = Texts.new(
@@ -409,6 +431,7 @@ local function start(options: Options): Server
 		end,
 		name = options.name or "Rodustry",
 		most = options.most or Players.MaxPlayers,
+		mostWatchers = options.mostWatchers,
 		deltas = true,
 		isAdmin = options.isAdmin,
 		mayEnter = options.mayEnter,
@@ -634,13 +657,24 @@ function Running.setAppearance(self: Server, target: any, look: any): (boolean, 
 	return self.game:setAppearance(target, look)
 end
 
+local function checkPlayer(what: string, player: any)
+	if type(player) ~= "userdata" and type(player) ~= "table" then
+		error(`Rodustry: {what} takes a Player`, 3)
+	end
+end
+
+local function checkReason(what: string, reason: any)
+	local wrong = Guard.wrongText(reason)
+	if wrong ~= nil then
+		error(`Rodustry: {what} takes the reason as a text: {wrong}`, 3)
+	end
+end
+
 -- Gives a player up to four short values with names, { { name = "Wins", value = 12 } }, in place of those they had: in the list of
 -- players under their name, and as `leaderstats` on the Player. nil or none takes them away. Returns whether they are still in
 -- the place. This never yields.
 function Running.setStats(_self: Server, player: Player, stats: { Stats.Stat }?): boolean
-	if table.find({ "nil", "number", "string" }, type(player)) ~= nil then
-		error("Rodustry: setStats takes a Player", 2)
-	end
+	checkPlayer("setStats", player)
 	local ok, why: any = pcall(Stats.check :: any, stats)
 	if not ok then
 		error(`Rodustry: setStats: {why}`, 2)
@@ -655,24 +689,30 @@ end
 -- Lets a player out of the world, whose game shows them the reason. They stay in the place, and may enter again if
 -- `mayEnter` lets them. Returns whether they were in.
 function Running.letOut(self: Server, player: Player, reason: string): boolean
-	if type(reason) ~= "string" or utf8.len(reason) == nil then
-		error("Rodustry: letOut takes the reason as a text", 2)
-	end
+	checkPlayer("letOut", player)
+	checkReason("letOut", reason)
 	return self.game:letOut(player, reason)
 end
 
--- How many bytes a text of say's may have: many screens full, and well within what one message to a client takes.
-local MOST_SAID = 10000
+-- Has a player who is in the world watch from now on, as mayEnter can have them enter (docs/API.md, "Who watches"), or play again,
+-- for false. Returns whether they do, or false and why not. They are sent the world anew.
+function Running.watch(self: Server, player: Player, how: Game.Watches | false): (boolean, string?)
+	checkPlayer("watch", player)
+	if how ~= false and type(how) ~= "table" then
+		error("Rodustry: watch takes how they watch, a table, or false", 2)
+	end
+	return self.game:watch(player, how)
+end
 
 local function checkText(what: string, player: Player, text: string)
-	if table.find({ "nil", "number", "string" }, type(player)) ~= nil then
+	if type(player) ~= "userdata" and type(player) ~= "table" then
 		error(`Rodustry: {what} takes a Player`, 3)
 	elseif type(text) ~= "string" or utf8.len(text) == nil then
 		error(`Rodustry: {what} takes a text, in UTF-8`, 3)
 	elseif not string.find(text, "%S") then
 		error(`Rodustry: {what} has nothing to say: the text is empty`, 3)
-	elseif #text > MOST_SAID then
-		error(`Rodustry: a text to {what} has {MOST_SAID} bytes at most, not {#text}`, 3)
+	elseif #text > Guard.MOST_TEXT then
+		error(`Rodustry: a text to {what} has {Guard.MOST_TEXT} bytes at most, not {#text}`, 3)
 	end
 end
 
@@ -714,8 +754,8 @@ end
 -- Stops the server for good: everyone is let out of the world and told the reason, the world is gone, and the players' files
 -- are saved, for which it yields. To keep the world, save() before.
 function Running.stop(self: Server, reason: string?)
-	if reason ~= nil and (type(reason) ~= "string" or utf8.len(reason) == nil) then
-		error("Rodustry: stop takes the reason as a text", 2)
+	if reason ~= nil then
+		checkReason("stop", reason)
 	end
 	if not self.stopped then
 		self.stopped = true
