@@ -604,6 +604,8 @@ function Campaign.new(planets: { any }?, hooks: Hooks): Campaign
 			load()
 		end,
 		planet = mute(),
+		-- What the server says to everyone, it says here as well (NetClient.sendMessage).
+		chatfrag = mute(),
 	})
 	Core.assets = mute({
 		isLoaded = function(): boolean
