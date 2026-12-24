@@ -846,10 +846,10 @@ World.sectorEdge = sectorEdge
 -- for its tiles' darkness some eight times each.
 local UNKNOWN = -2147483648
 local edges: buffer? = nil
-local edgesAt: (x: number, y: number) -> number
+local edgesAt: ((x: number, y: number) -> number)? = nil
 local edgesSector: any, edgesWidth, edgesHeight, edgesSize, edgesRotation = nil, 0, 0, 0, 0
 
-local function edgesOf(sector: any, width: number, height: number): buffer
+local function edgesOf(sector: any, width: number, height: number): ((x: number, y: number) -> number, buffer)
 	local known = edges
 	local size, rotation = sector:getSize(), sector.rect.rotation
 	if
@@ -868,7 +868,7 @@ local function edgesOf(sector: any, width: number, height: number): buffer
 		edgesSize, edgesRotation = size, rotation
 		edgesAt = sectorEdge(sector, width, height)
 	end
-	return known :: buffer
+	return edgesAt :: any, known :: buffer
 end
 
 -- What a map's limits, which are its borders if rules.limitMapArea is off, and the sector's polygon make of (x, y).
@@ -883,7 +883,7 @@ local function edgeDark(
 	right: number,
 	top: number,
 	border: boolean,
-	sector: any,
+	edgeAt: ((x: number, y: number) -> number)?,
 	known: buffer?
 ): number
 	local dark = 0
@@ -894,17 +894,17 @@ local function edgeDark(
 			dark = math.max(f32((edgeBlend - edgeDst) * f32(4 / edgeBlend)), dark)
 		end
 	end
-	if known ~= nil then
+	if edgeAt ~= nil and known ~= nil then
 		local circleDst: number
 		if x >= 0 and y >= 0 and x < width and y < height then
 			local at = (x + y * width) * 4
 			circleDst = buffer.readi32(known, at)
 			if circleDst == UNKNOWN then
-				circleDst = edgesAt(x, y)
+				circleDst = edgeAt(x, y)
 				buffer.writei32(known, at, circleDst)
 			end
 		else
-			circleDst = edgesAt(x, y)
+			circleDst = edgeAt(x, y)
 		end
 		if circleDst > 0 then
 			dark = math.max(circleDst, dark)
@@ -920,8 +920,8 @@ local function limits(self: World, rules: any): (number, number, number, number)
 	return 0, 0, self.tiles.width - 1, self.tiles.height - 1
 end
 
--- The sector, if its polygon makes tiles dark, and how far each tile is outside of it.
-local function polygon(self: World, state: any): (any, buffer?)
+-- How far a tile is outside of the sector's polygon, if it makes tiles dark, and what is known of that (edgesOf).
+local function polygon(self: World, state: any): (((x: number, y: number) -> number)?, buffer?)
 	if not state:hasSector() then
 		return nil, nil
 	end
@@ -929,7 +929,7 @@ local function polygon(self: World, state: any): (any, buffer?)
 	if sector.preset ~= nil then
 		return nil, nil
 	end
-	return sector, edgesOf(sector, self.tiles.width, self.tiles.height)
+	return edgesOf(sector, self.tiles.width, self.tiles.height)
 end
 
 -- getDarkness as a function of (x, y), but for what the tile there has itself: for a pass over many tiles, in which the
@@ -938,9 +938,9 @@ function World.edgeDarkness(self: World): (x: number, y: number) -> number
 	local state = vars().state
 	local width, height, border = self.tiles.width, self.tiles.height, state.rules.borderDarkness
 	local left, bottom, right, top = limits(self, state.rules)
-	local sector, known = polygon(self, state)
+	local edgeAt, known = polygon(self, state)
 	return function(x: number, y: number): number
-		return edgeDark(x, y, width, height, left, bottom, right, top, border, sector, known)
+		return edgeDark(x, y, width, height, left, bottom, right, top, border, edgeAt, known)
 	end
 end
 
@@ -948,9 +948,9 @@ end
 function World.getDarkness(self: World, x: number, y: number): number
 	local state = vars().state
 	local left, bottom, right, top = limits(self, state.rules)
-	local sector, known = polygon(self, state)
+	local edgeAt, known = polygon(self, state)
 	local width, height, border = self.tiles.width, self.tiles.height, state.rules.borderDarkness
-	local dark = edgeDark(x, y, width, height, left, bottom, right, top, border, sector, known)
+	local dark = edgeDark(x, y, width, height, left, bottom, right, top, border, edgeAt, known)
 
 	local tile = self:tile(x, y)
 	if tile ~= nil and tile:isDarkened() then

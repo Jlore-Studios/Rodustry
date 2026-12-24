@@ -440,6 +440,51 @@ return keep({}, {
 		end
 	end,
 
+	["what gives one sector's darkness goes on giving it when another's is asked for"] = function()
+		local world = darkWorld(60, nil, nil)
+		local state = Vars.state
+		local function sector(rotation: number): any
+			return {
+				rect = { rotation = rotation },
+				tile = { corners = table.create(6, 0) },
+				getSize = function(): number
+					return 60
+				end,
+			}
+		end
+		local now, hasSector, getSector = sector(0), state.hasSector, state.getSector
+		state.hasSector = function(): boolean
+			return true
+		end
+		state.getSector = function(): any
+			return now
+		end
+		local ok, message = pcall(function()
+			local function all(edge: any): string
+				local out = {}
+				for y = 0, 59 do
+					for x = 0, 59 do
+						table.insert(out, edge(x, y))
+					end
+				end
+				return table.concat(out, " ")
+			end
+			local one = all(world:edgeDarkness())
+			now = sector(25)
+			local other = all(world:edgeDarkness())
+			assert.equal(one == other, false, "the sectors differ")
+			now = sector(0)
+			local kept = world:edgeDarkness()
+			now = sector(25)
+			assert.equal(all(world:edgeDarkness()) == other, true)
+			assert.equal(all(kept) == one, true)
+		end)
+		state.hasSector, state.getSector = hasSector, getSector
+		if not ok then
+			error(message, 0)
+		end
+	end,
+
 	["edgeDarkness is getDarkness but for the tile's own"] = function()
 		local world = darkWorld(9, nil, nil)
 		local rules = Vars.state.rules

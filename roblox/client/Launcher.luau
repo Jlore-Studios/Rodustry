@@ -199,12 +199,8 @@ local function lateBases(bases: any): any
 	})
 end
 
--- The planets' meshes, beside the menu or a sector's game, for who looks at the planets then. In any other game they wait until
--- somebody does.
+-- The planets' meshes, beside the frames, before somebody looks at the planets.
 local function planets()
-	if Vars.state:isGame() and not Vars.state:isCampaign() then
-		return
-	end
 	for _, planet in Vars.content:planets() do
 		if planet.unmade then
 			Threads.beside(function()
@@ -420,9 +416,14 @@ local function start(self: Launcher)
 		Vars.finishLaunch()
 		self.place:start()
 		if self.place.hidden then
-			-- Not in the first seconds of the game that begins now.
+			-- Not in the first seconds of the game that begins now, and in no other than a campaign's: there they wait until somebody
+			-- looks.
 			Events.on(EventType.WorldLoadEvent, function()
-				Time.run(600, planets)
+				Time.run(600, function()
+					if Vars.state:isCampaign() then
+						planets()
+					end
+				end)
 			end)
 			-- The menu may come after the game.
 			local shown = false
