@@ -423,6 +423,9 @@ return keep({ Core }, {
 				rects(4)
 			end,
 		}
+		-- What is nothing but sprites, in their order, with one blending.
+		local packs: { [string]: boolean } = { none = true, alike = true, additive = true }
+		local stamps = list:newStamps()
 		for name, draw in cases do
 			local function fill(): any
 				local kept = list:newList()
@@ -438,6 +441,25 @@ return keep({ Core }, {
 			assert.equal(buffer.len(sealed.data), sealed.records * 92, name)
 			assert.errors(function()
 				sealed:draw(plain, 0, 0, 0, 0, 8, 8, 0)
+			end)
+			-- Nor does one say anything else that is packed, whether it can be or has to be sealed, and the next into the same list.
+			local drawnInto = fill()
+			local first = drawnInto:pack(stamps)
+			assert.equal(drawnInto.count, 0, name)
+			Core.batch = drawnInto
+			Draw.reset()
+			rects(5)
+			Core.batch = list
+			local second = drawnInto:pack(stamps)
+			assert.equal(second.count, 5, name)
+			assert.truthy(second.packed ~= nil, name)
+			for _, one in { first, first:open() } do
+				assert.equal(said(one), said(open), name)
+				assert.equal(one.count, open.count, name)
+			end
+			assert.equal(first.packed ~= nil, packs[name] == true, name)
+			assert.errors(function()
+				first:draw(plain, 0, 0, 0, 0, 8, 8, 0)
 			end)
 			-- What another seals later doesn't change it.
 			local before = said(sealed)

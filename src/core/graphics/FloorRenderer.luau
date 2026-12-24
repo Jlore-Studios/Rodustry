@@ -94,6 +94,8 @@ function ChunkMesh.dispose(self: any)
 	self.disposed = true
 end
 
+local GROWN = f32(0.04)
+
 -- What a chunk draws into: list is the chunk's.
 local FloorRenderBatch = setmetatable({}, Batch)
 FloorRenderBatch.__index = FloorRenderBatch
@@ -126,7 +128,7 @@ function FloorRenderBatch.draw(
 	end
 
 	-- fixes graphical artifacting due to low precision positions/UVs. TODO: test for issues
-	local grow = if FloorRenderer.growSprites then f32(0.04) else 0
+	local grow = if FloorRenderer.growSprites then GROWN else 0
 	local list = self.list
 	list.colorPacked = self.colorPacked
 	list:draw(region, x - grow, y - grow, originX + grow, originY + grow, width + grow * 2, height + grow * 2, rotation)
@@ -158,6 +160,10 @@ type Fields = {
 	error: any,
 	-- By chunk x and y, from 1: each layer's ChunkMesh by its id from 1, or false. Empty if it isn't cached.
 	cache: { { { any } } }?,
+	-- What all chunks' lists share (Batch.newStamps), once there is one.
+	stamps: any,
+	-- The list that the next chunk's layer is drawn into.
+	drawing: any,
 	dirty: { { boolean } },
 	drawnLayerSet: IntSet.IntSet,
 	drawnLayers: IntSeq.IntSeq,
@@ -174,6 +180,8 @@ function FloorRenderer.new(): FloorRenderer
 			texture = nil,
 			error = nil,
 			cache = nil,
+			stamps = nil,
+			drawing = nil,
 			dirty = {},
 			drawnLayerSet = IntSet.new(),
 			drawnLayers = IntSeq.new(),
@@ -230,7 +238,8 @@ end
 local function cacheChunkLayer(self: FloorRenderer, cx: number, cy: number, layer: any, ignoreWalls: boolean): any
 	local world = Vars().world
 	local current = Core.batch
-	local list = current:newList()
+	local list = self.drawing or current:newList()
+	self.drawing = nil
 
 	local ok, why = pcall(function()
 		if layer == CacheLayer.walls then
@@ -275,8 +284,14 @@ local function cacheChunkLayer(self: FloorRenderer, cx: number, cy: number, laye
 		error(why, 0)
 	end
 
+	if self.stamps == nil then
+		self.stamps = current:newStamps()
+	end
+	local kept = list:pack(self.stamps)
+	-- With stamps, pack empties what it is given.
+	self.drawing = if self.stamps ~= nil then list else nil
 	return ChunkMesh.new(
-		list:seal(),
+		kept,
 		(self.cache :: any)[cx + 1][cy + 1],
 		cx,
 		cy,
@@ -468,7 +483,7 @@ function FloorRenderer.reload(self: FloorRenderer, ignoreWalls: boolean?)
 			cache[x][y] = if dynamic then {} else table.create(#CacheLayer.all, false)
 		end
 	end
-	self.cache, self.dirty = cache, dirty
+	self.cache, self.dirty, self.stamps, self.drawing = cache, dirty, nil, nil
 
 	self.texture = Core.atlas:find("grass1").texture
 	self.error = Core.atlas:find("env-error")
