@@ -161,6 +161,27 @@ local tests = {
 		assert.equal(#set.files:changes(), 0)
 	end,
 
+	["a track whose file comes late is heard to its end"] = function()
+		local set = setup()
+		local song = set.load(Music, "music/game1.ogg")
+		set.heard.loading[SONG] = true
+		song:play()
+		local sound = set.heard.playing()[1]
+		for _ = 1, 10 do
+			set.pass(1)
+		end
+		assert.equal(sound.TimePosition, 0)
+		set.heard.loading[SONG] = nil
+		for second = 1, 59 do
+			set.pass(1)
+			assert.near(sound.TimePosition, second, 1e-6)
+			assert.truthy(song:isPlaying(), `cut off after {second} of 60 seconds`)
+		end
+		set.pass(1)
+		assert.equal(song:isPlaying(), false)
+		assert.equal(#set.heard.playing(), 0)
+	end,
+
 	["sounds that share a file play their own part of it, go round in it, and never reach the next"] = function()
 		local world = host.new()
 		local heard = sounds.use(world, { ["rbxassetid://7"] = 10 })
