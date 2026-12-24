@@ -7,11 +7,13 @@
 --
 -- A class whose buildings can rest has these methods:
 --
---   idleFor(self): number
+--   idleFor(self, updated): (number, number?)
 --     Asked after an update. How many ticks may go by in which another update would change nothing but what catchUp
 --     makes up for, as long as what the building watches stays the same, or 0. It calls watch for each module
 --     of items, liquids and power that the update reads, its own (Idle.steady does) and its neighbors'. An update that
---     takes from the random source, or shows an effect, isn't one to pass over. Zones.luau says whether anybody is near, and
+--     takes from the random source, or shows an effect, isn't one to pass over, but for one kind: if all that it takes is one
+--     Mathf.chanceDelta, which rarely comes up, that chance is the second result. Then each pass asks just that, in the
+--     building's turn, and wakes it if it comes up. `updated` says that it is asked right after its update, not before one. Zones.luau says whether anybody is near, and
 --     wakes the building when somebody comes.
 --   catchUp(self, idle, from, to)
 --     Does what the updates of the passes from + 1 to `to` would have done: timers and counters that go by themselves
@@ -695,7 +697,7 @@ function Idle.ask(idle: Idle, build: any, place: number)
 	if idleFor == nil then
 		return
 	end
-	local ticks, draw = idleFor(build)
+	local ticks, draw = idleFor(build, true)
 	local untils = idle.untils
 	if ticks < LEAST then
 		untils[place] = 0

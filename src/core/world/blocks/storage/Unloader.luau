@@ -246,9 +246,13 @@ local function loadFactor(other: any, item: any): number
 	return if maxAccepted == 0 or other.items == nil then 0 else f32(other.items:get(item) / f32(maxAccepted))
 end
 
+-- The unloader whose update was the last of them, if it found no item to move.
+local lookedAt: any = nil
+
 function UnloaderBuild.updateTile(self: any)
 	local speed, possibleBlocks = self.block.speed, self.possibleBlocks
 	self.unloadTimer = f32(self.unloadTimer + self:delta())
+	lookedAt = nil
 	if self.unloadTimer < speed or possibleBlocks.size < 2 then
 		return
 	end
@@ -293,6 +297,7 @@ function UnloaderBuild.updateTile(self: any)
 		self:unloadAccumulate(item)
 	else
 		self.unloadTimer = Num.min(self.unloadTimer, speed)
+		lookedAt = self
 	end
 end
 
@@ -305,7 +310,9 @@ local function saysWhen(other: any): boolean
 end
 
 -- It rests while there is nothing for it to move. The timer is at its most then.
-function UnloaderBuild.idleFor(self: any): number
+function UnloaderBuild.idleFor(self: any, updated: boolean?): number
+	-- its update has just looked at every item
+	local looked = updated and lookedAt == self
 	local possibleBlocks = self.possibleBlocks
 	local pbi, size = possibleBlocks.items, possibleBlocks.size
 	if not self.enabled then
@@ -314,11 +321,11 @@ function UnloaderBuild.idleFor(self: any): number
 		if self.unloadTimer ~= self.block.speed then
 			return 0
 		end
-		if self.sortItem ~= nil then
+		if not looked and self.sortItem ~= nil then
 			if self:isPossibleItem(self.sortItem) then
 				return 0
 			end
-		else
+		elseif not looked then
 			local allItems = Unloader.allItems
 			local l, i = #allItems, 0
 			while i < l do

@@ -56,10 +56,48 @@ OverflowGateBuild.__index = OverflowGateBuild
 OverflowGate.OverflowGateBuild = OverflowGateBuild
 OverflowGate.buildClass = OverflowGateBuild
 
-function OverflowGateBuild.acceptItem(self: any, source: any, item: any): boolean
-	local to = self:getTileTarget(item, source, false)
+local ASK = { 2, 3, 1 }
 
-	return to ~= nil and to:acceptItem(self, item) and to.team == self.team
+-- By gate: who it was asked for last, and relativeToEdge(who.tile), which is asked for once for each item that an unloader has.
+local asked: { [any]: any } = setmetatable({}, { __mode = "k" }) :: any
+local function facing(self: any, source: any): number
+	local held = asked[self]
+	if held == nil then
+		held = {}
+		asked[self] = held
+	elseif
+		held.source == source
+		and held.from == source.tile
+		and held.tile == self.tile
+		and held.block == source.block
+	then
+		return held.side
+	end
+	local side = self:relativeToEdge(source.tile)
+	held.source, held.from, held.tile, held.block, held.side = source, source.tile, self.tile, source.block, side
+	return side
+end
+
+function OverflowGateBuild.acceptItem(self: any, source: any, item: any): boolean
+	-- What getTileTarget leads to always takes the item, and is its team's. It finds nobody if neither ahead nor a side does.
+	local from = facing(self, source)
+	if from == -1 then
+		return false
+	end
+	local instant, team = source.block.instantTransfer, self.team
+	for turn = 1, 3 do
+		-- ahead is (from + 2) % 4, and most often what takes it
+		local to = self:nearby((from + ASK[turn]) % 4)
+		if
+			to ~= nil
+			and to.team == team
+			and not (instant and to.block.instantTransfer)
+			and to:acceptItem(self, item)
+		then
+			return true
+		end
+	end
+	return false
 end
 -- It takes what one of those around it does.
 Idle.accepting(OverflowGateBuild, function(self: any, source: any, who: any, depth: number): boolean
@@ -84,7 +122,7 @@ function OverflowGateBuild.handleItem(self: any, source: any, item: any)
 end
 
 function OverflowGateBuild.getTileTarget(self: any, item: any, src: any, flip: boolean): any?
-	local from = self:relativeToEdge(src.tile)
+	local from = facing(self, src)
 	if from == -1 then
 		return nil
 	end
