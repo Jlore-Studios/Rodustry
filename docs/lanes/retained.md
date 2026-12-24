@@ -84,8 +84,34 @@ A body is had again 98 times in 100 there. `pair.sh` doesn't see what a moved pa
 
 A picture of the scene drawn both ways differs in 114 of 378,976 pixels, all at edges.
 
+## Buildings: what a turret and a power node drew
+
+`src/view/Stands.luau`, asked by `BlockRenderer.drawBlocks`. A building's *stamp*, in its field `pictured`, has the values that its drawing reads. While they are the same, its pictures are
+put in the list again. A node's lasers get their color, which pulses, each time. `tests/view/Stands.spec.luau` draws every block of the content both ways, and each value of a stamp was taken out once to
+see a test fail.
+
+**It saves little.** Three runs in turns, against the units' slice: the fight 1.007, 0.985 and 0.995 of the time, which is what the same code gives against itself, and the factory 0.984, 0.961 and
+0.987. In the fight 8 of 10 turrets are had again. The parts that Roblox moves are as many as before.
+
+## What there is to save
+
+`pair.sh`, a copy that doesn't draw the thing at all, after the units' slice, one run each:
+
+| Not drawn | the time without this change is |
+|---|---|
+| a mech's legs | 1.09 |
+| long legs (atrax) | 1.08 |
+| turrets | 1.05 |
+| bodies, from their pictures | 1.04 |
+| a power node's lasers, in the factory | 1.05 |
+
+- **Tried and dropped: legs in two of three pictures**, held under the body in the third. 1.002 and 1.030 of the time, and 720 parts moved a frame, not 633: a picture that is taken and dropped
+  again costs more than legs that are drawn.
+- `tools/bases/client.sh`: `Logic.update` is 41 of a frame's 57 ms, and the world's picture 7.
+- `CHANGES=1` shows some 200 quads on layer 90 there that are the same in each picture. They are the lights' polygons, which `Lights` keeps.
+
 ## Next
 
-1. **Legs**: a mech's are 3 sprites that change in every picture, an atrax's 22. With the shadow, they are most of what a walking unit still costs.
-2. **Buildings**: turrets first. `BlockRenderer.drawBlocks` has no `own` yet, and a building's inputs aren't as few as a unit's.
-3. **Effects**: 320 commands a picture, each another than in the last one.
+1. **What Studio says of the units' slice**: the scripts here don't see what a part that isn't moved saves Roblox.
+2. **Long legs**: an atrax has 14 textured quads, which go the long way through `SpriteFrame.quad`. A line of a region is a turned rectangle and could be a sprite in the draw list.
+3. **Effects**: 320 commands a picture, each another than in the last one, 11% of a frame at most.
