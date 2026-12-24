@@ -1,13 +1,16 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/editor/MapGenerateDialog.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a packed tile is a double in a buffer.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a packed tile is a double in a buffer; a host rests, and tiles that a filter leaves are passed over.
 
 -- A map's filters: a card for each with its options, and a preview of what they make of the editor's tiles. Applied, it
 -- writes what they make into the editor; else they're the ones a map keeps, which run when it loads.
 --
 -- The translation:
---   - Java makes the preview on Vars.mainExecutor. Here Core.executor, which is the same, runs a task where it's
---     submitted. The texture still gets it in a posted runnable, so an update before then waits for another pass.
+--   - Java makes the preview on Vars.mainExecutor. Here it is Threads.beside's: a host makes it beside its frames, and
+--     without one it is made at once. The texture still gets it in a posted runnable, so an update before then waits for
+--     another pass. Where Java waits for the preview it is making, as the dialog closes, this one gives it up (job).
+--   - A filter with leaves() (GenerateFilter) isn't run on the tiles that it says it leaves as they are, and a tile that is
+--     as it was isn't set again.
 --   - PackTile's struct is the block's, the floor's and the overlay's ids, 16 bits each: packTile's whole number, which a
 --     double holds. A long[] of them is a buffer of doubles.
 --   - Dialog has a private field dragging, which a subclass's would share, so this one's is draggingField.
@@ -46,12 +49,16 @@ local Table: any = require("../arc/scene/ui/layout/Table")
 local Team = require("../game/Team")
 local Tex = require("../gen/Tex")
 local Texture = require("../arc/graphics/Texture")
+local Threads = require("../arc/util/Threads")
 local Throwable = require("../java/Throwable")
 local Time = require("../arc/util/Time")
 local Vars = require("../Vars") :: any
 local Vec2 = require("../arc/math/geom/Vec2")
 
 local f32 = Num.f32
+
+-- How much of a frame the preview may take, in seconds: a menu has little else to do.
+local SHARE = 0.012
 
 local MapGenerateDialog: any = setmetatable({}, BaseDialog)
 MapGenerateDialog.__index = MapGenerateDialog
@@ -75,6 +82,27 @@ end
 local function packedOverlay(tile: number): number
 	return tile // 0x100000000
 end
+
+-- Whether a filter leaves the tiles alone that are packed so. known: what it answered for this filter.
+local function leaves(filter: any, known: { [number]: boolean }, tile: number): boolean
+	if filter.leaves == nil then
+		return false
+	end
+	local left = known[tile]
+	if left == nil then
+		local content = Vars.content
+		left = filter:leaves(
+			content:block(packedFloor(tile)),
+			content:block(packedBlock(tile)),
+			content:block(packedOverlay(tile))
+		)
+		known[tile] = left
+	end
+	return left
+end
+
+-- In place of a packed tile, for one that a filter left as it was.
+local AS_IT_IS = -1
 
 -- What a pcall caught, unless it's a path the port lacks, which must not pass for a failed read.
 local function caught(thrown: any): any
@@ -136,7 +164,8 @@ function MapGenerateDialog.construct(self: any, applied: boolean)
 	self.filterTable = nil
 	self.preview = nil
 
-	self.result = nil
+	-- The preview that is being made, which goes on only while it is this one.
+	self.job = nil
 	self.generating = false
 	self.updateQueued = false
 	self.draggingField = nil
@@ -237,11 +266,13 @@ function MapGenerateDialog.construct(self: any, applied: boolean)
 		self:showAdd()
 	end)
 
-	if not applied then
-		self:hidden(function()
+	self:hidden(function()
+		if applied then
+			self:giveUp()
+		else
 			self:apply()
-		end)
-	end
+		end
+	end)
 
 	self:onResize(function()
 		self:rebuildFilters()
@@ -284,12 +315,27 @@ function MapGenerateDialog.applyToEditor(self: MapGenerateDialog, filters: any)
 		end)
 
 		-- write to buffer
+		local known: { [number]: boolean } = {}
 		for x = 0, editor:width() - 1 do
+			Threads.rest()
 			for y = 0, editor:height() - 1 do
-				input:set(editor:tile(x, y))
-				filter:applyGenerateInput(input)
+				local tile = editor:tile(x, y)
 				local at = (x + y * world:width()) * 8
-				buffer.writef64(writeTiles, at, packTile(input.block.id, input.floor.id, input.overlay.id))
+				local was = packTile(tile:blockID(), tile:floorID(), tile:overlayID())
+				-- setBlock does more than set a larger block that is there.
+				local small = tile:block().size == 1
+				if small and leaves(filter, known, was) then
+					buffer.writef64(writeTiles, at, AS_IT_IS)
+					continue
+				end
+				input:set(tile)
+				local hi, lo = input.packedHi, input.packedLo
+				filter:applyGenerateInput(input)
+				local write = packTile(input.block.id, input.floor.id, input.overlay.id)
+				if small and write == was and input.packedHi == hi and input.packedLo == lo then
+					write = AS_IT_IS
+				end
+				buffer.writef64(writeTiles, at, write)
 				buffer.writeu32(writeData, at, input.packedHi)
 				buffer.writeu32(writeData, at + 4, input.packedLo)
 			end
@@ -299,8 +345,14 @@ function MapGenerateDialog.applyToEditor(self: MapGenerateDialog, filters: any)
 			-- read from buffer back into tiles
 			local content = Vars.content
 			for i = 0, editor:width() * editor:height() - 1 do
-				local tile = world.tiles:geti(i)
+				if i % editor:width() == 0 then
+					Threads.rest()
+				end
 				local write = buffer.readf64(writeTiles, i * 8)
+				if write == AS_IT_IS then
+					continue
+				end
+				local tile = world.tiles:geti(i)
 
 				local block, floor, overlay =
 					content:block(packedBlock(write)),
@@ -681,15 +733,17 @@ function MapGenerateDialog.unpack(self: MapGenerateDialog, tile: number): any
 	return ctile
 end
 
+-- Not upstream's: stops the preview that is being made, which nobody will see.
+function MapGenerateDialog.giveUp(self: MapGenerateDialog)
+	self.job = nil
+	self.generating = false
+end
+
 function MapGenerateDialog.apply(self: MapGenerateDialog)
-	if self.result ~= nil then
-		-- ignore errors yay
-		pcall(self.result.get, self.result)
-	end
+	self:giveUp()
 
 	self.buffer1 = nil
 	self.buffer2 = nil
-	self.generating = false
 	self.preview = nil
 	self.draggingField = nil
 	if self.pixmap ~= nil then
@@ -702,17 +756,31 @@ function MapGenerateDialog.apply(self: MapGenerateDialog)
 	self.applier(self.filters)
 end
 
--- What update's task does: the filters' work on the editor's tiles, into the pixmap.
-local function generate(self: MapGenerateDialog, copy: any)
+-- What update's task does: the filters' work on the editor's tiles, into the pixmap. Returns whether it got to the end:
+-- it stops once the dialog has another job.
+local function generate(self: MapGenerateDialog, copy: any, job: any): boolean
 	local editor, world, content = Vars.editor, Vars.world, Vars.content
 	local pixmap, input, scaling = self.pixmap, self.input, self.scaling
 	local buffer1, buffer2 = self.buffer1, self.buffer2
 	local w, h = pixmap.width, pixmap.height
-	world:setGenerating(true)
+
+	-- The game's frames that go by meanwhile aren't of a world that is made. Returns whether to go on.
+	local function rest(): boolean
+		world:setGenerating(false)
+		Threads.rest()
+		if self.job ~= job then
+			return false
+		end
+		world:setGenerating(true)
+		return true
+	end
 
 	if not copy:isEmpty() then
 		-- write to buffer1 for reading
 		for px = 0, w - 1 do
+			if not rest() then
+				return false
+			end
 			for py = 0, h - 1 do
 				buffer.writef64(buffer1, (px + py * w) * 8, self:pack(editor:tile(px * scaling, py * scaling)))
 			end
@@ -730,26 +798,39 @@ local function generate(self: MapGenerateDialog, copy: any)
 		end)
 
 		-- read from buffer1 and write to buffer2
-		pixmap:each(function(px: number, py: number)
-			local at = (px + py * w) * 8
-			local tile = buffer.readf64(buffer1, at)
-			input:set(
-				px * scaling,
-				py * scaling,
-				content:block(packedBlock(tile)),
-				content:block(packedFloor(tile)),
-				content:block(packedOverlay(tile)),
-				0,
-				0
-			)
-			filter:applyGenerateInput(input)
-			buffer.writef64(buffer2, at, packTile(input.block.id, input.floor.id, input.overlay.id))
-		end)
+		local known: { [number]: boolean } = {}
+		for py = 0, h - 1 do
+			if not rest() then
+				return false
+			end
+			for px = 0, w - 1 do
+				local at = (px + py * w) * 8
+				local tile = buffer.readf64(buffer1, at)
+				if leaves(filter, known, tile) then
+					buffer.writef64(buffer2, at, tile)
+					continue
+				end
+				input:set(
+					px * scaling,
+					py * scaling,
+					content:block(packedBlock(tile)),
+					content:block(packedFloor(tile)),
+					content:block(packedOverlay(tile)),
+					0,
+					0
+				)
+				filter:applyGenerateInput(input)
+				buffer.writef64(buffer2, at, packTile(input.block.id, input.floor.id, input.overlay.id))
+			end
+		end
 
 		buffer.copy(buffer1, 0, buffer2)
 	end
 
 	for px = 0, w - 1 do
+		if not rest() then
+			return false
+		end
 		for py = 0, h - 1 do
 			local color: number
 			-- get result from buffer1 if there's filters left, otherwise get from editor directly
@@ -768,6 +849,7 @@ local function generate(self: MapGenerateDialog, copy: any)
 			pixmap:set(px, h - 1 - py, color)
 		end
 	end
+	return true
 end
 
 -- update(), and Element's: update(r).
@@ -790,10 +872,22 @@ function MapGenerateDialog.update(self: MapGenerateDialog, ...: any): any
 	self.generating = true
 	self.updateQueued = false
 
-	self.result = Core.executor:submit(function()
-		local ok, e = pcall(generate :: any, self, copy)
+	local job = {}
+	self.job = job
+	Threads.beside(function()
+		if self.job ~= job then
+			return
+		end
+		Vars.world:setGenerating(true)
+		local ok, e = pcall(generate :: any, self, copy, job)
+		if self.job ~= job then
+			return
+		end
 		if ok then
 			Core.app:post(function()
+				if self.job ~= job then
+					return
+				end
 				if self.pixmap == nil or self.texture == nil then
 					self.generating = false
 					return
@@ -815,8 +909,7 @@ function MapGenerateDialog.update(self: MapGenerateDialog, ...: any): any
 			end)
 		end
 		Vars.world:setGenerating(false)
-		return nil
-	end)
+	end, SHARE)
 	return nil
 end
 
