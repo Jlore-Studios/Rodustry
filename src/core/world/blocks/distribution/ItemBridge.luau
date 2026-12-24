@@ -516,18 +516,25 @@ end
 
 -- A bridge that moves nothing rests (Idle.luau): one without items, or whose items nobody takes. Its arrows have to have
 -- stopped, which takes them a while.
-function ItemBridgeBuild.idleFor(self: any): number
+function ItemBridgeBuild.idleFor(self: any, updated: boolean?): number
 	if not self.enabled or self.moved or self.wasMoved or self.timeSpeed ~= 0 then
 		return 0
 	elseif self.hadValidLink then
-		return if self.warmupField == self.efficiency and self:transportRests(Vars.world:build(self.link))
+		return if self.warmupField == self.efficiency
+				and self:transportRests(Vars.world:build(self.link), updated)
 			then Idle.steady(self)
 			else 0
 	end
-	return if self.link == -1 and self:dumpRests() then Idle.steady(self) else 0
+	return if self.link == -1 and self:dumpRests(updated) then Idle.steady(self) else 0
 end
 
-function ItemBridgeBuild.dumpRests(self: any): boolean
+-- The id of the bridge whose dump ended with nobody who takes anything, in the last update of one that dumps.
+local refused = -1
+
+function ItemBridgeBuild.dumpRests(self: any, updated: boolean?): boolean
+	if updated and refused == self.id then
+		return self:waitsForTakers()
+	end
 	return Idle.blocked(self)
 end
 
@@ -583,7 +590,8 @@ end
 
 function ItemBridgeBuild.doDump(self: any)
 	--allow dumping multiple times per frame
-	self:dumpAccumulate()
+	local _, vain = self:dumpAccumulate()
+	refused = if vain then self.id else -1
 end
 
 function ItemBridgeBuild.updateTransport(self: any, other: any)

@@ -39,28 +39,41 @@ LiquidBridgeBuild.__index = LiquidBridgeBuild
 LiquidBridge.LiquidBridgeBuild = LiquidBridgeBuild
 LiquidBridge.buildClass = LiquidBridgeBuild
 
+-- The id of the bridge that gave something away in the last update of one.
+local flowed = -1
+
 function LiquidBridgeBuild.updateTransport(self: any, other: any)
+	flowed = -1
 	if self.warmupField >= 0.25 then
 		-- moved |= : the liquid moves whether or not something already had
-		local flowed = self:moveLiquid(other, self.liquids:current()) > f32(0.05)
-		self.moved = self.moved or flowed
+		local flow = self:moveLiquid(other, self.liquids.currentField)
+		if flow > 0 then
+			flowed = self.id
+			self.moved = self.moved or flow > f32(0.05)
+		end
 	end
 end
 
-function LiquidBridgeBuild.transportRests(self: any, other: any): boolean
+function LiquidBridgeBuild.transportRests(self: any, other: any, updated: boolean?): boolean
+	if updated and flowed == self.id then
+		return false
+	end
 	return self.warmupField < 0.25 or Idle.stays(self, other, self.liquids:current())
 end
 
 function LiquidBridgeBuild.catchUpTransport() end
 
-function LiquidBridgeBuild.dumpRests(self: any): boolean
+function LiquidBridgeBuild.dumpRests(self: any, updated: boolean?): boolean
+	if updated and flowed == self.id then
+		return false
+	end
 	return Idle.still(self, self.liquids:current(), 1)
 end
 
 function LiquidBridgeBuild.catchUpDump() end
 
 function LiquidBridgeBuild.doDump(self: any)
-	self:dumpLiquid(self.liquids:current(), 1)
+	flowed = if self:dumpLiquid(self.liquids.currentField, 1) then self.id else -1
 end
 
 -- Whether x is a LiquidBridge: its class, or a superclass of its class, is LiquidBridge.

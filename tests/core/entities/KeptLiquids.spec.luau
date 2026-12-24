@@ -200,7 +200,7 @@ return keep({ Vars }, {
 			local function others(): number
 				router.liquids:reset(water, 10)
 				router:dumpLiquid(water)
-				return if router.near then #router.near.drains[slot].others else 0
+				return if router.near then (#router.near[slot] - 1) / 5 else 0
 			end
 			assert.equal(others(), 1)
 			local kept = router.near
