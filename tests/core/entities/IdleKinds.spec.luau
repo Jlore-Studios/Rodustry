@@ -66,6 +66,13 @@ local function play(resting: boolean, watching: boolean, length: number): ({ str
 		place("liquid-junction", 41, y)
 		place("liquid-router", 42, y)
 	end
+	-- Two that are level with what stands there, behind two junctions: a change of that is told no further than two steps.
+	for y = 8, 12, 4 do
+		place(if y == 8 then "liquid-router" else "conduit", 30, y)
+		place("liquid-junction", 31, y)
+		place("liquid-junction", 32, y)
+		place("liquid-router", 33, y)
+	end
 	-- A bridge that leads to a wall, one to where nothing stands, and one off the map. Each is full, and another waits for it.
 	for row = 1, 3 do
 		local y = 12 + row * 4
@@ -143,6 +150,10 @@ local function play(resting: boolean, watching: boolean, length: number): ({ str
 			pour(40, y, "water", 9)
 			pour(42, y, "oil", 5)
 		end
+		for y = 8, 12, 4 do
+			pour(30, y, "water", 5)
+			pour(33, y, "water", 20)
+		end
 		for row = 1, 3 do
 			local y = 12 + row * 4
 			at(6, y).link = if row == 3 then Vars.world:packArray(-5, 3) else Vars.world:tile(9, y):pos()
@@ -206,9 +217,13 @@ local function play(resting: boolean, watching: boolean, length: number): ({ str
 			[410] = function()
 				at(42, 4).liquids:clear()
 				at(42, 8).tile:remove()
+				at(33, 8).tile:remove()
+				at(33, 12).tile:remove()
 			end,
 			[425] = function()
 				put("liquid-router", 42, 8, sharded)
+				put("liquid-router", 33, 8, sharded)
+				put("liquid-router", 33, 12, sharded)
 			end,
 			-- the mixer is full, and what it gives to isn't any more
 			[530] = function()
@@ -344,6 +359,7 @@ local function play(resting: boolean, watching: boolean, length: number): ({ str
 		assert.truthy(at(32, 4).liquids:currentAmount() > 0, "and through the one")
 		for y = 4, 8, 4 do
 			assert.truthy(at(42, y).liquids:currentAmount() > 0, "and to where oil was")
+			assert.truthy(at(33, y + 4).liquids:currentAmount() > 0, "and to what is new there")
 		end
 		for _, y in { 16, 20 } do
 			assert.truthy(at(9, y).items:total() > 0, "the bridges lead somewhere")
