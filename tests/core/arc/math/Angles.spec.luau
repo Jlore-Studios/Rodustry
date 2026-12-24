@@ -9,6 +9,9 @@ local calls = require("../../../calls")
 local json = require("../../../../tools/json")
 local Angles = require("../../../../src/core/arc/math/Angles")
 local Core = require("../../../../src/core/arc/Core")
+local Num = require("../../../../src/core/java/Num")
+local Rand = require("../../../../src/core/arc/math/Rand")
+local Vec2 = require("../../../../src/core/arc/math/geom/Vec2")
 
 local vectors = json.decode(fs.readFile("data/upstream/vectors/angles.json"))
 
@@ -54,6 +57,87 @@ return {
 		end
 		table.sort(missing)
 		assert.none(missing, "Angles names the vectors never call")
+	end,
+
+	["random vectors are the same whether their seed is new, was asked before, or for fewer of them"] = function()
+		local chance = Rand.new(11)
+		local rand, rv = Rand.new(), Vec2.new()
+		-- upstream's loops, which draw all anew
+		local plain = {
+			function(length: number, _angle: number, cons: any)
+				rv:trns(rand:random(360), rand:random(length))
+				cons(rv.x, rv.y)
+			end,
+			function(length: number, _angle: number, cons: any)
+				rv:trns(rand:random(360), Num.f32(3 + rand:random(length)))
+				cons(rv.x, rv.y)
+			end,
+			function(length: number, angle: number, cons: any)
+				rv:trns(Num.f32(angle + rand:range(40)), rand:random(length))
+				cons(rv.x, rv.y)
+			end,
+			function(length: number, angle: number, cons: any)
+				rv:trns(Num.f32(angle + rand:range(40)), rand:random(length))
+				local x = Num.f32(rv.x + rand:range(5))
+				cons(x, Num.f32(rv.y + rand:range(5)))
+			end,
+			function(length: number, _angle: number, cons: any)
+				local l = rand:nextFloat()
+				rv:trns(rand:random(360), Num.f32(Num.f32(length * l) * 0.25))
+				cons(rv.x, rv.y, Num.f32(0.25 * l), Num.f32(0.75 * l))
+			end,
+			function(length: number, angle: number, cons: any)
+				rv:trns(Num.f32(angle + rand:range(40)), rand:random(Num.f32(length * 0.25)))
+				cons(rv.x, rv.y, Num.f32(0.25 * rand:nextFloat()), 0)
+			end,
+		}
+		local asked = {
+			function(seed: number, amount: number, length: number, _angle: number, cons: any)
+				Angles.randLenVectors(seed, amount, length, cons)
+			end,
+			function(seed: number, amount: number, length: number, _angle: number, cons: any)
+				Angles.randLenVectors(seed, amount, 3, length, cons)
+			end,
+			function(seed: number, amount: number, length: number, angle: number, cons: any)
+				Angles.randLenVectors(seed, amount, length, angle, 40, cons)
+			end,
+			function(seed: number, amount: number, length: number, angle: number, cons: any)
+				Angles.randLenVectors(seed, amount, length, angle, 40, 5, cons)
+			end,
+			function(seed: number, amount: number, length: number, _angle: number, cons: any)
+				Angles.randLenVectorsParticle(seed, 0.25, amount, length, cons)
+			end,
+			function(seed: number, amount: number, length: number, angle: number, cons: any)
+				Angles.randLenVectorsParticle(seed, 0.25, amount, length, angle, 40, cons)
+			end,
+		}
+		-- The seeds move on, as effects' ids do, over more of them than are kept, and each is asked some ten times.
+		for round = 1, 20000 do
+			local seed = round // 10 + chance:randomInt(0, 40)
+			if chance:randomInt(0, 20) == 0 then
+				seed = chance:randomInt(0, 2100)
+			end
+			local kind, amount = chance:randomInt(1, 6), chance:randomInt(0, 9)
+			local length, angle = chance:random(50), chance:random(360)
+			local expected, got = {}, {}
+			rand:setSeed(seed)
+			for _ = 1, amount do
+				plain[kind](length, angle, function(...: number)
+					table.insert(expected, { ... })
+				end)
+			end
+			asked[kind](seed, amount, length, angle, function(...: number)
+				table.insert(got, { ... })
+			end)
+			assert.equal(#got, amount)
+			for i, one in expected do
+				for k, value in one do
+					if got[i][k] ~= value then
+						error(`round {round}, kind {kind}, seed {seed}: {got[i][k]} for {value}`)
+					end
+				end
+			end
+		end
 	end,
 
 	["mouseAngle is the angle to the mouse from a point's place on screen"] = function()
