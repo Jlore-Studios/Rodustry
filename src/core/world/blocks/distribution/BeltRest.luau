@@ -127,19 +127,19 @@ function BeltRest.after(self: any, len: number, still: boolean)
 	end
 	local belt, ticks = MOVING, 0
 	self.trusts = false
-	if self.efficiency ~= 1 or self.block.hasConsumers then
-		-- Something has it stand.
-	elseif len == 0 then
+	-- otherwise it is turned off, or a pack has it consume something
+	local works = self.efficiency == 1 and not self.block.hasConsumers
+	if works and len == 0 then
 		belt = EMPTY
 		ticks = if self.timeScale == 1
 			then BuildingComp.timeToSleep - self.sleepTime - ROUNDING
 			else self.timeScaleDuration - 1
-	elseif still then
+	elseif works and still then
 		belt = STILL
 		if self.timeScale >= 1 and waits(self) then
 			ticks = math.huge
 		end
-	elseif self.timeScale >= 1 then
+	elseif works and self.timeScale >= 1 then
 		ticks = free(self, len)
 		if ticks >= LEAST then
 			belt = FREE

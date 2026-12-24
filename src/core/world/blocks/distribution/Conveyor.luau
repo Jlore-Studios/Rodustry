@@ -59,6 +59,8 @@ local MOVING, FREE = BeltRest.MOVING, BeltRest.FREE
 local CLEAR = f32(1 - itemSpace)
 -- What updateTile adds to clogHeat a tick, and how close the last item is when a belt is clogged, on a turn.
 local CLOG_SPEED = f32(1 / 60)
+-- What sideOf answers besides 1 and -1.
+local BEHIND, NEVER = 0, 2
 local GAP, ROUNDING = BeltRest.GAP, BeltRest.ROUNDING
 -- The room an item from the side needs.
 local SIDE_SPACE = f32(0.7)
@@ -267,6 +269,9 @@ function ConveyorBuild.construct(self: any, block: any)
 	self.tail = false
 	self.trusts = false
 	self.followers = false
+	-- Who was last asked about or gave an item, and from which side (sideOf).
+	self.giver = nil
+	self.side = NEVER
 end
 
 ConveyorBuild.catchUp = BeltRest.catchUp
@@ -373,6 +378,7 @@ end
 
 function ConveyorBuild.onProximityUpdate(self: any)
 	Building.onProximityUpdate(self)
+	self.giver = nil
 
 	local bits = self.block:buildBlending(self.tile, self.rotation, nil, true)
 	self.blendbits = bits[1]
@@ -590,6 +596,19 @@ function ConveyorBuild.handleStack(self: any, item: any, amount: number, _source
 	self:noSleep()
 end
 
+-- From where a source gives: what acceptItem and handleItem ask Edges, which stays the same until a neighbor comes or goes
+-- (onProximityUpdate). It is the x of the item, or NEVER if none is taken from there.
+local function sideOf(self: any, source: any): number
+	local facing = Edges.getFacingEdge(source.tile, self.tile)
+	local side = NEVER
+	if facing ~= nil and not (source.block.rotate and self.nextField == source) then
+		local ang = facing:relativeTo(self.tile.x, self.tile.y) - self.rotation
+		side = if ang == 0 then BEHIND elseif ang == -1 or ang == 3 then 1 elseif ang == 1 or ang == -3 then -1 else NEVER
+	end
+	self.giver, self.side = source, side
+	return side
+end
+
 function ConveyorBuild.acceptItem(self: any, source: any, _item: any): boolean
 	if self.len >= capacity then
 		return false
@@ -601,13 +620,8 @@ function ConveyorBuild.acceptItem(self: any, source: any, _item: any): boolean
 	if minitem < itemSpace then
 		return false
 	end
-	local facing = Edges.getFacingEdge(source.tile, self.tile)
-	if facing == nil then
-		return false
-	end
-	local direction = math.abs(facing:relativeTo(self.tile.x, self.tile.y) - self.rotation)
-	return (direction == 0 or (direction % 2 == 1 and minitem > SIDE_SPACE))
-		and not (source.block.rotate and self.nextField == source)
+	local side = if self.giver == source then self.side else sideOf(self, source)
+	return side == BEHIND or (side ~= NEVER and minitem > SIDE_SPACE)
 end
 
 function ConveyorBuild.handleItem(self: any, source: any, item: any)
@@ -615,10 +629,13 @@ function ConveyorBuild.handleItem(self: any, source: any, item: any)
 		return
 	end
 
-	local r = self.rotation
-	local facing = Edges.getFacingEdge(source.tile, self.tile)
-	local ang = facing:relativeTo(self.tile.x, self.tile.y) - r
-	local x = if ang == -1 or ang == 3 then 1 elseif ang == 1 or ang == -3 then -1 else 0
+	local x = if self.giver == source then self.side else NEVER
+	local behind = x == BEHIND
+	if x == NEVER then
+		local ang = Edges.getFacingEdge(source.tile, self.tile):relativeTo(self.tile.x, self.tile.y) - self.rotation
+		x = if ang == -1 or ang == 3 then 1 elseif ang == 1 or ang == -3 then -1 else 0
+		behind = ang == 0
+	end
 
 	-- One whose items all go on does so with this one behind them, if there is room. Any other has its next update.
 	local free = self.belt == FREE
@@ -629,7 +646,7 @@ function ConveyorBuild.handleItem(self: any, source: any, item: any)
 	end
 	self.items:add(item, 1)
 
-	if ang == 0 then --idx = 0
+	if behind then --idx = 0
 		if self.tail ~= source then
 			BeltRest.wakeTail(self)
 		end

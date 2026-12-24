@@ -264,8 +264,8 @@ local function same(options: Options): number
 	local all, before = play(options)
 	options.rests = true
 	local some, after = play(options)
-	for i, line in all do
-		assert.equal(some[i], line, `seed {options.seed}`)
+	for i, was in all do
+		assert.equal(some[i], was, `seed {options.seed}`)
 	end
 	assert.equal(#some, #all)
 	return after / before
