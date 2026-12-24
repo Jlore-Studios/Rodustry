@@ -14,6 +14,8 @@
 -- every     minutes from one comparison of the worlds to the next
 -- round     minutes from one end of a round to the next, which the soak brings about; 0 for never: the players lose, or
 --           win if there is an enemy's core. In a campaign its owner goes to another sector then
+-- place     minutes from one thing that the owner's scripts do to the next (place.luau); 0 for nothing
+-- restart   minutes from one server to the next, which goes on with what the last one kept; 0 for one server
 -- loss      of a hundred unreliable events, how many are lost
 -- delay     ticks that everything is on its way
 -- fill      what the cores are filled up to of each item, so that there is something to build with; 0 for nothing
@@ -25,6 +27,7 @@
 -- last entity's id, and how much there is in the world. In the end: what went wrong, and what was different.
 local process = require("@lune/process")
 local collected = require("../tests/collected")
+local place = require("@self/place")
 local Soak = require("@self/Soak")
 
 local given: { [string]: string } = {
@@ -36,6 +39,8 @@ local given: { [string]: string } = {
 	length = "1",
 	every = "2",
 	round = "0",
+	place = "0",
+	restart = "0",
 	loss = "0",
 	delay = "0",
 	sector = "",
@@ -62,6 +67,7 @@ local soak = Soak.new({
 	players = number("players"),
 	seed = number("seed"),
 	length = number("length"),
+	place = number("place") * 3600,
 	loss = number("loss"),
 	delay = number("delay"),
 	fill = number("fill"),
@@ -75,7 +81,8 @@ local soak = Soak.new({
 print(`{math.round(os.clock() - began)} s to load`)
 
 local minutes, every, round = number("minutes"), number("every"), number("round")
-local ended = 0
+local restart = number("restart")
+local ended, servers = 0, 0
 while soak.ticks < minutes * 3600 do
 	soak.took, soak.clientsTook = 0, 0
 	local from = soak.ticks
@@ -100,6 +107,10 @@ while soak.ticks < minutes * 3600 do
 			if held then "" else ", not compared"
 		)
 	)
+	if restart > 0 and soak.ticks // (restart * 3600) > servers then
+		servers = soak.ticks // (restart * 3600)
+		place.restart(soak)
+	end
 	if round > 0 and soak.ticks // (round * 3600) > ended then
 		ended = soak.ticks // (round * 3600)
 		if given.mode == "campaign" then
@@ -112,6 +123,12 @@ while soak.ticks < minutes * 3600 do
 	end
 end
 soak:print()
+local placed = {}
+for what, count in soak.placed do
+	table.insert(placed, `{what} {count}`)
+end
+table.sort(placed)
+print("the place: " .. table.concat(placed, ", "))
 local did = {}
 for _, seat in soak.seats do
 	for what, count in seat.acts.done do

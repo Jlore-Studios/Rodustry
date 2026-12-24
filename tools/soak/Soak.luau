@@ -11,6 +11,8 @@
 --   soak:close()
 local Check = require("../bases/check")
 local loader = require("../../bench/loader")
+local place = require("./place")
+local Rand = require("../../src/core/arc/math/Rand") :: any
 
 local Soak = {}
 Soak.__index = Soak
@@ -32,6 +34,8 @@ export type Options = {
 	fill: number?,
 	-- How many units there may be before no more come by themselves.
 	units: number?,
+	-- Every how many ticks the owner's scripts do something (place.luau); 0 for never.
+	place: number?,
 	-- Every how many ticks somebody leaves, or comes back.
 	turnover: number?,
 	as: string?,
@@ -55,6 +59,8 @@ type Seat = {
 	-- What their machine keeps: as they had it last, and whether the server has given it to this machine.
 	files: { [string]: buffer },
 	has: boolean,
+	-- The place or an admin has just sent them out of the world: when, and how long they stay away.
+	sent: { at: number, away: number }?,
 }
 
 export type Soak = any
@@ -88,11 +94,35 @@ local SETTLE = 60 * 14
 -- A round has to follow within so many ticks of its end, and a player has to be in it as soon.
 local PATIENCE = 60 * 40
 
+-- Starts a server, in a set of modules of its own.
+function Soak.serve(self: Soak, load: (string) -> any, stores: any)
+	local options = self.options
+	self.load = load
+	self.servers += 1
+	self.server = load("tools/soak/server").start({
+		mode = options.mode or "survival",
+		maps = options.maps,
+		seed = options.seed or 1,
+		rules = options.rules,
+		config = options.config,
+		sector = options.sector,
+		planets = options.planets,
+		loss = options.loss or 0,
+		delay = options.delay or 0,
+		stores = stores,
+		number = self.servers,
+	})
+	self.look = load("tools/soak/look")
+	self.EntityGroup = load("src/core/entities/EntityGroup")
+	self.overAt = nil
+end
+
 function Soak.new(options: Options): Soak
 	local as: any = options.as or "native"
-	local loads = options.loads or {}
+	local loads = table.clone(options.loads or {})
 	local function load(i: number): (string) -> any
-		return loads[i] or loader.new(as)
+		loads[i] = loads[i] or loader.new(as)
+		return loads[i]
 	end
 	local seed = options.seed or 1
 	local self: any = setmetatable({
@@ -107,23 +137,13 @@ function Soak.new(options: Options): Soak
 		updates = 0,
 		overAt = nil,
 		heardOf = {},
+		servers = 0,
+		-- What the place has done, and how often.
+		placed = {},
 	}, Soak)
-	self.load = load(1)
-	self.server = self.load("tools/soak/server").start({
-		mode = options.mode or "survival",
-		maps = options.maps,
-		seed = seed,
-		rules = options.rules,
-		config = options.config,
-		sector = options.sector,
-		planets = options.planets,
-		loss = options.loss or 0,
-		delay = options.delay or 0,
-	})
-	self.rand = self.load("src/core/arc/math/Rand").new(seed)
-	self.look = self.load("tools/soak/look")
+	self.rand = Rand.new(seed)
+	self:serve(load(1), nil)
 	self.unitNames = UNITS
-	self.EntityGroup = self.load("src/core/entities/EntityGroup")
 	if options.mode == "campaign" then
 		-- What takes a campaign hours to come by, but for some, which are left to research.
 		for _, block in self.server.Vars.content:blocks() do
@@ -164,6 +184,10 @@ function Soak.problem(self: Soak, text: string)
 	end
 	self.problems[key] = { count = 1, tick = self.ticks, text = text }
 	table.insert(self.order, key)
+end
+
+function Soak.did(self: Soak, what: string)
+	self.placed[what] = (self.placed[what] or 0) + 1
 end
 
 function Soak.part(self: Soak, most: number): number
@@ -224,7 +248,7 @@ local function hear(self: Soak)
 	end
 end
 
-local function collect(self: Soak, from: { string })
+function Soak.collect(self: Soak, from: { string })
 	for _, text in from do
 		self:problem(text)
 	end
@@ -305,7 +329,7 @@ function Soak.step(self: Soak, quiet: boolean?)
 	local before = os.clock()
 	self.server.beat(length / 60)
 	self.took += os.clock() - before
-	collect(self, self.server.problems)
+	self:collect(self.server.problems)
 	before = os.clock()
 	for _, seat in self.seats do
 		if seat.machine ~= nil then
@@ -318,7 +342,7 @@ function Soak.step(self: Soak, quiet: boolean?)
 		seat.client.frame(math.min(length, 6), function()
 			seat.acts.act(length)
 		end)
-		collect(self, seat.client.problems)
+		self:collect(seat.client.problems)
 		if seat.client.playing() then
 			seat.waits = nil
 		elseif seat.waits ~= nil and self.ticks - seat.waits > PATIENCE then
@@ -335,12 +359,23 @@ function Soak.step(self: Soak, quiet: boolean?)
 		self.overAt = nil
 	end
 	for _, seat in self.seats do
+		if seat.sent ~= nil and self.ticks - seat.sent.at > 60 * 20 then
+			-- They may have left by themselves, or loaded another round.
+			if seat.back == nil and seat.client.playing() then
+				self:problem(`{seat.name} was to be out of the world, and is in it`)
+			end
+			seat.sent = nil
+		end
 		if seat.back ~= nil and self.ticks >= seat.back and not quiet then
 			self:come(seat)
 		elseif seat.back == nil and not seat.client.connected() then
-			-- Kicked, or the connection failed.
-			self:problem(`{seat.name} isn't connected any more`)
-			self:go(seat, "place", 60 * 15)
+			local sent = seat.sent
+			if sent == nil then
+				-- Kicked, or the connection failed.
+				self:problem(`{seat.name} isn't connected any more`)
+			end
+			self:go(seat, "place", if sent ~= nil then sent.away else 60 * 15)
+			seat.sent = nil
 		end
 	end
 end
@@ -348,7 +383,10 @@ end
 function Soak.run(self: Soak, ticks: number)
 	local till = self.ticks + ticks
 	local filled, turned = 0, self.ticks
-	local turnover = self.options.turnover or 60 * 90
+	local turnover, every = self.options.turnover or 60 * 90, self.options.place or 0
+	if every > 0 and self.placedAt == nil then
+		self.placedAt = self.ticks + every
+	end
 	while self.ticks < till do
 		self:step()
 		if self.ticks >= filled then
@@ -356,6 +394,10 @@ function Soak.run(self: Soak, ticks: number)
 			fill(self)
 			happen(self)
 			keep(self)
+		end
+		if self.placedAt ~= nil and self.ticks >= self.placedAt then
+			self.placedAt = self.ticks + every
+			place.act(self)
 		end
 		if turnover > 0 and self.ticks - turned >= turnover then
 			turned = self.ticks
@@ -790,7 +832,7 @@ function Soak.close(self: Soak)
 		end
 	end
 	self.server.close()
-	collect(self, self.server.problems)
+	self:collect(self.server.problems)
 end
 
 return Soak
