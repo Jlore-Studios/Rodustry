@@ -83,7 +83,8 @@ its own edge, "turtle" never attacks:
 
 - **How long rounds take**: two players 6 to 24 minutes, four 28 and 37. Only two who make no units ran into the timer.
 - **The first two minutes** decide nothing by themselves now: nobody is out before five minutes, unless they leave. The
-  turtle of `seed=85` was out 6 seconds after them. In six of the rounds one player led after five minutes: four of them won, two lost (`seed=82`, `seed=84`).
+  turtle of `seed=85` was out 6 seconds after them. In six of the rounds one player led after five minutes: four of
+  them won, two lost (`seed=82`, `seed=84`).
 - **Free hexes are what one grows by.** The first six daggers are there after three to four minutes, and from then on a player
   without a rival near takes a hex every 15 seconds (`seed=21`: 8 hexes after 5 minutes, 19 after 8, 28 after 10), since nothing
   defends them.
@@ -151,8 +152,8 @@ Rounds with players (`tools/rounds`), as waves cleared, as the mode is now:
 Before `coreSides`, and with other seeds: one good player got to 15 and 16, 12, and 16, four to 20, 20 and 12, and twelve to 24,
 18 and 24.
 
-- **Wave 10** is held on each map, alone and together, by whoever builds more than one kind of thing. Not by one player with
-  nothing but hails (8), nor by the bots with nothing but arcs or lancers (5, as if nobody built: they don't get the power).
+- **Wave 10** is held on each map, alone and together, by everyone who builds duos. Not by one player with nothing but
+  hails (8), nor by the bots with nothing but arcs or lancers (5, as if nobody built: they don't get the power).
 - **Wave 30** was held by nobody, alone or together. It comes after 23 minutes, and only the twelve with belts lived to see it.
   It takes 40 duos that never lack graphite, or 10 lancers with their power.
 - **Wave 50** takes 30 lancers, 20 salvos or 12 fuses that never lack anything. No round came near it.
