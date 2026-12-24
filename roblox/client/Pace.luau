@@ -9,7 +9,7 @@
 --   pace:step(seconds)        on RenderStepped
 --
 --   run(seconds)              the game's frame, of all the time since its last one began: its clock goes by the real time. It
---                             may not error
+--                             should not error: if it does, step does too, and the next one begins after it
 --   between(seconds, at)      a frame of the screen, so many seconds after the last, at that time
 --
 -- A frame of the game's that is over with time to spare is followed by the next one at once, if time went by since it began. So in
@@ -59,6 +59,7 @@ export type Pace = typeof(setmetatable(
 		apart: number,
 		-- Whether the one that is under way had something in it that slices don't help.
 		hung: boolean,
+		excused: boolean,
 		-- What it cost so far, and what the last two did. They come in two kinds, one that draws the world and one that draws the
 		-- interface.
 		spent: number,
@@ -86,6 +87,7 @@ function Pace.new(run: (seconds: number) -> (), between: (seconds: number, at: n
 		sliced = false,
 		apart = 0,
 		hung = false,
+		excused = false,
 		spent = 0,
 		cost = 0,
 		costBefore = 0,
@@ -106,11 +108,15 @@ end
 
 -- A frame of the game's begins, so many seconds after the last one did, which took `slices` of Roblox's.
 local function learn(self: Pace, seconds: number)
-	if self.hung then
-		-- One that waited, or whose piece no slice has room for, as while something loads, says nothing of how many to take.
-		self.hung = false
+	local hung = self.hung
+	self.hung = false
+	if hung and not self.excused then
+		-- One that waited, or whose piece no slice has room for, as while something loads, says nothing of how many to take. If
+		-- each has such a piece, it does.
+		self.excused = true
 		return
 	end
+	self.excused = false
 	self.apart += (math.min(seconds, Pace.LIMIT * 2) - self.apart) / MEAN
 	if self.apart > Pace.LIMIT and self.slices > 1 then
 		self.apart = Pace.LIMIT / 2
@@ -189,6 +195,10 @@ function Pace.slice(self: Pace)
 	end
 end
 
+local function traced(fault: any): string
+	return debug.traceback(tostring(fault), 2)
+end
+
 function Pace.frame(self: Pace)
 	local seconds, left = self.owed, 0
 	if self.most > 1 and self.sliced and seconds < Pace.LONGEST * 2 then
@@ -196,8 +206,12 @@ function Pace.frame(self: Pace)
 	end
 	self.owed, self.began, self.clock = left, self.time, self.time - left
 	Breaks.begin()
-	self.run(seconds - left)
+	local ok, fault = xpcall(self.run, traced, seconds - left)
+	-- Whatever went wrong, the next one begins.
 	self.thread = nil
+	if not ok then
+		error(fault, 0)
+	end
 end
 
 return Pace

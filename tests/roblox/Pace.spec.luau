@@ -256,6 +256,51 @@ local tests: { [string]: () -> () } = {
 		assert.equal(thread == coroutine.running(), false)
 	end,
 
+	["after a fault that nobody caught the next frame begins, in slices and whole"] = function()
+		for _, budget in { 0.006, math.huge } do
+			local it = played()
+			it.Pace.BUDGET = budget
+			it.run = function()
+				it.Breaks.slice()
+				it.work(0.007)
+				it.Breaks.slice()
+				if #it.runs == 1 then
+					error("no more")
+				end
+			end
+			local faults = 0
+			for _ = 1, 10 do
+				local ok, fault = pcall(it.step)
+				if not ok then
+					faults += 1
+					assert.truthy(string.find(tostring(fault), "no more", 1, true) ~= nil, tostring(fault))
+				end
+			end
+			assert.equal(faults, 1)
+			assert.truthy(#it.runs >= 5, tostring(#it.runs))
+		end
+	end,
+
+	["if each frame has a piece that no slice has room for, it is whole in the end"] = function()
+		local it = played()
+		it.run = function()
+			for _ = 1, 4 do
+				it.Breaks.slice()
+				it.work(0.004)
+			end
+			it.Breaks.slice()
+			it.work(0.07)
+		end
+		for _ = 1, 100 do
+			it.step(math.max(FRAME, (it.frames[#it.frames] or 0) + 0.01))
+		end
+		local runs = #it.runs
+		for _ = 1, 100 do
+			it.step(math.max(FRAME, it.frames[#it.frames] + 0.01))
+		end
+		assert.truthy(#it.runs - runs > 90, tostring(#it.runs - runs))
+	end,
+
 	["a fault in the game's frame says where it was, and what the client does with it is as before"] = function()
 		local player = players.setup()
 		local world = player.world
