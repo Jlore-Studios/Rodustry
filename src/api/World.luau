@@ -425,8 +425,11 @@ end
 -- The names of the teams that have a core, by id.
 local function teamsWithCores(): { any }
 	local out = {}
-	for _, team in Team.all do
-		if (team :: any):core() ~= nil then
+	-- Team.core of each, which would make the data of those that have none
+	local map = Vars.state.teams.map
+	for i, team in Team.all do
+		local data = map[i]
+		if data ~= nil and data.cores.size > 0 then
 			table.insert(out, team)
 		end
 	end

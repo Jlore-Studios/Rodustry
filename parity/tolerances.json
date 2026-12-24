@@ -15,6 +15,7 @@
     "unitList.stack": {"abs": 0, "rel": 0},
     "bulletList": {"abs": 0.001, "rel": 0.00001},
     "bulletList.type": {"abs": 0, "rel": 0},
+    "players": {"abs": 0.001, "rel": 0.00001},
     "statuses": {"abs": 0.001, "rel": 0.00001},
     "fires": {"abs": 0.001, "rel": 0.00001},
     "puddles": {"abs": 0.001, "rel": 0.00001},
