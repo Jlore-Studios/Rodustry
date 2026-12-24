@@ -130,6 +130,9 @@ function ShieldComp.rawDamage(entity: any, amount: number)
 end
 
 function ShieldComp.update(entity: any)
+	if entity.shieldAlpha == 0 then
+		return
+	end
 	entity.shieldAlpha = f32(entity.shieldAlpha - f32(Time.delta / 15))
 	if entity.shieldAlpha < 0 then
 		entity.shieldAlpha = 0
