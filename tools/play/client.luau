@@ -219,7 +219,8 @@ world.replicated.RodustryFiles.InvokeServer = function(_self: any, path: string)
 	end
 	return if fs.isFile(ASSETS .. path) then buffer.fromstring(fs.readFile(ASSETS .. path)) else nil
 end
-player.world.date = os.time() * 1000
+-- DATE=<seconds> has chance fall the same way in another run too: the game seeds it by the time.
+player.world.date = (tonumber(process.env.DATE) or os.time()) * 1000
 if phone then
 	player.uis.TouchEnabled, player.uis.MouseEnabled, player.uis.KeyboardEnabled = true, false, false
 end
