@@ -2104,7 +2104,7 @@ local run: Run
 -- Has a picture's items be one in the backend: a box around them all, whose middle moves. False if one of them can't be in one.
 local function groupShot(self: SpriteFrame, shot: Shot): boolean
 	local backend: any = self.backend
-	if shot.count < 2 or not backend.createGroup then
+	if shot.count < 2 or not backend.createGroup or shot.picture.loose then
 		return false
 	end
 	local left, bottom, right, top = math.huge, math.huge, -math.huge, -math.huge
@@ -2210,14 +2210,30 @@ local function toneShot(self: SpriteFrame, shot: Shot): boolean
 		return false
 	end
 	for at = 0, (count - 1) * STRIDE, STRIDE do
-		-- One that flashes may be two sprites.
-		if readu8(data, at) ~= picture.SPRITE or readu8(data, at + 11) ~= 0 or readu8(data, at + 15) == 0 then
+		-- One that flashes may be two sprites, and a quad's color is the first corner's if all have it.
+		if readu8(data, at) == picture.QUAD then
+			local color = readu32(data, at + 20)
+			if
+				readu32(data, at + 40) ~= color
+				or readu32(data, at + 60) ~= color
+				or readu32(data, at + 80) ~= color
+				or readu8(data, at + 11) ~= 0
+				or readu8(data, at + 23) == 0
+			then
+				return false
+			end
+		elseif readu8(data, at) ~= picture.SPRITE or readu8(data, at + 11) ~= 0 or readu8(data, at + 15) == 0 then
 			return false
 		end
 	end
 	for n = 1, count do
-		local packed, item = readu32(data, (n - 1) * STRIDE + 12), shot.items[n]
+		local at = (n - 1) * STRIDE
+		local quad = readu8(data, at) == picture.QUAD
+		local packed, item = readu32(data, if quad then at + 20 else at + 12), shot.items[n]
 		local color, alpha = bit32.band(packed, 0xffffff), bit32.rshift(packed, 24) * (255 / 254) / 255
+		if quad and alpha > 1 then
+			alpha = 1
+		end
 		if item.color ~= color or item.alpha ~= alpha then
 			item.color, item.alpha = color, alpha
 			if shot.group ~= nil then
