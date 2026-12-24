@@ -8,6 +8,7 @@ local Bar = require("../../../ui/Bar")
 local Core: any = require("../../../arc/Core")
 local Pal = require("../../../graphics/Pal")
 local Block = require("../../Block")
+local BlockIndexer = require("../../../ai/BlockIndexer")
 local BlockGroup = require("../../meta/BlockGroup")
 local Building: any = require("../../../entities/Building")
 local Color = require("../../../arc/graphics/Color")
@@ -75,9 +76,7 @@ function OverdriveProjector.outputsItems(_self: OverdriveProjector): boolean
 	return false
 end
 
-local function boostable(other: any): boolean
-	return other.block.canOverdrive
-end
+local boostable = BlockIndexer.boostable
 
 function OverdriveProjector.drawPlace(self: OverdriveProjector, x: number, y: number, rotation: number, valid: boolean)
 	Block.drawPlace(self, x, y, rotation, valid)

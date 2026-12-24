@@ -106,11 +106,15 @@ local function builds(): any
 	end
 	return groups.build
 end
-local function Consume(): any
+-- Whether a consumer takes something in each update: most have a hook that does nothing.
+local function takes(cons: any): boolean
 	if consume == nil then
-		consume = (require :: any)("../world/consumers/Consume")
+		consume = {
+			[(require :: any)("../world/consumers/Consume").updateBuilding] = true,
+			[(require :: any)("../world/consumers/ConsumeItemFilter").updateBuilding] = true,
+		}
 	end
-	return consume
+	return not consume[cons.updateBuilding]
 end
 local plain: any = nil
 local function comp(): any
@@ -356,7 +360,7 @@ end
 function Idle.steady(build: any): number
 	if build.efficiency > 0 then
 		for _, cons in build.block.updateConsumers do
-			if cons.updateBuilding ~= Consume().updateBuilding then
+			if takes(cons) then
 				return 0
 			end
 		end
