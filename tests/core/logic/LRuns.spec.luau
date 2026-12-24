@@ -251,7 +251,7 @@ tests["a processor has the links that a look at each of them says, whatever beco
 				processor.links:add(LogicLink.new(place[1], place[2], `link{i}`, false))
 			end
 			processor:updateCode("getlink a 0\nsensor b a @totalItems\nset n @links\n")
-			local function put(block: string, x: number, y: number, team: any)
+			local function build(block: string, x: number, y: number, team: any)
 				Vars.world:tile(x, y):setNet(Vars.content:block(block), team, 0)
 			end
 			local rules = Vars.state.rules
@@ -268,12 +268,12 @@ tests["a processor has the links that a look at each of them says, whatever beco
 				elseif tick == 30 then
 					at(13, 10):changeTeam(sharded)
 				elseif tick == 40 then
-					put("container", 12, 10, sharded)
+					build("container", 12, 10, sharded)
 				elseif tick == 50 then
 					at(14, 10).tile:remove()
-					put("switch", 14, 10, sharded)
+					build("switch", 14, 10, sharded)
 				elseif tick == 60 then
-					put("memory-cell", 20, 10, sharded)
+					build("memory-cell", 20, 10, sharded)
 				elseif tick == 70 then
 					at(15, 10).dead = true
 				elseif tick == 75 then
