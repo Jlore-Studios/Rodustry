@@ -13,7 +13,8 @@
 -- When one is due:
 --   - One whose last drawing differed from the one before has every frame of the interface's, 30 a second at most (SHORT). One that
 --     showed the same again waits longer each time, up to LONG in a game: so a number that changes once in a while is that late at most.
---     One that changed lately (STEPS) waits no longer than STEP: a clock, or a text that moves in steps, has them at even times.
+--     Its labels that ask for their text (Label.setTextProv) are asked in each frame all the same, and it is due at once when one says
+--     something else: a clock, or a name that moves in steps, has each step in its frame.
 --   - Those that wait take turns, a few of them in a frame, so that no frame has all of them.
 --   - At once: one that is new or was laid out anew (whoever adds something to it does that), that has an action, that the pointer
 --     moves over or a finger holds, that is written in or just was, and one with a step in it that a host works on for more than a frame (a
@@ -48,8 +49,6 @@ Panes.KEEPS = true
 -- In seconds. A dialog is what a player looks at, so it waits no longer than SHORT.
 local SHORT, LONG = 1 / 30, 1 / 5
 Panes.SHORT, Panes.LONG = SHORT, LONG
--- How long, in seconds, one that moves in steps waits at most, and how long after the last of them it is one: a clock has one a second.
-local STEP, STEPS = 1 / 30, 1.25
 -- How much sooner one may have its turn, since frames don't come as asked.
 local EARLY = 1 / 100
 -- How much longer one waits each time that it showed the same.
@@ -77,8 +76,9 @@ export type Pane = {
 	actedTicks: number,
 	drawn: number,
 	drawnTicks: number,
-	-- When it last showed something else than before, by the panes' clock.
-	turned: number,
+	-- The labels in it that asked for their text as it was acted, and whether it is due since one says something else.
+	labels: { any },
+	told: boolean,
 	-- How long it waits, in seconds, and how long at least when nothing has it due at once.
 	wait: number,
 	least: number,
@@ -293,7 +293,8 @@ local function collect(self: Panes, root: any)
 					actedTicks = self.ticks - Time.delta,
 					drawn = self.clock - self.seconds,
 					drawnTicks = self.ticks - Time.delta,
-					turned = -math.huge,
+					labels = {},
+					told = false,
 					wait = 0,
 					least = SHORT,
 					owed = true,
@@ -373,6 +374,32 @@ function Panes.slow(self: Panes, element: any, seconds: number)
 	end
 end
 
+-- Notes a label that has asked for its text, by textProv, as it was acted (Label.setTextProv).
+function Panes.reads(self: Panes, label: any)
+	local pane = self.acting
+	if pane ~= nil and not pane.dialog then
+		table.insert(pane.labels, label)
+	end
+end
+
+-- Asks the labels of a pane that isn't due whether they say something else.
+local function ask(pane: Pane)
+	for _, label in pane.labels do
+		if label.stage ~= nil then
+			local before = label.text
+			-- What it asks about may be gone, which whatever hides it finds out as the pane is acted.
+			local ok, text = pcall(label.textProv)
+			if ok then
+				label:setText(text)
+			end
+			if not ok or label.text ~= before then
+				pane.now, pane.told = true, ok
+				return
+			end
+		end
+	end
+end
+
 -- Whether an element or one in it has an action.
 local function acting(element: any): boolean
 	if not element.visibleField then
@@ -423,6 +450,7 @@ end
 function Panes.release(self: Panes)
 	for _, pane in self.panes do
 		pane.spare = newList()
+		table.clear(pane.labels)
 		if not pane.seen then
 			pane.list, pane.bytes = newList(), ""
 		end
@@ -537,6 +565,9 @@ function Panes.act(self: Panes, root: any, delta: number)
 			pane.now = pane.now or pane.seen
 			continue
 		end
+		if not pane.now and not self.pressed and pane.seen then
+			ask(pane)
+		end
 		-- One that isn't seen only has to be asked whether it is.
 		local due = pane.now or self.pressed or not pane.seen
 		if not due then
@@ -550,6 +581,7 @@ function Panes.act(self: Panes, root: any, delta: number)
 		pane.acted, pane.actedTicks = clock, tickClock
 		element:updateVisibility()
 		pane.moving = false
+		table.clear(pane.labels)
 		if element.visibleField then
 			scene.acted = false
 			self.acting = pane
@@ -662,7 +694,8 @@ local function drawPane(self: Panes, pane: Pane, camera: any)
 		graphics.deltaTime, Time.delta = self.seconds, self.passed
 	end
 	pane.drawn, pane.drawnTicks = self.clock, self.ticks
-	pane.owed, pane.now = false, false
+	local told = pane.told
+	pane.owed, pane.now, pane.told = false, false, false
 	local element, list = pane.element, pane.spare
 	-- What a record doesn't use is compared too.
 	buffer.fill(list.data, 0, 0, math.min(buffer.len(list.data), list.records * STRIDE))
@@ -682,14 +715,13 @@ local function drawPane(self: Panes, pane: Pane, camera: any)
 
 	local bytes = buffer.readstring(list.data, 0, list.records * STRIDE)
 	if not pane.restless and bytes == pane.bytes and same(list, pane.list) then
-		local most = if self.clock - pane.turned < STEPS then math.min(STEP, self.longest) else self.longest
 		pane.wait = if pane.dialog
 			then SHORT
-			else math.max(pane.least, math.min(most, math.max(SHORT, pane.wait) * GROWS))
+			else math.max(pane.least, math.min(self.longest, math.max(SHORT, pane.wait) * GROWS))
 		return
 	end
-	pane.turned = self.clock
-	pane.wait = if pane.dialog then 0 else pane.least
+	-- A text by itself doesn't say that more is to come.
+	pane.wait = if pane.dialog then 0 elseif told then pane.wait else pane.least
 	pane.list, pane.spare, pane.bytes = list, pane.list, bytes
 	table.insert(self.changed, pane)
 end
