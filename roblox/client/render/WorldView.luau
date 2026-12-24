@@ -39,6 +39,7 @@ local Shaders = require(core:WaitForChild("graphics"):WaitForChild("Shaders")) :
 local Texture = require(core:WaitForChild("arc"):WaitForChild("graphics"):WaitForChild("Texture")) :: any
 local Vars = require(core:WaitForChild("Vars")) :: any
 local Bursts = require(rodustry:WaitForChild("view"):WaitForChild("Bursts")) :: any
+local Strides = require(rodustry:WaitForChild("view"):WaitForChild("Strides")) :: any
 
 local WorldView = {}
 WorldView.__index = WorldView
@@ -88,6 +89,8 @@ export type WorldView = typeof(setmetatable(
 		whites: Whites.Whites,
 		-- For the draw list, which has effects by it (DrawList.bursts).
 		bursts: any,
+		-- For what keeps units' pictures, which has mechs' legs by it (Pictures.strides).
+		strides: any,
 	},
 	WorldView
 ))
@@ -192,6 +195,7 @@ function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ()
 		edges = {},
 		whites = Whites.new(sources),
 		bursts = Bursts.new(Cells.make),
+		strides = Strides.new(Cells.reader(sources), Cells.make),
 	}
 	local ground = FloorBaker.new(assets, parent, sources)
 	self.floors = Floors.new(ground :: any, FloorBaker.new(assets, parent, sources, ground.canvases) :: any, {
