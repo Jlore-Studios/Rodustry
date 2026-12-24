@@ -957,6 +957,11 @@ end
 
 -- Whether one whose time is up can rest on. It is settled up to the last pass, so this one's delta is to come.
 function Idle.more(idle: Idle, build: any, place: number): boolean
+	if build.timeScale < 1 and build.timeScaleDuration - Time.delta <= 0.5 then
+		-- What slowed it down ends in this pass, or nearly. It says how long it can rest by how slow it still is, and would
+		-- be done sooner.
+		return false
+	end
 	local ticks, draw = FOREVER, idle.draws[place] or nil
 	if not idle.forever[place] then
 		if build.idleFor == nil then
