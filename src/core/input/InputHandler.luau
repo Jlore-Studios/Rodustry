@@ -371,16 +371,17 @@ function InputHandler.deletePlans(player: any?, positions: { number })
 	end
 
 	local it = player.team:data().plans:iterator()
-	--O(n^2) search here; no way around it
+	-- Upstream looks through all of the positions for each plan.
+	local removed: { [number]: boolean } = {}
+	for _, pos in positions do
+		removed[pos] = true
+	end
 	while it:hasNext() do
 		local plan = it:next()
 
-		for _, pos in positions do
-			if plan.x == Point2.x(pos) and plan.y == Point2.y(pos) then
-				plan.removed = true
-				it:remove()
-				break
-			end
+		if removed[Point2.pack(plan.x, plan.y)] then
+			plan.removed = true
+			it:remove()
 		end
 	end
 end

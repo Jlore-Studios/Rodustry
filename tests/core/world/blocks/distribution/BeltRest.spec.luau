@@ -37,7 +37,7 @@ type Options = {
 	-- One long line in place of the others.
 	line: boolean?,
 	-- What happens before each tick.
-	before: ((tick: number, rand: any) -> ())?,
+	before: ((tick: number, rand: any, updates: number) -> ())?,
 }
 
 local function pick(rand: any, from: { any }): any
@@ -226,7 +226,7 @@ local function play(options: Options): ({ string }, number, any)
 		for tick = 1, options.ticks do
 			delta = options.delta(tick, rand)
 			if options.before ~= nil then
-				options.before(tick, rand)
+				options.before(tick, rand, updates)
 			end
 			for _ = 1, 3 do
 				if rand:randomInt(999) < options.stir then
@@ -366,6 +366,37 @@ local tests: { [string]: () -> () } = {
 			same({ seed = seed, ticks = 240, rests = true, delta = uneven, stir = 0 })
 			same({ seed = seed + 10, ticks = 240, rests = true, delta = uneven, stir = 200 })
 		end
+	end,
+
+	["one that has backed up isn't updated for a boost, and only now and then by the net under a forgotten wake"] = function()
+		local ticks, full = 1200, 600
+		local first, last, size = 0, 0, 0
+		same({
+			seed = 63,
+			ticks = ticks,
+			rests = true,
+			line = true,
+			delta = even,
+			stir = 0,
+			before = function(tick: number, _: any, updates: number)
+				if tick == 1 then
+					Vars.world:tile(22, 8):remove()
+				elseif tick == full then
+					first = updates
+				elseif tick == ticks then
+					last, size = updates, Groups.build:size()
+				elseif tick > full and tick % 50 == 0 then
+					for at = 0, 15 do
+						along(at).build:applyBoost(1.5, 30)
+					end
+				end
+			end,
+		})
+		-- What the second time leaves, which is the one that rests. In a world as small as this the net has one of them asked in
+		-- each tick.
+		local rounds = math.ceil((ticks - full) / size)
+		assert.truthy(last > first, "nobody was asked")
+		assert.truthy(last - first <= 16 * rounds, `{last - first} updates of 16 belts in {rounds} rounds`)
 	end,
 
 	["each update that is passed over would have done what is made up for it"] = function()

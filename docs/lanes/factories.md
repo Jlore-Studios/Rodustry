@@ -70,6 +70,8 @@ What is left:
 How it fits in with `Idle.luau`:
 
 - A conveyor isn't asked `idleFor`. It knows at the end of its update how long it can rest, and says so: `Idle.turn` and `Idle.rest`.
+- One that waits rests until a wake, at any time scale, so a boost has none of them updated (`idle.forever`). The net under forgotten
+  wakes (`tidy`) updates each that rests once in some 1,000 ticks: 3 or 4 conveyors a tick in `factory`.
 - A building that relies on another whose turn is after its own sees that one a tick behind. If a tick is longer than the one before, that shows. So it says how
   long a tick it bears (`trusts`), and `Idle.begin` wakes it before a longer one. A server's ticks are all as long as each other.
 - `EntityGroup.wakeMoved` calls `wakeLinked` of the building that is moved to another place, since it may lose its turn by that.
@@ -82,7 +84,7 @@ the rules and it fails; try that after a change there.
 
 | | before | after |
 |---|---|---|
-| A server's tick in `factory` | 1 | 0.74 (0.66, 0.69, and 0.81, 0.79 with the other side made first) |
+| A server's tick in `factory` | 1 | 0.73 (0.72, 0.74, and 0.79, 0.66 with the other side made first), against main with #406 |
 | The same in `serpulo` | 1 | 0.93 (0.93, 0.93) |
 | A client's frame | 31.1 ms, the middle one 26.5 | 25.8 ms, the middle one 21.3 |
 

@@ -125,8 +125,8 @@ function Plain.encode(value: any): buffer
 	return out
 end
 
--- The value of these bytes, or nil if they are no value's.
-function Plain.decode(data: buffer): any
+-- The value of these bytes, or nil if they are no value's. most: how deep tables may lie in each other.
+local function decode(data: buffer, most: number): any
 	local length = buffer.len(data)
 	local at = 0
 	-- Steps over so many bytes, which have to be there, and returns where they start.
@@ -178,11 +178,24 @@ function Plain.decode(data: buffer): any
 		end
 		return error("Plain: no such tag", 0)
 	end
-	local ok, value = pcall(read, Plain.MOST_DEPTH)
+	local ok, value = pcall(read, most)
 	if not ok or at ~= length then
 		return nil
 	end
 	return value
+end
+
+function Plain.decode(data: buffer): any
+	return decode(data, Plain.MOST_DEPTH)
+end
+
+-- The record of these bytes, or nil if they are none, or one with a table in it. For what may be long: lists of millions
+-- of bytes would take a hundred times as much memory.
+function Plain.decodeFlat(data: buffer): { [string]: any }?
+	if buffer.len(data) == 0 or buffer.readu8(data, 0) ~= RECORD then
+		return nil
+	end
+	return decode(data, 1)
 end
 
 return Plain
