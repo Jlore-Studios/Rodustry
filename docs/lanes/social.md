@@ -55,6 +55,13 @@ stats, and what of Roblox's own features the client uses or gets in the way of.
   a button of it is pressed.
 - Not there: **Watch**. The watch lane makes the client's side of watching and this list's button with it.
 
+## 4. Between two places
+
+- `roblox/first` runs in ReplicatedFirst and can require nothing: the rest of the place isn't there yet. So the attribute's name is in it and in
+  `roblox/client/Arriving.luau`, and `Arriving.spec` holds the two together.
+- `Arriving.done` is called after the client's first frame, which draws the loading screen, and by `Waiting` as it shows its text. If the client
+  never gets that far, the script takes the screen away itself after 90 seconds. A kick's window is Roblox's, over all of it.
+
 ## Left
 
 - Entering while the client still loads would save the time of the world's data. The network lane is at work on both ends of

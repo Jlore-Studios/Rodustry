@@ -553,7 +553,7 @@ own script, and needs none of the demo's. This part is all you need for that.
 
 ### Your project
 
-Three folders of this repository go into your place's server and one into its players' scripts. With Rojo, and this repository in
+Three folders of this repository go into your place's server, one into its players' scripts and one into ReplicatedFirst. With Rojo, and this repository in
 the folder `rodustry` of yours (a git submodule, say):
 
 ```json
@@ -567,6 +567,9 @@ the folder `rodustry` of yours (a git submodule, say):
 			"RodustryShared": { "$path": "rodustry/roblox/shared" },
 			"RodustryImages": { "$path": { "optional": "rodustry/build/RodustryImages.luau" } },
 			"RodustrySounds": { "$path": { "optional": "rodustry/build/RodustrySounds.luau" } }
+		},
+		"ReplicatedFirst": {
+			"RodustryFirst": { "$path": "rodustry/roblox/first" }
 		},
 		"ServerStorage": {
 			"RodustryFiles": { "$path": { "optional": "rodustry/build/files" } }
@@ -588,6 +591,11 @@ the folder `rodustry` of yours (a git submodule, say):
   ModuleScript, which may have any name and be anywhere on the server. It does nothing by itself.
 - `RodustryClient` is a LocalScript. It starts by itself, once, and waits for the server's game to be there. Between places
   nothing differs in it: what a place says of it are options of the server ("How players come and go", below).
+- `RodustryFirst` is a LocalScript for the seconds between Roblox's own loading screen and the game's. Who comes from another place of
+  your experience sees on what that place showed as it sent them, if it gave the teleport a screen (`TeleportService:SetTeleportGui`), and
+  who comes from elsewhere sees a dark one. It goes when the game's loading screen is drawn, or when there is something to tell the player:
+  that the server is starting, or hasn't. Leave the script out if your place has one of its own there: then they see an empty world for
+  a moment, unless yours shows something. A ScreenGui in the PlayerGui with the attribute `RodustryArriving` is taken away the same way.
 - `rodustry/build` isn't in the repository. You make it once for each release, in the folder `rodustry`, with a shell (on Windows, WSL):
 
   ```sh

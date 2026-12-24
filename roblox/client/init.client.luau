@@ -10,6 +10,7 @@ local RunService = game:GetService("RunService")
 local StarterGui = game:GetService("StarterGui")
 local TextChatService = game:GetService("TextChatService")
 
+local Arriving = require("@self/Arriving")
 local Assets = require("@self/render/Assets")
 local ChatNames = require("@self/ChatNames")
 local Detail = require("@self/Detail")
@@ -208,6 +209,12 @@ end
 app:init()
 -- Another round may allow other planets, whose content has packs of its own, and bring content of its own.
 Events.on(EventType.WorldLoadEvent, getPacks)
+local arrives = true
 RunService.RenderStepped:Connect(function(seconds: number)
 	app:step(seconds, Vars.clientLoaded)
+	if arrives then
+		-- The game's own loading screen is drawn in its first frame.
+		arrives = false
+		Arriving.done(playerGui)
+	end
 end)
