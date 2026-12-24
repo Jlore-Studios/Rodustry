@@ -166,8 +166,8 @@ end)
 tests["one of any name is kept, by a name of its file that can be"] = playing({}, true, function(shown)
 	heard(shown)
 	local KeptFiles = require("../../roblox/shared/KeptFiles")
-	local long = string.rep("\u{5899}", 330)
-	for _, name in { long, long, string.rep("a", 1000), "\u{1F600}" .. string.rep("\u{1F600}b", 200), "\u{1F600}" } do
+	local long = string.rep("墙", 330)
+	for _, name in { long, long, string.rep("a", 1000), "😀" .. string.rep("😀b", 200), "😀" } do
 		Vars.schematics:add(schematic(name))
 	end
 	local count = 0
