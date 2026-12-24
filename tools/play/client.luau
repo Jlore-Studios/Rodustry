@@ -325,13 +325,16 @@ end
 local began = 0
 -- One of upload's, a page or a picture, read. Decoding it is Roblox's own work, but takes as long as ten frames here: so it is done
 -- once (Sources reads a page again whenever another was read in between), and the frame's clock stands meanwhile.
-local decoded: { [number]: any } = {}
+-- No frame of the game's goes by within it.
+local decoded: { [number]: any }, decoding = {}, false
 function service.CreateEditableImageAsync(self: any, content: any): any
 	local number = tonumber(string.match(content.Uri, "%d+$")) :: number
 	local pixmap = decoded[number]
 	if pixmap == nil then
 		local since = os.clock()
+		decoding = true
 		pixmap = PixmapIO.readPNG(buffer.fromstring(images[number].png))
+		decoding = false
 		decoded[number] = pixmap
 		began += os.clock() - since
 	end
@@ -429,6 +432,9 @@ end
 local Breaks = world.load("roblox/client/Breaks")
 local rest = Breaks.rest
 function Breaks.rest()
+	if decoding then
+		return
+	end
 	-- Where a thread can't wait, no frame goes by.
 	if least == nil or not coroutine.isyieldable() then
 		rest()
