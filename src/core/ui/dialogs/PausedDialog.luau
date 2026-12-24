@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/dialogs/PausedDialog.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the button for hosting is disabled where that can't be (Net.canHost), and a host may leave entries out.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the button for hosting is disabled where that can't be (Net.canHost), a host may leave entries out, and the campaign can be the player's own on a server (OwnedCampaign).
 
 -- The menu of a game that's paused.
 --
@@ -14,6 +14,7 @@ local Icon = require("../../gen/Icon") :: any
 local LoadDialog = require("./LoadDialog")
 local Log = require("../../arc/util/Log")
 local MapProcessorsDialog = require("../../editor/MapProcessorsDialog") :: any
+local OwnedCampaign = require("../../net/OwnedCampaign")
 local SaveDialog = require("./SaveDialog")
 local Table = require("../../arc/scene/ui/layout/Table") :: any
 local Throwable = require("../../java/Throwable")
@@ -151,7 +152,7 @@ local function rebuildDesktop(self: any, hide: () -> ())
 		:colspan(if showObjective then 1 else 2)
 		:width(if showObjective then dw else dw * 2 + 10)
 		:disabledBoolf(function(): boolean
-			return net:client() or Vars.state.gameOver
+			return OwnedCampaign.isGuest() or Vars.state.gameOver
 		end)
 		:visibleBoolp(function(): boolean
 			return Vars.state.rules.sector ~= nil

@@ -975,6 +975,7 @@ local LANDING = { type = true, build = true }
 local ABANDON = { type = true, sector = true }
 local RENAME = { type = true, sector = true, name = true }
 local ICON = { type = true, sector = true, icon = true }
+local LOOK = { type = true }
 
 local INTENTS: { [string]: (self: Campaign, intent: any, con: any) -> () } = {
 	launchPadDestination = function(self: Campaign, intent: any, con: any)
@@ -998,6 +999,12 @@ local INTENTS: { [string]: (self: Campaign, intent: any, con: any) -> () } = {
 	sectorIcon = function(self: Campaign, intent: any)
 		local fields = Plain.table_("sectorIcon", intent, ICON)
 		setIcon(self, sectorOf(self, fields.sector), fields.icon)
+	end,
+	lookAtMap = function(self: Campaign, intent: any, con: any)
+		Plain.table_("lookAtMap", intent, LOOK)
+		if self.news ~= nil then
+			self.news:look(con)
+		end
 	end,
 	campaignRules = setCampaignRules,
 	research = function(self: Campaign, intent: any)

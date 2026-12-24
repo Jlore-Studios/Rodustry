@@ -5,6 +5,7 @@
 local CampaignContent = require("../net/CampaignContent")
 local CampaignNews = require("../net/CampaignNews")
 local Core: any = require("../core/arc/Core")
+local Vars: any = require("../core/Vars")
 
 local OwnerNews = {}
 OwnerNews.__index = OwnerNews
@@ -20,6 +21,8 @@ export type OwnerNews = typeof(setmetatable(
 		keys: { string },
 		-- updates until it looks again
 		left: number,
+		-- The info of the sector that is played as someone last asked for it (look), instead of what its setting had then.
+		looked: { key: string, setting: any, value: any }?,
 		-- What each owner's client has, by their connection.
 		told: { [any]: Told },
 	},
@@ -32,6 +35,7 @@ function OwnerNews.new(planets: { any }, allowed: (content: any) -> boolean, inT
 		planets = planets,
 		keys = CampaignContent.keys(planets, allowed, inTree),
 		left = 0,
+		looked = nil,
 		told = setmetatable({}, { __mode = "k" }) :: any,
 	}, OwnerNews)
 end
@@ -47,16 +51,23 @@ local function same(a: any, b: any): boolean
 		)
 end
 
+-- How long it was played, in milliseconds, up to now for the one that is played.
+local function playedOf(save: any): number
+	if save.outer ~= nil and save.outer.current == save then
+		return save.outer:getTotalPlaytime()
+	end
+	return if save.meta == nil then 0 else save.meta.timePlayed
+end
+
 local function savesOf(self: OwnerNews): ({ CampaignNews.Save }, string)
 	local saves: { CampaignNews.Save }, names = {}, {}
 	for _, planet in self.planets do
 		for _, sector in planet.sectors do
 			if sector.save ~= nil then
-				local meta = sector.save.meta
 				table.insert(saves, {
 					planet = planet.name,
 					id = sector.id,
-					played = if meta == nil then 0 else meta.timePlayed,
+					played = playedOf(sector.save),
 				})
 				table.insert(names, `{planet.name} {sector.id}`)
 			end
@@ -67,6 +78,28 @@ end
 
 -- Has the next update look, whatever the last one did.
 function OwnerNews.soon(self: OwnerNews)
+	self.left = 0
+end
+
+-- An owner opens the planets' map, which upstream's host sees with what the sector that is played makes and takes in now. Its
+-- setting has that as of the last save. Has the next update tell them, and how long it was played.
+function OwnerNews.look(self: OwnerNews, con: any)
+	local sector, settings = Vars.state:getSector(), Core.settings
+	local told = self.told[con]
+	if sector == nil or told == nil then
+		return
+	end
+	-- As its saveInfo writes it, but the campaign keeps what it had.
+	local key = CampaignContent.infoKey(sector)
+	local before, modified = settings.values:get(key), settings.modifiedField
+	if before == nil then
+		return
+	end
+	sector:saveInfo()
+	self.looked = { key = key, setting = before, value = settings.values:get(key) }
+	settings.values:put(key, before)
+	settings.modifiedField = modified
+	told.saves = ""
 	self.left = 0
 end
 
@@ -104,8 +137,12 @@ function OwnerNews.update(self: OwnerNews, connections: { any })
 		local told: Told = before or { settings = {}, saves = "" }
 		local values, numbers = Core.settings.values, Core.settings.numberTypes
 		local changed: { CampaignNews.Setting }, removed: { string } = {}, {}
+		local looked = self.looked
 		for _, key in self.keys do
 			local value = values:get(key)
+			if looked ~= nil and looked.key == key and value == looked.setting then
+				value = looked.value
+			end
 			if value == nil then
 				if told.settings[key] ~= nil then
 					table.insert(removed, key)
