@@ -15,6 +15,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Assets = require("./Assets")
 local Backend = require("./Backend")
 local Breaks = require("../Breaks")
+local Groups = require("./Groups")
 local Letters = require("./Letters")
 local Space = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitForChild("Space")) :: any
 local TopFace = require("./TopFace")
@@ -74,6 +75,7 @@ export type PartBackend = typeof(setmetatable(
 		-- Those that wait to be others, by form, and how many.
 		spares: { { PartSprite } },
 		waiting: number,
+		groups: Groups.Groups,
 	},
 	PartBackend
 ))
@@ -84,21 +86,6 @@ local PLAIN, WEDGE, DECAL, LABEL, TEXTURE, GUI = 1, 2, 3, 4, 5, 6
 local ALIKE = LABEL
 -- TopFace's turns, around +Y.
 local IMAGE_TURN, GUI_TURN = TopFace.IMAGE_TURN, TopFace.GUI_TURN
-
-function PartBackend.new(assets: Assets.Assets, parent: Instance): PartBackend
-	local folder = Instance.new("Folder")
-	folder.Name = "Sprites"
-	folder.Parent = parent
-	return setmetatable({
-		assets = assets,
-		folder = folder,
-		parts = {},
-		frames = {},
-		count = 0,
-		spares = { {}, {}, {}, {} },
-		waiting = 0,
-	}, PartBackend)
-end
 
 local function newPart(self: PartBackend, class: "Part" | "WedgePart"): BasePart
 	local part = Instance.new(class :: any) :: BasePart
@@ -138,6 +125,34 @@ local function surface(): SurfaceGui
 	gui.LightInfluence = 0
 	gui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
 	return gui
+end
+
+function PartBackend.new(assets: Assets.Assets, parent: Instance): PartBackend
+	local folder = Instance.new("Folder")
+	folder.Name = "Sprites"
+	folder.Parent = parent
+	local self: any = setmetatable({
+		assets = assets,
+		folder = folder,
+		parts = {},
+		frames = {},
+		count = 0,
+		spares = { {}, {}, {}, {} },
+		waiting = 0,
+	}, PartBackend)
+	self.groups = Groups.new(assets, {
+		part = function(): BasePart
+			return newPart(self, "Part")
+		end,
+		surface = surface,
+		size = function(part: BasePart, width: number, height: number)
+			-- As setSize has it for what has a gui.
+			part.Size = Vector3.new(math.max(SMALLEST, height * STUDS), THICKNESS, math.max(SMALLEST, width * STUDS))
+		end,
+		form = GUI,
+		away = AWAY,
+	})
+	return self
 end
 
 local function useLabel(sprite: PartSprite)
@@ -465,6 +480,27 @@ function PartBackend.finish(self: PartBackend)
 	end
 end
 
+-- Backend's groups: Groups.luau.
+function PartBackend.createGroup(self: PartBackend): Groups.Group
+	return self.groups:create()
+end
+
+function PartBackend.sizeGroup(self: PartBackend, group: Groups.Group, width: number, height: number, count: number)
+	self.groups:size(group, width, height, count)
+end
+
+function PartBackend.setInGroup(self: PartBackend, group: Groups.Group, ...: any)
+	(self.groups :: any):set(group, ...)
+end
+
+function PartBackend.colorInGroup(self: PartBackend, group: Groups.Group, n: number, color: number, alpha: number)
+	self.groups:color(group, n, color, alpha)
+end
+
+function PartBackend.dropGroup(self: PartBackend, group: Groups.Group)
+	self.groups:drop(group)
+end
+
 -- The world is gone: so is all that waits.
 function PartBackend.clear(self: PartBackend)
 	for _, spares in self.spares do
@@ -473,6 +509,7 @@ function PartBackend.clear(self: PartBackend)
 		end
 		table.clear(spares)
 	end
+	self.groups:clear()
 	self.waiting, self.count = 0, 0
 	table.clear(self.parts)
 	table.clear(self.frames)
