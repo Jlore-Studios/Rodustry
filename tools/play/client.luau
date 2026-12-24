@@ -487,6 +487,17 @@ spikes.watch(world.load("roblox/client/render/SpriteFrame"), {
 	show = "all of a picture",
 })
 spikes.watch(world.load("roblox/client/render/BoardParts"), { see = "belts", finish = "belts that leave" })
+if spikes.on then
+	-- The world's sprites are those that have the belts' boards, the interface's have none.
+	local frame = world.load("roblox/client/render/SpriteFrame")
+	local show = frame.show
+	frame.show = function(self: any, ...: any)
+		show(self, ...)
+		if self.options.boards ~= nil then
+			spikes.height(self.outerLevels.top)
+		end
+	end
+end
 -- What runs beside the game's frames has a few ms of each of Roblox's, and here all of it at once: that is no long piece of a frame.
 local aside = false
 if spikes.on and Breaks.beside ~= nil then

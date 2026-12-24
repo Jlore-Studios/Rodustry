@@ -79,6 +79,8 @@ local sum: { [string]: number } = {}
 -- What is told of parts, by name, in each of Roblox's frames in which there was any, and how many frames there were.
 local parts: { [string]: { number } } = {}
 local stops = 0
+-- How many levels the world's picture had, each time it was shown.
+local heights: { number } = {}
 -- The frames that moved the most, and what was told of parts in them.
 local fullest: { { tick: number, moved: number, told: { [string]: number } } } = {}
 local FULLEST = 5
@@ -267,6 +269,13 @@ function spikes.watch(module: any, what: { [string]: string })
 	end
 end
 
+-- How many levels a picture of the world has. Each lies 0.03 studs over the one before, so many of them show at the picture's edge.
+function spikes.height(levels: number)
+	if listening then
+		table.insert(heights, levels)
+	end
+end
+
 function spikes.begin(name: string)
 	title = name
 	table.clear(frames)
@@ -276,6 +285,7 @@ function spikes.begin(name: string)
 	table.clear(sum)
 	table.clear(parts)
 	table.clear(fullest)
+	table.clear(heights)
 	stops = 0
 	table.clear(wholes)
 	table.clear(inFrame)
@@ -354,6 +364,17 @@ function spikes.finish()
 	print(`{title}: {#whole} frames`)
 	line("frames", whole)
 	line("pieces", most)
+	if #heights > 0 then
+		print(
+			string.format(
+				"  levels  the world's picture has %d at first, %d at the end, %d in the middle one, %d at most",
+				heights[1],
+				heights[#heights],
+				stats.percentile(heights, 0.5),
+				stats.percentile(heights, 1)
+			)
+		)
+	end
 	local names = {}
 	for name in parts do
 		table.insert(names, name)

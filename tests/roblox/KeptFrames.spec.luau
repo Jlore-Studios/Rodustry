@@ -424,6 +424,105 @@ local tests = {
 		assert.equal(levels:place(900, 0, 4, 4, 0), 52)
 	end,
 
+	["levels: what lies higher is drawn further out, so all the room of a frame together is bounded"] = function()
+		-- As many sprites on top of each other under each cover as counts says, and the last ones above them all.
+		local function fill(levels: any, counts: { number }): (number, { number })
+			local at = {}
+			levels:clear()
+			for i, count in counts do
+				for _ = 1, count do
+					levels:place(0, 0, 4, 2 + i / 4, 0)
+				end
+				if i < #counts then
+					table.insert(at, levels:over(nil, i))
+				end
+			end
+			return levels.top, at
+		end
+		local rand = require("../../src/core/arc/math/Rand").new(7) :: any
+		local steady = Levels.new(8, 4, true)
+		local counts = table.create(8, 4)
+		-- moves: how often a cover got another level, and tightMoves: how often without any room.
+		local highest, moves, tightMoves = 0, 0, 0
+		local before: { number }, tightBefore: { number } = {}, {}
+		local countsBefore, topBefore = table.clone(counts), 0
+		local function step()
+			local tight, more = 0, 0
+			for i, count in counts do
+				tight += count + if i < #counts then 1 else 0
+				more += math.max(0, count - countsBefore[i])
+			end
+			countsBefore = table.clone(counts)
+			local top, at = fill(steady, counts)
+			local _, tightAt = fill(Levels.new(8, 4), counts)
+			-- What is more above a cover than in the last frame isn't known as that is placed, and the frame that first goes above the
+			-- ceiling may have all its room and its sprites' too: only until the next one.
+			local first = if topBefore <= 160 then 24 else 0
+			topBefore = top
+			assert.truthy(top <= math.max(160 + more + first, tight + 64), `{top} for {tight}, {more} more`)
+			for i, level in at do
+				moves += if before[i] ~= nil and before[i] ~= level then 1 else 0
+				tightMoves += if tightBefore[i] ~= nil and tightBefore[i] ~= tightAt[i] then 1 else 0
+			end
+			before, tightBefore = at, tightAt
+			highest = math.max(highest, top)
+			return top, tight
+		end
+		local function walk(count: number, least: number, most: number)
+			for _ = 1, count do
+				for i in counts do
+					if rand:randomInt(0, 3) == 0 then
+						counts[i] = math.clamp(counts[i] + rand:randomInt(-6, 6), least, most)
+					end
+				end
+				step()
+			end
+		end
+		walk(3000, 0, 45)
+		assert.truthy(highest > 220, "there was enough to be bounded")
+		-- Where there is little, it is for not moving.
+		walk(300, 0, 12)
+		moves, tightMoves = 0, 0
+		walk(1000, 0, 12)
+		assert.truthy(moves < tightMoves / 4, `{moves} moves for {tightMoves}`)
+		-- A peak that goes: all is down again before long, and stays.
+		counts = { 1, 1, 1, 10, 1, 1, 160, 20 }
+		step()
+		counts = { 1, 1, 1, 6, 1, 1, 35, 28 }
+		local top, tight
+		for _ = 1, 240 do
+			top, tight = step()
+		end
+		assert.equal(tight, 81)
+		assert.truthy(top <= tight + 40, tostring(top))
+		moves = 0
+		for _ = 1, 600 do
+			step()
+		end
+		assert.equal(moves, 0)
+	end,
+
+	["levels: a steady sprite keeps its place while it isn't much too high, and none in a picture above the ceiling"] = function()
+		local levels = Levels.new(8, 4, true)
+		-- One at 100, 0 on so many others.
+		local function on(count: number): number
+			levels:clear()
+			for i = 1, count do
+				levels:place(0, 0, 200, 4 + i / 8, 0)
+			end
+			return levels:place(100, 0, 4, 4, 0)
+		end
+		assert.equal(on(4), 5)
+		assert.equal(on(2), 5)
+		assert.equal(on(6), 7)
+		assert.equal(on(0), 7)
+		assert.equal(on(20), 21)
+		assert.equal(on(12), 21)
+		assert.equal(on(11), 12)
+		assert.equal(on(170), 171)
+		assert.equal(on(169), 170)
+	end,
+
 	["levels: large sprites and small ones keep their order wherever they touch"] = function()
 		local rand = require("../../src/core/arc/math/Rand").new(11) :: any
 		for round = 1, 40 do

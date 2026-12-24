@@ -397,10 +397,10 @@ return keep({ Core }, {
 		end
 		local high = frame(100)
 		assert.truthy(high >= 101 + 101 // 4, "room for more, by how much there is")
-		for _ = 1, 500 do
+		for _ = 1, 119 do
 			assert.equal(frame(2), high)
 		end
-		for _ = 1, 800 do
+		for _ = 1, 121 do
 			frame(2)
 		end
 		assert.truthy(frame(2) < 20, "down again")
