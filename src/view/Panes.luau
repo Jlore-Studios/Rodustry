@@ -88,9 +88,8 @@ export type Pane = {
 	unlaid: boolean,
 	seen: boolean,
 	dialog: boolean,
-	-- What a host shows it with, and which of them it was when it was put there.
+	-- What a host shows it with.
 	view: any,
-	stacked: number,
 }
 
 -- A group whose children are panes. The first is the scene's root.
@@ -118,6 +117,8 @@ export type Panes = typeof(setmetatable(
 		-- How long this frame is, in seconds and in ticks.
 		seconds: number,
 		passed: number,
+		-- Whether the scene was drawn in this frame. If not, nothing of it is to be seen (Vars.disableUI).
+		drew: boolean,
 		-- The one that is acted now.
 		acting: Pane?,
 		-- How many of those that only had to wait have this frame.
@@ -143,6 +144,7 @@ function Panes.new(): Panes
 		ticks = 0,
 		seconds = 0,
 		passed = 0,
+		drew = false,
 		acting = nil :: Pane?,
 		most = MOST,
 	}, Panes)
@@ -202,6 +204,7 @@ end
 function Panes.next(self: Panes, seconds: number, ticks: number)
 	-- After a frame that failed.
 	self.acting = nil
+	self.drew = false
 	self.clock += seconds
 	self.ticks += ticks
 	self.seconds, self.passed = seconds, ticks
@@ -288,7 +291,6 @@ local function collect(self: Panes, root: any)
 					seen = false,
 					dialog = Obj.instanceOf(element, Dialog),
 					view = nil,
-					stacked = 0,
 				}
 			else
 				before[element] = nil
@@ -630,6 +632,7 @@ end
 
 -- What Scene.draw does for the root and all that is in it. Core.batch is what it was afterwards.
 function Panes.draw(self: Panes, root: any, camera: any)
+	self.drew = true
 	-- What was added as they were acted is drawn in the same frame.
 	collect(self, root)
 	local batch, graphics = Core.batch, Core.graphics :: any

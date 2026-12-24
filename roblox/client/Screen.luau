@@ -287,13 +287,10 @@ local function stack(self: any)
 		if pane.seen then
 			layer.sprites:show(list, 0, 0, self.width, self.height)
 		end
-		layer.backend:stack(pane.seen, pane.order)
-		pane.stacked = pane.order
 	end
 	for _, pane in panes.panes do
-		if pane.view ~= nil and pane.stacked ~= pane.order then
-			pane.stacked = pane.order
-			pane.view.backend:stack(pane.seen, pane.order)
+		if pane.view ~= nil then
+			pane.view.backend:stack(pane.seen and panes.drew, pane.order)
 		end
 	end
 end

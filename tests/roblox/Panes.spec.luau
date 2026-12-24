@@ -61,6 +61,11 @@ local function differs(a: { string }, b: { string }): { string }
 end
 
 local function compare(shown: clients.Shown, label: string)
+	-- No line of the chat goes between the two.
+	local chat = Vars.ui.chatfrag
+	if chat.fadetime > 0 then
+		chat.fadetime = math.floor(chat.fadetime) + 0.9
+	end
 	-- A list that is made anew three times a second has its width the second time.
 	shown.frame(30)
 	local kept = picture(shown.player)
@@ -159,6 +164,12 @@ return keep({ Core, FileSystem, Panes, Time, UI, Vars }, {
 			Vars.ui.hudfrag:toggleMenus()
 			compare(shown, "no menus")
 			Vars.ui.hudfrag:toggleMenus()
+			compare(shown, "with menus")
+			Vars.disableUI = true
+			shown.frame(3)
+			assert.equal(picture(shown.player), {})
+			Vars.disableUI = false
+			compare(shown, "after none at all")
 			shown.player.camera.ViewportSize = roblox.Vector2.new(900, 500)
 			compare(shown, "another window")
 			Vars.ui.paused:show()
