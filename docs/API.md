@@ -95,6 +95,14 @@ Events have a `type` and the `tick` they came in:
 - `teamOut`: `team` lost its last core.
 - `joined`: `player` (the host's id) is in, on `team`.
 - `left`: `player` is out, with the `reason`: `"left"`, what the host gave `leave`, or why they were kicked.
+- `blocksBuilt`: what a `player` of `team` has finished, `blocks`, how many by a block's name: `{ conveyor = 40, duo = 2 }`. It comes a second
+  after the first of them at most, and once a second for one player, however much they build. A core that was made larger is in it, and a
+  derelict block that was repaired. What units build by themselves isn't. Whoever takes a block down and builds it again is told of twice,
+  so for a goal that counts blocks, count kinds or what stands.
+- `unitBuilt`: a factory, a reconstructor or an assembler made a unit in a team that somebody plays in. `unit` is its id, `unitType` its type's
+  name, `block` what made it and `team` whose it is. `player` is who built that block or set what it makes, whoever did so last, and
+  nil if nobody did since the world began or they are gone. It also comes when a player gets a unit of another type from their core,
+  `block`, for the first time, as after `core-foundation`: it is `player`'s. The one they come into the world with isn't told.
 - `chat`: what `player` wrote, as they wrote it. `text` isn't filtered: filter it before anyone sees it.
 - `roundOver`, once a world: the `winner`, the `wave`, and `placements`, a list of places from first to last, each a list of
   teams. After the winner come the teams that still have a core, then those that are out, the last to go first. Teams that
@@ -244,9 +252,11 @@ and is invaded. Loading takes seconds on a large map. `tick` goes on from sector
 
 `world:campaign()` is `nil` in any other world. Here it is:
 
-- `planets`, and `sector`, the one that is played: `planet`, `id`, `name`, `preset?`, `hasBase`, `captured`, `attacked`, `wave`,
+- `planets`, and `sector`, the one that is played: `planet`, `id`, `name`, `preset?`, `hasBase`, `captured`, `everCaptured`, `attacked`, `wave`,
   `winWave?`, `items`, what its core has, `destination?`, where its launch pads send to (`planet`, `id`, `name`), and
   `exports`, what they send each second.
+  `captured` is how it stands now: an invasion ends it until it is beaten. `everCaptured` stays true then, and in a saved campaign, until the sector
+  is given up.
 - `lost`: the core fell. The world stays as it is, with everyone in it, until the owner goes elsewhere or lands there again.
 - `sectors`: the same of each sector that was played.
 - `researched`: the content that is unlocked and has a place in the tech tree. `paid`: the amounts by item of what isn't yet.
