@@ -510,11 +510,15 @@ function Intents.apply(con: any, intent: any, round: any?, campaign: Campaign.Ca
 		-- What the server sends on as it came doesn't count.
 		local forwarded = if CallData[packet.call][1].forward == "all" then 1 else 0
 		local sent = con.provider.sent + forwarded
+		if packet.call == "requestBlockSnapshot" then
+			con.asked = "blockSnapshot"
+		end
 		Remote.handleServer(packet, con)
 		if kind.otherwise ~= nil and con.provider.sent <= sent then
 			refuse(kind.otherwise)
 		end
 	end)
+	con.asked = nil
 	if con.kicked then
 		return false, `kicked: {con.refusal}`
 	elseif ok then
