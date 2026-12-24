@@ -339,7 +339,6 @@ local function start(self: Launcher)
 	Vars.ui.host.show = Notices.cantHost
 	Vars.ui.mods.show = Notices.noMods
 	Vars.mods.getScripts = Notices.scripts
-	Notices.about(Vars.ui.about)
 	Notices.keepCode(Vars.ui.logic)
 	MenuKey.add()
 	self.place:prepare()

@@ -403,6 +403,40 @@ return keep({ Core, Vars }, {
 		end)
 	end,
 
+	["a machine that asks for a building again and again gets it only so often"] = function()
+		setup(function(it)
+			it.options.map.blocks = {
+				{ block = "core-shard", x = 10, y = 10 },
+				{ block = "sorter", x = 14, y = 10 },
+			}
+			it.game:begin()
+			local ana, bo = it.enter("ana"), it.enter("bo")
+			it.tick(1)
+			it.heard(ana)
+			it.heard(bo)
+			local Game = it.Game
+			local function got(intent: any): number
+				for _ = 1, 100 do
+					ana.link:send(intent)
+				end
+				it.tick(1)
+				return count(it.heard(ana), "blockSnapshot")
+			end
+			local asks = { type = "requestBlockSnapshot", pos = { x = 14, y = 10 } }
+			-- The world sends some by itself.
+			assert.truthy(got(asks) <= Game.LOOKS + 2)
+			-- Nor by what isn't taken, whose answer is the same.
+			it.place.now += 1
+			it.game.acts:drain(ana.player.UserId, 100000, it.place.now)
+			local config = { type = "tileConfig", build = { x = 14, y = 10 }, value = { item = "copper" } }
+			assert.truthy(got(config) <= Game.LOOKS_PER_SECOND + 2)
+			-- Another player's asks are their own.
+			bo.link:send(asks)
+			it.tick(1)
+			assert.truthy(count(it.heard(bo), "blockSnapshot") >= 1)
+		end)
+	end,
+
 	["two players who are shown by one name are told apart"] = function()
 		setup(function(it)
 			local first, second = it.enter("ana_1", "Ana"), it.enter("ana_2", "Ana")

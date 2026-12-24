@@ -187,6 +187,15 @@ function PowerGraph.forget(self: PowerGraph, consumer: number)
 	wants[consumer] = false
 end
 
+-- One that rests on has another time scale now, by which it needs more or less. What it asks for and what it was given stay.
+function PowerGraph.rescale(self: PowerGraph, consumer: number, scale: number)
+	local ask = self.asks[consumer]
+	if ask then
+		self.scales[consumer] = scale
+		self.needs[consumer] = f32(ask * f32(self.needsDelta * scale))
+	end
+end
+
 -- The consumers have other places now.
 local function forgetAll(self: PowerGraph)
 	self.needs, self.asks, self.scales, self.given = {}, {}, {}, {}
