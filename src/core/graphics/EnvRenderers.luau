@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/graphics/EnvRenderers.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: Blending.apply is the draw list's blending.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: Blending.apply is the draw list's blending; the camera's margin.
 
 -- What an environment draws over the world: the light, the rays and the drifting particles of one under water, and the
 -- haze of a scorching one. init() gives them to Vars.renderer (addEnvRenderer), which runs them where a sector's rules
@@ -45,7 +45,8 @@ function EnvRenderers.init()
 		Draw.draw(Layer.light + 1, function()
 			local camera = Core.camera
 			Draw.color(waterColor, f32(0.4))
-			Fill.rect(camera.position.x, camera.position.y, camera.width, camera.height)
+			local beside = camera.margin * 2
+			Fill.rect(camera.position.x, camera.position.y, camera.width + beside, camera.height + beside)
 			Draw.reset()
 
 			local before = Draw.getBlend()

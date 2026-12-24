@@ -3,6 +3,7 @@
 -- The entity groups: mindustry.gen.Groups, which upstream's annotation processor generates from GroupDefs
 -- (docs/ENTITY_COMPONENTS.md). init() makes each group in GroupDefs as a field of this module.
 local EntityGroup = require("../entities/EntityGroup")
+local Flight = require("../entities/Flight")
 local GroupDefs = require("../entities/GroupDefs")
 local Idle = require("../entities/Idle")
 local Pools = require("../arc/util/pooling/Pools")
@@ -33,6 +34,8 @@ function Groups.init()
 		end)
 		if def.name == "build" then
 			group.idle = Idle.new()
+		elseif def.name == "bullet" then
+			group.fly = Flight.update
 		end
 		(Groups :: any)[def.name] = group
 	end

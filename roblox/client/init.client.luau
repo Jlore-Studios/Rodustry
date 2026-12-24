@@ -54,6 +54,7 @@ local NameStyles =
 local PlayerListFragment =
 	require(core:WaitForChild("ui"):WaitForChild("fragments"):WaitForChild("PlayerListFragment")) :: any
 local Logic = require(core:WaitForChild("core"):WaitForChild("Logic")) :: any
+local OverlayRenderer = require(core:WaitForChild("graphics"):WaitForChild("OverlayRenderer")) :: any
 local Schematics = require(core:WaitForChild("game"):WaitForChild("Schematics")) :: any
 local UI = require(core:WaitForChild("core"):WaitForChild("UI")) :: any
 local Vars = require(core:WaitForChild("Vars")) :: any
@@ -158,6 +159,8 @@ Interface.prepare()
 BlockRenderer.joins = true
 -- A world is there before all of its floor and of its small map are.
 FloorRenderer.dynamic, MinimapRenderer.later = true, true
+-- An indicator is four degrees wide where it stands.
+OverlayRenderer.apart = 2
 -- Between two entities that draw, nothing is half done.
 DrawList.sees = function(entity: any): boolean
 	Breaks.slice()
