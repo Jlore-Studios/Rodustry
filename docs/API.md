@@ -500,8 +500,10 @@ On the server:
   `data` is a buffer, one packet. Send the reliable ones in order over a `RemoteEvent`. The others may be lost or come
   late, and go over an `UnreliableRemoteEvent` if they fit. Call it for every player with a client after `step`, also
   after they were kicked, whose reason is among the last. What isn't taken piles up.
-- `world:join({ ..., client = true, deltas = true })`: entity snapshots, nearly all of the traffic, are only what has changed
-  since what this client says it has. In a full place of 30 players that is 13 KB a second to each instead of 32. The client
+- `world:join({ ..., client = true, deltas = true })`: snapshots, nearly all of the traffic, are only what has changed
+  since what this client says it has: those of the entities, the buildings and the state. The buildings that upstream's server
+  sends in one tick every six seconds come bit by bit over those six. A unit far from the view that the client's
+  `clientSnapshot` names (`viewX`, `viewY`, `viewWidth`, `viewHeight`) comes once a second; without a view, all come each time. In a full place of 30 players that is 13 KB a second to each instead of 32. The client
   has to read with `packetReader()` and send what its `received()` returns. Until it does, it is sent everything whole.
 - What a player's client asks for comes as intents, as above: `roblox/client/host/Outbox` makes them of the client's calls.
 
@@ -522,7 +524,7 @@ On the client:
 What to count on:
 
 - A buffer is opaque. Its first byte is upstream's packet id and the rest is upstream's bytes, but for a delta, whose first
-  byte is 255 (`src/net/EntityDeltas.luau`).
+  byte is 253, 254 or 255 (`src/net/EntityDeltas.luau`).
 - A snapshot packet holds 800 bytes (upstream's `maxSnapshotSize`) and what goes over with its last entity. Send one that
   the unreliable event can't carry over the reliable one. The world is one buffer, as large as a save: split it if the
   transport has a limit.

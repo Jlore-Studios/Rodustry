@@ -4,7 +4,10 @@
 -- client that is given nothing else has the server's game.
 
 local Api = require("../../src/api")
+local BlockFlag = require("../../src/core/world/meta/BlockFlag") :: any
+local Call: any = require("../../src/core/gen/Call")
 local Core: any = require("../../src/core/arc/Core")
+local EntityDeltas = require("../../src/net/EntityDeltas")
 local Events = require("../../src/core/arc/Events")
 local EventType = require("../../src/core/game/EventType")
 local Groups: any = require("../../src/core/gen/Groups")
@@ -203,6 +206,212 @@ return keep({ Core, Vars }, {
 			return own:read(data)
 		end)
 	end),
+
+	["the buildings that a server syncs come over six seconds to who has deltas, each as it is then"] = closing(
+		function()
+			local world = create()
+			for _, id in { "a", "b" } do
+				world:join({ id = id, name = id, client = true, deltas = id == "a" })
+				world:apply(id, { type = "connectConfirm" })
+			end
+			local duo = Vars.content:block("duo")
+			for i = 0, 59 do
+				Vars.world:tile(20 + i % 20, 20 + i // 20 * 2):setNet(duo, Team.sharded, 0)
+			end
+			local reader = Api.packetReader()
+			-- What a building would send now, with its position and its block.
+			local function bytesOf(build: any): string
+				local server = Vars.netServer
+				server.syncStream:reset()
+				server.dataStream:writeInt(build:pos())
+				server.dataStream:writeShort(build.block.id)
+				build:writeSync(server.dataStreamWrites)
+				local text = buffer.tostring(server.syncStream:toByteArray())
+				server.syncStream:reset()
+				return text
+			end
+			-- Plays so many ticks. Each building that comes to a has to be what it is at that tick: how often each came, in how
+			-- many ticks any did and the most of one, the bytes of them, and in how many ticks b got any.
+			local function follow(ticks: number): any
+				local out = { times = {} :: { [number]: number }, at = 0, most = 0, bytes = 0, plain = 0 }
+				for _ = 1, ticks do
+					world:step(1)
+					local now = 0
+					for _, one in world:packets("a") do
+						local packet = reader:read(one.data)
+						if packet.call == "stateSnapshot" then
+							assert.equal(buffer.readu8(one.data, 0), EntityDeltas.STATE)
+						end
+						if packet.call ~= "blockSnapshot" then
+							continue
+						end
+						assert.equal(one.reliable, false)
+						out.bytes += buffer.len(one.data)
+						local at = 0
+						for _ = 1, packet.amount do
+							local pos = string.unpack(">i4", buffer.readstring(packet.data, at, 4))
+							local text = bytesOf(Vars.world:build(pos))
+							assert.equal(buffer.readstring(packet.data, at, #text) == text, true)
+							at += #text
+							out.times[pos] = (out.times[pos] or 0) + 1
+							now += 1
+						end
+						assert.equal(at, buffer.len(packet.data))
+					end
+					local intent = reader:received()
+					if intent ~= nil then
+						world:apply("a", intent)
+					end
+					out.at += if now > 0 then 1 else 0
+					out.most = math.max(out.most, now)
+					out.plain += if count(world:packets("b"), "blockSnapshot") > 0 then 1 else 0
+				end
+				return out
+			end
+			local function each(out: any): { [number]: number }
+				local by = {}
+				for _, times in out.times do
+					by[times] = (by[times] or 0) + 1
+				end
+				return by
+			end
+			-- How many upstream would send in one tick.
+			local function synced(): number
+				local n = 0
+				for _, team in Vars.state.teams.present do
+					for _ in Vars.indexer:getFlagged(team.team, BlockFlag.synced) do
+						n += 1
+					end
+				end
+				return n
+			end
+			-- To a round's end, then a whole one.
+			repeat
+				follow(1)
+			until #Vars.net.provider.blocks > 0
+			repeat
+				follow(1)
+			until #Vars.net.provider.blocks == 0
+			local first = follow(363)
+			assert.truthy(synced() >= 61)
+			assert.equal(each(first), { synced() })
+			assert.truthy(first.at >= 25 and first.most <= 4, `{first.at}, {first.most}`)
+			assert.equal(first.plain, 1)
+
+			-- What changes between two rounds comes as it is: hurt, given ammo, another block in its place, or gone.
+			local hurt = Vars.world:build(21, 20)
+			hurt.health = 33
+			local fed = Vars.world:build(22, 20)
+			fed:handleItem(fed, Vars.content:item("graphite"))
+			Vars.world:tile(23, 20):setNet(Vars.content:block("hail"), Team.crux, 0)
+			Vars.world:tile(24, 20):setAir()
+			local second = follow(363)
+			assert.equal(each(second), { synced() })
+			assert.equal(second.times[hurt:pos()], 1)
+			assert.truthy(second.bytes < first.bytes * 1.2)
+			-- One that goes while the round is on its way is left out, and holds up nothing.
+			repeat
+				follow(1)
+			until #Vars.net.provider.blocks > 0
+			local gone = Vars.net.provider.blocks[1]
+			Vars.world:tile(gone):setAir()
+			-- Neither does another round that comes too early, as with an interval that has grown: this one is played to its end.
+			-- And who still loads the world is sent none of it.
+			world:join({ id = "c", name = "c", client = true, deltas = true })
+			local third = follow(180)
+			Vars.netServer:writeBlockSnapshots()
+			local rest = follow(179)
+			assert.equal(third.times[gone] or rest.times[gone], nil)
+			for pos, times in third.times do
+				assert.equal({ times, rest.times[pos] }, { 1 })
+			end
+			for _, one in world:packets("c") do
+				assert.truthy(buffer.readu8(one.data, 0) ~= EntityDeltas.BLOCKS)
+			end
+		end
+	),
+
+	["who has deltas gets a unit that is far from the view once a second, and the own one and those near with each snapshot"] = closing(
+		function()
+			local world = create({ unitCap = 50 })
+			for _, id in { "a", "b" } do
+				world:join({ id = id, name = id, client = true, deltas = id == "a" })
+				world:apply(id, { type = "connectConfirm" })
+			end
+			local dagger = Vars.content:unit("dagger")
+			local near, far = dagger:spawn(Team.sharded, 30, 150), dagger:spawn(Team.sharded, 460, 340)
+			-- Enough more of them that upstream writes the snapshot as several packets, which come as one.
+			for i = 1, 16 do
+				dagger:spawn(Team.sharded, 40 + i, 150)
+			end
+			-- Not near the first view, but what it shoots at could be.
+			local shooter = dagger:spawn(Team.sharded, 350, 150)
+			local reader = Api.packetReader()
+			local plain = Api.packetReader()
+			-- Three seconds: in how many packets each unit came to a player, and in how many snapshots there were any.
+			local function follow(x: number, y: number): any
+				local own = Groups.player:find(function(player)
+					return player.name == "a"
+				end).unit
+				local out: any = { near = 0, far = 0, shooter = 0, own = 0, plain = 0 }
+				for i = 1, 180 do
+					-- They would walk off.
+					near:set(30, 150)
+					far:set(460, 340)
+					shooter:set(350, 150)
+					if i % 4 == 1 then
+						local intent =
+							{ type = "clientSnapshot", viewX = x, viewY = y, viewWidth = 120, viewHeight = 80 }
+						world:apply("a", intent)
+						world:apply("b", intent)
+					end
+					world:step(1)
+					for id, from in { a = reader, b = plain } :: any do
+						for _, one in world:packets(id) do
+							local packet = from:read(one.data)
+							if packet.call ~= "entitySnapshot" then
+								continue
+							end
+							local text = buffer.tostring(packet.data)
+							for name, unit in { near = near, far = far, shooter = shooter, own = own } :: any do
+								-- Its id, its class and what it has: far enough from anything else's bytes.
+								Vars.netServer.syncStream:reset()
+								Vars.netServer.dataStream:writeInt(unit.id)
+								Vars.netServer.dataStream:writeByte(unit:classId())
+								local head = buffer.tostring(Vars.netServer.syncStream:toByteArray())
+								Vars.netServer.syncStream:reset()
+								if string.find(text, head, 1, true) ~= nil then
+									if id == "a" then
+										out[name] += 1
+									elseif name == "far" then
+										out.plain += 1
+									end
+								end
+							end
+						end
+					end
+					local intent = reader:received()
+					if intent ~= nil then
+						world:apply("a", intent)
+					end
+				end
+				return out
+			end
+			follow(40, 150)
+			assert.equal(follow(40, 150), { near = 15, far = 3, shooter = 15, own = 15, plain = 15 })
+			-- Where a player looks counts, not where the unit is.
+			assert.equal(follow(460, 340), { near = 3, far = 15, shooter = 15, own = 15, plain = 15 })
+			-- One that the server is made to write besides goes out as well.
+			world:packets("a")
+			local server = Vars.netServer
+			server.syncStream:reset()
+			server:writeEntity(far, server.dataStream)
+			Call.entitySnapshot(Vars.net.provider:find("a"), 1, server.syncStream:toByteArray())
+			local sent = world:packets("a")
+			assert.equal(#sent, 1)
+			assert.equal(reader:read(sent[1].data).amount, 1)
+		end
+	),
 
 	["one reader does from world to world, also where units have the numbers that others had"] = closing(function()
 		local reader = Api.packetReader()
