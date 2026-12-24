@@ -30,7 +30,10 @@ local FAMILIES: { { file: string, family: Family.Family } } = {
 	{ file = "movers", family = require("./families/movers") },
 	{ file = "journeys", family = require("./families/journeys") },
 	{ file = "machines", family = require("./families/machines") },
+	{ file = "engines", family = require("./families/engines") },
 	{ file = "steps", family = require("./families/steps") },
+	{ file = "ongoing", family = require("./families/ongoing") },
+	{ file = "weather", family = require("./families/weather") },
 	{ file = "shields", family = require("./families/shields") },
 	{ file = "interface", family = require("./families/interface") },
 }

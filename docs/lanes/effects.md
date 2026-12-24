@@ -43,11 +43,15 @@ lune run tests/run MadeSounds          # the check
 
 3. `lane/effects-03-world`: explosions by size, breaking, placing and carrying, mass drivers and what else moves a load, the core's and the pads'
    journeys, shields, healing, the interface. `cleared.luau` lists what the lane `sounds` has cleared, which needs no sound of ours: one so far.
+4. `lane/effects-04-machines`: machines, engines, steps, weather, and what goes on in a fight (fire, water, turrets that wake). Every name has its
+   sound now, and all of them went down by 3 dB, since the scenes went over full scale. The spec has a test more: the horn before a wave holds
+   its tone for three times as long as any gun.
 
 ## Next
 
-The other names, by families: `pending.luau`. What the lane `sounds` clears needs no sound of ours: take it out of its family, and into `cleared.luau`.
-Then whatever a person who has listened says.
+Nothing that can be done unheard. A person listens, first to the sounds with a `doubt`, which the page marks, and says what is wrong: a family's
+recipe is a few lines. What the lane `sounds` clears needs no sound of ours: take it out of its family, and into `cleared.luau`. If it takes one
+back, give the name a recipe, or put it into `pending.luau`.
 
 ## Timed by the game
 
@@ -59,3 +63,13 @@ The port starts these before what they are for, so their height is at a time tha
 | `padLand` | The pod is down at 2.5 s | `LandingPad.arrivalDuration`, 150 ticks |
 | `acceleratorCharge` | The core leaves at 3.67 s | the interplanetary accelerator's charge, 220 ticks |
 | `chargeLancer`, `chargeVela`, `chargeCorvus` | The shot leaves at 0.67 s, 0.67 s, 1.33 s | the weapons' `firstShotDelay` |
+
+## Looked at and found right
+
+- Every spectrogram, once its sound was as it is now, or nearly: nothing cut off at an end, no whistle where none is meant.
+- The loops: none closes with a click or a gap, and none goes up and down by over 5 dB (12 for weather). The check once let through loops that
+  faded at their ends; it no longer does.
+- `Meter` against ffmpeg's `ebur128`: within 0.1 LU, for shots and loops.
+- `loopCombustion`, `loopCutter`, `loopHover2`, `loopMachine2`, `loopSteam`, `wind2` and `wind3` are played by nothing, in Java neither. They have a
+  sound all the same.
+- The scenes: -30.8, -19.2 and -17.3 LUFS. Two samples of a boss are over it by a hundredth.

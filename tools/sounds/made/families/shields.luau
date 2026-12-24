@@ -9,7 +9,7 @@ local NOTE = Parts.NOTE
 
 local family: Family.Family = {
 	title = "Shields and healing",
-	loudness = -33,
+	loudness = -36,
 	within = 10,
 	sounds = {
 		blockHeal = {

@@ -10,7 +10,7 @@ local NOTE = Parts.NOTE
 
 local family: Family.Family = {
 	title = "Interface and waves",
-	loudness = -32,
+	loudness = -35,
 	within = 9,
 	sounds = {
 		uiButton = {
