@@ -244,7 +244,8 @@ modules would have woken it, so it rests after one yes. That gains a server noth
    of an item, go by which kinds they hold (`Idle.steady(build, dry, kinds)`), so the phase fabric that unloaders pass around wakes none of them. Factories rest until their time comes, and lights rest. `pair --settle 400`: 0.93 with
    4 ticks an update, 0.92 with 1. `pair` alone measures the first 100 ticks after a landing, in which much hasn't come to rest: 0.97.
 
-**Tried and left out:** a landing pad that holds items has nothing to do with the water that is pumped into it, but its `efficiency` goes by that, and a processor may read it. Bridges that give less than a float shows: there
+**Tried and left out:** bits for who is awake, so that a pass needn't walk over all 14,833 places: the walk is 0.5 ms of 60 to 80 in this container, and bits would save 0.35. `FarBuildings.WORK` and `QUIET` twice as long: 0.92 of a
+client's time with 4 ticks a frame, 0.91 with 1, but liquids far away then stand for up to 48 ticks at each router. That is for somebody to look at in Studio first. `PowerGraphs.SPAN` 16: 0.98. A landing pad that holds items has nothing to do with the water that is pumped into it, but its `efficiency` goes by that, and a processor may read it. Bridges that give less than a float shows: there
 are none on sector 27. To ask one that keeps saying no half as often, then a quarter: more stays awake, 0.99 to 1.02 with 4 ticks and 1.05 to 1.24 with 1. To wake who
 waits for a neighbor's liquid only once that holds less than the building does, instead of at every change: some 250 routers and containers could rest that change nothing, and an update takes 1.01 to 1.05.
 
@@ -252,6 +253,8 @@ A base comes to rest slowly, as its liquids level out: 5,400 of its buildings ar
 tick takes 0.68 of what it does after 150.
 
 ## Next
+
+No large gain is left in what rests (server) or waits (client). What remains here is what a measurement in Studio brings up.
 
 What an update costs of those that are awake is the lane `costs`' now: `src/core/world/blocks` and the building's own components. This one keeps `Idle`, `Zones`,
 `EntityGroup`, `src/view/FarBuildings.luau` and the kinds that rest.
