@@ -157,6 +157,15 @@ function players.setup(): Player
 					end
 				end
 				return folder
+			elseif string.sub(path, 1, 6) == "start/" then
+				local GameFiles, start = world.load("roblox/shared/GameFiles"), {}
+				for _, name in GameFiles.atStart(string.sub(path, 7)) do
+					start[name] = if name == "*"
+						then world.replicated.RodustryFiles:InvokeServer("*")
+						elseif player.files[name] ~= nil then buffer.fromstring(player.files[name])
+						else nil
+				end
+				return start
 			end
 			local text = player.files[path]
 			return if text ~= nil then buffer.fromstring(text) else nil

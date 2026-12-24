@@ -206,13 +206,19 @@ local function filesIn(folder: string, found: { [string]: buffer }): { [string]:
 	end
 	return found
 end
-world.replicated.RodustryFiles.InvokeServer = function(_self: any, path: string): any
+world.replicated.RodustryFiles.InvokeServer = function(self: any, path: string): any
 	if path == GameFiles.LIST then
 		local names = {}
 		for name in filesIn("", {}) do
 			table.insert(names, name)
 		end
 		return buffer.fromstring(table.concat(names, "\n"))
+	elseif string.sub(path, 1, #GameFiles.START) == GameFiles.START then
+		local start = {}
+		for _, name in GameFiles.atStart(string.sub(path, #GameFiles.START + 1)) do
+			start[name] = self:InvokeServer(name)
+		end
+		return start
 	elseif path == "previews/" then
 		return made()
 	elseif string.sub(path, -1) == "/" then

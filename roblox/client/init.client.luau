@@ -19,6 +19,7 @@ local HostFiles = require("@self/host/HostFiles")
 local HostNet = require("@self/host/HostNet")
 local Interface = require("@self/Interface")
 local Kept = require("@self/Kept")
+local Later = require("@self/Later")
 local Launcher = require("@self/Launcher")
 local Link = require("@self/Link")
 local Notices = require("@self/Notices")
@@ -99,15 +100,13 @@ local function getPacks()
 end
 getPacks()
 local files = Files.new()
+files.start(Interface.locale():toString())
 -- The sounds, if tools/sounds has put them on Roblox. Without any, the game is silent.
 local heard = ReplicatedStorage:FindFirstChild("RodustrySounds")
 local sounds = SoundPack.new(if heard ~= nil then SoundPack.parse(require(heard) :: any) else nil)
 Notices.heard = sounds:credits()
 local kept, saving, keepsNone, most, listed = Kept.get()
 local own = HostFiles.new(kept, sounds:files(files.resource, files.has))
-for name, bytes in files.folder("previews/") do
-	own:put(name, bytes)
-end
 local app = HostApplication.new(playerGui, stage.assets, own)
 -- What is drawn into buffers is there to read, as for a schematic's preview.
 app.graphics.images = stage.images
@@ -189,7 +188,7 @@ PlayerListFragment.titleOf = function(user: any): string?
 	return if stage.appearances ~= nil then stage.appearances:titled(user) else nil
 end
 ChatNames.show(TextChatService, styles)
-app:addListener(Launcher.new(stage, screen, provider, Place.new(link:said(), provider)))
+app:addListener(Launcher.new(stage, screen, provider, Place.new(link:said(), provider), Later.new(files, own)))
 app.recover = function()
 	stage:recover()
 	screen:recover()

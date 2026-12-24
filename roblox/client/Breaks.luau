@@ -7,6 +7,8 @@
 --   Breaks.rest()    where the frame can wait: does so for one of Roblox's frames if there was none for LONGEST seconds
 --   Breaks.beside(f) work the game doesn't wait for: runs beside its frames, SHARE seconds of it in each of Roblox's, or as
 --                    many as it is given besides f
+--   Breaks.give(s)   what runs beside the frames has s seconds of each from here on, whatever its share is, or without s
+--                    that share again
 --
 -- What the game shows stays as it is meanwhile, and HostApplication begins no other frame. The core's own long work calls
 -- Threads.rest, which HostApplication makes this one. Threads.beside is the other.
@@ -22,6 +24,7 @@ local since = 0
 local worker: thread? = nil
 local works: { { run: () -> (), share: number } } = {}
 local resumed, share = 0, Breaks.SHARE
+local given: number? = nil
 
 function Breaks.begin()
 	since = os.clock()
@@ -29,7 +32,7 @@ end
 
 function Breaks.rest()
 	if worker ~= nil and coroutine.running() == worker then
-		if os.clock() - resumed > share then
+		if os.clock() - resumed > (given or share) then
 			task.wait()
 			resumed = os.clock()
 		end
@@ -65,6 +68,10 @@ function Breaks.beside(run: () -> (), seconds: number?)
 		end
 		worker = nil
 	end)
+end
+
+function Breaks.give(seconds: number?)
+	given = seconds
 end
 
 return Breaks

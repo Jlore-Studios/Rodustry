@@ -5,6 +5,8 @@
 --
 --   Interface.prepare()       the settings, the texts and the atlas, and Core.assets for the Launcher, which loads the rest
 --
+--   Interface.locale()        the player's language, a Locale
+--
 --   Interface.load()          all of it, with nothing in Vars.ui's scene and no game: for a scene alone (DemoScreen)
 --   Interface.resize(w, h)    the window's new size
 --   Interface.update()        acts and draws the scene: what Screen.frame shows
@@ -39,14 +41,14 @@ local TAP_SCALE = 0.5
 local Interface = {}
 
 -- The player's language, which the setting "default" means: Roblox's "pt-br" is Java's pt_BR.
-local function locale(): any
+function Interface.locale(): any
 	local parts = string.split(LocalizationService.RobloxLocaleId, "-")
 	return Locale.new(parts[1], if parts[2] ~= nil then string.upper(parts[2]) else nil)
 end
 
 -- The settings and the texts. A place that was built without upstream's files has names for texts, "@back".
 local function loadSettings()
-	Locale.setDefault(locale())
+	Locale.setDefault(Interface.locale())
 	local list = Core.files:internal("locales")
 	if not list:exists() then
 		Vars.loadLocales = false
