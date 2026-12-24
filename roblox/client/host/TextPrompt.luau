@@ -79,9 +79,9 @@ local function heightOf(text: string?, width: number): number
 	if text == nil or text == "" then
 		return 0
 	end
-	local lines = TextService:GetTextSize(text, TextSize.of(TEXT), FONT, Vector2.new(width, 1e5)).Y
-	-- With another Text Size than Medium in Roblox's settings a line is TEXT to a fraction of a pixel.
-	return math.ceil(lines / TEXT - 0.2) * LABEL
+	local asked = math.ceil(TextSize.of(TEXT))
+	local lines = TextService:GetTextSize(text, asked, FONT, Vector2.new(width, 1e5)).Y
+	return math.ceil(lines / TextSize.shown(asked)) * LABEL
 end
 
 local function write(object: any, text: string)
