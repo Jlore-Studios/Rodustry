@@ -347,6 +347,8 @@ end
 -- Call to signify the beginning of map loading. TileEvents will not be fired until endMapLoad().
 function World.beginMapLoad(self: World)
 	self.generating = true
+	-- In case the last one failed.
+	Idle.making(false)
 	Events.fire(EventType.WorldLoadBeginEvent.new())
 end
 
@@ -364,6 +366,7 @@ function World.endMapLoad(self: World)
 	local known: { [any]: boolean } = {}
 	passes += 1
 	self.proximityPass = passes
+	Idle.making(true)
 	for _, tile in self.tiles do
 		if tile.x == 0 then
 			Threads.rest()
@@ -393,6 +396,7 @@ function World.endMapLoad(self: World)
 	end
 
 	self.proximityPass = 0
+	Idle.making(false)
 	Threads.rest()
 	self:addDarkness(self.tiles)
 

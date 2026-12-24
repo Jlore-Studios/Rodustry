@@ -359,9 +359,20 @@ function Idle.tell(build: any)
 	end
 end
 
+-- While a world is made (World.endMapLoad). None of its buildings had an update yet, so none rests, and nobody follows or watches one: there
+-- is nobody to wake, and each building is told of dozens of times.
+local making = false
+
+function Idle.making(is: boolean)
+	making = is
+end
+
 -- The building itself is about to change, not just what it holds: its team, its place, its config, whether it is enabled. Wakes it,
 -- and all whose updates may depend on it.
 function Idle.changed(build: any)
+	if making then
+		return
+	end
 	wake(build)
 	if build.wakeLinked ~= nil then
 		build:wakeLinked()

@@ -99,6 +99,10 @@ local function air(): any
 	return Blocks.air or Vars().content:block("air")
 end
 
+local function Floor(): any
+	return (require :: any)("../world/blocks/environment/Floor")
+end
+
 local function playerTeam(): any
 	local player = Vars().player
 	if player == nil then
@@ -430,6 +434,22 @@ local function rows(use: ((color: number) -> ())?): ((x: number, y: number, colo
 		finish
 end
 
+-- For a pass over a whole world: whether tiles of a kind can be in one of the trees or be drawn each frame. Most can't be, and
+-- needn't be asked one by one. known: what is known of the blocks, or of the floors.
+local function indexes(known: { [any]: boolean }, block: any): boolean
+	-- Air, and a wall that the floor's lists have (indexBlock, indexBlockCached).
+	local can = (block ~= air() and block.cacheLayer == CacheLayer.normal) or block.drawCached == true
+	known[block] = can
+	return can
+end
+
+local function indexesFloor(known: { [any]: boolean }, floor: any): boolean
+	-- indexOverlay, indexFloor
+	local can = floor.emitLight == true or floor.updateRender ~= Floor().updateRender
+	known[floor] = can
+	return can
+end
+
 function BlockRenderer.reload(self: BlockRenderer)
 	Threads.rest()
 	local world, state = Vars().world, Vars().state
@@ -475,21 +495,35 @@ function BlockRenderer.reload(self: BlockRenderer)
 
 	Draw.color(BlockRenderer.blendShadowColor)
 
-	local UpdateRenderState = (require :: any)("../world/blocks/environment/Floor").UpdateRenderState
+	local UpdateRenderState = Floor().UpdateRenderState
 	local flagHi, flagLo = Long.shl(0, 1, pteam.id % 64) -- as Java shifts
 	local add, finish = rows()
+	local blocks: { [any]: boolean }, floors: { [any]: boolean } = {}, {}
 	for _, tile in world.tiles do
 		if tile.x == 0 then
 			Threads.rest()
 		end
-		self:recordIndex(tile)
-
-		if tile:floor():updateRender(tile) then
-			self.updateFloors:add(UpdateRenderState.new(tile, tile:floor()))
+		local block, floor, overlay = tile:block(), tile:floor(), tile:overlay()
+		local inBlocks, inFloors, inOverlays = blocks[block], floors[floor], floors[overlay]
+		if inBlocks == nil then
+			inBlocks = indexes(blocks, block)
 		end
+		if inFloors == nil then
+			inFloors = indexesFloor(floors, floor)
+		end
+		if inOverlays == nil then
+			inOverlays = indexesFloor(floors, overlay)
+		end
+		if inBlocks or inFloors or inOverlays then
+			self:recordIndex(tile)
 
-		if tile:overlay():updateRender(tile) then
-			self.updateFloors:add(UpdateRenderState.new(tile, tile:overlay()))
+			if floor:updateRender(tile) then
+				self.updateFloors:add(UpdateRenderState.new(tile, floor))
+			end
+
+			if overlay:updateRender(tile) then
+				self.updateFloors:add(UpdateRenderState.new(tile, overlay))
+			end
 		end
 
 		local build = tile.build
@@ -500,7 +534,7 @@ function BlockRenderer.reload(self: BlockRenderer)
 			end
 		end
 
-		if tile:block():displayShadow(tile) and (build == nil or build.wasVisible) then
+		if block:displayShadow(tile) and (build == nil or build.wasVisible) then
 			add(tile.x, tile.y, 0)
 		end
 	end
@@ -569,6 +603,7 @@ function BlockRenderer.updateDarkness(self: BlockRenderer)
 	local add, finish = rows(function(darkness: number)
 		Draw.colorl(brightness(darkness))
 	end)
+	local edge = world:edgeDarkness()
 	for _, tile in world.tiles do
 		if tile.x == 0 then
 			Threads.rest()
@@ -588,7 +623,11 @@ function BlockRenderer.updateDarkness(self: BlockRenderer)
 			continue
 		end
 
-		local darkness = world:getDarkness(tile.x, tile.y)
+		-- World.getDarkness
+		local darkness = edge(tile.x, tile.y)
+		if tile:isDarkened() then
+			darkness = math.max(darkness, tile.data)
+		end
 
 		if darkness > 0 then
 			add(tile.x, tile.y, darkness)
@@ -724,6 +763,8 @@ function BlockRenderer.checkChanges(self: BlockRenderer)
 			end
 		end
 	end)
+	-- Not upstream's, and nothing without FloorRenderer.dynamic.
+	self.floor:cacheAhead()
 end
 
 function BlockRenderer.drawDarkness(self: BlockRenderer)

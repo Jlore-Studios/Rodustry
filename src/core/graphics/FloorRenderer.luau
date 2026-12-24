@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/graphics/FloorRenderer.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a chunk's layer is a draw list, where upstream has a mesh.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a chunk's layer is a draw list, where upstream has a mesh, and a host can have those drawn that are seen.
 
 -- general implementation:
 --
@@ -20,6 +20,9 @@
 --     isn't. A sprite here is a texture of its own, and Texture.page says which page upstream has it on.
 --   - recacheTile(x, y) and recacheTile(tile) are one method.
 --   - underwaterBlend.apply() and its kin are the host's: a draw's blending says it.
+--   - dynamic is a host's to set, where upstream has a constant. With it, a world has only those chunks that somebody saw: reload
+--     draws what the camera sees, and from then on cacheAhead has one chunk a frame, of those in view or just outside. What the
+--     map editor asks for (drawFloor and reload with arguments) is there at once, as upstream's.
 local Batch = require("../arc/graphics/g2d/Batch")
 local Blending = require("../arc/graphics/Blending")
 local CacheLayer = require("./CacheLayer")
@@ -29,6 +32,7 @@ local EventType = require("../game/EventType")
 local Events = require("../arc/Events")
 local IntSeq = require("../arc/struct/IntSeq")
 local IntSet = require("../arc/struct/IntSet")
+local Lod = require("./Lod")
 local Log = require("../arc/util/Log")
 local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
@@ -54,11 +58,14 @@ local tilesize = 8
 local chunksize = 30 -- todo 32?
 local chunkunits = chunksize * tilesize
 local pad = tilesize / 2
--- if true, chunks are rendered on-demand; this causes small lag spikes and is generally not needed for most maps
-local dynamic = false
+-- How many chunks around the view are there before they are seen.
+local AHEAD = 1
 
 local FloorRenderer = {}
 FloorRenderer.__index = FloorRenderer
+
+-- if true, chunks are rendered on-demand; this causes small lag spikes and is generally not needed for most maps
+FloorRenderer.dynamic = false
 
 FloorRenderer.growSprites = true
 
@@ -230,12 +237,25 @@ local function range(self: FloorRenderer): (number, number, number, number)
 		math.min(Mathf.ceil(edge(y, height, pad)), #cache[1])
 end
 
+-- Those of them that can be seen: Java's go one past the last.
+local function seen(self: FloorRenderer): (number, number, number, number)
+	local minx, miny, maxx, maxy = range(self)
+	return minx, miny, maxx - 1, maxy - 1
+end
+
 local function inBounds(x: number, y: number, cache: any): boolean
 	return x >= 0 and y >= 0 and x < #cache and y < #cache[1]
 end
 
--- A chunk's layer, drawn into a list of its own.
-local function cacheChunkLayer(self: FloorRenderer, cx: number, cy: number, layer: any, ignoreWalls: boolean): any
+-- A chunk's layer, drawn into a list of its own. With `waits`, in several of the screen's frames if one has no room for it.
+local function cacheChunkLayer(
+	self: FloorRenderer,
+	cx: number,
+	cy: number,
+	layer: any,
+	ignoreWalls: boolean,
+	waits: boolean
+): any
 	local world = Vars().world
 	local current = Core.batch
 	local list = self.drawing or current:newList()
@@ -249,6 +269,13 @@ local function cacheChunkLayer(self: FloorRenderer, cx: number, cy: number, laye
 		Core.batch = self.batch
 
 		for tilex = cx * chunksize, (cx + 1) * chunksize - 1 do
+			if waits then
+				-- Whoever draws meanwhile has the frame's own batch.
+				local grow = FloorRenderer.growSprites
+				Core.batch, FloorRenderer.growSprites = current, false
+				Threads.slice()
+				Core.batch, FloorRenderer.growSprites = self.batch, grow
+			end
 			for tiley = cy * chunksize, (cy + 1) * chunksize - 1 do
 				local tile = world:tile(tilex, tiley)
 				if tile == nil then
@@ -303,7 +330,7 @@ local function cacheChunkLayer(self: FloorRenderer, cx: number, cy: number, laye
 	)
 end
 
-local function cacheChunk(self: FloorRenderer, cx: number, cy: number, ignoreWalls: boolean)
+local function cacheChunk(self: FloorRenderer, cx: number, cy: number, ignoreWalls: boolean, waits: boolean?)
 	local world, used = Vars().world, self.used
 	table.clear(used)
 
@@ -335,13 +362,47 @@ local function cacheChunk(self: FloorRenderer, cx: number, cy: number, ignoreWal
 	-- Upstream goes through the set of used layers in no order that lasts; each layer's list is its own.
 	for i, layer in CacheLayer.all do
 		if used[layer] then
-			meshes[i] = cacheChunkLayer(self, cx, cy, layer, ignoreWalls)
+			meshes[i] = cacheChunkLayer(self, cx, cy, layer, ignoreWalls, waits == true)
 		end
+	end
+end
+
+-- Not upstream's: with dynamic, draws a chunk that isn't there yet into its lists, once a frame. The nearest to the camera's
+-- middle comes first, and those in view before those around it.
+function FloorRenderer.cacheAhead(self: FloorRenderer)
+	local cache = self.cache
+	if not FloorRenderer.dynamic or cache == nil or Lod.disable then
+		return
+	end
+	local minx, miny, maxx, maxy = seen(self)
+	local position = Core.camera.position
+	local middlex, middley = position.x / chunkunits - 0.5, position.y / chunkunits - 0.5
+	local nearest, cx, cy = math.huge, -1, -1
+	for x = minx - AHEAD, maxx + AHEAD do
+		for y = miny - AHEAD, maxy + AHEAD do
+			if inBounds(x, y, cache) and #cache[x + 1][y + 1] == 0 then
+				local away = (x - middlex) ^ 2 + (y - middley) ^ 2
+				if x < minx or x > maxx or y < miny or y > maxy then
+					away += 1e6
+				end
+				if away < nearest then
+					nearest, cx, cy = away, x, y
+				end
+			end
+		end
+	end
+	if cx >= 0 then
+		-- One that a frame gave up halfway stays marked.
+		self.dirty[cx + 1][cy + 1] = true
+		cacheChunk(self, cx, cy, false, true)
+		self.dirty[cx + 1][cy + 1] = false
 	end
 end
 
 function FloorRenderer.drawFloor(self: FloorRenderer, processChanges: boolean?, cacheIgnoreWalls: boolean?)
 	local process = processChanges ~= false
+	-- The game's own frames get what isn't there yet from cacheAhead. A picture of the whole map (Renderer.takeMapScreenshot) is one frame.
+	local ahead = FloorRenderer.dynamic and processChanges == nil and not Lod.disable
 	local cache = self.cache
 	if cache == nil then
 		return
@@ -363,7 +424,10 @@ function FloorRenderer.drawFloor(self: FloorRenderer, processChanges: boolean?, 
 				continue
 			end
 
-			if #cache[x + 1][y + 1] == 0 or (dirty[x + 1][y + 1] and process) then
+			local none = #cache[x + 1][y + 1] == 0
+			if none and ahead then
+				continue
+			elseif none or (dirty[x + 1][y + 1] and process) then
 				dirty[x + 1][y + 1] = false
 				-- A fill of the map editor's changes them all.
 				Threads.rest()
@@ -473,6 +537,7 @@ function FloorRenderer.reload(self: FloorRenderer, ignoreWalls: boolean?)
 		end
 	end
 
+	local dynamic = FloorRenderer.dynamic and ignoreWalls == nil
 	local world = Vars().world
 	local chunksx, chunksy = Mathf.ceil(world:width() / chunksize), Mathf.ceil(world:height() / chunksize)
 	local cache, dirty = table.create(chunksx), table.create(chunksx)
@@ -501,6 +566,14 @@ function FloorRenderer.reload(self: FloorRenderer, ignoreWalls: boolean?)
 		end
 
 		Log.debug("Generated world mesh: @ms", { Time.elapsed() })
+	else
+		local minx, miny, maxx, maxy = seen(self)
+		for x = minx, maxx do
+			for y = miny, maxy do
+				Threads.rest()
+				cacheChunk(self, x, y, false)
+			end
+		end
 	end
 end
 

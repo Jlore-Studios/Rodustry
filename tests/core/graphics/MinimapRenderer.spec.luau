@@ -329,7 +329,7 @@ local function run(map: any, fog: any, list: any, w: any, name: string, failures
 	end
 end
 
-return keep({ Core, Vars, Time, Fonts, Icon }, {
+return keep({ Core, Vars, Time, Fonts, Icon, MinimapRenderer }, {
 	["the map is Java's, and what is drawn over it"] = function()
 		Vars.init()
 		-- Not a client yet: what draws the blocks isn't here.
@@ -375,6 +375,58 @@ return keep({ Core, Vars, Time, Fonts, Icon }, {
 				local font = Fonts.outline
 				assert.equal({ font:usesIntegerPositions(), font:getScaleX() }, { true, 1 } :: { any })
 			end
+
+			-- With `later` the picture is made a few rows a frame, and is the same in the end, also where a tile changed
+			-- before its row came or after.
+			local function pixels(): string
+				return buffer.tostring(map.pixmap.pixels)
+			end
+			local world = Vars.world
+			Time.delta = 2.5
+			buffer.fill(map.pixmap.pixels, 0, 0)
+			MinimapRenderer.later = true
+			Core.camera.position:set(80, 12 * 8)
+			map:updateAll()
+			assert.equal(pixels() == string.rep("\0", #pixels()), true)
+			local steps = 0
+			while map.made ~= nil do
+				steps += 1
+				map:update()
+				if steps == 1 then
+					assert.equal(
+						map.pixmap:getRaw(3, map.pixmap.height - 1 - 12) ~= 0,
+						true,
+						"the camera's row is there"
+					)
+					world:tile(3, 12):setBlock(find(vectors.stones[2]))
+					world:tile(5, 1):setFloor(find(vectors.grounds[3]):asFloor())
+				end
+				assert.truthy(steps < 1000)
+			end
+			map:update()
+			local some = pixels()
+			assert.equal(buffer.tostring(map:getTexture().image.pixels) == some, true)
+			-- Whoever asks for the pixels has them all.
+			map:updateAll()
+			map:getPixmap()
+			assert.equal(map.made, nil)
+			assert.equal(pixels() == some, true)
+			MinimapRenderer.later = false
+			buffer.fill(map.pixmap.pixels, 0, 0)
+			map:updateAll()
+			assert.equal(pixels() == some, true)
+			-- Another world on its way isn't painted over this one's picture.
+			MinimapRenderer.later = true
+			map:updateAll()
+			world:resize(world:width() + 1, world:height())
+			map:update()
+			assert.equal(map.made, 0)
+			world:resize(world:width() - 1, world:height())
+			world.tiles:fill()
+			map:reset()
+			assert.equal(map.made, nil)
+			MinimapRenderer.later = false
+			map:updateAll()
 
 			-- What changes while a world is made, or in the menu, is nothing to paint.
 			local tile = Vars.world:tile(20, 20)
