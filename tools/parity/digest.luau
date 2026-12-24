@@ -185,10 +185,6 @@ local function step(value: any, part: string): any
 		end
 		error(`no method {name}() in the port`, 0)
 	end
-	if part == "unit" and type(value.ownUnit) == "function" then
-		-- A turret makes its unit when somebody asks for it (Turret).
-		return value:ownUnit()
-	end
 	-- Its own Field name first: a part of the class under it can have the plain one (a turret's rotation is
 	-- rotationField, and every building has a rotation).
 	local field = value[part .. "Field"]
