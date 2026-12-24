@@ -55,8 +55,9 @@ local SOON = 1e-9
 local EVEN = 600
 -- Less isn't worth it.
 local LEAST = 4
--- After how many more updates one whose rest ended by its own clock is asked again at once, if it can't rest yet (marks from -3 down):
--- most have a tick to go, or have just taken an item.
+-- After how many more updates one whose rest ended by its own clock is asked again at once, if it can't rest yet (marks from -3 down).
+-- Most have a tick to go, or have just taken an item. After that it says twice that it can, as one that was woken: its fields may be
+-- from before what that update did.
 local AGAIN = 4
 
 export type Idle = {
@@ -1045,7 +1046,7 @@ function Idle.ask(idle: Idle, build: any, place: number)
 	if ticks < LEAST then
 		local mark = untils[place]
 		untils[place] = if mark <= -2 and mark > -2 - AGAIN then mark - 1 else 0
-	elseif untils[place] < 0 then
+	elseif untils[place] == -1 or untils[place] == -2 then
 		untils[place] = math.min(idle.clock + ticks, ends(build, idle.clock))
 		idle.since[place], idle.boosts[place] = idle.pass, idle.pass
 		idle.draws[place], idle.forever[place] = draw or false, ticks >= FOREVER

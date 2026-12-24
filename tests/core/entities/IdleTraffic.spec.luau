@@ -254,4 +254,99 @@ tests["a factory begins in the update in which its time comes, however long the 
 	end
 end
 
+-- Picks up each once it rests, or after as many ticks as `after` has, and says what every number of it is then. And after how
+-- many ticks that was.
+local function lifted(resting: boolean, after: { number }?): (string, { number })
+	Idle.on = resting
+	local function one(block: string, x: number): any
+		return { block = block, x = x, y = 5, team = "sharded" }
+	end
+	local world = Api.createWorld({
+		map = {
+			width = 40,
+			height = 40,
+			blocks = {
+				{ block = "core-shard", x = 30, y = 30, team = "sharded" },
+				one("force-projector", 5),
+				one("mechanical-drill", 10),
+				one("mend-projector", 15),
+				{ block = "power-source", x = 5, y = 9, team = "sharded" },
+				{ block = "power-source", x = 15, y = 9, team = "sharded" },
+			},
+			ground = {
+				{ x = 9, y = 4, x2 = 12, y2 = 7, floor = "stone", overlay = "ore-copper" },
+			},
+		} :: any,
+		mode = "survival",
+		seed = 5,
+	})
+	local lines, waited = {}, {}
+	local ok, err = pcall(function()
+		for _, x in { 5, 15 } do
+			Vars.world:build(x, 9):configured(nil, Vars.world:build(x, 5):pos())
+		end
+		world:step(700)
+		local unit = Vars.content:unit("oct"):create(Vars.world:build(30, 30).team)
+		for i, x in { 5, 10, 15 } do
+			local build = Vars.world:build(x, 5)
+			local ticks = 0
+			-- some ticks into its rest
+			while if after ~= nil then ticks < after[i] else not Idle.rests(build) do
+				world:step(1)
+				ticks += 1
+				assert.truthy(ticks < 1000, `the {build.block.name} never rests`)
+			end
+			world:step(3)
+			table.insert(waited, ticks)
+			unit:pickup(build)
+			for key, value in build do
+				-- the last pass over the drills that a drill had a part in, which one that rests has none in
+				if type(value) == "number" and key ~= "countedIn" then
+					table.insert(lines, `{build.block.name} {key} {value}`)
+				end
+			end
+		end
+	end)
+	world:close()
+	assert.truthy(ok, err)
+	table.sort(lines)
+	return table.concat(lines, "\n"), waited
+end
+
+tests["one that rests is picked up as it is by then"] = function()
+	local rested, waited = lifted(true)
+	assert.equal(rested, (lifted(false, waited)))
+end
+
+-- Its fields are from before the update that it said no after, so one yes says nothing yet.
+tests["one that said no since its own clock ended says twice that it can rest"] = function()
+	local answer = 0
+	local build = {
+		timeScale = 1,
+		idleFor = function(): number
+			return answer
+		end,
+	}
+	local idle = Idle.new()
+	local function ask(first: number, answers: { number }): boolean
+		idle.untils[1] = first
+		for _, ticks in answers do
+			answer = ticks
+			Idle.ask(idle, build, 1)
+		end
+		return idle.untils[1] > 0
+	end
+	assert.equal(ask(0, { 100 }), false, "awake")
+	assert.equal(ask(0, { 100, 100 }), true)
+	assert.equal(ask(-2, { 100 }), true, "its own clock ended")
+	for noes = 1, 6 do
+		local answers = table.create(noes, 0)
+		table.insert(answers, 100)
+		assert.equal(ask(-2, answers), false, `a yes after {noes} times no`)
+		table.insert(answers, 100)
+		assert.equal(ask(-2, answers), true, `two after {noes}`)
+	end
+	assert.equal(ask(-2, { 0, 100, 0, 100 }), false, "a no between them")
+end
+
 return keep({ Idle, Mathf, Time, Vars }, tests)
