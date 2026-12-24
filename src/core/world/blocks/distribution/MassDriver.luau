@@ -479,7 +479,9 @@ function MassDriverBuild.read(self: any, read: any, revision: number)
 	Building.read(self, read, revision)
 	self.link = read:i()
 	self.rotationField = read:f()
-	self.state = DriverState.all[read:b() + 1]
+	local state = read:b()
+	self.state = DriverState.all[state + 1]
+		or error(`ArrayIndexOutOfBoundsException: Index {state} out of bounds for length {#DriverState.all}`, 0)
 end
 
 -- Whether x is a MassDriver: its class, or a superclass of its class, is MassDriver.
