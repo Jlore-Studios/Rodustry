@@ -19,7 +19,9 @@ interprets everything and runs server and client on one PC, on 2026-12-23:
 . tools/env.sh
 lune run tools/bases                        # a server's ticks, interpreted, by part and by kind of building. 35 s
 lune run tools/bases --by function          # where its time goes by function
+lune run tools/bases --ticks 100            # the same once the base has come to rest: see "the last 20 of them"
 lune run tools/bases --stir --as native --ticks 200 --timed 0   # things happen to the base; the world's hash every 10 ticks
+lune run tools/bases --check --ticks 100    # holds each update that is passed over to what is made up for it
 sh tools/bases/client.sh                    # a client's frames, the whole client of the demo place. Under 2 minutes
 BY=kind sh tools/bases/client.sh            # by kind of building. FPS=60: 15 frames a second without it
 ```
@@ -69,13 +71,37 @@ tries to get rid of its items once for each tick (125 us, not 32). So a slow cli
 After 300 ticks, of 14,833 buildings 9,000 or so have not one field that another tick would change, but for `timeScaleDuration`, which counts down for ever.
 2,471 of 2,537 mend projectors only add to `charge`. The rest are mostly liquids that flow.
 
+## Buildings that rest
+
+`src/core/entities/Idle.luau`, whose head says how it works. `Groups.build` passes over a building whose next update would change nothing, until
+something wakes it. **At every tick each building is what it would be upstream**, once it is settled: a timer or a charge that goes by itself is made
+up for (`catchUp`) when the building wakes, or when somebody reads it (`Idle.settled`).
+
+To have another kind rest:
+
+1. Write `idleFor` and `catchUp` in its class. Take all that its `updateTile` reads, and ask of each what could change it: its own modules
+   (`Idle.steady`), a neighbor's (`Idle.watch`), whether one takes an item (`Idle.watchAccept`), a link (`wakeLinked`).
+2. Whatever else writes to such a field calls `Idle.wake` or `Idle.changed` before it does.
+3. `lune run tools/bases --check`, and again with `--stir`: nothing rests, and each update that would have been passed over is held to
+   `catchUp`, field by field, to the bit. It prints how many updates it checked by kind, and what was wrong.
+4. Add its world to `tests/core/entities/Idle.spec.luau`, and hold the hashes of `tools/bases`.
+
+What rests: mend projectors while they charge, junctions, and bridges and phase conveyors, empty or blocked. Most of this base's
+bridges aren't empty but full: they lead to turrets that have all the ammo they hold. So a bridge rests while nobody takes its items, and a turret that shoots
+wakes it (`Idle.tell`).
+
+A mend projector that is charged looks for damaged buildings among some thousand in its range. `BlockIndexer` keeps those that are
+damaged (`notifyHurt`), and the search is only made if one is in range. **Whoever takes health from a building without `damage` has to call `notifyHurt`.**
+
 ## Done
 
-1. `lane/bases-01-measure`: `tools/bases`, and this baseline. Nothing in the port changes.
+1. `lane/bases-01-measure`: `tools/bases`, and the baseline. Nothing in the port changes.
+2. `lane/bases-02-rest`: buildings that rest. A tick of the server's, of the last 20 of 100: BEFORE pulses to AFTER.
 
 ## Next
 
-1. Buildings that rest: one whose update would change nothing isn't updated until something it depends on changes. The most of
-   the server's time is there.
-2. On a client, buildings far outside the view, as `src/view/FarUnits.luau` has it for units.
-3. A base of a player's own, with full conveyors: `lune run bench serpulo`.
+1. More kinds that rest, by what they cost now: turrets without a target (45 ms of 165), unloaders with nothing to move (29), what holds
+   liquids (50), landing pads, force projectors, generators.
+2. `PowerGraph` (12 ms).
+3. On a client, buildings far outside the view, as `src/view/FarUnits.luau` has it for units.
+4. A base of a player's own, with full conveyors: `lune run bench serpulo`.
