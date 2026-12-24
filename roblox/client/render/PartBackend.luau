@@ -91,8 +91,9 @@ export type PartBackend = typeof(setmetatable(
 local PLAIN, WEDGE, DECAL, TEXTURE, GUI = 1, 2, 3, 4, 5
 -- Up to this one, a sprite can be another of its form.
 local ALIKE = DECAL
--- TopFace's turns, around +Y.
+-- What a part shows that waits and was nothing yet.
 local BLANK: Backend.Look = table.freeze({ kind = "image", u = 0, v = 0, u2 = 1, v2 = 1 }) :: any
+-- TopFace's turns, around +Y.
 local IMAGE_TURN, GUI_TURN = TopFace.IMAGE_TURN, TopFace.GUI_TURN
 
 local function newPart(self: PartBackend, class: "Part" | "WedgePart"): BasePart
