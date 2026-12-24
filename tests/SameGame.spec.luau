@@ -89,4 +89,35 @@ return {
 			metrics = { "rand", "unitList" },
 		}, 4)
 	end,
+
+	["an enemy with two cores under attack at once goes to defend the same one"] = function()
+		local units = {}
+		for i = 0, 2 do
+			table.insert(units, { type = "dagger", x = 50, y = 28 + 2 * i, team = "crux" })
+		end
+		for i = 0, 2 do
+			table.insert(units, { type = "dagger", x = 55 + i, y = 8 })
+			table.insert(units, { type = "dagger", x = 55 + i, y = 50 })
+		end
+		steady({
+			seed = 1,
+			map = { width = 80, height = 60, floor = "stone" },
+			rules = {
+				canGameOver = false,
+				waves = true,
+				waveTimer = false,
+				attackMode = true,
+				teams = { crux = { rtsAi = true, rtsMinSquad = 1 } },
+			},
+			blocks = {
+				{ block = "core-shard", x = 7, y = 30 },
+				{ block = "core-shard", x = 60, y = 8, team = "crux" },
+				{ block = "core-shard", x = 60, y = 50, team = "crux" },
+			},
+			units = units,
+			ticks = 400,
+			sample = 20,
+			metrics = { "rand", "unitList" },
+		}, 3)
+	end,
 }
