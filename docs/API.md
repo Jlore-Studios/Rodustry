@@ -1074,6 +1074,24 @@ store that you register in Creator Hub.
   game's own list is in the menu, as Player List, since only that one has the votes to kick somebody, an admin's tools, and Invite Friends.
 - On a phone it is in Roblox's menu at the top left, and the game's button for players still opens the game's list.
 
+#### Gamepads
+
+A player with a gamepad and no mouse, as on a console, plays with a pointer of the game's own. To let consoles in, choose them in your experience's settings: Roblox asks for a
+content rating too.
+
+| Button | |
+| --- | --- |
+| Left stick | Moves the unit, or the view without one. In menus it moves the pointer |
+| Right stick | The pointer |
+| A, right trigger | The left mouse button |
+| B, left trigger | The right mouse button. In menus B goes back |
+| X | Picks the block under the pointer |
+| Bumpers | The mouse wheel |
+| Y | Control: with A it takes over a unit, with the bumpers it zooms while building |
+| Left stick pressed, right stick pressed | Shift: commands units, or flies. R: turns a built block, with the bumpers |
+| D-pad up, down, left, right | The map, pause, clear the plans, hold the building |
+| View (Xbox), Create (PlayStation) | The game's menu |
+
 #### Voice
 
 Roblox lets players be heard from their characters, and the game has none: without this option nobody hears anybody. With `voice` those who
