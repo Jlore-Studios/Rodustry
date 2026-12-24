@@ -8,9 +8,12 @@
 -- moved part and new and destroyed object of its frames, but no more than FRAMES. Modules hold the bytes as base64, since a
 -- string of a script's has to be text. What the bytes are is said at each writer below, and Replay.luau reads them.
 --
+-- It writes build/replay/scenes.json too: all that stood in the world in some of those frames, of which tools/calls counts what Roblox has to draw.
+--
 -- The stand-ins (standins.luau) tell it. Text boxes and buttons aren't among those, and are left out.
 local fs = require("@lune/fs") :: any
 local process = require("@lune/process") :: any
+local serde = require("@lune/serde") :: any
 
 local recorder = {}
 
@@ -18,6 +21,8 @@ recorder.path = process.env.RECORD :: string?
 
 -- Roblox draws the world in every other frame, so these are half as many pictures.
 local FRAMES = tonumber(process.env.FRAMES) or 40
+-- Every so many frames, what there is of the world is written down.
+local SCENE = 4
 -- How much of the text is in one module.
 local PIECE = 150000
 
@@ -80,6 +85,9 @@ local made = 0
 type Op = { any }
 local ops: { Op }? = nil
 local frames = 0
+-- The parts that were moved since the last scene, and in how many frames.
+local movedSince: { [any]: boolean } = {}
+local movedFrames = 0
 local start: { any } = {}
 local started: { [any]: { [string]: any } } = {}
 
@@ -113,6 +121,9 @@ function recorder.moved(parts: { any }, at: { any })
 		known[part].properties.CFrame = at[i]
 	end
 	if ops ~= nil then
+		for _, part in parts do
+			movedSince[part] = true
+		end
 		table.insert(ops, { "move", table.clone(parts), table.clone(at) })
 	end
 end
@@ -307,6 +318,93 @@ local function base64(from: number, to: number): string
 	return buffer.tostring(text_)
 end
 
+-- What is drawn in the world: one row for each decal, gui or part of one color, as tools/calls says it.
+type Shown = { [string]: any }
+local scenes: { { parts: { Shown }, view: { number }, frames: number } } = {}
+
+local function image(properties: { [string]: any }): string
+	local content = properties.TextureContent or properties.ImageContent
+	local name = properties.Texture or properties.Image
+	-- An uploaded one's name, or which image it is that was made as the game runs.
+	return if content ~= nil
+			and tostring(content) ~= ""
+			and (name == nil or name == "")
+		then `made {tostring(content)}`
+		else tostring(name or "")
+end
+
+local function scene()
+	local on: { [any]: { any } } = {}
+	for which, of in known do
+		local parent = of.properties.Parent
+		if parent ~= nil then
+			on[parent] = on[parent] or {}
+			table.insert(on[parent], which)
+		end
+	end
+	local parts: { Shown } = {}
+	for which, of in known do
+		if string.find(of.class, "Part", 1, true) == nil or not living(which) then
+			continue
+		end
+		local its = of.properties
+		local where, size_ = its.CFrame, its.Size
+		if where == nil or size_ == nil or where.Y < -5000 then
+			continue
+		end
+		local m = where.m
+		local row: Shown = {
+			id = of.order,
+			class = of.class,
+			at = { where.X, where.Y, where.Z },
+			-- How far it reaches along X and Z, however it is turned.
+			wide = math.abs(m[1]) * size_.x + math.abs(m[2]) * size_.y + math.abs(m[3]) * size_.z,
+			deep = math.abs(m[7]) * size_.x + math.abs(m[8]) * size_.y + math.abs(m[9]) * size_.z,
+			clear = its.Transparency or 0,
+			moved = movedSince[which] == true,
+			decals = {},
+			guis = {},
+		}
+		for _, child in on[which] or {} do
+			local its_ = known[child]
+			if its_.class == "Decal" or its_.class == "Texture" then
+				table.insert(
+					row.decals,
+					{ order = its_.order, image = image(its_.properties), clear = its_.properties.Transparency or 0 }
+				)
+			elseif its_.class == "SurfaceGui" and its_.properties.Enabled ~= false then
+				local labels = {}
+				for _, label in on[child] or {} do
+					local of_ = known[label]
+					if of_.properties.Visible ~= false then
+						table.insert(labels, {
+							order = of_.properties.ZIndex or 1,
+							image = image(of_.properties),
+							clear = if of_.class == "ImageLabel" then of_.properties.ImageTransparency or 0 else 0,
+						})
+					end
+				end
+				table.sort(labels, function(a, b)
+					return a.order < b.order
+				end)
+				table.insert(row.guis, labels)
+			end
+		end
+		table.insert(parts, row)
+	end
+	table.sort(parts, function(a, b)
+		return a.id < b.id
+	end)
+	local look = camera.CurrentCamera
+	table.insert(scenes, {
+		parts = parts,
+		view = { look.CFrame.X, look.CFrame.Y, look.CFrame.Z, look.FieldOfView },
+		frames = movedFrames,
+	})
+	table.clear(movedSince)
+	movedFrames = 0
+end
+
 local function finish(all: { Op })
 	for _, value in view do
 		f32(value)
@@ -372,6 +470,7 @@ local function finish(all: { Op })
 		local text_ = base64(from, math.min(size, from + PIECE // 4 * 3))
 		fs.writeFile(`{path}/{pieces}.luau`, `return "{text_}"\n`)
 	end
+	fs.writeFile(`{path}/scenes.json`, serde.encode("json", scenes))
 	print(`recorded {frames} frames, {#start} objects and {#all} changes in {pieces} modules, {size} bytes`)
 	for key, times in skipped do
 		print(`  left out: {key}, {times} times`)
@@ -411,6 +510,10 @@ function recorder.frame()
 	end
 	frames += 1
 	table.insert(all, { "frame" })
+	movedFrames += 1
+	if frames % SCENE == 0 then
+		scene()
+	end
 	if frames >= FRAMES then
 		ops = nil
 		finish(all)
