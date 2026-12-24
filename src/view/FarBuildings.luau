@@ -227,6 +227,13 @@ local function far(build: any, around: number): boolean
 	return x + around < left or x - around > right or y + around < bottom or y - around > top
 end
 
+FarBuildings.far = far
+
+-- The view with its MARGIN: left, right, bottom and top.
+function FarBuildings.bounds(): (number, number, number, number)
+	return left, right, bottom, top
+end
+
 -- One that may wait so long: whether it has its update in this frame all the same, and for how many ticks from now on it has none. Each
 -- has its own time, so that every frame has as many.
 function FarBuildings.takes(build: any, span: number): (boolean, number)
