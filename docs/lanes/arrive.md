@@ -78,7 +78,7 @@ ms of script, three runs in turns, `main` and after both branches. On the screen
 - **The files** that every start reads are asked for at once (`Files.ahead`), where eight went to the server and back one after another. No tool here
   shows what that saves: it is eight times a player's ping, less one.
 - **A sector's darkness** (`World.sectorEdge`): the polygon's sides are worked out once, and the noise only where it can bring a tile outside.
-  A client, a server and the generator all ask it. 1,700 ms of sector 15's world were this, some 1,000 are gone.
+  A client, a server and the generator all ask it. `updateDarkness` of sector 15: 1295 1270 1295 ms before, 541 557 829 after.
 - The loading screen draws 10 times a second and not 20: a picture of it takes 40 ms.
 
 Two mistakes that only a slow computer showed (`SPEED`): the maps' pictures went on in a game that somebody had joined at once, and groundZero's
@@ -108,4 +108,4 @@ small map, most of which lies far outside of its limits, asked each tile for its
   (a world's save asks for the maps by name).
 - Sector 27's world: `updateProximity` 800 ms, `BlockRenderer.reload` 1000 (three trees of 45,000 buildings: `spikes` changes them), `WorldPack.unpack` 600,
   `Pathfinder.packTiles` 450 (the `paths` lane's; a client may not need it at once), `BlockIndexer.process` 430.
-- Sector 15's: `World.addDarkness` 360, `updateDarkness` still most of what is left of `reload`.
+- Sector 15's: `updateDarkness` 540, `World.addDarkness` 180 to 280.
