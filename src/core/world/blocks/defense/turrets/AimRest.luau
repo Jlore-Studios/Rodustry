@@ -25,6 +25,9 @@ local f32 = Num.f32
 
 local AimRest = {}
 
+-- Off, nobody begins to rest this way, and those that do go on to its end: for a comparison in one running world.
+AimRest.on = true
+
 -- Fewer ticks aren't worth it.
 local LEAST = 2
 -- More than what rounding makes of a sum of reloads.
@@ -82,6 +85,7 @@ function AimRest.after(self: any, turret: any)
 	if
 		target == nil
 		or unit == nil
+		or not AimRest.on
 		or self.reloadCounter >= block.reload
 		or self.queuedBullets ~= 0
 		or not self.isShootingField
