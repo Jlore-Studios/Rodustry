@@ -446,6 +446,45 @@ return keep({ Core, Vars, Time }, {
 		end
 	end,
 
+	["one that stands still hums on as it did, and what is set from afar holds once it is near"] = function()
+		local lead: any, volume, hummed, still = nil, 0, false, 0
+		play({
+			blocks = {
+				{ "container", 150, 20 },
+				{ "unloader", 152, 20 },
+				{ "conveyor", 153, 20, 0 },
+				{ "item-void", 154, 20 },
+				{ "silicon-smelter", 158, 20 },
+			},
+			frames = 1260,
+			prepare = function(at)
+				local from = at(150, 20)
+				lead = Vars.content:item("lead")
+				from.items:add(Vars.content:item("copper"), 100)
+				from.items:add(lead, 100)
+				at(152, 20):configured(nil, Vars.content:item("copper"))
+			end,
+			each = function(frame, at, updates)
+				local from, unloader, smelter = at(150, 20), at(152, 20), at(158, 20)
+				if frame == 600 then
+					still = from.items:get(lead)
+					unloader:configured(nil, lead)
+					-- as the world's data had it
+					smelter.efficiency = 0.5
+					volume, hummed = smelter:getAmbientVolume(), smelter:shouldAmbientSound()
+				elseif frame == 1200 then
+					assert.equal(updates[unloader], 0)
+					assert.equal(from.items:get(lead), still)
+					assert.equal({ smelter:getAmbientVolume(), smelter:shouldAmbientSound() }, { volume, hummed })
+					Core.camera.position:set(150 * 8, 160)
+				elseif frame == 1260 then
+					assert.truthy(from.items:get(lead) < still - 3, "it hands on what it was set to")
+				end
+			end,
+		})
+		assert.truthy(volume > 0 and hummed)
+	end,
+
 	["one that reached into the view already goes on easing as it comes near"] = function()
 		local was, heat = 0, 0
 		play({
