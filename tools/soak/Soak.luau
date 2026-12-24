@@ -11,6 +11,7 @@
 --   soak:close()
 local Check = require("../bases/check")
 local loader = require("../../bench/loader")
+local asking = require("./owner")
 local place = require("./place")
 local Rand = require("../../src/core/arc/math/Rand") :: any
 
@@ -46,6 +47,8 @@ export type Options = {
 	-- Whether every update that a resting building is spared is held to what is made up for it, all the time and not only
 	-- while the players pause (rests). It takes longer.
 	watch: boolean?,
+	-- Every how many ticks a campaign's owner asks for something besides (owner.luau); 0 for never.
+	owner: number?,
 	-- Every how many ticks somebody leaves, or comes back.
 	turnover: number?,
 	as: string?,
@@ -515,8 +518,16 @@ function Soak.run(self: Soak, ticks: number)
 	if every > 0 and self.placedAt == nil then
 		self.placedAt = self.ticks + every
 	end
+	local asks, asked = self.options.owner or 0, self.ticks
 	while self.ticks < till do
 		self:step()
+		if asks > 0 and self.options.mode == "campaign" and self.ticks - asked >= asks then
+			asked = self.ticks
+			local what = asking.act(self)
+			if what ~= nil then
+				self:did(what)
+			end
+		end
 		if self.ticks >= filled then
 			filled = self.ticks + 600
 			fill(self)
