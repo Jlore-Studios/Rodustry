@@ -135,9 +135,6 @@ function PowerGraph.new(noEntity: boolean?): PowerGraph
 	-- The places of the consumers that are asked in each update, as they don't rest, and of those that rest and may get another status than
 	-- they have. Where a place is in the first, or below 0 in the second, or 0 if it is in neither.
 	self.open, self.loose, self.where = {}, {}, {}
-	-- What an update reads of each consumer, so that it needn't go through the tables of thousands: its power module, and its class's
-	-- shouldConsume.
-	self.modules, self.should = {}, {}
 	-- What `loose` was last given its status by, or NaN if anybody has joined it since. While that stays the same, so does all that they have.
 	self.gaveNeeded, self.gaveProduced, self.gaveDelta = 0 / 0, 0 / 0, 0 / 0
 	-- What each needed in the last update, and the sum of it (Sum).
@@ -367,7 +364,6 @@ local function forgetAll(self: PowerGraph)
 	self.needs, self.asks, self.scales, self.given, self.apart = {}, {}, {}, {}, {}
 	self.places = 0
 	self.open, self.loose, self.where = {}, {}, {}
-	self.modules, self.should = {}, {}
 	self.needed = Sum()
 	self.still = false
 end
@@ -377,8 +373,6 @@ local function makePlaces(self: PowerGraph, size: number)
 	for i = self.places + 1, size do
 		self.needs[i], self.asks[i], self.scales[i], self.given[i], self.apart[i] = false, false, 1, false, false
 		self.needed.values[i] = 0
-		local consumer = self.consumers.items[i]
-		self.modules[i], self.should[i] = consumer.power, consumer.shouldConsume
 		join(self.open, self.where, i, 1)
 	end
 	self.needed.from = math.min(self.needed.from, self.places + 1)
@@ -413,7 +407,7 @@ function PowerGraph.getPowerNeeded(self: PowerGraph): number
 	local idle = if Idle.on then groups().build.idle else nil
 	local untils: { number } = if idle ~= nil then idle.untils else {}
 	local live = if idle ~= nil then idle.live else nil
-	local open, loose, where, should = self.open, self.loose, self.where, self.should
+	local open, loose, where = self.open, self.loose, self.where
 	-- backwards, since one that rests now leaves the list, and the last takes its place
 	for k = #open, 1, -1 do
 		local i = open[k]
@@ -444,15 +438,14 @@ function PowerGraph.getPowerNeeded(self: PowerGraph): number
 		if consumer.shouldConsumePower then
 			local requested
 			if consumePower.requestedPower == plain and not consumePower.buffered then
-				requested = if should[i](consumer) then consumePower.usage else 0
+				requested = if consumer:shouldConsume() then consumePower.usage else 0
 				wants[i] = true
 			else
 				requested = consumePower:requestedPower(consumer)
 				wants[i] = not consumePower.buffered
 			end
 			if requested ~= 0 then
-				-- consumer:delta()
-				need = f32(requested * f32(delta * consumer.timeScale))
+				need = f32(requested * consumer:delta())
 			end
 		else
 			wants[i] = false
@@ -607,7 +600,7 @@ function PowerGraph.distributePower(self: PowerGraph, needed: number, produced: 
 		then 0
 		elseif Mathf.zero(needed) then 1
 		else Num.min(1, f32(produced / needed))
-	local modules = self.modules
+	local items = self.consumers.items
 	local given, apart = self.given, self.apart
 	local open, loose, where = self.open, self.loose, self.where
 	if self.places < self.consumers.size then
@@ -629,7 +622,7 @@ function PowerGraph.distributePower(self: PowerGraph, needed: number, produced: 
 	for k = 1, #open do
 		local i = open[k]
 		if fresh and wants[i] then
-			local power = modules[i]
+			local power = items[i].power
 			if power.status ~= coverage then
 				power:setStatus(coverage)
 			end

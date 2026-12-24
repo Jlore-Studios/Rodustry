@@ -67,7 +67,12 @@ end
 
 -- It rests always, and has at each tick what the light then gives. Its power graph goes by the light, too, and doesn't ask it.
 SolarGeneratorBuild.followsLight = true
-SolarGeneratorBuild.steadyPower = GeneratorBuild.getPowerProduction
+
+function SolarGeneratorBuild.getPowerProduction(self: any): number
+	Idle.settled(self)
+	return GeneratorBuild.getPowerProduction(self)
+end
+SolarGeneratorBuild.steadyPower = SolarGeneratorBuild.getPowerProduction
 
 function SolarGeneratorBuild.idleFor(self: any): number
 	return if getmetatable(self).updateTile == SolarGeneratorBuild.updateTile then Idle.steady(self) else 0

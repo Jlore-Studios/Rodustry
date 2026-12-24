@@ -167,7 +167,7 @@ function Idle.new(): Idle
 end
 
 -- These load EntityGroup, which loads this, so they are asked for when they are first needed.
-local groups: any, consume: any, ofLiquid: any = nil, nil, nil
+local groups: any, consume: any, ofLiquid: any, ofExplosive: any = nil, nil, nil, nil
 local function builds(): any
 	if groups == nil then
 		groups = (require :: any)("../gen/Groups")
@@ -178,6 +178,7 @@ end
 local function takes(cons: any, build: any): boolean
 	if consume == nil then
 		ofLiquid = (require :: any)("../world/consumers/ConsumeLiquid").updateBuilding
+		ofExplosive = (require :: any)("../world/consumers/ConsumeItemExplode").updateBuilding
 		consume = {
 			[(require :: any)("../world/consumers/Consume").updateBuilding] = true,
 			[(require :: any)("../world/consumers/ConsumeItemFilter").updateBuilding] = true,
@@ -188,6 +189,9 @@ local function takes(cons: any, build: any): boolean
 		-- One that isn't there, as the water that would speed up a drill. Its tank is watched.
 		local liquids = build.liquids
 		return liquids:get(cons.liquid) ~= 0 or liquids.currentField ~= cons.liquid
+	elseif update == ofExplosive then
+		-- Nothing in it that could explode. Its items are watched.
+		return cons:getConsumed(build) ~= nil
 	end
 	return not consume[update]
 end
@@ -803,6 +807,7 @@ local function ones(block: any): boolean
 	local Filter = (require :: any)("../world/consumers/ConsumeItemFilter")
 	local others = {
 		(require :: any)("../world/consumers/ConsumePower").efficiency,
+		(require :: any)("../world/consumers/ConsumeItemExplode").efficiency,
 		(require :: any)("../world/consumers/ConsumeLiquid").efficiency,
 		(require :: any)("../world/consumers/ConsumeLiquids").efficiency,
 		(require :: any)("../world/consumers/ConsumeLiquidFilter").efficiency,
