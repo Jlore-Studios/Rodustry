@@ -53,6 +53,7 @@ local function within(body: (game: Game, world: any) -> (), offline: boolean?): 
 		})
 		local drawPlan, valid = Block.drawPlan, Build.validPlaceIgnoreUnits
 		local frame, net, player = 1, Vars.net, Vars.player
+		local graphics, batch, camera = Core.graphics, Core.batch, Core.camera
 		Core.graphics = setmetatable({
 			getFrameId = function(): number
 				return frame
@@ -153,6 +154,8 @@ local function within(body: (game: Game, world: any) -> (), offline: boolean?): 
 		)
 		Block.drawPlan, Build.validPlaceIgnoreUnits = drawPlan, valid
 		Vars.net, Vars.player = net, player
+		-- What a world leaves in Core when it closes, the next one finds there (Host.leave), in any spec of this process.
+		Core.graphics, Core.batch, Core.camera = graphics, batch, camera
 		world:close()
 		assert.truthy(ok, err)
 	end
