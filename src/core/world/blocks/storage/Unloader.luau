@@ -14,6 +14,7 @@
 -- null is.
 local Block = require("../../Block")
 local Building: any = require("../../../entities/Building")
+local BuildingComp: any = require("../../../entities/comp/BuildingComp")
 local Color = require("../../../arc/graphics/Color")
 local CoreBlock = require("./CoreBlock")
 local Draw = require("../../../arc/graphics/g2d/Draw")
@@ -28,9 +29,15 @@ local Seq = require("../../../arc/struct/Seq")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local StorageBlock = require("./StorageBlock")
+local Time = require("../../../arc/util/Time")
 local Vars = require("../../../Vars")
 
-local f32 = Num.f32
+-- Num.f32, here so that the compiler puts it in place of each call.
+local function f32(x: number): number
+	return vector.create(x, 0, 0).x
+end
+
+local takesItem = BuildingComp.takesItem
 
 local Unloader = setmetatable({}, Block)
 Unloader.__index = Unloader
@@ -163,47 +170,122 @@ function UnloaderBuild.construct(self: any, block: any)
 	self.possibleBlocks = Seq.new()
 end
 
-function UnloaderBuild.isPossibleItem(self: any, item: any): boolean
-	local hasProvider = false
-	local hasReceiver = false
-	local isDistinct = false
+-- What it keeps of possibleBlocks, as BuildingComp does of a building's neighbors (keepNear), so that most items are ruled out
+-- without a question: how many can ever give something, then for each its ContainerStat, the building and whether canUnload has to be
+-- asked, and after them for each that can ever take something its ContainerStat, the building and what itemsWanted says of it.
+-- onProximityUpdate forgets it as well, since it makes possibleBlocks anew.
+local GIVER, RECEIVER = 3, 4
 
-	local slot = item.id + 1
-	local pbi = self.possibleBlocks.items
-	for i = 1, self.possibleBlocks.size do
+local function tradesOf(self: any): { any }
+	local near = self.near
+	if near and near.trades then
+		return near.trades
+	end
+	local trades: { any } = { 0 }
+	local pbi, size = self.possibleBlocks.items, self.possibleBlocks.size
+	for i = 1, size do
 		local pb = pbi[i]
 		local other = pb.building
-		local items = other.items
-
-		--set the stats of buildings in possibleBlocks while we are at it
-		pb.canLoad = pb.notStorage and other:acceptItem(self, item)
-		pb.canUnload = items ~= nil and items.items[slot] > 0 and other:canUnload()
-
-		--thats also handling framerate issues and slow conveyor belts, to avoid skipping items if nulloader
-		isDistinct = isDistinct or (hasProvider and pb.canLoad) or (hasReceiver and pb.canUnload)
-		hasProvider = hasProvider or pb.canUnload
-		hasReceiver = hasReceiver or pb.canLoad
+		-- Building's own goes by the block alone
+		local asks = other.canUnload ~= Building.canUnload
+		if other.items ~= nil and (asks or other:canUnload()) then
+			trades[1] += 1
+			table.move({ pb, other, asks }, 1, GIVER, #trades + 1, trades)
+		end
 	end
-	return isDistinct
+	for i = 1, size do
+		local pb = pbi[i]
+		local filter, most = BuildingComp.itemsWanted(pb.building)
+		if pb.notStorage and filter ~= nil then
+			table.move({ pb, pb.building, filter, most }, 1, RECEIVER, #trades + 1, trades)
+		end
+	end
+	return BuildingComp.keepNear(self, "trades", trades)
 end
 
--- The first i from `first` on whose item, (rotations + i + 1) % l, a block beside this one holds, or l - 1. For an item
--- that none holds, isPossibleItem is false.
-local function nextHeld(pbi: { any }, size: number, rotations: number, first: number, l: number): number
-	local best = l - 1
-	for j = 1, size do
-		local items = pbi[j].building.items
-		if items ~= nil then
-			local counts = items.items
-			for i = first, best - 1 do
-				if counts[(rotations + i + 1) % l + 1] > 0 then
-					best = i
-					break
-				end
+function UnloaderBuild.isPossibleItem(self: any, item: any): boolean
+	local providers, receivers = 0, 0
+	local provider: any, receiver: any = nil, nil
+
+	--set the stats of buildings in possibleBlocks while we are at it
+	local pbi = self.possibleBlocks.items
+	for i = 1, self.possibleBlocks.size do
+		pbi[i].canLoad, pbi[i].canUnload = false, false
+	end
+	local slot = item.id + 1
+	local trades = tradesOf(self)
+	local first = trades[1] * GIVER + 2
+	for at = 2, first - 1, GIVER do
+		local other = trades[at + 1]
+		if other.items.items[slot] > 0 and (not trades[at + 2] or other:canUnload()) then
+			provider = trades[at]
+			provider.canUnload = true
+			providers += 1
+		end
+	end
+	for at = first, #trades, RECEIVER do
+		if takesItem(self, trades[at + 1], trades[at + 2], trades[at + 3], item, slot) then
+			receiver = trades[at]
+			receiver.canLoad = true
+			receivers += 1
+		end
+	end
+
+	--thats also handling framerate issues and slow conveyor belts, to avoid skipping items if nulloader
+	return providers > 0 and receivers > 0 and (providers > 1 or receivers > 1 or provider ~= receiver)
+end
+
+-- What isPossibleItem says of an item, without the stats, and so with no more questions than that takes.
+local function canTrade(self: any, trades: { any }, item: any): boolean
+	local slot = item.id + 1
+	local first = trades[1] * GIVER + 2
+	local provider: any, more = nil, false
+	for at = 2, first - 1, GIVER do
+		local other = trades[at + 1]
+		if other.items.items[slot] > 0 and (not trades[at + 2] or other:canUnload()) then
+			if provider ~= nil then
+				more = true
+				break
+			end
+			provider = trades[at]
+		end
+	end
+	if provider == nil then
+		return false
+	end
+	for at = first, #trades, RECEIVER do
+		if
+			(more or trades[at] ~= provider)
+			and takesItem(self, trades[at + 1], trades[at + 2], trades[at + 3], item, slot)
+		then
+			return true
+		end
+	end
+	return false
+end
+
+-- The item to move next, or nil, and the last that upstream's search asks isPossibleItem of.
+local function nextItem(self: any): (any, any)
+	local trades = tradesOf(self)
+	-- whether anybody gives, and anybody takes
+	local any = trades[1] > 0 and #trades > trades[1] * GIVER + 1
+
+	if self.sortItem ~= nil then
+		return if any and canTrade(self, trades, self.sortItem) then self.sortItem else nil, self.sortItem
+	end
+	--selects the next item for nulloaders
+	--inspired of nextIndex() but for all "proximity" (possibleBlocks) at once, and also way more powerful
+	local allItems = Unloader.allItems
+	local l, rotations = #allItems, self.rotations
+	if any then
+		for i = 0, l - 1 do
+			local possibleItem = allItems[(rotations + i + 1) % l + 1]
+			if canTrade(self, trades, possibleItem) then
+				return possibleItem, possibleItem
 			end
 		end
 	end
-	return best
+	return nil, allItems[rotations % l + 1]
 end
 
 function UnloaderBuild.onProximityUpdate(self: any)
@@ -240,6 +322,7 @@ function UnloaderBuild.onProximityUpdate(self: any)
 			possibleBlocks:add(pb)
 		end
 	end
+	self:proximityChanged()
 end
 
 -- How full a building is of an item, of what it takes at most.
@@ -250,37 +333,14 @@ end
 
 function UnloaderBuild.updateTile(self: any)
 	local speed, possibleBlocks = self.block.speed, self.possibleBlocks
-	self.unloadTimer = f32(self.unloadTimer + self:delta())
+	self.unloadTimer = f32(self.unloadTimer + f32(Time.delta * self.timeScale))
 	self.foundNone = false
 	if self.unloadTimer < speed or possibleBlocks.size < 2 then
 		return
 	end
-	local item: any = nil
-
-	if self.sortItem ~= nil then
-		if self:isPossibleItem(self.sortItem) then
-			item = self.sortItem
-		end
-	else
-		--selects the next item for nulloaders
-		--inspired of nextIndex() but for all "proximity" (possibleBlocks) at once, and also way more powerful
-		local allItems = Unloader.allItems
-		local l = #allItems
-		local rotations, pbi, size = self.rotations, possibleBlocks.items, possibleBlocks.size
-		local i = 0
-		while i < l do
-			-- Items that nobody has are passed over, but not the last: canLoad and canUnload stay what upstream's last
-			-- isPossibleItem leaves.
-			i = nextHeld(pbi, size, rotations, i, l)
-			local possibleItem = allItems[(rotations + i + 1) % l + 1]
-
-			if self:isPossibleItem(possibleItem) then
-				item = possibleItem
-				break
-			end
-			i += 1
-		end
-	end
+	local item, asked = nextItem(self)
+	-- canLoad and canUnload are what upstream's last question leaves
+	self:isPossibleItem(asked)
 
 	if item ~= nil then
 		self.rotations = item.id --next rotation for nulloaders --TODO maybe if(sortItem == null)
@@ -320,20 +380,8 @@ function UnloaderBuild.idleFor(self: any, updated: boolean?): number
 		if self.unloadTimer ~= self.block.speed then
 			return 0
 		end
-		if not looked and self.sortItem ~= nil then
-			if self:isPossibleItem(self.sortItem) then
-				return 0
-			end
-		elseif not looked then
-			local allItems = Unloader.allItems
-			local l, i = #allItems, 0
-			while i < l do
-				i = nextHeld(pbi, size, self.rotations, i, l)
-				if self:isPossibleItem(allItems[(self.rotations + i + 1) % l + 1]) then
-					return 0
-				end
-				i += 1
-			end
+		if not looked and (nextItem(self)) ~= nil then
+			return 0
 		end
 		for i = 1, size do
 			local pb = pbi[i]

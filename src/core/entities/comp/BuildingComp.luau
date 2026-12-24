@@ -1118,14 +1118,49 @@ end
 -- proximityChanged forgets it, and so does a patch of a block (Block.afterPatch). What else decides is asked for each time: how much
 -- both hold, and acceptItem and acceptLiquid where a class has its own.
 --
--- By a liquid's slot, those that dumpLiquid may give it, and by "takers", those that dump may give any item. Each list is one
+-- By a liquid's slot, those that dumpLiquid may give it, by "takers", those that dump may give any item, and by a name of its own what
+-- a class keeps besides (OverflowGate, Unloader). Each list is one
 -- array, since every table more that an update reads has to come from memory: the size of proximity, and then for each of them
 -- its place in proximity, from 0 and ascending, the building, and
 --   of drains: its liquids, or false if getLiquidDestination says where they go; its capacity; and whether it takes all of
 --   this liquid without being asked, as Building's acceptLiquid does for a block that consumes it;
---   of takers: what its block consumes, by the item's slot, if its acceptItem is Building's, or false.
+--   of takers: what itemsWanted says of it.
 type Near = { [any]: { any } }
-local DRAIN, TAKER = 5, 3
+local DRAIN, TAKER = 5, 4
+
+-- For a class with an acceptItem of its own that takes no more than some items, however much it holds: which, by the item's slot
+-- (ItemTurret).
+BuildingComp.itemsTaken = false
+
+-- What is kept of which items a building takes, for takesItem. First by the item's slot what it may take at all, or false if anything, or
+-- nil if it takes nothing, ever. Second how much it holds at most if that is all that acceptItem goes by, true if getMaximumAccepted
+-- says how much, or false if acceptItem has to be asked.
+local function itemsWanted(other: any): (any, any)
+	local plain = other.acceptItem == BuildingComp.acceptItem
+	if not plain and not other.itemsTaken then
+		return false, false
+	end
+	local block = other.block
+	local filter = if plain then block.itemFilter else other:itemsTaken()
+	if table.find(filter, true) == nil then
+		return nil, false
+	elseif not plain then
+		return filter, false
+	end
+	return filter, if other.getMaximumAccepted == BuildingComp.getMaximumAccepted then block.itemCapacity else true
+end
+BuildingComp.itemsWanted = itemsWanted
+
+-- other:acceptItem(entity, item), by what itemsWanted said of it.
+local function takesItem(entity: any, other: any, filter: any, most: any, item: any, slot: number): boolean
+	if filter and not filter[slot] then
+		return false
+	elseif not most then
+		return other:acceptItem(entity, item)
+	end
+	return other.items.items[slot] < (if most == true then other:getMaximumAccepted(item) else most)
+end
+BuildingComp.takesItem = takesItem
 
 -- Marks a class whose canDump and canDumpLiquid go by neither what is given nor anything that changes without
 -- proximityChanged (ItemBridge). They are asked once, for what is kept.
@@ -1140,6 +1175,7 @@ local function keepNear(entity: any, key: any, list: { any }): { any }
 	near[key] = list
 	return list
 end
+BuildingComp.keepNear = keepNear
 
 local function drainsOf(entity: any, liquid: any): { any }
 	local proximity, keeps = entity.proximity, entity.keepsDump
@@ -1172,12 +1208,9 @@ local function takersOf(entity: any): { any }
 	local takers: { any } = { proximity.size }
 	for i = 1, proximity.size do
 		local other = proximity.items[i]
-		local filter: any = false
-		if other.acceptItem == BuildingComp.acceptItem then
-			filter = other.block.itemFilter
-			if table.find(filter, true) == nil then
-				continue
-			end
+		local filter, most = itemsWanted(other)
+		if filter == nil then
+			continue
 		end
 		if keeps and not entity:canDump(other, nil) then
 			continue
@@ -1185,6 +1218,7 @@ local function takersOf(entity: any): { any }
 		table.insert(takers, i - 1)
 		table.insert(takers, other)
 		table.insert(takers, filter)
+		table.insert(takers, most)
 	end
 	return keepNear(entity, "takers", takers)
 end
@@ -1525,7 +1559,7 @@ function BuildingComp.dump(entity: any, todump: any?): boolean
 		end
 	end
 	for _ = 2, count, TAKER do
-		local place, other, filter = takers[at], takers[at + 1], takers[at + 2]
+		local place, other, filter, most = takers[at], takers[at + 1], takers[at + 2], takers[at + 3]
 		at += TAKER
 		if at > count then
 			at = 2
@@ -1533,14 +1567,7 @@ function BuildingComp.dump(entity: any, todump: any?): boolean
 		for j = 1, held do
 			local slot = holding[j]
 			local item = all[slot]
-			local accepts
-			if filter then
-				-- Building.acceptItem
-				accepts = filter[slot] and other.items.items[slot] < other:getMaximumAccepted(item)
-			else
-				accepts = other:acceptItem(entity, item)
-			end
-			if accepts and (not asks or canDump(entity, other, item)) then
+			if takesItem(entity, other, filter, most, item, slot) and (not asks or canDump(entity, other, item)) then
 				entity.cdump = place
 				other:handleItem(entity, item)
 				items:remove(item, 1)

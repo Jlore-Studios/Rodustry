@@ -70,6 +70,7 @@ Building.sleepTime = BuildingComp.fields.sleepTime
 Building.dumpAccum = BuildingComp.fields.dumpAccum
 Building.near = BuildingComp.fields.near
 Building.keepsDump = BuildingComp.keepsDump
+Building.itemsTaken = BuildingComp.itemsTaken
 Building.wasDamaged = BuildingComp.fields.wasDamaged
 Building.lastDisabler = BuildingComp.fields.lastDisabler
 Building.lastAccessed = BuildingComp.fields.lastAccessed
