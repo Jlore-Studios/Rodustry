@@ -760,7 +760,7 @@ local function travel(running: Game, go: () -> ())
 		end
 	end
 	running.watchers:travel()
-	go()
+	running.host.connections:together(go)
 	running.watchers:arrive()
 	for _, player in loading do
 		Vars.netServer:sendWorldAndAssets(player)

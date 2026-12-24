@@ -116,6 +116,22 @@ return {
 		assert.truthy(at(map, 204, 204)[4] < 3)
 	end,
 
+	["what is beside the box is covered too, and doesn't make the cells larger"] = function()
+		local map = LightMap.new()
+		-- 126 by 32 cells of a tile: with more they would be too many.
+		map:start(0, 0, 1000, 250)
+		assert.equal(map.cell, 8)
+		local function covers(beside: number)
+			map:start(0, 0, 1000, 250, beside)
+			assert.equal(map.cell, 8)
+			assert.truthy(map.x <= -beside and map.x + map.columns * 8 >= 1000 + beside)
+			assert.truthy(map.y <= -beside and map.y + map.rows * 8 >= 250 + beside)
+		end
+		covers(0)
+		covers(10)
+		covers(62)
+	end,
+
 	["lights blend as upstream's do: each color over the last, and the most alpha"] = function()
 		local rand = Rand.new(5)
 		local map = LightMap.new()

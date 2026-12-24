@@ -8,6 +8,7 @@
 local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
 local PosComp = require("./PosComp")
+local Squares = require("../Squares")
 local Time = require("../../arc/util/Time")
 local Vec2 = require("../../arc/math/geom/Vec2")
 local lazy = require("../../java/lazy")
@@ -103,6 +104,7 @@ function VelComp.move(entity: any, cx: any, cy: number?)
 	else
 		entity.x = f32(entity.x + cx)
 		entity.y = f32(entity.y + cy)
+		Squares.moved(entity)
 	end
 end
 
@@ -115,6 +117,7 @@ function VelComp.velAddNet(entity: any, vx: any, vy: number?)
 	if entity:isRemote() then
 		entity.x = f32(entity.x + vx)
 		entity.y = f32(entity.y + (vy :: number))
+		Squares.moved(entity)
 	end
 end
 
