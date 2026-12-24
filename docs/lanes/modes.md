@@ -61,6 +61,8 @@ Leave these as they are:
 - In more than 100 rounds, up to 16 players in Hex PvP and 12 in Tower Defense, with late players, lost connections and returns,
   `Look` found nothing but the faults above: every round that was played to its end ended rightly, the places followed from
   the hexes, and the next round had everyone who was there.
+- Hex PvP with 16 players for two rounds (`seed=91`) and 8 for three (`seed=92`), one after the other with `stir=1`: some come late,
+  some lose their connection and come back to watch. The rounds of 16 ended at 35:36 and 34:24, those of 8 at 16:00, 45:00 and 20:56.
 
 ## Hex PvP in numbers
 
