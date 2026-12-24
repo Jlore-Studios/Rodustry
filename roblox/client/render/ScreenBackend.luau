@@ -27,6 +27,8 @@ local TRIANGLE = 64
 local NARROWEST = 1 / 1024
 -- What the ZIndex of the layers begins at: no level is as high.
 local FRONT = 1000000
+-- How far one turns before Roblox is told, in degrees by its longer side in pixels: its edge is a quarter of a pixel off at most.
+local TURNS = 0.25 * 360 / math.pi
 -- No sprite is there.
 local NOWHERE = -math.huge
 
@@ -544,7 +546,7 @@ local function place(self: ScreenBackend, sprite: ScreenSprite)
 		-- It turns around its middle, clockwise.
 		local w, h = math.max(1, math.round(width)), math.max(1, math.round(height))
 		lay(sprite, object, math.round(x - w / 2), math.round(y - h / 2) + down, w, h)
-		if sprite.turned ~= sprite.rotation then
+		if sprite.turned == 0 or math.abs(sprite.rotation - sprite.turned) * math.max(w, h) > TURNS then
 			sprite.turned = sprite.rotation
 			object.Rotation = -sprite.rotation
 		end

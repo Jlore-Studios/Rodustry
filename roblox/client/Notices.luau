@@ -239,7 +239,8 @@ function Notices.gamepad()
 		"Bumpers: zoom, turn a block, scroll",
 		"X: pick the block you point at",
 		"Left stick pressed: command units, fly",
-		"D-pad: map, pause, clear plans, hold them",
+		"D-pad: choose a block, or a button in a menu",
+		"Y and D-pad: map, pause, clear plans, hold them",
 		"View or Create: the menu",
 	}, "\n"))
 end
