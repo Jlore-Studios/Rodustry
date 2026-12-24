@@ -78,7 +78,7 @@ Only `Groups.build` updates, and gates, containers and walls aren't in it: whoev
    time before in `hex`, 0.98 in `serpulo`.
 
 4. `lane/costs-04-woken`: a power graph knows a consumer from the first tick of its rest, an unloader goes over the items that somebody near takes and no others, a filter of items looks at the amounts first, and a sound that is never heard costs
-   nothing. 0.96 of the time before on a server. On a client, the sounds take 2.4 ms of a frame instead of 7.8.
+   nothing. 0.96 of the time before on a server. On a client, the sounds take 2.3 ms of a frame instead of 5.5, and the frame 0.95 of the time.
 
 **A local of a module never keeps a building after the call that put it there**, nor a stat, a graph or a list with one in it: a building leads to its whole base, and that stays in
 memory when its world is closed. Keep numbers in such a list (where in `near.takers` it is, a graph's ID), or let go of the slots on the way out. `IdleMemory.spec` closes a world and runs
