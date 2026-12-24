@@ -3,65 +3,15 @@
 -- What the whole client has of Roblox's social side, and the lines that a place shows (roblox/client/Invites and Toasts).
 
 local assert = require("../assert")
-local clients = require("./clients")
 local Core = require("../../src/core/arc/Core") :: any
 local FileSystem = require("../../src/core/java/FileSystem") :: any
-local fs = require("@lune/fs")
 local keep = require("../keep")
 local PlayerListFragment = require("../../src/core/ui/fragments/PlayerListFragment") :: any
-local players = require("./players")
-local roblox: any = require("@lune/roblox")
-local rounds = require("../../roblox/server/Rounds")
 local screens = require("./screens")
-local serving = require("./serving")
 local Vars = require("../../src/core/Vars") :: any
+local visiting = require("./visiting")
 
-type Shown = clients.Shown
-
-local BUNDLE = "upstream/mindustry/core/assets/bundles/bundle.properties"
-
--- What the server fires at a player who enters, in each of so many ticks.
-local ticks: { { serving.Fired } }? = nil
-local function world(): { { serving.Fired } }
-	local out = ticks
-		or serving.play(rounds, function(served: serving.Served): any
-			local by: { { serving.Fired } } = { served.take() }
-			served.ana.link:send({ type = "connectConfirm" })
-			for i = 1, 20 do
-				by[i + 1] = served.tick()
-			end
-			return by
-		end)
-	ticks = out
-	return out
-end
-
--- A client in a server's world, with upstream's texts. can: whether Roblox lets the player invite. paused: the place's.
-local function playing(phone: boolean, can: boolean, test: (shown: Shown) -> (), paused: { string }?): () -> ()
-	return function()
-		local by = world()
-		clients.playing(phone, function(shown: Shown)
-			shown.player.camera.ViewportSize = if phone
-				then roblox.Vector2.new(667, 375)
-				else roblox.Vector2.new(911, 416)
-			shown.player.bars = { 0, 58, 0, 0 }
-			shown.load()
-			shown.frame(30)
-			Vars.ui.join:connect("roblox", Vars.port)
-			shown.frame(5)
-			serving.show(shown.player, shown.frame, by)
-			shown.frame(10)
-			assert.equal({ Vars.state:isGame(), Vars.net:client() }, { true, true })
-			test(shown)
-		end, function(player: players.Player)
-			local files = table.clone(player.files)
-			files["bundles/bundle.properties"] = fs.readFile(BUNDLE)
-			player.files, player.invites = files, can
-			player.said = { straight = false, leaves = false, paused = paused }
-			screens.letters(player)
-		end)()
-	end
-end
+type Shown = visiting.Shown
 
 -- The texts of an element's buttons.
 local function texts(root: any): { string }
@@ -248,10 +198,10 @@ local function told(phone: boolean): (shown: Shown) -> ()
 end
 
 return keep({ Core, Vars, FileSystem, PlayerListFragment }, {
-	["who can invite friends has a button for it, at a computer"] = playing(false, true, invites(false)),
-	["who can invite friends has a button for it, on a phone"] = playing(true, true, invites(true)),
-	["who can't invite has no button"] = playing(false, false, none),
-	["a place that leaves it out has no button"] = playing(true, true, none, { "settings", "quit" }),
-	["a line that the place tells goes away by itself, at a computer"] = playing(false, true, told(false)),
-	["a line that the place tells goes away by itself, on a phone"] = playing(true, true, told(true)),
+	["who can invite friends has a button for it, at a computer"] = visiting.playing(false, true, invites(false)),
+	["who can invite friends has a button for it, on a phone"] = visiting.playing(true, true, invites(true)),
+	["who can't invite has no button"] = visiting.playing(false, false, none),
+	["a place that leaves it out has no button"] = visiting.playing(true, true, none, { "settings", "quit" }),
+	["a line that the place tells goes away by itself, at a computer"] = visiting.playing(false, true, told(false)),
+	["a line that the place tells goes away by itself, on a phone"] = visiting.playing(true, true, told(true)),
 })

@@ -210,8 +210,14 @@ async function draw([shown, files, WIDTH, HEIGHT, FONT, LINE]) {
   }
 }
 
+// A face for a picture of a player's that Roblox would have.
+const FACE = `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100" fill="#5b7fa6"/>
+<circle cx="50" cy="50" r="30" fill="#f2c79b"/><circle cx="40" cy="45" r="4"/><circle cx="60" cy="45" r="4"/>
+<path d="M38 60q12 10 24 0" fill="none" stroke="#000" stroke-width="3"/></svg>`;
+
 // The file of an image: the client's own pictures by their numbers.
 function data(folder, name) {
+  if (name.startsWith('rbxthumb://')) return `data:image/svg+xml;base64,${Buffer.from(FACE).toString('base64')}`;
   const picture = `${/^rbxassetid:\/\/(\d+)$/.exec(name)[1]}.png`;
   // A friend's folder is in the first player's, which has them.
   const own = path.join(folder, picture);

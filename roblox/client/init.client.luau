@@ -10,11 +10,13 @@ local RunService = game:GetService("RunService")
 local StarterGui = game:GetService("StarterGui")
 local TextChatService = game:GetService("TextChatService")
 
+local Arriving = require("@self/Arriving")
 local Assets = require("@self/render/Assets")
 local Breaks = require("@self/Breaks")
 local ChatNames = require("@self/ChatNames")
 local Detail = require("@self/Detail")
 local Files = require("@self/Files")
+local Friends = require("@self/Friends")
 local HostApplication = require("@self/host/HostApplication")
 local HostFiles = require("@self/host/HostFiles")
 local HostNet = require("@self/host/HostNet")
@@ -200,6 +202,10 @@ end
 PlayerListFragment.titleOf = function(user: any): string?
 	return if stage.appearances ~= nil then stage.appearances:titled(user) else nil
 end
+local friends = Friends.new(stage.assets)
+PlayerListFragment.knownOf = function(user: any): any
+	return friends:known(user)
+end
 ChatNames.show(TextChatService, styles)
 WatchPad.listen()
 app:addListener(Launcher.new(stage, screen, provider, Place.new(link:said(), provider)))
@@ -220,6 +226,12 @@ end
 app:init()
 -- Another round may allow other planets, whose content has packs of its own, and bring content of its own.
 Events.on(EventType.WorldLoadEvent, getPacks)
+local arrives = true
 RunService.RenderStepped:Connect(function(seconds: number)
 	app:step(seconds, Vars.clientLoaded)
+	if arrives then
+		-- The game's own loading screen is drawn in its first frame.
+		arrives = false
+		Arriving.done(playerGui)
+	end
 end)
