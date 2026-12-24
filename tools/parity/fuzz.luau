@@ -4,8 +4,8 @@
 -- what they need, or half of it, some switched off, replaced, turned, hurt or taken away as they work, and a save and a
 -- load in the middle. Java says what is right, as for every scenario.
 --
---   lune run tools/parity/fuzz <theme|all> <first seed> <how many>
---   lune run tools/parity/fuzz keep <theme> <seed>
+--   lune run tools/parity/fuzz <theme|all> <first seed> <how many> [times as long]
+--   lune run tools/parity/fuzz keep <theme> <seed> [times as long]
 --
 -- The first writes build/fuzz/scenarios/<theme>-<seed>.json, the same ones for the same seeds, and the second one of them,
 -- made smaller, into parity/scenarios. Then
@@ -896,7 +896,7 @@ local function inOrder(actions: { Object })
 	end)
 end
 
-local function make(themeName: string, seed: number): Object
+local function make(themeName: string, seed: number, times: number): Object
 	math.randomseed(seed * 7919 + #themeName)
 	-- the seeds beside each other begin alike
 	for _ = 1, 10 do
@@ -1363,7 +1363,7 @@ local function make(themeName: string, seed: number): Object
 		end
 	end
 
-	local ticks = theme.ticks or 300
+	local ticks = (theme.ticks or 300) * times
 	local scenario: Object = {
 		about = `Made up: {themeName}, seed {seed}.`,
 		map = { width = size, height = size, floor = pick({ "stone", "sand-floor", "basalt", "grass" }), tiles = tiles },
@@ -1891,7 +1891,7 @@ end
 if process.args[1] == "keep" and THEMES[process.args[2]] and tonumber(process.args[3]) then
 	-- Small enough to commit: the numbers drawn and the entities made hold the ticks between the samples to Java's.
 	local name, seed = process.args[2], tonumber(process.args[3]) :: number
-	local scenario = make(name, seed)
+	local scenario = make(name, seed, tonumber(process.args[4]) or 1)
 	scenario.sample = scenario.ticks // 3
 	scenario.metrics = { "builds", "unitList", "refused", "lastId", "rand" }
 	scenario.probe = nil
@@ -1900,7 +1900,9 @@ if process.args[1] == "keep" and THEMES[process.args[2]] and tonumber(process.ar
 end
 local themeName, first, count = process.args[1], tonumber(process.args[2]), tonumber(process.args[3])
 if first == nil or count == nil or (themeName ~= "all" and THEMES[themeName] == nil) then
-	print("usage: lune run tools/parity/fuzz <theme|all> <first seed> <how many>, or keep <theme> <seed>")
+	print(
+		"usage: lune run tools/parity/fuzz <theme|all> <first seed> <how many> [times], or keep <theme> <seed> [times]"
+	)
 	process.exit(2)
 	error("unreachable")
 end
@@ -1908,7 +1910,7 @@ fs.writeDir(OUT)
 for name in THEMES do
 	if themeName == "all" or name == themeName then
 		for seed = first, first + count - 1 do
-			write(`{OUT}/{name}-{seed}.json`, make(name, seed))
+			write(`{OUT}/{name}-{seed}.json`, make(name, seed, tonumber(process.args[4]) or 1))
 		end
 	end
 end
