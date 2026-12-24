@@ -270,11 +270,11 @@ return keep({ Core, FileSystem }, {
 		assert.equal(asked, 3)
 		-- What came is there for whoever asks for the folder, each time.
 		for _ = 1, 2 do
-			local names = {}
+			local came = {}
 			for name, bytes in files.folder("previews/") do
-				table.insert(names, `{name} {text(bytes)}`)
+				table.insert(came, `{name} {text(bytes)}`)
 			end
-			assert.equal(names, { "previews/a.png a" })
+			assert.equal(came, { "previews/a.png a" })
 		end
 		-- One that there isn't has an answer.
 		assert.equal(files.fetch("contributors"), true)
