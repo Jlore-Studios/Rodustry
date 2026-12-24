@@ -15,9 +15,9 @@
 --
 -- A packet, whose first byte no packet of PacketCodec or EntityDeltas has:
 --   u8 PACKET, varint the bytes of upstream's stream, varint how many of them are left out as names
---   varint the bytes of each of the four parts that follow: the grids of the floors, the overlays and the blocks, and
---   the stream before the map, but for what is left out, deflated: it is text, and so apart from what isn't
+--   varint the bytes of each of the three grids that follow: of the floors, the overlays and the blocks
 --   and until the packet's end, deflated:
+--   varint the bytes before the map, but for what is left out, and these
 --   varint the bytes after the map, u16 its width, u16 its height
 --   varint how many floors, u16 each one's id; the same of the overlays
 --   varint how many kinds of block, for each u16 its id, u8 what follows it in the stream (KIND), u8 how many tiles wide it is
@@ -378,7 +378,15 @@ function WorldPack.pack(raw: buffer, marks: { number }, sizeOf: (block: number) 
 		return nil
 	end
 
+	local names = 0
+	if has ~= nil then
+		local own = buffer.create(from - namesAt)
+		buffer.copy(own, 0, raw, namesAt, from - namesAt)
+		names = if WorldPack.id(own) == has then from - namesAt else 0
+	end
 	local out: Out = { data = buffer.create(65536), size = 0 }
+	putVarint(out, from - names)
+	putBytes(out, raw, 0, from - names)
 	putVarint(out, buffer.len(raw) - to)
 	local head = room(out, 4)
 	putU16(out.data, head, width)
@@ -440,17 +448,10 @@ function WorldPack.pack(raw: buffer, marks: { number }, sizeOf: (block: number) 
 	for kind, size in widths do
 		buffer.writeu8(squares, kind, size)
 	end
-	local names = 0
-	if has ~= nil then
-		local own = buffer.create(from - namesAt)
-		buffer.copy(own, 0, raw, namesAt, from - namesAt)
-		names = if WorldPack.id(own) == has then from - namesAt else 0
-	end
 	local parts = {
 		GridCoder.encode(floors, width, height, #floorKinds.list, nil),
 		GridCoder.encode(overlays, width, height, #overlayKinds.list, nil),
 		GridCoder.encode(blocks, width, height, #blockKinds.list, squares),
-		Zlib.deflate(exactly(raw, from - names)),
 	}
 	local packet: Out = { data = buffer.create(1024), size = 0 }
 	buffer.writeu8(packet.data, room(packet, 1), WorldPack.PACKET)
@@ -479,21 +480,21 @@ function WorldPack.unpack(packet: buffer, names: buffer?): buffer
 	local input: In = { data = packet, at = 1 }
 	local raw = buffer.create(takeVarint(input))
 	local left = takeVarint(input)
-	local lengths = { takeVarint(input), takeVarint(input), takeVarint(input), takeVarint(input) }
+	local lengths = { takeVarint(input), takeVarint(input), takeVarint(input) }
 	local starts: { number } = {}
 	for i, length in lengths do
 		starts[i] = take(input, length)
 	end
-	local before = Zlib.inflate(packet, starts[4], lengths[4])
-	local from = buffer.len(before) + left
-	buffer.copy(raw, 0, before)
+	local rest: In = { data = Zlib.inflate(packet, input.at), at = 0 }
+	local before = takeVarint(rest)
+	local from = before + left
+	buffer.copy(raw, 0, rest.data, take(rest, before), before)
 	if left > 0 then
 		if names == nil or buffer.len(names) ~= left then
 			error("WorldPack: other names were left out", 0)
 		end
 		buffer.copy(raw, from - left, names)
 	end
-	local rest: In = { data = Zlib.inflate(packet, input.at), at = 0 }
 	local after = takeVarint(rest)
 	local head = take(rest, 4)
 	local width, height = u16(rest.data, head), u16(rest.data, head + 2)
