@@ -8,6 +8,7 @@
 local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
 local PosComp = require("./PosComp")
+local QuadTree: any = require("../../arc/math/geom/QuadTree")
 
 -- Num.f32, which the compiler inlines only from its own module.
 local function f32(x: number): number
@@ -81,6 +82,8 @@ function HitboxComp.hitbox(entity: any, rect: any)
 	rect.width = size
 	rect.height = size
 end
+-- Trees work it out themselves from the same three fields.
+QuadTree.sizedHitbox = HitboxComp.hitbox
 
 function HitboxComp.hitboxTile(entity: any, rect: any)
 	-- tile hitboxes are never bigger than a tile, otherwise units get stuck

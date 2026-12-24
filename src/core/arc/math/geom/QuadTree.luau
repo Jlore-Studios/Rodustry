@@ -17,6 +17,8 @@
 --   down the tree in a loop and asks for a hitbox once, not twice for each node. clear leaves out what is clear.
 -- - tileSize isn't upstream's. BlockIndexer sets it on its trees of buildings: a query that fills a Seq then works out
 --   a building's hitbox from its fields, where turrets that look for a target ask 19,000 buildings in a tick.
+-- - Nor is sizedHitbox: the hitbox method of units and bullets, a square of hitSize around x and y. HitboxComp sets it. Queries with
+--   intersect and fill work out that box themselves for objects that have this very method, and ask all others.
 local Rect = require("./Rect")
 local Seq = require("../../struct/Seq")
 
@@ -37,6 +39,7 @@ QuadTree.__index = QuadTree
 -- if many objects are stacked on a point, it may split infinitely, so floor the size
 QuadTree.minNodeSize = 10
 QuadTree.maxObjectsPerNode = 5
+QuadTree.sizedHitbox = nil :: any
 
 -- Represents an object in a QuadTree: hitbox(out) fills the out parameter with this element's rough bounding box.
 -- This should never be smaller than the actual object, but may be larger.
@@ -229,32 +232,39 @@ function QuadTree.fill(self: QuadTree, list: Seq.Seq)
 	local size = list.size
 	local tmp = self.tmp
 	local hitbox = self.hitbox
-	local plain = hitbox == QuadTree.hitbox
+	local plain, sized = hitbox == QuadTree.hitbox, QuadTree.sizedHitbox
 	local verticalMidpoint = f32(bounds.x + f32(bounds.width / 2))
 	local horizontalMidpoint = f32(bounds.y + f32(bounds.height / 2))
 
 	-- single partitioning pass instead of one split()-check per insert
 	for i = 1, size do
 		local obj = items[i]
-		if plain then
-			obj:hitbox(tmp)
+		local x, y, width, height
+		if plain and obj.hitbox == sized then
+			width = obj.hitSize
+			local half = f32(width / 2)
+			x, y, height = f32(obj.x - half), f32(obj.y - half), width
 		else
-			hitbox(self, obj)
+			if plain then
+				obj:hitbox(tmp)
+			else
+				hitbox(self, obj)
+			end
+			x, y, width, height = tmp.x, tmp.y, tmp.width, tmp.height
 		end
 
 		-- getFittingChild
-		local x, y = tmp.x, tmp.y
 		local into = self.objects -- doesn't fit any quadrant, stays in this node
-		if x < verticalMidpoint and f32(x + tmp.width) < verticalMidpoint then
+		if x < verticalMidpoint and f32(x + width) < verticalMidpoint then
 			if y > horizontalMidpoint then
 				into = fillTL
-			elseif y < horizontalMidpoint and f32(y + tmp.height) < horizontalMidpoint then
+			elseif y < horizontalMidpoint and f32(y + height) < horizontalMidpoint then
 				into = fillBL
 			end
 		elseif x > verticalMidpoint then
 			if y > horizontalMidpoint then
 				into = fillTR
-			elseif y < horizontalMidpoint and f32(y + tmp.height) < horizontalMidpoint then
+			elseif y < horizontalMidpoint and f32(y + height) < horizontalMidpoint then
 				into = fillBR
 			end
 		end
@@ -379,18 +389,18 @@ local function walk(
 		local inLeft = near.x < right and f32(near.x + width) > x
 		local inRight = far.x < right and f32(far.x + width) > x
 		if far.y < top and f32(far.y + height) > y then
-			if inLeft then
+			if inLeft and topLeft.totalObjects > 0 then
 				walk(topLeft, x, y, right, top, out, isCons, tileSize)
 			end
-			if inRight then
+			if inRight and topRight.totalObjects > 0 then
 				walk(topRight, x, y, right, top, out, isCons, tileSize)
 			end
 		end
 		if near.y < top and f32(near.y + height) > y then
-			if inLeft then
+			if inLeft and botLeft.totalObjects > 0 then
 				walk(botLeft, x, y, right, top, out, isCons, tileSize)
 			end
-			if inRight then
+			if inRight and botRight.totalObjects > 0 then
 				walk(botRight, x, y, right, top, out, isCons, tileSize)
 			end
 		end
@@ -426,17 +436,30 @@ local function walk(
 
 	local tmp = self.tmp
 	local hitbox = self.hitbox
-	local plain = hitbox == QuadTree.hitbox
+	local plain, sized = hitbox == QuadTree.hitbox, QuadTree.sizedHitbox
 
 	local i = 0
 	while i < objects.size do
 		local item = objects.items[i + 1]
-		if plain then
-			item:hitbox(tmp)
+		local touched
+		if plain and item.hitbox == sized then
+			local size = item.hitSize
+			local half = f32(size / 2)
+			local left = f32(item.x - half)
+			touched = left < right and f32(left + size) > x
+			if touched then
+				local bottom = f32(item.y - half)
+				touched = bottom < top and f32(bottom + size) > y
+			end
 		else
-			hitbox(self, item)
+			if plain then
+				item:hitbox(tmp)
+			else
+				hitbox(self, item)
+			end
+			touched = touches(tmp, x, y, right, top)
 		end
-		if touches(tmp, x, y, right, top) then
+		if touched then
 			if isCons then
 				out(item)
 			else
