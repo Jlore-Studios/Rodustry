@@ -356,6 +356,17 @@ return keep({ Core, Time, Panes }, {
 		on = true
 		assert.equal(stage.frame(), stage.whole())
 		assert.equal(#stage.frame(), 3)
+		-- What is added as others are acted.
+		settle(stage)
+		local late = block(400, 400)
+		root:update(function()
+			if late.parent == nil then
+				hud:addChild(late)
+			end
+		end)
+		assert.equal(#stage.frame(), 4)
+		root:update(nil)
+		late:remove()
 		-- What is taken away is gone, and the host hears of it.
 		local pane = stage.pane(other)
 		other:remove()
@@ -524,6 +535,16 @@ return keep({ Core, Time, Panes }, {
 				plain()
 				plain()
 			end,
+			function()
+				local at = { 10, 10, 30, 10, 30, 30, 10, 30 }
+				local corners = {}
+				for i = 1, 8, 2 do
+					for _, value in { at[i], at[i + 1], Draw.getColorPacked(), 0, 0, Draw.getMixColorPacked() } do
+						table.insert(corners, value)
+					end
+				end
+				Draw.vert(texture, corners, 0, 24)
+			end,
 			cut(0, 0, 50, 50),
 			cut(0, 0, 50, 51),
 			cut(0, 0, 51, 51),
@@ -560,6 +581,11 @@ return keep({ Core, Time, Panes }, {
 		for i, look in looks do
 			assert.equal(changed(look), true, `look {i}`)
 			assert.equal(changed(look), false, `look {i} again`)
+			if i > 1 then
+				assert.equal(changed(plain), true, `after look {i}`)
+				assert.equal(changed(plain), false, `after look {i} again`)
+				assert.equal(changed(look), true, `look {i} after another`)
+			end
 		end
 		-- The pixels of a texture that were made anew.
 		changed(looks[4])
@@ -593,6 +619,27 @@ return keep({ Core, Time, Panes }, {
 			element:invalidate()
 			assert.equal(#stage.frame(), if a < 0.01 then 0 else 1, `alpha {a}`)
 		end
+	end),
+
+	["one that has the scene act once more is acted again, and only it"] = staged(function(stage)
+		local element, other = block(0, 0), block(50, 0)
+		stage.scene.root:addChild(element)
+		stage.scene.root:addChild(other)
+		settle(stage)
+		local a, b = count(element), count(other)
+		local again = false
+		element:update(function()
+			if not again then
+				again = true
+				stage.scene:act(0)
+				again = false
+			end
+		end)
+		for _ = 1, 60 do
+			stage.frame()
+		end
+		assert.equal({ a.acts, b.acts }, { 20, 10 })
+		assert.near(a.seconds, b.seconds, 0.11)
 	end),
 
 	["without keeping, each has every frame"] = staged(function(stage)

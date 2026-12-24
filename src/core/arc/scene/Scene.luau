@@ -295,7 +295,7 @@ function Scene.act(self: Scene, delta: number?)
 	end
 
 	if self.panes ~= nil then
-		self.panes:act(root)
+		self.panes:act(root, delta)
 	else
 		root:act(delta)
 	end

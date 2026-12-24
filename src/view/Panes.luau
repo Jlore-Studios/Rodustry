@@ -111,6 +111,8 @@ export type Panes = typeof(setmetatable(
 		clock: number,
 		ticks: number,
 		seconds: number,
+		-- The one that is acted now.
+		acting: Pane?,
 		-- How many of those that only had to wait have this frame.
 		most: number,
 	},
@@ -132,6 +134,7 @@ function Panes.new(): Panes
 		clock = 0,
 		ticks = 0,
 		seconds = 0,
+		acting = nil :: Pane?,
 		most = MOST,
 	}, Panes)
 end
@@ -188,6 +191,8 @@ local function newList(): any
 end
 
 function Panes.next(self: Panes, seconds: number, ticks: number)
+	-- After a frame that failed.
+	self.acting = nil
 	self.clock += seconds
 	self.ticks += ticks
 	self.seconds = seconds
@@ -360,8 +365,17 @@ function Panes.forget(self: Panes)
 	end
 end
 
--- What Scene.act does for the root and all that is in it.
-function Panes.act(self: Panes, root: any)
+-- What Scene.act does for the root and all that is in it. delta: in seconds.
+function Panes.act(self: Panes, root: any, delta: number)
+	local current = self.acting
+	if current ~= nil then
+		-- One of them has the scene act once more, to be laid out again (PlayerListFragment). Only it needs that.
+		current.element:updateVisibility()
+		if current.element.visibleField then
+			current.element:act(delta)
+		end
+		return
+	end
 	collect(self, root)
 	local scene, graphics = root.stage, Core.graphics :: any
 	local seconds, ticks = graphics.deltaTime, Time.delta
@@ -465,7 +479,9 @@ function Panes.act(self: Panes, root: any)
 		pane.moving = false
 		if element.visibleField then
 			scene.acted = false
+			self.acting = pane
 			element:act(graphics.deltaTime)
+			self.acting = nil
 			pane.moving = pane.moving or scene.acted
 			pane.owed = true
 			pane.now = pane.now or not pane.seen
