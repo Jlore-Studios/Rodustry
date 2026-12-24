@@ -3,6 +3,7 @@
 -- The game on a Roblox server (roblox/server/Game): real worlds of the API, with players' machines at the other end of
 -- the remotes, and a client of the port's that is given nothing but what a machine hears.
 
+local Api = require("../../src/api")
 local assert = require("../assert")
 local ByteBuffer = require("../../src/core/java/ByteBuffer")
 local Core = require("../../src/core/arc/Core") :: any
@@ -328,6 +329,29 @@ return keep({ Core, Vars }, {
 			local bo = it.machine("bo")
 			it.game:take(bo.player, Plain.encode({ type = "enter", session = 0, color = "red", mobile = 5 }))
 			assert.equal(it.game.seats[2].inside, true)
+			assert.equal(it.place.server.warnings, {})
+		end)
+	end,
+
+	["a client that has the names of the content isn't sent them, whatever others say they have"] = function()
+		setup(function(it)
+			it.game.options.deltas = true
+			local Plain = it.place.server.load("roblox/shared/Plain")
+			local reader = Api.packetReader()
+			local function enters(name: string, has: any): number
+				local one = it.machine(name)
+				it.game:take(one.player, Plain.encode({ type = "enter", session = 0, names = has }))
+				-- (No more than so many a second.)
+				it.place.now += 1
+				local packet = reader:read(one.packets[1])
+				assert.equal({ packet.kind.name, packet.inflated }, { "WorldStream", true } :: { any })
+				return buffer.len(one.packets[1])
+			end
+			local all = enters("ana")
+			assert.truthy(enters("bo", reader.names) < all - 3500)
+			for i, has in { 5, "", "9:9", string.rep("9", 5000), { reader.names } } :: { any } do
+				assert.truthy(enters(`cy{i}`, has) >= all - 50, i)
+			end
 			assert.equal(it.place.server.warnings, {})
 		end)
 	end,

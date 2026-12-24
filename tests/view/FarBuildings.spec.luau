@@ -320,6 +320,8 @@ return keep({ Core, Vars, Time }, {
 				return has, pause, after
 			end
 			local counts: { [string]: number } = {}
+			-- Whether each rested as the last frame ended.
+			local rested: { [string]: boolean } = {}
 			local shown = 0
 			-- The view comes by from the left, so many units in each frame of 2 ticks.
 			local ok, why = pcall(played, true, 400, 2, -1000, true, function(tick: number, seen: { [string]: Seen })
@@ -330,10 +332,12 @@ return keep({ Core, Vars, Time }, {
 						and math.abs(build.y - camera.position.y) <= 100
 					if tick > 2 and inside and not Idle.rests(build) then
 						shown += 1
-						-- it may have come to rest and woken since
-						late += if one.updates == counts[name] then 1 else 0
+						-- One that rested as the frame began may have been woken after its place in it, and has its
+						-- update in the next: by then it is one that didn't rest.
+						late += if one.updates == counts[name] and not rested[name] then 1 else 0
 					end
 					counts[name] = one.updates
+					rested[name] = Idle.rests(build)
 				end
 				camera.position.x += step
 			end)

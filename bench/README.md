@@ -10,6 +10,7 @@ How long the port takes for a tick (docs/PLAN.md, M17), on five worlds of `src/a
 | `fight` | 90 units against 40 and 36 turrets, 4 players who shoot, and hardly anything else. Nobody dies |
 | `logic` | 300 processors with six programs, 3,400 instructions a tick: math, memory, sensors, messages, turrets, 50 units, and 200 displays that are drawn |
 | `factory` | A base of a player's own at its best: 3,000 conveyors with items on them, 312 drills, 200 crafters, some ducts, nobody at war |
+| `ducts` | The same on Erekir: 3,000 ducts, duct routers and gates in 24 lines, of which a quarter each is full, nearly empty, blocked, and ends in routers |
 
 ```sh
 lune run bench                      # each once, against bench/baseline.json
