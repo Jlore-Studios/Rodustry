@@ -143,8 +143,24 @@ function Zones.built(build: any, team: number, count: number)
 		end
 	end
 	if count < 0 then
-		for _, waited in waits do
-			waited[build] = nil
+		dark[build] = nil
+		for kind, waited in waits do
+			local range = waited[build]
+			if range ~= nil then
+				waited[build] = nil
+				-- Perhaps nobody ever comes to where it waited.
+				far = range + MOVED
+				for row = (y - far) // SIZE + OFF, (y + far) // SIZE + OFF do
+					for column = (x - far) // SIZE + OFF, (x + far) // SIZE + OFF do
+						local list = waiting[kind][row * ROW + column]
+						local at = if list ~= nil then table.find(list, build) else nil
+						if at ~= nil then
+							list[at] = list[#list]
+							list[#list] = nil
+						end
+					end
+				end
+			end
 		end
 	end
 end

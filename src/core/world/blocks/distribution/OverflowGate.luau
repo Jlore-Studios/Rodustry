@@ -58,23 +58,15 @@ OverflowGate.buildClass = OverflowGateBuild
 
 local ASK = { 2, 3, 1 }
 
--- By gate: who it was asked for last, and relativeToEdge(who.tile), which is asked for once for each item that an unloader has.
-local asked: { [any]: any } = setmetatable({}, { __mode = "k" }) :: any
+-- relativeToEdge(source.tile), which is asked for once for each item that an unloader has. The gate itself keeps the last answer
+-- (askedOf and what follows): in a table by gate the source, which leads back to the gate, would hold it for ever.
 local function facing(self: any, source: any): number
-	local held = asked[self]
-	if held == nil then
-		held = {}
-		asked[self] = held
-	elseif
-		held.source == source
-		and held.from == source.tile
-		and held.tile == self.tile
-		and held.block == source.block
-	then
-		return held.side
+	local from, tile, block = source.tile, self.tile, source.block
+	if self.askedOf == source and self.askedFrom == from and self.askedAt == tile and self.askedBlock == block then
+		return self.askedSide
 	end
-	local side = self:relativeToEdge(source.tile)
-	held.source, held.from, held.tile, held.block, held.side = source, source.tile, self.tile, source.block, side
+	local side = self:relativeToEdge(from)
+	self.askedOf, self.askedFrom, self.askedAt, self.askedBlock, self.askedSide = source, from, tile, block, side
 	return side
 end
 

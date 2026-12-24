@@ -72,8 +72,6 @@ type Fields = {
 	hurt: { [number]: Hurt? },
 	-- By team: how often its tree of buildings changed.
 	changes: { [number]: number },
-	-- By overdrive projector: the buildings that it boosts, and what they were found by.
-	boosted: { [any]: any },
 	-- All ores present on the map - can be wall or floor.
 	allPresentOres: Seq.Seq,
 	-- All ores available on this map.
@@ -149,7 +147,6 @@ function BlockIndexer.new(): BlockIndexer
 			damagedTiles = {},
 			hurt = {},
 			changes = {},
-			boosted = setmetatable({}, { __mode = "k" }) :: any,
 			allPresentOres = Seq.new(),
 			allOres = ObjectIntMap.new(),
 			allWallOres = ObjectIntMap.new(),
@@ -182,7 +179,6 @@ function BlockIndexer.new(): BlockIndexer
 
 		self.damagedTiles = {}
 		self.hurt = {}
-		self.boosted = setmetatable({}, { __mode = "k" }) :: any
 		Zones.cleared()
 		self.floorMap = {}
 		self.activeTeams = Seq.new()
@@ -573,7 +569,8 @@ local function eachBoostable(self: BlockIndexer, from: any, range: number, cons:
 		return false
 	end
 	local changes = self.changes[team.id + 1]
-	local held = self.boosted[from]
+	-- a field of the projector, since a table by projector would hold it for ever: what it found leads back to it
+	local held = rawget(from, "boostedOnes")
 	if
 		held == nil
 		or held.tree ~= buildings
@@ -594,7 +591,7 @@ local function eachBoostable(self: BlockIndexer, from: any, range: number, cons:
 			end
 		end)
 		held = { tree = buildings, changes = changes, range = range, x = wx, y = wy, found = found }
-		self.boosted[from] = held
+		from.boostedOnes = held
 	end
 	for _, build in held.found do
 		cons(build)
