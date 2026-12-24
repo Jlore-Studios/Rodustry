@@ -93,12 +93,17 @@ SurfaceGui's costs more than the gui does by standing there.
 **Flags**, 2,000 plain parts: as the game's -0.30, with `CastShadow` 0.57, with `CanQuery` and the like 0.28, Plastic -0.24, Neon 0.78, half clear 2.02, clear 0.94, `GlobalShadows` off 1.23, cylinders for discs 2.51. Decals as large as the view, one over the other: 4 of them 0.31, 16 of them 0.60.
 So the flags are right as they are, a cylinder is no cheaper disc than a Decal, and filling the screen many times costs next to nothing.
 
-`Order` is still to come, and `UVOffset` again.
+**Order**: Decals keep to their heights at 0.03 studs a level, in all eight rows: one image or two, half clear, small on large, SurfaceGuis between them, twelve to a stack, and after `BulkMoveTo` from the wrong way around. SurfaceGuis don't: with them a picture was drawn over a plain part one level
+above it (row 6). Characters still have one, so a character can show over a plain part that is one level higher.
+
+`UVOffset` has to be run again.
 
 ## What was done
 
 - **A sprite is a Decal** (`lane/objects-02-decals`): `PartBackend` shows a page's cell, a part of an image and a mirrored one by `UVScale` and `UVOffset`. Only characters, icons among them and scenes have a SurfaceGui still. In the fight that is 1,087 SurfaceGuis and as many ImageLabels less of what is
   seen, and the parked ones are Decals too. The pictures of `tools/play/fight.txt` are the same to the byte. The script takes 0.982, 0.990 and 0.967 of the time in three runs of `tools/frame/pair.sh`, so it is no slower.
+  Nothing leaned on the fault of row 6. `Levels` puts a sprite above all it touches that was drawn before it, so a plain part is only above a picture that it is to cover. In 21 pictures of `tools/play` (the fight, `units.txt`, and one with selections, plans, ranges and buildings pointed at) no picture shares its height with a
+  plain part that it touches, and those one level under a plain part are under lines, beams and lights that upstream draws after them. A battery's light (`DrawPower`) and a mender's pulse (`MendProjector`) are among these: SurfaceGuis could hide them. No character was in the world in those pictures.
   A page's size has to be known for it: 1024, or a pack's `pageWidth` and `pageHeight`.
 
 ## What the parts of the fight are
@@ -112,8 +117,7 @@ By `tools/play/fight.txt` on 2026-12-24, in a picture with 1,183 parts near the 
 
 ## Next
 
-1. What `Order` shows. If Decals of one image don't keep to their heights, `ZIndex` or more height between the levels has to do it.
-2. The fight in Studio again. The rest of the 9 ms that isn't gone then says what is next.
-3. Fewer images on the screen, if draw calls still count: 1,000 Decals of one image are 7 calls, and of 50 are 840. Pages by what is drawn together (`tools/upload/lib.luau`).
+1. The fight in Studio again. The rest of the 9 ms that isn't gone then says what is next.
+2. Fewer images on the screen, if draw calls still count: 1,000 Decals of one image are 7 calls, and of 50 are 840. Pages by what is drawn together (`tools/upload/lib.luau`).
 
 Not worth it, by the numbers: cylinders for discs, `Parent` in place of moving away, other flags or materials, baking against overdraw.
