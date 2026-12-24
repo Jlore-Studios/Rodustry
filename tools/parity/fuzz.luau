@@ -587,8 +587,9 @@ end
 -- What the theme `each` goes through, always in the same order: every block with a building, by what happens to it.
 local PAIRS: { { string } } = {}
 do
-	local HAPPENS =
-		words("off half hurt kill slow fast replaced again turn set clear team burn built stopped taken left health")
+	local HAPPENS = words(
+		"off half hurt kill slow fast replaced again turn set clear team burn built stopped taken left health cut choked"
+	)
 	local all = {}
 	for name in fields do
 		if blocks[name] and not string.find(blocks[name].buildVisibility["$static"], "hidden") then
@@ -969,7 +970,7 @@ local function make(themeName: string, seed: number, times: number): Object
 	local used: { [number]: Object } = {}
 	local lots: { Object } = {}
 	-- What happens to which, and what is to be built where nothing stands yet.
-	local happens: { { record: Object, what: string } } = {}
+	local happens: { { record: Object, what: string, near: { Object }? } } = {}
 	-- Now and then the blocks go up to the very edge of the map.
 	local edge = if chance(0.3) then 0 else 1
 	-- Whether there is less power than is wanted.
@@ -1361,8 +1362,10 @@ local function make(themeName: string, seed: number, times: number): Object
 				local record = put(name, bx, by, rotation)
 				if record then
 					stock(record)
+					local before = #list
 					surround(name, bx, by, record.config)
-					table.insert(happens, { record = record, what = what })
+					local near = table.move(list, before + 1, #list, 1, {})
+					table.insert(happens, { record = record, what = what, near = near })
 				end
 			end
 		end
@@ -1600,6 +1603,12 @@ local function make(themeName: string, seed: number, times: number): Object
 		end
 		table.insert(actions, action)
 	end
+	if theme.each then
+		-- what would keep a block from being built
+		for _, rule in words("limitMapArea env editor bannedBlocks blockLimits unitCap unitWhitelist") do
+			scenario.rules[rule] = nil
+		end
+	end
 	local workers: { Object } = {}
 	for _, one in happens do
 		local record, what = one.record, one.what
@@ -1635,6 +1644,21 @@ local function make(themeName: string, seed: number, times: number): Object
 			act("rotate", record, { tick = at, rotation = (record.rotation + math.random(3)) % 4 })
 		elseif what == "set" or what == "clear" then
 			act("config", record, { tick = at, config = if what == "set" then config(record.block) or NULL else NULL })
+		elseif what == "cut" or what == "choked" then
+			-- All that feeds it goes for a while, or all that it may give to.
+			local back = at + math.random(20, 150)
+			for _, other in one.near :: { Object } do
+				if (string.find(other.block, "%-source$") ~= nil) == (what == "cut") and not gone[other] then
+					act("remove", other, { tick = at })
+					act("place", other, {
+						tick = math.min(back + math.random(0, 9), ticks - 1),
+						block = other.block,
+						rotation = other.rotation,
+						config = other.config,
+					})
+					gone[other] = true
+				end
+			end
 		elseif what == "team" then
 			act("prop", record, { tick = at, what = "team", value = { team = "crux" } })
 			if chance(0.7) then
