@@ -43,6 +43,8 @@ export type Backend = {
 	-- top left of one. The left and the top are from 0 to 1.
 	setPart: (self: any, sprite: Sprite, u: number, v: number, u2: number, v2: number) -> (),
 	setColor: (self: any, sprite: Sprite, red: number, green: number, blue: number, alpha: number) -> (),
+	-- Has a sprite of an image show another, where it is and as large and as colored as it is. False if it can't.
+	setLook: ((self: any, sprite: Sprite, look: Look) -> boolean)?,
 	-- Moves count sprites at once. placements holds x, y, level and rotation for each in turn.
 	move: (self: any, sprites: { Sprite }, placements: { number }, count: number) -> (),
 	-- Takes a sprite off the screen. Moving it brings it back.

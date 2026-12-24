@@ -41,6 +41,8 @@ local REST = 2048
 -- A sprite, and what the backend was last told about it.
 type Slot = {
 	sprite: Backend.Sprite,
+	-- What it shows: its pool's, but for one that came with the others of the image before (follow).
+	look: Backend.Look,
 	shown: boolean,
 	x: number,
 	y: number,
@@ -280,6 +282,9 @@ type Pool = {
 	object: string?,
 	-- How many more there are that pictures have.
 	out: number,
+	-- Of an image that is one of an animation's, all of them that were shown, by their numbers, and its own.
+	turns: { [number]: Pool }?,
+	turn: number,
 }
 
 -- What a picture has at one place in its order: as show was asked for it, with x and y from the picture's place.
@@ -375,6 +380,8 @@ export type SpriteFrame = typeof(setmetatable(
 		find: Find?,
 		-- A number for each font's page seen, to name its pools by.
 		pages: { [any]: number },
+		-- The pools of each fluid's images (follow).
+		fluids: { [string]: { [number]: Pool } },
 		pageCount: number,
 		options: Options,
 		boards: Boards?,
@@ -437,6 +444,10 @@ export type SpriteFrame = typeof(setmetatable(
 -- Differences smaller than these aren't sent: a hundredth of a pixel, at 32 pixels to a tile.
 local STILL = 0.0025
 local STILL_TURN = 0.01
+-- How many images a fluid has (Liquid.animationFrames), and how many of them a frame may be ahead of the last one.
+local FLUID_FRAMES, BACK = 50, 10
+-- A group shows what is in it.
+local GROUP: Backend.Look = table.freeze({ kind = "image", u = 0, v = 0, u2 = 1, v2 = 1 }) :: any
 -- A sprite's bytes in the draw list's data, which DrawList.luau lays out. Reading them here is several calls less for each.
 local STRIDE = 92
 local readu8, readu32, readf32 = buffer.readu8, buffer.readu32, buffer.readf32
@@ -496,6 +507,7 @@ function SpriteFrame.new(backend: Backend.Backend, options: Options?): SpriteFra
 		keep = 600,
 		find = given.find,
 		pages = {},
+		fluids = {},
 		pageCount = 0,
 		options = given,
 		shown = (setmetatable({}, { __mode = "k" }) :: any) :: { [any]: { [number]: Shown } },
@@ -560,6 +572,8 @@ local function poolOf(
 			idle = 0,
 			object = nil,
 			out = 0,
+			turns = nil,
+			turn = 0,
 		}
 		self.pools[key] = pool
 		table.insert(self.order, pool)
@@ -583,8 +597,31 @@ local function imagePool(self: SpriteFrame, image: string, u: number, v: number,
 	if image == "white" then
 		return rectPool(self)
 	end
-	local key = if u == 0 and v == 0 and u2 == 1 and v2 == 1 then image else `{image}\0{u}\0{v}\0{u2}\0{v2}`
-	return poolOf(self, key, "image", image, u, v, u2, v2)
+	local part = if u == 0 and v == 0 and u2 == 1 and v2 == 1 then "" else `\0{u}\0{v}\0{u2}\0{v2}`
+	local pool = poolOf(self, image .. part, "image", image, u, v, u2, v2)
+	if pool.turns == nil and self.backend.setLook ~= nil then
+		local fluid, turn = string.match(image, "^(fluid%-%a+%-)(%d+)$")
+		if fluid ~= nil and turn ~= nil then
+			local turns = self.fluids[fluid .. part] or {}
+			self.fluids[fluid .. part] = turns
+			pool.turns, pool.turn = turns, tonumber(turn) :: number
+			turns[pool.turn] = pool
+		end
+	end
+	return pool
+end
+
+-- A fluid's next image takes the place of the one before wherever that was shown: all of a base's tanks and conduits change theirs in one frame. So the
+-- pool gets the sprites of the one before, which only have to show another image, where as many others would be made or moved, and those hidden.
+local function follow(pool: Pool, turns: { [number]: Pool })
+	for back = 1, BACK do
+		local before = turns[(pool.turn - back) % FLUID_FRAMES]
+		if before ~= nil and before ~= pool and before.last > 0 and before.used == 0 then
+			pool.slots, before.slots = before.slots, pool.slots
+			pool.last, before.last = before.last, pool.last
+			return
+		end
+	end
 end
 
 -- The pool of a character of a font.
@@ -803,9 +840,10 @@ local function clipped(
 	return true, x, y, width, height
 end
 
-local function slotOf(sprite: Backend.Sprite): Slot
+local function slotOf(sprite: Backend.Sprite, look: Backend.Look): Slot
 	return {
 		sprite = sprite,
+		look = look,
 		shown = false,
 		x = 0,
 		y = 0,
@@ -827,7 +865,19 @@ end
 
 local function newSlot(self: SpriteFrame, pool: Pool): Slot
 	self.made += 1
-	return slotOf(self.backend:create(pool.look))
+	return slotOf(self.backend:create(pool.look), pool.look)
+end
+
+-- A slot of another image's (follow) shows the pool's, or is a new one if that can't be.
+local function relook(self: SpriteFrame, pool: Pool, slot: Slot): Slot
+	local backend, look = self.backend, pool.look
+	if (backend.setLook :: any)(backend, slot.sprite, look) then
+		slot.look = look
+		return slot
+	end
+	self.made -= 1
+	(backend.spare or backend.destroy)(backend, slot.sprite)
+	return newSlot(self, pool)
 end
 
 local function colorSlot(self: SpriteFrame, slot: Slot, color: number, alpha: number)
@@ -860,7 +910,7 @@ local function takeOut(self: SpriteFrame, pool: Pool): Slot
 		local slot = slots[last]
 		slots[last] = nil
 		pool.last = math.min(pool.last, last - 1)
-		return slot
+		return if slot.look ~= pool.look then relook(self, pool, slot) else slot
 	end
 	return newSlot(self, pool)
 end
@@ -917,9 +967,15 @@ local function show(
 	end
 	local used = pool.used + 1
 	pool.used = used
+	if used == 1 and pool.last == 0 and pool.turns ~= nil then
+		follow(pool, pool.turns)
+	end
 	local slot = pool.slots[used]
 	if slot == nil then
 		slot = newSlot(self, pool)
+		pool.slots[used] = slot
+	elseif slot.look ~= pool.look then
+		slot = relook(self, pool, slot)
 		pool.slots[used] = slot
 	end
 	local owner = self.owner
@@ -2334,7 +2390,7 @@ local function groupShot(self: SpriteFrame, shot: Shot): boolean
 	if shot.group == nil then
 		emptyShot(self, shot)
 		shot.group = backend:createGroup()
-		shot.slots[1] = slotOf(shot.group)
+		shot.slots[1] = slotOf(shot.group, GROUP)
 	end
 	local group, x, y = shot.group, (left + right) / 2, (bottom + top) / 2
 	backend:sizeGroup(group, right - left, top - bottom, shot.count)
@@ -3308,6 +3364,7 @@ function SpriteFrame.destroy(self: SpriteFrame, spares: boolean?)
 	table.clear(self.leaving)
 	table.clear(self.pools)
 	table.clear(self.order)
+	table.clear(self.fluids)
 	table.clear(self.shown)
 	table.clear(self.quick)
 	table.clear(self.printed)

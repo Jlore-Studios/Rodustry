@@ -200,6 +200,16 @@ local function repeating(look: Backend.Look, asset: Assets.Asset): boolean
 	return look.repeats == true and asset.left == nil
 end
 
+-- A decal's sprite shows a look, as it is mirrored.
+local function dress(sprite: PartSprite, look: Backend.Look, asset: Assets.Asset)
+	local before = sprite.asset
+	sprite.look, sprite.asset = look, asset
+	if before == nil or before.image ~= asset.image then
+		(sprite.decal :: Decal).Texture = asset.image
+	end
+	place(sprite)
+end
+
 -- One that waits and can be of a look, made so, or nil.
 local function another(self: PartBackend, look: Backend.Look): PartSprite?
 	if self.waiting == 0 or look.kind == "glyph" or look.object ~= nil or look.scene ~= nil then
@@ -217,18 +227,15 @@ local function another(self: PartBackend, look: Backend.Look): PartSprite?
 		return nil
 	end
 	self.waiting -= 1
-	local before = sprite.asset
-	sprite.look, sprite.asset, sprite.flipX, sprite.flipY = look, asset, false, false
+	sprite.flipX, sprite.flipY = false, false
 	if asset == nil then
+		sprite.look, sprite.asset = look, nil
 		if look.image ~= nil then
 			sprite.part.Color = MISSING
 		end
 		return sprite
 	end
-	if before == nil or before.image ~= asset.image then
-		(sprite.decal :: Decal).Texture = asset.image
-	end
-	place(sprite)
+	dress(sprite, look, asset)
 	return sprite
 end
 
@@ -309,6 +316,15 @@ local function tile(sprite: PartSprite)
 	local tall = size.Z / math.max(NARROWEST, shows[4] - shows[2])
 	texture.StudsPerTileU, texture.StudsPerTileV = wide, tall
 	texture.OffsetStudsU, texture.OffsetStudsV = OFFSET * shows[1] * wide, OFFSET * shows[2] * tall
+end
+
+function PartBackend.setLook(self: PartBackend, sprite: PartSprite, look: Backend.Look): boolean
+	local asset = if look.image ~= nil then self.assets:get(look.image) else nil
+	if sprite.form ~= DECAL or sprite.look.object ~= nil or asset == nil or repeating(look, asset) then
+		return false
+	end
+	dress(sprite, look, asset)
+	return true
 end
 
 function PartBackend.setPart(_self: PartBackend, sprite: PartSprite, u: number, v: number, u2: number, v2: number)

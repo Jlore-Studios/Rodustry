@@ -485,6 +485,45 @@ return {
 		assert.equal({ backend.waiting, #backend.folder:GetChildren(), #backend.parts }, { 0, 0, 0 })
 	end,
 
+	["a sprite that is told to show another image looks as one that was made of it, where it is"] = function()
+		local backend, _, assets = setup()
+		assets:add({
+			ray = { image = "rbxassetid://8", width = 32, height = 32, left = 100, top = 200 },
+			arc = { image = "rbxassetid://8", width = 16, height = 24, left = 300, top = 20 },
+			wave = { image = "rbxassetid://9", width = 48, height = 16 },
+		})
+		local function told(name: string): any
+			local sprite = backend:create(look("image", name, 0.25, 0.75))
+			backend:setFlip(sprite, true, false)
+			backend:setSize(sprite, 8, 6)
+			backend:setColor(sprite, 0.5, 0.25, 1, 0.5)
+			backend:move({ sprite }, { 3, 4, 5, 30 }, 1)
+			return sprite
+		end
+		for _, from in { "ray", "arc", "wave" } do
+			for _, to in { "ray", "arc", "wave" } do
+				local sprite, new = told(from), told(to)
+				local part = sprite.part
+				assert.equal(backend:setLook(sprite, look("image", to, 0.25, 0.75)), true)
+				assert.equal(sprite.part == part, true)
+				assert.equal(sprite.part.CFrame, new.part.CFrame)
+				assert.equal(sprite.part.Size, new.part.Size)
+				for _, name in { "Texture", "Color3", "Transparency", "UVScale", "UVOffset", "Face" } do
+					assert.equal(sprite.decal[name], new.decal[name], `{from} to {to}: {name}`)
+				end
+				-- Mirrored again, it is the new one's part of the page.
+				backend:setFlip(sprite, false, true)
+				backend:setFlip(new, false, true)
+				assert.equal(sprite.decal.UVOffset, new.decal.UVOffset)
+			end
+		end
+		-- What isn't an image, or is one that isn't there.
+		assert.equal(backend:setLook(told("ray"), look("image", "nowhere")), false)
+		assert.equal(backend:setLook(told("nowhere"), look("image", "ray")), false)
+		assert.equal(backend:setLook(told("ray"), look("rect")), false)
+		assert.equal(backend:setLook(backend:create(look("rect")), look("image", "ray")), false)
+	end,
+
 	["images' parts that are to be ready are made a few in a frame, and look as new ones do"] = function()
 		local backend, _, assets = setup()
 		assets:add({ ray = { image = "rbxassetid://8", width = 32, height = 32, left = 100, top = 200 } })
