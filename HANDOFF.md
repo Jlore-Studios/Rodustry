@@ -68,6 +68,9 @@ day before, and has two grave faults that v0.1.2 fixes. What shows that Part 1 i
    client. #600, which has a sprite change its part of an image less often, gained nothing in Studio and stayed out.
    In the usual fight of 121 units they are 53.1 frames for 50.7 (script 6.1 ms, render thread 11.6). Sector 27 holds 60 at its core and at its
    most crowded spot, 95 in 100 of its frames within 20.5 ms. What is left for 60 is that fight: some 2 ms.
+   **A late client gives the game less of each frame** (#620, `Share`), in turns within one run: the usual fight has 57.7 frames for 54.0 (script 5.1 ms
+   for 6.1, 99 in 100 within 23.4 ms for 24.4), sector 27's most crowded spot 59.3 for 54.2, its core 60 either way. The game's own frames are 32 ms
+   apart in that fight for 26, and what moves glides on in between. Who presses or drags something has the whole budget.
    **Its server under attack** (a hundred units that shoot at its most crowded place, server and client on one laptop) has 53 to 58 ticks a
    second with the twentieth batch (#565, #597), 44 to 48 before (one run after, two before). The longest update of 20 s takes 99 to 114 ms for 130 to 156.
    **A flight over sector 27** at 24 tiles a second (#611): our script takes 7.3 ms at most in 95 of 100 frames where it was 9.0, and 9.5 in 99 for
