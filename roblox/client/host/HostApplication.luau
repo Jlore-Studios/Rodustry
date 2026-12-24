@@ -6,7 +6,8 @@
 --   app:addListener(...)
 --   app:init()
 --   app:frame(seconds)                                           a frame, which raises what goes wrong in it
---   app:step(seconds, loaded)                                    on RenderStepped: a frame, and what comes after a fault
+--   app:step(seconds, loaded)                                    on RenderStepped: as much of a frame as there is time for (Pace), and
+--                                                                what comes after a fault
 --
 -- A phone or a tablet, whose player has fingers, is Android to the game; anything else is a desktop.
 local Players = game:GetService("Players")
@@ -21,6 +22,7 @@ local Speakers = require("../audio/Speakers")
 local TextPrompt = require("./TextPrompt")
 local Breaks = require("../Breaks")
 local Notices = require("../Notices")
+local Pace = require("../Pace")
 
 local arc = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core"):WaitForChild("arc")
 local util = arc:WaitForChild("util")
@@ -47,6 +49,12 @@ HostApplication.MOST_FAILURES = 300
 
 export type HostApplication = any
 
+-- What went wrong, with where: what drew into a list has said that already (Screen.into).
+local function traced(fault: any): string
+	local text = tostring(fault)
+	return if string.find(text, "\n", 1, true) == nil then `{text}\n{debug.traceback()}` else text
+end
+
 -- files are the player's from their last visit, none without them. What sounds there are, they say too (SoundPack).
 function HostApplication.new(parent: Instance, assets: Assets.Assets, files: HostFiles.HostFiles?): HostApplication
 	-- Roblox says which the player is likely to use, and a device with fingers alone may still say that it has a mouse and
@@ -72,13 +80,28 @@ function HostApplication.new(parent: Instance, assets: Assets.Assets, files: Hos
 		-- The host's: puts right what a frame that failed left half done.
 		recover = nil :: (() -> ())?,
 		failures = 0,
-		running = false,
+		-- Whether the game has loaded, and what runs its frames.
+		loaded = false,
+		pace = nil :: Pace.Pace?,
+		-- The host's: moves what the player looks at, in each of Roblox's frames, so many seconds after the last, at a time.
+		between = nil :: ((seconds: number, at: number) -> ())?,
 		fault = nil :: string?,
 	}, HostApplication)
+	self.pace = Pace.new(function(seconds: number)
+		self:guarded(seconds)
+	end, function(seconds: number, at: number)
+		if self.between ~= nil then
+			local ok, fault = xpcall(self.between, traced, seconds, at)
+			if not ok then
+				self:failed(fault)
+			end
+		end
+	end)
 	Core.app = self
 	-- The game's clock goes on by the frames from here (Time.updateGlobal). Files and saves have dates.
 	Time.setMillis(DateTime.now().UnixTimestampMillis)
 	Threads.setRest(Breaks.rest)
+	Threads.setSlice(Breaks.slice)
 	Threads.setBeside(Breaks.beside)
 	self.files = files or HostFiles.new()
 	self.files:use()
@@ -169,43 +192,42 @@ function HostApplication.frame(self: HostApplication, seconds: number)
 	end
 end
 
--- What went wrong, with where: what drew into a list has said that already (Screen.into).
-local function traced(fault: any): string
-	local text = tostring(fault)
-	return if string.find(text, "\n", 1, true) == nil then `{text}\n{debug.traceback()}` else text
+-- A frame of Roblox's, on RenderStepped. The game's own runs in as many of them as it takes (Pace), and in each what the player
+-- looks at moves.
+function HostApplication.step(self: HostApplication, seconds: number, loaded: boolean)
+	if self.failures >= HostApplication.MOST_FAILURES then
+		return
+	end
+	self.loaded = loaded
+	self.pace:step(seconds)
 end
 
 -- A frame, after which the game goes on whatever went wrong in it. Upstream's client closes with a report at any fault,
 -- and here that would throw a player out of the server for a button that fails. So the log says what it was, once, and the
 -- next frame comes. A game that hasn't loaded has none, and one whose every frame fails is over.
-function HostApplication.step(self: HostApplication, seconds: number, loaded: boolean)
-	if self.failures >= HostApplication.MOST_FAILURES then
-		return
-	end
-	-- A frame that reads one of the game's files waits for the server, and Roblox's next ones don't wait for it.
-	if self.running then
-		return
-	end
-	self.running = true
-	Breaks.begin()
+function HostApplication.guarded(self: HostApplication, seconds: number)
 	local ok, fault = xpcall(self.frame, traced, self, seconds)
-	self.running = false
 	if ok then
 		self.failures = 0
 		return
 	end
-	if fault ~= self.fault then
-		self.fault = fault
-		warn(`Rodustry: a frame failed: {fault}`)
-	end
+	self:failed(fault)
 	-- Or the next frame would hear the same key again, and fail as this one did.
 	self.input:postUpdate()
 	if self.recover ~= nil then
 		self.recover()
 	end
-	self.failures = if loaded then self.failures + 1 else HostApplication.MOST_FAILURES
+	self.failures = if self.loaded then self.failures + 1 else HostApplication.MOST_FAILURES
 	if self.failures >= HostApplication.MOST_FAILURES then
 		Players.LocalPlayer:Kick("The game had a problem and had to stop. Join again to go on.")
+	end
+end
+
+-- Says what went wrong, once.
+function HostApplication.failed(self: HostApplication, fault: string)
+	if fault ~= self.fault then
+		self.fault = fault
+		warn(`Rodustry: a frame failed: {fault}`)
 	end
 end
 

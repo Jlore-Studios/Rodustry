@@ -4,7 +4,10 @@
 -- that show them.
 --
 --   stage:game()               a frame of the game's: Vars.renderer updates and draws, in a world or in the menu
+--   stage:between(seconds, at) a frame of the screen's: what moves, and the camera, go on, whether the game has a frame or not
 --   stage:frame(x, y, draw)    a frame of what draw draws, for a scene without a game
+--
+-- The game's frame can take several of the screen's (Pace, which stage.pace is then). Without one, game() ends with between().
 --
 -- What draws between two frames, as a world does when it loads, draws into the next frame's list.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -26,6 +29,7 @@ local OwnerCampaign = require(rodustry:WaitForChild("view"):WaitForChild("OwnerC
 local ArcCamera = require(graphics:WaitForChild("Camera")) :: any
 local Core = require(arc:WaitForChild("Core")) :: any
 local Draw = require(graphics:WaitForChild("g2d"):WaitForChild("Draw")) :: any
+local Glides = require(rodustry:WaitForChild("view"):WaitForChild("Glides")) :: any
 local Board = require(rodustry:WaitForChild("view"):WaitForChild("Board")) :: any
 local DrawList = require(rodustry:WaitForChild("view"):WaitForChild("DrawList")) :: any
 local Groups = require(rodustry:WaitForChild("core"):WaitForChild("gen"):WaitForChild("Groups")) :: any
@@ -70,6 +74,21 @@ export type Stage = typeof(setmetatable(
 		y: number,
 		width: number,
 		last: Drawn,
+		-- What says when a frame of the game's began and what the time is, if its frames can take several of the screen's.
+		pace: { began: number, time: number }?,
+		-- Where all is shown, which the game doesn't know, and how far a shake has the camera from there.
+		glides: any,
+		shakeX: number,
+		shakeY: number,
+		-- The player's unit, and where it and the player are shown. They aren't late.
+		unit: any,
+		unitAhead: any,
+		playerAhead: any,
+		-- When the game's last frame began, and whether what is shown is being changed, as by a frame that waits.
+		since: number,
+		showing: boolean,
+		-- Whether the camera has to stay where the world was drawn (edged).
+		bound: boolean,
 	},
 	Stage
 ))
@@ -82,7 +101,7 @@ function Stage.new(camera: Camera, parent: Instance): Stage
 	Core.camera = ArcCamera.new()
 	-- One white pixel, which plain shapes draw with. The sprites come with the manifest.
 	Core.atlas = TextureAtlas.blankAtlas()
-	return setmetatable({
+	local self: any = {
 		assets = assets,
 		list = list,
 		rig = CameraRig.new(camera, parent),
@@ -100,7 +119,23 @@ function Stage.new(camera: Camera, parent: Instance): Stage
 		y = 0,
 		width = 0,
 		last = { renderer = nil, world = nil, x = 0, y = 0, width = 0, height = 0, margin = 0 } :: Drawn,
-	}, Stage)
+		pace = nil,
+		shakeX = 0,
+		shakeY = 0,
+		unit = nil,
+		unitAhead = Glides.Ahead.new(),
+		playerAhead = Glides.Ahead.new(),
+		since = 0,
+		showing = false,
+		bound = false,
+	}
+	self.glides = Glides.new(function(entity: any): any
+		if entity == self.unit then
+			return self.unitAhead
+		end
+		return if entity == Vars.player then self.playerAhead else nil
+	end)
+	return setmetatable(self, Stage) :: any
 end
 
 -- Draws a frame with what draw does, centered on a world position.
@@ -130,6 +165,7 @@ end
 
 -- After a frame that failed.
 function Stage.recover(self: Stage)
+	self.showing = false
 	clean(self.list)
 end
 
@@ -197,6 +233,105 @@ local function draw(self: Stage, renderer: any)
 	end
 end
 
+-- The game has its places as of its frame's beginning.
+local function aim(self: Stage)
+	local pace, camera = self.pace, Core.camera
+	local at, now = 0, 0
+	if pace ~= nil then
+		at, now = pace.began, pace.time
+	else
+		at = self.since + Core.graphics:getDeltaTime()
+		now = at
+	end
+	self.glides:aim(at, camera.position.x, camera.position.y, camera.height)
+
+	local player = Vars.player
+	local unit = if player ~= nil and not player:dead() then player.unit else nil
+	local ahead, along, went = self.unitAhead, self.playerAhead, at - self.since
+	self.since = at
+	if unit ~= self.unit then
+		self.unit = unit
+		ahead:forget()
+		along:forget()
+	end
+	if unit == nil then
+		if player ~= nil then
+			along:set(player.x, player.y, 0, 0, at, now)
+		end
+		return
+	end
+	local vx, vy = 0, 0
+	if Vars.state:isPaused() then
+		vx, vy = 0, 0
+	elseif unit:isFlying() then
+		vx, vy = unit.vel.x * 60, unit.vel.y * 60
+	elseif ahead.known and went > 0 then
+		-- One on the ground may stand before a wall, however fast it means to go.
+		vx, vy = (unit.x - ahead.x) / went, (unit.y - ahead.y) / went
+		if math.abs(vx * went) > Glides.Ahead.FAR or math.abs(vy * went) > Glides.Ahead.FAR then
+			vx, vy = 0, 0
+		end
+	end
+	ahead:set(unit.x, unit.y, vx, vy, at, now)
+	along:set(player.x, player.y, vx, vy, at, now)
+end
+
+-- A frame of the screen's, so many seconds after the last, at a time. It touches nothing of the game's, whose frame may be under
+-- way, and reads nothing of it either.
+function Stage.between(self: Stage, seconds: number, at: number)
+	local view, glides = self.view, self.glides
+	if view == nil or view.hidden or self.showing or glides.eye.height == 0 then
+		return
+	end
+	local eye = glides.eye
+	local x, y, height = eye.x, eye.y, eye.height
+	glides:advance(at, seconds)
+	view:glide(glides.x, glides.y)
+	if self.bound then
+		eye.x, eye.y, eye.height = x, y, height
+		return
+	end
+	self.rig:look(eye.x + self.shakeX, eye.y + self.shakeY, eye.height)
+end
+
+export type Seen = { x: number, y: number, height: number }
+
+-- What the player sees now, or nil if the game's camera is just there.
+function Stage.sees(self: Stage): Seen?
+	local eye, camera = self.glides.eye, Core.camera
+	if self.pace == nil or eye.height == 0 or self.view == nil or self.view.hidden then
+		return nil
+	end
+	local at = camera.position
+	if eye.x == at.x and eye.y == at.y and eye.height == camera.height then
+		return nil
+	end
+	return { x = eye.x, y = eye.y, height = eye.height }
+end
+
+-- Runs what goes by the camera with what the player saw then, as a click: it means what was under it. As far as that moves the
+-- camera, the game's goes.
+function Stage.through(_self: Stage, seen: Seen, run: () -> ())
+	local camera = Core.camera
+	local position = camera.position
+	local x, y, width, height = position.x, position.y, camera.width, camera.height
+	if height <= 0 then
+		run()
+		return
+	end
+	position:set(seen.x, seen.y)
+	local fromX, fromY = position.x, position.y
+	camera.width, camera.height = width * seen.height / height, seen.height
+	camera:update()
+	local ok, fault = xpcall(run :: () -> any, debug.traceback)
+	position:set(x + (position.x - fromX), y + (position.y - fromY))
+	camera.width, camera.height = width, height
+	camera:update()
+	if not ok then
+		error(fault, 0)
+	end
+end
+
 -- Draws a frame of the game, which Vars.renderer makes, and shows it. A menu has no world: its own picture is the
 -- interface's.
 function Stage.game(self: Stage)
@@ -226,10 +361,16 @@ function Stage.game(self: Stage)
 		self.appearances:update()
 	end
 	local renderer = Vars.renderer
-	self.rests = self.rests and not Vars.state:isMenu()
+	local camera, glides = Core.camera, self.glides
+	local menu = Vars.state:isMenu()
+	self.rests = self.rests and not menu
+	if not menu then
+		aim(self)
+	end
 	-- With pixelate, something else than draw has the camera.
-	if renderer.pixelate or Vars.state:isMenu() then
+	if renderer.pixelate or menu then
 		self.rests, self.ticks, self.last.renderer = false, 0, nil
+		self.x, self.y = camera.position.x, camera.position.y
 		list.board = nil
 		renderer:update()
 	else
@@ -242,23 +383,34 @@ function Stage.game(self: Stage)
 			error(fault, 0)
 		end
 	end
-	if self.rests then
-		Turns.draws = true
-		view:glide()
-		self.rig:look(self.x, self.y, Core.camera.height)
-		return
-	end
-	Turns.draws = false
-	list:finish()
-	if Vars.state:isMenu() then
-		view:hide(list)
-	else
-		local seen = view:show(list, Core.graphics:getWidth(), self.last.margin)
-		if seen ~= nil then
-			self.rig:look(seen.x, seen.y, seen.height)
+	Turns.draws = self.rests
+	self.showing = true
+	if not self.rests then
+		list:finish()
+		if Vars.state:isMenu() then
+			view:hide(list)
+			glides:clear()
+			self.unit = nil
+		else
+			glides:adopt(list, if self.pace ~= nil then self.pace.time else self.since)
+			local seen = view:show(list, Core.graphics:getWidth(), self.last.margin)
+			self.bound = self.pace ~= nil and edged(renderer)
+			if seen ~= nil and self.bound then
+				glides.eye.x, glides.eye.y, glides.eye.height = camera.position.x, camera.position.y, camera.height
+				self.rig:look(seen.x, seen.y, seen.height)
+			end
 		end
+		list:begin()
 	end
-	list:begin()
+	if not Vars.state:isMenu() then
+		-- The renderer has changed how much is seen, may have moved the camera, and has shaken what draws.
+		glides:look(camera.position.x, camera.position.y, camera.height)
+		self.shakeX, self.shakeY = self.x - camera.position.x, self.y - camera.position.y
+	end
+	self.showing = false
+	if self.pace == nil then
+		self:between(Core.graphics:getDeltaTime(), self.since)
+	end
 end
 
 return Stage

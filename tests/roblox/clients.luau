@@ -93,6 +93,8 @@ function clients.entry(player: players.Player): (any, { [string]: boolean })
 		end,
 	}
 	world.services.RunService = { RenderStepped = rendered }
+	-- How much of a frame a slice holds goes by the machine's speed. A spec that is about slices says so (player.budget).
+	world.load("roblox/client/Pace").BUDGET = (player :: any).budget or math.huge
 	world.load("roblox/client/init.client")
 	return rendered, hidden
 end

@@ -13,6 +13,7 @@
 local FarBuildings = require("./FarBuildings")
 local Groups = require("../core/gen/Groups") :: any
 local Idle = require("../core/entities/Idle") :: any
+local Threads = require("../core/arc/util/Threads") :: any
 local Time = require("../core/arc/util/Time") :: any
 local Turret = require("../core/world/blocks/defense/turrets/Turret") :: any
 local Vars = require("../core/Vars") :: any
@@ -50,6 +51,8 @@ function Turrets.update(waits: boolean?)
 		Idle.release()
 	end
 	builds:update(function(build: any, roused: boolean?, owed: number?): (boolean, number?, any)
+		-- No building is half updated here.
+		Threads.slice()
 		local block = build.block
 		local may = waiting[block]
 		if may == nil then
