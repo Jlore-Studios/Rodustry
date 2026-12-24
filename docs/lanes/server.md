@@ -35,8 +35,9 @@ One world of the public API ([API.md](../API.md)) after another, a round each, o
 What goes over the remotes (`shared/Remotes`):
 
 - `Intents`, client to server: one intent, a table as `Plain` encodes it. Three types are the server's own and no world's:
-  `{ type = "enter", session, mobile?, color? }`, `{ type = "leave" }` and `{ type = "quit" }`, from a player who is done here.
-  `packetsReceived`, some ten times a second, says which snapshots came.
+  `{ type = "enter", session, mobile?, color?, names? }`, `{ type = "leave" }` and `{ type = "quit" }`, from a player who is done here.
+  `packetsReceived`, some ten times a second, says which snapshots came. `names` stands for the content that the client has: the
+  world that it is sent leaves out what both have (`src/net/WorldPack`).
 - `Packets`, server to client, reliable: the player's session, then the next chunk of the stream of packets that must
   arrive. A packet that may be lost but is too large for an unreliable event is in it too.
 - `Snapshots`, server to client, unreliable: the session, then a bundle of packets that may be lost, 960 bytes at most. The

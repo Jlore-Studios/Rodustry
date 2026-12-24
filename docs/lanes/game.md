@@ -70,7 +70,8 @@ waves among them. Two things are the host's to connect:
 - The path's floor is closed by a tag of the rules (`Build.closedFloorTag`) that `Build.validPlaceIgnoreUnits` reads, so a
   client sees it too. That is the one place where a mode reaches into a translated file.
 
-The waves' numbers are a first guess: nobody has played them. An undefended core falls in the ninth wave.
+The waves' numbers are a first guess: nobody has played them. An undefended core falls in the seventh wave
+([modes.md](modes.md) has what holds how long).
 
 **Slice 9, the campaign's dialogs** (`lane/game-09-campaign-dialogs`): `LoadoutDialog`, `CampaignRulesDialog`,
 `CampaignCompleteDialog`, `SectorSelectDialog` and `ResearchDialog` are whole. `LaunchLoadoutDialog` was whole but for
