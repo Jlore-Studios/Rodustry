@@ -84,6 +84,26 @@ Share.frame = on                                 -- as it is now
 
 Turns of 12 seconds, each without its first 4: it looks at frames for a second at a time, and begins anew in each turn. In a made-up game that gave 53.2 and 59.3 frames a second in each of three rounds.
 
+Flying over the fight at 400 px a second (`ROBLOX=12.5`, two runs, `main` and then this), px off an even way on average: the camera 0.86, 0.81 and 0.68, 1.02, the player's own unit 2.28, 2.28 and 2.01, 2.44. So both go as evenly as before. There the
+fight is mostly out of view and little is late: 59.0, 58.3 frames a second and 59.5, 60.0.
+
+## Looked at and left
+
+The bar for a slice is half a millisecond of a frame, script and render thread together.
+
+- **The script is flat.** By function (`BY=function FPS=60`, 15 ms a whole frame with the profile on), the largest by its own time are `SpriteFrame.draw` 0.94 ms, 6 in 100, then `UnitSteps.step` 0.53, `EntityGroup.update` 0.46, `DrawList.draw` 0.42 and `Breaks.beside` 0.35, which makes sheets
+  and ends with them. With what they call: a picture of the entities 3.1, the units' steps 1.6, `SpriteFrame.draw` 1.8, turrets' updates 0.8 and their drawing 0.8, legs 0.5. Nothing found is worked out twice between the game and the picture. For half a millisecond of one of Roblox's frames, a third or so of the drawing would have to go.
+- **Sprites that needn't be there.** `tools/draws` has 411 parts in the view with the sheets made (994 before those), 369 with a Decal, none with a SurfaceGui and none with nothing to show, in some 209 draw calls. What is left is a sprite or two for a unit, a turret's base and top, effects of one sprite each, and the floor. [sheets.md](sheets.md)
+  has what lies under others, which pays nothing.
+- **Changes that Roblox is told**, in one of its frames on average, with this slice: 18 sizes, 12 parts of images, 9 colors and clearnesses. By [retained.md](retained.md)'s prices that is some 0.3 ms, and fewer pictures already make it less.
+
+## For whoever works on this next
+
+- `tools/sprites/run.sh` failed in a new container with "Could not find" for files that are there: Maven Central answers 404, and not 429, to who asked too much. Asking again made it worse, and Gradle remembers a file as missing. A script in `~/.gradle/init.d` that puts Google's mirror of Central,
+  `https://maven-central.storage-download.googleapis.com/maven2/`, in its place built it at once.
+- `Share.GAP` is the knob. If a player should see more than 18 new pictures a second in a fight, `1 / 36` gives some back. More than `1 / 30` isn't advised: legs and turrets would step.
+
 ## Next
 
-1. Studio's answer to slice 1.
+1. **Studio's answer to slice 1** ([#620](https://github.com/Jlore-Studios/Rodustry/pull/620)). If `spared` goes back to 0 there, frames aren't shorter for less script, and it should be closed.
+2. Nothing else that was found is worth a slice.
