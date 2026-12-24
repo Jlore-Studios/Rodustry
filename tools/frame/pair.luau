@@ -98,9 +98,15 @@ table.sort(clients, function(a: Client, _b: Client): boolean
 	return a.name == "before"
 end)
 local before, now = clients[1], clients[2]
-if #before.times ~= #now.times or #now.times == 0 then
+local most, least = math.max(#before.times, #now.times), math.min(#before.times, #now.times)
+if least < most * 0.9 or least == 0 then
 	print(`{#before.times} frames before and {#now.times} now: does the script measure?`)
 	process.exit(1)
+elseif least ~= most then
+	-- A script goes on by the ticks, and work beside the frames can move those a little. The last ones have no other then.
+	print(
+		`{#before.times} frames before and {#now.times} now: the means are of all, and the ratios of the first {least}`
+	)
 end
 local middle = stats.percentile(pulses, 0.5)
 for _, one in { before, now } do
@@ -117,7 +123,7 @@ for _, one in { before, now } do
 end
 -- Two frames together, one that draws the world and one that doesn't: alone, the middle ratio would be either kind's.
 local ratios = {}
-for i = 2, #now.times, 2 do
+for i = 2, least, 2 do
 	table.insert(ratios, (now.times[i - 1] + now.times[i]) / (before.times[i - 1] + before.times[i]))
 end
 print(

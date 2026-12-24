@@ -157,6 +157,8 @@ function DrawList.new(room: number?): DrawList
 	self.board = nil :: any
 	-- One that shows pictures gives it what keeps them (Pictures.new). Without it, every unit draws itself.
 	self.pictures = nil :: any
+	-- One that shows sheets gives it what has effects as one sprite each (Bursts.new).
+	self.bursts = nil :: any
 	return self
 end
 
@@ -469,6 +471,16 @@ function DrawList.own(self: DrawList, entity: any?): boolean
 		and self.sort
 		and not self.flushing
 		and pictures:again(self, entity)
+	then
+		self.owner = 0
+		return false
+	end
+	if
+		self.bursts ~= nil
+		and entity.effect ~= nil
+		and self.sort
+		and not self.flushing
+		and self.bursts:again(self, entity)
 	then
 		self.owner = 0
 		return false
