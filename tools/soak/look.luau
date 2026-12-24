@@ -141,6 +141,10 @@ return function(): Look
 		end
 	end
 	for _, build in builds do
+		-- The clients hear the lasers of a generated sector's ruins as they were set while it was made, and set them once more in the whole
+		-- of it, as upstream (Schematics.place, Net.setClientLoaded). So one can join there what it couldn't yet.
+		local ruin = build.team == Team.derelict
+		local wired = not ruin and build.power ~= nil
 		local items: { [string]: number }? = nil
 		if build.items ~= nil then
 			local held: { [string]: number } = {}
@@ -152,16 +156,20 @@ return function(): Look
 		look.builds[build:pos()] = {
 			block = build.block.name,
 			team = build.team.id,
-			-- A client's turrets keep the way they turned by themselves, as upstream (Turret.readSync).
-			rotation = if build.rotationField == nil then build.rotation else 0,
+			-- A client's turrets keep the way they turned by themselves, as upstream (Turret.readSync). Sorters and gates have in it to which
+			-- side the next item goes (Sorter, OverflowGate).
+			rotation = if build.rotationField == nil and build.block.rotate then build.rotation else 0,
 			health = build.health,
 			most = build.maxHealth,
 			enabled = build.enabled,
-			config = if LogicBlock.instanceOf(build.block) then program(build) else text(build:config()),
+			config = if LogicBlock.instanceOf(build.block)
+				then program(build)
+				elseif ruin and build.block.consumesPower == false and build.power ~= nil then ""
+				else text(build:config()),
 			items = items,
 			synced = build.block.sync,
-			links = if build.power ~= nil and build.power.links ~= nil then build.power.links.size else nil,
-			graph = if build.power ~= nil and build.power.graph ~= nil then build.power.graph.all.size else nil,
+			links = if wired and build.power.links ~= nil then build.power.links.size else nil,
+			graph = if wired and build.power.graph ~= nil then build.power.graph.all.size else nil,
 		}
 	end
 	for _, unit in Groups.unit do
@@ -187,7 +195,8 @@ return function(): Look
 		if core ~= nil then
 			local held: { [string]: number } = {}
 			core.items:each(function(item: any, amount: number)
-				held[item.name] = amount
+				-- More than it has room for comes from the map, or from its world processors, which run on each side by themselves.
+				held[item.name] = math.min(amount, core.storageCapacity)
 			end)
 			look.cores[team.name] = held
 		end

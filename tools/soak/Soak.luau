@@ -11,6 +11,7 @@
 --   soak:close()
 local Check = require("../bases/check")
 local loader = require("../../bench/loader")
+local asking = require("./owner")
 local place = require("./place")
 local Rand = require("../../src/core/arc/math/Rand") :: any
 
@@ -46,6 +47,8 @@ export type Options = {
 	-- Whether every update that a resting building is spared is held to what is made up for it, all the time and not only
 	-- while the players pause (rests). It takes longer.
 	watch: boolean?,
+	-- Every how many ticks a campaign's owner asks for something besides (owner.luau); 0 for never.
+	owner: number?,
 	-- Every how many ticks somebody leaves, or comes back.
 	turnover: number?,
 	as: string?,
@@ -515,8 +518,16 @@ function Soak.run(self: Soak, ticks: number)
 	if every > 0 and self.placedAt == nil then
 		self.placedAt = self.ticks + every
 	end
+	local asks, asked = self.options.owner or 0, self.ticks
 	while self.ticks < till do
 		self:step()
+		if asks > 0 and self.options.mode == "campaign" and self.ticks - asked >= asks then
+			asked = self.ticks
+			local what = asking.act(self)
+			if what ~= nil then
+				self:did(what)
+			end
+		end
 		if self.ticks >= filled then
 			filled = self.ticks + 600
 			fill(self)
@@ -678,10 +689,11 @@ local function hold(self: Soak, seat: Seat, server: any, client: any, before: an
 	end
 	for id, unit in server.units do
 		local other = client.units[id]
+		-- What fog hides from a player their client isn't told of, and of one that shows itself by shooting there, far from what they see,
+		-- it is told within a second only (src/net/EntityDeltas.luau).
+		local entity = self.server.Groups.unit:getByID(id)
+		local hidden = entity ~= nil and viewer ~= nil and entity:inFogTo(viewer)
 		if other == nil then
-			-- What fog hides from a player their client isn't told of.
-			local entity = self.server.Groups.unit:getByID(id)
-			local hidden = entity ~= nil and viewer ~= nil and entity:isSyncHidden(viewer)
 			if not unit.dead and before.units[id] ~= nil and not hidden then
 				differ(self, seat, "unit", `{unit.type} missing`, `{id}`)
 			end
@@ -708,7 +720,7 @@ local function hold(self: Soak, seat: Seat, server: any, client: any, before: an
 		-- One that moves is where it was a moment ago.
 		local earlier = before.units[id] or unit
 		local moved = math.abs(unit.x - earlier.x) + math.abs(unit.y - earlier.y)
-		if math.abs(unit.x - other.x) + math.abs(unit.y - other.y) > 60 + moved then
+		if not hidden and math.abs(unit.x - other.x) + math.abs(unit.y - other.y) > 60 + moved then
 			differ(
 				self,
 				seat,

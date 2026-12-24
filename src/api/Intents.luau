@@ -26,6 +26,7 @@ local Point2 = require("../core/arc/math/geom/Point2")
 local Queue = require("../core/arc/struct/Queue")
 local Remote = require("../core/gen/Remote")
 local Rounds = require("./Rounds")
+local Shown = require("./Shown")
 local Team = require("../core/game/Team")
 local Time = require("../core/arc/util/Time")
 local TypeIO: any = require("../core/io/TypeIO")
@@ -477,8 +478,24 @@ local function packetsReceived(con: any, intent: any)
 	end
 end
 
+local SHOWN = { type = true, places = true }
+
+local function showBuildings(con: any, intent: any)
+	table_(intent.type, intent, SHOWN)
+	if con.sent == nil then
+		refuse("this player has no client")
+	end
+	local places = list("places", intent.places, Shown.MOST, int)
+	for i, place in places do
+		if place < 0 then
+			refuse(`places[{i}] is off the map`)
+		end
+	end
+	Shown.show(con, places)
+end
+
 -- All that a client may say which only watches. Their player isn't in the game, so none of upstream's calls is theirs but the one that asks
--- for a building's state.
+-- for a building's state. And they are shown what belts and pipes hold that come to their view.
 local function watch(con: any, intent: any, watchers: any)
 	local kind = if type(intent) == "table" then intent.type else nil
 	if kind == "connectConfirm" then
@@ -497,6 +514,8 @@ local function watch(con: any, intent: any, watchers: any)
 		local packet = packetOf(intent, con)
 		con.asked = "blockSnapshot"
 		Remote.handleServer(packet, con)
+	elseif kind == "showBuildings" then
+		showBuildings(con, intent)
 	else
 		refuse("one who watches has no part in the game")
 	end
@@ -534,6 +553,10 @@ function Intents.apply(
 			vote(con, intent, round)
 			return
 		end
+		if type(intent) == "table" and intent.type == "showBuildings" then
+			showBuildings(con, intent)
+			return
+		end
 		if type(intent) == "table" and Campaign.takes(intent.type) then
 			if campaign == nil then
 				refuse("this world is no campaign")
@@ -549,6 +572,9 @@ function Intents.apply(
 			con.asked = "blockSnapshot"
 		end
 		Remote.handleServer(packet, con)
+		if packet.call == "rotateBlock" or packet.call == "tileConfig" then
+			Shown.changed(con, packet.build)
+		end
 		if kind.otherwise ~= nil and con.provider.sent <= sent then
 			refuse(kind.otherwise)
 		end
