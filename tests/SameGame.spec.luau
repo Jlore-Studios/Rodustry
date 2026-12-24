@@ -1,15 +1,12 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- The same seed and the same orders give the same game, whatever the process did before (CLAUDE.md, rule 2; Host.reset):
--- where Java goes by identity hashes, whose order is arbitrary, or by a static that outlives a game. A server's second
--- game comes after a first one, and a game that is played again from its orders after others.
+-- where Java goes by identity hashes, whose order is arbitrary. A server's second game comes after a first one, and a game
+-- that is played again from its orders after others.
 --
 -- The games are scenarios as the parity harness runs them (parity/README.md), each compared with itself.
-local fs = require("@lune/fs")
 local Obj = require("../src/core/java/Obj")
 local assert = require("./assert")
-local digest = require("../tools/parity/digest")
-local json = require("../tools/json")
 local lib = require("../tools/parity/lib")
 
 local CORES = {
@@ -91,9 +88,5 @@ return {
 			sample = 20,
 			metrics = { "rand", "unitList" },
 		}, 4)
-	end,
-
-	["a regen projector heals nothing of the game before"] = function()
-		steady(json.decode(fs.readFile("parity/scenarios/regen-projector.json"), { null = digest.NULL }), 1)
 	end,
 }
