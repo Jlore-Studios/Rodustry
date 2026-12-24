@@ -388,6 +388,8 @@ local function checkSample(sample: any, balance: boolean, where: string)
 	check(#all, #sample.builds, `{at}, buildings`)
 	-- the graphs first: a wrong graph explains a wrong building
 	for _, b in all do
+		-- One that rests holds what Java's does once it is settled.
+		Idle.settled(b)
 		if b.power ~= nil and not seen[b.power.graph] then
 			seen[b.power.graph] = true
 			table.insert(graphs, b.power.graph)
