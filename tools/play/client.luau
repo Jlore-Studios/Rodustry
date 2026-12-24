@@ -11,7 +11,10 @@
 --   PHONE=tablet       1180 by 820, an iPad Air's
 --   PHONE=640x360      any other
 --
+-- STRAIGHT=1 has the client go into the world by itself, as Server.start's `straight`: the script begins as its game has
+-- loaded, before the server has heard of it.
 -- WINDOW=1280x720 is a computer's window of that size, 960 by 600 without it.
+-- LOCALE=es-es is the language of the player's Roblox, English without it.
 --
 -- With "-" for the script, it runs one after another, each named by a line of its input, until that has an empty one. To
 -- look around, `node tools/play/picture.js draw <folder>` draws what they took with photo meanwhile.
@@ -222,6 +225,9 @@ world.replicated.RodustryFiles.InvokeServer = function(_self: any, path: string)
 end
 -- Roblox lets this player invite others.
 player.invites = true
+if process.env.LOCALE ~= nil then
+	player.world.services.LocalizationService.RobloxLocaleId = process.env.LOCALE
+end
 -- DATE=<seconds> has chance fall the same way in another run too: the game seeds it by the time.
 player.world.date = (tonumber(process.env.DATE) or os.time()) * 1000
 if phone then
@@ -407,6 +413,9 @@ function Breaks.rest()
 	since, came = os.clock(), place
 end
 
+-- As Server.start's `straight`: the client goes into the world by itself.
+local straight = process.env.STRAIGHT ~= nil and process.env.MENU == nil
+player.said = { straight = straight, leaves = false }
 local rendered = clients.entry(player)
 local bytes, ticks = 0, 0
 local outgoing: { buffer } = {}
@@ -1336,11 +1345,11 @@ local function run(path: string): (boolean, any)
 end
 
 ask("/ready", "")
-if lead then
+if lead and not straight then
 	-- Before anything else is over the world: what the menu loads takes some frames.
 	play(30)
 end
-if process.env.MENU == nil then
+if process.env.MENU == nil and not straight then
 	join()
 end
 
