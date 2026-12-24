@@ -60,6 +60,12 @@ day before, and has two grave faults that v0.1.2 fixes. What shows that Part 1 i
    under a mech is one sprite (#584; without it, in the same run, 22.4 and 23.1), and `WorldView.show` takes 3.6 ms where it took 16.5
    (#576). What is largest now is Roblox's own render thread: 18 ms there, 12.8 in the fight of 121 units, 7.7 without a world. It doesn't
    go by what moves: with nothing gliding it still has 17.0 (#586). So what counts is how much stands on the screen.
+   Two trials by turns in the same crowd say what is left (#591, #592): a unit's body as one sprite 31.3 frames for 26.8, insects without legs
+   33.6, both 37.0. Moving a part costs the render thread nothing, while a hundred sprites a frame that change their part of an image or their
+   color cost about 1 ms. On a late client the world is drawn less often (#594): 26.7 frames for 20.6.
+   **A new round of Hex PvP** (two players, Studio's local server, four rounds each): both play 1.5 s after `startRound`, where it was 3.7 before
+   #563, #564, #577, #589 and #593, and each has their name, team and core. **Sector 27** is on the screen 22 to 26 s after the client's first line, where it was
+   30 to 40; 7 s of that are the tries at a data store that an unpublished place doesn't have. Its client's memory is level over 17 minutes.
    **Twenty lanes work on speed since 2026-12-24**, each with its own files and scene, beside `pace`, `retained`, `hud`, `horizon`,
    `clientunits`, `memory` and `network`. A client's: `light`, `sheets` (draw calls), `sparks` (effects), `overlays`, `spikes` (long frames),
    `phones`, `arrive` (the time until one can play). A server's: `hexserver`, `tdserver`, `bigfights`, `paths`, `belts`, `flows` (power, liquids,
