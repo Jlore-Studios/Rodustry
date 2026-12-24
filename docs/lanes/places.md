@@ -86,6 +86,11 @@ most of that, and this one adds to it.
    - It stopped keeping the world if there was none for a moment. The golden name came from an attribute that nothing set; it is a game pass's.
    - A campaign's server belonged to nobody, and all of them to the same key, wherever the server isn't a private one.
    - `Places.spec` runs all three.
+12. `lane/places-12-reading`: the page for somebody who has never seen the port. The first commit only moves whole sections (the places first) and makes every
+   "above" and "below" a link; `Page.spec` checks that each link has its heading. The next ones say things once, explain the port's words at the top, and give
+   a first script of three lines, which `Places.spec` runs. Two readers who had only the page went over it, before and after.
+   - Cut on purpose: what a campaign's player sees in the first minute, and half the numbers of what a campaign weighs (`tools/weight` has them).
+   - The part of the API by itself was only put in order. Whoever builds a place doesn't need it.
 
 ## Decisions
 

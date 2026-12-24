@@ -22,7 +22,7 @@ local text = fs.readFile("docs/API.md")
 text = string.sub(
 	text,
 	string.find(text, "\n## Places\n", 1, true) :: number,
-	string.find(text, "\n## To come\n", 1, true)
+	string.find(text, "\n## The API by itself\n", 1, true)
 )
 
 -- What stands under a heading, up to the next one of its level or a higher one.
@@ -204,7 +204,7 @@ return keep({ Core, Vars }, {
 				documented[string.match(name, "^server:(%w+)$") :: string] = true
 			end
 			assert.equal(sorted(documented), sorted(own))
-			local count = string.match(under("### Which names are yours to use"), "the (%w+) functions above")
+			local count = string.match(under("### Which names are yours to use"), "the (%w+) functions of")
 			assert.equal(
 				({ ten = 10, eleven = 11, twelve = 12, thirteen = 13, fourteen = 14 } :: any)[count],
 				#sorted(own)
@@ -427,6 +427,33 @@ return keep({ Core, Vars }, {
 		hosted.setup(function(it)
 			it.start({ rounds = hosted.options, nameStyles = given.nameStyles })
 			assert.truthy(string.find(it.place.said.nameStyles, "wave 4 00ffff,ffffff", 1, true))
+		end)
+	end,
+
+	["the first script is enough for a game"] = function()
+		hosted.setup(function(it: any)
+			local world = it.place.server
+			-- It stands in a list, by three spaces.
+			local script = string.match(under("### Your project"), "\n   ```lua\n(.-)\n   ```") :: string
+			luau.load(script, {
+				debugName = "docs/API.md",
+				environment = {
+					game = world.game,
+					require = function(what: any): any
+						local module = table.clone(world.load(what.path))
+						local start = module.start
+						function module.start(options: any): any
+							it.server = start(options)
+							return it.server
+						end
+						return module
+					end,
+				},
+			})()
+			it.enter("ana", 101)
+			it.beat(5)
+			assert.equal(#it.server:players(), 1)
+			assert.equal(it.server:status().map, "Ridges")
 		end)
 	end,
 
