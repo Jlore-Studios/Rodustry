@@ -51,6 +51,15 @@ local function plainRequest(): any
 	return consumePowerModule.requestedPower
 end
 
+-- So do the groups of entities.
+local groupsModule: any = nil
+local function groups(): any
+	if groupsModule == nil then
+		groupsModule = (require :: any)("../../../gen/Groups")
+	end
+	return groupsModule
+end
+
 -- new() is PowerGraph(), new(true) is PowerGraph(noEntity).
 function PowerGraph.new(noEntity: boolean?): PowerGraph
 	local self = setmetatable({}, PowerGraph)
@@ -64,7 +73,6 @@ function PowerGraph.new(noEntity: boolean?): PowerGraph
 	-- What makes that up, whatever the delta: what the consumer asks for, or false, and its time scale.
 	self.asks = {}
 	self.scales = {}
-	self.turn = 0
 	self.given = {}
 	-- How many places those lists have: from the first on, so that they are arrays.
 	self.places = 0
@@ -230,10 +238,10 @@ function PowerGraph.getPowerNeeded(self: PowerGraph): number
 			end
 		end
 	end
-	-- whether one rests is asked of an eighth of them in a tick
-	local turn = self.turn + 1
-	self.turn = turn
 	local needs, plain = self.needs, plainRequest()
+	-- By a building's place in Groups.build, above 0 for one that rests (Idle.luau). Most rests are short, so one is kept from its first tick.
+	local idle = if Idle.on then groups().build.idle else nil
+	local untils: { number } = if idle ~= nil then idle.untils else {}
 	for i = 1, self.consumers.size do
 		local known = needs[i]
 		if known then
@@ -243,9 +251,9 @@ function PowerGraph.getPowerNeeded(self: PowerGraph): number
 			continue
 		end
 		local consumer = items[i]
-		if (i + turn) % 8 == 0 and Idle.keep(consumer, self, i) then
+		if (untils[(consumer.index__build or -1) + 1] or 0) > 0 then
 			local ask = steadyAsk(consumer)
-			if ask then
+			if ask and Idle.keep(consumer, self, i) then
 				self.asks[i], self.scales[i] = ask, consumer.timeScale
 				needs[i] = f32(ask * consumer:delta())
 			end

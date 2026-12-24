@@ -665,6 +665,67 @@ return keep({}, {
 		end)
 	end,
 
+	["a sound without a file hums for nobody until it has one, and holds no source that is gone"] = function()
+		play(function(control, script)
+			Vars.state.state = GameState.State.playing
+			local asked, stands = 0, true
+			local sound = Sound.new()
+			local source = {
+				isValid = function()
+					return stands
+				end,
+				getAmbientSound = function()
+					return sound
+				end,
+				shouldAmbientSound = function()
+					asked += 1
+					return true
+				end,
+				getAmbientVolume = function()
+					return 1
+				end,
+				getX = function()
+					return Core.camera.position.x
+				end,
+				getY = function()
+					return Core.camera.position.y
+				end,
+			}
+			-- upstream's: the first one starts the thread, and isn't heard
+			control:addAmbientSource(source)
+			control:addAmbientSource(source)
+			script.posted[1]()
+			local function frames(count: number)
+				for _ = 1, count do
+					Time.updateGlobal()
+					control:loop(sound, source, 1)
+					control:update()
+				end
+			end
+			frames(30)
+			assert.equal({ asked, control.sounds.size }, { 0, 0 }, "no file")
+			sound.handle = 1
+			frames(30)
+			assert.truthy(asked > 0, "it has one")
+			assert.truthy(control.sounds:get(sound).curVolume > 0)
+			sound.handle, asked = 0, 0
+			sound.lazyLoad = true
+			frames(30)
+			assert.truthy(asked > 0, "one that is loaded when it is first played")
+			sound.lazyLoad = false
+			sound:load(buffer.create(0))
+			assert.truthy(sound:valid())
+			control.sounds:clear()
+			asked = 0
+			frames(30)
+			assert.equal({ asked, control.sounds.size }, { 0, 0 }, "its file is empty")
+			assert.equal(control.ambientThread.sources.size, 1)
+			stands = false
+			frames(30)
+			assert.equal(control.ambientThread.sources.size, 0)
+		end)
+	end,
+
 	["the ambient thread takes a turn 20 times a second, and stops in the menu"] = function()
 		play(function(control, script)
 			local state = Vars.state
@@ -674,6 +735,9 @@ return keep({}, {
 				isValid = function()
 					passes += 1
 					return true
+				end,
+				getAmbientSound = function()
+					return Sounds.loopHum
 				end,
 				shouldAmbientSound = function()
 					return false
