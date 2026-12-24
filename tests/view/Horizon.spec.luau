@@ -345,6 +345,57 @@ return keep({ Core, Vars, Time }, {
 		assert.equal(most, 1, "no longer tick than the others have")
 	end,
 
+	["a mender or an overdrive projector that comes near glows at once as it is supplied, and rests"] = function()
+		local seen: { [string]: { any } } = {}
+		local rested = {}
+		play({
+			-- the first two have power, the others none
+			blocks = {
+				{ "mend-projector", 150, 20 },
+				{ "overdrive-projector", 154, 20 },
+				{ "power-source", 152, 23 },
+				{ "power-node", 152, 25 },
+				{ "mend-projector", 150, 12 },
+				{ "overdrive-projector", 154, 12 },
+			},
+			frames = 1400,
+			prepare = function(at)
+				local node = at(152, 25)
+				for _, x in { 150, 154 } do
+					node:configureAny(at(x, 20).tile:pos())
+				end
+				node:configureAny(at(152, 23).tile:pos())
+			end,
+			each = function(frame, at, updates)
+				local all = { at(150, 20), at(154, 20), at(150, 12), at(154, 12) }
+				if frame == 1200 then
+					for i, build in all do
+						assert.equal(updates[build], 0)
+						-- as they were when they were last seen
+						local was = if i <= 2 then 0 else 1
+						build.heat, build.smoothEfficiency, build.phaseHeat = was, was, 1 - was
+						build.charge = 7
+					end
+					Core.camera.position:set(150 * 8, 160)
+				elseif frame == 1201 then
+					for i, build in all do
+						Idle.settled(build)
+						seen[tostring(i)] = { build.heat, build.smoothEfficiency, build.phaseHeat }
+						assert.truthy(build.charge >= 7 and build.charge <= 8, "the charge goes on from where it stood")
+					end
+				elseif frame == 1400 then
+					for i, build in all do
+						rested[i] = updates[build]
+					end
+				end
+			end,
+		})
+		assert.equal(seen, { ["1"] = { 1, 1, 0 }, ["2"] = { 1, 1, 0 }, ["3"] = { 0, 0, 0 }, ["4"] = { 0, 0, 0 } })
+		for i, count in rested do
+			assert.truthy(count < 20, `{i}: {count} updates in 200 frames`)
+		end
+	end,
+
 	["one that rested when it was left behind rests on as it was, and wakes when the view is back"] = function()
 		play({
 			blocks = { { "mender", 80, 20 }, { "power-source", 80, 23 } },
