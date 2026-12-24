@@ -8,10 +8,11 @@
 -- caller asks for it, those in view have no more than that, and the rest in the next frame, for both. One that is far
 -- has the rest of its update once in SPAN ticks, with Time.delta and its way (deltaX, deltaY) those of all the frames since
 -- its last. That is what upstream does with fewer frames a second. One that comes near has it at once, and MARGIN before it
--- is seen.
+-- is seen. The rest is src/view/UnitSteps' short way, for the kinds that have one, or upstream's update.
 --
--- Always updated: what shoots, builds, mines or falls, a player's own unit, a tank (its tracks sound), all units of a server
--- or of a world of one's own, and in view also what draws a trail or holds a beam, which would lag behind it.
+-- One that shoots may wait for one frame, as a turret does (src/view/Turrets), but is never far: its shot comes in the next, and
+-- it shoots as often. Always updated: what builds, mines or falls, a player's own unit, all units of a server or of a world of
+-- one's own, and in view also what draws a trail, holds a beam, or reloads so fast that a long frame would swallow shots.
 local Angles = require("../core/arc/math/Angles")
 local Core = require("../core/arc/Core") :: any
 local Groups = require("../core/gen/Groups") :: any
@@ -69,20 +70,7 @@ local function eager(unit: any): boolean
 	return false
 end
 
--- The loops that a unit's update plays, UnitComp's first. SoundControl fades one that isn't asked for in each frame.
-local function loops(sound: any, unit: any)
-	local kind = unit.type
-	if kind.loopSound ~= Sounds.none then
-		sound:loop(kind.loopSound, unit, kind.loopSoundVolume)
-	end
-	if kind.moveSound ~= Sounds.none then
-		local progress = Mathf.clamp(unit.vel:len() / kind.speed)
-		local pitch = Mathf.lerp(kind.moveSoundPitchMin, kind.moveSoundPitchMax, progress)
-		sound:loop(kind.moveSound, unit, kind.moveSoundVolume * progress, pitch)
-	end
-end
-
--- And Weapon.update's: a beam that mends.
+-- The loop that Weapon.update plays: a beam that mends. SoundControl fades one that isn't asked for in each frame.
 local function weaponLoops(sound: any, unit: any)
 	for _, mount in unit.mounts do
 		local weapon = mount.weapon
@@ -143,13 +131,10 @@ local function steps(unit: any, kind: any, due: boolean, waits: boolean?, sound:
 			unit.deltaX, unit.deltaY = dx + owed.x, dy + owed.y
 			owed.ticks, owed.x, owed.y = 0, 0, 0
 		end
-		local quiet = UnitSteps.step(unit, kind)
+		UnitSteps.step(unit, kind)
 		Time.delta = delta
 		-- Others go by its way in this frame.
 		unit.deltaX, unit.deltaY = dx, dy
-		if kind.loud and quiet and sound ~= nil then
-			loops(sound, unit)
-		end
 		return
 	end
 	owe(unit, delta)
@@ -159,7 +144,7 @@ local function steps(unit: any, kind: any, due: boolean, waits: boolean?, sound:
 	end
 	if sound ~= nil then
 		if kind.loud then
-			loops(sound, unit)
+			UnitSteps.loops(sound, unit)
 		end
 		if kind.loudWeapons then
 			weaponLoops(sound, unit)
@@ -214,7 +199,7 @@ function FarUnits.update(waits: boolean?)
 			turnLegs(unit)
 		end
 		if sound ~= nil then
-			loops(sound, unit)
+			UnitSteps.loops(sound, unit)
 			weaponLoops(sound, unit)
 		end
 		return false

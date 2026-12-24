@@ -2,14 +2,17 @@
 -- Rodustry: original file (GPL-3.0).
 -- A client's short update of a unit (src/view/UnitSteps), held to upstream's: every kind of unit that has one, told the same by a
 -- server, is the same after each frame, field by field, to the bit, and chance fell the same way.
+local ArmorPlateAbility: any = require("../../src/core/entities/abilities/ArmorPlateAbility")
 local Core: any = require("../../src/core/arc/Core")
 local EntityGroup: any = require("../../src/core/entities/EntityGroup")
 local EntityIO: any = require("../../src/core/entities/EntityIO")
+local Env: any = require("../../src/core/world/meta/Env")
 local FarUnits = require("../../src/view/FarUnits")
 local Groups: any = require("../../src/core/gen/Groups")
 local Mathf: any = require("../../src/core/arc/math/Mathf")
 local Num = require("../../src/core/java/Num")
 local Rand: any = require("../../src/core/arc/math/Rand")
+local Sounds: any = require("../../src/core/gen/Sounds")
 local StatusEffects: any = require("../../src/core/content/StatusEffects")
 local Team: any = require("../../src/core/game/Team")
 local Time: any = require("../../src/core/arc/util/Time")
@@ -75,6 +78,8 @@ local function row(unit: any): Row
 	local out: Row = {}
 	note(out, "", unit)
 	note(out, "vel.", unit.vel)
+	-- One that can't live there isn't counted any more.
+	out.count = unit.team:data():countType(unit.type)
 	for i, mount in unit.mounts do
 		note(out, `mount{i}.`, mount)
 		out[`mount{i}.bullet`] = mount.bullet ~= nil
@@ -114,10 +119,30 @@ local function names(): { string }
 	return out
 end
 
-type Played = { rows: { { Row } }, names: { string }, chance: { number }, short: { [string]: number }, bullets: number }
+type Played = {
+	rows: { { Row } },
+	names: { string },
+	chance: { number },
+	-- How often each kind had UnitSteps.step, and in which frames, by the unit.
+	short: { [string]: number },
+	steps: { { [number]: boolean } },
+	-- What was heard of each unit in each frame, but for its weapons.
+	heard: { { [string]: number } },
+	bullets: number,
+}
+
+type Play = {
+	frames: number?,
+	-- The environment from the middle on.
+	env: number?,
+	-- Whether step() and glide() are upstream's own update and interpolate(), at the same times.
+	whole: boolean?,
+	-- Where the camera is, or it sees all.
+	x: number?,
+}
 
 -- Plays the units, updated by run. The server's word is the same each time.
-local function played(run: () -> (), env: number?): Played
+local function played(run: (frame: number) -> (), how: Play): Played
 	EntityGroup.lastId = 100000
 	Mathf.rand:setSeed(0, 11)
 	local busy = busyworld.new(0, 900, 400)
@@ -128,19 +153,30 @@ local function played(run: () -> (), env: number?): Played
 		return math.floor(clock * 1000 / 60)
 	end
 	Time.setInternalTime(0)
-	local out: Played = { rows = {}, names = {}, chance = {}, short = {}, bullets = 0 }
-	local step = UnitSteps.step
+	local out: Played = { rows = {}, names = {}, chance = {}, short = {}, steps = {}, heard = {}, bullets = 0 }
+	local step, glide = UnitSteps.step, UnitSteps.glide
+	local frames = how.frames or FRAMES
 	local ok, why = pcall(function()
-		busyworld.look(360, 300, 1)
+		busyworld.look(how.x or 360, 260, 1)
 		local said = Rand.new(0, 5)
 		local units: { any }, ways = {}, {}
-		Vars.state.rules.env = env or Vars.state.rules.env
+		local number: { [any]: number }, hears = {}, {}
 		for i, name in names() do
 			-- Over the river, the drills, the belts and the walls.
-			local x, y = 80 + i % 8 * 60, 40 + i // 8 * 52
+			local x, y = 80 + i % 8 * 60, 8 + i // 8 * 56
 			local unit = Vars.content:unit(name):spawn(if i % 2 == 0 then Team.crux else Team.sharded, x, y)
-			units[i], out.names[i] = unit, name
+			units[i], out.names[i], number[unit], out.steps[i] = unit, name, i, {}
+			local kind = unit.type
+			for _, sound in { kind.loopSound, kind.moveSound, kind.tankMoveSound } do
+				hears[sound] = sound ~= Sounds.none
+			end
 			ways[i] = { x = x, y = y, rotation = 20 }
+			unit.team:data():updateCount(unit.type, 1000)
+			if i % 5 == 0 then
+				table.insert(unit.abilities, ArmorPlateAbility.new())
+			end
+			-- As one that was in deep water.
+			unit.drownTime = if i % 7 == 0 then 0.5 else 0
 			told(unit, x, y, 20)
 			unit:snapSync()
 			unit:updateLastPosition()
@@ -148,11 +184,32 @@ local function played(run: () -> (), env: number?): Played
 		function net.client(): boolean
 			return true
 		end
-		function UnitSteps.step(unit: any, kind: any): boolean
+		local at = 0
+		function UnitSteps.step(unit: any, kind: any)
 			out.short[unit.type.name] = (out.short[unit.type.name] or 0) + 1
-			return step(unit, kind)
+			out.steps[number[unit]][at] = true
+			if how.whole then
+				unit:update()
+				return
+			end
+			step(unit, kind)
 		end
-		for frame = 1, FRAMES do
+		if how.whole then
+			function UnitSteps.glide(unit: any)
+				unit:interpolate()
+			end
+		end
+		function Vars.control.sound.loop(_: any, sound: any, unit: any, volume: number, pitch: number?)
+			if hears[sound] and number[unit] ~= nil then
+				out.heard[at][`{number[unit]} {sound.name or sound}`] = volume * (pitch or 1)
+			end
+		end
+		for frame = 1, frames do
+			at = frame
+			out.heard[frame] = {}
+			if how.env ~= nil and frame == frames // 2 then
+				Vars.state.rules.env = how.env
+			end
 			-- Frames aren't all as long.
 			Time.delta = f32(1 + frame % 3 * 0.25)
 			clock += Time.delta
@@ -164,7 +221,7 @@ local function played(run: () -> (), env: number?): Played
 						way.rotation = (way.rotation + said:range(80) + 360) % 360
 						local far = unit.type.speed * SNAPSHOT
 						way.x = math.clamp(way.x + math.cos(math.rad(way.rotation)) * far, 4, 700)
-						way.y = math.clamp(way.y + math.sin(math.rad(way.rotation)) * far, 4, 480)
+						way.y = math.clamp(way.y + math.sin(math.rad(way.rotation)) * far, -6, 480)
 						unit.vel:trns(f32(way.rotation), f32(unit.type.speed))
 					else
 						unit.vel:setZero()
@@ -198,7 +255,7 @@ local function played(run: () -> (), env: number?): Played
 			end
 			Groups.bullet:updatePhysics()
 			Groups.unit:updatePhysics()
-			run()
+			run(frame)
 			local seen = {}
 			for i, unit in units do
 				seen[i] = row(unit)
@@ -208,7 +265,7 @@ local function played(run: () -> (), env: number?): Played
 			out.bullets = math.max(out.bullets, Groups.bullet:size())
 		end
 	end)
-	UnitSteps.step = step
+	UnitSteps.step, UnitSteps.glide = step, glide
 	net.client, Time.delta = clientOf, delta
 	busy.close()
 	if not ok then
@@ -221,11 +278,11 @@ local function all()
 	Groups.unit:update()
 end
 
-local function play(run: () -> (), env: number?): Played
+local function play(run: (frame: number) -> (), how: Play?): Played
 	local out: Played
 	keep({ Core, Vars }, {
 		play = function()
-			out = played(run, env)
+			out = played(run, how or {})
 		end,
 	}).play()
 	return out
@@ -251,6 +308,25 @@ local function compare(want: Played, got: Played)
 	end
 end
 
+-- Whether the same was heard of the units in each frame, as loud but for `slack`.
+local function hear(want: Played, got: Played, slack: number)
+	local heard = 0
+	for frame, sounds in want.heard do
+		local own = got.heard[frame]
+		for key, loud in sounds do
+			heard += 1
+			if own[key] == nil or math.abs(own[key] - loud) > slack then
+				error(`frame {frame}: {key} is as loud as {own[key]}, not {loud}`, 0)
+			end
+		end
+		for key in own do
+			-- A tank is heard by its way in both frames, which may be long enough when neither is.
+			assert.truthy(sounds[key] ~= nil or slack > 0.1, `frame {frame}: {key}`)
+		end
+	end
+	assert.truthy(heard > 200, `{heard} heard`)
+end
+
 local tests = {
 	["every kind of unit is as upstream's update has it, in every frame"] = function()
 		local want = play(all)
@@ -258,16 +334,88 @@ local tests = {
 			FarUnits.update(false)
 		end)
 		compare(want, got)
+		hear(want, got, 1e-5)
 		assert.truthy(want.bullets > 20, `{want.bullets} bullets`)
-		local short, whole = 0, {}
+		local whole = {}
 		for _, name in want.names do
-			if (got.short[name] or 0) > FRAMES / 2 then
-				short += 1
-			else
+			if (got.short[name] or 0) < FRAMES / 2 then
 				table.insert(whole, name)
 			end
 		end
-		print(short, table.concat(whole, " "), want.bullets)
+		-- Every kind that a player can have or meet has the short way.
+		assert.equal(whole, {})
+	end,
+
+	["in an environment that some can't live in, and that comes as they go"] = function()
+		local how = { frames = 60, env = Env.space + Env.scorching }
+		local want = play(all, how)
+		local got = play(function()
+			FarUnits.update(false)
+		end, how)
+		compare(want, got)
+	end,
+
+	["one in view waits every other frame, a shooting one too, and is then as upstream's update has it after both"] = function()
+		local function some(frame: number)
+			FarUnits.update(frame % 2 == 1)
+		end
+		local want, got = play(some, { frames = 120, whole = true }), play(some, { frames = 120 })
+		compare(want, got)
+		local each, every = play(all, { frames = 120 }), 0
+		for i, name in got.names do
+			local steps, shot = got.steps[i], 0
+			for frame = 1, 120 do
+				local unit, own = each.rows[frame][i], got.rows[frame][i]
+				-- To the last bit, since one that waits is where the server said all the same.
+				assert.equal(
+					{ own.x, own.y, own.rotation, own.deltaX, own.deltaY },
+					{ unit.x, unit.y, unit.rotation, unit.deltaX, unit.deltaY },
+					`{name}, frame {frame}`
+				)
+				if frame > 1 and next(steps) ~= nil then
+					assert.truthy(steps[frame] or steps[frame - 1], `{name} waited in frame {frame} too`)
+				end
+				if own.isShooting and not steps[frame] then
+					shot += 1
+				end
+			end
+			every += if shot > 0 then 1 else 0
+		end
+		assert.truthy(every >= 4, `{every} kinds waited while they shot`)
+		-- What sounds as it goes is heard in the frames between.
+		-- A weapon's recoil is in a unit's speed once it has shot.
+		hear(each, got, 0.15)
+	end,
+
+	["a far one is as upstream's update has it after the 24 ticks"] = function()
+		-- 96 frames are 120 ticks, so that FarUnits' own time is as far in its 24 for both.
+		local want = play(FarUnits.update :: any, { frames = 96, whole = true, x = 4000 })
+		local got = play(FarUnits.update :: any, { frames = 96, x = 4000 })
+		compare(want, got)
+		local few = 0
+		for _, count in got.short do
+			few += if count < 20 then 1 else 0
+		end
+		assert.truthy(few > 30, `{few} kinds waited`)
+	end,
+
+	["what is known of a type isn't kept for another world"] = function()
+		for _, size in { 40, 90 } do
+			keep({ Core, Vars }, {
+				world = function()
+					local busy = busyworld.new(0, 900, 400)
+					local dagger = Vars.content:unit("dagger")
+					local clip = dagger.clipSize
+					local unit = dagger:spawn(Team.crux, 100, 100)
+					dagger.clipSize = size
+					UnitSteps.begin()
+					local half = (UnitSteps.of(unit) :: any).half
+					dagger.clipSize = clip
+					busy.close()
+					assert.equal(half, size / 2)
+				end,
+			}).world()
+		end
 	end,
 }
 

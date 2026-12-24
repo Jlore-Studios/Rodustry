@@ -98,7 +98,7 @@ export type Kind = {
 	-- Whether it can live in the environment `env`.
 	env: number?,
 	lives: boolean,
-	-- What a foot's step raises dust after: UnitComp's 7 + hitSize / 8, or nil.
+	-- How far a unit on foot goes before it raises dust: UnitComp's 7 + hitSize / 8, or nil.
 	stride: number?,
 	-- By weapon, whether it rests while nothing is asked of it.
 	rests: { boolean },
@@ -113,6 +113,8 @@ local air: any = nil
 local now = 0
 -- Whether a unit may have to be held in a part of the map, or may die for its sector's sake.
 local confined, captured = false, false
+-- The SoundControl, if there is one.
+local sound: any = nil
 
 local function kindOf(unit: any): Kind
 	local kind, class = unit.type, getmetatable(unit)
@@ -167,12 +169,21 @@ function UnitSteps.begin()
 	right, top = map:unitWidth() - TILE, map:unitHeight() - TILE
 	air, now = Blocks.air, EntityIO.millis()
 	env, confined = state.rules.env, state.rules.limitMapArea
+	sound = if Vars.control ~= nil then Vars.control.sound else nil
 	captured = state:isCampaign() and state:getSector():isCaptured()
 end
 
 -- What is known of a unit's type, or nil if it has to have upstream's update: a player's, or one that falls, builds or mines.
 function UnitSteps.of(unit: any): Kind?
-	if unit.dead or unit.spawnedByCore or unit.mineTile ~= nil or unit.plans.size > 0 or unit:isPlayer() then
+	local controller = unit.controller
+	local components = if controller ~= nil then controller.components else nil
+	if
+		unit.dead
+		or unit.spawnedByCore
+		or unit.mineTile ~= nil
+		or unit.plans.size > 0
+		or (components ~= nil and components.PlayerComp)
+	then
 		return nil
 	end
 	local kind = kinds[unit.type]
@@ -226,8 +237,21 @@ local function walk(unit: any)
 	unit.walkTime, unit.walkExtension, unit.walked = walked, extension, false
 end
 
--- UnitComp.update, as long as all that it does is to count. False if it had to be upstream's.
-local function live(unit: any, kind: Kind): boolean
+-- The loops that UnitComp.update plays.
+function UnitSteps.loops(control: any, unit: any)
+	local kind = unit.type
+	if kind.loopSound ~= Sounds.none then
+		control:loop(kind.loopSound, unit, kind.loopSoundVolume)
+	end
+	if kind.moveSound ~= Sounds.none then
+		local progress = Mathf.clamp(f32(unit.vel:len() / kind.speed))
+		local pitch = Mathf.lerp(kind.moveSoundPitchMin, kind.moveSoundPitchMax, progress)
+		control:loop(kind.moveSound, unit, f32(kind.moveSoundVolume * progress), pitch)
+	end
+end
+
+-- UnitComp.update, as long as all that it does is to count, to raise dust and to be heard.
+local function live(unit: any, kind: Kind)
 	local x, y = unit.x, unit.y
 	local grounded = unit.elevation < f32(0.001)
 	local floor, tile = groundAt(x, y)
@@ -240,7 +264,6 @@ local function live(unit: any, kind: Kind): boolean
 	if
 		not (x >= 0 and y >= 0 and x <= right and y <= top and unit.health > 0) -- as with NaN
 		or (unit.elevation >= f32(0.09)) ~= unit.wasFlying
-		or (stride ~= nil and splash >= stride)
 		or (floor.damageTaken > 0 and grounded)
 		or not kind.lives
 		or confined
@@ -248,7 +271,19 @@ local function live(unit: any, kind: Kind): boolean
 		or unit.trail ~= nil
 	then
 		UnitComp.update(unit)
-		return false
+		return
+	end
+	if stride ~= nil and splash >= stride then
+		splash = 0
+		floor.walkEffect:at(x, y, f32(unit.hitSize / 8), if tile ~= nil then tile:getFloorColor() else floor.mapColor)
+		if unit.type.emitWalkSound then
+			floor.walkSound:at(
+				x,
+				y,
+				Mathf.random(floor.walkSoundPitchMin, floor.walkSoundPitchMax),
+				floor.walkSoundVolume
+			)
+		end
 	end
 	unit.splashTimer = splash
 
@@ -264,6 +299,10 @@ local function live(unit: any, kind: Kind): boolean
 		unit.wasHealed = false
 	end
 	unit.healTime = f32(healTime - f32(Time.delta / 20))
+
+	if kind.loud and sound ~= nil then
+		UnitSteps.loops(sound, unit)
+	end
 
 	for _, ability in unit.abilities do
 		ability:update(unit)
@@ -285,7 +324,6 @@ local function live(unit: any, kind: Kind): boolean
 	if not unit.controller:isValidController() then
 		unit:resetController()
 	end
-	return true
 end
 
 -- Whether Weapon.update would leave a weapon as it is.
@@ -316,9 +354,8 @@ local function rests(mount: any): boolean
 	return true
 end
 
--- A unit's update, with Time.delta, deltaX and deltaY those of all the time since its last. False if upstream's UnitComp.update ran,
--- which has the unit heard.
-function UnitSteps.step(unit: any, kind: Kind): boolean
+-- A unit's update, with Time.delta, deltaX and deltaY those of all the time since its last.
+function UnitSteps.step(unit: any, kind: Kind)
 	if kind.builds and (unit.lastActive ~= nil or unit.buildAlpha ~= 0 or unit.buildCounter < 10) then
 		BuilderComp.update(unit)
 	end
@@ -354,7 +391,7 @@ function UnitSteps.step(unit: any, kind: Kind): boolean
 	if kind.env ~= env then
 		kind.env, kind.lives = env, unit.type:supportsEnv(env)
 	end
-	local quiet = live(unit, kind)
+	live(unit, kind)
 	if kind.swims ~= nil then
 		kind.swims(unit)
 	end
@@ -364,7 +401,6 @@ function UnitSteps.step(unit: any, kind: Kind): boolean
 			mount.weapon:update(unit, mount)
 		end
 	end
-	return quiet
 end
 
 return UnitSteps
