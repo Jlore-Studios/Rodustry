@@ -390,6 +390,25 @@ return keep({ Core, Vars }, {
 		assert.equal(Vars.state.rules.logicUnitControl, false)
 	end),
 
+	["a reactor that explodes takes nobody's blocks along"] = closing(function()
+		local world = towers()
+		world:step(5)
+		local function put(name: string, x: number, y: number): any
+			Vars.world:tile(x, y):setNet(Vars.content:block(name), Team.sharded, 0)
+			return Vars.world:build(x, y)
+		end
+		local duo, reactor = put("duo", 20, 9), put("thorium-reactor", 18, 9)
+		reactor.items:set(Vars.content:item("thorium"), 30)
+		local ticks = 0
+		while reactor:isValid() and ticks < 600 do
+			world:step(1)
+			ticks += 1
+		end
+		assert.equal(reactor:isValid(), false)
+		world:step(60)
+		assert.equal({ duo:isValid(), duo.health == duo.maxHealth }, { true, true })
+	end),
+
 	["a world without votes says so"] = closing(function()
 		local world = hexes()
 		world:join({ id = "a", name = "A" })

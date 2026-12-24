@@ -134,6 +134,9 @@ function TowerDefense.applyRules(self: TowerDefense, rules: any)
 	rules.coreIncinerates = true
 	-- A processor's unit builds over blocks and picks them up, and nobody asks whose they are (BuildGuard).
 	rules.logicUnitControl = false
+	-- The waves destroy no block, so what explodes is a player's, a reactor say, and would take down what others built.
+	rules.reactorExplosions = false
+	rules.damageExplosions = false
 	rules.tags:put(Build.closedFloorTag, config.pathFloor)
 	-- What a dying unit's explosion does is worked out from this too (Rules.unitCrashDamage).
 	rules.teams:get(rules.waveTeam).unitDamageMultiplier = 0

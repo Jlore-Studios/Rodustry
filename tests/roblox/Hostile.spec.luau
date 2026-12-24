@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- The demo place's server while two changed clients send it whatever they like (tests/hostile.luau), and the whole client
+-- The demo place's server while changed clients send it whatever they like (tests/hostile.luau), and the whole client
 -- of a player beside them, given all that the server sent her: her game goes on, and she stays in it.
 
 local assert = require("../assert")
@@ -39,6 +39,24 @@ local function junk(rand: Rand.Rand): any
 	return ({ 0 / 0, "text", {}, buffer.create(100000) } :: { any })[how - 2]
 end
 
+-- What is the place's own to take, with something odd in it.
+local function placeIntent(rand: Rand.Rand): any
+	local function odd(): any
+		return ({ 0 / 0, -1, 1e300, "a", {}, true, { 0, 4095 }, { 5, 0 }, { 0 / 0, 1 } } :: { any })[1 + rand:randomInt(
+			8
+		)]
+	end
+	local how = rand:randomInt(9)
+	if how == 0 then
+		return { type = "enter", session = odd(), color = odd(), mobile = odd() }
+	elseif how == 1 then
+		return { type = "connectConfirm" }
+	elseif how == 2 then
+		return { type = odd() }
+	end
+	return { type = "packetsReceived", ranges = odd() }
+end
+
 -- All that Ana was fired, tick by tick.
 local function serve(): { { serving.Fired } }
 	return serving.play(function(): any
@@ -62,6 +80,8 @@ local function serve(): { { serving.Fired } }
 		Config.interactRateKick:set(10000000)
 		served.tick()
 		local source = hostile.new(rand, hostile.fill(rand))
+		local odd = Rand.new(SEED + 1)
+		local more = hostile.new(odd, source.places)
 		-- She comes again, to a world that has all of it.
 		served.ana.link:leave()
 		served.tick()
@@ -88,6 +108,8 @@ local function serve(): { { serving.Fired } }
 			return { machine = machine, name = `C{came}` }
 		end
 		local changed = { come(), come() }
+		-- One who comes and goes, and says so in odd ways.
+		local restless = come().machine
 		for t = 1, TICKS do
 			for i, one in changed do
 				local player = playerOf(one.name)
@@ -101,13 +123,20 @@ local function serve(): { { serving.Fired } }
 				elseif t % STAY == 0 then
 					source:move(player)
 				elseif t % STAY >= SETTLE then
-					for _ = 1, INTENTS_A_TICK do
-						one.machine.link:send(source:intent(player))
+					local intents = {}
+					for n = 1, INTENTS_A_TICK do
+						intents[n] = source:intent(player)
+					end
+					table.insert(intents, more:spoil(more:intent(player)))
+					for _, intent in intents do
+						one.machine.link:send(intent)
 					end
 					it.remotes.Intents.OnServerEvent:fire(one.machine.player, junk(rand))
 				end
 				table.clear(one.machine.packets)
 			end
+			restless.link:send(placeIntent(odd))
+			table.clear(restless.packets)
 			if t % 30 == 0 then
 				served.ana.link:send({
 					type = "clientSnapshot",

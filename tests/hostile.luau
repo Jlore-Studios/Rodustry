@@ -500,7 +500,7 @@ function hostile.move(self: Hostile, player: any)
 		return
 	end
 	-- Mostly the first half, which is the first team's.
-	local at = self.places[1 + self:part(if self:part(4) == 0 then #self.places else #self.places // 2)]
+	local at = self.places[1 + self:part(if self:part(4) == 0 then #self.places else math.max(1, #self.places // 2))]
 	if self:part(3) == 0 then
 		local kind = if self:part(3) == 0
 			then Vars.content:getByName(ContentType.unit, pick(self, { "mega", "quad", "oct", "incite", "emanate" }))

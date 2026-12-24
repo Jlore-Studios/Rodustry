@@ -187,6 +187,58 @@ return keep({ Core, Vars }, {
 		goesOn(2, 40)
 	end,
 
+	["Tower Defense: what one player built stands, whatever the others send but votes"] = function()
+		local options = { mode = "towerDefense", config = { firstWave = 100000000 }, seed = 1 }
+		hosting(options, function(world)
+			local rand = Rand.new(1)
+			for _, id in { "a", "b", "c" } do
+				assert.equal({ world:join({ id = id, name = id }) }, { true })
+			end
+			world:step(5)
+			for _, item in Vars.content:items() do
+				Team.sharded:core().items:set(item, 4000)
+			end
+			local plans: { any }, places = {}, {}
+			for i, block in { "duo", "router", "copper-wall", "hail", "sorter", "container" } do
+				plans[i] = { x = 13 + 2 * i, y = 9, block = block }
+				places[i] = { x = 13 + 2 * i, y = 9 }
+			end
+			assert.equal({ world:apply("a", { type = "clientSnapshot", plans = plans, building = true }) }, { true })
+			world:step(600)
+			-- What could carry them off.
+			for _, name in { "mega", "poly", "quad" } do
+				Vars.content:getByName(ContentType.unit, name):spawn(Team.sharded, 160, 80)
+			end
+			local source, taken = hostile.new(rand, places), 0
+			for _ = 1, 60 do
+				for _, id in { "b", "c" } do
+					local player = playerOf(id)
+					source:move(player)
+					for _ = 1, INTENTS_A_ROUND do
+						taken += if world:apply(id, source:intent(player)) then 1 else 0
+					end
+					-- Something in the way of each, and one of them taken down.
+					local wanted: { any } = {}
+					for i, at in places do
+						local block = ({ "hail", "salvo", "titanium-wall", "junction", "vault" })[1 + rand:randomInt(4)]
+						wanted[i] = { x = at.x, y = at.y, block = block, rotation = 0 }
+					end
+					local at = places[1 + rand:randomInt(#places - 1)]
+					wanted[1 + rand:randomInt(#places - 1)] = { x = at.x, y = at.y, breaking = true }
+					world:apply(id, { type = "clientSnapshot", plans = wanted, building = true })
+				end
+				world:step(20)
+			end
+			assert.truthy(taken > 500, `{taken} were taken`)
+			local left = {}
+			for i, at in places do
+				local build = Vars.world:build(at.x, at.y)
+				left[i] = if build == nil then "nothing" else build.block.name
+			end
+			assert.equal(left, { "duo", "router", "copper-wall", "hail", "sorter", "container" })
+		end)
+	end,
+
 	["nobody makes items by asking for them"] = function()
 		local options = {
 			map = {
