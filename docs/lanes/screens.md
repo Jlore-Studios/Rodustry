@@ -31,7 +31,9 @@ Every screen a player can reach, on a desktop and on a phone: does it open, fit,
   ends were cut: `src/core/ui/Room` says how wide a list may be. It stands only where a cut was seen (maps, saves,
   schematics with their tags, effects, a launch's cores). Without margins it is the window's width.
 - `roblox/client/Fitting`: a list in a dialog keeps 60 units of its height or all that is in it, and what is around it
-  scrolls. Upstream lets it shrink to nothing, but there it has Roblox's 58 points more. A hint begins below the box of
+  scrolls. Upstream lets it shrink to nothing, but there it has Roblox's 58 points more. A dialog whose content scrolls
+  there grows for the scroll bar and with the window, which upstream has no need of: a text too long for the screen just
+  runs off it there. A hint begins below the box of
   the wave for the same reason.
 
 - A phone's prompt (`host/TextPrompt`): the field and its buttons are at the top, where the keyboard isn't. A message of
@@ -82,9 +84,14 @@ Every screen a player can reach, on a desktop and on a phone: does it open, fit,
 - Each button of the screens of a game, of the editor and of the dialogs with a list filled (schematics, saves, rules,
   loadouts, icons), pressed on the 852x393 phone, those of a game also on 720x360 and 1280x720. Of lists with more than a
   dozen buttons, the first twelve and then every few. No errors, and none that does nothing, but what is chosen already.
+- A server's messages, questions and menus of a page of text, eight options in a row and long ones: everything scrolls. A
+  menu's title, a toast, an announcement or the HUD's text that is one line wider than the screen runs off it at both ends,
+  as upstream: a server breaks its lines itself.
+- The campaign: the planets with a base chosen, a locked sector and an empty one, all the statistics that a base can have,
+  abandoning it, launching to another sector and going back, by presses: `ScreensCampaign.spec`.
+- Whether a player gets the interface for fingers is asked once, on joining (`HostApplication`): a tablet with a keyboard
+  gets a computer's. With fingers, upstream's setting for a keyboard types straight into the fields, and keys close dialogs.
 
 ## Next
 
-- A server's own menus and dialogs with texts as long as a server likes to write.
-- The campaign's screens in depth: a sector's information, launching, what one sector sends another.
-- A tablet with a keyboard: touch and keys at once.
+- Nothing is left that is known. What only Roblox can show is in the pull requests, under "To try in Studio".
