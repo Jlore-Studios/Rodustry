@@ -13,11 +13,13 @@
 --   - those that reach into the view from outside: projectors, menders, mass drivers, and turrets, which are heard as well (EARSHOT);
 --   - cores, world processors, and a processor that has a link to one that is live, with what it is linked to.
 --
--- One that comes live goes on from where it stood, and is owed no time.
+-- One that comes live goes on from where it stood, and is owed no time. What it holds by now the server is asked for (src/view/Asks), of
+-- carriers: what a server sends by itself has the rest.
 --
 -- What is near goes by squares of SIDE tiles, and is live in the frame in which its square comes within MARGIN. All the rest is found by a
 -- walk that takes STEPS steps in each frame, however large the base is, and begins again when the view has moved or a building has come or gone,
 -- and every NET ticks for whatever else leads elsewhere now, as a bridge. Until it has come round, the last one's answer holds.
+local Asks = require("./Asks")
 local BlockGroup = require("../core/world/meta/BlockGroup") :: any
 local FarBuildings = require("./FarBuildings")
 local Groups = require("../core/gen/Groups") :: any
@@ -28,6 +30,8 @@ local Horizon = {}
 
 -- Off, all are live.
 Horizon.on = true
+-- Sends the server an intent that has these places, on a client that has a server to ask.
+Horizon.ask = nil :: ((places: { number }) -> ())?
 -- How many are live at most for being in one piece with the view.
 Horizon.MOST = 1500
 -- How far from the view a turret is still heard, in world units: a shot there has a tenth of its volume.
@@ -117,6 +121,8 @@ type Known = {
 	-- When the last one began, by the clock, and whether the view has moved since.
 	at: number,
 	moved: boolean,
+	-- Those that have become live, and whose contents the server has yet to be asked for.
+	asks: Asks.Asks,
 }
 
 -- Whether anything goes from one of these neighbors to the other. Of two that lead somewhere, only one that leads to the other.
@@ -183,6 +189,16 @@ local function isNear(near: { number }, build: any): boolean
 	return x >= near[1] and x <= near[2] and y >= near[3] and y <= near[4]
 end
 
+-- Has one be live, and the server asked what it holds if it stood still. One that sleeps is in no group, and may have slept through all that
+-- came since.
+local function raise(idle: any, known: Known, build: any, near: boolean)
+	local place = (build.index__build or -1) + 1
+	if (place <= 0 or not idle.live[place]) and Horizon.ask ~= nil and build.block.update and carries(build.block) then
+		Asks.add(known.asks, build, near)
+	end
+	Idle.raise(idle, build)
+end
+
 -- What is near the view is live at once, and what no longer is stands still, unless the last walk has found it.
 local function follow(idle: any, known: Known)
 	local left, right, bottom, top = FarBuildings.bounds()
@@ -214,7 +230,7 @@ local function follow(idle: any, known: Known)
 				local square = squares[y * ROW + x]
 				if square ~= nil then
 					for _, build in square.builds do
-						Idle.raise(idle, build)
+						raise(idle, known, build, true)
 					end
 				end
 			end
@@ -242,7 +258,9 @@ local function walk(idle: any, known: Known)
 			table.insert(queue, build)
 			if not isNear(near, build) then
 				found[build] = true
-				Idle.raise(idle, build)
+				if not known.outer[build] then
+					raise(idle, known, build, false)
+				end
 			end
 		end
 	end
@@ -397,6 +415,7 @@ function Horizon.begin(moved: boolean)
 			walk = nil,
 			at = -math.huge,
 			moved = true,
+			asks = Asks.new(),
 		}
 		idle.known = known
 		for _, build in Groups.build do
@@ -422,6 +441,15 @@ function Horizon.begin(moved: boolean)
 		idle.grown = true
 	end
 	follow(idle, known)
+	local ask = Horizon.ask
+	if ask ~= nil then
+		local places = Asks.next(known.asks, idle.clock, function(build: any): boolean
+			return isNear(known.near, build) or known.outer[build] or known.found[build]
+		end)
+		if places ~= nil then
+			ask(places)
+		end
+	end
 
 	if known.walk == nil then
 		if not (known.moved or idle.grown or idle.clock - known.at >= Horizon.NET) then

@@ -14,6 +14,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local rodustry = ReplicatedStorage:WaitForChild("Rodustry")
 local core = rodustry:WaitForChild("core")
 local arc = core:WaitForChild("arc")
+local Asks = require(rodustry:WaitForChild("view"):WaitForChild("Asks")) :: any
 local CallData = require(core:WaitForChild("gen"):WaitForChild("CallData")) :: any
 local EntityProcess = require(core:WaitForChild("entities"):WaitForChild("EntityProcess")) :: any
 local JavaArray = require(core:WaitForChild("java"):WaitForChild("JavaArray")) :: any
@@ -345,7 +346,7 @@ function Outbox.put(self: Outbox, packet: any)
 	if name == nil or QUIET[name] then
 		return
 	end
-	if name == OwnerCampaign.CALL then
+	if name == OwnerCampaign.CALL or name == Asks.INTENT then
 		-- An intent already: upstream has no such call.
 		self.send(packet.intent)
 		return
