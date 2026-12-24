@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/graphics/BlockRenderer.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a chunk of cached blocks is a draw list of its own.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a chunk of cached blocks is a draw list of its own, and what a building drew may be kept (view/Stands).
 
 -- Draws the world's blocks, with their shadows, the darkness in walls, and their lights.
 --
@@ -1042,6 +1042,7 @@ function BlockRenderer.drawBlocks(self: BlockRenderer)
 	local tileview = self.tileview
 	-- Upstream sets the layer for each. Each leaves it as it was, and the colors too.
 	Draw.z(Layer.block)
+	local stands = Core.batch.stands
 	for i = 1, tileview.size do
 		local tile = tileview.items[i]
 		local block, build = tile:block(), tile.build
@@ -1049,7 +1050,12 @@ function BlockRenderer.drawBlocks(self: BlockRenderer)
 		local visible = build == nil or not build:inFogTo(pteam)
 
 		if block ~= none and (visible or build.wasVisible) then
-			block:drawBase(tile)
+			if build == nil or stands == nil then
+				block:drawBase(tile)
+			elseif not stands:again(Core.batch, build) then
+				block:drawBase(tile)
+				stands:take(Core.batch)
+			end
 			Draw.reset()
 			Draw.z(Layer.block)
 

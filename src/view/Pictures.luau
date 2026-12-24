@@ -58,6 +58,8 @@ export type Picture = {
 	-- colors of sprites.
 	version: number,
 	tone: number,
+	-- Whether its sprites are better off as sprites of their own than as a group. Nil is false.
+	loose: boolean?,
 	-- Where the unit was as it was drawn, and how it was turned, in degrees. Its sprites turn with it around that place.
 	x: number,
 	y: number,
@@ -768,5 +770,8 @@ function Pictures.again(self: Pictures, list: any, unit: any): boolean
 	Draw.reset()
 	return true
 end
+
+-- For Stands.
+Pictures.gather = gather
 
 return Pictures
