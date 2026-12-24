@@ -82,7 +82,19 @@ What one time of each costs in a container, in ms, interpreted (`interface.txt`)
    on in every other frame. `tests/roblox/PanesBeyond.spec` has each, and that the editor's view and the planets' camera move in every frame.
    `tests/roblox/Panes.spec` also asks that each layer on the screen belongs to a pane.
 
+4. `lane/hud-04-screens`, from the third: the screens a player opens most. While a dialog is over the world, that is drawn every 8 ticks and
+   not every other frame, and every 30 under a dialog that is all black (`roblox/client/Behind`, asked by `Stage.canRest`): a dialog lays nine
+   tenths of black over everything. What moves glides on in each frame, a press, a dialog that comes or goes and a camera that sees more are
+   drawn at once, as before. The database acts and draws the icons in view alone (`DatabaseDialog`'s `onlySeen`), where the scene has panes. In the
+   fight, a container, interpreted, `tools/frame/pair`, three runs in turns at 30 frames a second, a frame's mean and what 95 in 100 are
+   within, in ms: the menu 11.4 → 9.5 and 20.3 → 18.9, the database 14.7 → 10.5 and 23.8 → 20.1, the tech tree 12.2 → 10.5 and 20.4 → 20.3.
+   At 60, one run: the menu 10.3 → 7.4, the database 12.5 → 7.9. `tests/roblox/Dialogs.spec` counts the world's draws, and compares the
+   database's picture with that of all icons, scrolled to five places.
+
 ## Tried, and left out
+
+- The block's info 15 times a second while something in the world is pointed at: no gain in three runs at 30 frames a second, nor in three at 60
+  (0.98 to 1.02 of the time).
 
 - `Group.act` leaving out groups that have nothing to act, with a mark that `update`, `visible`, `addAction` and `addChild` take away. It
   was right (random trees, acted with and without), and saved nothing: the database's 237 icons that are unlocked have an update each,
@@ -93,5 +105,7 @@ What one time of each costs in a container, in ms, interpreted (`interface.txt`)
 ## What is left
 
 In the fight at 30 frames a second the interface takes 0.85 ms of a frame of 14, spread over all it does. The small map, which was the
-suspect, is 0.05 of it. While a turret is pointed at it takes 1.7, since the block's info changes in each of its frames. The database takes
-7 ms in each frame while it is open: 918 elements, 237 of which fade under the pointer by an update of their own.
+suspect, is 0.05 of it. While a turret is pointed at it takes 1.6, since the block's info changes in each of its frames.
+
+Opening the database takes one frame of 31 to 34 ms, which makes 918 elements; the categories of blocks 5.5 to 6.8, the tech tree 4.5 to 5.4
+and the settings 4.2 to 4.5 (`tools/play/open.txt`). Behind a dialog, most of a frame is the game's own update, which goes on.

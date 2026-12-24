@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/dialogs/DatabaseDialog.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: an icon's tooltip is made when it is first shown.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: an icon's tooltip is made when it is first shown, and only the icons in view are acted and drawn.
 
 -- The core database: every content the player has found, by category and tag, of one planet or all, with a search.
 local BaseDialog = require("./BaseDialog")
@@ -8,6 +8,7 @@ local Class = require("../../java/Class")
 local ClickListener = require("../../arc/scene/event/ClickListener")
 local Color = require("../../arc/graphics/Color")
 local Core = require("../../arc/Core")
+local Element = require("../../arc/scene/Element")
 local Fonts = require("../Fonts")
 local HandCursorListener = require("../../arc/scene/event/HandCursorListener")
 local Icon = require("../../gen/Icon")
@@ -22,6 +23,7 @@ local OrderedMap = require("../../arc/struct/OrderedMap")
 local Pal = require("../../graphics/Pal")
 local Planet = require("../../type/Planet")
 local Planets = require("../../content/Planets") :: any
+local Rect = require("../../arc/math/geom/Rect")
 local Scaling = require("../../arc/util/Scaling")
 local Scl = require("../../arc/scene/ui/layout/Scl")
 local Seq = require("../../arc/struct/Seq")
@@ -37,8 +39,48 @@ local Tooltip = require("../../arc/scene/ui/Tooltip")
 local Touchable = require("../../arc/scene/event/Touchable")
 local UnlockableContent = require("../../ctype/UnlockableContent")
 local Vars = require("../../Vars")
+local Vec2 = require("../../arc/math/geom/Vec2")
 
 local f32 = Num.f32
+
+-- The port's: where a host shows the scene in panes (src/view/Panes), a list of icons acts and draws only those that all, which it is
+-- in, has in view: there are hundreds. at: where all is drawn. Those that don't act would only go back to the color that they have.
+local function onlySeen(list: any, all: any, at: any)
+	local area = Rect.new()
+	function list.draw(own: any)
+		local seen = all.cullingArea
+		if seen ~= nil and Core.scene.panes ~= nil then
+			own.cullingArea = area:set(f32(seen.x + at.x - own.x), f32(seen.y + at.y - own.y), seen.width, seen.height)
+		else
+			own.cullingArea = nil
+		end
+		Table.draw(own)
+	end
+	function list.act(own: any, delta: number)
+		local seen = all.cullingArea
+		if seen == nil or Core.scene.panes == nil then
+			Table.act(own, delta)
+			return
+		end
+		Element.act(own, delta)
+		local bottom = seen.y
+		local group = own
+		while group ~= nil and group ~= all do
+			bottom -= group.y
+			group = group.parent
+		end
+		local top = bottom + seen.height
+		local children = own.children
+		local items = children:begin()
+		for i = 1, children.size do
+			local child = items[i]
+			if child.y <= top and child.y + child.height >= bottom then
+				child:act(delta)
+			end
+		end
+		children:end_()
+	end
+end
 
 local DatabaseDialog: any = setmetatable({}, BaseDialog)
 DatabaseDialog.__index = DatabaseDialog
@@ -74,6 +116,13 @@ function DatabaseDialog.construct(self: any)
 	self:onResize(function()
 		self:rebuild()
 	end)
+
+	local all, at = self.all, Vec2.new()
+	self.allAt = at
+	function all.draw(own: any)
+		at:set(own.x, own.y)
+		Table.draw(own)
+	end
 
 	self.all:margin(20):marginTop(0):marginRight(30)
 
@@ -157,6 +206,7 @@ end
 
 function DatabaseDialog.addContents(self: DatabaseDialog, list: any, array: any)
 	list:left()
+	onlySeen(list, self.all, self.allAt)
 
 	local cols = Num.toInt(Mathf.clamp(f32(f32(Core.graphics:getWidth() - Scl.scl(30)) / Scl.scl(32 + 12)), 1, 22))
 	local count = 0
