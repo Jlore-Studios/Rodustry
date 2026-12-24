@@ -179,6 +179,48 @@ return {
 		end
 	end,
 
+	["buildings at the edges, and over each other, come back too"] = function()
+		-- Each tile that is said is a building's: its x, y and block, and whether it is a center.
+		local function of(name: string, tilesOf: { { any } })
+			local tiles = ground(12, 12, function(): number
+				return 1
+			end)
+			for _, one in tilesOf do
+				local tile = tiles[one[2] * 12 + one[1] + 1]
+				tile.block, tile.build, tile.bytes = one[3], true, if one[4] then "bytes" else nil
+			end
+			same(mapOf(12, 12, tiles), name)
+		end
+		of("the top of three", { { 4, 11, 12 }, { 5, 11, 12 }, { 6, 11, 12 } })
+		of("the top of two", { { 4, 11, 11, true }, { 5, 11, 11 } })
+		of("two at the side", { { 11, 4, 11, true }, { 0, 5, 11 }, { 11, 5, 11 }, { 0, 6, 11 } })
+		local side: { { any } } = {}
+		for y = 3, 5 do
+			table.insert(side, { 10, y, 12 })
+			table.insert(side, { 11, y, 12, y == 4 })
+			table.insert(side, { 0, y + 1, 12 })
+		end
+		of("three at the side", side)
+		of("two twos", {
+			{ 2, 1, 11, true },
+			{ 3, 1, 11 },
+			{ 2, 2, 11 },
+			{ 3, 2, 11 },
+			{ 1, 2, 11, true },
+			{ 1, 3, 11 },
+			{ 2, 3, 11 },
+		})
+		local threes: { { any } } = {}
+		for y = 0, 3 do
+			for x = 0, 4 do
+				if y <= 2 and x >= 2 or y >= 1 and x <= 2 then
+					table.insert(threes, { x, y, 12, x == 3 and y == 1 or x == 1 and y == 2 })
+				end
+			end
+		end
+		of("two threes", threes)
+	end,
+
 	["runs are as long as upstream's, over the ends of rows"] = function()
 		for _, count in { 254, 255, 256, 257, 511, 512, 513, 1024 } do
 			local tiles = ground(count, 3, function(i: number): number
@@ -195,6 +237,22 @@ return {
 		end)
 		assert.equal(pack(mapOf(20, 20, alike, 100)), nil)
 		assert.truthy(pack(mapOf(20, 20, alike)))
+		-- Only the floors' runs: every other block is another.
+		for i, tile in alike do
+			tile.block = i % 2
+		end
+		assert.equal(pack(mapOf(20, 20, alike, 100)), nil)
+		-- More floors than a grid can have.
+		assert.equal(
+			pack(mapOf(
+				70,
+				60,
+				ground(70, 60, function(i: number): number
+					return i
+				end)
+			)),
+			nil
+		)
 		-- Only the blocks' runs: every other floor is another.
 		local tiles = ground(20, 20, function(i: number): number
 			return i % 2
@@ -242,6 +300,12 @@ return {
 		linked(function(x, y, i)
 			return if i % 9 == 0 then u16(0x7e80 + 3) .. u16(0x7e80 - 30) else u16(x + 1) .. u16(y)
 		end)
+		linked(function(x, y, i)
+			return if i % 9 == 0 then u16(0x7e80 + 3) .. u16(5) else u16(x + 1) .. u16(y)
+		end)
+		linked(function(x, y, i)
+			return if i % 9 == 0 then u16(5) .. u16(0x7e80 + 3) else u16(x + 1) .. u16(y)
+		end)
 		linked(function(x, y)
 			return if rand:randomInt(1) == 0 then u16(x + rand:randomInt(9)) .. u16(y) else noise(rand, 4)
 		end)
@@ -271,6 +335,11 @@ return {
 			local ok, why = pcall(WorldPack.unpack, without, other or nil)
 			assert.equal({ ok, why } :: { any }, { false, "WorldPack: other names were left out" } :: { any })
 		end
+		-- One that says another length than it has: 118 bytes here.
+		assert.equal(buffer.readu8(without, 1), #raw)
+		buffer.writeu8(without, 1, #raw + 1)
+		local ok, why = pcall(WorldPack.unpack, without, names)
+		assert.equal({ ok, why } :: { any }, { false, "WorldPack: the map has another length" } :: { any })
 	end,
 
 	["it is told from the other packets"] = function()

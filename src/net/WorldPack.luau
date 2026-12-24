@@ -330,7 +330,8 @@ function WorldPack.pack(raw: buffer, marks: { number }, sizeOf: (block: number) 
 		return nil
 	end
 
-	-- Then the grid, with each whole building as one square: its key is its id * 16 + BUILDING, and its size apart.
+	-- Then the grid, with each whole building as one square: its key is its id * 16 + BUILDING, and its size apart. Should two of a
+	-- block lie over each other, neither has the other's center, and where both are, they say the same.
 	local blocks = buffer.create(count * 2)
 	local blockKinds: Kinds = { of = {}, list = {} }
 	local widths: { number } = {}
@@ -347,7 +348,7 @@ function WorldPack.pack(raw: buffer, marks: { number }, sizeOf: (block: number) 
 			for k = 0, if whole then size * size - 1 else -1 do
 				local other = cell + k // size * width + k % size
 				local is = if k == middle * size + middle then key + CENTER else key
-				if buffer.readu32(tiles, other * 4) ~= is or buffer.readu16(blocks, other * 2) ~= 0 then
+				if buffer.readu32(tiles, other * 4) ~= is then
 					whole = false
 					break
 				end
@@ -363,9 +364,6 @@ function WorldPack.pack(raw: buffer, marks: { number }, sizeOf: (block: number) 
 				and buffer.readu32(tiles, (cell + 1) * 4) == other
 				and buffer.readu32(tiles, (cell + width) * 4) == other
 				and buffer.readu32(tiles, (cell + width + 1) * 4) == other
-				and buffer.readu16(blocks, (cell + 1) * 2) == 0
-				and buffer.readu16(blocks, (cell + width) * 2) == 0
-				and buffer.readu16(blocks, (cell + width + 1) * 2) == 0
 			then
 				key, size = other, 2
 			end

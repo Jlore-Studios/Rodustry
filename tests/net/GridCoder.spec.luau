@@ -120,6 +120,16 @@ return {
 			same(made(20, 13, 40), 20, 13, 6, sizes)
 		end
 		same(made(4, 4, 30), 4, 4, 6, sizes)
+		-- Squares of two in even rows, and right below them something else.
+		same(
+			grid(44, 7, function(_, y)
+				return if y < 6 then 2 else 1
+			end),
+			44,
+			7,
+			6,
+			sizes
+		)
 		-- Squares of four in even rows: as few bytes as if each were one cell.
 		local rows = same(
 			grid(400, 400, function()
@@ -153,6 +163,29 @@ return {
 			end
 		end
 		assert.truthy(failed > 0)
+		-- With five kinds, three bits could say seven.
+		for _ = 1, 20 do
+			local data = buffer.create(30)
+			for i = 0, 29 do
+				buffer.writeu8(data, i, rand:randomInt(255))
+			end
+			local ok, cells = pcall(GridCoder.decode, data, 0, 30, 9, 9, 5, nil)
+			for i = 0, if ok then 80 else -1 do
+				assert.truthy(buffer.readu16(cells, i * 2) <= 5)
+			end
+		end
+		-- A block that hangs over the last row: the grid was one row higher.
+		local tall = GridCoder.encode(
+			grid(6, 6, function()
+				return 2
+			end),
+			6,
+			6,
+			3,
+			sizes
+		)
+		local ok, why = pcall(GridCoder.decode, tall, 0, buffer.len(tall), 6, 5, 3, sizes)
+		assert.equal({ ok, why } :: { any }, { false, "GridCoder: a block is over the edge" } :: { any })
 		assert.equal(buffer.len(GridCoder.decode(buffer.create(0), 0, 0, 25, 25, 3, nil)), 1250)
 	end,
 }

@@ -20,6 +20,7 @@ local Reads = require("../../src/core/arc/util/io/Reads") :: any
 local Team: any = require("../../src/core/game/Team")
 local UnitTypes: any = require("../../src/core/content/UnitTypes")
 local Vars: any = require("../../src/core/Vars")
+local Zlib = require("../../src/core/java/Zlib")
 local assert = require("../assert")
 local gameclient = require("../gameclient")
 local keep = require("../keep")
@@ -500,11 +501,25 @@ return keep({ Core, Vars }, {
 			local NetworkIO = require("../../src/core/net/NetworkIO") :: any
 			local written = NetworkIO.writeWorld
 			local streams: { string } = {}
+			-- Whether the marks are at the right places: nothing else makes a map that can't be packed.
+			local right = true
 			function NetworkIO.writeWorld(player: any, os: any, mark: any)
 				local bytes = ByteArrayOutputStream.new()
 				written(player, bytes)
 				table.insert(streams, buffer.tostring(bytes:toByteArray()))
-				written(player, os, mark)
+				local marks = 0
+				written(
+					player,
+					os,
+					if mark == nil
+						then nil
+						else function()
+							marks += 1
+							for _ = 1, if right then 1 elseif marks == 2 then 2 elseif marks == 3 then 0 else 1 do
+								mark()
+							end
+						end
+				)
 			end
 			local function got(id: string, options: { [string]: any }): (number, any)
 				options.id, options.name, options.client = id, id, true
@@ -515,8 +530,8 @@ return keep({ Core, Vars }, {
 				return buffer.len(sent[1].data), reader:read(sent[1].data)
 			end
 			local ok, err = pcall(function()
-				local plainSize, plain = got("a", {})
-				assert.equal(plain.inflated, false)
+				local plainSize, upstreams = got("a", {})
+				assert.equal(upstreams.inflated, false)
 				local size, packet = got("b", { deltas = true })
 				assert.equal(
 					{ packet.kind.name, packet.inflated, packet.size },
@@ -537,6 +552,12 @@ return keep({ Core, Vars }, {
 				local again = world:packets("c")
 				assert.equal(buffer.tostring(reader:read(again[#again].data).stream:readAllBytes()) == streams[5], true)
 				assert.truthy(buffer.len(again[#again].data) < size - 3500)
+				-- A world that WorldPack doesn't take goes as upstream sends it.
+				right = false
+				local large, plain = got("f", { deltas = true, names = reader.names })
+				assert.equal({ plain.inflated, large > size } :: { any }, { false, true } :: { any })
+				local inflated = Zlib.inflate(plain.stream:readAllBytes())
+				assert.equal(buffer.tostring(inflated) == streams[6], true)
 				assert.errors(function()
 					world:join({ id = "e", name = "e", client = true, names = reader.names })
 				end, "names are a text, for a player with deltas")
