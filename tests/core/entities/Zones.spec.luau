@@ -30,8 +30,8 @@ local function told(build: any): string
 	local target = build.target
 	return `{build.reloadCounter} {build.rotationField} {build.shootWarmup} {build.strength} {build.totalAmmo} `
 		.. `{build.timerField.times[build.block.timerTarget + 1]} {build.efficiency} `
-		.. `{if target == nil then "-" else `{target.x},{target.y}`} {if build.unitField
-			then build.unitField.health
+		.. `{if target == nil then "-" else `{target.x},{target.y}`} {if build.ownUnit
+			then build:ownUnit().health
 			else 0}`
 end
 
