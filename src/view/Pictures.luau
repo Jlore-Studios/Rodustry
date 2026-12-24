@@ -778,14 +778,12 @@ function Pictures.again(self: Pictures, list: any, unit: any): boolean
 			but = kept.shade
 		end
 	end
-	if but > 0 then
-		-- Its legs are there.
-	elseif lower ~= nil then
+	if but == 0 and lower ~= nil then
 		local turn = underTurn(unit)
 		for _, picture in lower do
 			list:again(picture, x, y, turn)
 		end
-	else
+	elseif but == 0 then
 		local from = list.numRequests + 1
 		drawUnder(kind, unit, z)
 		if under then

@@ -335,6 +335,71 @@ return keep({ Core, Vars, Draw }, {
 		end)
 	end,
 
+	["its legs are where they are now when it draws itself again, however long it hadn't"] = function()
+		world(function(rig)
+			local kind = Vars.content:unit("dagger")
+			local unit = kind:spawn(Team.sharded, X, Y)
+			-- What its legs' sprites are, those in pictures at their place.
+			local function legs(): { number }
+				local out: { number } = {}
+				local list = rig.list
+				local function add(from: any, i: number, x: number, y: number, turn: number)
+					local source = from:source(i)
+					if source ~= nil and source.name == kind.legRegion.texture.name then
+						local atX, atY, width, height, rotation = from:rect(i)
+						local cos, sin = math.cos(math.rad(turn)), math.sin(math.rad(turn))
+						for _, number in
+							{
+								x + atX * cos - atY * sin,
+								y + atX * sin + atY * cos,
+								width,
+								height,
+								(rotation + turn) % 360,
+							}
+						do
+							table.insert(out, math.round(number * 100) / 100)
+						end
+					end
+				end
+				for i = 0, list.count - 1 do
+					if list:kind(i) == list.PICTURE then
+						local x, y, _, _, turn = list:rect(i)
+						local picture = list:source(i)
+						for n = 0, picture.count - 1 do
+							add(picture, n, x, y, turn)
+						end
+					else
+						add(list, i, 0, 0, 0)
+					end
+				end
+				return out
+			end
+			unit.walkTime = 2
+			assert.truthy(warm(rig, unit))
+			for turn = 1, 5 do
+				for _ = 1, 4 do
+					unit.walkTime += turn * 3
+					unit.baseRotation += 20
+					unit.x += 1
+					draw(rig, unit)
+				end
+				assert.equal(legs(), {})
+				unit.elevation = 0.001
+				draw(rig, unit)
+				local kept = legs()
+				rig.list.pictures.strides = nil
+				unit.pictured = nil
+				rig.list.pictures = Pictures.new()
+				draw(rig, unit)
+				assert.equal(#kept, 10)
+				assert.equal(kept, legs())
+				rig.list.pictures.strides = rig.strides
+				unit.elevation = 0
+				draw(rig, unit)
+			end
+		end)
+	end,
+
 	["a type that is another than its sheet has a new one"] = function()
 		world(function(rig)
 			local kind = Vars.content:unit("dagger")

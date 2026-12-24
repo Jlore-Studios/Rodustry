@@ -82,38 +82,61 @@ At 400 units, 241 in view, one picture has 11,774 commands: effects 6,542, units
 - **What is left out today** is only small dust, smoke and casings, while frames are late (`Detail`): one of two, then three of four. No unit, bullet, hit or bar is ever left out.
 - **A player doesn't see what happens.** The effects cover the units. One can tell that there is a fight, not who stands where.
 
-## Throngs: few effects of a kind at one place
+In play it is not that many effects: Studio's scene (next) had 189, since most of a crowd walks and waits. There it is the units that cost.
 
-`src/view/Throngs`. An effect isn't made while others of its kind are at its place, a square of 12 world units. How many may be there goes by how many effects there are at once: all up to 250 (a usual fight has 150 to
-330), three up to 450, two up to 700, then one. Only for the small ones that come by the dozen (`KINDS`): what units' states give off, dust, casings, shots, trails, hits and small blasts. Whatever tells of something
-that happens once is always made. It asks through `Effect.spares`, after `Detail`, on a client only.
+## Studio's crowd, and what a unit in view costs
 
-400 units, ten tiles a unit, 143 in view (`tools/crowds client --units 400 --room 10 --zoom 2 --ticks 40`), in turns, three runs each, on `main` at `af532cda0`:
+`tools/crowds/wave.txt` is the scene that Studio had: Tower Defense, 401 units on the path (mace, nova, dagger, atrax and fortress in the shares it had there), 36 turrets that shoot, 911 by 416, a step out. Some 210 to 230 are in view.
+In Studio, on a laptop, 14.5 frames a second.
 
-| | before | after | |
+```sh
+MODE=towerDefense WINDOW=911x416 sh tools/play/run.sh tools/crowds/wave.txt build/wave.png        # FRAME=1 for its parts. 40 s
+MODE=towerDefense WINDOW=911x416 sh tools/frame/pair.sh build/before tools/crowds/wave.txt        # 70 s
+```
+
+What moved in a frame there, on `main` at `ee0b80ff1` with the lane sparks (#568), some 1,700 to 1,970 parts:
+
+| | in view | parts | each |
 |---|---|---|---|
-| commands of the world, a frame | 5053 | 3767 | 25 in 100 fewer |
-| parts moved, a frame | 4598 | 3854 | 16 fewer |
-| the mean, ms | 80.1 76.6 77.8 | 60.8 65.6 67.2 | 17 less |
-| the middle frame, ms | 34.9 33.8 34.5 | 29.4 31.2 33.5 | 9 less |
-| 95 in 100 within, ms | 93.5 83.2 87.6 | 69.3 70.9 80.0 | 17 less |
-| the longest, ms | 126.9 90.7 90.4 | 82.6 85.6 101.8 | too scattered to tell |
+| atrax | 22 | 498 | 23 |
+| mace, nova, dagger, fortress | 217 | 833 | 3.85: the soft shadow, two legs, the base. The body is one picture that stays |
+| indicators, which show where enemies off the screen are | 1 player | 201 | |
+| all effects | | 165 | |
 
-`fight.txt` (121 units) takes as long as before: 0.99 by the middle one of the ratios, and Roblox is told as much. In Studio (#555) every sprite less counts: with half of them a fight has 46.7 frames a second instead of 40.9.
+## Less for each unit in view
 
-**With the lane sparks**, whose `Bursts` make an effect one sprite (`lane/sparks-01-measure` at `2be1055c2`, joined for a trial), the same scene has 2971 commands without `Throngs` and 2517 with it, 15 in 100 fewer, and a
-mean of 73.9 76.4 95.0 ms without and 66.4 71.9 68.5 with it: about 10 in 100 less by the middle runs. So the two add up, but `Throngs` gains less then.
+- **`src/view/Strides`: what is under a mech is one sprite.** Its legs, base, sway and soft shadow depend only on how far it is in its step, and turn with it. So each type has one sheet of 32 pictures, made from what upstream's own `drawMech`,
+  `sway` and `drawUnitSoftShadow` draw, once the type was drawn 60 times. It is made beside the frames, a millisecond in each. `Pictures` asks it (`strides`), and leaves out the legs and the shadow if it drew. The host gives the pixels of sprites and makes the image (`Cells`).
+  A mech that hovers, drowns or stands in a liquid draws itself, and so does a type with draws of its own (a mod's). Those with a sheet: dagger, mace, fortress, nova, pulsar, crawler. A scepter's or a reign's would be 6 to 9 MB, and they don't come in crowds. The four of a wave have 5 MB together, and
+  there are never more than 16. A sheet goes by the type's regions, sizes and numbers, and is made again when one changes.
+- **`OverlayRenderer.apart`: one indicator for all enemies of a team within two degrees**, on a client only. In a crowd hundreds lay on each other. One is four degrees wide.
 
-- **What a player could notice**: in the thick of hundreds there are fewer flames, casings and flashes, and the units under them can be seen. A unit that burns among others that burn may have no flame of its own. Two
-  teams' hits of one kind at one place show the color of the first.
-- What is kept is only until when a place is taken, as numbers. An entry of an earlier world, whose time was later, counts as free.
+In turns, three runs each, every sheet made before:
+
+| `wave.txt` | before | after | |
+|---|---|---|---|
+| parts moved, a frame | 1414 | 751 | 47 in 100 fewer |
+| the mean, ms | 23.5 23.7 23.8 | 19.8 20.0 19.6 | 17 less |
+| the middle frame, ms | 24.9 25.7 24.4 | 20.3 20.4 19.7 | 20 less |
+| 95 in 100 within, ms | 39.1 39.6 41.6 | 32.6 32.3 33.3 | 18 less |
+
+| `fight.txt`, 121 units | before | after | |
+|---|---|---|---|
+| parts moved, a frame | 497 | 331 | 33 in 100 fewer |
+| the time, by the middle one of the ratios | 1 | 0.90 0.91 0.93 | 9 less |
+
+- **What a player could notice**: a mech's legs don't flash white when it is hit, only its body does. Its step has 32 places. Around the player there is one mark where many lay on each other.
+- What this leaves is flat: by function nothing has more than 2.6 ms of 39 with the profile on, and the time goes by how many parts there are. Half of the game's part is `UnitSteps` and the units' trees, which their own lanes have.
 
 ## Tried and left out
 
-- **Simpler units in a crowd.** Without soft shadows and the outlines of weapons together, the 400 units' picture has 3455 commands instead of 3767, 8 in 100, and the frame is as long as far as one run can tell (a middle one of 39.7
-  ms against 38 to 40). The outlines are what tells one unit from the next in a crowd. What a unit draws is kept by `Pictures` already.
+- **Throngs: few effects of a kind at one place** (#567, closed; the branch `lane/crowds-02-throngs`). Where many effects of a kind are at a place, no more were made. In the crowd of `tools/crowds client --units 400 --room 10 --zoom 2`, with 1,474 effects in view, 25 in 100 fewer commands and 17 less time, and 10 less beside #568, which makes
+  an effect one sprite. But in `wave.txt`, with 305 effects, 1,723.8 parts moved with it and 1,723.7 without, and Studio saw nothing change either. No fight that is played has so many effects that it pays.
+- **An atrax' feet and base with their shadows**, 5 of its 23 parts. Leaving those out altogether is the most it could give: 45 of 751 parts, and 0.98 and 0.99 of the time. Its legs' segments can't be on a sheet, since they stretch from 1 to 17 units.
+- **Simpler units in a crowd.** Without soft shadows and the outlines of weapons together, 400 units' picture had 3455 commands instead of 3767, 8 in 100, and the frame was as long as far as one run can tell (a middle one of 39.7
+  ms against 38 to 40). The outlines are what tells one unit from the next in a crowd.
 - **A server's tick**: nothing that grows faster than the crowd is large enough to mend, and what each unit costs has its own lanes.
 
 ## Next
 
-Nothing that this lane has found is left to do before someone looks at 400 units in Studio. The numbers to change then are `STEPS` and `SIDE` in `Throngs`.
+Nothing that this lane has found is left to do before someone looks at 400 units in Studio with #568 and this. If a step looks coarse there, `STEPS` in `Strides` is what to change.

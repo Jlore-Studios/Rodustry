@@ -303,7 +303,7 @@ local function bake(self: Strides, sheet: Sheet, cells: { { Piece } }, known: { 
 	end)
 end
 
--- Has a type's sheet made, if it can have one.
+-- Has a type's sheet made, if it can have one. It takes some hundredths of a second, so it runs beside the frames.
 local function ask(self: Strides, sheet: Sheet, kind: any)
 	local cells: { { Piece } } = {}
 	local reach = 0
@@ -316,6 +316,7 @@ local function ask(self: Strides, sheet: Sheet, kind: any)
 			reach = max(reach, abs(piece.x) + piece.width / 2, abs(piece.y) + piece.height / 2)
 		end
 		cells[step + 1] = pieces
+		Threads.rest()
 	end
 	-- A clear pixel around it, for its edge to be mixed with.
 	reach += 1 / SHARP
@@ -394,7 +395,9 @@ function Strides.again(self: Strides, list: any, mech: any): boolean
 		sheet.drawn += 1
 		if sheet.drawn >= WORTH and not sheet.asked then
 			sheet.asked = true
-			ask(self, sheet, kind)
+			Threads.beside(function()
+				ask(self, sheet, kind)
+			end, SHARE)
 		end
 		return false
 	end
