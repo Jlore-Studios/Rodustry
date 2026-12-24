@@ -24,6 +24,8 @@ type Game = {
 	-- What the tanks of the pump and of the extractor got between the ticks 300 and 1200.
 	water: number,
 	drawn: number,
+	-- What came out of the unloader and of the phase conveyor in that time.
+	voided: { number },
 }
 
 local FAR, NEAR = -4000, 160
@@ -64,6 +66,15 @@ local function play(
 	place("bridge-conduit", 33, 30)
 	place("bridge-conduit", 36, 30)
 	place("liquid-tank", 38, 30)
+	-- an unloader that empties a container, and a phase conveyor that is as full as it gets
+	place("container", 40, 10)
+	place("unloader", 42, 10)
+	place("item-void", 43, 10)
+	place("item-source", 28, 10)
+	place("phase-conveyor", 29, 10)
+	place("phase-conveyor", 34, 10)
+	place("item-void", 35, 10)
+	place("power-source", 31, 13)
 	-- and out of the ground
 	place("water-extractor", 38, 40)
 	place("liquid-tank", 41, 40)
@@ -83,7 +94,7 @@ local function play(
 	})
 	local net = Vars.net
 	local clientOf, camera, was, internal = rawget(net, "client"), Core.camera, Time.delta, Time.getInternalTime()
-	local out: Game = { seen = {}, core = {}, mended = 0, power = 0, water = 0, drawn = 0 }
+	local out: Game = { seen = {}, core = {}, mended = 0, power = 0, water = 0, drawn = 0, voided = { 0, 0 } }
 	local ok, why = pcall(function()
 		local function at(a: number, b: number): any
 			local build = Vars.world:build(a, b)
@@ -91,10 +102,27 @@ local function play(
 			return build
 		end
 		local content = Vars.content
+		local now = 0
 		at(5, 20):configured(nil, content:item("copper"))
 		at(22, 23):configured(nil, content:item("coal"))
 		at(19, 23):configured(nil, content:item("sand"))
 		at(30, 34):configured(nil, at(30, 30):pos())
+		at(31, 13):configured(nil, at(29, 10):pos())
+		at(31, 13):configured(nil, at(34, 10):pos())
+		at(28, 10):configured(nil, content:item("copper"))
+		at(29, 10):configured(nil, at(34, 10):pos())
+		at(40, 10).items:add(content:item("copper"), 100000)
+		for i, x_ in { 43, 35 } do
+			local void = at(x_, 10)
+			function void.acceptItem(): boolean
+				return true
+			end
+			function void.handleItem()
+				if now > 300 and now <= 1200 then
+					out.voided[i] += 1
+				end
+			end
+		end
 		at(38, 43):configured(nil, at(38, 40):pos())
 		at(33, 30):configured(nil, at(36, 30):pos())
 		at(20, 26):configured(nil, at(20, 22):pos())
@@ -139,6 +167,7 @@ local function play(
 		Core.camera.position:set(x, 160)
 		Time.delta = delta
 		for tick = delta, ticks, delta do
+			now = tick
 			if before ~= nil then
 				before(tick, out.seen)
 			end
@@ -185,10 +214,12 @@ end
 local SPANS = {
 	["titanium-conveyor"] = 1,
 	router = 1,
-	["liquid-router"] = FarBuildings.LIQUIDS,
-	["bridge-conduit"] = FarBuildings.LIQUIDS,
-	["rotary-pump"] = FarBuildings.LIQUIDS,
+	["liquid-router"] = FarBuildings.HANDS,
+	["bridge-conduit"] = FarBuildings.HANDS,
+	["rotary-pump"] = FarBuildings.HANDS,
 	["water-extractor"] = FarBuildings.WORK,
+	unloader = FarBuildings.HANDS,
+	["phase-conveyor"] = FarBuildings.HANDS,
 	["mechanical-drill"] = FarBuildings.WORK,
 	["silicon-smelter"] = FarBuildings.WORK,
 	["combustion-generator"] = FarBuildings.WORK,
@@ -229,6 +260,10 @@ return keep({ Core, Vars, Time }, {
 			)
 			assert.near(far.water / near.water, 1, 0.02, "what the pump gives")
 			assert.near(far.drawn / near.drawn, 1, 0.02, "what the extractor gives")
+			assert.truthy(near.voided[1] > 150 and near.voided[2] > 60, `{near.voided[1]} and {near.voided[2]}`)
+			for i, amount in near.voided do
+				assert.near(far.voided[i] / amount, 1, 0.02, `items by way {i}`)
+			end
 		end
 	end,
 
