@@ -451,7 +451,7 @@ digest.METRICS = {
 				r.docked = if unit.dockedType == nil then plain(nil) else unit.dockedType.name
 				r.core = unit.spawnedByCore
 				if EntityProcess.is(unit, "BlockUnitComp") then
-					r.at = at(unit.tile.tile)
+					r.turret = at(unit.tile.tile)
 				end
 			end
 			table.insert(out, r)

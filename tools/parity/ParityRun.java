@@ -1267,7 +1267,7 @@ public class ParityRun{
                 r.put("shooting", unit.isShooting());
                 r.put("docked", unit.dockedType == null ? null : unit.dockedType.name);
                 r.put("core", unit.spawnedByCore);
-                if(unit instanceof BlockUnitc b) r.put("at", at(b.tile().tile));
+                if(unit instanceof BlockUnitc b) r.put("turret", at(b.tile().tile));
             }
             out.add(r);
         }

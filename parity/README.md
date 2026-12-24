@@ -91,6 +91,12 @@ Positions are tiles, from 0. A team is `sharded` unless `team` names another.
     after the rest. Upstream works out a formation on another thread. Here it is there at once, on both sides.
   - `player` is someone who joins `team`, or, with `"player": 0`, the first who did. `unit` is the unit they take;
     without one they get their core's, as in the game. `plans` go to that unit, `boosting` is a key, `leave` ends it.
+    The rest goes through the server's own methods. `control` is a unit's place or a `{"build"}`, a turret or a core, and
+    `respawn` leaves it. `take` (`x`, `y`, `item`, `amount`) and `give` (`x`, `y`) move items out of and into a building,
+    and `dropItem` throws them away. `pickUp` (a unit's place or a `{"build"}`) and `putDown` (a place) carry. `turn` (`x`,
+    `y`, `direction`), `configure` (`x`, `y`, `config`) and `send` (`x`, `y`, `to`) are for buildings.
+    `hold` is what their game sends every fourth update from then on, by `NetServer.clientSnapshot`: `to`, where they
+    steer, `aim`, where they point, `mine`, a tile, and what they hold down, `shoot`, `boost` and, unless false, `build`.
 - A config or a field's value is a plain JSON one, or says what it is: `{"item": "copper"}`, and so `liquid`, `block`,
   `unit`, `command`, `status`, `team`, `planet`; `{"point": [2, 0]}`, `{"points": [[2, 0]]}`, `{"pos": [5, 5]}` (packed),
   `{"ints": [1]}`, `{"bytes": [-1]}`, `{"float": 1}`, `{"build": [5, 5]}`, and `{"code": "end"}`, a processor's code as its
@@ -118,7 +124,7 @@ Positions are tiles, from 0. A team is `sharded` unless `team` names another.
   - `builds`: every building, by position: team, rotation, health, efficiency, items, liquids, power status.
   - `unitList` and `bulletList`: each unit's and each bullet's place and state, in their group's order. A unit's `ai` is
     the class that drives it, and the one its command gave it: `CommandAI/MinerAI`. `statuses`, in the same order: each
-    unit's effects and how long each lasts.
+    unit's effects and how long each lasts. `players`: each one's place, unit, turret and whether they shoot.
   - `fires`, `puddles`, `weather`, and `blocks` (every tile with a block but no building).
 - `probe`: what the records add, by block name, unit type name, or `bullet`, `fire`, `puddle`. Each is a path of
   upstream's fields, private ones too, and of methods without parameters: `progress`, `warmup()`,

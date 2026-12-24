@@ -1,0 +1,1016 @@
+{"scenario": "play-factories", "samples": [
+{"tick": 0, "rand": "ba277d118087c0a0,d7aa2e3ab021f727", "unitList": [], "statuses": [], "bulletList": [], "builds": [
+  {"at": "16,9", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,9", "block": "additive-reconstructor", "team": "sharded", "rotation": 3, "health": 360.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "35,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "37,13", "block": "mech-fabricator", "team": "sharded", "rotation": 2, "health": 860.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "17,17", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "19,17", "block": "ship-fabricator", "team": "sharded", "rotation": 1, "health": 575.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 0.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 0.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "24,39", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "26,39", "block": "ground-factory", "team": "sharded", "rotation": 1, "health": 360.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1, "players": []},
+{"tick": 10, "rand": "ba277d118087c0a0,d7aa2e3ab021f727", "unitList": [], "statuses": [], "bulletList": [], "builds": [
+  {"at": "16,9", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,9", "block": "additive-reconstructor", "team": "sharded", "rotation": 3, "health": 360.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "35,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "37,13", "block": "mech-fabricator", "team": "sharded", "rotation": 2, "health": 860.0, "efficiency": 1.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "17,17", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "19,17", "block": "ship-fabricator", "team": "sharded", "rotation": 1, "health": 575.0, "efficiency": 1.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "24,39", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "26,39", "block": "ground-factory", "team": "sharded", "rotation": 1, "health": 360.0, "efficiency": 1.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1, "players": [
+  {"x": 0.0, "y": 0.0, "dead": true}]},
+{"tick": 20, "rand": "ba277d118087c0a0,d7aa2e3ab021f727", "unitList": [], "statuses": [], "bulletList": [], "builds": [
+  {"at": "16,9", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,9", "block": "additive-reconstructor", "team": "sharded", "rotation": 3, "health": 360.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "35,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "37,13", "block": "mech-fabricator", "team": "sharded", "rotation": 2, "health": 860.0, "efficiency": 1.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "17,17", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "19,17", "block": "ship-fabricator", "team": "sharded", "rotation": 1, "health": 575.0, "efficiency": 1.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "24,39", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "26,39", "block": "ground-factory", "team": "sharded", "rotation": 1, "health": 360.0, "efficiency": 1.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1, "players": [
+  {"x": 0.0, "y": 0.0, "dead": true}]},
+{"tick": 30, "rand": "ba277d118087c0a0,d7aa2e3ab021f727", "unitList": [], "statuses": [], "bulletList": [], "builds": [
+  {"at": "16,9", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,9", "block": "additive-reconstructor", "team": "sharded", "rotation": 3, "health": 360.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "35,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "37,13", "block": "mech-fabricator", "team": "sharded", "rotation": 2, "health": 860.0, "efficiency": 1.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "17,17", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "19,17", "block": "ship-fabricator", "team": "sharded", "rotation": 1, "health": 575.0, "efficiency": 1.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "24,39", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "26,39", "block": "ground-factory", "team": "sharded", "rotation": 1, "health": 360.0, "efficiency": 1.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1, "players": [
+  {"x": 0.0, "y": 0.0, "dead": true}]},
+{"tick": 40, "rand": "ba277d118087c0a0,d7aa2e3ab021f727", "unitList": [], "statuses": [], "bulletList": [], "builds": [
+  {"at": "16,9", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,9", "block": "additive-reconstructor", "team": "sharded", "rotation": 3, "health": 360.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "35,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "37,13", "block": "mech-fabricator", "team": "sharded", "rotation": 2, "health": 860.0, "efficiency": 1.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "17,17", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "19,17", "block": "ship-fabricator", "team": "sharded", "rotation": 1, "health": 575.0, "efficiency": 1.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "24,39", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "26,39", "block": "ground-factory", "team": "sharded", "rotation": 1, "health": 360.0, "efficiency": 1.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1, "players": [
+  {"x": 0.0, "y": 0.0, "dead": true}]},
+{"tick": 50, "rand": "ba277d118087c0a0,d7aa2e3ab021f727", "unitList": [], "statuses": [], "bulletList": [], "builds": [
+  {"at": "16,9", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,9", "block": "additive-reconstructor", "team": "sharded", "rotation": 3, "health": 360.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "35,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "37,13", "block": "mech-fabricator", "team": "sharded", "rotation": 2, "health": 860.0, "efficiency": 1.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "17,17", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "19,17", "block": "ship-fabricator", "team": "sharded", "rotation": 1, "health": 575.0, "efficiency": 1.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "24,39", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "26,39", "block": "ground-factory", "team": "sharded", "rotation": 1, "health": 360.0, "efficiency": 1.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1, "players": [
+  {"x": 0.0, "y": 0.0, "dead": true}]},
+{"tick": 60, "rand": "2fbf520c7ad654da,0c78e0c1e5c55606", "unitList": [
+  {"type": "alpha", "team": "sharded", "x": 56.0, "y": 176.0, "rotation": 90.0, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"}], "statuses": [
+  []], "bulletList": [], "builds": [
+  {"at": "16,9", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,9", "block": "additive-reconstructor", "team": "sharded", "rotation": 3, "health": 360.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "35,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "37,13", "block": "mech-fabricator", "team": "sharded", "rotation": 2, "health": 860.0, "efficiency": 1.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "17,17", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "19,17", "block": "ship-fabricator", "team": "sharded", "rotation": 1, "health": 575.0, "efficiency": 1.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "24,39", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "26,39", "block": "ground-factory", "team": "sharded", "rotation": 1, "health": 360.0, "efficiency": 1.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1, "players": [
+  {"x": 56.0, "y": 176.0, "dead": false, "unit": "alpha", "rotation": 90.0, "shooting": false, "docked": null, "core": true}]},
+{"tick": 70, "rand": "2fbf520c7ad654da,0c78e0c1e5c55606", "unitList": [
+  {"type": "alpha", "team": "sharded", "x": 56.0, "y": 176.0, "rotation": 90.0, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"}], "statuses": [
+  []], "bulletList": [], "builds": [
+  {"at": "16,9", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,9", "block": "additive-reconstructor", "team": "sharded", "rotation": 3, "health": 360.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "35,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "37,13", "block": "mech-fabricator", "team": "sharded", "rotation": 2, "health": 860.0, "efficiency": 1.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "17,17", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "19,17", "block": "ship-fabricator", "team": "sharded", "rotation": 1, "health": 575.0, "efficiency": 1.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "24,39", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "26,39", "block": "ground-factory", "team": "sharded", "rotation": 1, "health": 360.0, "efficiency": 1.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1, "players": [
+  {"x": 56.0, "y": 176.0, "dead": false, "unit": "alpha", "rotation": 90.0, "shooting": false, "docked": null, "core": true}]},
+{"tick": 80, "rand": "2fbf520c7ad654da,0c78e0c1e5c55606", "unitList": [
+  {"type": "alpha", "team": "sharded", "x": 56.0, "y": 176.0, "rotation": 90.0, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"}], "statuses": [
+  []], "bulletList": [], "builds": [
+  {"at": "16,9", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,9", "block": "additive-reconstructor", "team": "sharded", "rotation": 3, "health": 360.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "35,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "37,13", "block": "mech-fabricator", "team": "sharded", "rotation": 2, "health": 860.0, "efficiency": 1.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "17,17", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "19,17", "block": "ship-fabricator", "team": "sharded", "rotation": 1, "health": 575.0, "efficiency": 1.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "24,39", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "26,39", "block": "ground-factory", "team": "sharded", "rotation": 1, "health": 360.0, "efficiency": 1.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1, "players": [
+  {"x": 56.0, "y": 176.0, "dead": false, "unit": "alpha", "rotation": 90.0, "shooting": false, "docked": null, "core": true}]},
+{"tick": 90, "rand": "2fbf520c7ad654da,0c78e0c1e5c55606", "unitList": [
+  {"type": "alpha", "team": "sharded", "x": 56.0, "y": 176.0, "rotation": 90.0, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"}], "statuses": [
+  []], "bulletList": [], "builds": [
+  {"at": "16,9", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,9", "block": "additive-reconstructor", "team": "sharded", "rotation": 3, "health": 360.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "35,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "37,13", "block": "mech-fabricator", "team": "sharded", "rotation": 2, "health": 860.0, "efficiency": 1.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "17,17", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "19,17", "block": "ship-fabricator", "team": "sharded", "rotation": 1, "health": 575.0, "efficiency": 1.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "24,39", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "26,39", "block": "ground-factory", "team": "sharded", "rotation": 1, "health": 360.0, "efficiency": 1.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1, "players": [
+  {"x": 56.0, "y": 176.0, "dead": false, "unit": "alpha", "rotation": 90.0, "shooting": false, "docked": null, "core": true}]},
+{"tick": 100, "rand": "2fbf520c7ad654da,0c78e0c1e5c55606", "unitList": [
+  {"type": "alpha", "team": "sharded", "x": 56.0, "y": 176.0, "rotation": 90.0, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"}], "statuses": [
+  []], "bulletList": [], "builds": [
+  {"at": "16,9", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,9", "block": "additive-reconstructor", "team": "sharded", "rotation": 3, "health": 360.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "35,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "37,13", "block": "mech-fabricator", "team": "sharded", "rotation": 2, "health": 860.0, "efficiency": 1.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "17,17", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "19,17", "block": "ship-fabricator", "team": "sharded", "rotation": 1, "health": 575.0, "efficiency": 1.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "24,39", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "26,39", "block": "ground-factory", "team": "sharded", "rotation": 1, "health": 360.0, "efficiency": 1.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1, "players": [
+  {"x": 56.0, "y": 176.0, "dead": false, "unit": "alpha", "rotation": 90.0, "shooting": false, "docked": null, "core": true}]},
+{"tick": 110, "rand": "2fbf520c7ad654da,0c78e0c1e5c55606", "unitList": [
+  {"type": "alpha", "team": "sharded", "x": 56.0, "y": 176.0, "rotation": 90.0, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"}], "statuses": [
+  []], "bulletList": [], "builds": [
+  {"at": "16,9", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,9", "block": "additive-reconstructor", "team": "sharded", "rotation": 3, "health": 360.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "35,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "37,13", "block": "mech-fabricator", "team": "sharded", "rotation": 2, "health": 860.0, "efficiency": 1.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "17,17", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "19,17", "block": "ship-fabricator", "team": "sharded", "rotation": 1, "health": 575.0, "efficiency": 1.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "24,39", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "26,39", "block": "ground-factory", "team": "sharded", "rotation": 1, "health": 360.0, "efficiency": 1.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1, "players": [
+  {"x": 56.0, "y": 176.0, "dead": false, "unit": "alpha", "rotation": 90.0, "shooting": false, "docked": null, "core": true}]},
+{"tick": 120, "rand": "2fbf520c7ad654da,0c78e0c1e5c55606", "unitList": [
+  {"type": "alpha", "team": "sharded", "x": 56.0, "y": 176.0, "rotation": 90.0, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"}], "statuses": [
+  []], "bulletList": [], "builds": [
+  {"at": "16,9", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,9", "block": "additive-reconstructor", "team": "sharded", "rotation": 3, "health": 360.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "35,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "37,13", "block": "mech-fabricator", "team": "sharded", "rotation": 2, "health": 860.0, "efficiency": 1.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "17,17", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "19,17", "block": "ship-fabricator", "team": "sharded", "rotation": 1, "health": 575.0, "efficiency": 1.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "24,39", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "26,39", "block": "ground-factory", "team": "sharded", "rotation": 1, "health": 360.0, "efficiency": 1.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1, "players": [
+  {"x": 56.0, "y": 176.0, "dead": false, "unit": "alpha", "rotation": 90.0, "shooting": false, "docked": null, "core": true}]},
+{"tick": 130, "rand": "2fbf520c7ad654da,0c78e0c1e5c55606", "unitList": [
+  {"type": "alpha", "team": "sharded", "x": 56.0, "y": 176.0, "rotation": 90.0, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"}], "statuses": [
+  []], "bulletList": [], "builds": [
+  {"at": "16,9", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,9", "block": "additive-reconstructor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "35,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "37,13", "block": "mech-fabricator", "team": "sharded", "rotation": 2, "health": 860.0, "efficiency": 1.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "17,17", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "19,17", "block": "ship-fabricator", "team": "sharded", "rotation": 1, "health": 575.0, "efficiency": 1.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "24,39", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "26,39", "block": "ground-factory", "team": "sharded", "rotation": 1, "health": 360.0, "efficiency": 1.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1, "players": [
+  {"x": 56.0, "y": 176.0, "dead": false, "unit": "alpha", "rotation": 90.0, "shooting": false, "docked": null, "core": true}]},
+{"tick": 140, "rand": "2fbf520c7ad654da,0c78e0c1e5c55606", "unitList": [
+  {"type": "alpha", "team": "sharded", "x": 56.0, "y": 176.0, "rotation": 90.0, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"}], "statuses": [
+  []], "bulletList": [], "builds": [
+  {"at": "16,9", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,9", "block": "additive-reconstructor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "35,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "37,13", "block": "mech-fabricator", "team": "sharded", "rotation": 2, "health": 860.0, "efficiency": 1.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "17,17", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "19,17", "block": "ship-fabricator", "team": "sharded", "rotation": 1, "health": 575.0, "efficiency": 1.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "24,39", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "26,39", "block": "ground-factory", "team": "sharded", "rotation": 1, "health": 360.0, "efficiency": 1.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1, "players": [
+  {"x": 56.0, "y": 176.0, "dead": false, "unit": "alpha", "rotation": 90.0, "shooting": false, "docked": null, "core": true}]},
+{"tick": 150, "rand": "2fbf520c7ad654da,0c78e0c1e5c55606", "unitList": [
+  {"type": "alpha", "team": "sharded", "x": 56.0, "y": 176.0, "rotation": 90.0, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"}], "statuses": [
+  []], "bulletList": [], "builds": [
+  {"at": "16,9", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,9", "block": "additive-reconstructor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "35,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "37,13", "block": "mech-fabricator", "team": "sharded", "rotation": 2, "health": 860.0, "efficiency": 1.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "17,17", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "19,17", "block": "ship-fabricator", "team": "sharded", "rotation": 1, "health": 575.0, "efficiency": 1.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "24,39", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "26,39", "block": "ground-factory", "team": "sharded", "rotation": 1, "health": 360.0, "efficiency": 1.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1, "players": [
+  {"x": 56.0, "y": 176.0, "dead": false, "unit": "alpha", "rotation": 90.0, "shooting": false, "docked": null, "core": true}]},
+{"tick": 160, "rand": "2fbf520c7ad654da,0c78e0c1e5c55606", "unitList": [
+  {"type": "alpha", "team": "sharded", "x": 56.0, "y": 176.0, "rotation": 90.0, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"}], "statuses": [
+  []], "bulletList": [], "builds": [
+  {"at": "16,9", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,9", "block": "additive-reconstructor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "35,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "37,13", "block": "mech-fabricator", "team": "sharded", "rotation": 2, "health": 860.0, "efficiency": 1.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "17,17", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "19,17", "block": "ship-fabricator", "team": "sharded", "rotation": 1, "health": 575.0, "efficiency": 1.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "24,39", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "26,39", "block": "ground-factory", "team": "sharded", "rotation": 1, "health": 360.0, "efficiency": 1.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1, "players": [
+  {"x": 56.0, "y": 176.0, "dead": false, "unit": "alpha", "rotation": 90.0, "shooting": false, "docked": null, "core": true}]},
+{"tick": 170, "rand": "2fbf520c7ad654da,0c78e0c1e5c55606", "unitList": [
+  {"type": "alpha", "team": "sharded", "x": 56.0, "y": 176.0, "rotation": 90.0, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"}], "statuses": [
+  []], "bulletList": [], "builds": [
+  {"at": "16,9", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,9", "block": "additive-reconstructor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "35,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "37,13", "block": "mech-fabricator", "team": "sharded", "rotation": 2, "health": 860.0, "efficiency": 1.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "17,17", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "19,17", "block": "ship-fabricator", "team": "sharded", "rotation": 1, "health": 575.0, "efficiency": 1.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "24,39", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "26,39", "block": "ground-factory", "team": "sharded", "rotation": 1, "health": 360.0, "efficiency": 1.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1, "players": [
+  {"x": 56.0, "y": 176.0, "dead": false, "unit": "alpha", "rotation": 90.0, "shooting": false, "docked": null, "core": true}]},
+{"tick": 180, "rand": "3ce2a323f717ad4e,047348c79df7051a", "unitList": [
+  {"type": "alpha", "team": "sharded", "x": 56.0, "y": 176.0, "rotation": 90.0, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"}], "statuses": [
+  []], "bulletList": [], "builds": [
+  {"at": "16,9", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,9", "block": "additive-reconstructor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "35,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "37,13", "block": "mech-fabricator", "team": "sharded", "rotation": 2, "health": 860.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 40}, "power": 1.0},
+  {"at": "17,17", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "19,17", "block": "ship-fabricator", "team": "sharded", "rotation": 1, "health": 575.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 10, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 90}, "power": 1.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "24,39", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "26,39", "block": "ground-factory", "team": "sharded", "rotation": 1, "health": 360.0, "efficiency": 1.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1, "players": [
+  {"x": 56.0, "y": 176.0, "dead": false, "unit": "alpha", "rotation": 90.0, "shooting": false, "docked": null, "core": true}]},
+{"tick": 190, "rand": "a96a36bf454831b8,ced7b60ed6901308", "unitList": [
+  {"type": "alpha", "team": "sharded", "x": 56.0, "y": 176.0, "rotation": 90.0, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"},
+  {"type": "elude", "team": "sharded", "x": 152.0, "y": 147.9, "rotation": 51.0, "health": 600.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "statuses": [
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "16,9", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,9", "block": "additive-reconstructor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "35,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "37,13", "block": "mech-fabricator", "team": "sharded", "rotation": 2, "health": 860.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 40}, "power": 1.0},
+  {"at": "17,17", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "19,17", "block": "ship-fabricator", "team": "sharded", "rotation": 1, "health": 575.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 10, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 90}, "power": 1.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "24,39", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "26,39", "block": "ground-factory", "team": "sharded", "rotation": 1, "health": 360.0, "efficiency": 1.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1, "players": [
+  {"x": 56.0, "y": 176.0, "dead": false, "unit": "alpha", "rotation": 90.0, "shooting": false, "docked": null, "core": true}]},
+{"tick": 200, "rand": "a96a36bf454831b8,ced7b60ed6901308", "unitList": [
+  {"type": "alpha", "team": "sharded", "x": 56.0, "y": 176.0, "rotation": 90.0, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"},
+  {"type": "elude", "team": "sharded", "x": 153.3207, "y": 151.63, "rotation": 51.0, "health": 600.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "statuses": [
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "16,9", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,9", "block": "additive-reconstructor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "35,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "37,13", "block": "mech-fabricator", "team": "sharded", "rotation": 2, "health": 860.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 40}, "power": 1.0},
+  {"at": "17,17", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "19,17", "block": "ship-fabricator", "team": "sharded", "rotation": 1, "health": 575.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 10, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 90}, "power": 1.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "24,39", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "26,39", "block": "ground-factory", "team": "sharded", "rotation": 1, "health": 360.0, "efficiency": 1.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1, "players": [
+  {"x": 56.0, "y": 176.0, "dead": false, "unit": "alpha", "rotation": 90.0, "shooting": false, "docked": null, "core": true}]},
+{"tick": 210, "rand": "a96a36bf454831b8,ced7b60ed6901308", "unitList": [
+  {"type": "alpha", "team": "sharded", "x": 56.0, "y": 176.0, "rotation": 90.0, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"},
+  {"type": "elude", "team": "sharded", "x": 153.9599, "y": 151.63, "rotation": 51.0, "health": 600.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "statuses": [
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "16,9", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,9", "block": "additive-reconstructor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "35,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "37,13", "block": "mech-fabricator", "team": "sharded", "rotation": 2, "health": 860.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 40}, "power": 1.0},
+  {"at": "17,17", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "19,17", "block": "ship-fabricator", "team": "sharded", "rotation": 1, "health": 575.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 10, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 90}, "power": 1.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "24,39", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "26,39", "block": "ground-factory", "team": "sharded", "rotation": 1, "health": 360.0, "efficiency": 1.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1, "players": [
+  {"x": 56.0, "y": 176.0, "dead": false, "unit": "alpha", "rotation": 90.0, "shooting": false, "docked": null, "core": true}]},
+{"tick": 220, "rand": "a96a36bf454831b8,ced7b60ed6901308", "unitList": [
+  {"type": "alpha", "team": "sharded", "x": 56.0, "y": 176.0, "rotation": 90.0, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"},
+  {"type": "elude", "team": "sharded", "x": 154.26924, "y": 151.63, "rotation": 51.0, "health": 600.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "statuses": [
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "16,9", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,9", "block": "additive-reconstructor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "35,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "37,13", "block": "mech-fabricator", "team": "sharded", "rotation": 2, "health": 860.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 40}, "power": 1.0},
+  {"at": "17,17", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "19,17", "block": "ship-fabricator", "team": "sharded", "rotation": 1, "health": 575.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 10, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 90}, "power": 1.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "24,39", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "26,39", "block": "ground-factory", "team": "sharded", "rotation": 1, "health": 360.0, "efficiency": 1.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1, "players": [
+  {"x": 56.0, "y": 176.0, "dead": false, "unit": "alpha", "rotation": 90.0, "shooting": false, "docked": null, "core": true}]},
+{"tick": 230, "rand": "36e54a7ee4513e79,538a2cf948bf565c", "unitList": [
+  {"type": "alpha", "team": "sharded", "x": 56.0, "y": 176.0, "rotation": 90.0, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"},
+  {"type": "elude", "team": "sharded", "x": 154.41898, "y": 151.63, "rotation": 51.0, "health": 600.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "statuses": [
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "16,9", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,9", "block": "additive-reconstructor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "35,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "37,13", "block": "mech-fabricator", "team": "sharded", "rotation": 2, "health": 860.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 40}, "power": 1.0},
+  {"at": "17,17", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "19,17", "block": "ship-fabricator", "team": "sharded", "rotation": 1, "health": 575.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 10, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 90}, "power": 1.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "24,39", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "26,39", "block": "ground-factory", "team": "sharded", "rotation": 1, "health": 360.0, "efficiency": 0.0, "items": {"lead": 40, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 40, "silicon": 60, "beryllium": 90}, "power": 1.0}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1, "players": [
+  {"x": 56.0, "y": 176.0, "dead": false, "unit": "alpha", "rotation": 90.0, "shooting": false, "docked": null, "core": true}]},
+{"tick": 240, "rand": "36e54a7ee4513e79,538a2cf948bf565c", "unitList": [
+  {"type": "alpha", "team": "sharded", "x": 56.0, "y": 176.0, "rotation": 90.0, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"},
+  {"type": "elude", "team": "sharded", "x": 154.49142, "y": 151.63, "rotation": 51.0, "health": 600.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "statuses": [
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "16,9", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,9", "block": "additive-reconstructor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "35,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "37,13", "block": "mech-fabricator", "team": "sharded", "rotation": 2, "health": 860.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 40}, "power": 1.0},
+  {"at": "17,17", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "19,17", "block": "ship-fabricator", "team": "sharded", "rotation": 1, "health": 575.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 10, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 90}, "power": 1.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "24,39", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "26,39", "block": "ground-factory", "team": "sharded", "rotation": 1, "health": 360.0, "efficiency": 0.0, "items": {"lead": 40, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 40, "silicon": 60, "beryllium": 90}, "power": 1.0}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1, "players": [
+  {"x": 56.0, "y": 176.0, "dead": false, "unit": "alpha", "rotation": 90.0, "shooting": false, "docked": null, "core": true}]},
+{"tick": 250, "rand": "5a1d4ac7c395ba1f,75332e141bd16eec", "unitList": [
+  {"type": "alpha", "team": "sharded", "x": 56.0, "y": 176.0, "rotation": 90.0, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"},
+  {"type": "elude", "team": "sharded", "x": 154.5265, "y": 151.63, "rotation": 51.0, "health": 600.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "nova", "team": "sharded", "x": 208.57047, "y": 327.63107, "rotation": 51.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "statuses": [
+  [],
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "16,9", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,9", "block": "additive-reconstructor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "35,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "37,13", "block": "mech-fabricator", "team": "sharded", "rotation": 2, "health": 860.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 40}, "power": 1.0},
+  {"at": "17,17", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "19,17", "block": "ship-fabricator", "team": "sharded", "rotation": 1, "health": 575.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 10, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 90}, "power": 1.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "24,39", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "26,39", "block": "ground-factory", "team": "sharded", "rotation": 1, "health": 360.0, "efficiency": 1.0, "items": {"lead": 40, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 40, "silicon": 60, "beryllium": 90}, "power": 1.0}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1, "players": [
+  {"x": 56.0, "y": 176.0, "dead": false, "unit": "alpha", "rotation": 90.0, "shooting": false, "docked": null, "core": true}]},
+{"tick": 260, "rand": "5a1d4ac7c395ba1f,75332e141bd16eec", "unitList": [
+  {"type": "alpha", "team": "sharded", "x": 56.0, "y": 176.0, "rotation": 90.0, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"},
+  {"type": "elude", "team": "sharded", "x": 154.54349, "y": 151.63, "rotation": 51.0, "health": 600.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "nova", "team": "sharded", "x": 208.59377, "y": 327.67163, "rotation": 51.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "statuses": [
+  [],
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "16,9", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,9", "block": "additive-reconstructor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "35,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "37,13", "block": "mech-fabricator", "team": "sharded", "rotation": 2, "health": 860.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 40}, "power": 1.0},
+  {"at": "17,17", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "19,17", "block": "ship-fabricator", "team": "sharded", "rotation": 1, "health": 575.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 10, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 90}, "power": 1.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "24,39", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "26,39", "block": "ground-factory", "team": "sharded", "rotation": 1, "health": 360.0, "efficiency": 1.0, "items": {"lead": 40, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 40, "silicon": 60, "beryllium": 90}, "power": 1.0}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1, "players": [
+  {"x": 56.0, "y": 176.0, "dead": false, "unit": "alpha", "rotation": 90.0, "shooting": false, "docked": null, "core": true}]},
+{"tick": 270, "rand": "5a1d4ac7c395ba1f,75332e141bd16eec", "unitList": [
+  {"type": "alpha", "team": "sharded", "x": 56.0, "y": 176.0, "rotation": 90.0, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"},
+  {"type": "elude", "team": "sharded", "x": 154.55171, "y": 151.63, "rotation": 51.0, "health": 600.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "nova", "team": "sharded", "x": 208.59428, "y": 327.67255, "rotation": 51.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "statuses": [
+  [],
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "16,9", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,9", "block": "additive-reconstructor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "35,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "37,13", "block": "mech-fabricator", "team": "sharded", "rotation": 2, "health": 860.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 40}, "power": 1.0},
+  {"at": "17,17", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "19,17", "block": "ship-fabricator", "team": "sharded", "rotation": 1, "health": 575.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 10, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 90}, "power": 1.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "24,39", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "26,39", "block": "ground-factory", "team": "sharded", "rotation": 1, "health": 360.0, "efficiency": 1.0, "items": {"lead": 40, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 40, "silicon": 60, "beryllium": 90}, "power": 1.0}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1, "players": [
+  {"x": 56.0, "y": 176.0, "dead": false, "unit": "alpha", "rotation": 90.0, "shooting": false, "docked": null, "core": true}]},
+{"tick": 280, "rand": "5a1d4ac7c395ba1f,75332e141bd16eec", "unitList": [
+  {"type": "alpha", "team": "sharded", "x": 56.0, "y": 176.0, "rotation": 90.0, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"},
+  {"type": "elude", "team": "sharded", "x": 154.55568, "y": 151.63, "rotation": 51.0, "health": 600.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "nova", "team": "sharded", "x": 208.59428, "y": 327.67255, "rotation": 51.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "statuses": [
+  [],
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "16,9", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,9", "block": "additive-reconstructor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "35,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "37,13", "block": "mech-fabricator", "team": "sharded", "rotation": 2, "health": 860.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 40}, "power": 1.0},
+  {"at": "17,17", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "19,17", "block": "ship-fabricator", "team": "sharded", "rotation": 0, "health": 575.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 10, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 90}, "power": 1.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "24,39", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "26,39", "block": "ground-factory", "team": "sharded", "rotation": 1, "health": 360.0, "efficiency": 1.0, "items": {"lead": 40, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 40, "silicon": 60, "beryllium": 90}, "power": 1.0}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1, "players": [
+  {"x": 56.0, "y": 176.0, "dead": false, "unit": "alpha", "rotation": 90.0, "shooting": false, "docked": null, "core": true}]},
+{"tick": 290, "rand": "5a1d4ac7c395ba1f,75332e141bd16eec", "unitList": [
+  {"type": "alpha", "team": "sharded", "x": 56.0, "y": 176.0, "rotation": 90.0, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"},
+  {"type": "elude", "team": "sharded", "x": 154.55762, "y": 151.63, "rotation": 51.0, "health": 600.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "nova", "team": "sharded", "x": 208.59428, "y": 327.67255, "rotation": 51.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "statuses": [
+  [],
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "16,9", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,9", "block": "additive-reconstructor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "35,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "37,13", "block": "mech-fabricator", "team": "sharded", "rotation": 2, "health": 860.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 40}, "power": 1.0},
+  {"at": "17,17", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "19,17", "block": "ship-fabricator", "team": "sharded", "rotation": 0, "health": 575.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 10, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 90}, "power": 1.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "24,39", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "26,39", "block": "ground-factory", "team": "sharded", "rotation": 1, "health": 360.0, "efficiency": 1.0, "items": {"lead": 40, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 40, "silicon": 60, "beryllium": 90}, "power": 1.0}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1, "players": [
+  {"x": 56.0, "y": 176.0, "dead": false, "unit": "alpha", "rotation": 90.0, "shooting": false, "docked": null, "core": true}]},
+{"tick": 300, "rand": "5a1d4ac7c395ba1f,75332e141bd16eec", "unitList": [
+  {"type": "alpha", "team": "sharded", "x": 56.0, "y": 176.0, "rotation": 90.0, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"},
+  {"type": "elude", "team": "sharded", "x": 154.55807, "y": 151.63, "rotation": 51.0, "health": 600.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "nova", "team": "sharded", "x": 208.59428, "y": 327.67255, "rotation": 51.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "statuses": [
+  [],
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "16,9", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,9", "block": "additive-reconstructor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "35,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "37,13", "block": "mech-fabricator", "team": "sharded", "rotation": 3, "health": 860.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 40}, "power": 1.0},
+  {"at": "17,17", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "19,17", "block": "ship-fabricator", "team": "sharded", "rotation": 0, "health": 575.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 10, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 90}, "power": 1.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "24,39", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "26,39", "block": "ground-factory", "team": "sharded", "rotation": 1, "health": 360.0, "efficiency": 1.0, "items": {"lead": 40, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 40, "silicon": 60, "beryllium": 90}, "power": 1.0}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1, "players": [
+  {"x": 56.0, "y": 176.0, "dead": false, "unit": "alpha", "rotation": 90.0, "shooting": false, "docked": null, "core": true}]},
+{"tick": 310, "rand": "5a1d4ac7c395ba1f,75332e141bd16eec", "unitList": [
+  {"type": "alpha", "team": "sharded", "x": 56.0, "y": 176.0, "rotation": 90.0, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"},
+  {"type": "elude", "team": "sharded", "x": 154.55807, "y": 151.63, "rotation": 51.0, "health": 600.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "nova", "team": "sharded", "x": 208.59428, "y": 327.67255, "rotation": 51.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "statuses": [
+  [],
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "16,9", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,9", "block": "additive-reconstructor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "35,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "37,13", "block": "mech-fabricator", "team": "sharded", "rotation": 3, "health": 860.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 40}, "power": 1.0},
+  {"at": "17,17", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "19,17", "block": "ship-fabricator", "team": "sharded", "rotation": 0, "health": 575.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 10, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 90}, "power": 1.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "24,39", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "26,39", "block": "ground-factory", "team": "sharded", "rotation": 1, "health": 360.0, "efficiency": 1.0, "items": {"lead": 40, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 40, "silicon": 60, "beryllium": 90}, "power": 1.0}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1, "players": [
+  {"x": 56.0, "y": 176.0, "dead": false, "unit": "alpha", "rotation": 90.0, "shooting": false, "docked": null, "core": true}]},
+{"tick": 320, "rand": "09d365292745818a,db517082cd06cf39", "unitList": [
+  {"type": "alpha", "team": "sharded", "x": 56.0, "y": 176.0, "rotation": 90.0, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"},
+  {"type": "elude", "team": "sharded", "x": 154.55807, "y": 151.63, "rotation": 51.0, "health": 600.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "nova", "team": "sharded", "x": 208.59428, "y": 327.67255, "rotation": 51.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "merui", "team": "sharded", "x": 296.91455, "y": 92.13243, "rotation": 252.0, "health": 680.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "statuses": [
+  [],
+  [],
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "16,9", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,9", "block": "additive-reconstructor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "35,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "37,13", "block": "mech-fabricator", "team": "sharded", "rotation": 3, "health": 860.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 40}, "power": 1.0},
+  {"at": "17,17", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "19,17", "block": "ship-fabricator", "team": "sharded", "rotation": 0, "health": 575.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 10, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 90}, "power": 1.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "24,39", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "26,39", "block": "ground-factory", "team": "sharded", "rotation": 1, "health": 360.0, "efficiency": 1.0, "items": {"lead": 40, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 40, "silicon": 60, "beryllium": 90}, "power": 1.0}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1, "players": [
+  {"x": 56.0, "y": 176.0, "dead": false, "unit": "alpha", "rotation": 90.0, "shooting": false, "docked": null, "core": true}]},
+{"tick": 330, "rand": "09d365292745818a,db517082cd06cf39", "unitList": [
+  {"type": "alpha", "team": "sharded", "x": 56.0, "y": 176.0, "rotation": 90.0, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"},
+  {"type": "elude", "team": "sharded", "x": 154.55807, "y": 151.63, "rotation": 51.0, "health": 600.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "nova", "team": "sharded", "x": 208.59428, "y": 327.67255, "rotation": 51.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "merui", "team": "sharded", "x": 297.81534, "y": 92.14272, "rotation": 252.0, "health": 680.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "statuses": [
+  [],
+  [],
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "16,9", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,9", "block": "additive-reconstructor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "35,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "37,13", "block": "mech-fabricator", "team": "sharded", "rotation": 3, "health": 860.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 40}, "power": 1.0},
+  {"at": "17,17", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "19,17", "block": "ship-fabricator", "team": "sharded", "rotation": 0, "health": 575.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 10, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 90}, "power": 1.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "24,39", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "26,39", "block": "ground-factory", "team": "sharded", "rotation": 1, "health": 360.0, "efficiency": 1.0, "items": {"lead": 40, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 40, "silicon": 60, "beryllium": 90}, "power": 1.0}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1, "players": [
+  {"x": 56.0, "y": 176.0, "dead": false, "unit": "alpha", "rotation": 90.0, "shooting": false, "docked": null, "core": true}]},
+{"tick": 340, "rand": "09d365292745818a,db517082cd06cf39", "unitList": [
+  {"type": "alpha", "team": "sharded", "x": 56.0, "y": 176.0, "rotation": 90.0, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"},
+  {"type": "elude", "team": "sharded", "x": 154.55807, "y": 151.63, "rotation": 51.0, "health": 600.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "nova", "team": "sharded", "x": 208.59428, "y": 327.67255, "rotation": 51.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "merui", "team": "sharded", "x": 298.0962, "y": 92.14593, "rotation": 267.0, "health": 680.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "statuses": [
+  [],
+  [],
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "16,9", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,9", "block": "additive-reconstructor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "35,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "37,13", "block": "mech-fabricator", "team": "sharded", "rotation": 3, "health": 860.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 40}, "power": 1.0},
+  {"at": "17,17", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "19,17", "block": "ship-fabricator", "team": "sharded", "rotation": 0, "health": 575.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 10, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 90}, "power": 1.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "24,39", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "26,39", "block": "ground-factory", "team": "sharded", "rotation": 1, "health": 360.0, "efficiency": 1.0, "items": {"lead": 40, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 40, "silicon": 60, "beryllium": 90}, "power": 1.0}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1, "players": [
+  {"x": 56.0, "y": 176.0, "dead": false, "unit": "alpha", "rotation": 90.0, "shooting": false, "docked": null, "core": true}]},
+{"tick": 350, "rand": "09d365292745818a,db517082cd06cf39", "unitList": [
+  {"type": "alpha", "team": "sharded", "x": 56.0, "y": 176.0, "rotation": 90.0, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"},
+  {"type": "elude", "team": "sharded", "x": 154.55807, "y": 151.63, "rotation": 51.0, "health": 600.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "nova", "team": "sharded", "x": 208.59428, "y": 327.67255, "rotation": 51.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "merui", "team": "sharded", "x": 298.18378, "y": 92.14693, "rotation": 297.0, "health": 680.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "statuses": [
+  [],
+  [],
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "16,9", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,9", "block": "additive-reconstructor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "35,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "37,13", "block": "mech-fabricator", "team": "sharded", "rotation": 3, "health": 860.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 40}, "power": 1.0},
+  {"at": "17,17", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "19,17", "block": "ship-fabricator", "team": "sharded", "rotation": 0, "health": 575.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 10, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 90}, "power": 1.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "24,39", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "26,39", "block": "ground-factory", "team": "sharded", "rotation": 1, "health": 360.0, "efficiency": 1.0, "items": {"lead": 40, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 40, "silicon": 60, "beryllium": 90}, "power": 1.0}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1, "players": [
+  {"x": 56.0, "y": 176.0, "dead": false, "unit": "alpha", "rotation": 90.0, "shooting": false, "docked": null, "core": true}]},
+{"tick": 360, "rand": "09d365292745818a,db517082cd06cf39", "unitList": [
+  {"type": "alpha", "team": "sharded", "x": 56.0, "y": 176.0, "rotation": 90.0, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"},
+  {"type": "elude", "team": "sharded", "x": 154.55807, "y": 151.63, "rotation": 51.0, "health": 600.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "nova", "team": "sharded", "x": 208.59428, "y": 327.67255, "rotation": 51.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "merui", "team": "sharded", "x": 298.21106, "y": 92.14725, "rotation": 327.0, "health": 680.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "statuses": [
+  [],
+  [],
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "16,9", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,9", "block": "additive-reconstructor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "35,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "37,13", "block": "mech-fabricator", "team": "sharded", "rotation": 3, "health": 860.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 40}, "power": 1.0},
+  {"at": "17,17", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "19,17", "block": "ship-fabricator", "team": "sharded", "rotation": 0, "health": 575.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 10, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 90}, "power": 1.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "24,39", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "26,39", "block": "ground-factory", "team": "sharded", "rotation": 1, "health": 360.0, "efficiency": 1.0, "items": {"lead": 40, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 40, "silicon": 60, "beryllium": 90}, "power": 1.0}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1, "players": [
+  {"x": 56.0, "y": 176.0, "dead": false, "unit": "alpha", "rotation": 90.0, "shooting": false, "docked": null, "core": true}]},
+{"tick": 370, "rand": "09d365292745818a,db517082cd06cf39", "unitList": [
+  {"type": "alpha", "team": "sharded", "x": 56.0, "y": 176.0, "rotation": 90.0, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"},
+  {"type": "elude", "team": "sharded", "x": 154.55807, "y": 151.63, "rotation": 51.0, "health": 600.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "nova", "team": "sharded", "x": 208.59428, "y": 327.67255, "rotation": 51.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "merui", "team": "sharded", "x": 298.2196, "y": 92.14735, "rotation": 357.0, "health": 680.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "statuses": [
+  [],
+  [],
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "16,9", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,9", "block": "additive-reconstructor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "35,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "37,13", "block": "mech-fabricator", "team": "sharded", "rotation": 3, "health": 860.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 40}, "power": 1.0},
+  {"at": "17,17", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "19,17", "block": "ship-fabricator", "team": "sharded", "rotation": 0, "health": 575.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 10, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 90}, "power": 1.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "24,39", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "26,39", "block": "ground-factory", "team": "sharded", "rotation": 1, "health": 360.0, "efficiency": 1.0, "items": {"lead": 40, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 40, "silicon": 60, "beryllium": 90}, "power": 1.0}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1, "players": [
+  {"x": 56.0, "y": 176.0, "dead": false, "unit": "alpha", "rotation": 90.0, "shooting": false, "docked": null, "core": true}]},
+{"tick": 380, "rand": "09d365292745818a,db517082cd06cf39", "unitList": [
+  {"type": "alpha", "team": "sharded", "x": 56.0, "y": 176.0, "rotation": 90.0, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"},
+  {"type": "elude", "team": "sharded", "x": 154.55807, "y": 151.63, "rotation": 51.0, "health": 600.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "nova", "team": "sharded", "x": 208.59428, "y": 327.67255, "rotation": 51.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "merui", "team": "sharded", "x": 298.22226, "y": 92.14737, "rotation": 27.0, "health": 680.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "statuses": [
+  [],
+  [],
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "16,9", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,9", "block": "additive-reconstructor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "35,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "37,13", "block": "mech-fabricator", "team": "sharded", "rotation": 3, "health": 860.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 40}, "power": 1.0},
+  {"at": "17,17", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "19,17", "block": "ship-fabricator", "team": "sharded", "rotation": 0, "health": 575.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 10, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 90}, "power": 1.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "24,39", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "26,39", "block": "ground-factory", "team": "sharded", "rotation": 1, "health": 360.0, "efficiency": 1.0, "items": {"lead": 40, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 40, "silicon": 60, "beryllium": 90}, "power": 1.0}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1, "players": [
+  {"x": 56.0, "y": 176.0, "dead": false, "unit": "alpha", "rotation": 90.0, "shooting": false, "docked": null, "core": true}]},
+{"tick": 390, "rand": "dfdc9614deac7534,2d8add4cd8af639d", "unitList": [
+  {"type": "alpha", "team": "sharded", "x": 56.0, "y": 176.0, "rotation": 90.0, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"},
+  {"type": "elude", "team": "sharded", "x": 154.55807, "y": 151.63, "rotation": 51.0, "health": 600.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "nova", "team": "sharded", "x": 208.59428, "y": 327.67255, "rotation": 51.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "merui", "team": "sharded", "x": 298.2226, "y": 92.14737, "rotation": 35.449356, "health": 680.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "statuses": [
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 89, "team": "sharded", "x": 322.5258, "y": 107.96934, "rotation": 33.078762, "time": 9.0, "damage": 30.0}], "builds": [
+  {"at": "16,9", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,9", "block": "additive-reconstructor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "35,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "37,13", "block": "mech-fabricator", "team": "sharded", "rotation": 3, "health": 860.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 40}, "power": 1.0},
+  {"at": "17,17", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "19,17", "block": "ship-fabricator", "team": "sharded", "rotation": 0, "health": 575.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 10, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 90}, "power": 1.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "24,39", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "26,39", "block": "ground-factory", "team": "sharded", "rotation": 1, "health": 360.0, "efficiency": 1.0, "items": {"lead": 40, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 40, "silicon": 60, "beryllium": 90}, "power": 1.0}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1, "players": [
+  {"x": 56.0, "y": 176.0, "dead": false, "unit": "alpha", "rotation": 90.0, "shooting": false, "docked": null, "core": true}]},
+{"tick": 400, "rand": "dfdc9614deac7534,2d8add4cd8af639d", "unitList": [
+  {"type": "alpha", "team": "sharded", "x": 56.0, "y": 176.0, "rotation": 90.0, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"},
+  {"type": "elude", "team": "sharded", "x": 154.55807, "y": 151.63, "rotation": 51.0, "health": 600.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "nova", "team": "sharded", "x": 208.59428, "y": 327.67255, "rotation": 51.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "merui", "team": "sharded", "x": 298.2226, "y": 92.14737, "rotation": 35.449356, "health": 680.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "statuses": [
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 89, "team": "sharded", "x": 347.66403, "y": 124.343544, "rotation": 33.078762, "time": 19.0, "damage": 30.0}], "builds": [
+  {"at": "16,9", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,9", "block": "additive-reconstructor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "35,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "37,13", "block": "mech-fabricator", "team": "sharded", "rotation": 3, "health": 860.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 40}, "power": 1.0},
+  {"at": "17,17", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "19,17", "block": "ship-fabricator", "team": "sharded", "rotation": 0, "health": 575.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 10, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 90}, "power": 1.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "24,39", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "26,39", "block": "ground-factory", "team": "sharded", "rotation": 1, "health": 360.0, "efficiency": 1.0, "items": {"lead": 40, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 40, "silicon": 60, "beryllium": 90}, "power": 1.0}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1, "players": [
+  {"x": 56.0, "y": 176.0, "dead": false, "unit": "alpha", "rotation": 90.0, "shooting": false, "docked": null, "core": true}]},
+{"tick": 410, "rand": "dfdc9614deac7534,2d8add4cd8af639d", "unitList": [
+  {"type": "alpha", "team": "sharded", "x": 56.0, "y": 176.0, "rotation": 90.0, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"},
+  {"type": "elude", "team": "sharded", "x": 154.55807, "y": 151.63, "rotation": 51.0, "health": 600.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "nova", "team": "sharded", "x": 208.59428, "y": 327.67255, "rotation": 51.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "merui", "team": "sharded", "x": 298.2226, "y": 92.14737, "rotation": 35.449356, "health": 680.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "statuses": [
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 89, "team": "sharded", "x": 372.80228, "y": 140.71776, "rotation": 33.078762, "time": 29.0, "damage": 30.0}], "builds": [
+  {"at": "16,9", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,9", "block": "additive-reconstructor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "35,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "37,13", "block": "mech-fabricator", "team": "sharded", "rotation": 3, "health": 860.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 40}, "power": 1.0},
+  {"at": "17,17", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "19,17", "block": "ship-fabricator", "team": "sharded", "rotation": 0, "health": 575.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 10, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 90}, "power": 1.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "24,39", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "26,39", "block": "ground-factory", "team": "sharded", "rotation": 1, "health": 360.0, "efficiency": 1.0, "items": {"lead": 40, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 40, "silicon": 60, "beryllium": 90}, "power": 1.0}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1, "players": [
+  {"x": 56.0, "y": 176.0, "dead": false, "unit": "alpha", "rotation": 90.0, "shooting": false, "docked": null, "core": true}]},
+{"tick": 420, "rand": "53e98e845d63d98c,6017f85e7137eb08", "unitList": [
+  {"type": "alpha", "team": "sharded", "x": 56.0, "y": 176.0, "rotation": 90.0, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"},
+  {"type": "elude", "team": "sharded", "x": 154.55807, "y": 151.63, "rotation": 51.0, "health": 600.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "nova", "team": "sharded", "x": 208.59428, "y": 327.67255, "rotation": 51.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "merui", "team": "sharded", "x": 298.2226, "y": 92.14737, "rotation": 35.449356, "health": 680.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "statuses": [
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 89, "team": "sharded", "x": 397.94052, "y": 157.09196, "rotation": 33.078762, "time": 39.0, "damage": 30.0}], "builds": [
+  {"at": "16,9", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,9", "block": "additive-reconstructor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "35,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "37,13", "block": "mech-fabricator", "team": "sharded", "rotation": 3, "health": 860.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 40}, "power": 1.0},
+  {"at": "17,17", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "19,17", "block": "ship-fabricator", "team": "sharded", "rotation": 0, "health": 575.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 10, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 90}, "power": 1.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "24,39", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "26,39", "block": "ground-factory", "team": "sharded", "rotation": 1, "health": 360.0, "efficiency": 0.0, "items": {"lead": 20, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 20, "silicon": 30, "beryllium": 90}, "power": 1.0}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1, "players": [
+  {"x": 56.0, "y": 176.0, "dead": false, "unit": "alpha", "rotation": 90.0, "shooting": false, "docked": null, "core": true}]},
+{"tick": 430, "rand": "71d0cfcd701e68a9,3eff8bed40cf8a66", "unitList": [
+  {"type": "alpha", "team": "sharded", "x": 56.0, "y": 176.0, "rotation": 90.0, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"},
+  {"type": "elude", "team": "sharded", "x": 154.55807, "y": 151.63, "rotation": 51.0, "health": 600.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "nova", "team": "sharded", "x": 208.93018, "y": 331.34262, "rotation": 51.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "merui", "team": "sharded", "x": 298.2226, "y": 92.14737, "rotation": 35.449356, "health": 680.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "statuses": [
+  [],
+  [],
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "16,9", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,9", "block": "additive-reconstructor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "35,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "37,13", "block": "mech-fabricator", "team": "sharded", "rotation": 3, "health": 860.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 40}, "power": 1.0},
+  {"at": "17,17", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "19,17", "block": "ship-fabricator", "team": "sharded", "rotation": 0, "health": 575.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 10, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 90}, "power": 1.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1071.5, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "24,39", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "26,39", "block": "ground-factory", "team": "sharded", "rotation": 1, "health": 360.0, "efficiency": 0.0, "items": {"lead": 20, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 20, "silicon": 30, "beryllium": 90}, "power": 1.0}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1, "players": [
+  {"x": 56.0, "y": 176.0, "dead": false, "unit": "alpha", "rotation": 90.0, "shooting": false, "docked": null, "core": true}]},
+{"tick": 440, "rand": "61c888825bd413bf,9f8210d5098c911e", "unitList": [
+  {"type": "alpha", "team": "sharded", "x": 56.0, "y": 176.0, "rotation": 90.0, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"},
+  {"type": "elude", "team": "sharded", "x": 154.55807, "y": 151.63, "rotation": 51.0, "health": 600.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "nova", "team": "sharded", "x": 209.46115, "y": 336.46573, "rotation": 51.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "merui", "team": "sharded", "x": 298.2226, "y": 92.14737, "rotation": 35.449356, "health": 680.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "nova", "team": "sharded", "x": 205.9201, "y": 326.67706, "rotation": 115.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "16,9", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,9", "block": "additive-reconstructor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "35,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "37,13", "block": "mech-fabricator", "team": "sharded", "rotation": 3, "health": 860.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 40}, "power": 1.0},
+  {"at": "17,17", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "19,17", "block": "ship-fabricator", "team": "sharded", "rotation": 0, "health": 575.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 10, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 90}, "power": 1.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1071.5, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "24,39", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "26,39", "block": "ground-factory", "team": "sharded", "rotation": 1, "health": 360.0, "efficiency": 1.0, "items": {"lead": 20, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 20, "silicon": 30, "beryllium": 90}, "power": 1.0}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1, "players": [
+  {"x": 56.0, "y": 176.0, "dead": false, "unit": "alpha", "rotation": 90.0, "shooting": false, "docked": null, "core": true}]},
+{"tick": 450, "rand": "a8a265db49e121b9,b072f9e7962ce84c", "unitList": [
+  {"type": "alpha", "team": "sharded", "x": 56.0, "y": 176.0, "rotation": 90.0, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"},
+  {"type": "elude", "team": "sharded", "x": 154.55807, "y": 151.63, "rotation": 51.0, "health": 600.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "nova", "team": "sharded", "x": 209.46802, "y": 336.5376, "rotation": 51.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "merui", "team": "sharded", "x": 298.2226, "y": 92.14737, "rotation": 35.449356, "health": 680.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "nova", "team": "sharded", "x": 200.42084, "y": 326.77045, "rotation": 165.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 89, "team": "sharded", "x": 314.51337, "y": 103.74802, "rotation": 35.45295, "time": 6.0, "damage": 30.0}], "builds": [
+  {"at": "16,9", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,9", "block": "additive-reconstructor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "35,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "37,13", "block": "mech-fabricator", "team": "sharded", "rotation": 3, "health": 860.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 40}, "power": 1.0},
+  {"at": "17,17", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "19,17", "block": "ship-fabricator", "team": "sharded", "rotation": 0, "health": 575.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 10, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 90}, "power": 1.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1071.5, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "24,39", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "26,39", "block": "ground-factory", "team": "sharded", "rotation": 1, "health": 360.0, "efficiency": 1.0, "items": {"lead": 20, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 20, "silicon": 30, "beryllium": 90}, "power": 1.0}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1, "players": [
+  {"x": 56.0, "y": 176.0, "dead": false, "unit": "alpha", "rotation": 90.0, "shooting": false, "docked": null, "core": true}]},
+{"tick": 460, "rand": "a8a265db49e121b9,b072f9e7962ce84c", "unitList": [
+  {"type": "alpha", "team": "sharded", "x": 56.0, "y": 176.0, "rotation": 90.0, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"},
+  {"type": "elude", "team": "sharded", "x": 154.55807, "y": 151.63, "rotation": 51.0, "health": 600.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "nova", "team": "sharded", "x": 209.4682, "y": 336.53943, "rotation": 51.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "merui", "team": "sharded", "x": 298.2226, "y": 92.14737, "rotation": 35.449356, "health": 680.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "nova", "team": "sharded", "x": 194.93498, "y": 326.73343, "rotation": 189.02747, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 89, "team": "sharded", "x": 338.95123, "y": 121.14899, "rotation": 35.45295, "time": 16.0, "damage": 30.0}], "builds": [
+  {"at": "16,9", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,9", "block": "additive-reconstructor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "35,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "37,13", "block": "mech-fabricator", "team": "sharded", "rotation": 3, "health": 860.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 40}, "power": 1.0},
+  {"at": "17,17", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "19,17", "block": "ship-fabricator", "team": "sharded", "rotation": 0, "health": 575.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 10, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 90}, "power": 1.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1071.5, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "24,39", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "26,39", "block": "ground-factory", "team": "sharded", "rotation": 1, "health": 360.0, "efficiency": 1.0, "items": {"lead": 20, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 20, "silicon": 30, "beryllium": 90}, "power": 1.0}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1, "players": [
+  {"x": 56.0, "y": 176.0, "dead": false, "unit": "alpha", "rotation": 90.0, "shooting": false, "docked": null, "core": true}]},
+{"tick": 470, "rand": "b072f9e7962ce84c,f5744e0355567aa0", "unitList": [
+  {"type": "alpha", "team": "sharded", "x": 56.0, "y": 176.0, "rotation": 90.0, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"},
+  {"type": "elude", "team": "sharded", "x": 154.55807, "y": 151.63, "rotation": 51.0, "health": 600.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "nova", "team": "sharded", "x": 209.4682, "y": 336.53943, "rotation": 51.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "merui", "team": "sharded", "x": 298.2226, "y": 92.14737, "rotation": 35.449356, "health": 680.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "nova", "team": "sharded", "x": 189.56615, "y": 325.68283, "rotation": 192.53012, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 89, "team": "sharded", "x": 363.3891, "y": 138.54996, "rotation": 35.45295, "time": 26.0, "damage": 30.0}], "builds": [
+  {"at": "16,9", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,9", "block": "additive-reconstructor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "35,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "37,13", "block": "mech-fabricator", "team": "sharded", "rotation": 3, "health": 860.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 40}, "power": 1.0},
+  {"at": "17,17", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "19,17", "block": "ship-fabricator", "team": "sharded", "rotation": 0, "health": 575.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 10, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 90}, "power": 1.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1071.5, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "24,39", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "26,39", "block": "ground-factory", "team": "sharded", "rotation": 1, "health": 360.0, "efficiency": 1.0, "items": {"lead": 20, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 20, "silicon": 30, "beryllium": 90}, "power": 1.0}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1, "players": [
+  {"x": 56.0, "y": 176.0, "dead": false, "unit": "alpha", "rotation": 90.0, "shooting": false, "docked": null, "core": true}]},
+{"tick": 480, "rand": "f5744e0355567aa0,b6cd80714fa0ca2f", "unitList": [
+  {"type": "alpha", "team": "sharded", "x": 56.0, "y": 176.0, "rotation": 90.0, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"},
+  {"type": "elude", "team": "sharded", "x": 154.55807, "y": 151.63, "rotation": 51.0, "health": 600.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "nova", "team": "sharded", "x": 209.4682, "y": 336.53943, "rotation": 51.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "merui", "team": "sharded", "x": 298.2226, "y": 92.14737, "rotation": 35.449356, "health": 680.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "nova", "team": "sharded", "x": 184.19719, "y": 324.4896, "rotation": 192.53012, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 89, "team": "sharded", "x": 387.82697, "y": 155.95093, "rotation": 35.45295, "time": 36.0, "damage": 30.0}], "builds": [
+  {"at": "16,9", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,9", "block": "additive-reconstructor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "35,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "37,13", "block": "mech-fabricator", "team": "sharded", "rotation": 3, "health": 860.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 40}, "power": 1.0},
+  {"at": "17,17", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "19,17", "block": "ship-fabricator", "team": "sharded", "rotation": 0, "health": 575.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 10, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 90}, "power": 1.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1071.5, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "24,39", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "26,39", "block": "ground-factory", "team": "sharded", "rotation": 1, "health": 360.0, "efficiency": 1.0, "items": {"lead": 20, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 20, "silicon": 30, "beryllium": 90}, "power": 1.0}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1, "players": [
+  {"x": 56.0, "y": 176.0, "dead": false, "unit": "alpha", "rotation": 90.0, "shooting": false, "docked": null, "core": true}]},
+{"tick": 490, "rand": "42131f0d8b09ae77,cc79083c7fe48b2a", "unitList": [
+  {"type": "alpha", "team": "sharded", "x": 56.0, "y": 176.0, "rotation": 90.0, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"},
+  {"type": "elude", "team": "sharded", "x": 154.55807, "y": 151.63, "rotation": 51.0, "health": 600.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "nova", "team": "sharded", "x": 209.4682, "y": 336.53943, "rotation": 51.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "merui", "team": "sharded", "x": 298.2226, "y": 92.14737, "rotation": 35.449356, "health": 680.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "nova", "team": "sharded", "x": 178.82823, "y": 323.29636, "rotation": 192.5301, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "16,9", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,9", "block": "additive-reconstructor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "35,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "37,13", "block": "mech-fabricator", "team": "sharded", "rotation": 3, "health": 860.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 40}, "power": 1.0},
+  {"at": "17,17", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "19,17", "block": "ship-fabricator", "team": "sharded", "rotation": 0, "health": 575.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 10, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 90}, "power": 1.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1071.5, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "24,39", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "26,39", "block": "ground-factory", "team": "sharded", "rotation": 1, "health": 360.0, "efficiency": 1.0, "items": {"lead": 20, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 20, "silicon": 30, "beryllium": 90}, "power": 1.0}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1, "players": [
+  {"x": 56.0, "y": 176.0, "dead": false, "unit": "alpha", "rotation": 90.0, "shooting": false, "docked": null, "core": true}]},
+{"tick": 500, "rand": "cc79083c7fe48b2a,08aff1be9cc27206", "unitList": [
+  {"type": "alpha", "team": "sharded", "x": 56.0, "y": 176.0, "rotation": 90.0, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"},
+  {"type": "elude", "team": "sharded", "x": 154.55807, "y": 151.63, "rotation": 51.0, "health": 600.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "nova", "team": "sharded", "x": 209.4682, "y": 336.53943, "rotation": 51.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "merui", "team": "sharded", "x": 298.2226, "y": 92.14737, "rotation": 35.449356, "health": 680.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "nova", "team": "sharded", "x": 173.45927, "y": 322.10312, "rotation": 192.53009, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "16,9", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,9", "block": "additive-reconstructor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "35,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "37,13", "block": "mech-fabricator", "team": "sharded", "rotation": 3, "health": 860.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 40}, "power": 1.0},
+  {"at": "17,17", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "19,17", "block": "ship-fabricator", "team": "sharded", "rotation": 0, "health": 575.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 10, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 90}, "power": 1.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1043.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "24,39", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "26,39", "block": "ground-factory", "team": "sharded", "rotation": 1, "health": 360.0, "efficiency": 1.0, "items": {"lead": 20, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 20, "silicon": 30, "beryllium": 90}, "power": 1.0}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1, "players": [
+  {"x": 56.0, "y": 176.0, "dead": false, "unit": "alpha", "rotation": 90.0, "shooting": false, "docked": null, "core": true}]},
+{"tick": 510, "rand": "d55fdcb7a3e00e76,e2511ba3ea7d8cec", "unitList": [
+  {"type": "alpha", "team": "sharded", "x": 56.0, "y": 176.0, "rotation": 90.0, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"},
+  {"type": "elude", "team": "sharded", "x": 154.55807, "y": 151.63, "rotation": 51.0, "health": 600.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "nova", "team": "sharded", "x": 209.4682, "y": 336.53943, "rotation": 51.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "merui", "team": "sharded", "x": 298.2226, "y": 92.14737, "rotation": 35.449356, "health": 680.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "nova", "team": "sharded", "x": 168.09032, "y": 320.90988, "rotation": 192.53008, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 89, "team": "sharded", "x": 307.182, "y": 98.527725, "rotation": 35.45295, "time": 3.0, "damage": 30.0}], "builds": [
+  {"at": "16,9", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,9", "block": "additive-reconstructor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "35,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "37,13", "block": "mech-fabricator", "team": "sharded", "rotation": 3, "health": 860.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 40}, "power": 1.0},
+  {"at": "17,17", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "19,17", "block": "ship-fabricator", "team": "sharded", "rotation": 0, "health": 575.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 10, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 90}, "power": 1.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1043.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "24,39", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "26,39", "block": "ground-factory", "team": "sharded", "rotation": 1, "health": 360.0, "efficiency": 1.0, "items": {"lead": 20, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 20, "silicon": 30, "beryllium": 90}, "power": 1.0}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1, "players": [
+  {"x": 56.0, "y": 176.0, "dead": false, "unit": "alpha", "rotation": 90.0, "shooting": false, "docked": null, "core": true}]},
+{"tick": 520, "rand": "d55fdcb7a3e00e76,e2511ba3ea7d8cec", "unitList": [
+  {"type": "alpha", "team": "sharded", "x": 56.0, "y": 176.0, "rotation": 90.0, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"},
+  {"type": "elude", "team": "sharded", "x": 154.55807, "y": 151.63, "rotation": 51.0, "health": 600.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "nova", "team": "sharded", "x": 209.4682, "y": 336.53943, "rotation": 51.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "merui", "team": "sharded", "x": 298.2226, "y": 92.14737, "rotation": 35.449356, "health": 680.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "nova", "team": "sharded", "x": 162.72136, "y": 319.71664, "rotation": 192.53008, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 89, "team": "sharded", "x": 331.61987, "y": 115.928696, "rotation": 35.45295, "time": 13.0, "damage": 30.0}], "builds": [
+  {"at": "16,9", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,9", "block": "additive-reconstructor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "35,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "37,13", "block": "mech-fabricator", "team": "sharded", "rotation": 3, "health": 860.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 40}, "power": 1.0},
+  {"at": "17,17", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "19,17", "block": "ship-fabricator", "team": "sharded", "rotation": 0, "health": 575.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 10, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 90}, "power": 1.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1043.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "24,39", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "26,39", "block": "ground-factory", "team": "sharded", "rotation": 1, "health": 360.0, "efficiency": 1.0, "items": {"lead": 20, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 20, "silicon": 30, "beryllium": 90}, "power": 1.0}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1, "players": [
+  {"x": 56.0, "y": 176.0, "dead": false, "unit": "alpha", "rotation": 90.0, "shooting": false, "docked": null, "core": true}]},
+{"tick": 530, "rand": "e2511ba3ea7d8cec,6cdf706cf0832610", "unitList": [
+  {"type": "alpha", "team": "sharded", "x": 56.0, "y": 176.0, "rotation": 90.0, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"},
+  {"type": "elude", "team": "sharded", "x": 154.55807, "y": 151.63, "rotation": 51.0, "health": 600.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "nova", "team": "sharded", "x": 209.4682, "y": 336.53943, "rotation": 51.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "merui", "team": "sharded", "x": 298.2226, "y": 92.14737, "rotation": 35.449356, "health": 680.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "nova", "team": "sharded", "x": 157.3524, "y": 318.5234, "rotation": 192.53004, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 89, "team": "sharded", "x": 356.05774, "y": 133.32967, "rotation": 35.45295, "time": 23.0, "damage": 30.0}], "builds": [
+  {"at": "16,9", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,9", "block": "additive-reconstructor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "35,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "37,13", "block": "mech-fabricator", "team": "sharded", "rotation": 3, "health": 860.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 40}, "power": 1.0},
+  {"at": "17,17", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "19,17", "block": "ship-fabricator", "team": "sharded", "rotation": 0, "health": 575.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 10, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 90}, "power": 1.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1043.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "24,39", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "26,39", "block": "ground-factory", "team": "sharded", "rotation": 1, "health": 360.0, "efficiency": 1.0, "items": {"lead": 20, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 20, "silicon": 30, "beryllium": 90}, "power": 1.0}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1, "players": [
+  {"x": 56.0, "y": 176.0, "dead": false, "unit": "alpha", "rotation": 90.0, "shooting": false, "docked": null, "core": true}]},
+{"tick": 540, "rand": "6cdf706cf0832610,5f7b4cc049907ffe", "unitList": [
+  {"type": "alpha", "team": "sharded", "x": 56.0, "y": 176.0, "rotation": 90.0, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"},
+  {"type": "elude", "team": "sharded", "x": 154.55807, "y": 151.63, "rotation": 51.0, "health": 600.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "nova", "team": "sharded", "x": 209.4682, "y": 336.53943, "rotation": 51.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "merui", "team": "sharded", "x": 298.2226, "y": 92.14737, "rotation": 35.449356, "health": 680.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "nova", "team": "sharded", "x": 151.98344, "y": 317.33017, "rotation": 192.53, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 89, "team": "sharded", "x": 380.4956, "y": 150.73064, "rotation": 35.45295, "time": 33.0, "damage": 30.0}], "builds": [
+  {"at": "16,9", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,9", "block": "additive-reconstructor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "35,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "37,13", "block": "mech-fabricator", "team": "sharded", "rotation": 3, "health": 860.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 40}, "power": 1.0},
+  {"at": "17,17", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "19,17", "block": "ship-fabricator", "team": "sharded", "rotation": 0, "health": 575.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 10, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 90}, "power": 1.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1043.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "24,39", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "26,39", "block": "ground-factory", "team": "sharded", "rotation": 1, "health": 360.0, "efficiency": 1.0, "items": {"lead": 20, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 20, "silicon": 30, "beryllium": 90}, "power": 1.0}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1, "players": [
+  {"x": 56.0, "y": 176.0, "dead": false, "unit": "alpha", "rotation": 90.0, "shooting": false, "docked": null, "core": true}]},
+{"tick": 550, "rand": "6cdf706cf0832610,5f7b4cc049907ffe", "unitList": [
+  {"type": "alpha", "team": "sharded", "x": 56.0, "y": 176.0, "rotation": 90.0, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"},
+  {"type": "elude", "team": "sharded", "x": 154.55807, "y": 151.63, "rotation": 51.0, "health": 600.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "nova", "team": "sharded", "x": 209.4682, "y": 336.53943, "rotation": 51.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "merui", "team": "sharded", "x": 298.2226, "y": 92.14737, "rotation": 35.449356, "health": 680.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "nova", "team": "sharded", "x": 146.61449, "y": 316.13693, "rotation": 192.52994, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 89, "team": "sharded", "x": 404.93347, "y": 168.1316, "rotation": 35.45295, "time": 43.0, "damage": 30.0}], "builds": [
+  {"at": "16,9", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,9", "block": "additive-reconstructor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "35,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "37,13", "block": "mech-fabricator", "team": "sharded", "rotation": 3, "health": 860.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 40}, "power": 1.0},
+  {"at": "17,17", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "19,17", "block": "ship-fabricator", "team": "sharded", "rotation": 0, "health": 575.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 10, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 90}, "power": 1.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1043.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "24,39", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "26,39", "block": "ground-factory", "team": "sharded", "rotation": 1, "health": 360.0, "efficiency": 1.0, "items": {"lead": 20, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 20, "silicon": 30, "beryllium": 90}, "power": 1.0}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1, "players": [
+  {"x": 56.0, "y": 176.0, "dead": false, "unit": "alpha", "rotation": 90.0, "shooting": false, "docked": null, "core": true}]},
+{"tick": 560, "rand": "3a83cb2af4c42ff6,02a418869a51e429", "unitList": [
+  {"type": "alpha", "team": "sharded", "x": 56.0, "y": 176.0, "rotation": 90.0, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"},
+  {"type": "elude", "team": "sharded", "x": 154.55807, "y": 151.63, "rotation": 51.0, "health": 600.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "nova", "team": "sharded", "x": 209.4682, "y": 336.53943, "rotation": 51.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "merui", "team": "sharded", "x": 298.2226, "y": 92.14737, "rotation": 35.449356, "health": 680.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "nova", "team": "sharded", "x": 141.24553, "y": 314.9437, "rotation": 192.52983, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "16,9", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,9", "block": "additive-reconstructor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 90, "beryllium": 90}, "power": 1.0},
+  {"at": "35,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "37,13", "block": "mech-fabricator", "team": "sharded", "rotation": 3, "health": 860.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 40}, "power": 1.0},
+  {"at": "17,17", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "19,17", "block": "ship-fabricator", "team": "sharded", "rotation": 0, "health": 575.0, "efficiency": 0.0, "items": {"lead": 60, "metaglass": 50, "graphite": 10, "coal": 30, "titanium": 60, "silicon": 20, "beryllium": 90}, "power": 1.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1014.5, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "24,39", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "26,39", "block": "ground-factory", "team": "sharded", "rotation": 1, "health": 360.0, "efficiency": 1.0, "items": {"lead": 20, "metaglass": 50, "graphite": 60, "coal": 30, "titanium": 20, "silicon": 30, "beryllium": 90}, "power": 1.0}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1, "players": [
+  {"x": 56.0, "y": 176.0, "dead": false, "unit": "alpha", "rotation": 90.0, "shooting": false, "docked": null, "core": true}]}
+]}
