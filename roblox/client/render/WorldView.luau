@@ -50,7 +50,8 @@ local HALF_TILE = 4
 local CHUNKS = 24
 -- How many frames go by between two drawings of what the team's units see through the fog, which starts over each time.
 local FOG_EVERY = 6
--- How many frames go by between two drawings of the lights, unless the camera leaves what they cover.
+-- How many frames go by between two drawings of the lights, unless the camera leaves what they cover. In a slow client's
+-- game, whose frames are few, each draws them.
 local LIGHTS_EVERY = 2
 -- How much of its alpha a sprite keeps under a shader that shows a buffer as large as the screen. Upstream's shield.frag
 -- fills a shield with 0.18 of its color, and its buildbeam.frag draws stripes that come to this much on average.
@@ -74,6 +75,8 @@ export type WorldView = typeof(setmetatable(
 		images: Images.Images,
 		sources: Sources.Sources,
 		lights: Lights.Lights,
+		-- Whether a frame of the game's takes several of the screen's (Pace.sliced).
+		slow: boolean,
 		background: Background.Background,
 		floors: Floors.Floors,
 		sprites: SpriteFrame.SpriteFrame,
@@ -199,7 +202,7 @@ function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ()
 		limit = CHUNKS,
 		pause = pause,
 	})
-	self.lights = Lights.new(LIGHTS_EVERY)
+	self.lights, self.slow = Lights.new(LIGHTS_EVERY), false
 	self.background = Background.new(assets, function(): any
 		return if Vars.renderer ~= nil then Vars.renderer.backgroundBuffer else nil
 	end, pause or task.wait :: any)
@@ -280,6 +283,7 @@ function WorldView.show(self: WorldView, list: any, width: number, margin: numbe
 	end
 	self.hidden, self.settled = false, false
 	self.images:next()
+	self.lights.every = if self.slow then 1 else LIGHTS_EVERY
 	local seen = seenBy(list)
 	if seen == nil then
 		return nil
