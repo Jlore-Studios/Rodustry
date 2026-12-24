@@ -408,6 +408,11 @@ function Stage.game(self: Stage)
 		end
 	end
 	Turns.draws = self.rests
+	if not Vars.state:isMenu() then
+		-- The renderer has changed how much is seen, may have moved the camera, and has shaken what draws.
+		glides:look(camera.position.x, camera.position.y, camera.height)
+		self.shakeX, self.shakeY = self.x - camera.position.x, self.y - camera.position.y
+	end
 	if not self.rests then
 		Breaks.slice()
 		list:finish()
@@ -437,11 +442,6 @@ function Stage.game(self: Stage)
 			end
 		end
 		list:begin()
-	end
-	if not Vars.state:isMenu() then
-		-- The renderer has changed how much is seen, may have moved the camera, and has shaken what draws.
-		glides:look(camera.position.x, camera.position.y, camera.height)
-		self.shakeX, self.shakeY = self.x - camera.position.x, self.y - camera.position.y
 	end
 	self.showing = false
 	if self.pace == nil then

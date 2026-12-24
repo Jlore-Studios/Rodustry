@@ -1,0 +1,313 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- When the work of a frame is done (roblox/client/Pace, Breaks.slice): the game's frame in slices beside Roblox's, with a clock that
+-- goes as the test has it.
+local Core = require("../../src/core/arc/Core") :: any
+local Threads = require("../../src/core/arc/util/Threads")
+local Vars = require("../../src/core/Vars") :: any
+local assert = require("../assert")
+local host = require("./host")
+local keep = require("../keep")
+local players = require("./players")
+
+local FRAME = 1 / 60
+
+type Played = {
+	Pace: any,
+	Breaks: any,
+	pace: any,
+	-- What was run, and how long each of the game's frames had to pass.
+	runs: { number },
+	-- How long each frame of the screen's was in its script, and what happened in it.
+	frames: { number },
+	said: { string },
+	step: (seconds: number?) -> (),
+	-- So much time goes by in the script.
+	work: (seconds: number) -> (),
+	run: () -> (),
+}
+
+-- A pace whose game does what `run` does, by a clock that goes on by work() alone.
+local function played(): Played
+	local world = host.new()
+	local clock = 0
+	world.os = {
+		clock = function(): number
+			return clock
+		end,
+	}
+	local Pace, Breaks = world.load("roblox/client/Pace"), world.load("roblox/client/Breaks")
+	local self: any = { Pace = Pace, Breaks = Breaks, runs = {}, frames = {}, said = {} }
+	self.run = function() end
+	function self.work(seconds: number)
+		clock += seconds
+	end
+	self.pace = Pace.new(function(seconds: number)
+		table.insert(self.runs, seconds)
+		self.run()
+	end, function(_seconds: number, _at: number)
+		table.insert(self.said, "|")
+	end)
+	function self.step(seconds: number?)
+		local began = clock
+		self.pace:step(seconds or FRAME)
+		table.insert(self.frames, clock - began)
+	end
+	return self
+end
+
+-- So many pieces of work, each so long, and between them a place to wait.
+local function pieces(it: Played, count: number, each: number): () -> ()
+	return function()
+		for _ = 1, count do
+			it.Breaks.slice()
+			it.work(each)
+		end
+	end
+end
+
+local function sum(values: { number }): number
+	local out = 0
+	for _, value in values do
+		out += value
+	end
+	return out
+end
+
+local tests: { [string]: () -> () } = {
+	["a short frame is done in Roblox's own, and is given its time"] = function()
+		local it = played()
+		it.run = pieces(it, 10, 0.0003)
+		for _ = 1, 20 do
+			it.step()
+		end
+		assert.equal(#it.runs, 20)
+		for i, seconds in it.runs do
+			assert.near(seconds, FRAME, 1e-12)
+			assert.near(it.frames[i], 0.003, 1e-9)
+		end
+	end,
+
+	["a long one takes a budget of each, and the clock of the game goes by the real time"] = function()
+		local it = played()
+		it.run = pieces(it, 60, 0.0003)
+		for _ = 1, 300 do
+			it.step()
+		end
+		-- 18 ms of work, 6 in each.
+		for i, seconds in it.frames do
+			assert.truthy(seconds < 0.0064, `{i}: {seconds}`)
+		end
+		-- As many as 6 ms in each have room for, or 6.3: a slice ends after the piece that it is over in.
+		assert.near(#it.runs, 102.5, 2.5)
+		assert.near(sum(it.runs), 300 * FRAME, 0.05)
+		assert.equal(#it.said, 300)
+	end,
+
+	["what is long waits for a slice with room for it"] = function()
+		local it = played()
+		it.run = function()
+			for _ = 1, 14 do
+				it.Breaks.slice()
+				it.work(0.0003)
+			end
+			it.Breaks.slice("long")
+			it.work(0.005)
+			it.Breaks.slice()
+			it.work(0.0003)
+		end
+		for _ = 1, 60 do
+			it.step()
+		end
+		-- 4.2 ms and then 5: not in the same one, once it is known how long that takes.
+		for i = 20, 60 do
+			assert.truthy(it.frames[i] < 0.0065, `{i}: {it.frames[i]}`)
+		end
+		-- One that no slice has room for is done all the same.
+		it.run = function()
+			it.Breaks.slice()
+			it.work(0.0003)
+			it.Breaks.slice("longest")
+			it.work(0.03)
+		end
+		local before = #it.runs
+		for _ = 1, 60 do
+			it.step(1 / 30)
+		end
+		assert.truthy(#it.runs - before >= 29, tostring(#it.runs - before))
+	end,
+
+	["on a very slow phone the game's frames keep up: each is whole, and none waits for ever"] = function()
+		local it = played()
+		-- 80 ms of work, and Roblox's own frame takes 25 besides.
+		it.run = pieces(it, 100, 0.0008)
+		local seconds, longest, since = FRAME, 0, 0
+		for i = 1, 400 do
+			local before = #it.runs
+			it.step(seconds)
+			seconds = it.frames[i] + 0.025
+			since = if #it.runs > before then 0 else since + 1
+			if i > 60 then
+				longest = math.max(longest, since)
+			end
+		end
+		-- Now and then it tries whether two do, and that is all.
+		assert.truthy(longest <= 1, tostring(longest))
+		assert.truthy(#it.runs > 330, tostring(#it.runs))
+	end,
+
+	["if there is time for three of Roblox's and no more, it takes three"] = function()
+		local it = played()
+		-- 30 ms of work: 6 a frame would be five.
+		it.run = pieces(it, 100, 0.0003)
+		for _ = 1, 1200 do
+			it.step()
+		end
+		local gaps: { [number]: number } = {}
+		for i = 200, #it.runs do
+			local span = math.round(it.runs[i] / FRAME)
+			gaps[span] = (gaps[span] or 0) + 1
+		end
+		assert.truthy((gaps[3] or 0) > 0.8 * (#it.runs - 200), `{gaps[3]} of {#it.runs - 200}`)
+		assert.near(sum(it.runs), 1200 * FRAME, 0.1)
+	end,
+
+	["a frame that is late has the next one make up for it, and a long halt is one long frame"] = function()
+		local it = played()
+		it.run = pieces(it, 60, 0.0003)
+		for _ = 1, 30 do
+			it.step()
+		end
+		it.step(0.1)
+		for _ = 1, 12 do
+			it.step()
+		end
+		assert.truthy(math.max(table.unpack(it.runs)) <= it.Pace.LONGEST + 1e-9)
+		assert.near(sum(it.runs), 42 * FRAME + 0.1, 0.05)
+		-- A window that nobody saw for ten seconds.
+		it.step(10)
+		for _ = 1, 6 do
+			it.step()
+		end
+		assert.truthy(math.max(table.unpack(it.runs)) > 9.9)
+	end,
+
+	["what waits for something of Roblox's goes on by itself, and no other frame begins meanwhile"] = function()
+		local it = played()
+		local waiting: thread? = nil
+		it.run = function()
+			it.work(0.001)
+			waiting = coroutine.running()
+			coroutine.yield()
+			waiting = nil
+			it.Breaks.slice()
+		end
+		for _ = 1, 10 do
+			it.step()
+		end
+		assert.equal(#it.runs, 1)
+		-- The screen goes on.
+		assert.equal(#it.said, 10)
+		assert.truthy(coroutine.resume(waiting :: thread))
+		it.run = function() end
+		it.step()
+		assert.equal(#it.runs, 2)
+		-- That time isn't the game's.
+		assert.near(it.runs[2], FRAME, 1e-9)
+	end,
+
+	["whole frames run in the thread that asks for them, and it can change between two"] = function()
+		local it = played()
+		local thread: thread? = nil
+		it.run = function()
+			thread = coroutine.running()
+			it.Breaks.slice()
+			it.work(1)
+			it.Breaks.slice()
+		end
+		it.Pace.BUDGET = math.huge
+		it.step()
+		assert.equal({ thread == coroutine.running(), #it.runs }, { true, 1 } :: any)
+		it.Pace.BUDGET = 0.006
+		it.step()
+		assert.equal(thread == coroutine.running(), false)
+	end,
+
+	["a fault in the game's frame says where it was, and what the client does with it is as before"] = function()
+		local player = players.setup()
+		local world = player.world
+		local files =
+			world.load("roblox/client/host/HostFiles").new(nil, world.load("roblox/client/Files").new().resource)
+		local app = world.load("roblox/client/host/HostApplication").new(player.parent, player.assets, files)
+		local Breaks = world.load("roblox/client/Breaks")
+		world.load("roblox/client/Pace").BUDGET = 1e-9
+		local recovered, seen, fails = 0, 0, true
+		app.recover = function()
+			recovered += 1
+		end
+		app.between = function()
+			seen += 1
+		end
+		app:addListener({
+			update = function()
+				Breaks.slice()
+				Breaks.slice()
+				if fails then
+					error("a wrong turn")
+				end
+			end,
+		})
+		for _ = 1, 30 do
+			app:step(FRAME, true)
+		end
+		assert.equal(#world.warnings, 1)
+		assert.truthy(string.find(world.warnings[1], "a wrong turn", 1, true) ~= nil)
+		assert.truthy(recovered >= 5, tostring(recovered))
+		assert.equal({ seen, app.failures }, { 30, recovered })
+		fails = false
+		for _ = 1, 10 do
+			app:step(FRAME, true)
+		end
+		assert.equal(app.failures, 0)
+		Threads.setRest(nil)
+		Threads.setSlice(nil)
+		Threads.setBeside(nil)
+	end,
+
+	["an event means what the player saw as it came, and each is heard once"] = function()
+		local player = players.setup()
+		local world = player.world
+		local input = world.load("roblox/client/host/HostInput").new(player.parent)
+		local eye: any, through = nil, {}
+		input.sees = function(): any
+			return eye
+		end
+		input.through = function(seen: any, event: () -> ())
+			table.insert(through, seen)
+			event()
+		end
+		local heard: { string } = {}
+		local function push(name: string)
+			input:push(function()
+				table.insert(heard, name)
+				if name == "opens" then
+					-- What it brings about belongs to the next frame.
+					push("later")
+				end
+			end)
+		end
+		push("a")
+		eye = { x = 1 }
+		push("opens")
+		eye = nil
+		push("b")
+		input:process()
+		assert.equal({ heard, through }, { { "a", "opens", "b" }, { { x = 1 } } } :: any)
+		input:process()
+		assert.equal(heard, { "a", "opens", "b", "later" })
+		input:process()
+		assert.equal(#heard, 4)
+	end,
+}
+
+return keep({ Core, Vars }, tests)

@@ -35,6 +35,8 @@ local LATEST = 0.25
 -- of it: a wait is seen at once, and a hundredth of a second later isn't.
 local LOOKS = 30
 local SPARE = 0.008
+-- Times that are as near as this are the same: they are sums of the frames' lengths.
+local SAME = 1e-6
 -- How soon a wrong guess is put right, in seconds: by then a third of it is left.
 local RIGHTS = 0.06
 -- What is further off than this, in world units, didn't go there: it was put there.
@@ -224,8 +226,9 @@ function Glides.advance(self: Glides, at: number, seconds: number)
 		self.late -= gains
 		seconds += gains
 	end
-	local part = if left <= seconds then 1 else seconds / left
-	self.shown = if left <= seconds then self.till else self.shown + seconds
+	local arrives = left <= seconds + SAME
+	local part = if arrives then 1 else seconds / left
+	self.shown = if arrives then self.till else self.shown + seconds
 	local eye, toEye = self.eye, self.toEye
 	self.offX += (self.toOffX - self.offX) * part
 	self.offY += (self.toOffY - self.offY) * part

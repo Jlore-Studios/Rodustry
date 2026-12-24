@@ -15,6 +15,7 @@ local BlockRenderer = require("../../src/core/graphics/BlockRenderer") :: any
 local Space = require("../../roblox/shared/Space")
 local Color = require("../../src/core/arc/graphics/Color") :: any
 local Draw = require("../../src/core/arc/graphics/g2d/Draw") :: any
+local DrawList = require("../../src/view/DrawList") :: any
 local MenuRenderer = require("../../src/core/graphics/MenuRenderer") :: any
 local Core = require("../../src/core/arc/Core") :: any
 local PlanetParams = require("../../src/core/graphics/g3d/PlanetParams") :: any
@@ -27,6 +28,7 @@ local Groups = require("../../src/core/gen/Groups") :: any
 local NetClient = require("../../src/core/core/NetClient") :: any
 local Team = require("../../src/core/game/Team") :: any
 local Texture = require("../../src/core/arc/graphics/Texture") :: any
+local Threads = require("../../src/core/arc/util/Threads")
 local Time: any = require("../../src/core/arc/util/Time")
 local Vars = require("../../src/core/Vars") :: any
 
@@ -670,6 +672,212 @@ local tests = {
 			if not ok then
 				error(why, 0)
 			end
+		end)
+	end,
+
+	["a world that is drawn in slices is shown at once when it is all there, and what glides goes on meanwhile"] = function()
+		with(false, nil, function(shown)
+			local camera: any = { ViewportSize = roblox.Vector2.new(WIDTH, HEIGHT) }
+			local folder = roblox.Instance.new("Folder")
+			local atlas, seen = Core.atlas, Core.camera
+			local stage = shown.host.load("roblox/client/Stage").new(camera, folder)
+			Core.atlas, Core.camera = atlas, seen
+			local Breaks = shown.host.load("roblox/client/Breaks")
+			local FRAME = 1 / 60
+			local pace = { clock = 0, time = 0, seconds = FRAME, sliced = true }
+			stage.pace = pace
+			local renderer, delta, sees, input = Vars.renderer, Time.delta, DrawList.sees, Core.input
+			Core.input = setmetatable({
+				getKeyboard = function(): any
+					return { justPressed = { size = 0 }, justReleased = { size = 0 }, axes = { size = 0 } }
+				end,
+			}, { __index = input })
+			local unit: any = nil
+			for _, other in Groups.unit do
+				unit = other
+			end
+			local x, waits = 240, 0
+			-- Where every part is, and what moved since an earlier time, of what the unit owns and of the rest.
+			local function places(): { [any]: any }
+				local out = {}
+				for _, part in folder:FindFirstChild("Sprites"):GetChildren() do
+					out[part] = part.CFrame
+				end
+				return out
+			end
+			-- So many as have another place, are new or are gone.
+			local function changes(before: { [any]: any }): number
+				local count = 0
+				local now = places()
+				for part, at in now do
+					count += if before[part] ~= at then 1 else 0
+				end
+				for part in before do
+					count += if now[part] == nil then 1 else 0
+				end
+				return count
+			end
+			local function owns(): number
+				local sprites, count = stage.view.sprites, 0
+				for n = 1, sprites.ownedCount do
+					count += if sprites.entities[sprites.ownedBy[n]] == unit then 1 else 0
+				end
+				return count
+			end
+			-- One of the game's frames, that waits wherever it can. meanwhile runs as often as it does.
+			local function frame(meanwhile: (() -> ())?)
+				pace.clock = pace.time
+				local thread = coroutine.create(function()
+					stage:game()
+				end)
+				Breaks.resume(thread, -1)
+				while coroutine.status(thread) ~= "dead" do
+					assert.truthy(Breaks.waits(thread))
+					waits += 1
+					if meanwhile ~= nil then
+						meanwhile()
+					end
+					Breaks.resume(thread, -1)
+				end
+			end
+			local function screen()
+				pace.time += FRAME
+				stage:between(FRAME, pace.time)
+			end
+			local ok, why = pcall(function()
+				DrawList.sees = function(): boolean
+					Breaks.slice()
+					return true
+				end
+				Threads.setSlice(Breaks.slice)
+				Time.delta = 1
+				renderer.update = function()
+					busyworld.look(x, 200, 4)
+					renderer:draw()
+				end
+				unit:set(240, 200)
+				-- Until its floor is baked, it is drawn in each.
+				for _ = 1, 200 do
+					frame()
+					screen()
+				end
+				if not stage.rests then
+					frame()
+				end
+				for _ = 1, 20 do
+					screen()
+				end
+				assert.truthy(owns() > 2)
+
+				-- Everything is elsewhere, and is drawn.
+				unit.x += 3
+				x += 2
+				for _, other in Groups.unit do
+					if other ~= unit then
+						other.x += 40
+						other.y += 40
+					end
+				end
+				local before = places()
+				local wasX = Space.toWorld(camera.CFrame.X, camera.CFrame.Z)
+				waits = 0
+				local frames, most = 0, 0
+				frame(function()
+					frames += 1
+					-- Nothing of the new picture is there.
+					if frames == 1 then
+						assert.equal(changes(before), 0)
+					end
+					screen()
+					local nowX = Space.toWorld(camera.CFrame.X, camera.CFrame.Z)
+					most = math.max(most, nowX - wasX)
+				end)
+				assert.truthy(waits >= 5, `it waited {waits} times`)
+				-- The camera went on, evenly and not too far, and is not where the game has it before its time.
+				assert.truthy(most > 0 and most <= 2 + 1e-2, tostring(most))
+
+				-- Once it is there, all of it is where the glides have it, and in the end where the game does.
+				for _ = 1, 40 do
+					screen()
+				end
+				local glided = places()
+				local entities = stage.view.sprites
+				for n = 1, entities.entityCount do
+					local entity = entities.entities[n]
+					assert.near(entities.entityX[n], entity.x, 0.1)
+					assert.near(entities.entityY[n], entity.y, 0.1)
+				end
+				-- A stage without slices shows the same.
+				stage.view.sprites:destroy()
+				stage.pace = nil
+				stage.last.renderer = nil
+				stage:game()
+				if stage.rests then
+					stage:game()
+				end
+				local function sorted(all: { [any]: any }): { string }
+					local out = {}
+					for _, at in all do
+						if at.Y > 0 then
+							table.insert(out, string.format("%.1f %.1f", at.X, at.Z))
+						end
+					end
+					table.sort(out)
+					return out
+				end
+				local gliding, whole = sorted(glided), sorted(places())
+				assert.equal(#gliding, #whole)
+				assert.equal(gliding, whole)
+
+				-- A menu that comes shows nothing of the world, whatever the screen's frames do.
+				stage.pace = pace
+				local state = Vars.state:getState()
+				Vars.state:set(require("../../src/core/core/GameState").State.menu)
+				frame(screen)
+				screen()
+				assert.equal(#folder:FindFirstChild("Sprites"):GetChildren(), 0)
+				assert.equal({ stage.glides.count, stage:sees() == nil }, { 0, true } :: any)
+				Vars.state:set(state)
+			end)
+			renderer.update, Time.delta, DrawList.sees, Core.input = nil, delta, sees, input
+			Threads.setSlice(nil)
+			if not ok then
+				error(why, 0)
+			end
+		end)
+	end,
+
+	["a click means what the player saw, though the game's camera is elsewhere by then"] = function()
+		with(false, nil, function(shown)
+			local camera: any = { ViewportSize = roblox.Vector2.new(WIDTH, HEIGHT) }
+			local atlas, seen = Core.atlas, Core.camera
+			local stage = shown.host.load("roblox/client/Stage").new(camera, roblox.Instance.new("Folder"))
+			Core.atlas, Core.camera = atlas, seen
+			busyworld.look(240, 200, 4)
+			local cam = Core.camera
+			-- Nothing is shown yet, and without a pace the two are the same.
+			assert.equal(stage:sees(), nil)
+			local width, height = cam.width, cam.height
+			local middle = cam:unproject(WIDTH / 2, HEIGHT / 2)
+			local there = { middle.x, middle.y }
+			local inside: { number } = {}
+			stage:through({ x = 260, y = 190, height = height / 2 }, function()
+				local at = Core.camera:unproject(WIDTH / 2, HEIGHT / 2)
+				inside = { at.x - there[1], at.y - there[2] }
+				-- A drag moves the camera: the game's goes as far.
+				cam.position:add(5, 6)
+			end)
+			assert.near(inside[1], 20, 1e-3)
+			assert.near(inside[2], -10, 1e-3)
+			assert.equal({ cam.position.x, cam.position.y, cam.width, cam.height }, { 245, 206, width, height })
+			-- What fails puts the camera back too.
+			assert.equal(
+				pcall(stage.through, stage, { x = 0, y = 0, height = 10 }, function()
+					error("no")
+				end),
+				false
+			)
+			assert.equal({ cam.position.x, cam.position.y, cam.width, cam.height }, { 245, 206, width, height })
 		end)
 	end,
 

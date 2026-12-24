@@ -255,6 +255,7 @@ function clients.playing(phone: boolean, test: (shown: Shown) -> (), ready: ((pl
 			Version[name] = value
 		end
 		Threads.setRest(nil)
+		Threads.setSlice(nil)
 		Threads.setBeside(nil)
 		BlockRenderer.joins = false
 		Logic.updateUnits, Logic.updateBuildings, Logic.updateTeamStats, Effect.spares = nil, nil, nil, nil
