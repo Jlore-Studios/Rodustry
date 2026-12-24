@@ -43,6 +43,10 @@ end
 
 function ItemsComp.update(entity: any)
 	local stack = entity.stack
+	if stack.amount == 0 and entity.itemTime == 0 then
+		-- both stay
+		return
+	end
 	stack.amount = Mathf.clampInt(stack.amount, 0, entity:itemCapacity())
 	entity.itemTime = Mathf.lerpDelta(entity.itemTime, Mathf.num(entity:hasItem()), f32(0.05))
 end

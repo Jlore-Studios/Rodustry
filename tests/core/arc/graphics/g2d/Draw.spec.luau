@@ -56,7 +56,9 @@ return keep({ Core }, {
 					.. "Draw.shader Draw.sort Draw.zTransform Draw.getColorPacked Draw.getMixColorPacked Draw.getBlend "
 					.. "Draw.fbo Draw.draw Draw.drawRange Draw.vert Draw.flush Draw.discard Draw.proj Draw.trans Draw.wrap "
 					.. "Draw.rectv Fill.polyBegin Fill.polyPoint Fill.polyEnd Lines.linePoint Lines.beginLine "
-					.. "Lines.endLine Lines.setCirclePrecision",
+					.. "Lines.endLine Lines.setCirclePrecision "
+					-- the port's own: DrawList.spec and BoardParts.spec have them
+					.. "Draw.rectAt Draw.stand",
 				" "
 			)
 		do

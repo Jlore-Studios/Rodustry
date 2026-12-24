@@ -1,0 +1,49 @@
+{
+  "about": "Processors let units build and take down where building takes no time.",
+  "seed": 44,
+  "map": {"width": 60, "height": 44, "floor": "stone", "tiles": [
+    {"x": 30, "x2": 33, "y": 19, "y2": 19, "block": "stone-wall"},
+    {"x": 19, "x2": 19, "y": 14, "y2": 20, "block": "stone-wall"},
+    {"x": 17, "x2": 17, "y": 20, "y2": 27, "block": "stone-wall"},
+    {"x": 36, "x2": 37, "y": 22, "y2": 30, "block": "stone-wall"},
+    {"x": 30, "x2": 33, "y": 20, "y2": 22, "overlay": "ore-copper"}
+  ]},
+  "rules": {"canGameOver": false, "waves": false, "enemyCoreBuildRadius": 0, "instantBuild": true},
+  "blocks": [
+    {"block": "core-shard", "x": 7, "y": 22},
+    {"block": "core-shard", "x": 52, "y": 22, "team": "crux"},
+    {"block": "container", "x": 19, "y": 7, "rotation": 2, "items": {"copper": 60, "silicon": 30}},
+    {"block": "router", "x": 18, "y": 13, "rotation": 0},
+    {"block": "payload-conveyor", "x": 22, "y": 7, "rotation": 0},
+    {"block": "duo", "x": 38, "y": 23, "rotation": 0, "ammo": {"copper": 14}, "team": "crux"},
+    {"block": "copper-wall-large", "x": 44, "y": 21, "rotation": 0, "team": "crux"},
+    {"block": "micro-processor", "x": 2, "y": 3, "config": {"code": "ubind @nova\nucontrol getBlock 19 7 ty bl fl\nucontrol itemDrop bl 5 0 0 0\nucontrol pathfind 29 15 0 0 0\nucontrol pathfind 32 20 0 0 0\nuradar player flying any armor 0 1 u2\nsensor ux u2 @x\nsensor uy u2 @y\nucontrol move ux uy 0 0 0\nucontrol getBlock 38 23 ty bl fl\nucontrol itemTake bl @copper 10 0 0"}},
+    {"block": "micro-processor", "x": 4, "y": 3, "config": {"code": "ubind @poly\nulocate building battery true @copper lx ly fnd bd\nucontrol approach lx ly 4 0 0\nulocate damaged generator false @copper lx ly fnd bd\nucontrol approach lx ly 4 0 0\nucontrol idle 0 0 0 0 0"}},
+    {"block": "micro-processor", "x": 6, "y": 3, "config": {"code": "ubind @pulsar\nucontrol target 29 38 0 0 0\nucontrol pathfind 26 25 0 0 0"}},
+    {"block": "micro-processor", "x": 8, "y": 3, "config": {"code": "ubind @atrax\nucontrol payEnter 0 0 0 0 0\nucontrol unbind 0 0 0 0 0"}}
+  ],
+  "cores": [{"team": "sharded", "items": {"copper": 1500, "lead": 1500, "titanium": 700, "silicon": 700, "graphite": 300}}, {"team": "crux", "items": {"copper": 1500, "lead": 1500, "titanium": 700, "silicon": 700, "graphite": 300}}],
+  "units": [
+    {"type": "nova", "x": 18, "y": 12},
+    {"type": "poly", "x": 13, "y": 31},
+    {"type": "poly", "x": 34, "y": 6},
+    {"type": "pulsar", "x": 23, "y": 34},
+    {"type": "pulsar", "x": 32, "y": 33},
+    {"type": "atrax", "x": 19, "y": 34},
+    {"type": "mace", "x": 41, "y": 6, "team": "crux", "moveTo": [22, 4]},
+    {"type": "mace", "x": 37, "y": 4, "team": "crux", "moveTo": [34, 16]}
+  ],
+  "actions": [
+    {"tick": 660, "do": "kill", "x": 4, "y": 3}
+  ],
+  "ticks": 1000,
+  "sample": 25,
+  "metrics": ["rand", "unitList", "statuses", "bulletList", "builds", "cores", "fires", "plans", "enemies", "wave"],
+  "probe": {
+    "nova": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "poly": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "pulsar": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "atrax": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "mace": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"]
+  }
+}

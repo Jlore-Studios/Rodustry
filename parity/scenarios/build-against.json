@@ -1,0 +1,50 @@
+{
+  "about": "Builders rebuild what was lost, some holding their position, while a player takes down what they are building.",
+  "seed": 25,
+  "map": {"width": 60, "height": 44, "floor": "stone", "tiles": []},
+  "rules": {"canGameOver": false, "waves": false, "ghostBlocks": true, "buildSpeedMultiplier": 1, "enemyCoreBuildRadius": 120, "derelictRepair": false},
+  "blocks": [
+    {"block": "core-shard", "x": 7, "y": 22},
+    {"block": "core-shard", "x": 52, "y": 22, "team": "crux"},
+    {"block": "copper-wall-large", "x": 20, "y": 22, "rotation": 3},
+    {"block": "copper-wall-large", "x": 22, "y": 5, "rotation": 2},
+    {"block": "hail", "x": 27, "y": 9, "rotation": 0},
+    {"block": "hail", "x": 20, "y": 35, "rotation": 2},
+    {"block": "duo", "x": 25, "y": 35, "rotation": 3},
+    {"block": "hail", "x": 17, "y": 9, "rotation": 2},
+    {"block": "mender", "x": 25, "y": 15, "rotation": 1}
+  ],
+  "cores": [{"team": "sharded", "items": {"copper": 1500, "lead": 1500, "titanium": 700, "silicon": 700, "graphite": 300}}, {"team": "crux", "items": {"copper": 1500, "lead": 1500, "titanium": 700, "silicon": 700, "graphite": 300}}],
+  "units": [
+    {"type": "quad", "x": 17, "y": 8, "command": "assist", "stance": ["holdposition"]},
+    {"type": "poly", "x": 24, "y": 12, "command": "assist", "stance": ["holdposition"]},
+    {"type": "quad", "x": 17, "y": 18, "command": "assist", "stance": []},
+    {"type": "quad", "x": 22, "y": 35, "command": "rebuild", "stance": ["holdposition"]},
+    {"type": "poly", "x": 23, "y": 22, "command": "rebuild", "stance": []},
+    {"type": "beta", "x": 17, "y": 18},
+    {"type": "flare", "x": 40, "y": 32, "team": "crux", "moveTo": [23, 23]},
+    {"type": "flare", "x": 35, "y": 35, "team": "crux", "moveTo": [27, 33]}
+  ],
+  "actions": [
+    {"tick": 1, "do": "player", "unit": 5},
+    {"tick": 6, "do": "kill", "x": 22, "y": 5},
+    {"tick": 9, "do": "kill", "x": 25, "y": 15},
+    {"tick": 10, "do": "kill", "x": 17, "y": 9},
+    {"tick": 55, "do": "kill", "x": 20, "y": 35},
+    {"tick": 90, "do": "player", "player": 0, "plans": [{"x": 20, "y": 35, "breaking": true}]},
+    {"tick": 155, "do": "player", "player": 0, "plans": [{"x": 20, "y": 35, "breaking": true}]},
+    {"tick": 220, "do": "player", "player": 0, "plans": [{"x": 20, "y": 35, "breaking": true}]},
+    {"tick": 285, "do": "player", "player": 0, "plans": [{"x": 17, "y": 9, "breaking": true}]},
+    {"tick": 350, "do": "player", "player": 0, "plans": [{"x": 20, "y": 35, "breaking": true}]},
+    {"tick": 415, "do": "player", "player": 0, "plans": [{"x": 20, "y": 35, "breaking": true}]}
+  ],
+  "ticks": 540,
+  "sample": 18,
+  "metrics": ["rand", "unitList", "statuses", "bulletList", "builds", "cores", "fires", "plans", "enemies", "wave"],
+  "probe": {
+    "quad": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "poly": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "beta": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "flare": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"]
+  }
+}

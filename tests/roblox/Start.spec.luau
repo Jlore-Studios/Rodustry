@@ -322,6 +322,33 @@ return keep({ Core, Vars }, {
 		end)
 	end,
 
+	["scripts that Roblox stops now and then, with rounds between them that go well, don't stop the game"] = function()
+		setup(function(it)
+			local with = options()
+			local heard = hearing(with)
+			it.start(with)
+			it.enter("ana")
+			it.beat(5)
+			for time = 1, 4 do
+				it.look = 0.03
+				it.server.game.left = 1
+				it.beat(1)
+				local making = it.server.game.loading
+				assert.truthy(making ~= nil, `time {time}`)
+				coroutine.close(making)
+				it.look = 0
+				table.clear(heard)
+				it.beat(5)
+				assert.equal(table.find(heard, "failed"), nil, `time {time}`)
+				assert.truthy(it.server:status() ~= nil)
+				-- More than a minute of play.
+				it.server.game.age = it.server.game.FAILED_EARLY
+				it.beat(1)
+			end
+			assert.equal(it.server.runner.failure, nil)
+		end)
+	end,
+
 	["a round that is over by itself has the next one made between the ticks"] = function()
 		setup(function(it)
 			local with = options()

@@ -45,6 +45,8 @@ export type Backend = {
 	move: (self: any, sprites: { Sprite }, placements: { number }, count: number) -> (),
 	-- Takes a sprite off the screen. Moving it brings it back.
 	hide: (self: any, sprite: Sprite) -> (),
+	-- The same for the first count of these at once, if that is cheaper.
+	hideAll: ((self: any, sprites: { Sprite }, count: number) -> ())?,
 	destroy: (self: any, sprite: Sprite) -> (),
 	-- In place of destroy, where others are likely to be made soon: a backend with this may make them of it.
 	spare: ((self: any, sprite: Sprite) -> ())?,

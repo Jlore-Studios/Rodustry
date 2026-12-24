@@ -17,6 +17,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Assets = require("./Assets")
 local Background = require("./Background")
+local BoardParts = require("./BoardParts")
 local Breaks = require("../Breaks")
 local Discs = require("./Discs")
 local FloorBaker = require("./FloorBaker")
@@ -206,6 +207,9 @@ function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ()
 		images = self.images,
 		floors = self.floors,
 		lights = self.lights :: any,
+		boards = function(resolve: any): any
+			return BoardParts.new(self.backend, resolve)
+		end,
 		background = self.background :: any,
 		fades = self.fades,
 		edges = self.edges,

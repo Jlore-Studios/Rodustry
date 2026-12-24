@@ -1289,6 +1289,10 @@ local function advance(self: Game, due: number)
 		return
 	end
 	self.age += due
+	if self.age > Game.FAILED_EARLY then
+		-- What failed before it isn't in a row with what may fail now, in a step or in a world that is made (unmade).
+		self.failures = 0
+	end
 	keepDate(self, 1)
 	shut(self)
 	local ok, problem = xpcall(update :: any, debug.traceback, self, due)
@@ -1296,7 +1300,7 @@ local function advance(self: Game, due: number)
 	if ok then
 		return
 	end
-	self.failures = if self.age <= Game.FAILED_EARLY then self.failures + 1 else 1
+	self.failures += 1
 	if self.failures >= Game.MOST_FAILURES then
 		error(problem, 0)
 	end

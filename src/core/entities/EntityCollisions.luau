@@ -252,7 +252,17 @@ function EntityCollisions.moveDelta(
 	end
 
 	for dx = -r, r do
+		-- tmp:overlaps(r1), before the tile is asked for: the box is in one or two columns of the three, and as many rows. It
+		-- moves only where a tile is in its way, so a column that it isn't in at the start has none.
+		local column = f32((dx + tilex) * tilesize - tilesize / 2)
+		if not (column < f32(r1.x + r1.width) and f32(column + tilesize) > r1.x) then
+			continue
+		end
 		for dy = -r, r do
+			local row = f32((dy + tiley) * tilesize - tilesize / 2)
+			if not (row < f32(r1.y + r1.height) and f32(row + tilesize) > r1.y) then
+				continue
+			end
 			local wx, wy = dx + tilex, dy + tiley
 			local blocked = false
 			if plain then
@@ -306,7 +316,7 @@ function EntityCollisions.overlapsTile(self: EntityCollisions, rect: Rect.Rect, 
 end
 
 function EntityCollisions.updatePhysics(_self: EntityCollisions, group: any)
-	group:tree():fill(group:rawSeq())
+	group:fillTree()
 
 	group:each(function(entity: any)
 		entity:updateLastPosition()

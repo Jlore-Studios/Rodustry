@@ -13,7 +13,10 @@ local Core = require(arc:WaitForChild("Core")) :: any
 local TextPrompt = {}
 TextPrompt.__index = TextPrompt
 
-export type TextPrompt = typeof(setmetatable({} :: { parent: Instance, gui: ScreenGui? }, TextPrompt))
+export type TextPrompt = typeof(setmetatable(
+	{} :: { parent: Instance, gui: ScreenGui?, cancel: (() -> ())? },
+	TextPrompt
+))
 
 local WIDTH = 600
 local LINE = 40
@@ -28,7 +31,7 @@ local ORDER = 100
 
 -- parent: the player's PlayerGui.
 function TextPrompt.new(parent: Instance): TextPrompt
-	return setmetatable({ parent = parent, gui = nil :: ScreenGui? }, TextPrompt)
+	return setmetatable({ parent = parent, gui = nil :: ScreenGui?, cancel = nil :: (() -> ())? }, TextPrompt)
 end
 
 function TextPrompt.isOpen(self: TextPrompt): boolean
@@ -71,7 +74,10 @@ local function write(object: any, text: string)
 end
 
 function TextPrompt.ask(self: TextPrompt, input: any)
-	self:close()
+	-- There is room for one. Who asked before must hear that no answer comes: the chat stays open until then.
+	if self.gui ~= nil and self.cancel ~= nil then
+		self.cancel()
+	end
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "RodustryPrompt"
 	gui.ResetOnSpawn = false
@@ -130,11 +136,13 @@ function TextPrompt.ask(self: TextPrompt, input: any)
 		end
 	end
 	ok.Activated:Connect(accept)
-	cancel.Activated:Connect(function()
+	local function giveUp()
 		answer(function()
 			input.canceled()
 		end)
-	end)
+	end
+	self.cancel = giveUp
+	cancel.Activated:Connect(giveUp)
 	box.FocusLost:Connect(function(enter: boolean)
 		if enter then
 			accept()
