@@ -129,35 +129,38 @@ end
 
 function LiquidTurretBuild.findTarget(self: any)
 	local block = self.block
-	if block.extinguish and self.liquids:current():canExtinguish() and Vars.world.tiles.burning ~= 0 then
+	local tiles = Vars.world.tiles
+	if
+		block.extinguish
+		and self.liquids:current():canExtinguish()
+		and tiles.burning ~= 0
+		and Zones.burning(self, tiles.burns, block.range)
+	then
 		local Fires = fires()
 		local tx, ty = World.toTile(self.x), World.toTile(self.y)
 		local result: any = nil
-		local mindst = 0
+		local mindst, atX, atY = 0, 0, 0
 		local tr = Num.toInt(f32(block.range / Vars.tilesize))
-		--only the tiles in the world, and only those with a fire: Java looks at each one, and passes over the rest
-		local tiles = Vars.world.tiles
-		local width, height, burning = tiles.width, tiles.height, tiles.fires
-		for x = math.max(-tr, -tx), math.min(tr, width - 1 - tx) do
-			for y = math.max(-tr, -ty), math.min(tr, height - 1 - ty) do
-				local fire = burning[x + tx + (y + ty) * width + 1]
-				if fire == nil then
-					continue
-				end
-				local other = Vars.world:tile(x + tx, y + ty)
-				local dst = self:dst2(fire)
-				--do not extinguish fires on other team blocks
-				if
-					other ~= nil
-					and other.build ~= self
-					and Fires.has(other.x, other.y)
-					and dst <= f32(block.range * block.range)
-					and (result == nil or dst < mindst)
-					and (other.build == nil or other:team() == self.team)
-				then
-					result = fire
-					mindst = dst
-				end
+		--only the tiles with a fire, in any order: Java looks at each tile, column by column, and keeps the first of those as near as each other
+		local width = tiles.width
+		for index, fire in tiles.fires do
+			local x, y = (index - 1) % width, (index - 1) // width
+			if math.abs(x - tx) > tr or math.abs(y - ty) > tr then
+				continue
+			end
+			local other = Vars.world:tile(x, y)
+			local dst = self:dst2(fire)
+			--do not extinguish fires on other team blocks
+			if
+				other ~= nil
+				and other.build ~= self
+				and Fires.has(other.x, other.y)
+				and dst <= f32(block.range * block.range)
+				and (result == nil or dst < mindst or (dst == mindst and (x < atX or (x == atX and y < atY))))
+				and (other.build == nil or other:team() == self.team)
+			then
+				result = fire
+				mindst, atX, atY = dst, x, y
 			end
 		end
 
@@ -177,13 +180,20 @@ function LiquidTurretBuild.coolOnly(_self: any): boolean
 end
 
 function LiquidTurretBuild.idleFor(self: any): number
-	if self.block.extinguish and self.liquids:current():canExtinguish() then
-		if Vars.world.tiles.burning > 0 then
+	local block, most = self.block, math.huge
+	if
+		block.extinguish
+		and self:hasAmmo()
+		and self.liquids:current():canExtinguish()
+		and not Zones.unlit(self, Vars.world.tiles.burns, block.range)
+	then
+		-- It looks at the fire when its timer comes round, as at somebody near.
+		most = Idle.left(self, block.timerTarget, block.targetInterval)
+		if most <= 0 then
 			return 0
 		end
-		Zones.unlit(self)
 	end
-	return TurretBuild.idleFor(self)
+	return math.min(most, TurretBuild.idleFor(self))
 end
 
 function LiquidTurretBuild.useAmmo(self: any): any
