@@ -592,7 +592,7 @@ function UnitFactoryBuild.updateTile(self: UnitFactoryBuild)
 end
 
 -- It rests while it builds nothing (Idle.luau). When factories begin to work goes by the world's time, so it rests no longer than until then.
-function UnitFactoryBuild.idleFor(self: UnitFactoryBuild): number
+function UnitFactoryBuild.idleFor(self: UnitFactoryBuild, updated: boolean?): number
 	local plans, plan = self.block.plans, self.currentPlan
 	if
 		getmetatable(self :: any).updateTile ~= UnitFactoryBuild.updateTile
@@ -602,6 +602,9 @@ function UnitFactoryBuild.idleFor(self: UnitFactoryBuild): number
 	then
 		return 0
 	elseif plan ~= -1 and (plans:get(plan).unit:isBanned() or self.progressField >= plans:get(plan).time) then
+		return 0
+	elseif not updated and self:shouldConsume() then
+		-- Its efficiency is from its last update, when its time may not have come yet. Then it was 0 whatever the factory holds.
 		return 0
 	end
 	local most = Idle.steady(self)

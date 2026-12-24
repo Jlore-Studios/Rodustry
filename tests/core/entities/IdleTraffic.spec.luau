@@ -199,4 +199,59 @@ tests["one that takes two of an item at once goes by how many there are"] = func
 	end
 end
 
+-- The updates in which a factory's progress changes, when it may begin after so many ticks.
+local function begins(resting: boolean, length: number, delay: number): ({ string }, number)
+	Idle.on = resting
+	local world = Api.createWorld({
+		map = {
+			width = 30,
+			height = 30,
+			blocks = {
+				{ block = "core-shard", x = 20, y = 20, team = "sharded" },
+				{ block = "ground-factory", x = 5, y = 5, team = "sharded" },
+				{ block = "power-source", x = 5, y = 9, team = "sharded" },
+			},
+		} :: any,
+		mode = "survival",
+		seed = 5,
+	})
+	local lines, updates = {}, 0
+	local ok, err = pcall(function()
+		local factory = Vars.world:build(5, 5)
+		Vars.state.rules.unitFactoryActivationDelay = delay
+		Vars.world:build(5, 9):configured(nil, factory:pos())
+		factory:configured(nil, Vars.content:unit("dagger"))
+		factory.items:add(Vars.content:item("silicon"), 10)
+		factory.items:add(Vars.content:item("lead"), 10)
+		local update = factory.updateTile
+		factory.updateTile = function(self: any)
+			updates += 1
+			update(self)
+		end
+		for tick = 1, delay // length + 5 do
+			world:step(length, length)
+			Idle.settled(factory)
+			lines[tick] = `{factory.progressField} {factory.speedScl} {factory.efficiency}`
+		end
+		assert.truthy(factory.progressField > 0, `{length} ticks an update: it never began after {delay} ticks`)
+	end)
+	world:close()
+	assert.truthy(ok, err)
+	return lines, updates
+end
+
+-- The time comes between two updates, or in one, and nothing else asks the factory again before it does.
+tests["a factory begins in the update in which its time comes, however long the updates are"] = function()
+	for length = 1, 4 do
+		for delay = 100, 104 do
+			local plain, all = begins(false, length, delay)
+			local rested, some = begins(true, length, delay)
+			for tick, line in plain do
+				assert.equal(rested[tick], line, `{length} ticks an update, from {delay} on: after {tick} updates`)
+			end
+			assert.truthy(some < all * 0.7, `{length} ticks an update, from {delay} on: {some} updates of {all}`)
+		end
+	end
+end
+
 return keep({ Idle, Mathf, Time, Vars }, tests)

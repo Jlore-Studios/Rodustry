@@ -213,6 +213,11 @@ which has no net. It costs about 1 % (`IdleNet.spec.luau`).
 **Who owes how much.** The deltas of 2,048 passes are kept (`KEPT`). `tidy` settles a few of those that rest in each pass, so that each has its turn within half of that, and no rest
 needs an end.
 
+**`idleFor` is asked at two times:** after an update (`updated` is true), and when a rest is over, without one (`Idle.more`). At the second, fields that `updateConsumption` sets, `efficiency` above all, are from the last update. If
+what they go by has told of its change (a module that is watched), that is no matter, as the building was woken. The world's time tells nobody. So a factory whose time came between two updates went by the 0 of before and rested for ever.
+With 1 tick an update it can't happen, and in a spec with 4 it went unseen since something else had asked before: `IdleTraffic.spec` now has each length of an update meet each remainder of the time.
+`tools/parity/fuzz` makes worlds in which that kind of fault shows: `check` against `check awake`.
+
 **Why one has to say twice in a row that it can rest.** Its efficiency is worked out before its `updateTile`, which may then dump or use something. So a drill, a press, a kiln, a pump or a turret that was
 just woken answers by an efficiency that is old already. Treated as resting after one yes, the world is another after 2 updates. One whose own clock ran out (-2) can't have that, since a change of its
 modules would have woken it, so it rests after one yes. That gains a server nothing measurable (0.99 to 1.01), and a client 3 % with 4 ticks a frame.
