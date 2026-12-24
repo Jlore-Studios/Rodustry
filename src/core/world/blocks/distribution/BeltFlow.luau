@@ -80,6 +80,8 @@ export type Flow = {
 	-- Who waits for it to change: up to three slots, 0 for none, and whether others do.
 	waits: { vector },
 	followed: { boolean },
+	-- Whether its last step was a plain one, after which it is MOVING: then `run` can be the next.
+	plain: { boolean },
 	-- Whether others wait until it has room again (`openers` of the building): 0, or from where they give, OPENS and what follows it.
 	opens: { number },
 	-- Whether its ItemModule goes on counting, since an unloader beside it goes by that.
@@ -196,6 +198,35 @@ local function clog(flow: Flow, slot: number, minitem: number, from: number)
 	elseif flow.heated[slot] < 0 then
 		flow.heats[slot], flow.heated[slot] = 0, from
 	end
+end
+
+-- A pass over `len` items of which none reaches the end, as updateTile has it: none comes nearer to the one before it than SPACE, nor
+-- beyond nextMax.
+local function advance(ys: vector, len: number, moved: number, nextMax: number): vector
+	local y1, y2, y3 = ys.x, ys.y, ys.z
+	local ahead = 0
+	if len == 3 then
+		y3 = f32(y3 + moved)
+		if y3 > nextMax then
+			y3 = nextMax
+		end
+		ahead = y3
+	end
+	if len > 1 then
+		local most = if len == 2 then moved else f32(f32(ahead - SPACE) - y2)
+		if most > 0 then
+			y2 = f32(y2 + (if most < moved then most else moved))
+		end
+		if y2 > nextMax then
+			y2 = nextMax
+		end
+		ahead = y2
+	end
+	local most = if len == 1 then moved else f32(f32(ahead - SPACE) - y1)
+	if most > 0 then
+		y1 = f32(y1 + (if most < moved then most else moved))
+	end
+	return vector.create(if y1 > nextMax then nextMax else y1, y2, y3)
 end
 
 -- What the updates of the passes up to this one do to one that rests (BeltRest.catchUp).
@@ -334,6 +365,9 @@ local function take(flow: Flow, slot: number, side: number, item: number, source
 		rouse(flow, slot)
 		flow.slept[slot] = 0
 	end
+	if x ~= 0 then
+		flow.plain[slot] = false
+	end
 	local at, y = 0, 0
 	if side == 0 then
 		if flow.tails[slot] ~= source then
@@ -470,6 +504,7 @@ end
 
 -- After a step, or as it comes in: when it has its next one (BeltRest.after).
 local function settle(flow: Flow, slot: number, len: number, still: boolean)
+	flow.plain[slot] = false
 	local state, ticks = MOVING, 0
 	flow.trusts[slot] = 0
 	if len == 0 and flow.ends[slot] < math.huge then
@@ -700,10 +735,58 @@ local function quit(flow: Flow, slot: number)
 	end
 end
 
+-- A step of one whose items follow each other so closely that it can't rest, and of which none reaches the end now: most steps are such. False
+-- if it is another, and nothing is done.
+local function run(flow: Flow, slot: number, pass: number, delta: number): boolean
+	local pace, ys, len = flow.paces[slot], flow.ys[slot], flow.lens[slot]
+	if pace.delta ~= delta then
+		measure(pace, delta)
+	end
+	local moved = pace.moved
+	local reached, nextMax = f32((if len == 1 then ys.x elseif len == 2 then ys.y else ys.z) + moved), 1
+	if reached > REACH and flow.aligned[slot] then
+		local next = flow.nexts[slot]
+		if next <= 0 then
+			return false
+		end
+		local state = flow.states[next]
+		if state == OUT then
+			return false
+		elseif state == FREE then
+			catch(flow, next, upTo(flow.idle, flow.places[next]))
+		end
+		local least = flow.mins[next]
+		if least < SPACE then
+			nextMax = f32(1 - f32(SPACE - least))
+		end
+	end
+	if reached >= 1 and nextMax == 1 then
+		return false
+	end
+	local after = advance(ys, len, moved, nextMax)
+	if after == ys then
+		return false
+	end
+	local minitem = after.x
+	flow.since[slot] = pass
+	flow.ys[slot], flow.mins[slot] = after, minitem
+	flow.mids[slot] = if len > 1 and after.y > 0.5 then 0 elseif len > 2 and after.z > 0.5 then 1 else 0
+	clog(flow, slot, minitem, pass - 1)
+	local held = minitem < GAP and minitem < ys.x + pace.base * delta - ROUNDING
+	flow.held[slot] = held
+	if held and flow.tails[slot] > 0 then
+		rouseTail(flow, slot)
+	end
+	return true
+end
+
 -- An update of the one in this place, in its turn. False if it needs one of its own, as an ordinary conveyor.
 function BeltFlow.step(idle: Idle.Idle, slot: number): boolean
 	local flow: Flow = idle.flow
 	local pass, delta = idle.pass, Time.delta
+	if flow.plain[slot] and run(flow, slot, pass, delta) then
+		return true
+	end
 	catch(flow, slot, pass - 1)
 	flow.states[slot] = MOVING
 	local len = flow.lens[slot]
@@ -865,6 +948,12 @@ function BeltFlow.step(idle: Idle.Idle, slot: number): boolean
 		open(flow, slot, len, minitem)
 	end
 	settle(flow, slot, len, still)
+	flow.plain[slot] = not still
+		and flow.states[slot] == MOVING
+		and len > 0
+		and flow.opens[slot] == 0
+		and flow.ends[slot] == math.huge
+		and xs == ZERO
 	return true
 end
 
@@ -928,6 +1017,7 @@ function BeltFlow.faster(build: any, faster: number)
 		rouse(flow, slot)
 	end
 	-- how long it lasts is looked at in its next step
+	flow.plain[slot] = false
 	flow.paces[slot], flow.ends[slot] = paceOf(flow, build.block.speed, faster), 0
 end
 
@@ -958,6 +1048,7 @@ local function newFlow(idle: Idle.Idle): Flow
 		trusts = {},
 		waits = {},
 		followed = {},
+		plain = {},
 		opens = {},
 		counted = {},
 		busy = 0,
@@ -1075,9 +1166,12 @@ end
 
 -- Such a conveyor has just given it an item, and says how far that is off the middle.
 function BeltFlow.align(build: any, x: number)
-	local xs = build.flow.xs
-	local was = xs[build.flowSlot]
-	xs[build.flowSlot] = vector.create(x, was.y, was.z)
+	local flow: Flow, slot = build.flow, build.flowSlot
+	local was = flow.xs[slot]
+	flow.xs[slot] = vector.create(x, was.y, was.z)
+	if x ~= 0 then
+		flow.plain[slot] = false
+	end
 end
 
 -- Whether it holds one up that waits for it to change.
@@ -1126,7 +1220,7 @@ local function watched(build: any, source: any, who: any, sideOf: (any, any) -> 
 	local opens = if side == BEHIND then OPENS else OPENS_WIDE
 	local was = flow.opens[slot]
 	if was == 0 or opens < was then
-		flow.opens[slot] = opens
+		flow.opens[slot], flow.plain[slot] = opens, false
 		if flow.states[slot] == FREE and flow.lens[slot] < CAPACITY then
 			local idle, place = flow.idle, flow.places[slot]
 			local to = upTo(idle, place)
