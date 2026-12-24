@@ -41,6 +41,11 @@ UnitSorts.leastShield = function(u: any, x: number, y: number): number
 	return f32(u.shield + f32(Mathf.dst2(u.x, u.y, x, y) / 6400))
 end
 
+-- The port's: the predicate of a turret that targets no building. The indexer needn't look for one then.
+UnitSorts.noBuilding = function(_b: any): boolean
+	return false
+end
+
 UnitSorts.buildingDefault = function(b: any): number
 	return b.block.priority
 end

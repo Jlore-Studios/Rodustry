@@ -14,6 +14,7 @@
 -- - A try block is a pcall. An IOException is an error whose text begins with its name.
 -- - room and whenRoom are the port's own: a place on Roblox can say how many schematics a player may keep. Whatever adds
 --   or changes one for the player goes through whenRoom first (InputHandler, SchematicsDialog).
+-- - reread is the port's own too: such a place can also refuse what the player changed, and the list goes by its files again.
 -- - Without a Vars.platform or a Vars.mods, which a host makes, there is no workshop and there are no mods to load from.
 local Base64Coder = require("../arc/util/serialization/Base64Coder")
 local Blocks: any = require("../content/Blocks")
@@ -511,9 +512,21 @@ function Schematics.getMaxLaunchSize(_self: Schematics, block: any): number
 	return block.size + Vars.maxLoadoutSchematicPad * 2
 end
 
+-- The port's own: a file's name has so many bytes at most, whatever the schematic's own name is, which stands in the file. No system
+-- takes a name of any length, and neither does the server that keeps the players' files (roblox/shared/KeptFiles).
+local MOST_FILE_NAME = 150
+
 function Schematics.findFile(_self: Schematics, schematicName: string): any
 	if schematicName == "" then
 		schematicName = "empty"
+	end
+	if #schematicName > MOST_FILE_NAME then
+		-- Between two letters: a byte from 0x80 to 0xBF goes on with one.
+		local cut = MOST_FILE_NAME
+		while cut > 0 and bit32.band(string.byte(schematicName, cut + 1), 0xC0) == 0x80 do
+			cut -= 1
+		end
+		schematicName = string.sub(schematicName, 1, cut)
 	end
 	local result: any = nil
 	local index = 0
@@ -566,6 +579,26 @@ function Schematics.remove(self: Schematics, s: any)
 	end
 
 	dropPreview(self, s)
+	self.allField:sort()
+end
+
+-- What the list has of a file is as the file is now: read again, or gone with it.
+function Schematics.reread(self: Schematics, file: any)
+	local old = self.allField:find(function(s: any): boolean
+		return s.file ~= nil and s.file:equals(file)
+	end)
+	if old ~= nil then
+		self.allField:remove(old)
+		self.loadouts:each(function(_block: any, seq: any)
+			seq:remove(old)
+		end)
+		dropPreview(self, old)
+		-- A dialog that still shows it writes no file.
+		old.file = nil
+	end
+	if file:exists() then
+		loadFile(self, file)
+	end
 	self.allField:sort()
 end
 

@@ -45,8 +45,9 @@ commit, and was moved on 2026-12-23 at a person's word. What shows that it is co
 
 ## For the person
 
-- Sounds and music: their terms are unclear ([LICENSES.md](LICENSES.md)), so the port has none. Ask Anuke, or decide to
-  replace them.
+- Sounds and music: 15 of Mindustry's 16 tracks and one of its 205 sounds may be used by what is written down, 3 may never, and
+  the terms of 202 files are unknown, so they stay out ([LICENSES.md](LICENSES.md), `data/sounds/terms.json`). Say whether you
+  accept that, and ask Anuke about the rest, or use Rodustry's own (`tools/sounds/made`), which nobody has listened to yet.
 - Who may kick, ban and skip waves on a server: `ServerStorage`'s attribute `RodustryAdmins` takes user ids, and names
   nobody until they are filled in.
 - The sprites have to be uploaded to Roblox before the demo place shows any (`tools/upload`).

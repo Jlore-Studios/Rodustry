@@ -1,0 +1,43 @@
+{
+  "about": "Every weapon of what floats, the big ones: each has a wall of the enemy's to attack, an enemy beside it, and a friend and a wall of its own that are hurt.",
+  "seed": 3,
+  "map": {"width": 80, "height": 60, "floor": "stone", "tiles": [
+    {"x": 10, "x2": 62, "y": 7, "y2": 59, "floor": "deep-water"}
+  ]},
+  "rules": {"canGameOver": false, "waves": false, "unitCap": 100},
+  "blocks": [
+    {"block": "core-shard", "x": 4, "y": 4},
+    {"block": "core-shard", "x": 75, "y": 4, "team": "crux"},
+    {"block": "thorium-wall-large", "x": 37, "y": 12, "team": "crux"},
+    {"block": "copper-wall-large", "x": 11, "y": 12, "health": 40},
+    {"block": "thorium-wall-large", "x": 46, "y": 24, "team": "crux"},
+    {"block": "copper-wall-large", "x": 9, "y": 24, "health": 40},
+    {"block": "thorium-wall-large", "x": 32, "y": 36, "team": "crux"},
+    {"block": "copper-wall-large", "x": 10, "y": 36, "health": 40},
+    {"block": "thorium-wall-large", "x": 24, "y": 48, "team": "crux"},
+    {"block": "copper-wall-large", "x": 9, "y": 48, "health": 40}
+  ],
+  "units": [
+    {"type": "sei", "x": 16, "y": 12, "rotation": 0},
+    {"type": "risso", "x": 20.4, "y": 15, "health": 30, "stance": ["holdfire"]},
+    {"type": "risso", "x": 39.5, "y": 14, "team": "crux", "stance": ["holdfire"], "shield": 20},
+    {"type": "omura", "x": 16, "y": 24, "rotation": 90},
+    {"type": "risso", "x": 21.6, "y": 27, "health": 30, "stance": ["holdfire"]},
+    {"type": "risso", "x": 48.5, "y": 26, "team": "crux", "stance": ["holdfire"], "shield": 20},
+    {"type": "aegires", "x": 16, "y": 36, "rotation": 0},
+    {"type": "risso", "x": 20.8, "y": 39, "health": 30, "stance": ["holdfire"]},
+    {"type": "horizon", "x": 34.5, "y": 38, "team": "crux", "stance": ["holdfire"], "shield": 20},
+    {"type": "navanax", "x": 16, "y": 48, "rotation": 90},
+    {"type": "risso", "x": 21.6, "y": 51, "health": 30, "stance": ["holdfire"]},
+    {"type": "risso", "x": 26.5, "y": 50, "team": "crux", "stance": ["holdfire"], "shield": 20}
+  ],
+  "actions": [
+    {"tick": 2, "do": "order", "units": [0], "attack": {"build": [37, 12]}},
+    {"tick": 2, "do": "order", "units": [3], "attack": {"build": [46, 24]}},
+    {"tick": 2, "do": "order", "units": [6], "attack": {"build": [32, 36]}},
+    {"tick": 2, "do": "order", "units": [9], "attack": {"build": [24, 48]}}
+  ],
+  "ticks": 240,
+  "sample": 8,
+  "metrics": ["rand", "unitList", "statuses", "bulletList", "builds", "fires", "puddles"]
+}

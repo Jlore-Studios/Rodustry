@@ -48,7 +48,6 @@ end
 
 function MapProcessorsDialog.construct(self: any)
 	BaseDialog.construct(self, "@editor.worldprocessors")
-	self.iconSelect = IconSelectDialog.new(true)
 	self.processors = Seq.new()
 
 	self:shown(function()
@@ -125,6 +124,10 @@ local function buildRow(self: any, t: any, log: any)
 		Styles.graySquarei,
 		Vars.iconMed,
 		function()
+			if self.iconSelect == nil then
+				-- Made when it is first asked for: it has some 500 buttons, and there are two of these dialogs.
+				self.iconSelect = IconSelectDialog.new(true)
+			end
 			self.iconSelect:showIntc(function(ic)
 				log.iconTag = ic
 				rebuild(self)

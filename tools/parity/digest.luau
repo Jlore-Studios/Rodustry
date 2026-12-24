@@ -8,6 +8,7 @@
 -- numbers, any collection or Java array as a list, null as digest.NULL, and any other object as {class = ...}, which
 -- only says there is one.
 local EntityGroup = require("../../src/core/entities/EntityGroup")
+local EntityProcess = require("../../src/core/entities/EntityProcess")
 local Idle = require("../../src/core/entities/Idle")
 local ItemStack = require("../../src/core/type/ItemStack")
 local JavaArray = require("../../src/core/java/JavaArray")
@@ -360,6 +361,8 @@ end
 
 -- Each game over of the scenario: the winning team and the update it came in. The harness fills it.
 digest.overs = {} :: { string }
+-- Who joined, which the player fills too.
+digest.players = {} :: { any }
 
 -- The calls so far that threw, by name. The harness fills it too.
 digest.refused = {} :: { string }
@@ -557,6 +560,25 @@ digest.METRICS = {
 			end
 			table.insert(out, effects)
 		end)
+		return out
+	end,
+	players = function()
+		local out = {}
+		for _, player in digest.players do
+			local r: any = { x = plain(player.x), y = plain(player.y), dead = player:dead() }
+			local unit = player.unit
+			if unit ~= nil then
+				r.unit = unit.type.name
+				r.rotation = plain(unit.rotation)
+				r.shooting = unit.isShooting
+				r.docked = if unit.dockedType == nil then plain(nil) else unit.dockedType.name
+				r.core = unit.spawnedByCore
+				if EntityProcess.is(unit, "BlockUnitComp") then
+					r.turret = at(unit.tile.tile)
+				end
+			end
+			table.insert(out, r)
+		end
 		return out
 	end,
 	fires = function(probes)

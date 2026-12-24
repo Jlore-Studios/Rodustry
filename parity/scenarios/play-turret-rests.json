@@ -1,0 +1,33 @@
+{
+  "about": "Someone who plays takes turrets that have no target of their own, aims them, shoots at a wall and at nothing, and leaves them.",
+  "seed": 1,
+  "map": {"width": 60, "height": 44, "floor": "stone", "tiles": []},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "core-shard", "x": 7, "y": 22},
+    {"block": "core-shard", "x": 52, "y": 22, "team": "crux"},
+    {"block": "duo", "x": 12, "y": 10, "ammo": {"graphite": 10}},
+    {"block": "hail", "x": 12, "y": 16, "ammo": {"graphite": 10}},
+    {"block": "salvo", "x": 12, "y": 24, "ammo": {"graphite": 10}},
+    {"block": "copper-wall", "x": 25, "y": 10, "team": "crux"}
+  ],
+  "units": [
+    {"type": "dagger", "x": 16, "y": 10},
+    {"type": "dagger", "x": 24, "y": 17, "team": "crux"}
+  ],
+  "actions": [
+    {"tick": 2, "do": "player", "unit": 0},
+    {"tick": 5, "do": "call", "name": "unitControl", "args": [{"player": 0}, {"unitOf": [12, 10]}]},
+    {"tick": 5, "do": "player", "player": 0, "hold": {"aim": [25, 10], "shoot": true}},
+    {"tick": 100, "do": "player", "player": 0, "hold": {"aim": [25, 30], "shoot": true}},
+    {"tick": 140, "do": "call", "name": "unitControl", "args": [{"player": 0}, {"unitOf": [12, 16]}]},
+    {"tick": 140, "do": "player", "player": 0, "hold": {"aim": [24, 17], "shoot": false}},
+    {"tick": 200, "do": "player", "player": 0, "hold": {"aim": [24, 17], "shoot": true}},
+    {"tick": 300, "do": "call", "name": "unitControl", "args": [{"player": 0}, {"unitOf": [12, 24]}]},
+    {"tick": 400, "do": "call", "name": "unitClear", "args": [{"player": 0}]},
+    {"tick": 500, "do": "player", "player": 0, "leave": true}
+  ],
+  "ticks": 560,
+  "sample": 10,
+  "metrics": ["rand", "players", "unitList", "statuses", "bulletList", "builds", "cores", "plans"]
+}

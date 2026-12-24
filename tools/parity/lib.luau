@@ -124,7 +124,7 @@ local ACTION_KEYS: { [string]: { [string]: boolean } } = {
 	call = allow("name args x y"),
 	spawn = allow("type team x y rotation " .. ORDERS),
 	unit = allow("unit snap " .. ORDERS),
-	player = allow("player team unit boosting plans leave"),
+	player = allow("player team unit boosting plans leave hold"),
 	order = allow("units team command stance off moveTo attack queue"),
 	damageUnit = allow("unit amount"),
 	killUnit = allow("unit"),
@@ -287,6 +287,8 @@ end
 local placed: { any } = {}
 -- The players of the scenario's actions, in the order they joined.
 local players: { any } = {}
+-- What each of them holds down and points at, which their game would send. By place in `players`.
+local held: { [number]: Object } = {}
 
 -- ParityRun.value(): a config or a field's value.
 local VALUES: { [string]: (any) -> any } = {
@@ -757,9 +759,77 @@ local function playerAction(a: Object)
 		player.boosting = a.boosting
 	end
 	addPlans(player.unit, a.plans or {})
+	if a.hold then
+		held[table.find(players, player) :: number] = a.hold
+	end
 	if a.leave then
+		held[table.find(players, player) :: number] = nil
 		player:remove()
 	end
+end
+
+-- ParityRun.snapshot(): what the player's game sends every four frames, by NetServer's own method for it.
+local function snapshot(player: any, h: Object)
+	local NetServer = (require :: any)("../../src/core/core/NetServer")
+	local EntityProcess = require("../../src/core/entities/EntityProcess")
+	local Queue = require("../../src/core/arc/struct/Queue")
+	if player.con == nil then
+		local NetConnection = (require :: any)("../../src/core/net/NetConnection")
+		player.con = setmetatable({}, NetConnection)
+		NetConnection.construct(player.con, "nobody")
+		player.con.send = function() end
+		player.con.close = function() end
+	end
+	local dead = player:dead()
+	local unit = if dead then nil else player.unit
+	local x, y = if dead then player.x else unit.x, if dead then player.y else unit.y
+	local way, vel = Vec2.new(), Vec2.new()
+	if not dead and h.to then
+		way:set(world(h.to[1]), world(h.to[2])):sub(x, y)
+		vel:set(way):limit(unit:speed())
+		way:limit(Num.f32(unit:speed() * 4))
+	end
+	local aim = if h.aim then Vec2.new(world(h.aim[1]), world(h.aim[2])) else Vec2.new(x, y)
+	local rotation = if dead
+		then 0
+		elseif h.aim then unit:angleTo(aim)
+		elseif vel:isZero() then unit.rotation
+		else vel:angle()
+	local isMech = unit ~= nil and EntityProcess.is(unit, "MechComp")
+	local baseRotation = if not isMech then 0 elseif vel:isZero() then unit.baseRotation else vel:angle()
+	local plans = nil
+	if unit ~= nil and player:isBuilder() then
+		plans = Queue.new()
+		for _, plan in unit.plans do
+			plans:addLast(plan)
+		end
+	end
+	NetServer.clientSnapshot(
+		player,
+		player.con.lastReceivedClientSnapshot + 1,
+		if dead then -1 else unit.id,
+		dead,
+		Num.f32(x + way.x),
+		Num.f32(y + way.y),
+		aim.x,
+		aim.y,
+		rotation,
+		baseRotation,
+		vel.x,
+		vel.y,
+		if h.mine then tileAt(h.mine[1], h.mine[2]) else nil,
+		h.boost == true,
+		h.shoot == true,
+		false,
+		h.build ~= false,
+		nil,
+		0,
+		plans,
+		0,
+		0,
+		0,
+		0
+	)
 end
 
 -- One of a scenario's "actions", by its "do", before its tick's update. ParityRun.act().
@@ -1108,6 +1178,8 @@ local function play(game: Host.Host, name: string, scenario: Scenario): Digest
 	PathClock.maxSteps, PathClock.maxSearch = -1, -1
 	table.clear(placed)
 	table.clear(players)
+	table.clear(held)
+	digest.players = players
 	table.clear(digest.overs)
 	table.clear(digest.refused)
 	saves = nil
@@ -1177,6 +1249,11 @@ local function play(game: Host.Host, name: string, scenario: Scenario): Digest
 			-- A made-up world's: what it was for may be gone by now.
 			if not a.ifThere or tileAt(a.x, a.y).build ~= nil then
 				act(a)
+			end
+		end
+		for i, player in players do
+			if tick % 4 == 0 and held[i] then
+				snapshot(player, held[i])
 			end
 		end
 		game:frame(scenario.step)

@@ -57,6 +57,8 @@ end
 
 -- What was compiled, by file, for who loads the same modules more than once (tools/soak).
 local compiled: { [string]: { source: string, bytecode: string } } = {}
+-- Who measures memory sets this to false: they are some 30 MB, which the game doesn't have.
+loader.keeps = true
 
 -- Runs a module's source as Roblox does, with these names in front of its own, and returns what it does.
 function loader.run(file: string, text: string, native: boolean, names: { string }, values: { any }): any
@@ -64,7 +66,9 @@ function loader.run(file: string, text: string, native: boolean, names: { string
 	local known = compiled[file]
 	if known == nil or known.source ~= source then
 		known = { source = source, bytecode = luau.compile(source, { optimizationLevel = 2, debugLevel = 1 }) }
-		compiled[file] = known
+		if loader.keeps then
+			compiled[file] = known
+		end
 	end
 	local chunk: any = luau.load(known.bytecode, { debugName = file, codegenEnabled = native })
 	return chunk(table.unpack(values, 1, #names))

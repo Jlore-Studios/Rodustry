@@ -1,0 +1,55 @@
+{
+  "about": "Every weapon of what floats, the small ones: each has a wall of the enemy's to attack, an enemy beside it, and a friend and a wall of its own that are hurt.",
+  "seed": 3,
+  "map": {"width": 80, "height": 84, "floor": "stone", "tiles": [
+    {"x": 10, "x2": 62, "y": 7, "y2": 83, "floor": "deep-water"}
+  ]},
+  "rules": {"canGameOver": false, "waves": false, "unitCap": 100},
+  "blocks": [
+    {"block": "core-shard", "x": 4, "y": 4},
+    {"block": "core-shard", "x": 75, "y": 4, "team": "crux"},
+    {"block": "thorium-wall-large", "x": 29, "y": 12, "team": "crux"},
+    {"block": "copper-wall-large", "x": 12, "y": 12, "health": 40},
+    {"block": "thorium-wall-large", "x": 35, "y": 24, "team": "crux"},
+    {"block": "copper-wall-large", "x": 12, "y": 24, "health": 40},
+    {"block": "thorium-wall-large", "x": 34, "y": 36, "team": "crux"},
+    {"block": "copper-wall-large", "x": 12, "y": 36, "health": 40},
+    {"block": "thorium-wall-large", "x": 25, "y": 48, "team": "crux"},
+    {"block": "copper-wall-large", "x": 12, "y": 48, "health": 40},
+    {"block": "thorium-wall-large", "x": 21, "y": 60, "team": "crux"},
+    {"block": "copper-wall-large", "x": 12, "y": 60, "health": 40},
+    {"block": "thorium-wall-large", "x": 35, "y": 72, "team": "crux"},
+    {"block": "copper-wall-large", "x": 12, "y": 72, "health": 40}
+  ],
+  "units": [
+    {"type": "risso", "x": 16, "y": 12, "rotation": 0},
+    {"type": "risso", "x": 18.6, "y": 15, "health": 30, "stance": ["holdfire"]},
+    {"type": "risso", "x": 31.5, "y": 14, "team": "crux", "stance": ["holdfire"], "shield": 20},
+    {"type": "minke", "x": 16, "y": 24, "rotation": 90},
+    {"type": "risso", "x": 18.8, "y": 27, "health": 30, "stance": ["holdfire"]},
+    {"type": "risso", "x": 37.5, "y": 26, "team": "crux", "stance": ["holdfire"], "shield": 20},
+    {"type": "bryde", "x": 16, "y": 36, "rotation": 0},
+    {"type": "risso", "x": 19.2, "y": 39, "health": 30, "stance": ["holdfire"]},
+    {"type": "horizon", "x": 36.5, "y": 38, "team": "crux", "stance": ["holdfire"], "shield": 20},
+    {"type": "retusa", "x": 16, "y": 48, "rotation": 90},
+    {"type": "risso", "x": 18.7, "y": 51, "health": 30, "stance": ["holdfire"]},
+    {"type": "risso", "x": 27.5, "y": 50, "team": "crux", "stance": ["holdfire"], "shield": 20},
+    {"type": "oxynoe", "x": 16, "y": 60, "rotation": 0},
+    {"type": "risso", "x": 18.9, "y": 63, "health": 30, "stance": ["holdfire"]},
+    {"type": "risso", "x": 23.5, "y": 62, "team": "crux", "stance": ["holdfire"], "shield": 20},
+    {"type": "cyerce", "x": 16, "y": 72, "rotation": 90},
+    {"type": "risso", "x": 19.2, "y": 75, "health": 30, "stance": ["holdfire"]},
+    {"type": "horizon", "x": 37.5, "y": 74, "team": "crux", "stance": ["holdfire"], "shield": 20}
+  ],
+  "actions": [
+    {"tick": 2, "do": "order", "units": [0], "attack": {"build": [29, 12]}},
+    {"tick": 2, "do": "order", "units": [3], "attack": {"build": [35, 24]}},
+    {"tick": 2, "do": "order", "units": [6], "attack": {"build": [34, 36]}},
+    {"tick": 2, "do": "order", "units": [9], "attack": {"build": [25, 48]}},
+    {"tick": 2, "do": "order", "units": [12], "attack": {"build": [21, 60]}},
+    {"tick": 2, "do": "order", "units": [15], "attack": {"build": [35, 72]}}
+  ],
+  "ticks": 240,
+  "sample": 8,
+  "metrics": ["rand", "unitList", "statuses", "bulletList", "builds", "fires", "puddles"]
+}

@@ -3,11 +3,12 @@
 -- What a change saves in one of the bench's worlds: this checkout and another one, in one process, tick by tick in turn, as
 -- tools/bases/pair does for a base.
 --
---   lune run bench/pair build/before hex [--ticks 150] [--swap 1]
+--   lune run bench/pair build/before hex [--ticks 150] [--swap 1] [--opening 1]
 --
 -- `build/before` is another checkout, inside of this one (docs/lanes/costs.md). The ticks after the opening are timed, and who comes first
 -- alternates. Both have to have the same hash at the end. Which one is made first matters by a percent or two: `--swap 1` makes this one
--- first. Everything is interpreted, as in Studio. A pulse is a fixed work timed between the ticks (bench/pulse), about 0.94 ms in Studio on
+-- first. `--opening 1` times the ticks of the opening too, where ways are searched for the first time. What a player feels as a stutter
+-- is in the long ticks, so those are told as well: 95 and 99 in 100 ticks are within so many ms. Everything is interpreted, as in Studio. A pulse is a fixed work timed between the ticks (bench/pulse), about 0.94 ms in Studio on
 -- the PC of docs/lanes/bases.md: a tick's 16 ms are some 17 of them.
 local fs = require("@lune/fs")
 local process = require("@lune/process")
@@ -15,7 +16,7 @@ local loader = require("./loader")
 local stats = require("./stats")
 
 local words: { string } = {}
-local options: { [string]: number } = { ticks = 150, swap = 0 }
+local options: { [string]: number } = { ticks = 150, swap = 0, opening = 0 }
 do
 	local i = 1
 	while i <= #process.args do
@@ -82,16 +83,17 @@ else
 end
 
 local ratios: { number } = {}
+local first = if options.opening ~= 0 then 0 else now.warm
 for tick = 1, now.warm + options.ticks do
 	for turn = 0, 1 do
 		local side = if (tick + turn) % 2 == 0 then before else now
 		local began = os.clock()
 		side.step(tick)
-		if tick > now.warm then
+		if tick > first then
 			table.insert(side.times, (os.clock() - began) * 1000)
 		end
 	end
-	if tick > now.warm then
+	if tick > first then
 		table.insert(ratios, now.times[#now.times] / before.times[#before.times])
 		table.insert(pulses, pulse())
 	end
@@ -99,11 +101,13 @@ end
 for _, side in { before, now } do
 	print(
 		string.format(
-			"%-6s mean %.2f ms, the middle tick %.2f ms, %.1f pulses: %s",
+			"%-6s mean %.2f ms, the middle tick %.2f ms, %.1f pulses, 95 in 100 within %.2f, 99 within %.2f: %s",
 			side.name,
 			stats.mean(side.times),
 			stats.percentile(side.times, 0.5),
 			stats.percentile(side.times, 0.5) / stats.percentile(pulses, 0.5),
+			stats.percentile(side.times, 0.95),
+			stats.percentile(side.times, 0.99),
 			side.hash()
 		)
 	)
