@@ -16,6 +16,7 @@ local GameState: any = require("../../src/core/core/GameState")
 local Gamemode: any = require("../../src/core/game/Gamemode")
 local Host = require("../../src/api/Host")
 local PathClock = require("../../src/core/ai/PathClock")
+local Idle = require("../../src/core/entities/Idle")
 local Num = require("../../src/core/java/Num")
 local Point2 = require("../../src/core/arc/math/geom/Point2")
 local Rules = require("../../src/core/game/Rules")
@@ -430,6 +431,10 @@ local function addItems(build: any, items: Object?)
 end
 
 local function contents(build: any, b: Object)
+	-- it writes to its fields below
+	if build ~= nil then
+		Idle.changed(build)
+	end
 	addItems(build, b.items)
 	for _, liquid in Vars.content:liquids() do
 		local amount = b.liquids and b.liquids[liquid.name]
@@ -456,6 +461,7 @@ local function contents(build: any, b: Object)
 	end
 	if b.health then
 		build.health = number(b.health)
+		Vars.indexer:notifyHurt(build)
 	end
 	setFields(build, "building field", b.set)
 end
