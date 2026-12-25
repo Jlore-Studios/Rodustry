@@ -197,14 +197,15 @@ local function read(self: Mirror, viewers: { Viewer }, plain: any): { { own: any
 	end
 	for _ = 1, READS do
 		for i, viewer in viewers do
+			local team = viewer.seat.load("src/core/Vars").player.team.id
 			widen(all[i].server, soak.load("tools/mirror/gauge")(viewer.box))
 			widen(all[i].own, viewer.seat.load("tools/mirror/gauge")(viewer.box))
 			if plain ~= nil then
 				widen(all[i].plain, plain.load("tools/mirror/gauge")(viewer.box))
-				plain.load("tools/mirror/crowd")(viewer.box, all[i].crowds.plain)
+				plain.load("tools/mirror/crowd")(viewer.box, all[i].crowds.plain, team)
 			end
-			soak.load("tools/mirror/crowd")(viewer.box, all[i].crowds.server)
-			viewer.seat.load("tools/mirror/crowd")(viewer.box, all[i].crowds.own)
+			soak.load("tools/mirror/crowd")(viewer.box, all[i].crowds.server, team)
+			viewer.seat.load("tools/mirror/crowd")(viewer.box, all[i].crowds.own, team)
 		end
 		run(self, APART)
 	end
