@@ -1,6 +1,7 @@
 --!strict
 --!native
--- Rodustry: original file (GPL-3.0).
+-- Rodustry: derived from Mindustry core/assets/shaders/atmosphere.frag at v160.8 (GPL-3.0, Anuke and contributors).
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a picture for a part of the screen, made a few pixels at a time, in place of a shader.
 -- A planet's atmosphere as a picture: atmosphere.frag's light, scattered on its way through the air to the camera, for
 -- each pixel of a square of the screen around the planet.
 -- The constants and the steps are the shader's.

@@ -1,5 +1,6 @@
 --!strict
--- Rodustry: original file (GPL-3.0).
+-- Rodustry: derived from Mindustry core/assets/shaders/atmosphere.frag at v160.8 (GPL-3.0, Anuke and contributors).
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a function for one pixel, which the client's picture is held to.
 -- An atmosphere's picture against upstream's atmosphere.frag, said again here line by line for each pixel.
 local assert = require("../assert")
 local Air = require("../../roblox/client/render/Air")

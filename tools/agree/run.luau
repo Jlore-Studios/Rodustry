@@ -96,9 +96,12 @@ function run.play(scene: any, settings: Settings): Result
 	-- From two teams on, so that most worlds have it.
 	local asks = if settings.fresh then fresh(quick.load, 2) else nil
 	local rested, looked, most = 0, 0, 0
+	-- Whether what was found last does no harm, but is in the hash.
+	local saved = false
 
 	local function look(update: number): boolean
 		local compared = compare.sides(plain, quick, settings.ignore, settings.from ~= "")
+		saved = compared.saved > 0
 		if compared.count > 0 then
 			out = { at = update, good = good, compared = compared, about = "" }
 			return true
@@ -145,18 +148,21 @@ function run.play(scene: any, settings: Settings): Result
 					return
 				end
 			elseif update % settings.hash == 0 and settings.from == "" and plain.world:hash() ~= quick.world:hash() then
-				if not look(update) then
+				local differs = look(update)
+				if not differs and not saved then
 					settings.say(`  update {update}: another hash, and no field that differs`)
 					out = { at = update, good = good, compared = compare.sides(plain, quick), about = "" }
 				end
-				return
+				if differs or not saved then
+					return
+				end
 			end
 			if settings.glance ~= nil and settings.glance > 0 and update % settings.glance == 0 then
 				local _ = if scene.sector ~= nil then quick.world:saveCampaign() else quick.world:save()
 			end
 			if settings.save > 0 and update % settings.save == 0 then
 				local a, b = plain.again(), quick.again()
-				if settings.from == "" and buffer.tostring(a) ~= buffer.tostring(b) then
+				if settings.from == "" and buffer.tostring(a) ~= buffer.tostring(b) and not saved then
 					settings.say(`  update {update}: another save, of {buffer.len(a)} and {buffer.len(b)} bytes`)
 				end
 				if look(update) then

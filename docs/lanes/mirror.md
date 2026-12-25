@@ -40,6 +40,17 @@ For other tools: `painted.new()` keeps the shadows, the darkness and the fog as 
 `compare` and `blurred` hold one to another. `sight.look()` holds what a renderer kept to the same moment drawn from nothing, in any game that has a
 renderer of `sight.begin`.
 
+The renderer in it has the numbers of the real one (`waiting`, `ahead`), and floors count as baked: as sprites, the floor's chunks alone made it grow
+to 8 GB in ten minutes with three screens. The MB that it prints are flat now: 576, 608 and 605 after 4, 8 and 12 minutes of `hexPvp` with 4 players.
+
+Games without any difference, 2026-12-25: `hexPvp players=4 minutes=12 round=5 seed=61 turnover=2400 delay=6 loss=5` (teams that fall, five rounds,
+players who leave and come back), `campaign players=2 minutes=8 round=3 seed=63 turnover=3600` (four sectors), `towerDefense players=2 minutes=12
+seed=64 waits=13` and `pvp maps=veins players=4 minutes=8 round=3 seed=62 teams=1 turnover=1800 delay=12 loss=5`.
+
+An hour (64 minutes) of `survival players=2 every=10 round=10 seed=57 plots=10 places=1 turnover=5400 grown=1`, ten rounds and the visits between them: 348, 363,
+375, 364, 376 and 356 MB after each ten minutes, and nothing that a client holds more of from round to round. The only two differences were the
+open pipes below.
+
 What it doesn't look at: `WorldView`'s own sheets for crowds (`Strides`, `Bodies`, `Bursts`), `Glides`, the floor's baked images, and
 the interface.
 
@@ -53,6 +64,7 @@ the interface.
 | After they change teams, patches that only the other team has explored are open on their map, for good | A client doesn't draw the world in every frame. What was explored in a frame without a drawing waited, and went onto the new team's map | #667 |
 | A belt they come to in a game with fog, or after a pause, is empty where the server's has items, or holds what it had when they last saw it, until something comes over it | Two reasons. What was in the fog when they came to it got no answer, and was never asked for again once the fog was off it. And a belt that slept out of view and was woken there counted as live, so it wasn't asked for as it came into view in the same frame | #686 |
 | In PvP with fog the round ends for everyone, and a new one begins: a player had left while the server waited for the other team | In a pause a team still has who was in it as the pause began, so the server wrote a snapshot for one who was gone, into a list that the host had taken already | #674 |
+| Once a payload conveyor has been in view for about half a minute, no unit flashes white or green any more until they rejoin, and the client gets slower the longer such a conveyor is seen | Its top is cut elsewhere in each frame, and each cut got a pool, a part and a white image of its own. The white images reached their 8 MB, and the pools were never let go of. All cuts of an image from the sixteenth on now share one pool, whose sprites are told their part | #690 |
 
 ## Looked at and found right, or known
 
@@ -78,7 +90,8 @@ the interface.
 - A pipe beside a source that holds a third on one side and is full on the other, for as long as one looks (hydrogen in the attack game of
   seed 51, ozone in the PvP game of seed 53). The ozone one was traced: the pipe ends in the open, so it is filled to 20 and leaks 13.33 of it each tick
   (`leakResistance` 1.5). Where the source comes before the pipe in the group, 6.67 is left after a tick, and where it comes after it, 20. The order
-  is each side's own, in upstream as well. The hydrogen one has the same numbers, and wasn't traced.
+  is each side's own, in upstream as well. In the survival game of seed 57 a hydrogen
+  one and a cryofluid one were traced as well: the same.
 - A liquid source that still holds some of what it was set to before: nothing shows it, and it gives only what it is set to.
 - Which item comes next on a belt or router, one item more or less on it, and how full a pipe between two fillings is: each side's own, in
   upstream as well.
