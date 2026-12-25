@@ -615,10 +615,15 @@ function Ranks.update(group: any)
 				entity.splashTimer = splash
 			end
 
-			-- Who stands on no deep liquid can't drown there, whatever is around.
+			-- Who stands on no deep liquid can't drown there, whatever is around: but one with legs or tracks, or that crawls,
+			-- goes by all that is under it.
 			if
 				entity.drownTime ~= 0
-				or (grounded and plan.drowns and (plan.legs or plan.rolls or (floor.isLiquid and floor.drownTime > 0)))
+				or (
+					grounded
+					and plan.drowns
+					and (plan.legs or plan.rolls or plan.crawls or (floor.isLiquid and floor.drownTime > 0))
+				)
 			then
 				entity:updateDrowning()
 			end
