@@ -36,6 +36,7 @@ local Reach = require("../../src/view/Reach") :: any
 local Renderer = require("../../src/core/core/Renderer") :: any
 local Seq = require("../../src/core/arc/struct/Seq") :: any
 local Settings = require("../../src/core/arc/Settings") :: any
+local Texture = require("../../src/core/arc/graphics/Texture") :: any
 local TextureRegionDrawable = require("../../src/core/arc/scene/style/TextureRegionDrawable") :: any
 local Threads = require("../../src/core/arc/util/Threads") :: any
 local Time = require("../../src/core/arc/util/Time") :: any
@@ -222,6 +223,16 @@ function Eye.new(options: Options): any
 		end,
 		isTouched = no,
 	})
+	-- As roblox/client/Textures has the images that aren't the atlas's: by the name that tools/upload gives them.
+	self.loaded = Core.assets
+	local sizes, textures = world.load("roblox/client/Pictures"), {}
+	Core.assets = silent({
+		get = function(_self: any, name: string): any
+			local size = assert(sizes[name], name)
+			textures[name] = textures[name] or Texture.new((string.gsub(name, "^sprites/", "")), size[1], size[2])
+			return textures[name]
+		end,
+	})
 	self.scene = Core.scene
 	Core.scene =
 		silent({ root = { children = Seq.new() }, hasKeyboard = no, hasMouse = no, hasField = no, hasDialog = no })
@@ -318,12 +329,13 @@ function Eye.kept(self: any, settles: number?): Shown
 	local view = self.stage.view
 	allowed.still(view)
 	self.joined, self.legged, self.bodied = allowed.watch(pictures, view)
+	self.burst = allowed.watchBursts(view.bursts)
 	for _ = 1, settles or SETTLES do
 		lucky()
 		self:frame(0)
 	end
 	Stage.RESTS, Mathf.rand, pictures.join = rests, random, nil
-	view.strides.again, view.bodies.draw = nil, nil
+	view.strides.again, view.bodies.draw, view.bursts.again = nil, nil, nil
 	return self:see(self.folder)
 end
 
@@ -348,6 +360,7 @@ function Eye.plain(self: any): Shown
 	local list = DrawList.new()
 	local view: any = nil
 	local unlegs, unstep = nil :: (() -> ())?, nil :: (() -> ())?
+	local unburst: (() -> ())? = nil
 	local drop: (() -> ())? = nil
 	local delta = Time.delta
 	local ok, fault = xpcall(function()
@@ -356,6 +369,7 @@ function Eye.plain(self: any): Shown
 		Renderer.drawGroup = allowed.ordered(self.joined)
 		unlegs = allowed.legs(self.stage.view, self.legged)
 		unstep = allowed.steps(self.stage.view, self.bodied)
+		unburst = allowed.bursts(self.burst)
 		WorldView.jumps, WorldView.comes = false, nil
 		view = WorldView.new(self.stage.assets, folder)
 		local options = view.sprites.options
@@ -417,6 +431,9 @@ function Eye.plain(self: any): Shown
 	if unstep ~= nil then
 		unstep()
 	end
+	if unburst ~= nil then
+		unburst()
+	end
 	if drop ~= nil then
 		drop()
 	end
@@ -446,7 +463,8 @@ function Eye.patches(self: any, most: number?, settles: number?): ({ compare.Pat
 	local view = { x = self.x, y = self.y, width = options.width, height = options.height, scale = self.scale }
 	local world = Vars.world
 	local edge = { -4, -4, world:width() * 8 - 4, world:height() * 8 - 4 }
-	return compare.patches(kept, plain, view, self.images.nameOf, most, edge), kept, plain
+	local soft = allowed.soft(self.burst or {})
+	return compare.patches(kept, plain, view, self.images.nameOf, most, edge, soft), kept, plain
 end
 
 function Eye.close(self: any)
@@ -457,7 +475,7 @@ function Eye.close(self: any)
 	hosts.run = run
 	self.busy.close()
 	self.drop()
-	Core.settings, Core.scene = self.settings, self.scene
+	Core.settings, Core.scene, Core.assets = self.settings, self.scene, self.loaded
 end
 
 return Eye

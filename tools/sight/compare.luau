@@ -57,6 +57,55 @@ local function off(a: buffer, b: buffer, width: number, height: number, x: numbe
 	return best
 end
 
+-- A place where the kept picture is from an image with fewer pixels than the screen has: its box in world units, and how large one of the
+-- image's pixels is.
+export type Soft = { left: number, bottom: number, right: number, top: number, pixel: number }
+
+-- How far around each pixel the image's own pixels reach there, in the screen's, or nil if there is no such place.
+local function softness(soft: { Soft }, view: paint.View): buffer?
+	if #soft == 0 then
+		return nil
+	end
+	local width, height, scale = view.width, view.height, view.scale
+	local reach = buffer.create(width * height)
+	for _, box in soft do
+		local far = math.min(255, math.ceil(box.pixel * scale))
+		local left, right = (box.left - view.x) * scale + width / 2, (box.right - view.x) * scale + width / 2
+		local top, bottom = (view.y - box.top) * scale + height / 2, (view.y - box.bottom) * scale + height / 2
+		for y = math.max(0, math.floor(top)), math.min(height, math.ceil(bottom)) - 1 do
+			for x = math.max(0, math.floor(left)), math.min(width, math.ceil(right)) - 1 do
+				buffer.writeu8(reach, y * width + x, math.max(far, buffer.readu8(reach, y * width + x)))
+			end
+		end
+	end
+	return reach
+end
+
+-- Whether a pixel is one of a soft edge: a mix of what the plain picture has so near to it, and as much of each around it in both.
+local function mixed(a: buffer, b: buffer, width: number, height: number, x: number, y: number, far: number): boolean
+	for channel = 0, 8, 4 do
+		local least, most, here, there, count = math.huge, -math.huge, 0, 0, 0
+		for row = math.max(0, y - far), math.min(height - 1, y + far) do
+			for column = math.max(0, x - far), math.min(width - 1, x + far) do
+				local at = (row * width + column) * 12 + channel
+				local value = readf32(b, at)
+				least, most, count = math.min(least, value), math.max(most, value), count + 1
+				here += readf32(a, at)
+				there += value
+			end
+		end
+		local value = readf32(a, (y * width + x) * 12 + channel)
+		if
+			value < least - compare.SEEN
+			or value > most + compare.SEEN
+			or math.abs(here - there) / count > compare.SEEN
+		then
+			return false
+		end
+	end
+	return true
+end
+
 -- What lies at a point, the highest first, with how much of it is seen.
 function compare.at(
 	things: { paint.Thing },
@@ -109,13 +158,15 @@ type Shown = { things: { paint.Thing }, picture: paint.Picture }
 
 -- edge: where the map ends, left, bottom, right, top. The plain picture's tiles are a hundredth larger than a tile, so that no seam shows, and
 -- the outermost reach over it: the pixel beside it isn't looked at.
+-- soft: where the kept picture may have soft edges, and only there.
 function compare.patches(
 	kept: Shown,
 	plain: Shown,
 	view: paint.View,
 	nameOf: (uri: string, u: number, v: number) -> string,
 	most: number?,
-	edge: { number }?
+	edge: { number }?,
+	soft: { Soft }?
 ): { Patch }
 	local width, height = view.width, view.height
 	local a, b = kept.picture.data, plain.picture.data
@@ -125,6 +176,7 @@ function compare.patches(
 		counts[i], worsts[i], places[i] = 0, 0, 0
 	end
 	local beyond = 1 / view.scale + 0.05
+	local reach = softness(soft or {}, view)
 	for y = 0, height - 1 do
 		local worldY = view.y - (y + 0.5 - height / 2) / view.scale
 		if
@@ -143,6 +195,10 @@ function compare.patches(
 			end
 			local far = off(a, b, width, height, x, y)
 			if far > compare.SEEN or far == far and off(b, a, width, height, x, y) > compare.SEEN then
+				local near = if reach ~= nil then buffer.readu8(reach, y * width + x) else 0
+				if near > 0 and mixed(a, b, width, height, x, y, near + 1) then
+					continue
+				end
 				far = math.max(far, off(b, a, width, height, x, y))
 				local cell = y // CELL * across + x // CELL + 1
 				counts[cell] += 1

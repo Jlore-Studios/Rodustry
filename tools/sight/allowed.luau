@@ -5,10 +5,15 @@
 local process = require("@lune/process")
 
 local Bodies = require("../../src/view/Bodies") :: any
+local Bursts = require("../../src/view/Bursts") :: any
+local Core = require("../../src/core/arc/Core") :: any
+local DrawList = require("../../src/view/DrawList") :: any
+local Fill = require("../../src/core/arc/graphics/g2d/Fill") :: any
 local Groups = require("../../src/core/gen/Groups") :: any
 local Strides = require("../../src/view/Strides") :: any
 local Vec2 = require("../../src/core/arc/math/geom/Vec2") :: any
 local UnitType = require("../../src/core/type/UnitType") :: any
+local Vars = require("../../src/core/Vars") :: any
 
 local allowed = {}
 
@@ -22,6 +27,9 @@ allowed.reasons = {
 	shades = "a type's sheet has a mech's legs and its soft shadow in one picture, so in a crowd the legs of one lie over the shadow of the "
 		.. "one beside it, where upstream has all legs under all shadows: the slit between two that overlap is a little lighter "
 		.. "(src/view/Strides)",
+	bursts = "an effect that has a sheet is one of three or four of its kind's random looks, turned by quarters, and at one of up to 24 "
+		.. "ages: another burst than upstream's, of the same kind, at the same place, and its edges are as soft as the sheet's pixels, "
+		.. "of which there are four to a unit or fewer (src/view/Bursts)",
 	still = "a sprite nearer than an eighth of a pixel to its place stays where it is (STILL in roblox/client/render/WorldView)",
 	insects = "four insects of a type or more have the legs of one that walks straight on, by how far each has walked "
 		.. "(src/view/Strides, docs/lanes/crowds.md)",
@@ -133,6 +141,134 @@ function allowed.watch(pictures: any, view: any): ({ [any]: boolean }, { [any]: 
 		draw(own, list, unit, ...)
 	end
 	return joined, legged, bodied
+end
+
+-- Remembers which effects a sheet showed, and as which of its cells: the look, the age it was drawn at, and how it was turned.
+type Cell = { look: number, life: number, rotation: number, turned: number, pixel: number, reach: number }
+function allowed.watchBursts(bursts: any): { [any]: Cell }
+	local shown: { [any]: Cell } = {}
+	function bursts.again(own: any, list: any, entity: any): boolean
+		local is = Bursts.again(own, list, entity)
+		shown[entity] = nil
+		if is then
+			local turn = own.turns[entity.effect]
+			local strength = if turn == Bursts.STRENGTH then entity.rotation else 0
+			local sheet = own.sheets[entity.effect][strength]
+			local age = math.clamp(math.floor(entity.time / sheet.lifetime * sheet.ages), 0, sheet.ages - 1)
+			local n = entity.id % sheet.looks * sheet.ages + age + 1
+			local region, wide, high = sheet.regions[n], sheet.widths[n], sheet.heights[n]
+			shown[entity] = {
+				look = entity.id % sheet.looks,
+				life = (age + 0.5) * sheet.lifetime / sheet.ages,
+				rotation = strength,
+				turned = if turn == Bursts.TURNS then entity.rotation else entity.id // sheet.looks % 4 * 90,
+				pixel = if region then wide / ((region.u2 - region.u) * region.texture.width) else 0,
+				-- However it is turned.
+				reach = if region
+					then math.max(math.abs(sheet.lefts[n]), math.abs(sheet.lefts[n] + wide)) + math.max(
+						math.abs(sheet.bottoms[n]),
+						math.abs(sheet.bottoms[n] + high)
+					)
+					else 0,
+			}
+		end
+		return is
+	end
+	return shown
+end
+
+-- Where those are, for compare.
+function allowed.soft(shown: { [any]: Cell }): { any }
+	local out = {}
+	if allowed.is("bursts") then
+		for entity, cell in shown do
+			if cell.pixel > 0 then
+				local x, y, reach = entity.x, entity.y, cell.reach
+				table.insert(
+					out,
+					{ left = x - reach, right = x + reach, bottom = y - reach, top = y + reach, pixel = cell.pixel }
+				)
+			end
+		end
+	end
+	return out
+end
+
+-- Has those effects draw what their cells show, by upstream's renderer: as it does at that look and age, turned around the effect's place.
+-- Where it is, how large, its color, its layer and its light have to be the effect's. Returns what ends that.
+function allowed.bursts(shown: { [any]: Cell }): () -> ()
+	if not allowed.is("bursts") then
+		return function() end
+	end
+	local own = DrawList.new(64)
+	local bits = buffer.create(4)
+	for entity, cell in shown do
+		function entity.draw()
+			local batch, lights = Core.batch, Vars.renderer.lights
+			own:begin()
+			Core.batch = own
+			Vars.renderer.lights = {
+				add = function(_self: any, x: number, y: number, ...: any)
+					lights:add(entity.x + x, entity.y + y, ...)
+				end,
+			}
+			local ok, fault = pcall(
+				entity.effect.render,
+				entity.effect,
+				cell.look,
+				entity.color,
+				cell.life,
+				entity.lifetime,
+				cell.rotation,
+				0,
+				0,
+				nil
+			)
+			Core.batch, Vars.renderer.lights = batch, lights
+			own:finish()
+			assert(ok, fault)
+			local cos, sin = math.cos(math.rad(cell.turned)), math.sin(math.rad(cell.turned))
+			local function at(x: number, y: number): (number, number)
+				return entity.x + x * cos - y * sin, entity.y + x * sin + y * cos
+			end
+			local was = batch.colorPacked
+			for i = 0, own.count - 1 do
+				batch:z(own:layer(i))
+				local quad = own:kind(i) == own.QUAD
+				buffer.writeu32(bits, 0, if quad then (select(3, own:corner(i, 0))) else own:color(i))
+				batch.colorPacked = buffer.readf32(bits, 0)
+				if quad then
+					local corners = {}
+					for n = 0, 3 do
+						local x, y = own:corner(i, n)
+						corners[n * 2 + 1], corners[n * 2 + 2] = at(x, y)
+					end
+					Fill.quad(table.unpack(corners))
+				else
+					local left, bottom, width, height, turn = own:rect(i)
+					local x, y = at(left, bottom)
+					local circle = Core.atlas:find("circle")
+					local region = if own:source(i) == circle.texture then circle else Core.atlas:white()
+					batch:draw(
+						region,
+						x - width / 2,
+						y - height / 2,
+						width / 2,
+						height / 2,
+						width,
+						height,
+						turn + cell.turned
+					)
+				end
+			end
+			batch.colorPacked = was
+		end
+	end
+	return function()
+		for entity in shown do
+			entity.draw = nil
+		end
+	end
 end
 
 -- What draws a group (Renderer.drawGroup) as upstream does, but for the order.
