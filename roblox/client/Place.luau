@@ -4,6 +4,7 @@
 -- which come by Remotes.said). Without any of it, all is as upstream has it: the main menu, and it again after a game.
 --
 --   local place = Place.new(said, provider)     provider: host/HostNet
+--   place:ahead()         once the content and the player are there: asks for the world, if the place wants a player in it at once
 --   place:prepare()       once the interface is there, before its first resize, which makes the menus
 --   place:start()         once the game is up: into the world at once, if the place wants that
 --   place:update()        each frame
@@ -20,6 +21,8 @@ local core = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core")
 local arc = core:WaitForChild("arc")
 local Core = require(arc:WaitForChild("Core")) :: any
 local Dialog = require(arc:WaitForChild("scene"):WaitForChild("ui"):WaitForChild("Dialog")) :: any
+local JavaString = require(core:WaitForChild("java"):WaitForChild("JavaString")) :: any
+local MenuFragment = require(core:WaitForChild("ui"):WaitForChild("fragments"):WaitForChild("MenuFragment")) :: any
 local Obj = require(core:WaitForChild("java"):WaitForChild("Obj")) :: any
 local Time = require(arc:WaitForChild("util"):WaitForChild("Time")) :: any
 local Vars = require(core:WaitForChild("Vars")) :: any
@@ -47,13 +50,19 @@ export type Place = typeof(setmetatable(
 ))
 
 function Place.new(said: Said, provider: HostNet.HostNet): Place
-	return setmetatable({
+	local self = setmetatable({
 		said = said,
 		provider = provider,
 		hidden = said.straight,
 		entered = false,
 		leaving = nil :: number?,
 	}, Place)
+	if said.straight then
+		MenuFragment.black = function(): boolean
+			return self.hidden
+		end
+	end
+	return self
 end
 
 local function setOf(names: { string }): { [string]: boolean }
@@ -96,6 +105,15 @@ end
 local function enter(self: Place)
 	self.hidden, self.entered, self.leaving = true, true, nil
 	Vars.ui.join:connect(HostNet.ADDRESS, Vars.port)
+end
+
+-- The content and the player are there. Who goes straight into the world asks for it now, and has a part of the wait behind them once the rest
+-- of the game is there too.
+function Place.ahead(self: Place)
+	-- JoinDialog lets nobody without a name in.
+	if self.said.straight and JavaString.trim(Vars.player.name) ~= "" then
+		self.provider:ahead()
+	end
 end
 
 function Place.start(self: Place)

@@ -50,6 +50,19 @@ return {
 		assert.none(failures, "texts")
 	end,
 
+	-- With "\r\n" each char is looked at, with "\n" most lines are taken as they are.
+	["the game's own texts are the same however they are read"] = function()
+		-- A checkout on Windows has "\r\n" already.
+		local text = string.gsub(fs.readFile("upstream/mindustry/core/assets/bundles/bundle.properties"), "\r\n", "\n")
+		local function read(from: string): string
+			local map = ObjectMap.new()
+			PropertiesUtils.load(map, StringReader.new(from))
+			assert.truthy(map.size > 2000)
+			return entries(map)
+		end
+		assert.truthy(read(text) == read((string.gsub(text, "\n", "\r\n"))))
+	end,
+
 	["store writes what Java writes"] = function()
 		local failures = {}
 		for _, case in vectors.store do

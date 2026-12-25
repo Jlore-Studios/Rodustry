@@ -89,11 +89,13 @@ end
 tests["a place whose players go straight in never shows them the main menu"] = clients.playing(
 	false,
 	function(shown: Shown)
-		local seen = false
+		local seen, asked = false, false
 		repeat
 			shown.frame(1)
 			seen = seen or shown.reads("Settings")
+			asked = asked or (not Vars.clientLoaded and #shown.player.sent > 0)
 		until Vars.clientLoaded
+		assert.equal(asked, true, "the world is on its way before the game is up")
 		for _ = 1, 40 do
 			shown.frame(1)
 			seen = seen or shown.reads("Settings")
@@ -105,6 +107,8 @@ tests["a place whose players go straight in never shows them the main menu"] = c
 			{ { type = "enter", session = 1, mobile = false, color = "ffa108", names = names } }
 		)
 		assert.equal(Vars.net:client(), true)
+		-- Nor is what is behind it made.
+		assert.equal(Vars.ui.menufrag.renderer, nil)
 
 		-- Once they are out, and have read why, the main menu is there.
 		kick(shown, "not you")
@@ -115,6 +119,7 @@ tests["a place whose players go straight in never shows them the main menu"] = c
 		shown.click("OK")
 		assert.equal(shown.reads("notyou"), false)
 		assert.truthy(shown.reads("Settings"))
+		assert.truthy(Vars.ui.menufrag.renderer ~= nil)
 		-- They stay there until they want in.
 		shown.frame(60)
 		assert.equal(sent(shown), { "enter", "leave" })
