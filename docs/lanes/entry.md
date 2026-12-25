@@ -16,6 +16,34 @@ The client's clock stands while its server answers. So what goes on in both at o
 
 `WorldView.show`'s time in the step "until the player is there" is mostly `PngReader`, which stands for Roblox's own reading of images: it isn't ours.
 
+## The whole way
+
+From the client's first line until the player is there, in a place that goes straight into its world. Milliseconds on the screen, `main` as this lane began → with all four parts, one run each
+(the parts' own tables have three in turns). The server's answers aren't in it.
+
+| | groundZero | Hex PvP | sector 27 |
+|---|---|---|---|
+| the scripts begin | 234 → 148 | 236 → 167 | 220 → 177 |
+| the loading screen | 1134 → 878 | 1175 → 1025 | 1167 → 1022 |
+| the game comes up | 82 → 89 | 85 → 106 | 88 → 90 |
+| the world is read | 589 → 476 | 806 → 639 | 7334 → 5600 |
+| the player is there | 1736 → 1510 | 1506 → 1295 | 2308 → 2098 |
+| **all of it** | **3775 → 3101** | **3808 → 3232** | **11117 → 8987** |
+
+And on a computer 4 times slower:
+
+| | groundZero | Hex PvP | sector 27 |
+|---|---|---|---|
+| the scripts begin | 940 → 659 | 861 → 672 | 855 → 680 |
+| the loading screen | 5292 → 3993 | 4872 → 3965 | 4637 → 4040 |
+| the game comes up | 308 → 320 | 292 → 268 | 320 → 314 |
+| the world is read | 1670 → 1517 | 2280 → 2357 | 29454 → 21048 |
+| the player is there | 5821 → 5327 | 5254 → 4995 | 9841 → 7194 |
+| **all of it** | **14031 → 11816** | **13559 → 12257** | **45107 → 33276** |
+
+- "The player is there" is mostly `PngReader` again. Its longest frame is longer at full speed, 281–303 → 412–484 ms: more of it falls into one frame. The black picture is still up then.
+- The first second of play is as it was in groundZero and Hex PvP. In sector 27 its longest frame was 16 ms and is 21 at full speed, and 69 and 67 on the slow one.
+
 ## Done
 
 ### 1. A join is written at once and packed beside the game (`lane/entry-01-join`)
