@@ -45,6 +45,7 @@ local StatValues = require("../../meta/StatValues")
 local Strings = require("../../../arc/util/Strings")
 local Time = require("../../../arc/util/Time")
 local Vars = require("../../../Vars")
+local WorkFlow = require("./WorkFlow")
 
 -- Num.f32, here so that the compiler puts it in place of each call.
 local function f32(x: number): number
@@ -531,6 +532,28 @@ function DrillBuild.idleFor(self: any, updated: boolean?): (number, number?, boo
 		return 0
 	end
 	return math.min(Idle.steady(self), left), chance, sure
+end
+
+-- One that is sped up by a liquid, or has something to give away, or is that fast, has its updates done from a list (WorkFlow.luau).
+function DrillBuild.flowFor(self: any): { any }?
+	local class, block, item = getmetatable(self), self.block, self.dominantItem
+	if
+		item == nil
+		or class.updateTile ~= DrillBuild.updateTile
+		or class.shouldConsume ~= DrillBuild.shouldConsume
+		or not self.enabled
+	then
+		return nil
+	end
+	local delayed = block:getDrillTime(item)
+	if
+		self.optionalEfficiency == 0
+		and (delayed - self.progressField) / (self.timeScale * self.dominantItems) > WorkFlow.RESTS
+		and (if refused == self.id then self:waitsForTakers() else self:dumpBlocked())
+	then
+		return nil
+	end
+	return WorkFlow.ofDrill(self, delayed)
 end
 
 function DrillBuild.catchUp(self: any, idle: any, from: number, to: number)

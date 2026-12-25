@@ -172,9 +172,10 @@ function sheetworld.pointOf(list: any, x: number, y: number, only: { number }?):
 		local cr, cg, cb, ca = list.components(color)
 		local mr, mg, mb, ma = list.components(list:mixColor(i))
 		local mixed, alpha = math.min(1, ma / 254), sa / 255 * math.min(1, ca / 254)
-		sr = sr * cr / 255 * (1 - mixed) + mr * mixed
-		sg = sg * cg / 255 * (1 - mixed) + mg * mixed
-		sb = sb * cb / 255 * (1 - mixed) + mb * mixed
+		-- As upstream's shader: v_color * mix(c, v_mix_color, its alpha). So what is tinted keeps its tint in a flash.
+		sr = (sr * (1 - mixed) + mr * mixed) * cr / 255
+		sg = (sg * (1 - mixed) + mg * mixed) * cg / 255
+		sb = (sb * (1 - mixed) + mb * mixed) * cb / 255
 		local out = alpha + a * (1 - alpha)
 		if out > 0 then
 			r = (sr * alpha + r * a * (1 - alpha)) / out

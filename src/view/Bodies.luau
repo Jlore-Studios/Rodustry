@@ -5,8 +5,9 @@
 --
 -- A body whose weapons don't turn looks the same but for how far each weapon is drawn back. So a type has a sheet for each team that it is
 -- in, with a cell for some places of its weapons (LEVELS), painted from what upstream's own methods draw (Sheets). Two more cells for each have
--- the shape of its cells and that of all of it, in white. The first goes over it in black, as far as its health has darkened them (UnitType.cellColor):
--- black over a color is what that color comes to on its way to black. The other goes over it in the color of a hit's flash.
+-- the shape of its cells and that of all of it, in white, but for its cells, which are in the team's color in a flash too. That one goes over it in
+-- the color of a hit's flash. Over both goes the other, in black, as far as its health has darkened the cells (UnitType.cellColor): black over a color
+-- is what that color comes to on its way to black.
 --
 -- Where few of a type and team are in view, its units keep their pictures, which have every place of a weapon. So does one whose engines run, that
 -- drowns, or whose weapons turn, glow or lie on a layer of their own.
@@ -208,6 +209,7 @@ local function ask(self: Bodies, its: Its, kind: any, team: any, cells: { [any]:
 			white.mix = ALL_WHITE
 			-- What is over a cell hides it from its shape too.
 			mask.mix = if cells[piece.region.texture] then ALL_WHITE else ALL_BLACK
+			mask.color = bit32.bor(mask.color, 0xffffff)
 			table.insert(whole, white)
 			table.insert(shape, mask)
 		end
@@ -308,6 +310,11 @@ function Bodies.draw(self: Bodies, list: any, unit: any, sheet: Sheets.Sheet, x:
 	local reach, first, turn = sheet.reach, state * KINDS + 1, unit.rotation - 90
 	local size = reach * 2
 	list:cell(sheet.regions[first], x - reach, y - reach, reach, reach, size, size, turn, WHITE)
+	if unit.hitTime > 0 or unit.healTime > 0 then
+		kind:applyColor(unit)
+		local flash = Core.batch.mixColorPacked
+		list:cell(sheet.regions[first + 2], x - reach, y - reach, reach, reach, size, size, turn, flash)
+	end
 	local health = Mathf.clamp(unit:healthf())
 	if health < 1 then
 		-- As UnitType.cellColor.
@@ -316,11 +323,6 @@ function Bodies.draw(self: Bodies, list: any, unit: any, sheet: Sheets.Sheet, x:
 			local dark = Color.toFloatBits(0, 0, 0, 1 - bright)
 			list:cell(sheet.regions[first + 1], x - reach, y - reach, reach, reach, size, size, turn, dark)
 		end
-	end
-	if unit.hitTime > 0 or unit.healTime > 0 then
-		kind:applyColor(unit)
-		local flash = Core.batch.mixColorPacked
-		list:cell(sheet.regions[first + 2], x - reach, y - reach, reach, reach, size, size, turn, flash)
 	end
 	list.colorPacked, list.mixColorPacked = WHITE, CLEAR
 end

@@ -132,8 +132,9 @@ local function paint(
 	local colorR, colorG = bit32.band(color, 0xff) / 255, bit32.extract(color, 8, 8) / 255
 	local colorB, colorA = bit32.extract(color, 16, 8) / 255, min(1, bit32.rshift(color, 24) / 254) / 255
 	local mixed = min(1, bit32.rshift(mix, 24) / 254)
-	local mixR, mixG = bit32.band(mix, 0xff) * mixed, bit32.extract(mix, 8, 8) * mixed
-	local mixB, rest = bit32.extract(mix, 16, 8) * mixed, 1 - mixed
+	-- As upstream's shader: v_color * mix(c, v_mix_color, its alpha).
+	local mixR, mixG = bit32.band(mix, 0xff) * mixed * colorR, bit32.extract(mix, 8, 8) * mixed * colorG
+	local mixB, rest = bit32.extract(mix, 16, 8) * mixed * colorB, 1 - mixed
 	local fromX, toX = left + min(0, ax) + min(0, dx), left + max(0, ax) + max(0, dx)
 	local fromY, toY = top + min(0, ay) + min(0, dy), top + max(0, ay) + max(0, dy)
 	for y = max(-half, floor(fromY)), min(half - 1, ceil(toY) - 1) do
