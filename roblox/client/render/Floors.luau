@@ -337,9 +337,17 @@ local function start(self: Floors, chunk: ChunkGrid.Chunk, record: Record)
 end
 
 -- Ends a frame that showed the box from (left, bottom) to (right, top), in world units: bakes a chunk, if one is due, or all
--- that have no image yet where the camera jumped to. pixels: how many of the screen's go to a unit, without which all are as sharp as can be.
+-- that have no image yet where the camera jumped to, unless calm: something is there without them. pixels: how many of the screen's go to a unit, without which all are as sharp as can be.
 -- Returns whether one was, and none is on the way.
-function Floors.finish(self: Floors, left: number, bottom: number, right: number, top: number, pixels: number?): boolean
+function Floors.finish(
+	self: Floors,
+	left: number,
+	bottom: number,
+	right: number,
+	top: number,
+	pixels: number?,
+	calm: boolean?
+): boolean
 	self.frame += 1
 	resize(self)
 	if pixels ~= nil then
@@ -349,7 +357,9 @@ function Floors.finish(self: Floors, left: number, bottom: number, right: number
 		self.sharp = math.min(least, math.max(self.sharp, sharpness(self, wide, high, pixels, MORE)))
 	end
 	local jump = self.options.jump
-	if jump ~= nil then
+	if calm then
+		self.jumped = false
+	elseif jump ~= nil then
 		local x, y = (left + right) / 2, (bottom + top) / 2
 		self.jumped = bare(self, left, bottom, right, top) and (self.jumped or bare(self, x, y, x, y))
 	end

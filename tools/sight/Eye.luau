@@ -435,6 +435,9 @@ function Eye.plain(self: any): Shown
 	local service = self.images.service
 	local holds, clients = service.holds, table.clone(service.images)
 	service.holds = nil
+	-- Nor has upstream's renderer a picture of the map in place of it.
+	local detail, overview = Core.camera.detail, renderer.overview
+	Core.camera.detail, renderer.overview = nil, nil
 	local ok, fault = xpcall(function()
 		Idle.wake = function() end
 		short(false)
@@ -492,6 +495,7 @@ function Eye.plain(self: any): Shown
 			list:begin()
 		end
 	end, debug.traceback)
+	Core.camera.detail, renderer.overview = detail, overview
 	service.holds = holds
 	for image in service.images do
 		if clients[image] == nil then

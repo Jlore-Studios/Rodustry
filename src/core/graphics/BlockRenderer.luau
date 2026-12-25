@@ -863,7 +863,7 @@ function BlockRenderer.drawDarkness(self: BlockRenderer)
 	end
 
 	Draw.shader(Shaders.darkness)
-	Draw.fbo(dark:getTexture(), world:width(), world:height(), tilesize, tilesize / 2)
+	Draw.fbo(dark:getTexture(), world:width(), world:height(), tilesize, tilesize / 2, true)
 	Draw.shader()
 end
 
@@ -948,7 +948,7 @@ function BlockRenderer.drawShadows(self: BlockRenderer)
 	local world = Vars().world
 	Draw.shader(Shaders.darkness)
 	-- Upstream works out here what fbo does.
-	Draw.fbo(self.shadows:getTexture(), world:width(), world:height(), tilesize, tilesize / 2)
+	Draw.fbo(self.shadows:getTexture(), world:width(), world:height(), tilesize, tilesize / 2, true)
 	Draw.shader()
 end
 
@@ -957,6 +957,12 @@ function BlockRenderer.processBlocks(self: BlockRenderer)
 	local camera, state = Core.camera, Vars().state
 	local avgx, avgy = toInt(f32(camera.position.x / tilesize)), toInt(f32(camera.position.y / tilesize))
 	local rangex, rangey = toInt(f32(camera.width / tilesize / 2)), toInt(f32(camera.height / tilesize / 2))
+	-- Not upstream's: only this part is drawn, and stays the same for some frames as the camera comes nearer.
+	local detail = camera.detail
+	if detail ~= nil then
+		avgx, avgy = toInt((detail.x + detail.width / 2) / tilesize), toInt((detail.y + detail.height / 2) / tilesize)
+		rangex, rangey = toInt(detail.width / tilesize / 2), toInt(detail.height / tilesize / 2)
+	end
 
 	if not state:isPaused() then
 		local updateFloors = self.updateFloors

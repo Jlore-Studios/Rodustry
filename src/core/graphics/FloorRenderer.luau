@@ -240,6 +240,14 @@ local function range(self: FloorRenderer): (number, number, number, number)
 	local camera, cache = Core.camera, self.cache :: any
 	local x, y = camera.position.x, camera.position.y
 	local width, height = f32(camera.width / 2 + camera.margin), f32(camera.height / 2 + camera.margin)
+	local detail = camera.detail
+	if detail ~= nil then
+		if detail.width <= 0 then
+			return 0, 0, -1, -1
+		end
+		x, y, width, height =
+			detail.x + detail.width / 2, detail.y + detail.height / 2, detail.width / 2, detail.height / 2
+	end
 	return math.max(toInt(edge(x, -width, -pad)), 0),
 		math.max(toInt(edge(y, -height, -pad)), 0),
 		math.min(Mathf.ceil(edge(x, width, pad)), #cache),

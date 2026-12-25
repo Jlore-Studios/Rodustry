@@ -245,6 +245,8 @@ function Renderer.construct(self: Renderer)
 	self.shakeTime = 0
 	-- for landTime > 0: if true, core is currently *launching*, otherwise landing.
 	self.launching = false
+	-- Not upstream's, and a host's to set: what draws the map from far up (src/view/Overview).
+	self.overview = nil :: (() -> ())?
 	self.camShakeOffset = Vec2.new()
 	-- How big a marker that scales itself is drawn this frame.
 	self.markerScale = 1
@@ -514,6 +516,10 @@ function Renderer.draw(self: Renderer)
 	end
 
 	Draw.draw(Layer.background, all.drawBackground)
+	if self.overview ~= nil then
+		-- Not upstream's: from far up, a picture of the map (src/view/Overview).
+		Draw.draw(Layer.background + 1, self.overview)
+	end
 	Draw.draw(Layer.floor, all.drawFloor)
 	Draw.draw(Layer.block - 1, all.drawShadows)
 	Draw.draw(f32(Layer.block - f32(0.09)), all.drawWalls)

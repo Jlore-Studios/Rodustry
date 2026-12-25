@@ -361,6 +361,23 @@ function WorldView.show(self: WorldView, list: any, width: number, margin: numbe
 	self.sprites.comes = WorldView.comes
 	self.sprites.sized = WorldView.SIZES
 	self.sprites:show(list, left, bottom, right, top, width / seen.width, margin)
+	local detail = Core.camera.detail
+	if detail ~= nil then
+		-- A picture of the map is under the floor (src/view/Overview), so none of it has to come at once.
+		if detail.width > 0 then
+			self.floors:finish(
+				detail.x,
+				detail.y,
+				detail.x + detail.width,
+				detail.y + detail.height,
+				width / seen.width,
+				true
+			)
+		end
+		self.settled = false
+		self.background:next()
+		return seen
+	end
 	self.settled = not self.floors:finish(left, bottom, right, top, width / seen.width)
 		and not self.floors.busy
 		and not self.sprites.pending

@@ -33,6 +33,7 @@ local OwnerCampaign = require(rodustry:WaitForChild("view"):WaitForChild("OwnerC
 local ArcCamera = require(graphics:WaitForChild("Camera")) :: any
 local Core = require(arc:WaitForChild("Core")) :: any
 local Draw = require(graphics:WaitForChild("g2d"):WaitForChild("Draw")) :: any
+local Overview = require(rodustry:WaitForChild("view"):WaitForChild("Overview")) :: any
 local Glides = require(rodustry:WaitForChild("view"):WaitForChild("Glides")) :: any
 local Board = require(rodustry:WaitForChild("view"):WaitForChild("Board")) :: any
 local Turrets = require(rodustry:WaitForChild("view"):WaitForChild("Turrets")) :: any
@@ -118,6 +119,8 @@ export type Stage = typeof(setmetatable(
 		showing: boolean,
 		-- Whether the camera has to stay where the world was drawn (edged).
 		bound: boolean,
+		-- For as long as a core lands or starts: the map from far up.
+		overview: any,
 	},
 	Stage
 ))
@@ -161,6 +164,7 @@ function Stage.new(camera: Camera, parent: Instance): Stage
 		shown = -1,
 		showing = false,
 		bound = false,
+		overview = nil :: any,
 	}
 	self.glides = Glides.new(function(entity: any): any
 		if entity == self.unit then
@@ -241,6 +245,13 @@ local function draw(self: Stage, renderer: any)
 		camera.width /= much
 		camera.height /= much
 		renderer.camerascale *= much
+	end
+	if renderer.landTime > 0 then
+		self.overview = self.overview or Overview.new()
+		self.overview:frame(renderer)
+	elseif self.overview ~= nil then
+		self.overview:finish(renderer)
+		self.overview = nil
 	end
 	local x, y = camera.position.x, camera.position.y
 	self.ticks += Time.delta
@@ -463,6 +474,10 @@ function Stage.game(self: Stage)
 	end
 	-- With pixelate, something else than draw has the camera.
 	if renderer.pixelate or menu then
+		if self.overview ~= nil then
+			self.overview:finish(renderer)
+			self.overview = nil
+		end
 		self.rests, self.ticks, self.last.renderer = false, 0, nil
 		self.x, self.y = camera.position.x, camera.position.y
 		list.board, list.pictures, list.bursts, list.lasers, list.filed = nil, nil, nil, nil, false
