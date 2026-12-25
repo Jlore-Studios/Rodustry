@@ -230,8 +230,16 @@ function Connection.close(self: Connection)
 	end)
 end
 
--- The client is gone, and its player with it.
-function Connection.disconnect(self: Connection, reason: string)
+local function finish(self: Connection, last: any?)
+	if last ~= nil then
+		self:send(last, true)
+	end
+	self.sent = nil
+end
+
+-- The client is gone, and its player with it. last is a packet that it's still sent, and nothing is after that: in a pause its team still has
+-- the player, and gets snapshots if there is fog.
+function Connection.disconnect(self: Connection, reason: string, last: any?)
 	if not self.provider:has(self) then
 		return
 	end
@@ -241,12 +249,14 @@ function Connection.disconnect(self: Connection, reason: string)
 		self.hasDisconnected = true
 		self.provider:remove(self)
 		self.watching.left()
+		finish(self, last)
 		return
 	end
 	local packet = Packets.Disconnect.new()
 	packet.reason = reason
 	Vars.net:handleServerReceived(self, packet)
 	self.provider:remove(self)
+	finish(self, last)
 end
 
 -- Over how many milliseconds the server's synced buildings go out to clients with deltas: what upstream has between two
