@@ -142,6 +142,7 @@ return keep({ Vars }, {
 			seed = 5,
 		} :: any)
 		-- Without a player each unit that nobody controls would be the player's own.
+		local player = Vars.player
 		Vars.player = { id = -1 }
 		local ok, why = pcall(function()
 			local rand = Rand.new(11)
@@ -185,6 +186,8 @@ return keep({ Vars }, {
 			end
 			assert.truthy(kinds > 40 and plain > 100, `{kinds} kinds, {plain} snapshots`)
 		end)
+		-- The next world's host has the same player.
+		Vars.player = player
 		world:close()
 		if not ok then
 			error(why, 0)
