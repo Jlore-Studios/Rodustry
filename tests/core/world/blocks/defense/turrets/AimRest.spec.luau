@@ -457,6 +457,105 @@ local function leftOf(resting: boolean): string
 	return table.concat(names, " ")
 end
 
+tests["a processor reads how a turret is turned, where it aims and how far it has reloaded, while it rests"] = function()
+	local SENSORS = { "rotation", "shootX", "shootY", "progress", "shooting", "ammo" }
+	local function reads(resting: boolean, sensor: string): { number }
+		Idle.on = resting
+		local world = open({ { "ripple", 40, 20, "graphite" } })
+		local out, rested = {}, 0
+		local ok, err = pcall(function()
+			enemy("dagger", 40, 40, 1e6)
+			for _ = 1, 90 do
+				world:step(1)
+				rested += if Idle.rests(at(40, 20)) then 1 else 0
+				table.insert(out, at(40, 20):sense(LAccess[sensor]))
+			end
+		end)
+		world:close()
+		Idle.on = true
+		assert.truthy(ok, err)
+		assert.truthy(not resting or rested > 20, `it rested in {rested}`)
+		return out
+	end
+	for _, sensor in SENSORS do
+		local plain, rested = reads(false, sensor), reads(true, sensor)
+		for i, value in plain do
+			assert.equal(rested[i], value, `@{sensor} after update {i}`)
+		end
+	end
+end
+
+-- A shield projector pushes enemies out in its own update, among those of the turrets.
+tests["a turret aims at a unit where a shield has pushed it, as if it never rested"] = function()
+	local function aims(resting: boolean): { string }
+		Idle.on = resting
+		local world =
+			open({ { "ripple", 27, 20, "graphite" }, { "shield-projector", 34, 20 }, { "ripple", 41, 20, "graphite" } })
+		local out, rested = {}, 0
+		local ok, err = pcall(function()
+			local shield = at(34, 20)
+			world:step(120)
+			assert.truthy(shield:radius() > 60, "the shield is up")
+			local unit = enemy("dagger", 34, 20 + shield:radius() / 8 + 1, 1e6)
+			for i = 1, 90 do
+				-- it walks on into it
+				unit.vel:set(0, -0.8)
+				world:step(1)
+				rested += if Idle.rests(at(27, 20)) and Idle.rests(at(41, 20)) then 1 else 0
+				-- what looks settles them, so it is seldom
+				table.insert(out, if i % 5 == 0 then `{state(at(27, 20))} {state(at(41, 20))}` else "")
+			end
+		end)
+		world:close()
+		Idle.on = true
+		assert.truthy(ok, err)
+		assert.truthy(not resting or rested > 10, `they rested in {rested}`)
+		return out
+	end
+	local plain, rested = aims(false), aims(true)
+	for i, held in plain do
+		assert.equal(rested[i], held, `after update {i}`)
+	end
+end
+
+-- A shot of a diffuse takes 3. If less is left of the kind it shoots, the next update puts another in its place (Turret.hasAmmo). What the
+-- sources beside it fill in before that goes by the order that the shot left.
+tests["what a turret shoots next goes by the ammo it had left, as if it never rested"] = function()
+	local function shoots(resting: boolean): { string }
+		Idle.on = resting
+		local sources: { Placed } = {
+			{ "item-source", 38, 20, "graphite" },
+			{ "item-source", 42, 20, "oxide" },
+			{ "item-source", 40, 22, "silicon" },
+		}
+		local world = open({ { "diffuse", 40, 20 }, table.unpack(sources) })
+		local out = {}
+		local ok, err = pcall(function()
+			for _, one in sources do
+				at(one[2] :: number, one[3] :: number):configured(nil, Vars.content:item(one[4]))
+			end
+			local unit = enemy("dagger", 40, 30, 1e6)
+			for _ = 1, 120 do
+				unit:set(40 * 8, 30 * 8)
+				world:step(1)
+				local held = {}
+				for _, entry in at(40, 20).ammo do
+					table.insert(held, `{entry.item.name} {entry.amount}`)
+				end
+				table.insert(out, table.concat(held, ", "))
+			end
+		end)
+		world:close()
+		Idle.on = true
+		assert.truthy(ok, err)
+		return out
+	end
+	local plain, rested = shoots(false), shoots(true)
+	for i, held in plain do
+		assert.equal(rested[i], held, `after update {i}`)
+	end
+end
+
 tests["a rest holds nothing of a unit, a turret or a world that is gone"] = function()
 	-- what Damage and Units found last stays with them until they look again, as upstream
 	assert.equal(leftOf(true), leftOf(false))

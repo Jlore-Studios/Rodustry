@@ -533,6 +533,9 @@ local isSettled: (self: any, who: any) -> boolean
 function ItemBridgeBuild.idleFor(self: any, updated: boolean?): number
 	if not self.enabled or self.moved or self.wasMoved or self.timeSpeed ~= 0 then
 		return 0
+	elseif self.efficiency ~= (if self.hadValidLink then self.potentialEfficiency else 0) then
+		-- its efficiency goes by whether it had a link in the update before, and changes in the next one
+		return 0
 	elseif self.hadValidLink then
 		return if self.warmupField == self.efficiency
 				and self:transportRests(Vars.world:build(self.link), updated)
