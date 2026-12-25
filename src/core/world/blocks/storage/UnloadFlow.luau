@@ -6,8 +6,9 @@
 -- item: who has it, who takes it, how full it is, and all of that again as it is moved. Here one pass over the neighbors answers it all, and
 -- to Idle such an unloader rests meanwhile.
 --
--- What a neighbor can ever give and take holds until the neighbors change (BuildingComp.near, which is compared in each turn), and is kept in
--- its ContainerStat (`note`). How much it holds is read each time. So nobody has to wake it, but a storage that joins a core or leaves it.
+-- What a neighbor can ever give and take holds until the neighbors change, which wakes the unloader, and is kept in its ContainerStat (`note`).
+-- How much it holds is read each time. So items that come and go wake nobody: one that rested since it found none goes on with the list it had
+-- (Idle's `resumes`). Only a storage that joins a core or leaves it does, and who is behind a gate.
 --
 -- The steps are UnloaderBuild's, in its order: isPossibleItem for each item, the stats, the comparator, unloadAccumulate.
 local BuildingComp: any = require("../../../entities/comp/BuildingComp")
@@ -26,8 +27,8 @@ local UnloadFlow = {}
 
 -- A list, as LiquidFlow's. BUILD and STILL are where Idle looks for them. What is where:
 local STEP, SPEED, TIMER, ENDS, SCALE = 1, 2, 3, 4, 5
--- What the building keeps of its neighbors, their ContainerStats in the order of the last move, and how many there are.
-local NEAR, SIDES, SIZE = 6, 7, 8
+-- The ContainerStats of its neighbors in the order of the last move, and how many there are.
+local SIDES, SIZE = 6, 7
 local BUILD, STILL = 9, 10
 -- The slots of the items to look for, in order, and where among them the next search begins. sortItem's alone, if there is one.
 local SLOTS, AT, SORT = 11, 12, 13
@@ -44,9 +45,8 @@ local NEVER, ROOM, MOST, ASKS = 0, 1, 2, 3
 -- Has the stats of an unloader's neighbors say what holds until those change. `filter` and `most` are BuildingComp.itemsWanted's.
 function UnloadFlow.note(stat: any, gives: boolean, asks: boolean, filter: any, most: any)
 	local other = stat.building
-	local items = other.items
-	stat.items, stat.held = items or false, if items ~= nil then items.items else false
-	stat.gives, stat.asks = gives and items ~= nil, asks
+	stat.items = other.items or false
+	stat.gives, stat.asks = gives and stat.items ~= false, asks
 	stat.filter, stat.most = filter or false, most
 	stat.takes = if not stat.notStorage or filter == nil
 		then NEVER
@@ -102,7 +102,7 @@ end
 -- whether there was nothing to move.
 local function unload(idle: any, flow: { any }, delta: number): (boolean, boolean)
 	local build = flow[BUILD]
-	if idle.clock >= flow[ENDS] or build.near ~= flow[NEAR] then
+	if idle.clock >= flow[ENDS] then
 		return false, false
 	end
 	local speed, timer = flow[SPEED], f32(flow[TIMER] + f32(delta * flow[SCALE]))
@@ -320,7 +320,7 @@ function UnloadFlow.of(build: any, slots: { number }, items: { any }): { any }?
 	local flow: { any } = table.create(ITEMS, false)
 	local sort, rotations = build.sortItem, build.rotations
 	flow[STEP], flow[SPEED], flow[TIMER], flow[ENDS] = unload, build.block.speed, build.unloadTimer, math.huge
-	flow[SCALE], flow[NEAR], flow[SIDES], flow[SIZE] = build.timeScale, build.near, stats.items, stats.size
+	flow[SCALE], flow[SIDES], flow[SIZE] = build.timeScale, stats.items, stats.size
 	flow[BUILD], flow[STILL], flow[ROTATIONS], flow[NONE] = build, 0, rotations, build.foundNone
 	flow[FROM], flow[TO], flow[ITEMS] = build.dumpingFrom or false, build.dumpingTo or false, items
 	flow[SLOTS], flow[AT], flow[SORT] = through(build, slots), 1, sort or false
@@ -340,10 +340,13 @@ function UnloadFlow.of(build: any, slots: { number }, items: { any }): { any }?
 	for i = 1, stats.size do
 		local side = stats.items[i]
 		if side.asks then
-			-- a storage's answer goes by its core, and a core's by a rule, whose change wakes all
+			-- a storage's answer goes by its core, and so do its items, and a core's by a rule, whose change wakes all
 			Idle.follow(side.building, build)
+			side.items = side.building.items or false
 			side.gives = side.items ~= false and side.building:canUnload()
 		end
+		-- a belt beside an unloader keeps its items there, too (BeltFlow.luau)
+		side.held = side.items ~= false and side.items.items
 		if side.gives then
 			givers += 1
 			flow[GIVERS - 1 + givers] = side.held

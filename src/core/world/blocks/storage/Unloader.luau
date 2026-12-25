@@ -383,7 +383,6 @@ function UnloaderBuild.onProximityUpdate(self: any)
 		end
 	end
 	self:proximityChanged()
-	Idle.wake(self)
 end
 
 -- How full a building is of an item, of what it takes at most.
