@@ -122,6 +122,129 @@ function crowd.one(theme: string, seed: number): Object
 	return json.decode(text :: string, { null = crowd.NULL }) :: any
 end
 
+local SENSED = string.split(
+	"progress efficiency totalItems totalLiquids totalPower copper sand water health enabled powerNetStored powerNetSatisfaction powerNetIn powerNetOut "
+		.. "shooting timescale rotation heat firstItem payloadCount ammo shootX shootY range config controlled itemCapacity dead team x size maxHealth",
+	" "
+)
+-- Rules that a processor may set, with what to. Those from buildSpeed on are a team's.
+local SET: { { any } } = {
+	{ "solarMultiplier", 0, 0.3, 1, 2 },
+	{ "lighting", "true", "false" },
+	{ "ambientLight", "%000000ff", "%00000000", "%00000080" },
+	{ "unitCap", 0, 2, 20 },
+	{ "dropZoneRadius", 0, 20 },
+	{ "ban", "@dagger", "@flare", "@mono", "@duo", "@mace", "@poly" },
+	{ "unban", "@dagger", "@flare", "@mono", "@duo", "@mace", "@poly" },
+	{ "buildSpeed", 0.5, 1, 4 },
+	{ "unitBuildSpeed", 0, 0.5, 1, 4 },
+	{ "unitCost", 0, 0.5, 1, 2 },
+	{ "unitDamage", 0.5, 1, 2 },
+	{ "unitHealth", 0.5, 1, 2 },
+	{ "blockHealth", 0.5, 1, 2 },
+	{ "blockDamage", 0, 1, 2 },
+	{ "unitMineSpeed", 0, 1, 3 },
+}
+
+local OWN = 8
+
+-- Two to four world processors into one of fuzz's worlds, which look at its buildings, set their items, liquids, power and team, switch them,
+-- change the rules and put blocks: all of it among the buildings' updates, where nothing else reaches. Their places in it are in < >, for shift().
+local function ruling(one: Object, seed: number)
+	local rand = Rand.new(seed * 31 + 7)
+	local records = one.blocks or {}
+	if #records == 0 then
+		return
+	end
+	local function pick(from: { any }): any
+		return from[rand:randomInt(#from - 1) + 1]
+	end
+	local function free(): (number?, number?)
+		for _ = 1, 200 do
+			local x, y = rand:randomInt(41), rand:randomInt(41)
+			local near = false
+			for _, r in records do
+				near = near or (math.abs(r.x - x) <= 5 and math.abs(r.y - y) <= 5)
+			end
+			if not near then
+				return x, y
+			end
+		end
+		return nil, nil
+	end
+	local function item(): string
+		return pick({
+			"copper",
+			"lead",
+			"sand",
+			"coal",
+			"titanium",
+			"silicon",
+			"graphite",
+			"scrap",
+			"metaglass",
+			"thorium",
+		})
+	end
+	local made = {}
+	for _ = 1, rand:randomInt(2, 4) do
+		local x, y = free()
+		if x == nil then
+			break
+		end
+		local lines = { `setrate {pick({ 3, 10, 40 })}` }
+		for _ = 1, rand:randomInt(8, 16) do
+			local r = pick(records)
+			table.insert(lines, `getblock building b <{r.x} {r.y}>`)
+			for _ = 1, rand:randomInt(1, 3) do
+				local what = rand:randomInt(13)
+				if what <= 2 then
+					table.insert(lines, `sensor r b @{pick(SENSED)}`)
+					table.insert(lines, `op add sum sum r`)
+				elseif what == 3 then
+					-- what was read changes what goes on
+					table.insert(lines, `sensor r b @{pick(SENSED)}`)
+					table.insert(lines, `op mul r r 10`)
+					table.insert(lines, `op mod r r 9`)
+					table.insert(lines, `setprop @{item()} b r`)
+				elseif what <= 5 then
+					table.insert(lines, `setprop @{item()} b {pick({ 0, 1, 5, 20 })}`)
+				elseif what == 6 then
+					local liquid = pick({ "water", "slag", "oil", "cryofluid", "hydrogen", "ozone", "arkycite" })
+					table.insert(lines, `setprop @{liquid} b {pick({ 0, 1, 10, 100 })}`)
+				elseif what == 7 then
+					table.insert(lines, `setprop @totalPower b {pick({ 0, 5, 500, 5000 })}`)
+				elseif what == 8 then
+					table.insert(lines, `setprop @health b {pick({ 20, 60, 100, 5000 })}`)
+				elseif what == 9 then
+					table.insert(lines, `control enabled b {rand:randomInt(1)} 0 0 0`)
+				elseif what == 10 then
+					table.insert(lines, `control config b @{pick({ item(), item(), "dagger", "water" })} 0 0 0`)
+				elseif what == 11 or what == 12 then
+					local of = rand:randomInt(#SET - 1) + 1
+					local rule = SET[of]
+					local to = rule[rand:randomInt(#rule - 2) + 2]
+					table.insert(lines, `setrule {rule[1]} {to} {if of >= OWN then "@sharded" else 0} 0 0 0`)
+				elseif rand:randomInt(2) == 0 then
+					local team = pick({ "sharded", "sharded", "crux" })
+					table.insert(lines, `setblock block @{r.block} <{r.x} {r.y}> @{team} {rand:randomInt(3)}`)
+				else
+					table.insert(lines, `setprop @team b @{pick({ "sharded", "sharded", "crux" })}`)
+				end
+			end
+			table.insert(lines, `wait {pick({ 0, 0.02, 0.1, 0.3 })}`)
+		end
+		table.insert(
+			made,
+			{ block = "world-processor", x = x, y = y, config = { code = table.concat(lines, "\n"), links = nil } }
+		)
+	end
+	-- all found first, for they stand apart from the others and not from each other
+	for _, r in made do
+		table.insert(records, r)
+	end
+end
+
 -- What moves with its world, in an order's arguments: tiles, places and the units and players that are counted.
 type Offsets = { x: number, y: number, units: number, players: number, team: (string) -> string }
 
@@ -167,6 +290,12 @@ local function shift(record: Object, by: Offsets): Object
 	end
 	if out.y2 ~= nil then
 		out.y2 += by.y
+	end
+	if out.block == "world-processor" and type(out.config) == "table" and out.config.code ~= nil then
+		out.config = table.clone(out.config)
+		out.config.code = string.gsub(out.config.code, "<(%d+) (%d+)>", function(x: string, y: string): string
+			return `{(tonumber(x) :: number) + by.x} {(tonumber(y) :: number) + by.y}`
+		end)
 	end
 	for _, field in { "mine", "moveTo" } do
 		if out[field] ~= nil then
@@ -322,6 +451,7 @@ end
 local TEAMS = { "sharded", "crux", "malis", "green", "blue" }
 
 -- `across` by `across` of fuzz's worlds, of these themes or any.
+-- With `processors`, world processors meddle in each of them.
 -- With `seed` alone and a `theme`, the one world that tools/parity/fuzz makes of them, which Java can be asked about.
 function crowd.make(
 	seed: number,
@@ -329,7 +459,8 @@ function crowd.make(
 	themes: { string }?,
 	more: number,
 	updates: number,
-	theme: string?
+	theme: string?,
+	processors: boolean?
 ): any
 	local rand = Rand.new(seed)
 	local from = themes or crowd.THEMES
@@ -341,15 +472,24 @@ function crowd.make(
 	-- with five teams or more others are asked for who is near (Teams.MANY)
 	local many = rand:randomInt(3) == 0 and theme == nil
 	across = if theme ~= nil then 1 else across
+	local parts: { { name: string, one: Object } } = {}
 	local CELL = 42
+	for i = 0, across * across - 1 do
+		local name = theme or from[rand:randomInt(#from - 1) + 1]
+		local place = if theme ~= nil then seed else seed * 100 + i
+		local one = if name == "dim" then crowd.dim(place) else crowd.one(name, place)
+		if processors then
+			ruling(one, place)
+			rules.allowEditWorldProcessors = true
+		end
+		table.insert(parts, { name = name, one = one })
+		CELL = math.max(CELL, one.map.width or 0, one.map.height or 0)
+	end
 	local size = across * CELL
 	local units: { Object } = {}
 	local unitCount, playerCount = 0, 0
 	for i = 0, across * across - 1 do
-		local name = theme or from[rand:randomInt(#from - 1) + 1]
-		local one = if name == "dim"
-			then crowd.dim(seed * 100 + i)
-			else crowd.one(name, if theme ~= nil then seed else seed * 100 + i)
+		local name, one = parts[i + 1].name, parts[i + 1].one
 		if name == "dim" then
 			-- from too little to a bit more than enough
 			rules.solarMultiplier = 0.7 + (seed % 9) * 0.05
@@ -397,7 +537,9 @@ function crowd.make(
 			unitCount += 1
 		end
 		for _, action in one.actions or {} do
-			if action["do"] == "reload" or action["do"] == "rules" or action.name == "setMapArea" then
+			-- The rules are everybody's: only a theme that is about them changes them.
+			local left = action["do"] == "rules" and string.sub(name, 1, 5) ~= "ruled"
+			if action["do"] == "reload" or left or action.name == "setMapArea" then
 				continue
 			end
 			local a = shift(action, by)

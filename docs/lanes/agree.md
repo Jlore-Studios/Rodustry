@@ -20,7 +20,11 @@ old while its building rests is found too.
     lune run tools/agree/scenario <scenario.json> <smaller.json> [seconds]
 
 `themes=dim` is a world of works with just about enough power, whose batteries are given a little now and then and run
-empty: what goes on as if it had power shows there first. The last one makes a parity scenario smaller whose digests differ when its buildings rest. `tools/agree/init.luau` lists
+empty: what goes on as if it had power shows there first. `themes=ruled,ruledmix` changes the rules between updates.
+`processors=1` puts world processors into each world, which read its buildings, set their items, liquids, power, team and
+switch, change the rules and put blocks: all in the middle of an update, among the other buildings' turns, where no order
+reaches. The last command above makes a parity scenario smaller whose digests differ when its buildings rest.
+`tools/agree/init.luau` lists
 the options. A crowd is made of the themes of `tools/parity/fuzz`, which hold every placeable block, joined; the orders
 (`order.luau`) place, turn, configure, hurt, mend, remove, freeze, boost, fill, empty, cut, pick up and drop, change
 teams, and bring units that walk, fly, mine, build, carry and shoot.
@@ -43,6 +47,7 @@ it shows here, where `tools/bases --check` can't see it. A mistake in the port t
 | Turrets beside a shield projector aim behind the unit it pushes out | A turret at rest takes its target to be where it was as the buildings' updates began, and nobody told it of the push | `BaseShield` (#660) |
 | A phase conduit whose other end is built again stays without power for seconds, and so does a phase conveyor | It rested on the update in which it found its other end, whose efficiency still goes by the one before | `ItemBridge.idleFor` (#662) |
 | A drill whose water ends in a trickle goes on at its boosted speed, and a generator without its liquid, until the item is done | An empty tank was taken for one that was never filled, but the efficiency was still of the last drops | `Idle`'s `takes` (#668) |
+| A factory at rest goes by what units cost, and by which are banned, one update after a world processor says so | Only the next pass over the buildings asked for rules that changed | `SetRuleI` wakes who rests, as for the light (lane/agree-07-rules, with `processors=1`) |
 
 Each has a spec that failed before.
 
@@ -75,6 +80,8 @@ says otherwise, and no difference left but those above.
 | #664 (`WorkFlow`), merged with the fixes | 102 worlds, 134,000 ticks: the same |
 | #664 with `themes=dim`, power that comes and goes | 55 worlds of 600 updates: the same |
 | `from=build/old`, main as it was at #530, a day of faster code before | 30 worlds of 300 updates: the same but for where legs bend, which a server leaves out |
+| `themes=ruled,ruledmix` | 13 worlds of 300 updates: the same |
+| `processors=1` | 13 worlds: one differed (the sixth fault). With its fix 92 worlds of 300 to 400 updates: the same |
 | serpulo-27 with 300 orders | twice 400 updates |
 | fungalPass, frozenForest, onset, atolls | 240 to 600 updates |
 

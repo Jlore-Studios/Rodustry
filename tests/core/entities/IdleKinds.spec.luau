@@ -408,4 +408,65 @@ for _, length in { 1, 4 } do
 	end
 end
 
+-- A world processor's rule holds from its turn on: factories whose turn is still to come in that tick go by it, as those that never rest do.
+tests["what a processor says that units cost, and which may be built, holds at once for a factory that rests"] = function()
+	local function run(resting: boolean): string
+		Idle.on = resting
+		local blocks: { any } = {
+			{ block = "ground-factory", x = 5, y = 5, team = "sharded", rotation = 0 },
+			{ block = "world-processor", x = 5, y = 10, team = "sharded" },
+			{ block = "ground-factory", x = 5, y = 15, team = "sharded", rotation = 0 },
+			{ block = "core-shard", x = 30, y = 30, team = "sharded" },
+		}
+		for _, y in { 5, 15 } do
+			table.insert(blocks, { block = "power-source", x = 7, y = y, team = "sharded" })
+		end
+		local world =
+			Api.createWorld({ map = { width = 40, height = 40, blocks = blocks }, mode = "survival", seed = 3 })
+		local lines, rested = {}, 0
+		local ok, err = pcall(function()
+			local function at(x: number, y: number): any
+				return Vars.world:build(x, y)
+			end
+			local processor, last = at(5, 10), at(5, 15)
+			for _, y in { 5, 15 } do
+				at(5, y):configured(nil, Vars.content:unit("dagger"))
+			end
+			local says = {
+				[20] = "setrule unitCost 0 @sharded",
+				[40] = "setrule unitCost 1 @sharded",
+				[60] = "setrule ban @dagger",
+				[80] = "setrule unban @dagger",
+			}
+			for tick = 1, 100 do
+				if says[tick] ~= nil then
+					processor:updateCode(says[tick] .. "\nstop\n")
+				end
+				if tick == 90 then
+					at(5, 5):configured(nil, Vars.content:unit("dagger"))
+					last:configured(nil, Vars.content:unit("dagger"))
+				end
+				if Idle.rests(last) then
+					rested += 1
+				end
+				world:step(1, 1)
+				for _, y in { 5, 15 } do
+					local factory = at(5, y)
+					Idle.settled(factory)
+					table.insert(
+						lines,
+						`{tick} {y}: {factory.currentPlan} {factory.efficiency} {factory.progressField} {factory.speedScl}`
+					)
+				end
+			end
+		end)
+		world:close()
+		assert.truthy(ok, err)
+		assert.truthy((rested > 40) == resting, `it rested in {rested} ticks`)
+		return table.concat(lines, "\n")
+	end
+	local difference = differ(run(false), run(true))
+	assert.truthy(difference == nil, difference)
+end
+
 return keep({ Idle, Mathf, Time, Vars }, tests)
