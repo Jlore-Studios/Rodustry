@@ -104,6 +104,10 @@ Three runs each against section 1, interpreted, in ms a tick, `bench/pair build/
 kept way to one asked afresh, near the goal and after a request, which needs a cost that upstream doesn't have: all of its own make a tile beside a wall dear, so there a free
 thin ray means a free wide one. Both conditions were taken out once to see it fail.
 
+In Studio, interpreted, by turns, with `rounding`'s and `entry`'s changes of the same batch: the crowd of 401 units took 14.2 and 18.1 ms an update before and 13.6 and 13.6 after, the
+units' part 9.3 and 12.0 before and 9.1 and 9.0 after. The two runs before are far apart, so it says that nothing became slower more than by how much it became faster. 400 of the 401
+units moved within four seconds, all 350 mechs walked, and there were no errors.
+
 ## Tried and left out
 
 - `Pathfinder:getTargetTile` straight from `AIController.pathfind`, and no `updateBoosting` for a unit that can't: `ControllerVectors` counts these calls, as Java makes them.
@@ -122,9 +126,29 @@ thin ray means a free wide one. Both conditions were taken out once to see it fa
 **The lane is done, and the crowd didn't become twice as fast.** By this container's ratios it takes 0.80 of what it did (0.84 with section 1, 0.95 of that with section 2), and somewhat less in Studio, which
 saw 0.77 for section 1 alone. In sector 27 units are some 6 of 58 ms late in the game, so there it can't be seen much.
 
-Of 33.5 ms of a crowd's tick by the sampler, before the last pieces of section 2: `Ranks` itself 3.1, `updateWeapons` 1.5, `QuadTree.walk` 1.3, `arms` 1.0, `Flight` 0.8, and then
-150 functions below 0.7. Of the 12 ms of AI nearly all is what a unit has to work out anew in each tick because it, its target or both have moved: the angle, the lead, the way it turns.
+Where a crowd's tick goes with sections 1 and 2 and the lanes `rounding` (#638) and `entry` (#640) together, by the sampler, 400 units, interpreted, in a slow moment of this container
+(39.3 ms a tick, so go by the shares):
+
+| | ms | of the tick, in 100 |
+|---|---|---|
+| the units' updates, all | 23.4 | 59 |
+| of that: AI, targets and aiming | some 14 | 36 |
+| of that: `Ranks` itself | 3.6 | 9 |
+| of that: weapons (`arms`) | 2.4 | 6 |
+| units that push each other | 2.8 | 7 |
+| bullets against units | 2.7 | 7 |
+| bullets that fly | 2.5 | 6 |
+| buildings | 2.1 | 5 |
+| the teams' statistics and trees | 2.2 | 6 |
+| the players' snapshots | 1.2 | 3 |
+
+What is left that could be saved, none of it 3 in 100, by what it takes now, which is more than it would give:
+
+- `UnitSquares.still`, every unit looked at again after a hit: 0.56 ms, 1.4 in 100. It needs a promise that whatever moves a unit says so.
+- `Seq.add`, mostly for the nodes of the teams' trees: 0.40 ms, 1.0 in 100. It could be done in place in `QuadTree`'s `settle`.
+- One look at the enemies for all weapons of a unit: all such looks are 1.3 ms, 3.3 in 100, and two of three would go at best. See above why the answers would differ.
+
+Of the AI nearly all is what a unit has to work out anew in each tick because it, its target or both have moved: the angle, the lead, the way it turns.
 
 What could still take a large part away changes the game, or where it runs, and so isn't this lane's: a server that asks some units' AI in every second tick only (another
-game than Java's, to be decided by a person), units on other processor cores (the lane `parallel`), and what `Num.f32` costs (`rounding`: some 0.5 ms of the crowd's tick are calls of the one in
-`Num`, from modules without one of their own).
+game than Java's, to be decided by a person), or units on other processor cores (the lane `parallel`).

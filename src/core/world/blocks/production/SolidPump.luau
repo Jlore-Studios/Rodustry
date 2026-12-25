@@ -22,6 +22,7 @@ local Layer = require("../../../graphics/Layer")
 local LiquidFlow = require("../liquid/LiquidFlow")
 local Liquids = require("../../../content/Liquids")
 local Mathf = require("../../../arc/math/Mathf")
+local Neighbors = require("../../../entities/Neighbors")
 local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal") :: any
 local Pump = require("./Pump")
@@ -254,6 +255,7 @@ function SolidPumpBuild.onProximityUpdate(self: any)
 		end
 	end
 end
+Neighbors.again(SolidPumpBuild.onProximityUpdate)
 
 -- Not in upstream: PumpBuild's own warmup() reads the field this class hides.
 function SolidPumpBuild.warmup(self: any): number
