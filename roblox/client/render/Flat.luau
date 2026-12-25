@@ -30,6 +30,9 @@ export type View = {
 	texture: any,
 	-- What takes the sectors that are filled (Fills), if anything does.
 	fills: Fills?,
+	-- The sides of sectors (Planet.drawBorders), which are down from what is filled, until Flat.walls: for each
+	-- of a triangle's corners, its place and its color.
+	walls: { number }?,
 }
 
 export type Fills = {
@@ -41,8 +44,10 @@ export type Fills = {
 		by: number,
 		cx: number,
 		cy: number,
-		color: number
+		color: number,
+		under: boolean?
 	) -> (),
+	covers: (self: any, x: number, y: number) -> boolean,
 }
 
 -- OpenGL's.
@@ -53,6 +58,9 @@ local LINE = 1
 local NEAR = 0.01
 -- Below this alpha, of 255, nothing shows.
 local FAINT = 2
+-- By how much two distances from the middle of a planet, squared, differ if one is below another, and along a side of a
+-- sector.
+local LOWER, STEEP = 1e-3, 0.1
 
 local abs, sqrt = math.abs, math.sqrt
 local readf32, readu32, readu8 = buffer.readf32, buffer.readu32, buffer.readu8
@@ -236,8 +244,18 @@ local function fan(step: any, n: number, other: number): boolean
 	return true
 end
 
+-- How far a triangle's element is from the middle of its planet, squared.
+local function high(step: any, n: number): number
+	local data, indices = step.vertices, step.indices
+	local i = step.offset + n
+	local at = (if indices ~= nil then buffer.readu16(indices, i * 2) else i) * step.mesh.vertexSize
+	return readf32(data, at) ^ 2 + readf32(data, at + 4) ^ 2 + readf32(data, at + 8) ^ 2
+end
+
 local function triangles(list: any, view: View, step: any)
-	local n, fills = 0, view.fills
+	local n, fills, highest = 0, view.fills, 0
+	-- Of the last sector, where its middle is.
+	local sx, w, under = nil :: number?, nil :: number?, false
 	while n + 3 <= step.count do
 		for k = 1, 3 do
 			read(step, view, n + k - 1, points[k])
@@ -253,8 +271,29 @@ local function triangles(list: any, view: View, step: any)
 			and b.color == c.color
 			and (fan(step, n, n + 3) or fan(step, n, n - 3))
 		then
+			-- What is nearer to the planet's middle comes last there, and OpenGL has it hidden: the sector under the mouse,
+			-- if it is dark already (PlanetDialog.renderSectors).
+			if c.sx ~= sx or c.w ~= w then
+				local at = high(step, n + 2)
+				sx, w, under, highest = c.sx, c.w, at < highest - LOWER, math.max(highest, at)
+			end
 			if seen(view, 3) then
-				fills:add(a.sx, a.sy, b.sx, b.sy, c.sx, c.sy, c.color)
+				fills:add(a.sx, a.sy, b.sx, b.sy, c.sx, c.sy, c.color, under)
+			end
+			n += 3
+			continue
+		end
+		local walls = view.walls
+		if
+			walls ~= nil
+			and abs(high(step, n) - high(step, n + 2)) + abs(high(step, n + 1) - high(step, n + 2)) > STEEP
+		then
+			if seen(view, 3) then
+				for k = 1, 3 do
+					table.insert(walls, points[k].sx)
+					table.insert(walls, points[k].sy)
+					table.insert(walls, points[k].color)
+				end
 			end
 			n += 3
 			continue
@@ -291,6 +330,24 @@ local function triangles(list: any, view: View, step: any)
 			triangle(list, a, b, c)
 		end
 		n += 3
+	end
+end
+
+-- Draws the sides of sectors once the sectors are filled (Fills.finish): a filled one hides what is down from it.
+function Flat.walls(list: any, view: View)
+	local walls, fills = view.walls, view.fills
+	if walls == nil or fills == nil then
+		return
+	end
+	local a, b, c = points[1], points[2], points[3]
+	for at = 0, #walls - 9, 9 do
+		for k = 1, 3 do
+			local p, from = points[k], at + k * 3 - 3
+			p.sx, p.sy, p.color = walls[from + 1], walls[from + 2], walls[from + 3]
+		end
+		if not fills:covers((a.sx + b.sx + c.sx) / 3, (a.sy + b.sy + c.sy) / 3) then
+			triangle(list, a, b, c)
+		end
 	end
 end
 
