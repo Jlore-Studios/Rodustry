@@ -2,7 +2,8 @@
 -- Rodustry: original file (GPL-3.0).
 -- The two images that show a disc whose color changes from its middle to its edge (arc's Fill.light), which a part can't:
 -- rim is clear in the middle and solid at the edge, core the other way around. Both are white, to be tinted.
-local AssetService = game:GetService("AssetService")
+
+local Editable = require("./Editable")
 
 local Discs = {}
 Discs.__index = Discs
@@ -20,10 +21,8 @@ end
 
 local function make(rim: boolean): EditableImage?
 	local size = Vector2.new(SIZE, SIZE)
-	local ok, image = pcall(function()
-		return AssetService:CreateEditableImage({ Size = size })
-	end)
-	if not ok or image == nil then
+	local image = Editable.new(SIZE, SIZE)
+	if image == nil then
 		return nil
 	end
 	local pixels = buffer.create(SIZE * SIZE * 4)

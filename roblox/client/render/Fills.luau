@@ -10,7 +10,8 @@
 --   fills:begin()
 --   fills:add(ax, ay, bx, by, cx, cy, color)    a triangle, y up, and its color as a draw list has it
 --   fills:finish(left, bottom, right, top)      the image and its box, less what is out of that box, or nil
-local AssetService = game:GetService("AssetService")
+
+local Editable = require("./Editable")
 
 local Fills = {}
 Fills.__index = Fills
@@ -193,10 +194,8 @@ function Fills.finish(self: Fills, left: number, bottom: number, right: number, 
 			return nil
 		end
 		self:free()
-		local ok, image = pcall(function()
-			return AssetService:CreateEditableImage({ Size = Vector2.new(wide, high) })
-		end)
-		if not ok or image == nil then
+		local image = Editable.new(wide, high)
+		if image == nil then
 			-- Until free: there is no use in asking each frame.
 			self.failed = true
 			return nil

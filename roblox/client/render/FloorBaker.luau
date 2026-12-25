@@ -12,6 +12,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Assets = require("./Assets")
 local ChunkGrid = require("./ChunkGrid")
+local Editable = require("./Editable")
 local Sources = require("./Sources")
 local Space = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitForChild("Space")) :: any
 local TopFace = require("./TopFace")
@@ -83,10 +84,7 @@ end
 
 function FloorBaker.newImage(width: number, height: number): EditableImage?
 	-- With no memory left for it, Roblox gives none.
-	local ok, image = pcall(function()
-		return AssetService:CreateEditableImage({ Size = Vector2.new(width, height) })
-	end)
-	return if ok then image else nil
+	return Editable.new(width, height)
 end
 
 -- Draws finished draw lists into an image, one over the other, over what it had. Its top left is at (left, top) of the

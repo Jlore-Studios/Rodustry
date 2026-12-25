@@ -82,6 +82,12 @@ day before, and has two grave faults that v0.1.2 fixes. What shows that Part 1 i
    parts. The same flight, in turns in one run: 57.1 frames a second for 55.2, 99 in 100 within 25.8 ms for 30.5, the longest 35.4 for 53.8.
    The usual fight ran at 59.7 with it. A picture may not grow high for this: the camera is a perspective one at 400 studs, so what lies high is drawn
    further out. `Levels` bounds it, and `KeptFrames.spec` holds that.
+   **In the Roblox app itself**, on Roblox's own server, for the first time (2026-12-25 UTC, a private place without any picture, 1536x864, the same laptop):
+   the usual fight of 121 units has 60.0 frames a second, 99 in 100 within 24.4 to 27.9 ms, script 7.3 to 8.2 ms; the server 60 ticks a second, 4.5 to 9.2 ms for
+   an update, which goes by the machine that Roblox gives. With 400 units 41 to 43 frames, script 19 to 20 ms, and 60 ticks of 12 to 13 ms. Not yet measured there: anything with
+   pictures. Without them there are no sheets (#599, #602), so a crowd's number is worse than it will be, and all else may be better.
+   The first try ended after a second: a published game may make no images until its owner allows it, each one errors when it is used, and after 300 such frames
+   the client sends its player away. `Editable` tries the first one, and the game goes on without them (`Editable.spec`).
    **Open: after a jump of the camera** (a respawn, a tap on the small map) to a place not seen before, floor and blocks come in pieces: 0.3 to 0.7 s
    at half of six places in sector 27, up to 2.2 s before #621. The second visit is quick. `spikes` looks at it.
    **A long fight in sector 27** (#612, 600 units in six waves, five minutes, the camera going round): the client's memory comes back to
