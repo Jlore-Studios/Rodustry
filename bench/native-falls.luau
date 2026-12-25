@@ -5,6 +5,11 @@
 --   sh bench/native-falls.sh hex [ticks]                where native code leaves for the interpreter, by function and line
 --   sh bench/native-falls.sh hex [ticks] time           where the time goes: native code, the interpreter, or a helper of the VM's
 --   sh bench/native-falls.sh hex [ticks] time Duct,LegsComp   and what these modules take for each 100 of all the others
+--   UNITS=400 sh bench/native-falls.sh crowd 60 spent                everything interpreted: each function's own time, and with what it calls
+--   UNITS=400 sh bench/native-falls.sh crowd 60 spent MechComp.update,Weapon.update     the same of what these call
+--
+-- The last two put no clock into the game, unlike the profile (Profiler), which takes a small function for three times what it is. They look
+-- at the stack of calls five times a millisecond. Run nothing else meanwhile. A scene may be a path, as tools/bullets/heavy.
 --
 -- A native function stands on guesses: that `a + b` adds numbers, that `t.x` is a table's field. Where one is wrong it leaves, and
 -- the interpreter does the rest of that call, loops included. That is an exit, and nothing else tells of it. There should be next to none.
@@ -15,12 +20,21 @@
 -- process faster or slower, up to 6 in 100 with native code, isn't in it.
 local host: any, arguments: { string } = ...
 local ROWS = 40
+local spent = arguments[3] == "spent"
 
 local loader: any
 local load: (path: string) -> any
 local given: { [string]: any } = {
 	["@lune/fs"] = { readFile = host.readFile, isFile = host.isFile, isDir = host.isDir },
-	["@lune/process"] = { args = {}, cwd = ".", env = {} },
+	["@lune/process"] = {
+		args = {},
+		cwd = ".",
+		env = setmetatable({}, {
+			__index = function(_, name: string): string?
+				return host.env(name)
+			end,
+		}),
+	},
 	["@lune/luau"] = {
 		-- The host compiles as it loads.
 		compile = function(source: string): string
@@ -41,9 +55,12 @@ loader = host.load(`local require = ...; {host.readFile("bench/loader.luau")}`, 
 		return given[name]
 	end
 )
-load = loader.new("server", nil, given)
+load = loader.new(if spent then "none" else "server", nil, given)
 
-local scenario = load(`bench/scenarios/{arguments[1]}`)
+local scene: string = arguments[1]
+local scenario = load(
+	if scene == "crowd" then "bench/crowd" elseif string.find(scene, "/") then scene else `bench/scenarios/{scene}`
+)
 local ticks = tonumber(arguments[2]) or 60
 local world = scenario.start(scenario.seed)
 load("src/api").settleClasses()
@@ -127,6 +144,78 @@ local function printTimes()
 	end
 end
 
+-- "=src/core/entities/comp/MechComp.luau:46 update" as "MechComp.update:46"
+local function plain(name: string): string
+	local file, line, own = string.match(name, "([^/]+)%.luau:(%d+) (.*)$")
+	return if file ~= nil then `{file}.{own}:{line}` else name
+end
+
+local function printSpent()
+	host.sample(true, true)
+	local began = os.clock()
+	play(scenario.warm + 1, scenario.warm + ticks)
+	local took = (os.clock() - began) / ticks * 1000
+	host.sample(false)
+
+	local under: { [string]: boolean } = {}
+	for _, name in string.split(arguments[4] or "", ",") do
+		under[name] = true
+	end
+	local count, own: { [string]: number }, whole: { [string]: number } = 0, {}, {}
+	local plains: { [string]: string } = {}
+	local all = 0
+	host.stacks(function(text: string)
+		all += 1
+		local names = string.split(text, "\n")
+		local last = #names
+		if arguments[4] ~= nil then
+			last = 0
+			for i, name in names do
+				plains[name] = plains[name] or plain(name)
+				if under[(string.gsub(plains[name], ":%d+$", ""))] then
+					last = i
+					break
+				end
+			end
+			if last == 0 then
+				return
+			end
+		end
+		count += 1
+		local seen: { [string]: boolean } = {}
+		for i = 1, last do
+			local name = plains[names[i]] or plain(names[i])
+			plains[names[i]] = name
+			if i == 1 then
+				own[name] = (own[name] or 0) + 1
+			end
+			if not seen[name] then
+				seen[name] = true
+				whole[name] = (whole[name] or 0) + 1
+			end
+		end
+	end)
+	print(
+		string.format(
+			"%s: %.2f ms a tick, %d samples, %.2f ms of it here. %s",
+			scene,
+			took,
+			all,
+			took * count / all,
+			world:hash()
+		)
+	)
+	for _, part in { { title = "with what it calls", of = whole }, { title = "its own", of = own } } do
+		print(`\n{part.title}, ms a tick:`)
+		for i, key in sorted(part.of) do
+			if i > (tonumber(host.env("ROWS")) or 70) then
+				break
+			end
+			print(string.format("%8.3f  %s", took * part.of[key] / all, key))
+		end
+	end
+end
+
 type Row = { name: string, exits: number, falls: number, blocks: number, lines: { [string]: number } }
 
 local function printFalls()
@@ -206,6 +295,8 @@ end
 play(1, scenario.warm)
 if arguments[3] == "time" then
 	printTimes()
+elseif spent then
+	printSpent()
 else
 	printFalls()
 end

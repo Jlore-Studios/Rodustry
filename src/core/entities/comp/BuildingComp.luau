@@ -85,7 +85,7 @@ local Time = require("../../arc/util/Time")
 
 -- Num.f32, here so that the compiler puts it in place of each call: buildings make tens of thousands a tick.
 local function f32(x: number): number
-	return vector.create(x, 0, 0).x
+	return vector.create(x, 0).x
 end
 
 local SystemCursor = Graphics.Cursor.SystemCursor
