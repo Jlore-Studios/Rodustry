@@ -46,7 +46,7 @@ export type Fills = {
 }
 
 -- OpenGL's.
-local LINES, LINE_LOOP, LINE_STRIP, TRIANGLES = 1, 2, 3, 4
+local LINES, LINE_LOOP, LINE_STRIP, TRIANGLES, TRIANGLE_STRIP = 1, 2, 3, 4, 5
 -- How wide a line is, in the list's units.
 local LINE = 1
 -- What is nearer to the camera than this isn't drawn.
@@ -128,13 +128,13 @@ local function corner(n: number, x: number, y: number, color: number)
 	quad[at + 4], quad[at + 5], quad[at + 6] = 0.5, 0.5, 0
 end
 
-local function line(list: any, a: Point, b: Point)
+local function line(list: any, a: Point, b: Point, width: number)
 	local dx, dy = b.sx - a.sx, b.sy - a.sy
 	local length = sqrt(dx * dx + dy * dy)
 	if length < 1e-3 then
 		return
 	end
-	local px, py = -dy / length * LINE / 2, dx / length * LINE / 2
+	local px, py = -dy / length * width / 2, dx / length * width / 2
 	local first, second = float(a.color), float(b.color)
 	corner(1, a.sx - px, a.sy - py, first)
 	corner(2, a.sx + px, a.sy + py, first)
@@ -173,7 +173,7 @@ function Flat.grid(list: any, view: View, step: any)
 			into.w = w
 		end
 		if bit32.rshift(a.color, 24) + bit32.rshift(b.color, 24) > FAINT * 2 and seen(view, 2) then
-			line(list, a, b)
+			line(list, a, b, LINE)
 		end
 	end
 end
@@ -351,6 +351,33 @@ local function sprites(list: any, view: View, step: any)
 	end
 end
 
+-- A ribbon in space (Planet.drawArcLine), two points of its edges after two: a line as wide as it is seen for each piece.
+local function ribbon(list: any, view: View, step: any)
+	local a, b, c, d = points[1], points[2], points[3], points[4]
+	for n = 0, step.count - 4, 2 do
+		for k = 1, 4 do
+			read(step, view, n + k - 1, points[k])
+		end
+		if
+			bit32.rshift(a.color, 24) + bit32.rshift(c.color, 24) <= FAINT * 2
+			or (view.culls and facing(a, b, c) <= 0)
+			or not seen(view, 4)
+		then
+			continue
+		end
+		local dx, dy = (c.sx + d.sx - a.sx - b.sx) / 2, (c.sy + d.sy - a.sy - b.sy) / 2
+		local length = sqrt(dx * dx + dy * dy)
+		if length < 1e-3 then
+			continue
+		end
+		-- As far as its edges are apart, square to its way.
+		local wide = abs((b.sx - a.sx + d.sx - c.sx) * dy - (b.sy - a.sy + d.sy - c.sy) * dx) / 2 / length
+		a.sx, a.sy = (a.sx + b.sx) / 2, (a.sy + b.sy) / 2
+		c.sx, c.sy = (c.sx + d.sx) / 2, (c.sy + d.sy) / 2
+		line(list, a, c, wide)
+	end
+end
+
 -- Any other mesh, of points with a color each.
 function Flat.mesh(list: any, view: View, step: any)
 	local kind, count = step.primitive, step.count
@@ -361,6 +388,9 @@ function Flat.mesh(list: any, view: View, step: any)
 			triangles(list, view, step)
 		end
 		return
+	elseif kind == TRIANGLE_STRIP then
+		ribbon(list, view, step)
+		return
 	end
 	if kind ~= LINES and kind ~= LINE_LOOP and kind ~= LINE_STRIP then
 		return
@@ -370,7 +400,7 @@ function Flat.mesh(list: any, view: View, step: any)
 		read(step, view, n, a)
 		read(step, view, (n + 1) % count, b)
 		if bit32.rshift(a.color, 24) + bit32.rshift(b.color, 24) > FAINT * 2 and seen(view, 2) then
-			line(list, a, b)
+			line(list, a, b, LINE)
 		end
 	end
 end
