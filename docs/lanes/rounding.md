@@ -122,6 +122,8 @@ A module's field needs the module first (`GETUPVAL`, some 1.5 more), which a fun
 - **Fields:** in sector 27, 10,500 are the buildings' own, which different blocks have in different places, 5,500 are in their class, and 6,700 are nowhere (`flow`, 2,840 times:
   `false` in each building, or in the class, would end the search sooner). No line of code has more than 1,521 of 26,000.
 
+With the thirty-second batch (#648) in, one run each: the same shares, within 0.4 but for the crowd's calls, which are 3.2 now.
+
 All searches together are 5 to 7 in 100, and would have to be ended in hundreds of places, half of them in files of other lanes. **So nothing was changed.**
 
 **For the lane that has `EntityGroup` and `Idle`: the walk over 14,833 places in `updateAwake`.** [longsector.md](longsector.md) has it at 0.5 ms. By itself, right after an update, it takes
