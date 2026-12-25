@@ -6,7 +6,7 @@
 -- it would have done is worked out from here when it wakes or somebody asks.
 --
 -- A unit is looked up once a tick, just before the buildings are updated: that is where a turret sees it in that tick, since nothing but a
--- processor moves a unit while buildings are updated, and that tells (`lost`). A turret has to know at once when its target dies, leaves or
+-- processor and a shield (BaseShield) moves a unit while buildings are updated, and they tell (`lost`). A turret has to know at once when its target dies, leaves or
 -- changes its team, too, which a shot of the turret before it may bring about. Whoever does that to a unit calls `lost`. What nobody
 -- told of is noticed before the next pass (`look`).
 local Marks = {}

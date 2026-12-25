@@ -221,6 +221,14 @@ return keep({ Core, Vars }, {
 		Vars.world:build(36, 20).optionalEfficiency = 7
 		Vars.world:build(40, 20).enabled = false
 		Vars.world:build(44, 20).items:add(Vars.content:item("lead"), 12)
+		Vars.world:build(44, 20).items:add(Vars.content:item("blast-compound"), 70000)
+		local held = Vars.world:build(32, 20)
+		assert.truthy(held.liquids ~= nil and Vars.world:build(28, 20).power ~= nil, "a conduit and a battery")
+		held.liquids:add(Vars.content:liquid("cryofluid"), 0.1)
+		held.liquids:add(Vars.content:liquid("water"), 3)
+		Vars.world:build(28, 20).power.status = 0 / 0
+		Vars.world:build(28, 20).power.links:add(-5)
+		Vars.world:build(28, 20).power.links:add(0x7fffffff)
 		Vars.world:build(48, 20).lastDisabler = Vars.world:build(10, 10)
 		local function both(build: any)
 			local out, own = ByteArrayOutputStream.new(), ByteArrayOutputStream.new()

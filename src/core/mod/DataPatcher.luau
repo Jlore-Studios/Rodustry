@@ -465,9 +465,18 @@ local function forgetKept()
 	(require :: any)("../entities/Idle").wakeAll()
 end
 
+-- What is kept of the map's writing (MapBytes) goes by the content as it was.
+local function dropKept()
+	local tiles = Vars.world ~= nil and Vars.world.tiles
+	if tiles then
+		tiles.kept = nil
+	end
+end
+
 -- Applies the specified patches. If patches were already applied, the previous ones are un-applied - they do not stack!
 function DataPatcher.apply(self: DataPatcher, patches: any, content: any, reloadContentWorld: boolean?)
 	local reload = reloadContentWorld ~= false
+	dropKept()
 	-- if you're un-applying data patches, and it throws an error, just crash. this is not recoverable.
 	if self.applied then
 		self:unapply(reload)
@@ -528,6 +537,7 @@ function DataPatcher.unapply(self: DataPatcher, reloadContentWorld: boolean?)
 		return
 	end
 
+	dropKept()
 	self:callContentRemove()
 	Vars.content = self.contentLoader
 	self.applied = false
