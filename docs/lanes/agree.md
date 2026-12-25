@@ -71,7 +71,6 @@ Each has a spec that failed before.
 
 - Of a weapon that doesn't turn, `targetRotation`: `Ranks.luau` writes it only when the weapon shoots, and nothing else
   reads it.
-- `potentialEfficiency` of a turret for liquids that rests while boosted: only its turning reads it, which wakes it.
 - `warmup()` and `progress()` of a turret at rest, and `range()` of a force projector: only drawing calls them, and a
   processor's sensors settle the building first.
 - `potentialEfficiency` of a crafter that is full and short of a liquid: it goes by how long an update is, and it is only
