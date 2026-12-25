@@ -467,6 +467,7 @@ function Stage.game(self: Stage)
 	-- A slow client's world waits for a known time (Slow): the frame that draws it is one of those too.
 	local waits = Slow.waits()
 	Turns.draws = self.rests and (not Turns.draws or (waits > 0 and self.ticks + Time.delta >= waits))
+	Turns.next(self.rests, self.ticks, Time.delta, math.max(Behind.waits(), waits))
 	if not Vars.state:isMenu() then
 		-- The renderer has changed how much is seen, may have moved the camera, and has shaken what draws.
 		glides:look(camera.position.x, camera.position.y, camera.height)
