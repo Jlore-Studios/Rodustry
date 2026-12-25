@@ -470,6 +470,8 @@ local GROUP: Backend.Look = table.freeze({ kind = "image", u = 0, v = 0, u2 = 1,
 -- A sprite's bytes in the draw list's data, which DrawList.luau lays out. Reading them here is several calls less for each.
 local STRIDE = 92
 local readu8, readu32, readf32 = buffer.readu8, buffer.readu32, buffer.readf32
+-- How wide what covers the line between two triangles is, in the screen's pixels.
+local JOIN = 2
 -- How far apart two corners of a disc's quads may be that are the same one, in the list's units.
 local AROUND = 0.01
 -- A ring has at least this many sides, and at this alpha it is solid.
@@ -3499,6 +3501,23 @@ function SpriteFrame.quad(self: SpriteFrame, list: any, i: number, outside: (num
 	self:shape(x1, y1, x2, y2, x3, y3, x4, y4, color, alpha, false)
 end
 
+-- Whether the lines that the parts of a shape have in common are covered: what isn't opaque would show twice there.
+local function joined(self: SpriteFrame, alpha: number): boolean
+	local backend: any = self.backend
+	return alpha >= 1 and backend.joins ~= nil and backend:joins()
+end
+
+-- Covers the line that two parts of an opaque shape have in common, at their level.
+local function join(self: SpriteFrame, level: number, x1: number, y1: number, x2: number, y2: number, color: number)
+	local dx, dy = x2 - x1, y2 - y1
+	-- A little shorter, so that its corners stay within the shape.
+	local long = math.sqrt(dx * dx + dy * dy) - (JOIN - 1)
+	if long >= 1 then
+		local rotation = math.deg(math.atan2(dy, dx)) % 360
+		show(self, rectPool(self), (x1 + x2) / 2, (y1 + y2) / 2, level, rotation, long, JOIN, false, false, color, 1)
+	end
+end
+
 -- Shows a quad of one color. loose: a segment of a ring may be a rectangle that covers a little more than it does, and one
 -- of a line a rectangle with two small ends.
 function SpriteFrame.shape(
@@ -3519,11 +3538,12 @@ function SpriteFrame.shape(
 	if rect == nil and loose then
 		rect = Shapes.strip(x1, y1, x2, y2, x3, y3, x4, y4)
 	end
+	local ends: { { number } }? = nil
 	if rect == nil and loose then
-		local ends = {}
-		rect = Shapes.bar(ends, x1, y1, x2, y2, x3, y3, x4, y4)
+		ends = {}
+		rect = Shapes.bar(ends :: { { number } }, x1, y1, x2, y2, x3, y3, x4, y4)
 		if rect ~= nil then
-			self:wedges(ends, color, alpha)
+			self:wedges(ends :: { { number } }, color, alpha)
 		end
 	end
 	if rect ~= nil then
@@ -3532,6 +3552,12 @@ function SpriteFrame.shape(
 		if left then
 			local level = self.levels:place(x, y, width, height, rotation)
 			show(self, pool, x, y, level, rotation, width, height, false, false, color, alpha)
+			-- Where a line's rectangle meets its ends.
+			if ends ~= nil and rect.height >= 2 * JOIN and not self.scissored and joined(self, alpha) then
+				for _, e in ends do
+					join(self, level, e[3], e[4], e[5], e[6], color)
+				end
+			end
 		end
 		return
 	end
@@ -3543,6 +3569,7 @@ end
 function SpriteFrame.wedges(self: SpriteFrame, shapes: { { number } }, color: number, alpha: number)
 	local triangles, clip = self.triangles, self.clip
 	table.clear(triangles)
+	local joins: { { number } }? = if joined(self, alpha) then {} else nil
 	local left, bottom, right, top = math.huge, math.huge, -math.huge, -math.huge
 	for _, points in shapes do
 		local minX, minY, maxX, maxY = math.huge, math.huge, -math.huge, -math.huge
@@ -3555,8 +3582,14 @@ function SpriteFrame.wedges(self: SpriteFrame, shapes: { { number } }, color: nu
 		if self.scissored and (minX < clip[1] or minY < clip[2] or maxX > clip[3] or maxY > clip[4]) then
 			points = Shapes.within(points, clip)
 		end
+		-- One that is as thin as what would cover them stays as it is.
+		local covered = if joins ~= nil and Shapes.thickness(points) >= 2 * JOIN then joins else nil
 		for n = 5, #points, 2 do
-			Shapes.triangle(triangles, points[1], points[2], points[n - 2], points[n - 1], points[n], points[n + 1])
+			local x, y = points[n - 2], points[n - 1]
+			Shapes.triangle(triangles, points[1], points[2], x, y, points[n], points[n + 1], covered)
+			if covered ~= nil and n > 5 then
+				table.insert(covered, { points[1], points[2], x, y })
+			end
 		end
 	end
 	if #triangles == 0 then
@@ -3566,6 +3599,11 @@ function SpriteFrame.wedges(self: SpriteFrame, shapes: { { number } }, color: nu
 	local pool = poolOf(self, "\0triangle", "triangle", nil, 0, 0, 1, 1)
 	for _, t in triangles do
 		show(self, pool, t.x, t.y, level, t.rotation % 360, t.width, t.height, false, t.flipped, color, alpha)
+	end
+	if joins ~= nil then
+		for _, line in joins do
+			join(self, level, line[1], line[2], line[3], line[4], color)
+		end
 	end
 end
 
