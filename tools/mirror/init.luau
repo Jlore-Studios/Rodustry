@@ -5,7 +5,7 @@
 --   lune run tools/mirror                                       two players in survival, 6 minutes of the game
 --   lune run tools/mirror mode=sandbox players=3 plain=1 plots=20 minutes=20 loss=5 delay=6
 --
--- mode, maps, players, seed, minutes, length, uneven, every, round, build, zoo, plots, loss, delay, fill, turnover, as and sector are
+-- mode, maps, players, seed, minutes, length, uneven, every, round, build, zoo, plots, loss, delay, fill, turnover, as, sector and planets are
 -- the soak's (tools/soak/init.luau). And besides:
 --
 -- plain     how many of the players have no screen and leave nothing out: what they have wrong as well is no fault of a client's shortcuts
@@ -39,6 +39,7 @@ local given: { [string]: string } = {
 	loss = "0",
 	delay = "0",
 	sector = "",
+	planets = "",
 	fill = "2000",
 	width = "1280",
 	height = "720",
@@ -103,6 +104,7 @@ local mirror = Mirror.new({
 	waits = waits,
 	places = number("places"),
 	as = given.as,
+	planets = if given.planets ~= "" then string.split(given.planets, ",") else nil,
 	sector = if planet ~= nil
 		then { planet = planet, id = tonumber(id) }
 		elseif given.sector ~= "" then given.sector

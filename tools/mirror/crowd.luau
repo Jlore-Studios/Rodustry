@@ -5,9 +5,12 @@
 local Fire = require("../../src/core/entities/Fire") :: any
 local Groups = require("../../src/core/gen/Groups") :: any
 local Puddle = require("../../src/core/entities/Puddle") :: any
+local Team = require("../../src/core/game/Team") :: any
 
--- box: left, bottom, right and top, in world units. Adds to what there is.
-return function(box: { number }, out: { [string]: number })
+-- box: left, bottom, right and top, in world units. Adds to what there is. team: the number of the player's, which the server doesn't tell of
+-- units in its fog.
+return function(box: { number }, out: { [string]: number }, team: number)
+	local viewer = Team.get(team)
 	local function add(kind: string, entity: any)
 		if entity.x >= box[1] and entity.x <= box[3] and entity.y >= box[2] and entity.y <= box[4] then
 			out[kind] = (out[kind] or 0) + 1
@@ -17,7 +20,9 @@ return function(box: { number }, out: { [string]: number })
 		add(`bullet {bullet.type.id}`, bullet)
 	end
 	for _, unit in Groups.unit do
-		add(`unit {unit.type.name}`, unit)
+		if not unit:inFogTo(viewer) then
+			add(`unit {unit.type.name}`, unit)
+		end
 	end
 	for _, entity in Groups.all do
 		local class = getmetatable(entity)

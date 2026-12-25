@@ -51,6 +51,10 @@ An hour (64 minutes) of `survival players=2 every=10 round=10 seed=57 plots=10 p
 375, 364, 376 and 356 MB after each ten minutes, and nothing that a client holds more of from round to round. The only two differences were the
 open pipes below.
 
+Erekir's campaign (`mode=campaign planets=erekir sector=erekir-10 plots=20 delay=6 loss=5 turnover=3600`), seed 71 with 2 players for 12 minutes and seed 73
+with 3 for 8, showed the beam nodes. After that only what is explained below. Then seed 75, 3 players, `minutes=24 every=4 round=8 waits=0,13`:
+72 looks in three sectors, nothing. A client holds a fifth more from the second sector on, whose map is 300 by 300 for 256 by 256, and then stays there. `mode=sandbox zoo=1 seed=72 delay=6 loss=5 waits=9`: 42 looks, nothing.
+
 What it doesn't look at: `WorldView`'s own sheets for crowds (`Strides`, `Bodies`, `Bursts`), `Glides`, the floor's baked images, and
 the interface.
 
@@ -65,6 +69,7 @@ the interface.
 | A belt they come to in a game with fog, or after a pause, is empty where the server's has items, or holds what it had when they last saw it, until something comes over it | Two reasons. What was in the fog when they came to it got no answer, and was never asked for again once the fog was off it. And a belt that slept out of view and was woken there counted as live, so it wasn't asked for as it came into view in the same frame | #686 |
 | In PvP with fog the round ends for everyone, and a new one begins: a player had left while the server waited for the other team | In a pause a team still has who was in it as the pause began, so the server wrote a snapshot for one who was gone, into a list that the host had taken already | #674 |
 | Once a payload conveyor has been in view for about half a minute, no unit flashes white or green any more until they rejoin, and the client gets slower the longer such a conveyor is seen | Its top is cut elsewhere in each frame, and each cut got a pool, a part and a white image of its own. The white images reached their 8 MB, and the pools were never let go of. All cuts of an image from the sixteenth on now share one pool, whose sprites are told their part | #690 |
+| On Erekir a bore, a crusher or a furnace stands still and dark, with its beams faded, though it runs on the server, if it is supplied over beam nodes that were built or changed beyond the screen, or in a sector that has just begun. The same of whatever a diode out of view feeds | A beam node ties itself to those it reaches in its own update, and a diode moves power in its own, and out of view they had none. Nodes out of view look around once a tile has changed, eight a frame, and diodes are always live | #702 |
 
 ## Looked at and found right, or known
 
@@ -92,6 +97,13 @@ the interface.
   (`leakResistance` 1.5). Where the source comes before the pipe in the group, 6.67 is left after a tick, and where it comes after it, 20. The order
   is each side's own, in upstream as well. In the survival game of seed 57 a hydrogen
   one and a cryofluid one were traced as well: the same.
+- A link or setting that a player makes while their own `/sync` is on its way is missing for them, until it is changed again (a power node of seed 71). The world was
+  written before the change, and the server tells everyone of a change but the one who made it (`forward = true`): upstream too.
+- A black tile where a world processor stood in the dark (seed 73, 300, 127). It has `forceDark` and isn't static, and only static blocks have the
+  darkness drawn anew as they go (`Tile.setBlock`): upstream too.
+- Single tiles at the edge of what is discovered that stay black (seed 75: 12 on a map of 90,000 tiles, 3 beside each other at most). The fog is painted as
+  polygons of 20 sides and known by tiles as a circle, "not reflected on the CPU" in upstream's words. The tool goes by the largest patch now.
+- Units in the fog were counted by the tool as missing (an evoke, a merui). It leaves them out now.
 - A liquid source that still holds some of what it was set to before: nothing shows it, and it gives only what it is set to.
 - Which item comes next on a belt or router, one item more or less on it, and how full a pipe between two fillings is: each side's own, in
   upstream as well.
