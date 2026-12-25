@@ -136,6 +136,13 @@ local function rectangle(
 	if clear >= 1 or wide <= 0 or high <= 0 then
 		return
 	end
+	-- What a color runs from, at the left, and to.
+	local gradient = if image then nil else object:FindFirstChildOfClass("UIGradient")
+	local ends, clears = nil :: any, nil :: any
+	if gradient ~= nil then
+		ends, clears = gradient.Color.Keypoints, gradient.Transparency.Keypoints
+		assert(#ends == 2 and #clears == 2 and gradient.Rotation == 0, "glass: a gradient of another kind")
+	end
 	local red, green, blue = 1, 1, 1
 	if color ~= nil then
 		red, green, blue = color.R, color.G, color.B
@@ -173,6 +180,10 @@ local function rectangle(
 				r, g, b, a = sample(pixels, u + across * spanU, v + down * spanV)
 			elseif image then
 				r, g, b = space.pattern(u + across * spanU, v + down * spanV)
+			elseif ends ~= nil then
+				local run = ends[1].Value:Lerp(ends[2].Value, across)
+				r, g, b = run.R, run.G, run.B
+				a = 1 - clears[1].Value - (clears[2].Value - clears[1].Value) * across
 			end
 			a *= 1 - clear
 			if a > 0 then
