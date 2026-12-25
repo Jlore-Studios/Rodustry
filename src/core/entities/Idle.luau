@@ -68,9 +68,6 @@ local AGAIN = 4
 -- What one that rested, and was sure of it, has in `untils` once it is woken: it is asked as soon. If it isn't sure then, it has to say it twice.
 local WOKEN = -3
 
--- How many places `turns` has room for at first. It doubles when there are more.
-local PLACES = 256
-
 export type Idle = {
 	-- By a building's place in the group, from 1: the clock's time until which it rests, 0 if it doesn't, or -1 if it could
 	-- when it was last asked, or -2 or less if it is asked after its next update. And the last pass it had.
@@ -80,9 +77,6 @@ export type Idle = {
 	boosts: { number },
 	-- While it rests: what each update would ask Mathf.chanceDelta, or false if it takes nothing from the random source.
 	draws: { number | false },
-	-- By place, 8 bytes each: the clock's time before which the walk over all needn't look at it. Whoever writes `untils` or `draws` makes it 0
-	-- (Idle.touch), and the walk makes it `untils` once it finds one that rests and draws nothing. So a walk reads this alone of those that rest.
-	turns: buffer,
 	-- While it rests: whether idleFor said FOREVER, which holds at any time scale. Then a boost is no reason to ask again.
 	forever: { boolean },
 	-- While it rests: whether idleFor was sure.
@@ -152,7 +146,6 @@ function Idle.new(): Idle
 		since = {},
 		boosts = {},
 		draws = {},
-		turns = buffer.create(PLACES * 8),
 		forever = {},
 		sure = {},
 		owns = {},
@@ -187,23 +180,6 @@ function Idle.new(): Idle
 		lightBefore = 0,
 		cheats = "",
 	}
-end
-
--- The walk has to look at this one in its next turn: its `untils` or `draws` is another. Whoever writes one of them without this may leave a
--- building without updates (tests/core/entities/IdleTurns.spec.luau).
-local function touch(idle: Idle, place: number)
-	buffer.writef64(idle.turns, place * 8, 0)
-end
-Idle.touch = touch
-
--- One more has come, at this place.
-function Idle.room(idle: Idle, place: number)
-	local turns = idle.turns
-	if place * 8 >= buffer.len(turns) then
-		idle.turns = buffer.create(buffer.len(turns) * 2)
-		buffer.copy(idle.turns, 0, turns)
-	end
-	buffer.writef64(idle.turns, place * 8, 0)
 end
 
 -- These load EntityGroup, which loads this, so they are asked for when they are first needed.
@@ -292,7 +268,6 @@ function Idle.pouring(steps: { any }, does: Pouring)
 end
 -- Where in a Flow the building is, and how often it was still when it was asked.
 local BUILD, STILL = 9, 10
-Idle.BUILD = BUILD
 
 -- Those that have rested since a read of what a server sent changed nothing in them (IdleSync.luau).
 local untouched: { [any]: boolean } = setmetatable({}, { __mode = "k" }) :: any
@@ -390,7 +365,6 @@ local function stand(idle: Idle, place: number, soon: boolean?)
 	end
 	idle.pauses[place] = false
 	idle.untils[place] = if soon then -2 elseif idle.untils[place] > 0 and idle.sure[place] then WOKEN else 0
-	touch(idle, place)
 	if next(untouched) ~= nil then
 		local build = builds().array.items[place]
 		if build ~= nil then
@@ -463,7 +437,6 @@ local function resume(build: any): boolean
 	settle(idle, build, place)
 	idle.pauses[place], idle.pours[place], build.pours = false, flow, flow
 	idle.untils[place], idle.forever[place], idle.owns[place] = SOON, true, 0
-	touch(idle, place)
 	flow[STILL] = 0
 	pouring[flow[1]].scaled(
 		flow,
@@ -616,13 +589,11 @@ function Idle.faster(build: any, scale: number)
 			pouring[idle.pours[place][1]].scaled(idle.pours[place], scale, 0)
 		elseif not idle.forever[place] and scale > idle.paces[place] then
 			idle.owns[place], idle.untils[place] = 0, SOON
-			touch(idle, place)
 		end
 		untouched[build] = nil
 		rescale(idle, place, scale)
 	elseif till == -1 then
 		idle.untils[place] = -2
-		touch(idle, place)
 	else
 		-- it may stand still
 		rescale(idle, place, scale)
@@ -659,7 +630,6 @@ function Idle.lasts(build: any)
 		and group.array.items[place] == build
 	then
 		idle.untils[place] = math.min(idle.owns[place], ends(build, countedTo(idle, place)))
-		touch(idle, place)
 	end
 end
 
@@ -1398,7 +1368,6 @@ function Idle.rest(build: any, ticks: number)
 	idle.owns[place], idle.paces[place] = idle.untils[place], 0
 	idle.since[place], idle.boosts[place] = idle.pass, idle.pass
 	idle.draws[place], idle.forever[place], idle.sure[place] = false, ticks >= FOREVER, false
-	touch(idle, place)
 	if build.trusts then
 		idle.longest = math.min(idle.longest, build.trusts)
 	end
@@ -1429,7 +1398,6 @@ local function tidy(idle: Idle)
 			elseif Idle.check == nil then
 				-- its rest is over by the time of its turn in this pass, where Idle.more asks it
 				idle.forever[place], idle.owns[place], untils[place] = false, 0, SOON
-				touch(idle, place)
 			end
 		end
 	end
@@ -1505,7 +1473,6 @@ function Idle.boostLeft(build: any, left: number)
 	if idle ~= nil and place > 0 and idle.untils[place] > 0 then
 		-- in no pass, as snapshots come between them
 		idle.untils[place] = math.min(idle.untils[place], ends(build, idle.clock))
-		touch(idle, place)
 	end
 end
 
@@ -1538,7 +1505,6 @@ function Idle.more(idle: Idle, build: any, place: number): boolean
 	end
 	idle.draws[place] = draw or false
 	idle.untils[place] = idle.clock + ticks
-	touch(idle, place)
 	if build.timeScale ~= 1 then
 		local now = idle.clock - Time.delta
 		if build.timeScaleDuration - Time.delta <= 0.5 then
@@ -1549,7 +1515,6 @@ function Idle.more(idle: Idle, build: any, place: number): boolean
 			now = idle.clock
 		end
 		idle.untils[place] = math.min(idle.untils[place], ends(build, now))
-		touch(idle, place)
 	end
 	return true
 end
@@ -1568,7 +1533,6 @@ function comesToPour(idle: Idle, build: any, place: number): boolean
 	idle.pours[place], build.pours, idle.pauses[place] = flow, flow, false
 	idle.untils[place], idle.since[place], idle.boosts[place] = SOON, idle.pass, idle.pass
 	idle.draws[place], idle.forever[place], idle.sure[place] = false, true, false
-	touch(idle, place)
 	idle.owns[place], idle.paces[place] = 0, 0
 	if build.timeScale ~= 1 then
 		-- half a tick before is early enough for any rounding
@@ -1591,16 +1555,13 @@ function Idle.ask(idle: Idle, build: any, place: number)
 	if ticks < LEAST then
 		local mark = untils[place]
 		untils[place] = if mark <= -2 and mark > -2 - AGAIN then mark - 1 else 0
-		touch(idle, place)
 	elseif untils[place] == -1 or untils[place] == -2 or sure then
 		idle.owns[place], idle.paces[place] = idle.clock + ticks, build.timeScale
 		untils[place] = math.min(idle.owns[place], ends(build, idle.clock))
 		idle.since[place], idle.boosts[place] = idle.pass, idle.pass
 		idle.draws[place], idle.forever[place], idle.sure[place] = draw or false, ticks >= FOREVER, sure or false
-		touch(idle, place)
 	else
 		untils[place] = -1
-		touch(idle, place)
 	end
 end
 
@@ -1654,7 +1615,6 @@ function Idle.calm(idle: Idle, build: any, place: number, still: boolean)
 		idle.pauses[place] = does.resumes and flow
 		idle.owns[place], idle.paces[place] = idle.clock + ticks, build.timeScale
 		idle.untils[place] = math.min(idle.owns[place], ends(build, idle.clock))
-		touch(idle, place)
 		idle.forever[place] = ticks >= FOREVER
 	end
 end

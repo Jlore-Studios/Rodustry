@@ -134,9 +134,6 @@ function EntityGroup.updatePhysics(self: EntityGroup)
 	collisions():updatePhysics(self)
 end
 
--- Where in a Flow its building is.
-local BUILD = Idle.BUILD
-
 -- Asked for one that is awake: whether it has its update now, and for how many ticks from now on it has none, if that is known. The
 -- other arguments are whether its rest has just ended by its own clock, and what it is due besides this pass, in ticks. The last result
 -- is asked after the update whether it is longer than that.
@@ -175,15 +172,7 @@ local function updateAwake(self: EntityGroup, idle: Idle.Idle, filter: Filter?)
 				)
 		elseif check == nil then
 			if holds == nil then
-				local turns = idle.turns
-				while true do
-					while place <= size and buffer.readf64(turns, place * 8) > clock do
-						place += 1
-					end
-					if place > size or pours[place] or untils[place] <= clock or draws[place] then
-						break
-					end
-					buffer.writef64(turns, place * 8, untils[place])
+				while place <= size and untils[place] > clock and not draws[place] do
 					place += 1
 				end
 			else
@@ -199,24 +188,7 @@ local function updateAwake(self: EntityGroup, idle: Idle.Idle, filter: Filter?)
 		if filter ~= nil then
 			Time.delta = delta
 		end
-		-- one that only passes its liquid on is looked up nowhere else
-		local flow = pours[place]
-		if flow and check == nil and filter == nil then
-			idle.at = place
-			-- its step is the first in it (LiquidFlow.luau)
-			local done, still = flow[1](idle, flow, delta)
-			if not done then
-				done, still = Idle.boostEnds(idle, flow[BUILD], place, delta)
-			end
-			if done then
-				if (pass + place) % every < 1 and pours[place] then
-					Idle.calm(idle, flow[BUILD], place, still)
-				end
-				self.indexField += 1
-				continue
-			end
-		end
-		local item = if flow then flow[BUILD] else array.items[place]
+		local item = array.items[place]
 		local till, roused, pause, after = untils[place], false, nil :: number?, nil :: After?
 		if till > 0 then
 			local slot = idle.flows[place]
@@ -229,7 +201,23 @@ local function updateAwake(self: EntityGroup, idle: Idle.Idle, filter: Filter?)
 				-- it isn't there any more, and has an update of its own
 				till = 0
 			end
+			local flow = pours[place]
 			if flow then
+				if check == nil and filter == nil then
+					idle.at = place
+					-- its step is the first in it (LiquidFlow.luau)
+					local done, still = flow[1](idle, flow, delta)
+					if not done then
+						done, still = Idle.boostEnds(idle, item, place, delta)
+					end
+					if done then
+						if (pass + place) % every < 1 and pours[place] then
+							Idle.calm(idle, item, place, still)
+						end
+						self.indexField += 1
+						continue
+					end
+				end
 				idle.at = place - 1
 				Idle.settle(idle, item, place)
 				Idle.stand(idle, place, true)
@@ -295,7 +283,6 @@ local function updateAwake(self: EntityGroup, idle: Idle.Idle, filter: Filter?)
 			else
 				-- One before it left, and it has another turn.
 				untils[place] = 0
-				Idle.touch(idle, place)
 			end
 		end
 		-- One that has come to rest has nobody to wait for.
@@ -574,7 +561,6 @@ function EntityGroup.add(self: EntityGroup, type_: any)
 	if idle ~= nil then
 		idle.untils[self.array.size], idle.since[self.array.size], idle.holds[self.array.size] = 0, 0, 0
 		idle.froms[self.array.size], idle.owns[self.array.size], idle.paces[self.array.size] = -1, 0, 0
-		Idle.room(idle, self.array.size)
 		Idle.came(idle, type_, self.array.size)
 	end
 
