@@ -617,6 +617,26 @@ function LiquidFlow.ofSolidPump(build: any): Flow?
 	return flow
 end
 
+-- For one that makes a liquid and does more besides (WorkFlow.luau): whom it gives that to. Nil if it can't have a Flow now.
+function LiquidFlow.gives(build: any, liquid: any, scaling: number): Flow?
+	local flow = new(build, liquid, router, scaling)
+	return if flow ~= nil and drain(flow) then flow else nil
+end
+
+-- How much of its liquid it holds, or nil if whom it gives to has to be worked out again. And how much it can.
+function LiquidFlow.holds(flow: Flow): (number?, number)
+	return if flow[LINKS] and flow[LINKS] ~= ItemBridge.changes then nil else flow[LIQUIDS][flow[SLOT]], flow[CAPACITY]
+end
+
+-- It has made that much more, or as much as there is room for (GenericCrafterBuild.updateTile, LiquidModule.add).
+function LiquidFlow.fill(flow: Flow, amount: number)
+	local held = flow[LIQUIDS][flow[SLOT]]
+	hold(flow, f32(held + math.min(amount, f32(flow[CAPACITY] - held))))
+	flow[MODULE].currentField = flow[LIQUID]
+end
+
+LiquidFlow.give = pour
+
 --#endregion
 
 -- It has another time scale from now on, or keeps the one it has until the clock says `ends`.

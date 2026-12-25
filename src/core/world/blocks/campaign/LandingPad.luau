@@ -55,6 +55,7 @@ local Time = require("../../../arc/util/Time")
 local Tmp = require("../../../arc/util/Tmp")
 local TypeIO = require("../../../io/TypeIO")
 local Vars = require("../../../Vars")
+local WorkFlow = require("../production/WorkFlow")
 
 local f32 = Num.f32
 local SystemCursor = Graphics.Cursor.SystemCursor
@@ -218,16 +219,30 @@ local refused = -1
 -- One that waits for somebody to take its items, or for its cooldown. One of them has to keep the time for all (updateTimers): the
 -- first, which is the one that did in this tick.
 function LandingPadBuild.idleFor(self: LandingPadBuild, updated: boolean?): number
-	local items = self.items
+	local items, wet = self.items, self.efficiency > 0
 	if self.arriving ~= nil or LandingPad.keeper == self then
 		return 0
 	elseif items:total() > 0 then
 		local blocked = if updated and refused == self.id then self:waitsForTakers() else self:dumpBlocked()
-		return if blocked then Idle.steady(self) else 0
+		if not blocked then
+			return 0
+		elseif wet then
+			-- the more water comes, the better
+			Idle.watchLess(self.liquids, self)
+		end
+		return Idle.steady(self, wet)
 	elseif self.cooldown > 0 then
 		return math.min(Idle.steady(self), self.cooldown * self.block.cooldownTime / self.timeScale - 0.5)
 	end
 	return if self.configField == nil or self.efficiency <= 0 then Idle.steady(self) else 0
+end
+
+-- One that gives away what has landed has its updates done from a list (WorkFlow.luau).
+function LandingPadBuild.flowFor(self: LandingPadBuild): { any }?
+	if getmetatable(self).updateTile ~= LandingPadBuild.updateTile or (refused == self.id and self.efficiency > 0) then
+		return nil
+	end
+	return WorkFlow.ofPad(self)
 end
 
 function LandingPadBuild.catchUp(self: LandingPadBuild, idle: any, from: number, to: number)
