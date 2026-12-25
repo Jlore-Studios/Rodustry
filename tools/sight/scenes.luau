@@ -421,7 +421,9 @@ scenes["ground"] = {
 			for dx = 0, 5 do
 				for dy = 0, 5 do
 					local tile = Vars.world:tile(x + dx, y + dy)
-					tile:setFloor(floor)
+					-- A vent is three by three tiles, and maps have none that lie over each other.
+					local own = floor.checkAdjacent == nil or dx < 3 and dy < 3
+					tile:setFloor(if own then floor else floor.parent:asFloor())
 					if dx >= 3 and dx < 5 and dy >= 1 and dy < 4 and #overlays > 0 then
 						tile:setOverlay(overlays[i % #overlays + 1])
 					end
