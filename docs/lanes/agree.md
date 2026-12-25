@@ -45,6 +45,11 @@ connection for gone. So no run before that one says anything of what players do 
 taking over a turret, carrying blocks), but for what they hold down from the start. They have a connection that sends
 nothing now, and a spec counts them.
 
+Two of the hidden maps differed in `sleepTime`, how long a belt has been empty: one in BeltFlow's lists keeps its count
+when an overdrive projector reaches it, where upstream's goes back to 0. Its rest ends before the boost does, which puts
+that right, so it falls asleep in the same tick: tried in 144 worlds whose ticks were laid so that the two ends meet. The
+tool passes over that count while the boost lasts, and only then.
+
 What the tool can't see: something done wrong on both sides. `idleFor` runs on the quick side alone, so a side effect in
 it shows here, where `tools/bases --check` can't see it. A mistake in the port that both sides share takes Java
 (`tools/parity/fuzz`).
