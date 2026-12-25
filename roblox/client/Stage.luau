@@ -18,6 +18,7 @@ local CameraRig = require("./render/CameraRig")
 local PartBackend = require("./render/PartBackend")
 local SpriteFrame = require("./render/SpriteFrame")
 local Detail = require("./Detail")
+local Longer = require("./Longer")
 local Slow = require("./Slow")
 local Turns = require("./Turns")
 local WorldView = require("./render/WorldView")
@@ -91,6 +92,8 @@ export type Stage = typeof(setmetatable(
 			cost: number?,
 			typical: number?,
 			apart: number?,
+			-- How much time each may hold.
+			longest: number?,
 			forget: ((self: any) -> ())?,
 		}?,
 		-- What the last of the game's frames cost that Slow heard of.
@@ -302,6 +305,7 @@ local function aim(self: Stage)
 	local unit = if player ~= nil and not player:dead() then player.unit else nil
 	local ahead, along, went = self.unitAhead, self.playerAhead, at - self.since
 	self.since = at
+	local FAR = Glides.far(went)
 	if unit ~= self.unit then
 		self.unit = unit
 		ahead:forget()
@@ -318,7 +322,7 @@ local function aim(self: Stage)
 	local unitX, unitY = unit.x - ahead.x, unit.y - ahead.y
 	local follows = ahead.known
 		and (moveX - unitX) ^ 2 + (moveY - unitY) ^ 2 <= moveX * moveX + moveY * moveY
-		and unitX * unitX + unitY * unitY <= Glides.Ahead.FAR ^ 2
+		and unitX * unitX + unitY * unitY <= FAR * FAR
 	local vx, vy = 0, 0
 	if Vars.state:isPaused() then
 		vx, vy = 0, 0
@@ -327,7 +331,7 @@ local function aim(self: Stage)
 	elseif ahead.known and went > 0 then
 		-- One on the ground may stand before a wall, however fast it means to go.
 		vx, vy = (unit.x - ahead.x) / went, (unit.y - ahead.y) / went
-		if math.abs(vx * went) > Glides.Ahead.FAR or math.abs(vy * went) > Glides.Ahead.FAR then
+		if math.abs(vx * went) > FAR or math.abs(vy * went) > FAR then
 			vx, vy = 0, 0
 		end
 	end
@@ -348,6 +352,10 @@ function Stage.between(self: Stage, seconds: number, at: number)
 			Slow.cost(not self.rests, pace.cost)
 		end
 		Slow.frame(seconds, typical, apart)
+		Longer.frame(apart)
+		if pace ~= nil and pace.longest ~= nil then
+			pace.longest = Longer.longest()
+		end
 	end
 	local view, glides = self.view, self.glides
 	if view == nil or view.hidden or self.showing or glides.eye.height == 0 then
