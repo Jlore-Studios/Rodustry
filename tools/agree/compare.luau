@@ -127,10 +127,12 @@ export type Compared = {
 	count: number,
 	-- By kind and field: how many differ there.
 	kinds: { [string]: number },
+	-- How many that do no harm are in a save all the same, and so in the hash.
+	saved: number,
 }
 
 function compare.sides(plain: Side, quick: Side, ignore: { [string]: boolean }?, both: boolean?): Compared
-	local out: Compared = { differences = {}, count = 0, kinds = {} }
+	local out: Compared = { differences = {}, count = 0, kinds = {}, saved = 0 }
 	local of, kind = "", ""
 	-- Whether both of a building stand still.
 	local still = false
@@ -139,6 +141,12 @@ function compare.sides(plain: Side, quick: Side, ignore: { [string]: boolean }?,
 
 	local function differs(path: string, a: any, b: any)
 		local field = `{kind}{(string.gsub(path, "%[%d+%]", "[]"))}`
+		-- With less coolant than an update takes, this goes by how long its last update was. It asks its coolant itself, and the next update writes
+		-- this anew before anyone reads it, also after a load.
+		if field == "force-projector.optionalEfficiency" and a > 0 and b > 0 then
+			out.saved += 1
+			return
+		end
 		if
 			HARMLESS[field]
 			-- Two versions of the game don't have all the same fields.
