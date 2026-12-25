@@ -1078,8 +1078,10 @@ function BeltFlow.gone(build: any)
 		return
 	end
 	local slot = build.flowSlot
-	for _, other in build.proximity do
-		if other.flow == flow and flow.nexts[other.flowSlot] == slot then
+	-- not only its proximity: one that is derelict by now has nobody there, and is still the next one of who is behind it
+	for side = 0, 3 do
+		local other = build:nearby(side)
+		if other ~= nil and other.flow == flow and flow.nexts[other.flowSlot] == slot then
 			flow.nexts[other.flowSlot] = 0
 		end
 	end
