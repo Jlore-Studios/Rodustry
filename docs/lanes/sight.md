@@ -138,7 +138,8 @@ What it tells and is none that a player sees, all of a few pixels:
 
 - A row at the edge of a list that is rolled: an icon that ends between two pixels there is cut to one of them.
 - The ends of the ring around the player's health, whose pieces are rounded each by itself.
-- Hairlines in shapes of several triangles while they are see-through (the loading bars as they come): `joins` covers only what is opaque.
+- Faint lines in shapes of several triangles about halfway through a fade. (Look at the picture before you put something here: these were lines
+  of full strength through the loading screen's stripes at first, and passed for this.)
 - The logic editor's soft shadows as they open, and a unit's mark that sticks out a little at the small map's edge: a turned image isn't cut.
 - The editor's floor comes piece by piece after it opens (`Charts`, 10 ms a frame), and its grid lies half a pixel off.
 
@@ -193,7 +194,8 @@ each of the fixes 4 to 7 below was taken out: every one was told of.
 10. Units on the small and the large map were their own dark icons, tinted, where upstream fills their shape with their team's color. The interface
    had no white images (`Whites`), which the world shows such a color with.
 11. The bars beside a player's health had dark hairlines through them: Roblox rounds each turned triangle to whole pixels by itself, so two
-   that touch leave gaps. A strip covers what they have in common (`ScreenBackend.joins`), if the shape is opaque.
+   that touch leave gaps. A strip covers what they have in common (`ScreenBackend.joins`). So had the loading screen's
+   stripes for the half second in which it fades: on what isn't opaque the strip is clearer than the shape, since it shows twice beside a gap.
 12. The color picker's bars for saturation, brightness and alpha were one flat color, a quad's average, where upstream's run from one color to the
    other. A rectangle's color may run now, on the screen (`Backend.Look.runs`, a UIGradient).
 
@@ -235,13 +237,13 @@ Each screen as it opened, after each of two rounds of changes behind it, and aft
 | `campaign` (the planets, sectors, a launch) | 20 | 20, at `small` | 40 s |
 | `players` | 16 | 16 | 15 s |
 
-Four processes at once make that a quarter. Beside upstream's own scene (`interface`), some 3,500 looks:
+Four processes at once make that a quarter. Beside upstream's own scene (`interface`), some 6,000 looks:
 
 | Size | Lists |
 | --- | --- |
-| `window` | `game`, `full` (half), `menu` (parts 1 to 4 of 6), `editor`, `players`, `categories`, `hints`, `blocks` (parts 1 and 2 of 8), `campaign`, `hands`; at a scale of 150 % `menu` (half), `editor` (a third), `game`; at 70 % `menu` (a sixth), `campaign` |
+| `window` | `game`, `full`, `menu`, `editor`, `players`, `categories`, `hints`, `blocks` (parts 1 and 2 of 8), `campaign`, `hands`; at a scale of 150 % `menu` (half), `editor` (a third), `game`; at 70 % `menu` (a sixth), `campaign` |
 | `phone` | `menu`, `full`, `editor`, `game`, `players`, `campaign`, `hints` (a quarter), `hands`; at 150 % `blocks` (an eighth); at 70 % `game` |
-| `upright` | `menu` (6 of 8), `full` (half), `editor` (a third), `game`, `blocks` (an eighth), `hands` |
+| `upright` | `menu`, `full` (half), `editor` (a third), `game`, `blocks` (an eighth), `hands` |
 | `low` | `game`, `full` (half), `editor` (a third), `campaign`; at 150 % `hands` |
 
 It found the faults 10 to 12, and since they are mended nothing that a player sees. What isn't in the table wasn't run.

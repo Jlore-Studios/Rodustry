@@ -784,20 +784,25 @@ local tests = {
 			end
 
 			-- The bars beside a player's health lean by as much as they are high (HudFragment's SideBar), and one that is long
-			-- and thin has a rectangle and two ends.
-			local gaps, over = 0, 0
-			for n = 0, 39 do
+			-- and thin has a rectangle and two ends. The other half are the loading screen's stripes (WarningBar) as it fades:
+			-- there a gap is a point that has less than half of what it should.
+			local gaps, over, faded = 0, 0, 0
+			for n = 0, 79 do
+				local alpha = if n < 40 then 1 else (n - 39) / 41
 				local x, y = 20 + n * 0.13, 20 + n * 0.21
 				local thick, lean, high = 10 + n % 7, (n % 5) * 8 - 16, 14 + n
+				if alpha < 1 then
+					thick, lean, high = 40, 40, 24
+				end
 				local corners = { x, y, x + thick, y, x + thick + lean, y + high, x + lean, y + high }
 				shown:frame(function()
-					Draw.color(1, 0, 0)
+					Draw.color(1, 0, 0, alpha)
 					Fill.quad(table.unpack(corners))
 				end)
 				local objects = {}
 				for _, object in shown.backend.gui:GetDescendants() do
 					if object.Visible and object.Name ~= "Layer" then
-						table.insert(objects, covering(object))
+						table.insert(objects, { covering(object), object })
 					end
 				end
 				assert.truthy(#objects > 0)
@@ -811,19 +816,30 @@ local tests = {
 						if math.abs(within) < 1.5 then
 							continue
 						end
-						local covered = false
+						local clear = 1
 						for _, object in objects do
-							covered = covered or object(px, py)
+							if object[1](px, py) then
+								local o = object[2]
+								clear *= if o.ClassName == "Frame"
+									then o.BackgroundTransparency
+									else o.ImageTransparency
+							end
 						end
-						if within > 0 and not covered then
-							gaps += 1
-						elseif within < 0 and covered then
+						if within > 0 and 1 - clear < alpha / 2 then
+							if alpha < 1 then
+								faded += 1
+							else
+								gaps += 1
+							end
+						elseif within < 0 and clear < 1 then
 							over += 1
 						end
 					end
 				end
 			end
 			assert.equal(`{gaps} gaps, {over} over`, "0 gaps, 0 over")
+			-- Six points in a stripe at most. Without what covers them there are 45.
+			assert.truthy(faded <= 240, `{faded} gaps in 40 stripes that fade`)
 		end)
 	end,
 }

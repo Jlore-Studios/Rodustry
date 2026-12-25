@@ -3604,20 +3604,45 @@ function SpriteFrame.quad(self: SpriteFrame, list: any, i: number, outside: (num
 	self:shape(x1, y1, x2, y2, x3, y3, x4, y4, color, alpha, false)
 end
 
--- Whether the lines that the parts of a shape have in common are covered: what isn't opaque would show twice there.
-local function joined(self: SpriteFrame, alpha: number): boolean
+-- Whether the lines that the parts of a shape have in common are covered.
+local function joined(self: SpriteFrame): boolean
 	local backend: any = self.backend
-	return alpha >= 1 and backend.joins ~= nil and backend:joins()
+	return backend.joins ~= nil and backend:joins()
 end
 
--- Covers the line that two parts of an opaque shape have in common, at their level.
-local function join(self: SpriteFrame, level: number, x1: number, y1: number, x2: number, y2: number, color: number)
+-- Covers the line that two parts of a shape have in common, at their level.
+local function join(
+	self: SpriteFrame,
+	level: number,
+	x1: number,
+	y1: number,
+	x2: number,
+	y2: number,
+	color: number,
+	alpha: number
+)
 	local dx, dy = x2 - x1, y2 - y1
+	-- What isn't opaque shows twice beside a gap. This clear, it is as much too solid there as it is too clear in the gap, and
+	-- where that is much, it is thinner.
+	local wide, clear = if alpha < 0.75 then 1 else JOIN, alpha / (2 - alpha)
 	-- A little shorter, so that its corners stay within the shape.
 	local long = math.sqrt(dx * dx + dy * dy) - (JOIN - 1)
 	if long >= 1 then
 		local rotation = math.deg(math.atan2(dy, dx)) % 360
-		show(self, rectPool(self), (x1 + x2) / 2, (y1 + y2) / 2, level, rotation, long, JOIN, false, false, color, 1)
+		show(
+			self,
+			rectPool(self),
+			(x1 + x2) / 2,
+			(y1 + y2) / 2,
+			level,
+			rotation,
+			long,
+			wide,
+			false,
+			false,
+			color,
+			clear
+		)
 	end
 end
 
@@ -3656,9 +3681,9 @@ function SpriteFrame.shape(
 			local level = self.levels:place(x, y, width, height, rotation)
 			show(self, pool, x, y, level, rotation, width, height, false, false, color, alpha)
 			-- Where a line's rectangle meets its ends.
-			if ends ~= nil and rect.height >= 2 * JOIN and not self.scissored and joined(self, alpha) then
+			if ends ~= nil and rect.height >= 2 * JOIN and not self.scissored and joined(self) then
 				for _, e in ends do
-					join(self, level, e[3], e[4], e[5], e[6], color)
+					join(self, level, e[3], e[4], e[5], e[6], color, alpha)
 				end
 			end
 		end
@@ -3672,7 +3697,7 @@ end
 function SpriteFrame.wedges(self: SpriteFrame, shapes: { { number } }, color: number, alpha: number)
 	local triangles, clip = self.triangles, self.clip
 	table.clear(triangles)
-	local joins: { { number } }? = if joined(self, alpha) then {} else nil
+	local joins: { { number } }? = if joined(self) then {} else nil
 	local left, bottom, right, top = math.huge, math.huge, -math.huge, -math.huge
 	for _, points in shapes do
 		local minX, minY, maxX, maxY = math.huge, math.huge, -math.huge, -math.huge
@@ -3705,7 +3730,7 @@ function SpriteFrame.wedges(self: SpriteFrame, shapes: { { number } }, color: nu
 	end
 	if joins ~= nil then
 		for _, line in joins do
-			join(self, level, line[1], line[2], line[3], line[4], color)
+			join(self, level, line[1], line[2], line[3], line[4], color, alpha)
 		end
 	end
 end
