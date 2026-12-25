@@ -178,9 +178,9 @@ function lib.images(host: Host, rows: { any }, pictures: { [string]: { number } 
 		drawn[name] = image
 		table.insert(interface, { name, "", image.width, image.height } :: { any })
 	end
-	local name = wordmark.image()
-	drawn[OwnName.SPRITE] = name
-	table.insert(interface, { OwnName.SPRITE, "", name.width, name.height } :: { any })
+	local plate = wordmark.image()
+	drawn[OwnName.SPRITE] = plate
+	table.insert(interface, { OwnName.SPRITE, "", plate.width, plate.height } :: { any })
 	pack(host, "environment", floor, out)
 	pack(host, "ui", interface, out, drawn)
 	pack(host, "sprites", rest, out)

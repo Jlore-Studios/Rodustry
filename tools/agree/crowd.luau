@@ -110,7 +110,7 @@ function crowd.one(theme: string, seed: number): Object
 	local text: string? = nil
 	local fs = require("@lune/fs")
 	loader.new("native", nil, {
-		["@lune/process"] = { args = { theme, tostring(seed), "1" }, exit = function() end },
+		["@lune/process"] = { args = { theme, tostring(seed), "1" }, env = {}, exit = function() end },
 		["@lune/fs"] = {
 			readFile = fs.readFile,
 			writeDir = function() end,
