@@ -214,6 +214,9 @@ frames, so it can't show what `early` gains.
 | 500, 300 | 1687 | 1273 |
 | 200, 350 | 1477 | 920 |
 
+`tests/roblox/Beginning.spec` looked at one frame and expected a marker's text in it, but the world is drawn in every other frame there (`Stage`), and which those are depends on when the floor
+was whole. It asks `Turns.draws` now which frame draws the world, and passes with main's client too. What it expects is what it was.
+
 **The long frame of a jump stays.** Zoomed out one is 118 to 190 ms in Studio, main's 97 to 153, with 6 to 12 of our script. It is the parts: up to 2,800 made and 5,000 moved in one frame. A limit of
 800 a frame for what stands in chunks was built, tried and taken out: the fullest frame still made 2,771 parts for 2,872, since some 2,000 of them, and 2,700 of 3,539 moved, are drawn anew in each frame (conveyors, turrets,
 lasers). To spread those the core would have to draw the buildings themselves by and by.
