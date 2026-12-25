@@ -95,11 +95,11 @@ function PosComp.trns(entity: any, x: any, y: number?)
 end
 
 function PosComp.tileX(entity: any): number
-	return tileOf(entity.x)
+	return toTile(entity.x)
 end
 
 function PosComp.tileY(entity: any): number
-	return tileOf(entity.y)
+	return toTile(entity.y)
 end
 
 -- Returns air if this unit is on a non-air top block.
