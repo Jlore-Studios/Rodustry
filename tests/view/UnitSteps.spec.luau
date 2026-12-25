@@ -13,12 +13,14 @@ local Groups: any = require("../../src/core/gen/Groups")
 local Mathf: any = require("../../src/core/arc/math/Mathf")
 local Num = require("../../src/core/java/Num")
 local Rand: any = require("../../src/core/arc/math/Rand")
+local Seq: any = require("../../src/core/arc/struct/Seq")
 local Sounds: any = require("../../src/core/gen/Sounds")
 local StatusEffects: any = require("../../src/core/content/StatusEffects")
 local Team: any = require("../../src/core/game/Team")
 local Time: any = require("../../src/core/arc/util/Time")
 local UnitSteps = require("../../src/view/UnitSteps")
 local Vars: any = require("../../src/core/Vars")
+local Weapon: any = require("../../src/core/type/Weapon")
 local assert = require("../assert")
 local busyworld = require("../roblox/busyworld")
 local heap = require("../../tools/memory/heap")
@@ -89,6 +91,7 @@ local function row(unit: any): Row
 	for i, ability in unit.abilities do
 		note(out, `ability{i}.`, ability)
 	end
+	out.statuses = unit.statuses.size
 	for i, entry in unit.statuses do
 		note(out, `status{i}.`, entry)
 		out[`status{i}.effect`] = entry.effect.name
@@ -131,6 +134,8 @@ type Played = {
 	-- What was heard of each unit in each frame, but for its weapons.
 	heard: { { [string]: number } },
 	bullets: number,
+	-- In which frames each let go of a shot, by the unit.
+	shots: { { number } },
 }
 
 type Play = {
@@ -141,6 +146,15 @@ type Play = {
 	whole: boolean?,
 	-- Where the camera is, or it sees all.
 	x: number?,
+	-- Whether all are of one team, so that chance doesn't say who is hit.
+	peace: boolean?,
+	-- How many times as long the frames are.
+	longer: number?,
+	-- Whom the player points at, and whom they have selected, by the unit.
+	points: number?,
+	selects: number?,
+	-- What else happens before a frame's update.
+	before: ((frame: number, units: { any }) -> ())?,
 }
 
 -- Plays the units, updated by run. The server's word is the same each time.
@@ -155,8 +169,9 @@ local function played(run: (frame: number) -> (), how: Play): Played
 		return math.floor(clock * 1000 / 60)
 	end
 	Time.setInternalTime(0)
-	local out: Played = { rows = {}, names = {}, chance = {}, short = {}, steps = {}, heard = {}, bullets = 0 }
-	local step, glide = UnitSteps.step, UnitSteps.glide
+	local out: Played =
+		{ rows = {}, names = {}, chance = {}, short = {}, steps = {}, heard = {}, bullets = 0, shots = {} }
+	local step, glide, release = UnitSteps.step, UnitSteps.glide, Weapon.release
 	local frames = how.frames or FRAMES
 	local ok, why = pcall(function()
 		busyworld.look(how.x or 360, 260, 1)
@@ -166,13 +181,14 @@ local function played(run: (frame: number) -> (), how: Play): Played
 		for i, name in names() do
 			-- Over the river, the drills, the belts and the walls.
 			local x, y = 80 + i % 8 * 60, 8 + i // 8 * 56
-			local unit = Vars.content:unit(name):spawn(if i % 2 == 0 then Team.crux else Team.sharded, x, y)
+			local unit =
+				Vars.content:unit(name):spawn(if i % 2 == 0 or how.peace then Team.crux else Team.sharded, x, y)
 			units[i], out.names[i], number[unit], out.steps[i] = unit, name, i, {}
 			local kind = unit.type
 			for _, sound in { kind.loopSound, kind.moveSound, kind.tankMoveSound } do
 				hears[sound] = sound ~= Sounds.none
 			end
-			ways[i] = { x = x, y = y, rotation = 20 }
+			ways[i], out.shots[i] = { x = x, y = y, rotation = 20 }, {}
 			unit.team:data():updateCount(unit.type, 1000)
 			if i % 5 == 0 then
 				table.insert(unit.abilities, ArmorPlateAbility.new())
@@ -196,6 +212,21 @@ local function played(run: (frame: number) -> (), how: Play): Played
 			end
 			step(unit, kind)
 		end
+		function Weapon.release(self: any, unit: any, mount: any)
+			if number[unit] ~= nil then
+				table.insert(out.shots[number[unit]], at)
+			end
+			release(self, unit, mount)
+		end
+		local input: any = setmetatable({}, { __index = Core.input })
+		Core.input = input
+		function input.mouseWorldX(): number
+			return if how.points ~= nil then units[how.points].x + 3 else -1000
+		end
+		function input.mouseWorldY(): number
+			return if how.points ~= nil then units[how.points].y - 3 else -1000
+		end
+		Vars.control.input.selectedUnits = if how.selects ~= nil then Seq.with(units[how.selects]) else Seq.new()
 		if how.whole then
 			function UnitSteps.glide(unit: any)
 				unit:interpolate()
@@ -213,7 +244,7 @@ local function played(run: (frame: number) -> (), how: Play): Played
 				Vars.state.rules.env = how.env
 			end
 			-- Frames aren't all as long.
-			Time.delta = f32(1 + frame % 3 * 0.25)
+			Time.delta = f32((1 + frame % 3 * 0.25) * (how.longer or 1))
 			clock += Time.delta
 			Time.update()
 			for i, unit in units do
@@ -257,6 +288,9 @@ local function played(run: (frame: number) -> (), how: Play): Played
 			end
 			Groups.bullet:updatePhysics()
 			Groups.unit:updatePhysics()
+			if how.before ~= nil then
+				how.before(frame, units)
+			end
 			run(frame)
 			local seen = {}
 			for i, unit in units do
@@ -267,7 +301,7 @@ local function played(run: (frame: number) -> (), how: Play): Played
 			out.bullets = math.max(out.bullets, Groups.bullet:size())
 		end
 	end)
-	UnitSteps.step, UnitSteps.glide = step, glide
+	UnitSteps.step, UnitSteps.glide, Weapon.release = step, glide, release
 	net.client, Time.delta = clientOf, delta
 	busy.close()
 	if not ok then
@@ -329,6 +363,26 @@ local function hear(want: Played, got: Played, slack: number)
 	assert.truthy(heard > 200, `{heard} heard`)
 end
 
+-- As roblox/client/Turns has a late client's frames: the first of three draws the world, and what waits for
+-- the picture has its turn in the last.
+local function pictures(frame: number)
+	local since = (frame - 1) % 3
+	FarUnits.update(since ~= 1, since ~= 2)
+end
+
+-- The same with the switch as it is told in each frame.
+local function switched(on: (frame: number) -> boolean): (frame: number) -> ()
+	return function(frame: number)
+		local before = FarUnits.ONCE
+		FarUnits.ONCE = on(frame)
+		local ok, why = pcall(pictures, frame)
+		FarUnits.ONCE = before
+		if not ok then
+			error(why, 0)
+		end
+	end
+end
+
 local tests = {
 	["every kind of unit is as upstream's update has it, in every frame"] = function()
 		local want = play(all)
@@ -387,6 +441,116 @@ local tests = {
 		-- What sounds as it goes is heard in the frames between.
 		-- A weapon's recoil is in a unit's speed once it has shot.
 		hear(each, got, 0.15)
+	end,
+
+	["a calm one in view has one update for each picture, and all else as ever: shots, statuses, shields and where it is"] = function()
+		local FRAMES, how = 360, { frames = 360, longer = 3, peace = true }
+		local want = play(
+			switched(function()
+				return false
+			end),
+			how
+		)
+		local got = play(
+			switched(function()
+				return true
+			end),
+			how
+		)
+		local once, shots, lasted = 0, 0, 0
+		for i, name in want.names do
+			local steps, before = got.steps[i], want.steps[i]
+			for frame = 1, FRAMES do
+				local own, unit = got.rows[frame][i], want.rows[frame][i]
+				assert.equal(
+					{ own.x, own.y, own.rotation, own.deltaX, own.deltaY },
+					{ unit.x, unit.y, unit.rotation, unit.deltaX, unit.deltaY },
+					`{name}, frame {frame}`
+				)
+				-- Each picture, the first of three frames, has had an update of it since the last.
+				if frame % 3 == 1 and frame > 3 and next(steps) ~= nil then
+					assert.truthy(steps[frame - 1] or steps[frame - 2] or steps[frame], `{name}, picture {frame}`)
+					if steps[frame - 1] and not steps[frame - 2] and not steps[frame] then
+						once += 1
+					end
+				end
+				-- What lasts and fades is as far as it was with an update more or less.
+				if frame > 1 then
+					for _, key in { "shieldAlpha", "hitTime", "healTime", "statuses", "health" } do
+						if unit[key] ~= nil and math.max(unit[key], 0) ~= math.max(own[key], 0) then
+							-- A floor's status, as of water, may begin with the update before the picture, up to two frames later or sooner.
+							local rows = if unit[key] > 0 then want.rows else got.rows
+							local began = key == "statuses" and rows[math.max(frame - 2, 1)][i][key] == 0
+							if not began then
+								error(`{name}, frame {frame}: {key} is {own[key]}, not {unit[key]}`, 0)
+							end
+						end
+						lasted += if unit[key] ~= nil and unit[key] > 0 then 1 else 0
+					end
+				end
+			end
+			-- The same shots in the same frames.
+			assert.equal(got.shots[i], want.shots[i], `{name}'s shots`)
+			shots += #want.shots[i]
+			if next(before) ~= nil then
+				local a, b = 0, 0
+				for _ in steps do
+					a += 1
+				end
+				for _ in before do
+					b += 1
+				end
+				assert.truthy(a <= b * 1.05 + 2, `{name}: {a} updates, and {b} before`)
+			end
+		end
+		assert.truthy(once > 1000 and shots > 200 and lasted > 1000, `{once} waited, {shots} shots, {lasted} lasted`)
+
+		-- Switched off and on as it goes, even between two pictures, it has the same shots too.
+		local both = play(
+			switched(function(frame: number): boolean
+				return frame // 7 % 2 == 0
+			end),
+			how
+		)
+		for i, name in want.names do
+			assert.equal(both.shots[i], want.shots[i], `{name}'s shots, switched`)
+			for frame = 1, FRAMES do
+				local own, unit = both.rows[frame][i], want.rows[frame][i]
+				assert.equal({ own.x, own.y, own.health }, { unit.x, unit.y, unit.health }, `{name}, frame {frame}`)
+			end
+		end
+	end,
+
+	["one that the player points at or has selected has all its updates as ever"] = function()
+		local function counts(how: Play, on: boolean): { number }
+			how.frames, how.longer, how.peace = 90, 3, true
+			local got, out = play(
+				switched(function()
+					return on
+				end),
+				how
+			), {}
+			for i, steps in got.steps do
+				out[i] = 0
+				for _ in steps do
+					out[i] += 1
+				end
+			end
+			return out
+		end
+		local as, once = counts({}, false), counts({}, true)
+		local tried = 0
+		for i, count in as do
+			if once[i] < count * 0.75 and tried < 3 then
+				tried += 1
+				for _, how in { { points = i }, { selects = i } } :: { any } do
+					local own = counts(how, true)
+					assert.near(own[i], count, 1)
+					assert.truthy(own[i] > once[i])
+				end
+			end
+		end
+		assert.equal(tried, 3)
 	end,
 
 	["a far one is as upstream's update has it after the 24 ticks"] = function()

@@ -30,13 +30,38 @@ end
 -- Whether this frame draws the world, as far as that is known before it does: the last one had it rest.
 Turns.draws = false
 
+-- Whether units in view that are calm (FarUnits) go without their update in this frame: they have one for each picture, in the last frame before
+-- it, as far as that is known. nil: every other frame draws the world, and they have it in those between as the others do.
+Turns.rests = nil :: boolean?
+-- Whether they had it since the last picture.
+local had = false
+
+-- After a frame: what the next one is. rested: whether the world wasn't drawn in this one, and ticks: for how long it hasn't been. delta: how long the
+-- next frame is taken to be, and waits: for how long the world may go undrawn, or 0 if every other frame draws it.
+function Turns.next(rested: boolean, ticks: number, delta: number, waits: number)
+	if waits <= 0 then
+		Turns.rests, had = nil, false
+		return
+	end
+	-- A picture that came sooner, as after a press, may have been without. Then they have it at once.
+	local missed = not rested and not had
+	if not rested then
+		had = false
+	end
+	-- As Stage's canRest has it, for the next frame and the one after.
+	local draws = rested and ticks + delta >= waits
+	local eve = not draws and ticks + 2 * delta >= waits
+	Turns.rests = had or not (missed or eve or draws)
+end
+
 -- What the statistics were of last, and whether they waited in the last frame.
 local counted: any = nil
 local waited = false
 
 -- Logic.updateUnits.
 function Turns.updateUnits()
-	FarUnits.update(Turns.draws)
+	FarUnits.update(Turns.draws, Turns.rests)
+	had = had or not Turns.rests
 end
 
 -- Logic.updateBuildings. What a turret shows is seen when the world is drawn, so it is then that they have their turn.

@@ -9,6 +9,7 @@ local Sounds: any = require("../../src/core/gen/Sounds")
 local Team: any = require("../../src/core/game/Team")
 local Threads = require("../../src/core/arc/util/Threads")
 local Time: any = require("../../src/core/arc/util/Time")
+local UnitSteps = require("../../src/view/UnitSteps")
 local Vars: any = require("../../src/core/Vars")
 local assert = require("../assert")
 local busyworld = require("../roblox/busyworld")
@@ -226,6 +227,48 @@ local tests = {
 		for i, name in KINDS do
 			assert.equal(always[48][i].updates, if name == "flare" then 48 else 24)
 		end
+	end,
+
+	["calm ones wait for the picture, and one that comes into view before it has its update at once"] = function()
+		local step, input = UnitSteps.step, nil :: any
+		local frame = 0
+		local steps: { number } = {}
+		local ok, why = pcall(walk, 60, 100, 200, function()
+			frame += 1
+			steps[frame] = 0
+			if input == nil then
+				-- The world's own, which goes with it.
+				input = setmetatable({}, { __index = Core.input })
+				Core.input = input
+				function input.mouseWorldX(): number
+					return -1000
+				end
+				input.mouseWorldY = input.mouseWorldX
+				Vars.control.input.selectedUnits = { size = 0 }
+			end
+			-- The player looks elsewhere for a while.
+			busyworld.look(if frame >= 20 and frame < 30 then 4000 else 100, 200, 3)
+			-- The picture comes with every tenth frame.
+			FarUnits.update(false, frame % 10 ~= 9)
+		end, function(units: { any })
+			for _, unit in units do
+				-- As they come, so that they have the short update.
+				unit.update = nil
+			end
+			function UnitSteps.step(unit: any, kind: any)
+				steps[frame] += 1
+				step(unit, kind)
+			end
+		end)
+		UnitSteps.step = step
+		assert.truthy(ok, tostring(why))
+		-- The flare has one in each frame if it draws a trail.
+		local always = steps[45]
+		assert.truthy(always <= 1, `{always}`)
+		for at = 41, 60 do
+			assert.equal(steps[at], if at % 10 == 9 then #KINDS else always, `frame {at}`)
+		end
+		assert.equal(steps[30], #KINDS)
 	end,
 
 	["a frame that waits between any two units has them as one that doesn't"] = function()

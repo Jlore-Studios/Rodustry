@@ -20,6 +20,7 @@ local LegsComp = require("../core/entities/comp/LegsComp") :: any
 local Mathf = require("../core/arc/math/Mathf")
 local MechComp = require("../core/entities/comp/MechComp") :: any
 local PayloadComp = require("../core/entities/comp/PayloadComp") :: any
+local RepairFieldAbility = require("../core/entities/abilities/RepairFieldAbility") :: any
 local ShieldComp = require("../core/entities/comp/ShieldComp") :: any
 local Sounds = require("../core/gen/Sounds") :: any
 local StatusComp = require("../core/entities/comp/StatusComp") :: any
@@ -102,6 +103,8 @@ export type Kind = {
 	stride: number?,
 	-- By weapon, whether it rests while nothing is asked of it.
 	rests: { boolean },
+	-- Whether one that does nothing may wait for the next picture (UnitSteps.calm): all its weapons rest, and it has no ability but to repair.
+	calm: boolean,
 }
 
 local kinds: { [any]: Kind } = setmetatable({}, { __mode = "k" }) :: any
@@ -118,6 +121,29 @@ local now = 0
 local confined, captured = false, false
 -- The SoundControl, if there is one.
 local sound: any = nil
+-- By team, who of it was hurt in this frame when its first repair field asked.
+local hurt: { [any]: { any } } = {}
+
+-- What a repair field asks of Units.nearby: those of a team around a place, of whom it only wants the hurt. In a crowd of novas each has a
+-- hundred others around it, and the same few are hurt for all of them.
+local function hurtNear(team: any, x: number, y: number, range: number, each: (unit: any) -> ())
+	local those = hurt[team]
+	if those == nil then
+		those = {}
+		for _, unit in team:data().units do
+			if unit:damaged() then
+				table.insert(those, unit)
+			end
+		end
+		hurt[team] = those
+	end
+	for _, unit in those do
+		local dx, dy, far = unit.x - x, unit.y - y, range + unit.hitSize / 2
+		if dx * dx + dy * dy < far * far then
+			each(unit)
+		end
+	end
+end
 
 local function kindOf(unit: any): Kind
 	local kind, class = unit.type, getmetatable(unit)
@@ -139,6 +165,13 @@ local function kindOf(unit: any): Kind
 			and weapon.reload ~= 0
 			and weapon.recoils <= 0
 	end
+	local calm = not eager
+		and components.CrawlComp ~= true
+		and components.TankComp ~= true
+		and components.PayloadComp ~= true
+	for i = 1, #rests do
+		calm = calm and rests[i]
+	end
 	return {
 		update = if knows then class.update else nil,
 		half = kind.clipSize / 2,
@@ -158,11 +191,13 @@ local function kindOf(unit: any): Kind
 		lives = false,
 		stride = if kind.emitWalkEffect and not kind.hovering then f32(7 + f32(kind.hitSize / 8)) else nil,
 		rests = rests,
+		calm = calm,
 	}
 end
 
--- Before a frame's units: what is the same for all.
-function UnitSteps.begin()
+-- Before a frame's units: what is the same for all. once: whether who is hurt is asked once for all repair fields.
+function UnitSteps.begin(once: boolean?)
+	RepairFieldAbility.nearby = if once then hurtNear else nil
 	local state, map = Vars.state, Vars.world
 	tiles = map.tiles
 	if world.tiles ~= tiles then
@@ -180,6 +215,8 @@ end
 -- After them: nothing of the world, whose tiles lead to all of it, stays here.
 function UnitSteps.finish()
 	tiles, sound = nil, nil
+	RepairFieldAbility.nearby = nil
+	table.clear(hurt)
 end
 
 -- What is known of a unit's type, or nil if it has to have upstream's update: a player's, or one that falls, builds or mines.
@@ -361,6 +398,70 @@ local function rests(mount: any): boolean
 	end
 	mount.warmup, mount.smoothReload = 0, 0
 	return true
+end
+
+-- Whether a unit that has just had its step does nothing that a player sees or hears until something happens to it: nothing fades or
+-- cools down on it, no status or shield lasts, and it builds nothing. stirred() says whether something did.
+function UnitSteps.calm(unit: any, kind: Kind): boolean
+	if
+		not kind.calm
+		or unit.healTime > 0
+		or unit.drownTime ~= 0
+		or not unit.applied:isEmpty()
+		or unit.healthMultiplier ~= 1
+		or (kind.builds and (unit.lastActive ~= nil or unit.buildAlpha ~= 0))
+	then
+		return false
+	end
+	for _, mount in unit.mounts do
+		if
+			mount.reload ~= 0
+			or mount.recoil ~= 0
+			or mount.heat ~= 0
+			or mount.charging
+			or mount.warmup > COLD
+			or mount.smoothReload > COLD
+			or mount.bullet ~= nil
+			or mount.sound ~= nil
+		then
+			return false
+		end
+	end
+	for _, ability in unit.abilities do
+		if getmetatable(ability) ~= RepairFieldAbility then
+			return false
+		end
+	end
+	return true
+end
+
+-- Whether something happened to a unit that was calm at its last step, `ticks` ago: it shoots, was hit, healed or shielded, has a status,
+-- is as good as dead, or its repair field is due.
+function UnitSteps.stirred(unit: any, ticks: number): boolean
+	if
+		unit.isShooting
+		or unit.hitTime > 0
+		or unit.wasHealed
+		or unit.shieldAlpha ~= 0
+		or unit.statuses.size > 0
+		or not (unit.health > 0) -- as with NaN
+	then
+		return true
+	end
+	for _, ability in unit.abilities do
+		if ability.healTimer + ticks >= ability.reload then
+			return true
+		end
+	end
+	return false
+end
+
+-- A calm unit that something happened to has a step of so many ticks less than went by since its last, or more if that is negative. What counts on
+-- in one has them here.
+function UnitSteps.wake(unit: any, ticks: number)
+	for _, ability in unit.abilities do
+		ability.healTimer = f32(ability.healTimer + ticks)
+	end
 end
 
 -- A unit's update, with Time.delta, deltaX and deltaY those of all the time since its last.
