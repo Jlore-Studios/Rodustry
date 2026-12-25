@@ -20,6 +20,7 @@
 local fs = require("@lune/fs")
 local process = require("@lune/process")
 local json = require("../json")
+local writing = require("./writing")
 
 type Object = { [string]: any }
 
@@ -41,7 +42,7 @@ local ITEMS, LIQUIDS = names("item"), names("liquid")
 local fields = json.decode(fs.readFile("parity/fields.json"))
 
 -- A config of null, which clears one.
-local NULL = table.freeze({})
+local NULL = writing.NULL
 
 --#region chance
 
@@ -2521,56 +2522,6 @@ end
 
 --#endregion
 
--- A scenario as people write one: a record to a line.
-local function show(v: any): string
-	if v == NULL then
-		return "null"
-	elseif type(v) ~= "table" then
-		return if type(v) == "string" then string.format("%q", v):gsub("\\\n", "\\n") else tostring(v)
-	elseif #v > 0 then
-		local parts = {}
-		for i, one in v do
-			parts[i] = show(one)
-		end
-		return "[" .. table.concat(parts, ", ") .. "]"
-	end
-	if next(v) == nil then
-		return "[]"
-	end
-	local keys, parts = {}, {}
-	for key in v do
-		table.insert(keys, key)
-	end
-	table.sort(keys)
-	for i, key in keys do
-		parts[i] = `"{key}": {show(v[key])}`
-	end
-	return "{" .. table.concat(parts, ", ") .. "}"
-end
-
-local ORDER = words("about map sector rules seed blocks cores units actions step clock ticks sample metrics probe")
-local function write(path: string, scenario: Object)
-	local lines = {}
-	for _, key in ORDER do
-		local v = scenario[key]
-		if v == nil then
-			continue
-		elseif key == "blocks" or key == "cores" or key == "units" or key == "actions" then
-			local records = {}
-			for i, record in v do
-				records[i] = "    " .. show(record)
-			end
-			table.insert(
-				lines,
-				if #records == 0 then `  "{key}": []` else `  "{key}": [\n{table.concat(records, ",\n")}\n  ]`
-			)
-		else
-			table.insert(lines, `  "{key}": {show(v)}`)
-		end
-	end
-	fs.writeFile(path, "{\n" .. table.concat(lines, ",\n") .. "\n}\n")
-end
-
 if process.args[1] == "keep" and THEMES[process.args[2]] and tonumber(process.args[3]) then
 	-- Small enough to commit: the numbers drawn and the entities made hold the ticks between the samples to Java's.
 	local name, seed = process.args[2], tonumber(process.args[3]) :: number
@@ -2578,7 +2529,7 @@ if process.args[1] == "keep" and THEMES[process.args[2]] and tonumber(process.ar
 	scenario.sample = scenario.ticks // 3
 	scenario.metrics = { "builds", "unitList", "refused", "lastId", "rand" }
 	scenario.probe = nil
-	write(`parity/scenarios/made-up-{name}-{seed}.json`, scenario)
+	writing.write(`parity/scenarios/made-up-{name}-{seed}.json`, scenario)
 	process.exit(0)
 end
 local themeName, first, count = process.args[1], tonumber(process.args[2]), tonumber(process.args[3])
@@ -2593,7 +2544,7 @@ fs.writeDir(OUT)
 for name in THEMES do
 	if themeName == "all" or name == themeName then
 		for seed = first, first + count - 1 do
-			write(`{OUT}/{name}-{seed}.json`, make(name, seed, tonumber(process.args[4]) or 1))
+			writing.write(`{OUT}/{name}-{seed}.json`, make(name, seed, tonumber(process.args[4]) or 1))
 		end
 	end
 end
