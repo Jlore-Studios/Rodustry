@@ -827,7 +827,7 @@ function Control.dispose(self: Control)
 		if not ok then
 			Log.errThrowable(Throwable.of(err))
 		end
-	elseif self.saves ~= nil and self.saves:getCurrent() ~= nil then
+	elseif self.saves ~= nil and self.saves:getCurrent() ~= nil and self.saves:getCurrent().raw ~= nil then
 		-- An autosave from a moment ago may still wait to be deflated.
 		self.saves:getCurrent():settle()
 	end

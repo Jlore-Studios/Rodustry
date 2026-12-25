@@ -115,7 +115,7 @@ function CampaignState.gather(aside: { [string]: buffer }): (later: { [string]: 
 			saves[save:name()] = save:readBytes()
 		end
 	end
-	local settings, now = settingsFile(), Time.millis()
+	local kept, now = settingsFile(), Time.millis()
 
 	return function(later: { [string]: buffer }?): buffer
 		for name, bytes in later or {} :: any do
@@ -136,7 +136,7 @@ function CampaignState.gather(aside: { [string]: buffer }): (later: { [string]: 
 			end
 			zip:closeEntry()
 		end
-		add(SETTINGS, settings)
+		add(SETTINGS, kept)
 		add(SAVES)
 		for _, name in names do
 			add(SAVES .. name, saves[name])
