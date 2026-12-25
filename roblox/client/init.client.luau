@@ -176,8 +176,8 @@ OverlayRenderer.apart = 2
 Teams.LOOKS = 10
 -- A unit that comes, goes or changes sides is in the statistics at once. That one became a boss, or carries another, is some 0.4 s later.
 Teams.COUNT = 25
--- Repair fields that can't mend all who are hurt choose by an order that is asked every eight ticks.
-UnitSteps.RANKS = 8
+-- Repair fields that can't mend all who are hurt choose by an order that is asked every half second.
+UnitSteps.RANKS = 30
 -- A world is there before all of its floor and of its small map are, and the game before the planets.
 FloorRenderer.dynamic, MinimapRenderer.later, Planet.later, EffectsDialog.later = true, true, true, true
 -- The camera can be put anywhere in it.

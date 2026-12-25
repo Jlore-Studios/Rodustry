@@ -197,19 +197,25 @@ local within: { any } = {}
 -- more are hurt within its reach, they come in Units.nearby's order, for which the team's tree has to be filled.
 local function hurtNear(team: any, x: number, y: number, range: number, each: (unit: any) -> (), most: number)
 	local count = 0
-	for _, unit in hurtOf(team) do
-		if reaches(x, y, range, unit) then
-			count += 1
-			if count > most then
-				break
+	-- Once somebody had to ask for the order in this frame, the first `most` are at hand.
+	local known = ordered[team]
+	if known == nil then
+		for _, unit in hurtOf(team) do
+			if reaches(x, y, range, unit) then
+				count += 1
+				if count > most then
+					break
+				end
+				within[count] = unit
 			end
-			within[count] = unit
+		end
+		if count > most then
+			table.clear(within)
+			count, known = 0, orderedOf(team)
 		end
 	end
-	if count > most then
-		table.clear(within)
-		count = 0
-		for _, unit in orderedOf(team) do
+	if known ~= nil then
+		for _, unit in known do
 			if reaches(x, y, range, unit) then
 				count += 1
 				within[count] = unit
