@@ -90,6 +90,22 @@ Repair fields, bullets and turrets belong together. Each of them asked for the t
 the question from one alone only had the next one pay. `PARTS=TeamData.tree` with a trace of who calls shows that; a profile by function doesn't. So
 each of the three was measured by switching it off in the bundle.
 
+### Bundle 2, a phone's frame: `lane/smallclient-03-passes`
+
+A slow machine has few frames, and each has four to six ticks. What comes with a tick or by the clock then weighs more: what the server says, sounds, counts. So its scene is
+the same crowd with five ticks a frame: `FPS=12 MODE=towerDefense PHONE=800x360 sh tools/frame/pair.sh build/before tools/crowds/wave.txt`. In 100 are of bundle 1's frame there.
+
+| Change | in 100 | Its switch, while the game runs |
+|---|---|---|
+| `EntityDeltas`: a snapshot's changes are put in by the bits that are set, and an entity's versions stay in their table | 2.4 | none, it gives the same bytes |
+| `UnitSync`: most units' snapshots are read in one go | 3.2 | `UnitSync.on = false` |
+| `UnitSteps`: the order for repair fields is asked every half second, and once in a frame | 2.0 | `UnitSteps.RANKS = 8` |
+| `Teams.COUNT = 25` | 1.4 | `Teams.COUNT = 10` |
+| `Sound.at`: a step as loud as one of the same frame isn't worked out | 0.9 | none, it does the same |
+
+The first two were found by replaying what the server sent in that scene, 354 packets, to the old code and the new, whose bytes and units were the same after each: 3.7 us an entity for
+putting its bytes together are 2.1, and 9.9 for reading them 6.7.
+
 ### Thrown out
 
 | Change | What came of it |
@@ -99,6 +115,8 @@ each of the three was measured by switching it off in the bundle.
 | Physics passed over by how far the nearest unit was | Wrong for a unit that is put elsewhere, which a spec does |
 | Turrets with a target take turns to look for a better one (`Turrets.AT_ONCE`) | 0.2 in 100. With many turrets all are due at once anyway |
 | Bullets asked the list of units, as turrets do | Dearer than the squares, which know already |
+| `EntityIO.quick` with its questions in another order | 10 in 100 of a snapshot's reading. `UnitSync` has 33 |
+| `MinimapRenderer.update` in sector 27's fight, 1.2 ms a frame | Nothing to win: it is the small map being made row by row in the first seconds after a load. Later it takes 0.01 ms |
 | An insect's own legs worked out by formula when they are asked for | Joints were a third of a leg off, since upstream's trail behind. It walks its last round now |
 
 ## Where it stands
