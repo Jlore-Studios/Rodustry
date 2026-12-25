@@ -115,7 +115,7 @@ function AimRest.after(self: any, turret: any)
 	elseif not Marks.follow(idle.marked, self, target) then
 		return
 	end
-	local scale, efficiency = self.timeScale, self.efficiency
+	local scale, efficiency, ammo = self.timeScale, self.efficiency, self.ammo
 	if
 		not (efficiency > 0)
 		or not self.enabled
@@ -126,6 +126,8 @@ function AimRest.after(self: any, turret: any)
 		or block.heatRequirement > 0
 		or self.soundLoop ~= nil
 		or unit:isPlayer()
+		-- hasAmmo would put another kind first, which upstream does no sooner than in the next update: what comes until then goes by the order
+		or (ammo.size >= 2 and ammo.items[ammo.size].amount < block.ammoPerShot)
 		or not self:hasAmmo()
 		-- the last of it may have gone in this update
 		or (block.coolant ~= nil and (self.optionalEfficiency > 0 or block.coolant:efficiency(self) > 0))
