@@ -93,6 +93,8 @@ local Launcher = setmetatable({}, ApplicationCore)
 Launcher.__index = Launcher
 
 local LOADING_FPS = 10
+-- How many times as long as its picture took the loading goes on until the next: on a slow computer a picture takes 0.2 s.
+local LOADS = 4
 -- The ticks after which a game that has begun has settled.
 local CALM = 600
 
@@ -126,6 +128,10 @@ function Launcher.new(
 	ApplicationCore.construct(self)
 	self.stage, self.screen, self.provider, self.place, self.later = stage, screen, provider, place, later
 	self.finished, self.written = false, false
+	-- Whether all of the content is there: its init() makes the last of it.
+	self.content = false
+	-- Whether the server was asked for the world before the game was up.
+	self.asked = false
 	self.loader = nil
 	self.beginTime = 0
 	return self
@@ -374,6 +380,7 @@ function Launcher.setup(self: Launcher)
 
 	assets:loadRun("contentinit", ContentLoader, function()
 		Vars.content:init()
+		self.content = true
 	end, function()
 		Vars.content:load()
 		Vars.mods:loadModPatches()
@@ -458,6 +465,7 @@ function Launcher.update(self: Launcher)
 		local written = Core.assets:isLoaded("tech")
 		local shows = written and not self.written
 		self.written = written
+		local began = os.clock()
 		self.screen:frame(function()
 			-- What the glow's clear color does upstream.
 			Draw.color(Color.black)
@@ -467,13 +475,22 @@ function Launcher.update(self: Launcher)
 		end)
 		-- Core.assets:update(1000 / LOADING_FPS), but for the clock: the game's own stands still while a frame runs.
 		local before = os.clock()
+		local most = math.max(1 / LOADING_FPS, (before - began) * LOADS)
+		local asks, player = false, Vars.player
 		repeat
 			local done = Core.assets:update()
-			if done then
+			-- A place that goes straight into its world asks for it before the longest part of all, and what a frame sends is on its way once it
+			-- is over. A player who was made in this frame isn't known yet.
+			asks = self.content and not self.asked and self.place.said.straight
+			if asks and player ~= nil then
+				self.asked = true
+				self.place:ahead()
+			end
+			if done and not asks then
 				start(self)
 			end
 			shows = shows or (not written and Core.assets:isLoaded("tech"))
-		until done or shows or os.clock() - before > 1 / LOADING_FPS
+		until done or shows or asks or os.clock() - before > most
 	else
 		Vars.asyncCore:begin()
 		ApplicationCore.update(self)
