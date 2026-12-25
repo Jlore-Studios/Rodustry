@@ -24,6 +24,7 @@ local StatUnit = require("../../meta/StatUnit")
 local StatValues = require("../../meta/StatValues")
 local Time = require("../../../arc/util/Time")
 local Vars = require("../../../Vars")
+local WorkFlow = require("./WorkFlow")
 
 local f32 = Num.f32
 
@@ -329,6 +330,9 @@ function GenericCrafterBuild.idleFor(self: any): (number, number?, boolean?)
 		)
 	then
 		return 0
+	elseif self.potentialEfficiency > 0 and runs ~= self:shouldConsume() then
+		-- it has just made something or given it away: that shows in its efficiency only in the next update
+		return 0
 	end
 	if block.outputItems ~= nil then
 		for _, output in block.outputItems do
@@ -353,6 +357,25 @@ function GenericCrafterBuild.idleFor(self: any): (number, number?, boolean?)
 		if self.wasVisible then block.updateEffectChance else nil,
 		-- it hasn't just made something, which may have left it without what it needs: that shows in its efficiency only in the next update
 		self.progressField > 2 * rate * Time.delta
+end
+
+-- One that takes or makes a liquid has its updates done from a list (WorkFlow.luau).
+function GenericCrafterBuild.flowFor(self: any): { any }?
+	local class, block = getmetatable(self), self.block
+	if
+		(block.outputLiquids == nil and not block.hasLiquids)
+		or class.updateTile ~= GenericCrafterBuild.updateTile
+		or class.dumpOutputs ~= GenericCrafterBuild.dumpOutputs
+		or class.shouldConsume ~= GenericCrafterBuild.shouldConsume
+		or class.getProgressIncrease ~= GenericCrafterBuild.getProgressIncrease
+		or class.warmupTarget ~= GenericCrafterBuild.warmupTarget
+		or class.scaleOutput ~= GenericCrafterBuild.scaleOutput
+		or class.handleLiquid ~= Building.handleLiquid
+		or class.dumpLiquid ~= Building.dumpLiquid
+	then
+		return nil
+	end
+	return WorkFlow.ofCrafter(self)
 end
 
 function GenericCrafterBuild.catchUp(self: any, idle: any, from: number, to: number)

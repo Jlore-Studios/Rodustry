@@ -1488,19 +1488,36 @@ end
 
 -- Hands the item to the next neighbor that takes it, moving the dump on as it looks. Returns whether one did.
 local function give(entity: any, item: any): boolean
-	local proximity = entity.proximity
-	local dump = entity.cdump
-
-	local i = 0
-	while i < proximity.size do
-		entity:incrementDump(proximity.size)
-		local other = proximity:get((i + dump) % proximity.size)
-		if other:acceptItem(entity, item) and entity:canDump(other, item) then
+	local size = entity.proximity.size
+	if size == 0 then
+		return false
+	end
+	local near = entity.near
+	local takers: { any } = near and near.takers or takersOf(entity)
+	-- Upstream moves cdump on by one for each neighbor it asks (incrementDump). As dump() does, this asks only those that could take something.
+	local first, count = entity.cdump % size, #takers
+	local slot, canDump = item.id + 1, entity.canDump
+	local asks = canDump ~= BuildingComp.canDump and not entity.keepsDump
+	local at = 2
+	while at <= count and takers[at] < first do
+		at += TAKER
+	end
+	for _ = 2, count, TAKER do
+		if at > count then
+			at = 2
+		end
+		local other = takers[at + 1]
+		if
+			takesItem(entity, other, takers[at + 2], takers[at + 3], item, slot)
+			and (not asks or canDump(entity, other, item))
+		then
+			entity.cdump = (takers[at] + 1) % size
 			other:handleItem(entity, item)
 			return true
 		end
-		i += 1
+		at += TAKER
 	end
+	entity.cdump = first
 	return false
 end
 

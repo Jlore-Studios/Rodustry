@@ -44,6 +44,7 @@ local StatValues = require("../../meta/StatValues")
 local Strings = require("../../../arc/util/Strings")
 local Time = require("../../../arc/util/Time")
 local Vars = require("../../../Vars")
+local WorkFlow = require("./WorkFlow")
 
 local f32 = Num.f32
 
@@ -500,6 +501,9 @@ function DrillBuild.updateTile(self: any)
 	end
 end
 
+-- One that has nothing to do for so many ticks but to drill the next item rests until then.
+local RESTS = 16
+
 -- Until it has drilled the next item, or for as long as it is full or has nothing to drill with. Each update that drills asks
 -- whether it smokes.
 function DrillBuild.idleFor(self: any, updated: boolean?): (number, number?, boolean?)
@@ -533,6 +537,28 @@ function DrillBuild.idleFor(self: any, updated: boolean?): (number, number?, boo
 		return 0
 	end
 	return math.min(Idle.steady(self), left), chance, sure
+end
+
+-- One that is sped up by a liquid, or has something to give away, or is that fast, has its updates done from a list (WorkFlow.luau).
+function DrillBuild.flowFor(self: any): { any }?
+	local class, block, item = getmetatable(self), self.block, self.dominantItem
+	if
+		item == nil
+		or class.updateTile ~= DrillBuild.updateTile
+		or class.shouldConsume ~= DrillBuild.shouldConsume
+		or not self.enabled
+	then
+		return nil
+	end
+	local delayed = block:getDrillTime(item)
+	if
+		self.optionalEfficiency == 0
+		and self.items.totalField == 0
+		and (delayed - self.progressField) / (self.timeScale * self.dominantItems) > RESTS
+	then
+		return nil
+	end
+	return WorkFlow.ofDrill(self, delayed)
 end
 
 function DrillBuild.catchUp(self: any, idle: any, from: number, to: number)
