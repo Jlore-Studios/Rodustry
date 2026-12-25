@@ -168,4 +168,62 @@ return keep({ Idle, Time, Vars }, {
 			assert.truthy((checked.checked[name] or 0) > 50, `{name} was checked {checked.checked[name] or 0} times`)
 		end
 	end,
+
+	-- Whether it is to have its power goes by whether it led anywhere in the update before, so one update after its other end came back it has none.
+	-- It poured until then, and one whose liquid just stopped is asked once whether it can rest (Idle.stand).
+	["a phase conduit whose other end is built again leads there at once"] = function()
+		local function goes(resting: boolean): { string }
+			Idle.on = resting
+			local world = Api.createWorld({
+				map = {
+					width = 40,
+					height = 40,
+					blocks = {
+						{ block = "core-shard", x = 30, y = 30, team = "sharded" },
+						{ block = "power-source", x = 10, y = 12, team = "sharded" },
+						{ block = "phase-conduit", x = 10, y = 10, team = "sharded" },
+						{ block = "phase-conduit", x = 16, y = 10, team = "sharded" },
+						{ block = "liquid-tank", x = 18, y = 10, team = "sharded" },
+					},
+				} :: any,
+				mode = "sandbox",
+				seed = 3,
+			})
+			local lines = {}
+			local ok, err = pcall(function()
+				local first, last = Vars.world:build(10, 10), Vars.world:build(16, 10)
+				local node = Vars.world:build(10, 12)
+				node:configured(nil, first:pos())
+				node:configured(nil, last:pos())
+				first:configured(nil, last:pos())
+				local tile = Vars.world:tile(16, 10)
+				local link = first.link
+				for i = 1, 260 do
+					if i == 20 then
+						tile:remove()
+						first.link = link
+					elseif i == 120 then
+						tile:setNet(Vars.content:block("phase-conduit"), first.team, 0)
+					end
+					world:step(1)
+					if i > 121 then
+						-- only one look in ten, which settles it
+						table.insert(
+							lines,
+							if i % 10 == 0 then `{first.hadValidLink} {first.efficiency} {first.warmupField}` else ""
+						)
+					end
+				end
+			end)
+			world:close()
+			Idle.on = true
+			assert.truthy(ok, err)
+			return lines
+		end
+		local plain, rested = goes(false), goes(true)
+		assert.truthy(string.find(plain[#plain], "true 1 1", 1, true), plain[#plain])
+		for i, line in plain do
+			assert.equal(rested[i], line, `after update {i + 121}`)
+		end
+	end,
 })
