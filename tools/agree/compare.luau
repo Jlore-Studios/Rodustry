@@ -28,7 +28,11 @@ local KEEPS = {
 	follows = true,
 	onto = true,
 	mark = true,
+	-- which a set makes when it is first gone through
+	iterator1 = true,
+	iterator2 = true,
 	giver = true,
+	boostedOnes = true,
 	askedOf = true,
 	askedFrom = true,
 	askedAt = true,

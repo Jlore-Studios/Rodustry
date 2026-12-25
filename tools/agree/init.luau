@@ -7,11 +7,13 @@
 --   lune run tools/agree sector=serpulo-27 minutes=2 length=uneven           a sector, in a campaign that begins there
 --   lune run tools/agree crowd=1 across=2 more=600 updates=1200              a world made at random (crowd.luau), with 600 orders at random
 --   lune run tools/agree crowd=1..20 themes=flows,liquids                    twenty of them, of these themes of tools/parity/fuzz
+--   lune run tools/agree fuzz=turrets2-7001 updates=300                      one of tools/parity/fuzz's worlds as it is
 --
 -- length: ticks in an update, 1 to 4, or "uneven": another from one to the next, as on a server that is late now and then. minutes or updates: how long.
 -- look: updates between two looks at everything (60). Between them the hash of both is taken every `hash` (10). after, until: looks after every update
 -- from one to the other, to find the first that differs. more: orders at random, also to a map's own buildings. waves=1: waves come by the clock.
--- save: both are saved after so many updates and go on from what was saved, again and again. without: what the plain one goes without, "rest,units,bullets".
+-- save: both are saved after so many updates and go on from what was saved, again and again. without: what the plain one goes without, "rest,units,bullets,kept".
+-- fresh=1: whom units and turrets find, and where moves end, is held to asking afresh as well.
 -- from=build/old: the plain one is another checkout (tools/before.sh). as: how both are compiled, "native" if not said, as the game is the same.
 -- shrink=<file>: makes the first that differs smaller, for `seconds` at most, and writes it there as JSON.
 -- ignore: fields that may differ, as they are printed. quick=1 for both sides with everything, which finds what isn't the same game twice.
@@ -25,6 +27,7 @@ local options: { [string]: string } = {
 	map = "",
 	sector = "",
 	crowd = "",
+	fuzz = "",
 	themes = "",
 	across = "2",
 	more = "0",
@@ -39,10 +42,11 @@ local options: { [string]: string } = {
 	["until"] = "",
 	waves = "",
 	save = "0",
-	without = "rest,units,bullets",
+	without = "rest,units,bullets,kept",
 	from = "",
 	as = "native",
 	ignore = "",
+	fresh = "",
 	quick = "",
 	shrink = "",
 	seconds = "240",
@@ -81,6 +85,7 @@ local settings: run.Settings = {
 	save = number("save"),
 	more = number("more"),
 	without = if options.quick ~= "" then {} else set(options.without),
+	fresh = options.fresh ~= "",
 	from = if options.from == "" then "" else `{options.from}/`,
 	as = options.as,
 	ignore = set(options.ignore),
@@ -99,7 +104,11 @@ end
 local wrong = 0
 for _, seed in seeds do
 	local scene: any
-	if options.crowd ~= "" then
+	if options.fuzz ~= "" then
+		local theme, own = string.match(options.fuzz, "^(.+)-(%d+)$")
+		scene = crowd.make(tonumber(own) :: number, 1, nil, number("more"), updates, theme)
+		print(options.fuzz)
+	elseif options.crowd ~= "" then
 		local themes = if options.themes == "" then nil else string.split(options.themes, ",")
 		scene = crowd.make(seed, number("across"), themes, number("more"), updates)
 		print(`crowd {seed}: {scene.about}`)

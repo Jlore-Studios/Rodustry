@@ -3,6 +3,7 @@
 -- Plays a scene on both sides of tools/agree, update by update, and says after which they differ first.
 local compare = require("./compare")
 local crowd = require("./crowd")
+local fresh = require("../soak/fresh")
 local side = require("./side")
 local Rand = require("../../src/core/arc/math/Rand") :: any
 
@@ -18,6 +19,8 @@ export type Settings = {
 	save: number,
 	more: number,
 	without: { [string]: boolean },
+	-- Whether what the quick side finds is held to asking afresh as well (tools/soak/fresh.luau).
+	fresh: boolean,
 	from: string,
 	as: string,
 	ignore: { [string]: boolean },
@@ -82,6 +85,8 @@ function run.play(scene: any, settings: Settings): Result
 	end
 	local good: number? = nil
 	local out: Result? = nil
+	-- From two teams on, so that most worlds have it.
+	local asks = if settings.fresh then fresh(quick.load, 2) else nil
 	local rested, looked, most = 0, 0, 0
 
 	local function look(update: number): boolean
@@ -100,6 +105,7 @@ function run.play(scene: any, settings: Settings): Result
 		local lengths = run.lengths(settings.length, scene.seed)
 		local builds, idle = quick.load("src/core/gen/Groups"), quick.load("src/core/entities/Idle")
 		for update = 1, settings.updates do
+			local states = quick.load("src/core/Vars").state
 			for _, what in orders[update] or {} do
 				local a, b = plain.order(what), quick.order(what)
 				if a ~= b then
@@ -107,8 +113,12 @@ function run.play(scene: any, settings: Settings): Result
 				end
 			end
 			local length = lengths(update)
+			local before = states.updateId
 			plain.step(length)
 			quick.step(length)
+			if states.updateId == before and not states.gameOver then
+				error(`agree: the game stands still in update {update} ({states.state.name})`, 0)
+			end
 			local dense = settings.after ~= nil and update >= settings.after and update <= (settings.till or math.huge)
 			if dense or update % settings.look == 0 or update == settings.updates then
 				local group = builds.build
@@ -117,6 +127,9 @@ function run.play(scene: any, settings: Settings): Result
 				end
 				looked += group:size()
 				most = math.max(most, builds.unit:size())
+				if asks ~= nil then
+					asks:squares()
+				end
 				if look(update) then
 					return
 				end
@@ -140,6 +153,12 @@ function run.play(scene: any, settings: Settings): Result
 		end
 		local _ = idle
 	end, debug.traceback)
+	if asks ~= nil then
+		asks:stop()
+		for what, found in asks.wrong do
+			settings.say(`  asked afresh, {what} is another {found.count} times of {asks.checked[what]}: {found.first}`)
+		end
+	end
 	plain.close()
 	quick.close()
 	if not ok then

@@ -238,23 +238,38 @@ end
 local TEAMS = { "sharded", "crux", "malis", "green", "blue" }
 
 -- `across` by `across` of fuzz's worlds, of these themes or any.
-function crowd.make(seed: number, across: number, themes: { string }?, more: number, updates: number): any
+-- With `seed` alone and a `theme`, the one world that tools/parity/fuzz makes of them, which Java can be asked about.
+function crowd.make(
+	seed: number,
+	across: number,
+	themes: { string }?,
+	more: number,
+	updates: number,
+	theme: string?
+): any
 	local rand = Rand.new(seed)
 	local from = themes or crowd.THEMES
 	local ground: { Object }, blocks: { Object } = {}, {}
 	local first: { Object }, orders: { [number]: { Object } } = {}, {}
-	local rules: Object = { waveTimer = false, canGameOver = false, derelictRepair = true }
+	local rules: Object =
+		{ waves = false, waveTimer = false, canGameOver = false, derelictRepair = true, pvpAutoPause = false }
 	local names = {}
 	-- with five teams or more others are asked for who is near (Teams.MANY)
-	local many = rand:randomInt(3) == 0
+	local many = rand:randomInt(3) == 0 and theme == nil
+	across = if theme ~= nil then 1 else across
 	local CELL = 42
 	local size = across * CELL
 	local units: { Object } = {}
 	local unitCount, playerCount = 0, 0
 	for i = 0, across * across - 1 do
-		local theme = from[rand:randomInt(#from - 1) + 1]
-		local one = crowd.one(theme, seed * 100 + i)
-		table.insert(names, theme)
+		local name = theme or from[rand:randomInt(#from - 1) + 1]
+		local one = crowd.one(name, if theme ~= nil then seed else seed * 100 + i)
+		table.insert(names, name)
+		if theme ~= nil then
+			for rule, value in one.rules or {} do
+				rules[rule] = value
+			end
+		end
 		local own = if many then TEAMS[i % #TEAMS + 1] else "sharded"
 		local by: Offsets = {
 			x = i % across * CELL,
@@ -323,7 +338,7 @@ function crowd.make(seed: number, across: number, themes: { string }?, more: num
 	return {
 		about = table.concat(names, " "),
 		made = { width = size, height = size, floor = "stone", ground = ground, blocks = blocks },
-		mode = "sandbox",
+		mode = "survival",
 		rules = rules,
 		seed = seed,
 		first = first,

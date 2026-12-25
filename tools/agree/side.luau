@@ -87,6 +87,26 @@ return function(scene: Scene, options: Options): Side
 		end
 	end
 	plainly()
+	-- What is kept to be asked for once is forgotten before every update, so what is out of date on the quick side is found fresh on this one.
+	local Vars = load("src/core/Vars")
+	local function forget()
+		for _, build in Groups.build do
+			if build.near then
+				build.near = false
+			end
+			if rawget(build, "boostedOnes") ~= nil then
+				build.boostedOnes = nil
+			end
+		end
+		table.clear(Vars.indexer.kept)
+		local pathfinder, control = Vars.pathfinder, Vars.controlPath
+		for _, path in pathfinder.mainList do
+			path.nextsCompleted = -1
+		end
+		if control ~= nil and control.rays ~= nil then
+			table.clear(control.rays)
+		end
+	end
 	local self: Side
 	local does = order(load, function(): any
 		return self.world
@@ -95,6 +115,9 @@ return function(scene: Scene, options: Options): Side
 		load = load,
 		world = world,
 		step = function(length: number)
+			if options.without.kept then
+				forget()
+			end
 			self.world:step(length, length)
 		end,
 		order = does,
