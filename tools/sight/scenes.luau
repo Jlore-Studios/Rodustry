@@ -1461,6 +1461,8 @@ scenes["core"] = {
 	height = 600,
 	run = function(eye: any, check: Check)
 		local core = Vars.world:tile(3, 3).build
+		-- As a sector's planet has it (Control.playSector): without it there are no clouds.
+		Vars.state.rules.cloudColor = Vars.content:planet("serpulo").landCloudColor
 		eye:look(10 * 8, 10 * 8, 3)
 		eye:step(3)
 		for _, way in { "lands", "starts" } do
@@ -1477,6 +1479,57 @@ scenes["core"] = {
 			eye:step(2)
 		end
 		check("it stands")
+	end,
+}
+
+-- Pods that leave launch pads and come down on landing pads, in view and from pads that are out of it.
+local function pods(): any
+	local map = plain(120, 60)
+	for i, name in { "launch-pad", "landing-pad", "launch-pad", "landing-pad" } do
+		table.insert(map.blocks, { block = name, x = 20 + i * 8, y = 24 + i % 3 * 3 })
+	end
+	return map
+end
+scenes["pods"] = {
+	map = pods(),
+	rules = QUIET,
+	width = 1000,
+	height = 600,
+	run = function(eye: any, check: Check)
+		local LaunchPad = require("../../src/core/world/blocks/campaign/LaunchPad") :: any
+		local Fx = require("../../src/core/content/Fx") :: any
+		local copper = Vars.content:item("copper")
+		local pads: { any } = {}
+		for i = 1, 4 do
+			pads[i] = Vars.world:tile(20 + i * 8, 24 + i % 3 * 3).build
+		end
+		local function go()
+			for _, pad in pads do
+				if pad.handleLanding ~= nil then
+					pad.configField = copper
+					pad:handleLanding()
+				else
+					pad.items:set(copper, pad.block.itemCapacity)
+					local entity = LaunchPad.LaunchPayload.create()
+					entity:set(pad)
+					entity.lifetime, entity.team = 120, pad.team
+					entity:add()
+					Fx.launchPod:at(pad)
+					pad.items:clear()
+				end
+			end
+		end
+		for n, spot in { { 40, 27 }, { 40, 11 }, { 72, 32 } } do
+			eye:look(spot[1] * 8, spot[2] * 8, 4)
+			eye:step(4)
+			go()
+			for part = 1, 5 do
+				eye:step(27)
+				check(`they go {n}, {part}`, 1)
+			end
+			eye:step(60)
+			check(`they are gone {n}`)
+		end
 	end,
 }
 
