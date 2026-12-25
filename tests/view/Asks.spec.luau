@@ -255,6 +255,36 @@ return {
 		})
 	end,
 
+	["a drill at a belt is asked for with it: what it stood still with would go onto the belt"] = function()
+		local asked: { [number]: number } = {}
+		client(
+			{
+				{ "conveyor", 118, 26, 0 },
+				{ "conveyor", 119, 26, 0 },
+				-- 2 by 2, at the start of the belt, and on its own
+				{ "mechanical-drill", 116, 26 },
+				{ "mechanical-drill", 114, 30 },
+				-- which the server sends by itself, and one that holds nothing
+				{ "graphite-press", 118, 27 },
+				{ "copper-wall", 119, 25 },
+			},
+			200,
+			function(frame): number
+				return if frame <= 100 then 20 else 120
+			end,
+			function(_, places)
+				for place in places do
+					asked[place] = (asked[place] or 0) + 1
+				end
+			end
+		)
+		assert.equal(asked, {
+			[pos(118, 26)] = 1,
+			[pos(119, 26)] = 1,
+			[pos(116, 26)] = 1,
+		})
+	end,
+
 	["a belt that is live already isn't asked for again as the view goes along it"] = function()
 		local blocks: { any } = {}
 		-- one that flows, as an empty one sleeps, and is asked for again: whatever comes on it can't be seen to jump
