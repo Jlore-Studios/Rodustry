@@ -57,9 +57,9 @@ local HARMLESS: { [string]: boolean } = {
 local MOST = 60
 local DEPTH = 7
 
--- Methods without an argument by which others read a building on a server. How warm it is, only what is drawn goes by.
+-- Methods without an argument by which others read a building on a server. How warm it is, only what is drawn goes by, and
+-- how far it has come a processor asks by its sensor.
 local READ = {
-	"progress",
 	"getPowerProduction",
 	"fraction",
 	"status",

@@ -17,6 +17,8 @@ export type Settings = {
 	after: number?,
 	till: number?,
 	save: number,
+	-- After how many updates the quick side alone is saved, again and again, and goes on without being loaded.
+	glance: number?,
 	more: number,
 	without: { [string]: boolean },
 	-- Whether what the quick side finds is held to asking afresh as well (tools/soak/fresh.luau).
@@ -146,6 +148,9 @@ function run.play(scene: any, settings: Settings): Result
 					out = { at = update, good = good, compared = compare.sides(plain, quick), about = "" }
 				end
 				return
+			end
+			if settings.glance ~= nil and settings.glance > 0 and update % settings.glance == 0 then
+				local _ = if scene.sector ~= nil then quick.world:saveCampaign() else quick.world:save()
 			end
 			if settings.save > 0 and update % settings.save == 0 then
 				local a, b = plain.again(), quick.again()

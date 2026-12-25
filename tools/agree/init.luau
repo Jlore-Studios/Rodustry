@@ -12,7 +12,8 @@
 -- length: ticks in an update, 1 to 4, or "uneven": another from one to the next, as on a server that is late now and then. minutes or updates: how long.
 -- look: updates between two looks at everything (60). Between them the hash of both is taken every `hash` (10). after, until: looks after every update
 -- from one to the other, to find the first that differs. more: orders at random, also to a map's own buildings. waves=1: waves come by the clock.
--- save: both are saved after so many updates and go on from what was saved, again and again. without: what the plain one goes without, "rest,units,bullets,kept".
+-- save: both are saved after so many updates and go on from what was saved, again and again. glance: only the
+-- quick one is saved, and goes on as if it hadn't been. without: what the plain one goes without, "rest,units,bullets,kept".
 -- fresh=1: whom units and turrets find, and where moves end, is held to asking afresh as well.
 -- eager=1: buildings of the quick side rest as soon as they say once that they can, where most have to say it twice.
 -- from=build/old: the plain one is another checkout (tools/before.sh). as: how both are compiled, "native" if not said, as the game is the same.
@@ -45,6 +46,7 @@ local options: { [string]: string } = {
 	["until"] = "",
 	waves = "",
 	save = "0",
+	glance = "0",
 	without = "rest,units,bullets,kept",
 	from = "",
 	as = "native",
@@ -87,6 +89,7 @@ local settings: run.Settings = {
 	after = tonumber(options.after),
 	till = tonumber(options["until"]),
 	save = number("save"),
+	glance = number("glance"),
 	more = number("more"),
 	without = if options.quick ~= "" then {} else set(options.without),
 	fresh = options.fresh ~= "",
@@ -96,6 +99,11 @@ local settings: run.Settings = {
 	ignore = set(options.ignore),
 	say = print,
 }
+
+if options.eager ~= "" then
+	-- One that has just passed its item on puts this back to 0 in its next update, and without an item nothing goes by it.
+	settings.ignore["overflow-duct.progressField"], settings.ignore["underflow-duct.progressField"] = true, true
+end
 
 local seeds = { number("seed") }
 if options.crowd ~= "" then
