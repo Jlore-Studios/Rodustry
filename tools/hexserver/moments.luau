@@ -23,7 +23,7 @@ do
 		i += 1
 	end
 end
-local own = loader.new("server")
+local own = loader.new((process.env.AS or "server") :: any)
 local function load(path: string): any
 	return own(from .. path)
 end
@@ -130,7 +130,13 @@ for i = 1, 3 do
 			assert(world:join({ id = id, name = id, client = true, deltas = true, names = names }))
 		end)
 	)
-	world:packets(id)
+	-- A host spreads this over several updates (`enough`). Here it is all at once.
+	say(
+		"and their world is packed",
+		clock(function()
+			world:packets(id)
+		end)
+	)
 	say(
 		"and their client is ready",
 		clock(function()

@@ -70,6 +70,10 @@ Game.LOOKS, Game.LOOKS_PER_SECOND = 10, 2
 -- How many players who come at once are sent the world in one tick. Writing it takes some 20 ms for each, and the players of a
 -- place that others are teleported to all come together: the rest get it in the next ticks, one in each.
 Game.ENTERS_AT_ONCE = 5
+-- For how many seconds of an update the server packs the worlds that it has written for them (World.packets), at least, beside those who
+-- play already: what the update's step left of a tick, or such a share of what it took, if that is more. And as long as nobody plays, after
+-- which others hear of it again.
+Game.PACK_SECONDS, Game.PACK_SHARE, Game.PACK_SECONDS_ALONE = 0.008, 0.25, 0.25
 -- Of how many belts and pipes that come to their view the server tells one player what they hold: a burst, and as many again each second. A
 -- client asks for 256 at once and 320 a second at most (src/view/Asks), and each is some 40 bytes.
 Game.SHOWS, Game.SHOWS_PER_SECOND = 640, 320
@@ -355,10 +359,28 @@ local function send(self: Game, seat: Seat, call: any)
 	self.options.link:send(seat.player, seat.session, { { data = PacketCodec.write(call, true), reliable = true } })
 end
 
--- Returns how many bytes went that may be lost.
-local function flush(self: Game, seat: Seat): number
-	local sent = self.world:packets(seat.id)
+-- Returns how many bytes went that may be lost. enough is World.packets'.
+local function flush(self: Game, seat: Seat, enough: (() -> boolean)?): number
+	local sent = self.world:packets(seat.id, enough)
 	return if #sent > 0 then self.options.link:send(seat.player, seat.session, sent) else 0
+end
+
+-- For how long an update may pack the worlds of those who just came (World.packets), where its step took so many seconds: next to those who
+-- play, or without any. Then they are the sooner in.
+local function packing(self: Game, took: number): () -> boolean
+	local clock = self.options.clock
+	-- From when it is first asked.
+	local ends = -1
+	return function(): boolean
+		if ends < 0 then
+			local plays = #self.world:players() + #self.world:watchers() > 0
+			ends = clock()
+				+ if plays
+					then math.max(1 / 60 - took, took * Game.PACK_SHARE, Game.PACK_SECONDS)
+					else Game.PACK_SECONDS_ALONE
+		end
+		return clock() >= ends
+	end
 end
 
 -- Has the next snapshots wait as long as these, of so many bytes to one player, take of a second's.
@@ -416,7 +438,7 @@ local function join(self: Game, seat: Seat)
 		self.world:setAppearance({ player = seat.id }, self.looks[seat.id])
 	end
 	-- The world, or why not.
-	flush(self, seat)
+	flush(self, seat, packing(self, 0))
 end
 
 -- Has the place hear an event, once the game is between two things that it does.
@@ -578,8 +600,9 @@ local function shut(self: Game)
 		end
 		if not rawequal(Vars.state, state) and self.world ~= nil and not self.world:isClosed() then
 			-- It goes to another sector. The players hear that first, and their clients show that a world loads.
+			local enough = packing(self, 0)
 			for _, seat in self.seats do
-				flush(self, seat)
+				flush(self, seat, enough)
 			end
 		end
 	end))
@@ -941,8 +964,8 @@ local function leave(self: Game, seat: Seat, reason: string?)
 		self.options.texts:leave(seat.player)
 		self.world:leave(seat.id, reason)
 		if reason ~= nil then
-			-- With what they heard before it.
-			flush(self, seat)
+			-- With what they heard before it, but for a world that is still to be packed.
+			flush(self, seat, packing(self, 0))
 		end
 		-- Now, since they may be in again before the next tick.
 		hear(self)
@@ -951,7 +974,9 @@ local function leave(self: Game, seat: Seat, reason: string?)
 	disconnected(self, seat)
 	if not self.world:isClosed() then
 		-- What was still for them is for nobody.
-		self.world:packets(seat.id)
+		self.world:packets(seat.id, function(): boolean
+			return true
+		end)
 	end
 end
 
@@ -1676,8 +1701,9 @@ local function idle(self: Game)
 	local now = self.options.clock()
 	self.world:idle(math.max(0, math.floor((now - self.dated) * 1000)))
 	self.dated = now
+	local enough = packing(self, 0)
 	for _, one in self.seats do
-		flush(self, one)
+		flush(self, one, enough)
 	end
 	hear(self)
 	sayWaiting(self)
@@ -1697,7 +1723,9 @@ local function update(self: Game, ticks: number)
 	end
 	self.options.texts:update()
 	-- What is due at once, as one update.
+	local began = self.options.clock()
 	self.world:step(ticks, ticks)
+	local enough = packing(self, self.options.clock() - began)
 	if passed(self, Game.STANDING_TICKS, ticks) then
 		local all: { any } = self.world:players()
 		local watchers = self.world:watchers()
@@ -1714,7 +1742,7 @@ local function update(self: Game, ticks: number)
 	end
 	local most = 0
 	for _, seat in self.seats do
-		most = math.max(most, flush(self, seat))
+		most = math.max(most, flush(self, seat, enough))
 	end
 	if Vars.netServer.snapshotSyncTime ~= self.synced then
 		self.synced = Vars.netServer.snapshotSyncTime

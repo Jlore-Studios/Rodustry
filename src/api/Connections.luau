@@ -21,6 +21,7 @@ local Point2 = require("../core/arc/math/geom/Point2") :: any
 local Seq = require("../core/arc/struct/Seq")
 local Time = require("../core/arc/util/Time")
 local Vars: any = require("../core/Vars")
+local WorldJobs = require("../net/WorldJobs")
 local WorldPack = require("../net/WorldPack")
 local Writes: any = require("../core/arc/util/io/Writes")
 local Zlib = require("../core/java/Zlib")
@@ -187,17 +188,28 @@ local function worldFor(self: Connection): (buffer, { number }, any)
 	return raw, marks, first
 end
 
--- The world for a client with deltas, in fewer bytes than upstream's stream of it, which its reader makes of them again.
+-- The world for a client with deltas, in fewer bytes than upstream's stream of it, which its reader makes of them again. It is written now, and
+-- packed once the host takes it (take): until then a job (WorldJobs) has the packet's place among what is sent.
 function Connection.sendWorld(self: Connection)
 	local raw, marks, common = worldFor(self)
-	local packed = WorldPack.pack(raw, marks, function(id: number): number
-		return Vars.content:block(id).size
-	end, self.names, self.provider.grids, common)
-	if packed == nil then
-		self:sendStream(Packets.WorldStream, Zlib.deflate(raw))
-	elseif self.sent ~= nil then
-		table.insert(self.sent, table.freeze({ data = packed, reliable = true }))
+	if self.sent == nil then
+		return
 	end
+	-- As the game has them now: it may have other content by the time that the world is packed.
+	local sizes: { number } = {}
+	for id, block in Vars.content:blocks().items do
+		sizes[id] = block.size
+	end
+	local names, grids = self.names, self.provider.grids
+	table.insert(
+		self.sent,
+		self.provider.worlds:add(function(): buffer
+			local packed = WorldPack.pack(raw, marks, function(id: number): number
+				return sizes[id + 1]
+			end, names, grids, common)
+			return packed or PacketCodec.writeStream(Packets.WorldStream, Zlib.deflate(raw))
+		end)
+	)
 end
 
 function Connection.isConnected(self: Connection): boolean
@@ -285,6 +297,8 @@ function Connections.provider(): Provider
 		whole = false,
 		-- the grids of the world that was sent last (WorldPack.pack)
 		grids = {} :: WorldPack.Kept,
+		-- the worlds that wait to be packed
+		worlds = WorldJobs.new(),
 		-- whether everyone is being sent one world (together), and that world, once the first of them has been
 		sharing = false,
 		shared = nil :: { raw: buffer, marks: { number }, from: number, map: any }?,
@@ -529,14 +543,38 @@ function Provider.serve(self: Provider, con: Connection, id: string, deltas: boo
 	self.waiting[id] = con.sent
 end
 
--- What the server has sent this player since the last call.
-function Provider.take(self: Provider, id: string): { Sent }
+-- What the server has sent this player since the last call. `enough` is World.packets'.
+function Provider.take(self: Provider, id: string, enough: (() -> boolean)?): { Sent }
 	local sent = self.waiting[id]
 	if sent == nil then
 		return {}
 	end
 	local con = self:find(id)
-	if con ~= nil and rawequal(con.sent, sent) then
+	local stays = con ~= nil and rawequal(con.sent, sent)
+	local i = 1
+	while i <= #sent do
+		local one: any = sent[i]
+		if table.isfrozen(one) then
+			i += 1
+		elseif enough ~= nil and not stays then
+			-- They are out, and never see it.
+			self.worlds:drop(one)
+			table.remove(sent, i)
+		elseif self.worlds:finish(one, enough) then
+			sent[i] = table.freeze({ data = one.data, reliable = true })
+			i += 1
+		else
+			-- What comes after it waits for it.
+			local before = table.move(sent, 1, i - 1, 1, {})
+			local size = #sent
+			table.move(sent, i, size, 1)
+			for k = size - i + 2, size do
+				sent[k] = nil
+			end
+			return before
+		end
+	end
+	if stays then
 		con.sent, con.snapshots = {}, {}
 		self.waiting[id] = con.sent
 	else
@@ -611,6 +649,7 @@ function Provider.closeServer(self: Provider)
 	self.waiting = {}
 	self.last, self.lastBytes = nil, nil
 	self.blocks = {}
+	self.worlds:clear()
 end
 
 function Provider.disconnectClient(_self: Provider) end
