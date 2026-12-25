@@ -35,21 +35,21 @@ The lane began on 2026-12-25, on `main` at ed497b3c.
 
 ## What was done
 
-### Longer steps (`roblox/client/Longer`, `src/view/LongFrames`)
+### A frame holds all the time that went by (`roblox/client/Longer`, `src/view/LongFrames`)
 
-A frame of the game has up to 16 ticks when a client is late, not 4: what the server's snapshots say anyway is worked out once for all of them. The player's own unit, belts and what else passes something on have
-steps of 4 as ever. One run each, 6 times slower, crowd also 3 times:
+Upstream gives a client's frame four ticks at most. A late phone's frames come further apart, and the rest of the time is lost: that is why its clock fell to a half. A frame costs hardly more if more time went by in it, so
+a late client's holds up to 16 ticks in a server's game. The player's own unit, belts and what else passes something on are worked out in parts of 4 as ever.
 
-| scene | fps | script, ms | 99 in 100 within, ms | a press shows after, ms | the clock |
-|---|---|---|---|---|---|
-| the fight, 6 | 30.7 to 31.3 | 18.4 to 16.4 | 60 to 39 | 89 to 154 | 0.98 to 1.01 |
-| the first level, 6 | 52.3 to 57.7 | 7.5 to 7.0 | 14 to 11 | 94 to 101 | 0.96 to 0.99 |
-| sector 27's core, 6 | 27.5 to 31.5 | 21.4 to 17.0 | 54 to 27 | 95 to 148 | 0.92 to 0.99 |
-| the wave, 6 | 9.0 to 7.3 | 98 to 125 | 188 to 222 | 197 to 280 | 0.51 to 1.00 |
-| the crowd, 3 | 12.7 to 12.0 | 64 to 66 | 133 to 135 | 157 to 214 | 0.62 to 0.97 |
-| the crowd, 6 | 8.3 to 7.0 | 109 to 138 | 225 to 354 | 324 to 529 | 0.30 to 0.75 |
+The first try also had the game's frames come further apart (up to 0.13 s), so that each has more of Roblox's to be done in. One run each, in turns, with what was kept as the last of the three:
 
-So it is the clock that this gives, and in the light scenes smoother frames. In the heavy ones there are no more frames than before, and a press shows later.
+| scene | fps | a press shows after, ms | the clock |
+|---|---|---|---|
+| the fight, 6 times slower | 27.7, 30.7, 28.3 | 105, 156, 114 | 0.84, 0.99, 1.00 |
+| the crowd, 3 | 12.7, 9.3, 12.3 | 158, 235, 203 | 0.62, 0.97, 1.00 |
+| the wave, 6 | 8.3, 8.5, 8.8 | 215, 241, 221 | 0.46, 1.00, 1.00 |
+| sector 27's core, 6 | 30.5, 31.0, 24.5 | 119, 150, 117 | 0.76, 0.99, 1.03 |
+
+It is the time in a frame that gives the clock. Frames further apart gave nothing more to it, and took 40 to 80 ms from the player's hands, so that went out again.
 
 ### A unit's snapshot is read where it lies (`EntityIO`'s `quick`)
 
