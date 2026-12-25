@@ -41,6 +41,9 @@ local function f32(x: number): number
 	return vector.create(x, 0).x
 end
 
+-- Vars.tilesize, which Vars defines as this constant.
+local TILE = 8
+
 local World = {}
 World.__index = World
 
@@ -319,7 +322,9 @@ function World.unconv(coord: number): number
 end
 
 function World.toTile(coord: number): number
-	return roundFloat(coord / tilesize())
+	-- roundFloat in place, but for what no map reaches
+	local whole = math.floor(f32(coord / TILE) + 0.5)
+	return if whole > -2147483648 and whole < 2147483647 then whole else roundFloat(coord / TILE)
 end
 
 function World.packArray(self: World, x: number, y: number): number
