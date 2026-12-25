@@ -11,6 +11,7 @@
 -- - The inner Context is the context field's table of closures over the world, whose end() is finish(), and so is a
 --   FilterContext, which filterContext(map) makes, with applyFilters() too. What extends it (FileMapGenerator) sets
 --   functions of its own on it.
+local Neighbors = require("../entities/Neighbors")
 local Num = require("../java/Num")
 local Angles = require("../arc/math/Angles")
 local Events = require("../arc/Events")
@@ -51,7 +52,6 @@ type Fields = {
 	tileChanges: number,
 	floorChanges: number,
 	generating: boolean,
-	proximityPass: number,
 	invalidMap: boolean,
 	customMapLoaders: any,
 }
@@ -169,7 +169,6 @@ function World.new(): World
 			generating = false,
 			-- Not upstream's: a number of its own while endMapLoad goes over the buildings, and 0 otherwise. No floor or ore
 			-- changes then, so a building that looks at its own needs to do it once.
-			proximityPass = 0,
 			invalidMap = false,
 			customMapLoaders = ObjectMap.new(),
 		} :: Fields,
@@ -356,18 +355,14 @@ end
 
 -- Call to signify the end of map loading. Updates tile proximities and sets up physics for the world. A
 -- WorldLoadEvent will be fired.
-local passes = 0
-
 function World.endMapLoad(self: World)
 	Events.fire(EventType.WorldLoadEndEvent.new())
 
 	local LegacyBlock = (require :: any)("../world/blocks/legacy/LegacyBlock")
 	-- Which blocks are legacy ones, asked once each: most tiles are one of a few.
 	local legacy: { [any]: boolean } = {}
-	-- The buildings whose neighbors are known: a building is met at each of its tiles.
-	local known: { [any]: boolean } = {}
-	passes += 1
-	self.proximityPass = passes
+	-- The buildings whose neighbors are known, and who has to hear of each again: a building is met at each of its tiles.
+	local known: { [any]: { any } | false } = {}
 	Idle.making(true)
 	for _, tile in self.tiles do
 		if tile.x == 0 then
@@ -388,16 +383,16 @@ function World.endMapLoad(self: World)
 
 		local build = tile.build
 		if build ~= nil then
-			if known[build] then
-				build:repeatProximity()
-			else
-				known[build] = true
+			local rest = known[build]
+			if rest == nil then
 				build:updateProximity()
+				known[build] = Neighbors.rest(build) or false
+			elseif rest then
+				build:repeatProximity(rest)
 			end
 		end
 	end
 
-	self.proximityPass = 0
 	Idle.making(false)
 	Threads.rest()
 	self:addDarkness(self.tiles)

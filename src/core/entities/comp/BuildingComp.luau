@@ -65,6 +65,7 @@ local LiquidModule = require("../../world/modules/LiquidModule")
 local Lod = require("../../graphics/Lod")
 local Long = require("../../java/Long")
 local Mathf = require("../../arc/math/Mathf")
+local Neighbors = require("../Neighbors")
 local Num = require("../../java/Num")
 local OrderedSet = require("../../arc/struct/OrderedSet")
 local Pal = require("../../graphics/Pal")
@@ -1814,6 +1815,10 @@ function BuildingComp.onProximityUpdate(entity: any)
 	entity:noSleep()
 end
 
+Neighbors.own(BuildingComp.onProximityUpdate)
+-- Each graph it leads to is its own since the first time.
+Neighbors.again(BuildingComp.onProximityAdded)
+
 function BuildingComp.updatePowerGraph(entity: any)
 	for _, other in entity:getPowerConnections(tempBuilds) do
 		if other.power ~= nil then
@@ -2570,13 +2575,19 @@ local function proximityUpdated(entity: any)
 	entity:onProximityAdded()
 	entity:onProximityUpdate()
 
+	-- During a load each building gets to its own turn.
+	local loads = Idle.isMaking()
 	local proximity = entity.proximity
 	local items, size = proximity.items, proximity.size
 	for i = 1, size do
 		local other = items[i]
+		local update = other.onProximityUpdate
+		if loads and Neighbors.isOwn(update) then
+			continue
+		end
 		-- The update that most have does nothing for a building that is awake.
 		if
-			other.onProximityUpdate == BuildingComp.onProximityUpdate
+			update == BuildingComp.onProximityUpdate
 			and other.noSleep == BuildingComp.noSleep
 			and not other.sleeping
 			and other.sleepTime == 0
@@ -2586,8 +2597,10 @@ local function proximityUpdated(entity: any)
 		end
 		-- a list of its own, since what a neighbor does could change the building's
 		for _, rest in table.move(items, i, size, 1, {}) do
-			Idle.changed(rest)
-			rest:onProximityUpdate()
+			if not (loads and Neighbors.isOwn(rest.onProximityUpdate)) then
+				Idle.changed(rest)
+				rest:onProximityUpdate()
+			end
 		end
 		break
 	end
@@ -2629,8 +2642,17 @@ function BuildingComp.updateProximity(entity: any)
 end
 
 -- updateProximity again for a building whose neighbors are all as they were at the last one: they are the same, in the
--- same order. A world that was just loaded does it for each of a building's tiles (World.endMapLoad).
-BuildingComp.repeatProximity = proximityUpdated
+-- same order. A world that is loaded does it for each further tile of a building, if one of `rest` still has to hear of it (Neighbors.rest).
+function BuildingComp.repeatProximity(entity: any, rest: { any })
+	if not Neighbors.isSettled(entity.onProximityAdded, entity) then
+		entity:onProximityAdded()
+	end
+	for _, other in rest do
+		if not Neighbors.isSettled(other.onProximityUpdate, other) then
+			other:onProximityUpdate()
+		end
+	end
+end
 
 function BuildingComp.onNearbyBuildAdded(_entity: any, _other: any) end
 

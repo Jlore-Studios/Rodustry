@@ -28,6 +28,7 @@ local Liquid = require("../../../type/Liquid")
 local LiquidBlock = require("./LiquidBlock")
 local LiquidJunction = require("./LiquidJunction")
 local Mathf = require("../../../arc/math/Mathf")
+local Neighbors = require("../../../entities/Neighbors")
 local Num = require("../../../java/Num")
 local Placement = require("../../../input/Placement")
 local TargetPriority = require("../../../entities/TargetPriority")
@@ -360,6 +361,7 @@ function ConduitBuild.onProximityUpdate(self: any)
 	self.capped = next == nil or next.team ~= self.team or not next.block.hasLiquids
 	self.backCapped = self.blendbits == 0 and (prev == nil or prev.team ~= self.team or not prev.block.hasLiquids)
 end
+Neighbors.own(ConduitBuild.onProximityUpdate)
 
 function ConduitBuild.acceptLiquid(self: any, source: any, liquid: any): boolean
 	self:noSleep()
