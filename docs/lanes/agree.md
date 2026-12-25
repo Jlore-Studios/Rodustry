@@ -55,6 +55,9 @@ Each has a spec that failed before.
   processor's sensors settle the building first.
 - `potentialEfficiency` of a crafter that is full and short of a liquid: it goes by how long an update is, and it is only
   asked whether it is 0.
+- With `from=` a checkout from before #530, `legs[].joint` (`ignore=*.legs[].joint.x,*.legs[].joint.y`). Its
+  `tools/parity/lib.luau` must be today's: copy it there. One from before `Turret.reserveUnit` numbers what it makes
+  otherwise, so nothing can be compared with that.
 - "Duplicate entity ID in save" is upstream's own: a unit read out of a payload gets an id that a later one of the save
   may have, and Java gives that a new one, too.
 
@@ -71,6 +74,7 @@ says otherwise, and no difference left but those above.
 | the same at 1, 2 and (once) 3 ticks an update | seeds 151 to 159 |
 | #664 (`WorkFlow`), merged with the fixes | 102 worlds, 134,000 ticks: the same |
 | #664 with `themes=dim`, power that comes and goes | 55 worlds of 600 updates: the same |
+| `from=build/old`, main as it was at #530, a day of faster code before | 30 worlds of 300 updates: the same but for where legs bend, which a server leaves out |
 | serpulo-27 with 300 orders | twice 400 updates |
 | fungalPass, frozenForest, onset, atolls | 240 to 600 updates |
 
@@ -78,7 +82,6 @@ says otherwise, and no difference left but those above.
 
 - Every sector preset and every built-in map with buildings, 500 uneven updates each with waves (running), then those
   with orders, and a dozen for several minutes at 1, 2, 3 and 4 ticks.
-- Crowds from seed 300 on with `save`, `eager`, `fresh` and `from=build/old` (the game before the fast lanes:
-  `sh tools/before.sh 468b2a5a^ build/old`).
+- Crowds from seed 300 on with `save`, `eager` and `fresh`.
 - More rounds against Java: the themes `each`, `cases`, `twice`, `ruled`, `ruledmix`.
 - Landings on a player's own pads: no world here has imports from another sector.

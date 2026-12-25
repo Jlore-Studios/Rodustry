@@ -16,7 +16,7 @@
 -- quick one is saved, and goes on as if it hadn't been. without: what the plain one goes without, "rest,units,bullets,kept".
 -- fresh=1: whom units and turrets find, and where moves end, is held to asking afresh as well.
 -- eager=1: rests of the quick side end by the clock after a few ticks, and begin again when a building says once that it can.
--- from=build/old: the plain one is another checkout (tools/before.sh). as: how both are compiled, "native" if not said, as the game is the same.
+-- from=build/old: the plain one is another checkout (tools/before.sh) that plays as it was; what only one of them has isn't looked at. as: how both are compiled, "native" if not said, as the game is the same.
 -- small=<file>: plays what shrink wrote.
 -- shrink=<file>: makes the first that differs smaller, for `seconds` at most, and writes it there as JSON.
 -- ignore: fields that may differ, as they are printed. quick=1 for both sides with everything, which finds what isn't the same game twice.

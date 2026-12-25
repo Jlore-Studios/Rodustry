@@ -131,7 +131,7 @@ export type Compared = {
 	kinds: { [string]: number },
 }
 
-function compare.sides(plain: Side, quick: Side, ignore: { [string]: boolean }?): Compared
+function compare.sides(plain: Side, quick: Side, ignore: { [string]: boolean }?, both: boolean?): Compared
 	local out: Compared = { differences = {}, count = 0, kinds = {} }
 	local of, kind = "", ""
 	-- Whether both of a building stand still.
@@ -141,6 +141,8 @@ function compare.sides(plain: Side, quick: Side, ignore: { [string]: boolean }?)
 		local field = `{kind}{(string.gsub(path, "%[%d+%]", "[]"))}`
 		if
 			HARMLESS[field]
+			-- Two versions of the game don't have all the same fields.
+			or (both and (a == nil or b == nil))
 			-- What it could do with less of a liquid than an update takes, which goes by how long the update is. What it is matters only to one that turns
 			-- or builds by it, and that doesn't rest then. The others ask whether there is any.
 			or (still and path == ".potentialEfficiency" and a > 0 and b > 0)
@@ -211,14 +213,15 @@ function compare.sides(plain: Side, quick: Side, ignore: { [string]: boolean }?)
 				-- the side that a conveyor's last giver is on
 				or (key == "side" and rawget(a, "block") ~= nil)
 		end
+		-- What one doesn't have itself is its class's, as whoever reads it finds it.
 		for key, value in next, a do
 			if not keeps(key) then
-				one(value, rawget(b, key), path, key, depth)
+				one(value, b[key], path, key, depth)
 			end
 		end
 		for key, value in next, b do
 			if rawget(a, key) == nil and not keeps(key) then
-				one(nil, value, path, key, depth)
+				one(a[key], value, path, key, depth)
 			end
 		end
 	end

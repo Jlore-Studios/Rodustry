@@ -82,7 +82,9 @@ local function standing(one: any): { crowd.Target }
 end
 
 function run.play(scene: any, settings: Settings): Result
-	local plain = side(scene, { root = settings.from, as = settings.as, without = settings.without })
+	-- Another checkout plays as it was.
+	local without = if settings.from == "" then settings.without else {}
+	local plain = side(scene, { root = settings.from, as = settings.as, without = without })
 	local quick = side(scene, { root = "", as = settings.as, without = {}, eager = settings.eager })
 	local orders = scene.orders
 	if settings.more > 0 and scene.made == nil then
@@ -96,7 +98,7 @@ function run.play(scene: any, settings: Settings): Result
 	local rested, looked, most = 0, 0, 0
 
 	local function look(update: number): boolean
-		local compared = compare.sides(plain, quick, settings.ignore)
+		local compared = compare.sides(plain, quick, settings.ignore, settings.from ~= "")
 		if compared.count > 0 then
 			out = { at = update, good = good, compared = compared, about = "" }
 			return true
