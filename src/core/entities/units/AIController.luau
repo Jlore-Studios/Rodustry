@@ -205,7 +205,6 @@ function AIController.updateTargeting(self: AIController)
 	end
 end
 
--- For ground units: Looks at the target, or the movement position. Does not apply to non-omni units.
 -- What Units.invalidateTarget asks of a target besides how far it is: whether it is somebody else's, alive, and may be shot at.
 local function fits(target: any, team: any): boolean
 	local has = target.components
@@ -219,6 +218,7 @@ local function fits(target: any, team: any): boolean
 	)
 end
 
+-- For ground units: Looks at the target, or the movement position. Does not apply to non-omni units.
 function AIController.faceTarget(self: AIController)
 	local unit, target = self.unit, self.targetField
 	local type_ = unit.type
