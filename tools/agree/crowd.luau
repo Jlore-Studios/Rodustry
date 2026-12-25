@@ -1,0 +1,334 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- Worlds made at random for tools/agree: some of tools/parity/fuzz's side by side in one, each a little world of its own theme with what it needs and what
+-- happens in it, and bridges, belts and nodes between them. Then `more` orders to whatever stands there. The same seed is the same world.
+local loader = require("../../bench/loader")
+local json = require("../json")
+local Rand = require("../../src/core/arc/math/Rand") :: any
+
+local crowd = {}
+
+type Object = { [string]: any }
+
+-- Java's null in an order, which each side has its own of (order.luau).
+crowd.NULL = table.freeze({ null = true })
+
+-- Those of fuzz that make small worlds with a map of their own.
+crowd.THEMES = string.split(
+	"stacks stacks2 lines lines2 flows flows2 paylines paylines2 paylines5 assembling building building2 booms fixing cargo cores walls "
+		.. "items ducts liquids pipes power beams crafters heat drills support turrets turrets2 payloads payloads5 units pads placing placing2 "
+		.. "towers carrying control logic mix",
+	" "
+)
+
+-- One world of fuzz's, as it would have written it to its file.
+function crowd.one(theme: string, seed: number): Object
+	local text: string? = nil
+	local fs = require("@lune/fs")
+	loader.new("native", nil, {
+		["@lune/process"] = { args = { theme, tostring(seed), "1" }, exit = function() end },
+		["@lune/fs"] = {
+			readFile = fs.readFile,
+			writeDir = function() end,
+			writeFile = function(_path: string, what: string)
+				text = what
+			end,
+		},
+	})("tools/parity/fuzz")
+	return json.decode(text :: string, { null = crowd.NULL }) :: any
+end
+
+-- What moves with its world, in an order's arguments: tiles, places and the units and players that are counted.
+type Offsets = { x: number, y: number, units: number, players: number, team: (string) -> string }
+
+local function moved(value: any, by: Offsets): any
+	if type(value) ~= "table" or value == crowd.NULL then
+		return value
+	end
+	local kind, inner = next(value)
+	if kind == "build" or kind == "tile" or kind == "vec" or kind == "unitOf" or kind == "pos" then
+		return { [kind] = { inner[1] + by.x, inner[2] + by.y } }
+	elseif kind == "positions" then
+		local out = {}
+		for i, at in inner do
+			out[i] = { at[1] + by.x, at[2] + by.y }
+		end
+		return { positions = out }
+	elseif kind == "placed" then
+		return { placed = inner + by.units }
+	elseif kind == "ids" then
+		local out = {}
+		for i, id in inner do
+			out[i] = id + by.units
+		end
+		return { ids = out }
+	elseif kind == "player" or kind == "playerUnit" then
+		return { [kind] = inner + by.players }
+	elseif kind == "team" then
+		return { team = by.team(inner) }
+	end
+	return value
+end
+
+local WORLD_PLACES = { requestDropPayload = { 2, 3 } }
+
+local function shift(record: Object, by: Offsets): Object
+	local out: Object = table.clone(record)
+	if out.x ~= nil and out.y ~= nil then
+		out.x += by.x
+		out.y += by.y
+	end
+	if out.x2 ~= nil then
+		out.x2 += by.x
+	end
+	if out.y2 ~= nil then
+		out.y2 += by.y
+	end
+	for _, field in { "mine", "moveTo" } do
+		if out[field] ~= nil then
+			out[field] = { out[field][1] + by.x, out[field][2] + by.y }
+		end
+	end
+	if out.plans ~= nil then
+		local plans = {}
+		for i, plan in out.plans do
+			plans[i] = shift(plan, by)
+		end
+		out.plans = plans
+	end
+	if out.args ~= nil then
+		local args = {}
+		local places = WORLD_PLACES[out.name]
+		for i, arg in out.args do
+			args[i] = if places ~= nil and i == places[1]
+				then arg + by.x * 8
+				elseif places ~= nil and i == places[2] then arg + by.y * 8
+				else moved(arg, by)
+		end
+		out.args = args
+	end
+	if type(out.unit) == "number" then
+		out.unit += by.units
+	end
+	if type(out.player) == "number" then
+		out.player += by.players
+	end
+	if out.set ~= nil and out.set.x ~= nil and out.set.y ~= nil then
+		out.set = table.clone(out.set)
+		out.set.x += by.x * 8
+		out.set.y += by.y * 8
+	end
+	out.config, out.p1, out.attack, out.on =
+		moved(out.config, by), moved(out.p1, by), moved(out.attack, by), moved(out.on, by)
+	out.team = if out.team ~= nil then by.team(out.team) else nil
+	return out
+end
+
+-- Things that happen to what stands at a tile.
+local COMMON = string.split(
+	"hurt hurt healed killed filled filled filled emptied taken team boosted boosted slowed slowed switched switched drained turned suppressed carried away linked blast put",
+	" "
+)
+
+export type Target = { x: number, y: number, block: string, team: string, size: number }
+
+-- So many orders to those, in `updates` of them.
+function crowd.more(
+	seed: number,
+	targets: { Target },
+	count: number,
+	updates: number,
+	width: number,
+	height: number
+): { [number]: { Object } }
+	local rand = Rand.new(seed * 31 + 7)
+	local out: { [number]: { Object } } = {}
+	local UNITS = string.split(
+		"dagger flare horizon poly mono crawler fortress zenith nova mace atrax mega quasar elude stell merui locus oct quad",
+		" "
+	)
+	local function add(at: number, what: Object)
+		at = math.clamp(at, 1, updates)
+		out[at] = out[at] or {}
+		table.insert(out[at], what)
+	end
+	local function any(): Target
+		return targets[rand:randomInt(#targets - 1) + 1]
+	end
+	for _ = 1, count do
+		local at, target = rand:randomInt(1, updates), any()
+		local what: Object = { x = target.x, y = target.y }
+		if rand:randomInt(9) == 0 then
+			-- somebody comes
+			what["do"] = "come"
+			what.type = UNITS[rand:randomInt(#UNITS - 1) + 1]
+			what.team = if rand:randomInt(1) == 0 then "crux" else target.team
+			what.x = math.clamp(target.x + rand:randomInt(-6, 6), 0, width - 1)
+			what.y = math.clamp(target.y + rand:randomInt(-6, 6), 0, height - 1)
+			if what.team == target.team and rand:randomInt(1) == 0 then
+				what.type = "poly"
+				local other = any()
+				what.plan = if rand:randomInt(2) == 0
+					then { x = target.x, y = target.y, breaking = true }
+					else { x = target.x, y = target.y, rotation = rand:randomInt(3), block = other.block }
+			end
+		else
+			local kind = COMMON[rand:randomInt(#COMMON - 1) + 1]
+			what["do"] = kind
+			if kind == "hurt" then
+				what.part = rand:randomInt(1, 9) / 10
+			elseif kind == "filled" then
+				what.most = rand:randomInt(1, 30)
+			elseif kind == "taken" then
+				what.amount = rand:randomInt(1, 20)
+			elseif kind == "team" then
+				what.team = if rand:randomInt(1) == 0 then "derelict" else "crux"
+				-- and back, for the most part
+				if rand:randomInt(3) > 0 then
+					add(at + rand:randomInt(1, 200), { ["do"] = "team", x = what.x, y = what.y, team = target.team })
+				end
+			elseif kind == "boosted" then
+				what.by, what.ticks = rand:randomInt(3, 6) / 2, rand:randomInt(2, 200)
+			elseif kind == "slowed" then
+				what.by, what.ticks = rand:randomInt(9) / 10, rand:randomInt(2, 200)
+			elseif kind == "switched" then
+				if rand:randomInt(3) > 0 then
+					add(at + rand:randomInt(1, 200), table.clone(what))
+				end
+			elseif kind == "drained" then
+				what.amount = 10 ^ rand:randomInt(1, 5)
+			elseif kind == "suppressed" then
+				what.ticks = rand:randomInt(10, 300)
+			elseif kind == "turned" then
+				what.by = if rand:randomInt(1) == 0 then 1 else -1
+			elseif kind == "carried" then
+				add(at + rand:randomInt(1, 60), { ["do"] = "dropped" })
+			elseif kind == "away" or kind == "killed" then
+				if rand:randomInt(3) > 0 then
+					add(at + rand:randomInt(1, 200), {
+						["do"] = "put",
+						x = what.x,
+						y = what.y,
+						block = target.block,
+						team = target.team,
+						rotation = rand:randomInt(3),
+					})
+				end
+			elseif kind == "linked" then
+				local to = any()
+				what.to = { to.x, to.y }
+				if rand:randomInt(3) > 0 then
+					what.to = { what.x + rand:randomInt(-4, 4), what.y + rand:randomInt(-4, 4) }
+				end
+			elseif kind == "blast" then
+				what.radius, what.amount = rand:randomInt(1, 5), 10 ^ rand:randomInt(1, 3)
+			elseif kind == "put" then
+				-- another one over it, or beside it
+				what.block, what.team, what.rotation = any().block, target.team, rand:randomInt(3)
+				if rand:randomInt(1) == 0 then
+					what.x += target.size
+				end
+			end
+		end
+		add(at, what)
+	end
+	return out
+end
+
+local TEAMS = { "sharded", "crux", "malis", "green", "blue" }
+
+-- `across` by `across` of fuzz's worlds, of these themes or any.
+function crowd.make(seed: number, across: number, themes: { string }?, more: number, updates: number): any
+	local rand = Rand.new(seed)
+	local from = themes or crowd.THEMES
+	local ground: { Object }, blocks: { Object } = {}, {}
+	local first: { Object }, orders: { [number]: { Object } } = {}, {}
+	local rules: Object = { waveTimer = false, canGameOver = false, derelictRepair = true }
+	local names = {}
+	-- with five teams or more others are asked for who is near (Teams.MANY)
+	local many = rand:randomInt(3) == 0
+	local CELL = 42
+	local size = across * CELL
+	local units: { Object } = {}
+	local unitCount, playerCount = 0, 0
+	for i = 0, across * across - 1 do
+		local theme = from[rand:randomInt(#from - 1) + 1]
+		local one = crowd.one(theme, seed * 100 + i)
+		table.insert(names, theme)
+		local own = if many then TEAMS[i % #TEAMS + 1] else "sharded"
+		local by: Offsets = {
+			x = i % across * CELL,
+			y = i // across * CELL,
+			units = unitCount,
+			players = playerCount,
+			team = function(name: string): string
+				return if name == "sharded" then own else name
+			end,
+		}
+		table.insert(ground, {
+			x = by.x,
+			y = by.y,
+			x2 = by.x + CELL - 1,
+			y2 = by.y + CELL - 1,
+			floor = one.map.floor,
+		})
+		for _, tile in one.map.tiles or {} do
+			local t = shift(tile, by)
+			if t.block ~= nil then
+				table.insert(blocks, { block = t.block, x = t.x, y = t.y, team = "derelict" })
+			end
+			table.insert(ground, { x = t.x, y = t.y, x2 = t.x2, y2 = t.y2, floor = t.floor, overlay = t.overlay })
+		end
+		for _, record in one.blocks or {} do
+			local r = shift(record, by)
+			r.team = r.team or own
+			table.insert(blocks, { block = r.block, x = r.x, y = r.y, rotation = r.rotation, team = r.team })
+			table.insert(first, { ["do"] = "fill", record = r })
+		end
+		for _, record in one.units or {} do
+			local r = shift(record, by)
+			r.team = r.team or own
+			table.insert(units, { ["do"] = "unit-put", record = r })
+			unitCount += 1
+		end
+		for _, action in one.actions or {} do
+			if action["do"] == "reload" or action["do"] == "rules" or action.name == "setMapArea" then
+				continue
+			end
+			local a = shift(action, by)
+			if a["do"] == "player" and a.player == nil then
+				a.team = own
+				playerCount += 1
+			elseif a["do"] == "place" then
+				a.team = a.team or own
+			end
+			-- what holds four worlds goes on for longer than one
+			local at = math.min(updates, a.tick)
+			a.tick = nil
+			orders[at] = orders[at] or {}
+			table.insert(orders[at], a)
+		end
+	end
+	table.move(units, 1, #units, #first + 1, first)
+	local targets: { Target } = {}
+	for _, record in blocks do
+		if record.team ~= "derelict" then
+			table.insert(targets, { x = record.x, y = record.y, block = record.block, team = record.team, size = 1 })
+		end
+	end
+	for at, list in crowd.more(seed, targets, more, updates, size, size) do
+		orders[at] = orders[at] or {}
+		table.move(list, 1, #list, #orders[at] + 1, orders[at])
+	end
+	return {
+		about = table.concat(names, " "),
+		made = { width = size, height = size, floor = "stone", ground = ground, blocks = blocks },
+		mode = "sandbox",
+		rules = rules,
+		seed = seed,
+		first = first,
+		orders = orders,
+	}
+end
+
+return crowd
