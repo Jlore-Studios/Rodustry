@@ -641,8 +641,8 @@ local tests = {
 		for _, text in { "ᒆᐴᑫᑈᐴᐾᐶᒅᑜᒆ", "ᐰᐬᑀᐲᑚᑓᐭ" } do
 			for _, code in utf8.codes(text) do
 				assert.truthy(face.advance(code, 20) > 0)
-				local look = { font = { face = face, parameter = { borderWidth = 0, shadowOffsetY = 0 } }, code = code }
-				local letter = Letters.new(look).text.Text
+				local rune = { font = { face = face, parameter = { borderWidth = 0, shadowOffsetY = 0 } }, code = code }
+				local letter = Letters.new(rune).text.Text
 				for _, of in utf8.codes(letter) do
 					assert.truthy(of > 32 and of < 0x100, `{utf8.char(code)} is {letter}`)
 				end

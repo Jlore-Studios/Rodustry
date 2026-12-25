@@ -1577,12 +1577,12 @@ scenes["whole"] = {
 		eye:look(118 * 8, 73 * 8, 0.5)
 		eye:step(60)
 		local floors = eye.stage.view.floors
-		local shown = 0
+		local held = 0
 		for _, floor in floors.ground.floors do
-			shown += 1
+			held += 1
 			assert(floor.image == nil or floor.image.Size.X < 960, "a square of the floor is as sharp as near")
 		end
-		assert(shown == 40, `{shown} of 40 squares of the floor have an image`)
+		assert(held == 40, `{held} of 40 squares of the floor have an image`)
 		check("all of it", 2)
 	end,
 }
