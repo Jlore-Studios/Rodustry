@@ -11,6 +11,8 @@
 -- plain     how many of the players have no screen and leave nothing out: what they have wrong as well is no fault of a client's shortcuts
 -- width     and height: the screen, in pixels
 -- waits     for how many ticks at most the world isn't drawn, as on a slow client: one for each player, with commas (9 and 13 are Slow's)
+-- fog       1: the world has a fog, and what nobody has seen yet is dark
+-- teams     1: after each hold one of the players is put into another team that has a core
 -- places    how many places each one looks at in a hold
 --
 -- In the end it prints what the soak found, and what was seen: SEEN, what it is, how often, and the first time.
@@ -40,6 +42,8 @@ local given: { [string]: string } = {
 	height = "720",
 	waits = "0",
 	places = "2",
+	fog = "0",
+	teams = "0",
 	turnover = "5400",
 	as = "native",
 }
@@ -60,6 +64,13 @@ local waits = {}
 for i, ticks in string.split(given.waits, ",") do
 	waits[i] = tonumber(ticks) or error("waits are numbers", 0)
 end
+local rules: { [string]: any } = {}
+if number("build") ~= 1 then
+	rules.buildSpeedMultiplier = number("build")
+end
+if number("fog") == 1 then
+	rules.fog, rules.staticFog = true, true
+end
 local mirror = Mirror.new({
 	mode = given.mode,
 	maps = given.maps,
@@ -68,7 +79,7 @@ local mirror = Mirror.new({
 	seed = number("seed"),
 	length = number("length"),
 	uneven = number("uneven") == 1,
-	rules = if number("build") ~= 1 then { buildSpeedMultiplier = number("build") } else nil,
+	rules = if next(rules) ~= nil then rules else nil,
 	zoo = number("zoo") == 1,
 	plots = number("plots"),
 	loss = number("loss"),
@@ -114,6 +125,9 @@ while soak.ticks < minutes * 3600 do
 			#mirror.order
 		)
 	)
+	if number("teams") == 1 then
+		mirror:turncoat()
+	end
 	if round > 0 and soak.ticks // (round * 3600) > ended then
 		ended = soak.ticks // (round * 3600)
 		if given.mode == "campaign" then

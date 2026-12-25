@@ -67,6 +67,10 @@ local function sprite(
 			return
 		end
 	end
+	if string.sub(name, 1, 6) == "circle" then
+		-- It is the same however it is turned.
+		turn = 0
+	end
 	local numbers = { x, y, width, height, math.sin(math.rad(turn)), math.cos(math.rad(turn)) }
 	colors(numbers, color)
 	-- What a mix color is without alpha says nothing.
@@ -182,10 +186,11 @@ function seen.of(list: any, box: { number }, renderer: any): Seen
 	return out
 end
 
-local function alike(key: string, a: Thing, b: Thing): boolean
+-- part: of how far they may be apart, how much.
+local function alike(key: string, a: Thing, b: Thing, part: number): boolean
 	local quad = string.find(key, " quad ", 1, true) ~= nil
 	for i, value in a.numbers do
-		if math.abs(value - b.numbers[i]) > (if quad then QUAD_OFF else SPRITE_OFF[i]) then
+		if math.abs(value - b.numbers[i]) > (if quad then QUAD_OFF else SPRITE_OFF[i]) * part then
 			return false
 		end
 	end
@@ -220,24 +225,28 @@ function seen.compare(kept: Seen, fresh: Seen, out: { string })
 			cells[at] = cells[at] or {}
 			table.insert(cells[at], one)
 		end
-		for _, one in mine do
-			local found = false
-			for dx = -4, 4, 4 do
-				for dy = -4, 4, 4 do
-					for _, other in cells[cell(one.x + dx, one.y + dy)] or {} do
-						if not found and not other.used and alike(key, one, other) then
-							other.used, found = true, true
+		-- Those that are the same first: of some that nearly are, one would take another's.
+		for _, part in { 0.02, 1 } do
+			for _, one in mine do
+				for dx = -4, 4, 4 do
+					for dy = -4, 4, 4 do
+						for _, other in cells[cell(one.x + dx, one.y + dy)] or {} do
+							if not one.used and not other.used and alike(key, one, other, part) then
+								one.used, other.used = true, true
+							end
 						end
 					end
 				end
 			end
-			if not found then
-				table.insert(out, `drawn from what was kept only, {string.match(key, "^.-'s")}: {say(one)}`)
+		end
+		for _, one in mine do
+			if not one.used then
+				table.insert(out, `drawn from what was kept only, {string.match(key, "^.-'s") or "all"}: {say(one)}`)
 			end
 		end
 		for _, one in theirs do
 			if not one.used then
-				table.insert(out, `drawn from nothing only, {string.match(key, "^.-'s")}: {say(one)}`)
+				table.insert(out, `drawn from nothing only, {string.match(key, "^.-'s") or "all"}: {say(one)}`)
 			end
 		end
 	end

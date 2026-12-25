@@ -270,6 +270,39 @@ function Mirror.hold(self: Mirror): boolean
 	return held
 end
 
+-- Puts a player into the next team that has a core, as an admin does.
+function Mirror.turncoat(self: Mirror)
+	local soak = self.soak
+	local Groups, Vars = soak.server.Groups, soak.server.Vars
+	self.turned = (self.turned or 0) % #soak.seats + 1
+	local name = soak.seats[self.turned].name
+	for _, player in Groups.player do
+		if string.find(player.name, name, 1, true) == nil then
+			continue
+		end
+		local teams = {}
+		for _, data in Vars.state.teams:getActive() do
+			if data:hasCore() then
+				table.insert(teams, data.team)
+			end
+		end
+		table.sort(teams, function(a: any, b: any): boolean
+			return a.id < b.id
+		end)
+		local to = teams[1]
+		for _, team in teams do
+			if team.id > player.team.id then
+				to = team
+				break
+			end
+		end
+		if to ~= nil then
+			player:setTeam(to)
+		end
+		return
+	end
+end
+
 function Mirror.print(self: Mirror)
 	self.soak:print()
 	print(`{self.looks} looks`)
