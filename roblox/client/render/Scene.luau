@@ -97,7 +97,7 @@ type Picture = {
 
 export type Shown = {
 	frame: ViewportFrame?,
-	-- The atmospheres, and over them the sectors that are filled, each in its box in the list's units: the middle, the
+	-- The sectors that are filled, and over them the atmospheres, each in its box in the list's units: the middle, the
 	-- width and the height.
 	airs: { { image: EditableImage, x: number, y: number, width: number, height: number } },
 	list: any,
@@ -592,7 +592,8 @@ local function finish(self: Scene, view: Flat.View): Shown
 	list:finish()
 	local filled = fills:finish(view.left, view.bottom, view.left + view.width, view.bottom + view.height)
 	if filled ~= nil then
-		table.insert(airs, filled)
+		-- The light is added to them (PlanetRenderer.renderTransparent).
+		table.insert(airs, 1, filled)
 	end
 
 	for key, body in self.bodies do
