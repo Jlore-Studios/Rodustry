@@ -52,7 +52,8 @@ return {
 
 	-- With "\r\n" each char is looked at, with "\n" most lines are taken as they are.
 	["the game's own texts are the same however they are read"] = function()
-		local text = fs.readFile("upstream/mindustry/core/assets/bundles/bundle.properties")
+		-- A checkout on Windows has "\r\n" already.
+		local text = string.gsub(fs.readFile("upstream/mindustry/core/assets/bundles/bundle.properties"), "\r\n", "\n")
 		local function read(from: string): string
 			local map = ObjectMap.new()
 			PropertiesUtils.load(map, StringReader.new(from))
