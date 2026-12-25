@@ -10,6 +10,10 @@
 -- its last. That is what upstream does with fewer frames a second. One that comes near has it at once, and MARGIN before it
 -- is seen. The rest is src/view/UnitSteps' short way, for the kinds that have one, or upstream's update.
 --
+-- Where more than MANY are in view, one that only walks or flies there has the rest once in EVERY ticks: it is where it is and its feet go
+-- as ever, and what waits is its statuses, its abilities, a flash that fades and its weapons at rest. One that shoots, and one with legs, has no
+-- more to wait for than where there are few. That goes by how many there are, not by how late the client is.
+--
 -- One that shoots may wait for one frame, as a turret does (src/view/Turrets), but is never far: its shot comes in the next, and
 -- it shoots as often. Always updated: what builds, mines or falls, a player's own unit, all units of a server or of a world of
 -- one's own, and in view also what draws a trail, holds a beam, or reloads so fast that a long frame would swallow shots. The player's own
@@ -33,12 +37,18 @@ FarUnits.SPAN = 24
 -- How far outside the view a unit is still near, in world units. A unit on foot takes a second for it.
 FarUnits.MARGIN = 32
 
-type Owed = { ticks: number, x: number, y: number }
+-- How many are many, and how long one of them goes without, in ticks.
+FarUnits.MANY, FarUnits.EVERY = 100, 6
+
+-- walkX, walkY: how far it went since it last walked, which it may have done since.
+type Owed = { ticks: number, x: number, y: number, walkX: number, walkY: number }
 
 -- What the far units haven't had yet, and the tables of those that have.
 local owes: { [any]: Owed } = setmetatable({}, { __mode = "k" }) :: any
 local view = Rect.new()
 local clock = 0
+-- How many were in view in the last frame, and are in this one so far.
+local seen, seeing = 0, 0
 
 local function busy(unit: any): boolean
 	return unit.isShooting
@@ -107,13 +117,15 @@ end
 local function owe(unit: any, delta: number)
 	local owed = owes[unit]
 	if owed == nil then
-		owed = { ticks = 0, x = 0, y = 0 }
+		owed = { ticks = 0, x = 0, y = 0, walkX = 0, walkY = 0 }
 		owes[unit] = owed
 	end
 	local owing = owed :: Owed
 	owing.ticks += delta
 	owing.x += unit.deltaX
 	owing.y += unit.deltaY
+	owing.walkX += unit.deltaX
+	owing.walkY += unit.deltaY
 end
 
 -- Whether a unit has the short update (src/view/UnitSteps), or only moves, in this frame.
@@ -127,14 +139,24 @@ local function steps(unit: any, kind: any, due: boolean, waits: boolean?, sound:
 		and y - half < view.y + view.height
 	local owed = owes[unit]
 	local indebted = owed ~= nil and owed.ticks > 0
-	if if inView or unit.isShooting then indebted or not waits or kind.eager else due then
+	local one = false
+	if inView then
+		seeing += 1
+		one = seen > FarUnits.MANY and not (unit.isShooting or kind.eager or kind.legs)
+	end
+	if one then
+		due = (clock - delta + unit.id) // FarUnits.EVERY ~= (clock + unit.id) // FarUnits.EVERY
+	end
+	if if (inView and not one) or unit.isShooting then indebted or not waits or kind.eager else due then
 		local dx, dy = unit.deltaX, unit.deltaY
+		local walkX, walkY = dx, dy
 		if owed ~= nil and indebted then
 			Time.delta = delta + owed.ticks
 			unit.deltaX, unit.deltaY = dx + owed.x, dy + owed.y
-			owed.ticks, owed.x, owed.y = 0, 0, 0
+			walkX, walkY = dx + owed.walkX, dy + owed.walkY
+			owed.ticks, owed.x, owed.y, owed.walkX, owed.walkY = 0, 0, 0, 0, 0
 		end
-		UnitSteps.step(unit, kind)
+		UnitSteps.step(unit, kind, walkX, walkY)
 		Time.delta = delta
 		-- Others go by its way in this frame.
 		unit.deltaX, unit.deltaY = dx, dy
@@ -142,6 +164,11 @@ local function steps(unit: any, kind: any, due: boolean, waits: boolean?, sound:
 	end
 	owe(unit, delta)
 	UnitSteps.glide(unit, kind)
+	if one and kind.mech and not waits then
+		local owing = owes[unit]
+		UnitSteps.walk(unit, owing.walkX, owing.walkY)
+		owing.walkX, owing.walkY = 0, 0
+	end
 	if inView and kind.legs then
 		turnLegs(unit)
 	end
@@ -173,6 +200,7 @@ function FarUnits.update(waits: boolean?)
 	local delta = Time.delta
 	local before = clock
 	clock += delta
+	seen, seeing = seeing, 0
 	local sound = if Vars.control ~= nil then Vars.control.sound else nil
 	UnitSteps.begin()
 	units:update(function(unit: any): boolean
@@ -198,7 +226,7 @@ function FarUnits.update(waits: boolean?)
 				Time.delta = delta + owed.ticks
 				unit.deltaX += owed.x
 				unit.deltaY += owed.y
-				owed.ticks, owed.x, owed.y = 0, 0, 0
+				owed.ticks, owed.x, owed.y, owed.walkX, owed.walkY = 0, 0, 0, 0, 0
 			end
 			return true
 		end

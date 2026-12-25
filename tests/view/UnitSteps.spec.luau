@@ -187,14 +187,14 @@ local function played(run: (frame: number) -> (), how: Play): Played
 			return true
 		end
 		local at = 0
-		function UnitSteps.step(unit: any, kind: any)
+		function UnitSteps.step(unit: any, kind: any, dx: number?, dy: number?)
 			out.short[unit.type.name] = (out.short[unit.type.name] or 0) + 1
 			out.steps[number[unit]][at] = true
 			if how.whole then
 				unit:update()
 				return
 			end
-			step(unit, kind)
+			step(unit, kind, dx, dy)
 		end
 		if how.whole then
 			function UnitSteps.glide(unit: any)
@@ -387,6 +387,45 @@ local tests = {
 		-- What sounds as it goes is heard in the frames between.
 		-- A weapon's recoil is in a unit's speed once it has shot.
 		hear(each, got, 0.15)
+	end,
+
+	["in a crowd one that doesn't shoot waits up to 6 ticks, moves in every frame and walks in every other"] = function()
+		local MANY = FarUnits.MANY
+		local function some(frame: number)
+			FarUnits.update(frame % 2 == 1)
+		end
+		local few = play(some, { frames = 120 })
+		FarUnits.MANY = 5
+		local ok, crowd = pcall(play, some, { frames = 120 })
+		FarUnits.MANY = MANY
+		assert.truthy(ok, tostring(crowd))
+		local waited, walked = 0, 0
+		for i, name in few.names do
+			local longest, last = 0, 2
+			for frame = 2, 120 do
+				local want, got = few.rows[frame][i], crowd.rows[frame][i]
+				assert.equal(
+					{ got.x, got.y, got.rotation, got.deltaX, got.deltaY },
+					{ want.x, want.y, want.rotation, want.deltaX, want.deltaY },
+					`{name}, frame {frame}`
+				)
+				if crowd.steps[i][frame] then
+					longest, last = math.max(longest, frame - last), frame
+				elseif want.isShooting and few.steps[i][frame] and frame > 3 then
+					error(`{name} shot in frame {frame} and waited`, 0)
+				end
+				-- Its feet are where they were with few, but that two short ways aren't always as long as both in one.
+				if want.walkTime ~= nil and frame % 2 == 0 then
+					assert.near(got.walkTime, want.walkTime, 0.5 + want.walkTime * 0.02, `{name}, frame {frame}`)
+					walked += if want.walkTime > 5 then 1 else 0
+				end
+			end
+			-- A frame has 1.25 ticks on average, and one at least.
+			assert.truthy(longest <= 7, `{name} waited for {longest} frames`)
+			waited += if longest >= 4 then 1 else 0
+		end
+		assert.truthy(waited > 15, `{waited} kinds waited`)
+		assert.truthy(walked > 200, `{walked} walked`)
 	end,
 
 	["a far one is as upstream's update has it after the 24 ticks"] = function()

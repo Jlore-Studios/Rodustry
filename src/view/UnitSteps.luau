@@ -20,6 +20,7 @@ local LegsComp = require("../core/entities/comp/LegsComp") :: any
 local Mathf = require("../core/arc/math/Mathf")
 local MechComp = require("../core/entities/comp/MechComp") :: any
 local PayloadComp = require("../core/entities/comp/PayloadComp") :: any
+local RepairFieldAbility = require("../core/entities/abilities/RepairFieldAbility") :: any
 local ShieldComp = require("../core/entities/comp/ShieldComp") :: any
 local Sounds = require("../core/gen/Sounds") :: any
 local StatusComp = require("../core/entities/comp/StatusComp") :: any
@@ -118,6 +119,29 @@ local now = 0
 local confined, captured = false, false
 -- The SoundControl, if there is one.
 local sound: any = nil
+-- By team, who of it is hurt in this frame, once a repair field asks.
+local hurt: { [any]: { any } } = {}
+
+-- RepairFieldAbility.nearby: those of a team around a place who are hurt. In a crowd a hundred stand in reach of each of a hundred fields.
+local function hurtNear(team: any, x: number, y: number, range: number, each: (unit: any) -> ())
+	local those = hurt[team]
+	if those == nil then
+		those = {}
+		for _, other in team:data().units do
+			if other:damaged() then
+				table.insert(those, other)
+			end
+		end
+		hurt[team] = those
+	end
+	for _, other in those do
+		local dx, dy = other.x - x, other.y - y
+		local far = range + other.hitSize / 2
+		if dx * dx + dy * dy < far * far then
+			each(other)
+		end
+	end
+end
 
 local function kindOf(unit: any): Kind
 	local kind, class = unit.type, getmetatable(unit)
@@ -175,11 +199,15 @@ function UnitSteps.begin()
 	env, confined = state.rules.env, state.rules.limitMapArea
 	sound = if Vars.control ~= nil then Vars.control.sound else nil
 	captured = state:isCampaign() and state:getSector():isCaptured()
+	table.clear(hurt)
+	RepairFieldAbility.nearby = hurtNear
 end
 
 -- After them: nothing of the world, whose tiles lead to all of it, stays here.
 function UnitSteps.finish()
 	tiles, sound = nil, nil
+	table.clear(hurt)
+	RepairFieldAbility.nearby = nil
 end
 
 -- What is known of a unit's type, or nil if it has to have upstream's update: a player's, or one that falls, builds or mines.
@@ -231,20 +259,23 @@ local function groundAt(x: number, y: number): (any, any)
 	return if tile == nil or tile.blockField ~= air then air else tile.floorField, tile
 end
 
--- MechComp.update, as long as no foot comes down. baseRotation is what glide() says.
-local function walk(unit: any)
+-- MechComp.update of a unit that went so far, as long as no foot comes down. baseRotation is what glide() says.
+function UnitSteps.walk(unit: any, dx: number, dy: number)
 	local stride = unit.type.mechStride
-	local dx, dy = unit.deltaX, unit.deltaY
 	local walked = f32(unit.walkTime + f32(math.sqrt(f32(f32(dx * dx) + f32(dy * dy)))))
 	-- walkExtend(true)
 	local base = f32(math.fmod(walked, f32(stride * 4)) / stride)
 	local extension = math.fmod(base, 1)
 	if (extension < unit.walkExtension and math.fmod(base, 2) > 1) or unit.lastUpdated == 0 then
+		local ownX, ownY = unit.deltaX, unit.deltaY
+		unit.deltaX, unit.deltaY = dx, dy
 		MechComp.update(unit)
+		unit.deltaX, unit.deltaY = ownX, ownY
 		return
 	end
 	unit.walkTime, unit.walkExtension, unit.walked = walked, extension, false
 end
+local walk = UnitSteps.walk
 
 -- The loops that UnitComp.update plays.
 function UnitSteps.loops(control: any, unit: any)
@@ -363,8 +394,9 @@ local function rests(mount: any): boolean
 	return true
 end
 
--- A unit's update, with Time.delta, deltaX and deltaY those of all the time since its last.
-function UnitSteps.step(unit: any, kind: Kind)
+-- A unit's update, with Time.delta, deltaX and deltaY those of all the time since its last. dx, dy: how far it went since it last walked, if
+-- that isn't as much.
+function UnitSteps.step(unit: any, kind: Kind, dx: number?, dy: number?)
 	if kind.builds and (unit.lastActive ~= nil or unit.buildAlpha ~= 0 or unit.buildCounter < 10) then
 		BuilderComp.update(unit)
 	end
@@ -375,7 +407,7 @@ function UnitSteps.step(unit: any, kind: Kind)
 	if kind.legs then
 		LegsComp.update(unit)
 	elseif kind.mech then
-		walk(unit)
+		walk(unit, dx or unit.deltaX, dy or unit.deltaY)
 	end
 	if kind.payloads and (unit.payloads.size > 0 or unit.payloadPower ~= nil) then
 		PayloadComp.update(unit)
