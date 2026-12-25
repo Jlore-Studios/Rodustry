@@ -156,7 +156,10 @@ local function walk(out: { items.Item }, object: any, box: Box, clip: { number }
 		end
 		-- A shadow holds what it is the shadow of, and an icon's border lies around it.
 		local shadow = child.ClassName ~= "Frame" and has(child, child.ClassName) ~= nil
-		local rim = child.ClassName == "Frame" and #child:GetChildren() == 9 and has(child, "ImageLabel") ~= nil
+		local rim = child.ClassName == "Frame"
+			and child.Name ~= "Layer"
+			and #child:GetChildren() == 9
+			and has(child, "ImageLabel") ~= nil
 		if not shadow and not rim then
 			local item = thing(child, own, clip, find)
 			if item ~= nil then
