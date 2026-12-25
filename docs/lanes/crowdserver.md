@@ -73,3 +73,58 @@ All with the same hashes.
 **What holds it.** `tests/core/entities/Ranks.spec.luau` plays the same games with the loop and without it, and compares each field of each unit after each tick; it also holds the kept tiles and
 ways to fresh ones while doors open and walls are built. Each count that lets something kept go was taken out once to see the spec fail. Java's own runs (`UnitRuns`, `UnitJobs`, `UnitGaps`)
 update the group and so go through the loop: they found that a unit that drowns has to start to fall in the same tick, which my games had not.
+
+In Studio, interpreted, the coordinator saw a crowd of 401 units take 16.5 and 17.3 ms an update for 21.0 on `main`, and in one game, by turns with `Groups.unit.fly` on
+and off, 0.77 of the mean.
+
+## 2. Trees, pushing and aiming (`lane/crowdserver-03-aim`)
+
+What a unit costs besides its own update, and more of its AI. Every piece is small, and they are one pull request together:
+
+- **A team's tree in one pass** (`QuadTree.sized.insertAll`, asked by `Teams.count` and `TeamData.tree`): `insert` goes down from the root for each unit, and a node with one too many
+  hands its first five on. This parts the list at each node, in the order in which `insert` would bring them, so it is the same tree to the last place in a list. `QuadTree.fill` is
+  not: its lists have another order, and whom a unit finds first goes by it.
+- `PhysicsProcess.begin` moves each unit and copies its place in one loop. Only if someone is gone or changed layers does the second loop run, as Java has it.
+- `AvoidanceProcess` keeps a list of the tiles around a unit by radius.
+- **A free way is asked for first** (`ControlPathfinder.getPathPosition`): one that kept it (`rays`) needs no request, no cost and no box of itself.
+- `Predict` solves in one function, and asks what has a hitbox in place. `faceTarget` and `updateWeapons` share one look at whether a target is in reach.
+- A headless server's mechs don't work out the step that a client draws.
+- `Teams.count` adds to its lists in place, and asks whether a unit is a boss only of one with a status.
+
+Three runs each against section 1, interpreted, in ms a tick, `bench/pair build/ranks` with 100 ticks (this machine was slower by a fifth than for the table above):
+
+| | before | after | the middle ratio | 95 in 100 within |
+|---|---|---|---|---|
+| crowd, 400 units | 37.4, 37.2, 36.9 | 35.1, 34.8, 35.5 | 0.938, 0.940, 0.969 | 49.6 to 48.5, 50.5 to 47.1, 49.1 to 47.5 |
+| fight | 15.6, 13.5, 13.6 | 14.9, 12.7, 13.0 | 0.937, 0.937, 0.957 | 22.0 to 20.5, 18.1 to 17.8, 18.3 to 16.9 |
+| hex | 24.6, 26.9, 24.7 | 23.8, 26.2, 23.9 | 0.969, 0.978, 0.969 | 39.8 to 39.2, 41.1 to 40.6, 39.7 to 39.2 |
+| tower | 4.0, 4.5, 4.2 | 4.0, 4.4, 4.2 | 0.975, 0.959, 0.995 | 5.7 to 5.4, 7.1 to 6.3, 6.4 to 5.7 |
+
+**What holds it.** `QuadTree.spec` holds `insertAll` to `insert` over 900 random lists, with lines that are rounded, units beyond the edges and boxes of their own. `Ranks.spec` holds a
+kept way to one asked afresh, near the goal and after a request, which needs a cost that upstream doesn't have: all of its own make a tile beside a wall dear, so there a free
+thin ray means a free wide one. Both conditions were taken out once to see it fail.
+
+## Tried and left out
+
+- `Pathfinder:getTargetTile` straight from `AIController.pathfind`, and no `updateBoosting` for a unit that can't: `ControllerVectors` counts these calls, as Java makes them.
+- Passing over the 250 teams that never had a unit in `Teams.count`: what has to be asked to know it is as much as what it saves.
+- `UnitSquares.still`, which looks at every unit again after a hit (0.4 ms of a crowd's 33): a hit may run anything, and what moves a unit needn't tell `Squares`.
+- **More of the AI in place**: a unit's speed with its floor, `moveAt` within `movePref`, whether a target is alive and may be shot at, a weapon's range, a mech's update without a
+  single call, and the last points of a commanded way. All of it together, on top of section 2: 0.998 and 0.985 by the middle ratio, 0.996 and 0.997 by the means. Calls that
+  are made once for a unit and tick no longer add up to anything.
+- **One look at the enemies for all weapons of a unit** that seek a target in the same tick (not built). All looks for targets are 1.2 ms of 33.5. A tree gives whom it finds by the node he was
+  put in, and he may have moved since, so a wider look finds others than two narrow ones, and the answers would differ now and then.
+- **The octs' repair field** (not built): it is a third to a half of an oct's cost among units that are hurt, but the 36 octs of sector 27 are 3 in 100 of its update
+  if they cost nothing at all ([longsector.md](longsector.md)).
+
+## What is left
+
+**The lane is done, and the crowd didn't become twice as fast.** By this container's ratios it takes 0.80 of what it did (0.84 with section 1, 0.95 of that with section 2), and somewhat less in Studio, which
+saw 0.77 for section 1 alone. In sector 27 units are some 6 of 58 ms late in the game, so there it can't be seen much.
+
+Of 33.5 ms of a crowd's tick by the sampler, before the last pieces of section 2: `Ranks` itself 3.1, `updateWeapons` 1.5, `QuadTree.walk` 1.3, `arms` 1.0, `Flight` 0.8, and then
+150 functions below 0.7. Of the 12 ms of AI nearly all is what a unit has to work out anew in each tick because it, its target or both have moved: the angle, the lead, the way it turns.
+
+What could still take a large part away changes the game, or where it runs, and so isn't this lane's: a server that asks some units' AI in every second tick only (another
+game than Java's, to be decided by a person), units on other processor cores (the lane `parallel`), and what `Num.f32` costs (`rounding`: some 0.5 ms of the crowd's tick are calls of the one in
+`Num`, from modules without one of their own).

@@ -120,8 +120,16 @@ function Teams.closestEnemyCore(_self: Teams, x: number, y: number, team: any): 
 	local closestDst = Num.f32(3.4028235e38) -- Float.MAX_VALUE
 
 	for _, enemy in team:data().coreEnemies do
-		for _, core in enemy:cores() do
-			local dst = Mathf.dst2(x, y, core:getX(), core:getY())
+		local cores = enemy:cores()
+		for i = 1, cores.size do
+			local core = cores.items[i]
+			local dx, dy
+			if core.hasPlace then
+				dx, dy = f32(core.x - x), f32(core.y - y)
+			else
+				dx, dy = f32(core:getX() - x), f32(core:getY() - y)
+			end
+			local dst = f32(f32(dx * dx) + f32(dy * dy))
 			if closestDst > dst then
 				closest = core
 				closestDst = dst
@@ -315,6 +323,21 @@ end
 -- The edges of the trees as the units were noted. Java leaves out who is beyond them.
 local edges = Rect.new()
 
+local isBoss: any = nil
+
+-- Whether any status is applied to a unit, or it can't be seen, as of one that has an isBoss of its own.
+local function mayBeBoss(unit: any): boolean
+	if isBoss == nil then
+		isBoss = (require :: any)("../entities/comp/StatusComp").isBoss
+	end
+	if unit.isBoss ~= isBoss then
+		return true
+	end
+	local applied = unit.applied
+	local bits = applied ~= nil and applied.bits
+	return not bits or bits[1] ~= 0 or bits[2] ~= 0 or bits[3] ~= nil
+end
+
 -- trees: whether the units go into their teams' trees.
 local function count(self: Teams, trees: boolean)
 	-- Whether they wait there until somebody asks. Few teams' trees are all asked for.
@@ -385,7 +408,13 @@ local function count(self: Teams, trees: boolean)
 			continue
 		end
 		local data = datas[unit.team.id + 1]
-		data.units:add(unit)
+		local mine = data.units
+		local size = mine.size
+		if size < mine.capacity then
+			mine.items[size + 1], mine.size = unit, size + 1
+		else
+			mine:add(unit)
+		end
 		if late then
 			if unit.hitbox ~= plain or unit.id == nil or type(unit.hitSize) ~= "number" then
 				strange = true
@@ -393,12 +422,11 @@ local function count(self: Teams, trees: boolean)
 				Squares.note(unit, data.team.id)
 			end
 			noteUnit(data, unit)
-		elseif trees then
-			data:tree():insert(unit)
 		end
 		data.presentFlag = true
 
-		if unit.team == waveTeam and unit:isBoss() then
+		-- One without a status is none.
+		if unit.team == waveTeam and mayBeBoss(unit) and unit:isBoss() then
 			self.bosses:add(unit)
 		end
 
@@ -414,10 +442,34 @@ local function count(self: Teams, trees: boolean)
 			units = Seq.new()
 			unitsByType[id] = units
 		end
-		units:add(unit)
+		size = units.size
+		if size < units.capacity then
+			units.items[size + 1], units.size = unit, size + 1
+		else
+			units:add(unit)
+		end
 
-		data:updateCount(type_, 1)
-		self:countPayloads(unit)
+		-- data.updateCount(type, 1)
+		local counts = data.typeCounts
+		if counts ~= nil and counts[id] ~= nil then
+			data.unitCount += 1
+			counts[id] += 1
+		else
+			data:updateCount(type_, 1)
+		end
+		local payloads = unit.payloads
+		if payloads ~= nil and payloads.size ~= 0 then
+			self:countPayloads(unit)
+		end
+	end
+
+	if trees and not late then
+		-- data:tree():insert(unit) for each, where upstream counts it
+		for _, data in datas do
+			if data.units.size > 0 then
+				QuadTree.sized.insertAll(data:tree(), data.units)
+			end
+		end
 	end
 
 	if strange then
@@ -739,10 +791,7 @@ end
 local function insertNoted(self: TeamData, tree: any)
 	tree:clear()
 	swap(self)
-	local items = self.units.items
-	for i = 1, self.units.size do
-		tree:insert(items[i])
-	end
+	QuadTree.sized.insertAll(tree, self.units)
 	swap(self)
 end
 

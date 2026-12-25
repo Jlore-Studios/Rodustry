@@ -2581,6 +2581,7 @@ function ControlPathfinder.getPathPositionOut(
 end
 
 local hitboxRect = Rect.new()
+local NEAR2 = (tilesize * 2.5) ^ 2
 
 -- Where a unit should head for now to get to destination. mainDestination, by default the same, is what the path leads
 -- to: units in a group share it, and their paths with it.
@@ -2601,10 +2602,29 @@ function ControlPathfinder.getPathPosition(
 	local wwidth = Pathfinder.wwidth
 
 	local costId = unit.type.pathCostId
+	local team = unit.team.id
+
+	-- One that could go straight on, and is on the same tile with the same place to go: none of the below changes that. It has no request.
+	local ray = self.rays[unit]
+	if ray ~= nil and self.raysChanged == Vars.pathfinder.changed and not state.rules.limitMapArea then
+		local x, y, toX, toY = unit.x, unit.y, destination.x, destination.y
+		local toTile = world.toTile
+		local from = toTile(x) + toTile(y) * world.tiles.width
+		local dx, dy = f32(toX - x), f32(toY - y)
+		if
+			ray == (from + (toTile(toX) + toTile(toY) * wwidth) * 1048576) * 2048 + team * 8 + costId
+			-- unit.within(destination, tilesize * 2.5f)
+			and not (f32(f32(dx * dx) + f32(dy * dy)) < NEAR2)
+		then
+			pathResult.dest.x, pathResult.dest.y = toX, toY
+			pathResult.move = true
+			return pathResult
+		end
+	end
+
 	local cost = idToCost(costId)
 	local tileOn = unit:tileOn()
 
-	local team = unit.team.id
 	local tileX, tileY = unit:tileX(), unit:tileY()
 	local packedPos = world:packArray(tileX, tileY)
 	local toTile = world.toTile
@@ -2853,6 +2873,7 @@ function ControlPathfinder.getPathPosition(
 		self.requestCount += 1
 		local f = PathRequest.new(unit, team, costId, destPos, self.requestCount)
 		self.unitRequests:put(unit, f)
+		self.rays[unit] = nil
 		f.oldCache = previousField
 		f.lastRecomputeTime = PathClock.ticks
 

@@ -42,6 +42,11 @@ PhysicsProcess.layerGround = 0
 PhysicsProcess.layerLegs = 1
 PhysicsProcess.layerFlying = 2
 PhysicsProcess.layerUnderwater = 3
+local GROUND, LEGS, FLYING = 0, 1, 2
+-- UnitComp.isGrounded's 0.001f
+local GROUNDED = f32(0.001)
+-- UnitComp.collisionLayer, once it is loaded
+local plainLayer: any = nil
 
 local maxPhysicsTime = 0
 
@@ -358,25 +363,48 @@ function PhysicsProcess.begin(self: PhysicsProcess)
 	end
 	pendingAdds:clear()
 
+	-- Whether one is gone or in another layer. If not, all that the second loop does is done in the first: nobody's move moves another.
+	local changed = false
+	local items = refs.items
+	if plainLayer == nil then
+		plainLayer = (require :: any)("../entities/comp/UnitComp").collisionLayer
+	end
 	-- move entities
 	for i = 1, refs.size do
-		local ref = refs.items[i]
+		local ref = items[i]
 		-- move by delta
-		local body = ref.body
-		local dx, dy = f32(body.x - ref.startX), f32(body.y - ref.startY)
+		local body, entity = ref.body, ref.entity
+		local dx, dy = body.x - ref.startX, body.y - ref.startY
 		-- Those that nobody pushed don't move. On a server that would still make a float of a place, and 0 of -0.
 		if dx ~= 0 or dy ~= 0 then
-			ref.entity:move(dx, dy)
+			entity:move(f32(dx), f32(dy))
 		elseif isLocal then
-			local entity = ref.entity
 			local x, y = entity.x, entity.y
 			if x == 0 or y == 0 or f32(x) ~= x or f32(y) ~= y then
 				entity:move(dx, dy)
 			end
 		end
+		local layer
+		if entity.collisionLayer == plainLayer then
+			-- UnitComp's, in place
+			local type_ = entity.type
+			layer = if type_.allowLegStep and type_.legPhysicsLayer
+				then LEGS
+				elseif entity.elevation < GROUNDED then GROUND
+				else FLYING
+		else
+			layer = entity:collisionLayer()
+		end
+		if changed or layer ~= ref.lastLayer or not entity:isAdded() then
+			changed = true
+		else
+			local x, y = entity.x, entity.y
+			body.x, ref.startX, body.y, ref.startY = x, x, y, y
+			body.local_ = isLocal or entity:isLocal()
+		end
 	end
 
-	local i = 0
+	local i = if changed then 0 else refs.size
 	while i < refs.size do
 		local ref = refs.items[i + 1]
 		local entity, body = ref.entity, ref.body
