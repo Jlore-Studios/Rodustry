@@ -1480,4 +1480,22 @@ scenes["core"] = {
 	end,
 }
 
+-- From as far as a player can zoom out, where upstream draws fewer details (Lod), and back.
+scenes["far"] = {
+	map = base(),
+	units = 40,
+	rules = { waveTimer = false, canGameOver = false },
+	width = 1000,
+	height = 600,
+	run = function(eye: any, check: Check)
+		eye:look(55 * 8, 32 * 8, 2)
+		eye:step(40)
+		for _, scale in { 1.5, 1.3, 1, 0.9, 0.75, 0.5, 1, 2 } do
+			eye:look(55 * 8, 32 * 8, scale)
+			eye:step(3)
+			check(`at {scale}`, 2)
+		end
+	end,
+}
+
 return scenes
