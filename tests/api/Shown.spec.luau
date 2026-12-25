@@ -282,6 +282,42 @@ return keep({ Core, Vars }, {
 		end)
 	end),
 
+	["a client has what a drill on a pipe has drunk since it joined"] = closing(function()
+		local world = create()
+		Vars.world:tile(42, 33):setNet(Vars.content:block("mechanical-drill"), Team.sharded, 0)
+		assert.truthy(world:join({ id = "b", name = "Bo", client = true, deltas = true }))
+		assert.equal({ world:apply("b", { type = "connectConfirm" }) }, { true })
+		local joined = world:packets("b")
+		world:step(400)
+		world:packets("b")
+		local drill = Vars.world:build(42, 33)
+		local water = drill.liquids:get(Liquids.water)
+		assert.truthy(water > drill.block.liquidCapacity / 2, "it got none")
+		assert.equal({ world:apply("b", { type = "showBuildings", places = { pos(42, 33) } }) }, { true })
+		local sent = world:packets("b")
+		world:close()
+		table.clear(open)
+		local reader = Api.packetReader()
+		gameclient.play({
+			{
+				sent = joined,
+				look = function()
+					assert.equal(Vars.world:build(42, 33).liquids:get(Liquids.water), 0)
+				end,
+			},
+			{
+				sent = sent,
+				look = function()
+					assert.near(Vars.world:build(42, 33).liquids:get(Liquids.water), water, 1)
+				end,
+			},
+		}, function(loads)
+			assert.equal(loads, 1)
+		end, function(data)
+			return reader:read(data)
+		end)
+	end),
+
 	["a belt that is turned after it was shown points where the server's does"] = closing(function()
 		local world = create()
 		assert.truthy(world:join({ id = "b", name = "Bo", client = true, deltas = true }))

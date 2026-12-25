@@ -460,9 +460,19 @@ function sight.look(): { string }
 	for name, value in before do
 		renderer[name] = value
 	end
+	-- One that has no update, as a wall, is seen for the first time as it is drawn, upstream too: until then a player who has changed teams has
+	-- none on the small map, and no shadow. From nothing all of the team's are.
+	local unseen = {}
 	for build, was in visible do
 		if build.wasVisible ~= was then
-			if was == false then
+			local x, y, half = build.x, build.y, build.block.size * Vars.tilesize / 2
+			if
+				not was
+				and not build.block.update
+				and (x + half < bounds[1] or x - half > bounds[3] or y + half < bounds[2] or y - half > bounds[4])
+			then
+				unseen[build] = true
+			elseif not was then
 				table.insert(
 					out,
 					`a building in sight that isn't drawn: {build.block.name} at {build:tileX()}, {build:tileY()}`
@@ -476,8 +486,12 @@ function sight.look(): { string }
 	if not ok then
 		error(fault, 0)
 	end
-	buffers:compare("shadow", before.blocks.shadows, freshBuffers, blocks.shadows, out)
-	buffers:compare("darkness", before.blocks.dark, freshBuffers, blocks.dark, out)
+	local function skip(x: number, y: number): boolean
+		local tile = Vars.world:tile(x, y)
+		return tile ~= nil and tile.build ~= nil and unseen[tile.build] == true
+	end
+	buffers:compare("shadow", before.blocks.shadows, freshBuffers, blocks.shadows, out, skip)
+	buffers:compare("darkness", before.blocks.dark, freshBuffers, blocks.dark, out, skip)
 	if Vars.state.rules.fog and Vars.state.rules.staticFog then
 		buffers:blurred("fog", before.fog.staticFog, freshBuffers, fog.staticFog, out)
 	end
@@ -488,7 +502,7 @@ function sight.look(): { string }
 	local wrong, first = 0, ""
 	for x = 0, theirs.width - 1 do
 		for y = 0, theirs.height - 1 do
-			if mine:get(x, y) ~= theirs:get(x, y) then
+			if mine:get(x, y) ~= theirs:get(x, y) and not skip(x, theirs.height - 1 - y) then
 				wrong += 1
 				if wrong == 1 then
 					local tile = Vars.world:tile(x, theirs.height - 1 - y)

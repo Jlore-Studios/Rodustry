@@ -226,4 +226,57 @@ return keep({ Idle, Time, Vars }, {
 			assert.equal(rested[i], line, `after update {i + 121}`)
 		end
 	end,
+
+	-- As with the last of a conduit that brings less than it needs: each update uses up what there is, and there is none after it.
+	["what used up its last liquid doesn't go on without"] = function()
+		local function runs(resting: boolean): { string }
+			Idle.on = resting
+			local world = Api.createWorld({
+				map = {
+					width = 40,
+					height = 40,
+					blocks = {
+						{ block = "core-shard", x = 30, y = 30, team = "sharded" },
+						{ block = "differential-generator", x = 10, y = 10, team = "sharded" },
+						{ block = "mechanical-drill", x = 20, y = 10, team = "sharded" },
+					},
+					ground = { { x = 18, y = 8, x2 = 22, y2 = 12, overlay = "ore-copper" } },
+				} :: any,
+				mode = "survival",
+				seed = 3,
+			})
+			local lines = {}
+			local ok, err = pcall(function()
+				local generator, drill = Vars.world:build(10, 10), Vars.world:build(20, 10)
+				-- it burns for 220 ticks
+				generator:handleItem(generator, Vars.content:item("pyratite"))
+				for i = 1, 150 do
+					if i <= 100 then
+						generator.liquids:add(Vars.content:liquid("cryofluid"), 0.04)
+						drill.liquids:add(Vars.content:liquid("water"), 0.02)
+					end
+					world:step(1)
+					if i % 25 == 0 then
+						Idle.settled(generator)
+						Idle.settled(drill)
+					end
+					table.insert(
+						lines,
+						if i % 25 == 0
+							then `{generator.productionEfficiency} {drill.optionalEfficiency} {drill.progressField}`
+							else ""
+					)
+				end
+			end)
+			world:close()
+			Idle.on = true
+			assert.truthy(ok, err)
+			return lines
+		end
+		local plain, rested = runs(false), runs(true)
+		assert.truthy(string.find(plain[125], "^0 0 "), plain[125])
+		for i, line in plain do
+			assert.equal(rested[i], line, `after update {i}`)
+		end
+	end,
 })
