@@ -82,19 +82,33 @@ day before, and has two grave faults that v0.1.2 fixes. What shows that Part 1 i
    parts. The same flight, in turns in one run: 57.1 frames a second for 55.2, 99 in 100 within 25.8 ms for 30.5, the longest 35.4 for 53.8.
    The usual fight ran at 59.7 with it. A picture may not grow high for this: the camera is a perspective one at 400 studs, so what lies high is drawn
    further out. `Levels` bounds it, and `KeptFrames.spec` holds that.
-   **In the Roblox app itself**, on Roblox's own server, for the first time (2026-12-25 UTC, a private place without any picture, 1536x864, the same laptop):
-   the usual fight of 121 units has 60.0 frames a second, 99 in 100 within 24.4 to 27.9 ms, script 7.3 to 8.2 ms; the server 60 ticks a second, 4.5 to 9.2 ms for
-   an update, which goes by the machine that Roblox gives. With 400 units 41 to 43 frames, script 19 to 20 ms, and 60 ticks of 12 to 13 ms. Not yet measured there: anything with
-   pictures. Without them there are no sheets (#599, #602), so a crowd's number is worse than it will be, and all else may be better.
-   The first try ended after a second: a published game may make no images until its owner allows it, each one errors when it is used, and after 300 such frames
-   the client sends its player away. `Editable` tries the first one, and the game goes on without them (`Editable.spec`).
+   **In the Roblox app itself**, on Roblox's own servers (2026-12-25 UTC, a private place without upstream's sprites, 1536x864, the same laptop):
+
+   | | frames a second | 99 in 100 within, ms | script, ms | server's update, ms | updates a second |
+   |---|---|---|---|---|---|
+   | the usual fight, 121 units | 60.0 | 20 to 21 | 6.5 to 6.6 | 9.5 to 9.9 | 60 |
+   | a crowd, 401 units | 52.5 to 55.1 | 31 to 34 | 14 to 15 | 29 to 30 | 25 |
+   | sector 27, its core | 60.1 | 20.8 | 5.8 | 23.6 | 37 |
+   | sector 27, its most crowded spot | 59.6 | 22.3 | 6.2 | 22.1 | 41 |
+   | a flight over sector 27 | 60.0 | 23.3 | 6.2 | 22.2 | 38 |
+   | the first 3 s after a jump there | 54 to 57 | 53 to 74 | 7 to 10 | 21 to 23 | 40 |
+
+   One run each. The servers were two machines, and the fight's was the slower (the same loop took 41 ms for 26). All had 60 ticks a second. **Not yet measured there:** upstream's sprites, a phone, several players.
+   With "Allow Mesh / Image APIs" off the crowd had 41 to 43. A published game may make no images until its owner allows it: each one errors when it is used, and after 300 such frames
+   the client sent its player away. `Editable` tries the first one, and the game goes on without them (`Editable.spec`).
+   **Roblox runs no native code at the moment.** On its servers, three runs, and in Studio 0.751 a loop with `--!native` or `@native` is as slow as without, also in an almost empty place. Lune's native code has it ten times
+   as fast. Roblox's staff wrote on its forum that they had to switch it off for a week in July 2026, and on October 30 that servers, Android and Studio's plays have it, so it will most likely be back. Until then
+   what counts on a server is interpreted time, and #630, which marks the 410 functions that are worth it in place of 145 modules, waits.
    **A jump of the camera** (a respawn, a tap on the small map) to a place not seen before (#625): the floor is whole after 0.2 to 0.4 s near and 0.9 to 1.6 zoomed
    out, where it was 0.2 to 0.6 and 1.5 to 1.8 (one run each, at different times). All that is seen is baked at once, and the sprites are read ahead. The jump still has some seven frames over 50 ms,
-   and one of 120 to 250, nearly all of it Roblox's: `spikes` tries to spread what is new over more frames.
+   and one of 100 on average: 400 new sprites come in a frame at most (#628). What is left of it is Roblox's.
    **A server in sector 27 is the largest thing left** (Studio, interpreted, one player who does nothing, 2026-12-25 UTC): an update takes 32 to 46 ms in the first minute and 50 to 78 after four to six,
    so there are 25 updates a second and later 12 to 18, each of them for as many ticks as passed. The buildings have 82 in 100 of it at first, 1,750 of 14,833 awake; later 2,300 to 2,700 are, and
-   the enemy's factories have made 60 units. `longsector` and `update27` have that. **Whether a live server runs `--!native` at all is open**: a small module that says so, required once the
-   game had started, was as slow as one that doesn't on Roblox's own server. Either none runs there, or the port's 13.3 MB are over the limit. `nativefit` works on both cases.
+   the enemy's factories have made 60 units. `longgame` has that.
+   **Liquids there cost less now** (#633): some 1,000 routers, bridges, pumps and extractors that only pass liquid on do just their flow, from a flat list. The new way was turned on and off in one game in Studio, seven to
+   eleven minutes in, 14 rounds of 4 turns: 56.6 to 51.9 ms an update (0.87 to 0.97 of it in each round), and the buildings' part 41.7 to 37.5. In the first six minutes the same by turns of 10 s, 70 to 66 with more noise.
+   Lune's measurement from the start of the game has 0.85. `docs/lanes/update27.md` says why nothing else there is worth 5 in 100.
+   **Open, and small:** a secret name of upstream's (Serpulo's sector 27) is in Canadian syllabics, which its font has and Roblox's doesn't: a player sees ten Roblox logos in "Sector ... lost!".
    **A long fight in sector 27** (#612, 600 units in six waves, five minutes, the camera going round): the client's memory comes back to
    373 to 386 MB each time that Roblox collects, also after the fight. One run with the fix, none without it.
    **Fixed on the way:** eight snapshots failed to be read in #615's run (`IdleSync`, a building whose boost had ended on the server but not yet on

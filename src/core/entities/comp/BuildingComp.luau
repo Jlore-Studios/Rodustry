@@ -155,6 +155,8 @@ BuildingComp.fields = {
 	lastDamageTime = -300,
 	timeScale = 1,
 	timeScaleDuration = 0,
+	-- Not in upstream: its Flow while it only passes its liquid on (LiquidFlow.luau), or false.
+	pours = false,
 	dumpAccum = 0,
 	sleeping = false,
 	sleepTime = 0,
