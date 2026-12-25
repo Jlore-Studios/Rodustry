@@ -79,6 +79,9 @@ tables are frozen. `sh bench/native-size.sh` prints what a module costs.
 `UNITS=400 sh bench/native-falls.sh crowd 100 spent` looks at the stack of calls five times a millisecond, with everything interpreted and no clock in the
 code: ms a tick by function, its own and with all it calls. A name after `spent`, such as `Ranks.update`, counts only what that calls.
 
+`sh bench/instructions.sh fight 40` counts the interpreter's instructions instead, by kind and by line, the calls, and the reads of fields that go the long way, with where
+the field was found. `sh bench/instructions.sh fight 900 time` says where the time goes by instruction (`instructions.luau`).
+
 ### Whether it really runs natively
 
 `sh bench/native-falls.sh <name>` counts, by Luau's own counters, where native code gives a call up to the interpreter. There should be next to
