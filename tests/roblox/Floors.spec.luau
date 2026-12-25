@@ -9,11 +9,11 @@ local WALLS = { id = 2 }
 local LAYERS = { { id = 0 }, { id = 1 }, WALLS }
 
 local function newBaker(): any
-	local baker: any = { lists = {}, levels = {}, baked = 0, dropped = 0, ok = true, lost = false }
+	local baker: any = { lists = {}, levels = {}, sharp = {}, baked = 0, dropped = 0, ok = true, lost = false }
 	local function key(chunk: any): string
 		return `{chunk.x} {chunk.y}`
 	end
-	function baker.bake(_self: any, chunk: any, lists: { any }, pause: (() -> ())?): (boolean, boolean)
+	function baker.bake(_self: any, chunk: any, lists: { any }, pause: (() -> ())?, sharp: number?): (boolean, boolean)
 		if pause ~= nil then
 			pause()
 		end
@@ -23,6 +23,7 @@ local function newBaker(): any
 		end
 		if baker.ok then
 			baker.lists[key(chunk)] = table.clone(lists)
+			baker.sharp[key(chunk)] = sharp
 		end
 		return baker.ok, baker.lost
 	end
@@ -181,6 +182,107 @@ return {
 		for i, thread in waiting do
 			assert.truthy(coroutine.resume(thread))
 			assert.equal({ ground.baked, floors.busy }, { i, i < 3 })
+		end
+	end,
+
+	["from far above the images are smaller, so that there is room for all that is seen"] = function()
+		local floors, ground = setup()
+		floors.options.size = function(): (number, number)
+			return 240, 30
+		end
+		local chunks = {}
+		for x = 0, 7 do
+			chunks[x + 1] = newChunk(x, 0, { "sand" })
+		end
+		-- pixels: how many of the screen's go to a unit.
+		local function look(x: number, x2: number, pixels: number, frames: number)
+			for _ = 1, frames do
+				for n = x, x2 do
+					floors:see(chunks[n + 1][1], 10)
+				end
+				floors:finish(x * 240 + 1, 1, x2 * 240 + 230, 200, pixels)
+			end
+		end
+		-- Two are what there is room for: they have four pixels to a unit.
+		look(0, 0, 0.5, 2)
+		assert.equal(ground.sharp, { ["0 0"] = 4 })
+		-- All eight would take four times the room. With half the pixels there is room for eight.
+		look(0, 7, 0.5, 20)
+		assert.equal(ground.lists["7 0"], { "sand" })
+		assert.equal(ground.dropped, 0)
+		for x = 0, 7 do
+			assert.truthy(ground.sharp[`{x} 0`] < 4, `chunk {x}`)
+		end
+		assert.truthy(floors.grid.weight <= 2, `{floors.grid.weight} for eight`)
+		-- One that stays has no more to do.
+		local baked = ground.baked
+		look(0, 7, 0.5, 20)
+		assert.equal(ground.baked, baked)
+		-- Near again, it is sharp again, and beside it there is room for four of the others, for when the camera goes up.
+		look(2, 2, 4, 3)
+		assert.equal(ground.sharp["2 0"], 4)
+		assert.equal(ground.baked, baked + 1)
+		assert.equal(ground.dropped, 3)
+		assert.equal(floors.grid.weight, 2)
+		-- A screen that shows two pixels to a unit has them, however much of the map it sees.
+		look(0, 7, 2, 30)
+		for x = 0, 7 do
+			assert.truthy(ground.sharp[`{x} 0`] >= 2, `chunk {x}`)
+		end
+	end,
+
+	["without memory for another sharpness a chunk keeps its image, and goes only when it shows what isn't there"] = function()
+		local floors, ground, walls = setup()
+		local chunk = newChunk(0, 0, { [1] = "sand", [3] = "rock" })
+		-- Whether the chunk is shown by images.
+		local function look(sharp: number, frames: number): boolean
+			local all = true
+			for _ = 1, frames do
+				all = floors:see(chunk[1], 10, sharp) and floors:see(chunk[3], 30, sharp)
+				floors:finish(1, 1, 230, 200)
+			end
+			return all
+		end
+		look(4, 2)
+		assert.equal({ ground.sharp["0 0"], walls.sharp["0 0"] }, { 4, 4 })
+		ground.ok = false
+		local baked = ground.baked
+		assert.equal(look(2, 100), true)
+		assert.equal({ ground.lists["0 0"], walls.lists["0 0"] }, { { "sand" }, { "rock" } })
+		assert.equal({ ground.dropped, walls.dropped }, { 0, 0 })
+		assert.equal({ ground.baked, ground.sharp["0 0"] }, { baked + 1, 4 })
+		-- It is tried again, and comes once there is memory. The walls may have none by themselves.
+		ground.ok, walls.ok = true, false
+		assert.equal(look(2, 300), true)
+		assert.equal({ ground.sharp["0 0"], walls.sharp["0 0"] }, { 2, 4 })
+		walls.ok = true
+		look(2, 302)
+		assert.equal({ ground.sharp["0 0"], walls.sharp["0 0"] }, { 2, 2 })
+		-- The floor is another now: its old image is wrong.
+		ground.ok = false
+		chunk[1] = { name = "list", list = "ice", chunk = chunk, x = 0, y = 0, layer = LAYERS[1] }
+		assert.equal(look(2, 3), false)
+		assert.equal({ ground.lists, walls.lists }, { {}, {} } :: any)
+		ground.ok = true
+		assert.equal(look(2, 303), true)
+		assert.equal({ ground.lists["0 0"], walls.lists["0 0"] }, { { "ice" }, { "rock" } })
+	end,
+
+	["a chunk that isn't drawn yet takes no other's turn"] = function()
+		local floors, ground = setup()
+		floors.options.size = function(): (number, number)
+			return 120, 30
+		end
+		local chunks = {}
+		for x = 0, 3 do
+			chunks[x + 1] = newChunk(x, 0, { "sand" })
+		end
+		-- The renderer has cached the first two so far, which are furthest from the middle of what is seen.
+		for frame = 1, 2 do
+			floors:see(chunks[1][1], 10)
+			floors:see(chunks[2][1], 10)
+			floors:finish(1, 1, 4 * 240 + 230, 200)
+			assert.equal(ground.baked, frame)
 		end
 	end,
 

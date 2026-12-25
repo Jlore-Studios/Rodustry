@@ -6,7 +6,8 @@
 -- A sprite whose pixels can't be read (Sources) leaves its place in the chunk clear.
 --
 -- A client has 80 MB for all the images and meshes it can edit, and a chunk's image takes 3.5 of them. So a chunk is drawn
--- into one of a few canvases, and shows that only until Roblox has made content of it that can't be edited, which is free.
+-- into one of a few canvases, and shows that only until Roblox has made content of it that can't be edited, which is free. That
+-- content has a limit of its own, though: a chunk that is far off is made smaller (Floors says how sharp), and shows a small image.
 local AssetService = game:GetService("AssetService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -46,8 +47,9 @@ type Floor = {
 	level: number,
 }
 
--- The canvases that no chunk shows, how many there are in all, and how many are about to be given back.
-export type Canvases = { free: { EditableImage }, count: number, settling: number, most: number }
+-- The canvases that no chunk shows, how many there are in all, and how many come back by themselves: they are drawn into, or shown only
+-- until what stays has been made of them. small: how many canvases the small images are worth that go by themselves too.
+export type Canvases = { free: { EditableImage }, count: number, coming: number, small: number, most: number }
 
 export type FloorBaker = typeof(setmetatable(
 	{} :: {
@@ -62,7 +64,7 @@ export type FloorBaker = typeof(setmetatable(
 
 -- most: how many there may be, while each can be given back.
 function FloorBaker.canvases(most: number?): Canvases
-	return { free = {}, count = 0, settling = 0, most = most or CANVASES }
+	return { free = {}, count = 0, coming = 0, small = 0, most = most or CANVASES }
 end
 
 -- sources: what others read their pixels with, to share them. canvases: another baker's, to share them too.
@@ -182,26 +184,81 @@ function FloorBaker.paint(
 	return lost
 end
 
--- A canvas to draw into, or nil if there is no memory for one. Waits for one that is about to be given back, if there are
--- many. Where none can be, each chunk keeps its own.
+-- A canvas to draw into, or nil if there is no memory for one. Waits for one that comes back, if there are many or no more can be: where
+-- the camera jumps, more chunks begin in a frame than there are canvases. Where none comes, each chunk keeps its own. It waits for small
+-- images to go too, if they take half as much as all canvases may.
 local function take(self: FloorBaker, pixels: number, pause: (() -> ())?): EditableImage?
 	local canvases = self.canvases
-	while pause ~= nil and #canvases.free == 0 and canvases.count >= canvases.most and canvases.settling > 0 do
-		pause()
-	end
-	local image = table.remove(canvases.free)
-	if image == nil then
-		image = FloorBaker.newImage(pixels, pixels)
-		if image ~= nil then
-			canvases.count += 1
+	while true do
+		local crowded = pause ~= nil and canvases.small >= canvases.most / 2
+		local image = if crowded then nil else table.remove(canvases.free)
+		local waits = pause ~= nil and canvases.coming > 0
+		if image == nil and not crowded and (not waits or canvases.count < canvases.most) then
+			image = FloorBaker.newImage(pixels, pixels)
+			if image ~= nil then
+				canvases.count += 1
+			elseif not waits then
+				return nil
+			end
 		end
+		if image ~= nil then
+			canvases.coming += 1
+			return image
+		end
+		(pause :: () -> ())()
 	end
-	return image
+end
+
+-- How much of a canvas an image takes, and whether it is one.
+local function worth(image: EditableImage): number
+	return (image.Size.X / (ChunkGrid.CHUNK * TILE * PIXELS_PER_UNIT)) ^ 2
+end
+
+local function isCanvas(image: EditableImage): boolean
+	return worth(image) == 1
 end
 
 local function free(self: FloorBaker, image: EditableImage)
-	self.canvases.count -= 1
+	if isCanvas(image) then
+		self.canvases.count -= 1
+	end
 	image:Destroy()
+end
+
+-- Gives back an image that no chunk shows any more: a canvas is another chunk's next.
+local function giveBack(self: FloorBaker, image: EditableImage)
+	if isCanvas(image) then
+		table.insert(self.canvases.free, image)
+	else
+		image:Destroy()
+	end
+end
+
+-- What a canvas has, with so many pixels to a side, or nil if there is no memory for it. By halves: each pixel is the mean of four then,
+-- as in the smaller pictures that Roblox makes of any image to show it from afar.
+local function shrunk(self: FloorBaker, canvas: EditableImage, pixels: number): EditableImage?
+	local how = { CombineType = Enum.ImageCombineType.Overwrite, SamplingMode = Enum.ResamplerMode.Default }
+	local from, side = canvas, canvas.Size.X
+	while side > pixels do
+		side /= 2
+		local image = FloorBaker.newImage(side, side)
+		while image == nil and #self.canvases.free > 0 do
+			-- A canvas that nobody needs now takes the room of four of these or more.
+			free(self, table.remove(self.canvases.free) :: EditableImage)
+			image = FloorBaker.newImage(side, side)
+		end
+		if image ~= nil then
+			image:DrawImageTransformed(Vector2.new(side / 2, side / 2), Vector2.new(0.5, 0.5), 0, from, how)
+		end
+		if from ~= canvas then
+			from:Destroy()
+		end
+		if image == nil then
+			return nil
+		end
+		from = image
+	end
+	return from
 end
 
 local function decalOf(part: Part, content: Content): Decal
@@ -215,9 +272,10 @@ end
 -- Puts content that can't be edited in the place of a chunk's canvas, and gives the canvas back. Takes some frames, in
 -- which the chunk can be baked again, or go.
 local function settle(self: FloorBaker, floor: Floor, image: EditableImage)
-	local canvases = self.canvases
-	canvases.settling += 1
 	floor.settling = true
+	if not isCanvas(image) then
+		self.canvases.small += worth(image)
+	end
 	local ok, result, content = pcall(function(): (any, any)
 		return AssetService:CreateDataModelContentAsync(Content.fromObject(image))
 	end)
@@ -234,16 +292,20 @@ local function settle(self: FloorBaker, floor: Floor, image: EditableImage)
 		end
 		before:Destroy()
 	end
-	canvases.settling -= 1
+	if isCanvas(image) then
+		self.canvases.coming -= 1
+	else
+		self.canvases.small -= worth(image)
+	end
 	if floor.gone then
 		free(self, image)
 	elseif floor.image ~= image then
-		table.insert(canvases.free, image)
+		giveBack(self, image)
 	else
 		floor.settling = false
 		if made then
 			floor.image = nil
-			table.insert(canvases.free, image)
+			giveBack(self, image)
 		end
 	end
 end
@@ -251,28 +313,41 @@ end
 -- Bakes a chunk from finished draw lists, one over the other, whose sprites are at world positions. Yields when it meets
 -- a sprite for the first time, and calls pause now and then. The chunk shows what it did until all is drawn. Returns
 -- whether it could (with no memory for the image it leaves the chunk as it was), and whether some sprite has an image
--- that can't be read.
+-- that can't be read. sharp: how many pixels the chunk is to have to a unit, PIXELS_PER_UNIT without it.
 function FloorBaker.bake(
 	self: FloorBaker,
 	chunk: ChunkGrid.Chunk,
 	lists: { any },
-	pause: (() -> ())?
+	pause: (() -> ())?,
+	sharp: number?
 ): (boolean, boolean)
 	local units = ChunkGrid.CHUNK * TILE
 	local pixels = units * PIXELS_PER_UNIT
 	local centerX, centerY = ChunkGrid.center(chunk)
 	local left, top = centerX - units / 2, centerY + units / 2
 
-	local image = take(self, pixels, pause)
+	local canvas = take(self, pixels, pause)
+	if canvas == nil then
+		return false, false
+	end
+	local ok, lost: any =
+		pcall(FloorBaker.paint, canvas, lists, left, top, PIXELS_PER_UNIT, self.assets, self.sources, pause)
+	local image = if ok then shrunk(self, canvas, units * (sharp or PIXELS_PER_UNIT)) else nil
+	if image ~= canvas then
+		self.canvases.coming -= 1
+		giveBack(self, canvas)
+	end
+	if not ok then
+		error(lost, 0)
+	end
 	if image == nil then
 		return false, false
 	end
-	local lost = FloorBaker.paint(image, lists, left, top, PIXELS_PER_UNIT, self.assets, self.sources, pause)
 
 	local floor = self.floors[chunk]
 	if floor ~= nil then
 		if floor.image ~= nil and not floor.settling then
-			table.insert(self.canvases.free, floor.image)
+			giveBack(self, floor.image)
 		end
 		floor.image = image
 		floor.decal.TextureContent = Content.fromObject(image)

@@ -10,6 +10,31 @@ local Letters = {}
 -- What is in a font for a character it lacks.
 Letters.LACKING = "□"
 
+-- Upstream's font has runes of its own for some of the Canadian syllabics, which its secret texts are in: the name of Serpulo's sector 27
+-- and the threat it is. Roblox's fonts have none of these, and show boxes. Here is what of theirs looks most like each rune.
+local RUNES: { [number]: string } = {
+	[0x142C] = "]",
+	[0x142D] = "L·",
+	[0x1430] = "[",
+	[0x1432] = "L'",
+	[0x1434] = "C",
+	[0x1436] = "G",
+	[0x143E] = "U",
+	[0x1440] = "L",
+	[0x1448] = "7",
+	[0x1453] = "·J",
+	[0x145A] = "S",
+	[0x145C] = "J",
+	[0x146B] = "Z",
+	[0x1485] = "||",
+	[0x1486] = ":",
+}
+
+-- What Roblox is to write for a character. 0 is the one that a font lacks.
+function Letters.of(code: number): string
+	return if code == 0 then Letters.LACKING else RUNES[code] or utf8.char(code)
+end
+
 export type Letter = {
 	-- The outermost: the shadow if there is one, or the character.
 	object: TextLabel,
@@ -27,8 +52,7 @@ end
 local function newText(look: Backend.Look): TextLabel
 	local label = Instance.new("TextLabel")
 	Letters.plain(label)
-	local code = look.code or 0
-	label.Text = if code == 0 then Letters.LACKING else utf8.char(code)
+	label.Text = Letters.of(look.code or 0)
 	label.Font = look.font.face.font
 	label.TextWrapped = false
 	return label

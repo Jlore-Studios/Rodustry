@@ -123,9 +123,36 @@ local function stamp(into: any, at: any, scale: any, turn: number, source: any)
 	end
 end
 
+-- One image drawn half as large over all of another, smoothly: the mean of four pixels for each, by how clear they are.
+local function halve(into: any, source: any)
+	local wide, from, to = source.Size.X, source.data, into.data
+	local width, height = into.Size.X, into.Size.Y
+	for y = 0, height - 1 do
+		for x = 0, width - 1 do
+			local i, o = (2 * y * wide + 2 * x) * 4, (y * width + x) * 4
+			local r, g, b, alpha = 0, 0, 0, 0
+			for _, at in { i, i + 4, i + wide * 4, i + wide * 4 + 4 } do
+				local a = buffer.readu8(from, at + 3)
+				r += buffer.readu8(from, at) * a
+				g += buffer.readu8(from, at + 1) * a
+				b += buffer.readu8(from, at + 2) * a
+				alpha += a
+			end
+			if alpha > 0 then
+				buffer.writeu8(to, o, math.round(r / alpha))
+				buffer.writeu8(to, o + 1, math.round(g / alpha))
+				buffer.writeu8(to, o + 2, math.round(b / alpha))
+			end
+			buffer.writeu8(to, o + 3, math.round(alpha / 4))
+		end
+	end
+end
+
 function Images.new(world: any, real: boolean): Images
-	local self: any = { assets = {} }
+	local self: any = { assets = {}, blank = false }
 	local service = meshes.service(world.contents)
+	-- What a client has for all that can be edited.
+	service.holds = 80
 	self.service = service
 	world.services.AssetService = service
 
@@ -213,8 +240,14 @@ function Images.new(world: any, real: boolean): Images
 	function service.CreateEditableImage(own: any, options: any): any
 		local image = make(own, options)
 		if image ~= nil then
-			image.DrawImageTransformed = function(_image: any, at: any, scale: any, turn: number, source: any)
-				stamp(image, at, scale, turn, source)
+			image.DrawImageTransformed = function(_image: any, at: any, scale: any, turn: number, source: any, how: any)
+				if self.blank then
+					return
+				elseif how.SamplingMode.Name == "Default" and scale.X == 0.5 and source.Size == image.Size * 2 then
+					halve(image, source)
+				else
+					stamp(image, at, scale, turn, source)
+				end
 			end
 			-- Nobody looks at what was drawn into it but by its pixels.
 			local draw = image.DrawRectangle
@@ -226,6 +259,9 @@ function Images.new(world: any, real: boolean): Images
 		return image
 	end
 	function service.CreateEditableImageAsync(own: any, content: any): any
+		if service.slow ~= nil then
+			service.slow()
+		end
 		local pixels = spriteOf(content.Uri)
 		if pixels == nil then
 			error(`no image {content.Uri}`)
