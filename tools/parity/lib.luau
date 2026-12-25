@@ -41,6 +41,10 @@ lib.mapFile = nil :: ((name: string) -> buffer)?
 -- enemy bases are built from. Without this it has none, and a map whose enemy builds errors.
 lib.asset = nil :: ((path: string) -> buffer?)?
 
+-- The save that Java wrote at a scenario's nth "reload", for the game to go on from here in place of its own. Nil where there is none.
+lib.javaSave = nil :: ((name: string, nth: number) -> buffer?)?
+local playing, reloads = "", 0
+
 export type Object = { [string]: any }
 
 export type Scenario = {
@@ -133,6 +137,8 @@ local ACTION_KEYS: { [string]: { [string]: boolean } } = {
 	rules = allow("rules"),
 	runWave = {},
 	wave = allow("wave"),
+	countdown = allow("ticks"),
+	sectorDamage = allow("amount"),
 	killUnits = allow("team"),
 	bullet = allow("bullet team x y rotation"),
 	areaDamage = allow("team x y radius amount complete"),
@@ -992,6 +998,12 @@ local ACTIONS: { [string]: (a: Object) -> () } = {
 			true
 		)
 	end,
+	countdown = function(a)
+		Vars.state.wavetime = number(a.ticks or 0)
+	end,
+	sectorDamage = function(a)
+		(require :: any)("../../src/core/maps/SectorDamage").apply(number(a.amount or 0))
+	end,
 	fire = function(a)
 		(require :: any)("../../src/core/entities/Fires").create(tileAt(a.x, a.y))
 	end,
@@ -1003,7 +1015,9 @@ local ACTIONS: { [string]: (a: Object) -> () } = {
 		named(ContentType.weather, "weather", a.weather):create(number(a.intensity or 1), number(a.duration or 600))
 	end,
 	reload = function()
-		Files.load(Files.save())
+		reloads += 1
+		local own = Files.save()
+		Files.load(if lib.javaSave ~= nil then lib.javaSave(playing, reloads) or own else own)
 		Vars.state:set(GameState.State.playing)
 	end,
 }
@@ -1303,6 +1317,7 @@ end
 -- Runs `scenario` in the port and returns its digest.
 function lib.run(name: string, scenario: Scenario): Digest
 	lib.validate(name, scenario)
+	playing, reloads = name, 0
 	local game = enter()
 	local ok, result
 	local stop = Events.collect(function()
