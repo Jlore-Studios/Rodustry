@@ -232,6 +232,12 @@ JVM: take it out and ask Java again before you believe a difference in another.
 units and null, with jumps, memory, messages, sensors and, for world processors, rules. All that a processor saves is compared, its variables too.
 A color is only unpacked where it was packed before, since the last bit of a sine or an arctangent may differ from Java's (`LogicOp.luau`).
 
+## Upstream's maps, and the enemy's bases
+
+`lune run tools/parity/maps waves` writes a game on each of upstream's 114 maps, with waves that come quickly, and `armies` one in which both sides raise
+armies and rules change. `maps bases <first seed> <how many>` makes open ground with ores up, where one to three teams build bases by themselves for a
+minute. The largest maps have 28,000 buildings: all 114 take a quarter of an hour, and longer with `awake`. A part of a map's path takes only those that have it.
+
 ## Adding one
 
 1. Write `scenarios/<name>.json`. Name it for its family: `turret-duo`, `conveyor-junction`, `ai-miner`.
