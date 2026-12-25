@@ -206,11 +206,15 @@ each of the fixes 4 to 7 below was taken out: every one was told of.
     `throng.txt`, and 10 and 6 since. Tried and left out: an index of all sizes in every pool (7% of the fight's frame), and what is nearly right
     before what is right on sheets (twice the writes in the crowd, and no faster). `Size` written a frame: 190 to 163, and 126 to 57.
 14. Seen in Studio: with all of a map of 330 by 330 tiles in view, squares of the floor at the screen's edges were missing, and stayed so. Each
-    square's image has 960 by 960 pixels and its walls another, however far off: 740 MB for the 121. With 200 MB for images that are only
-    shown and 80 for those that can be edited, 38 of the 121 got one here, and the rest came as 126,000 single sprites. Which of its limits
-    Roblox comes to in Studio isn't known, and a square that stays blank wasn't seen here. Now a square that is far off has half as many pixels to a
-    side, or a quarter (`Floors.sharpness`), never fewer than the screen shows of it, and `ChunkGrid`'s limit counts it for as much less: all 121 fit, with
-    146 MB at most, 113 of them from before the camera went up. Squares that the renderer had not drawn yet took every other turn, too.
+    square's image has 960 by 960 pixels and its walls another, however far off: 740 MB for the 121. Now a square that is far off has half as
+    many pixels to a side, or a quarter (`Floors.sharpness`), never fewer than the screen shows of it, and `ChunkGrid`'s limit counts it for as much
+    less. Squares that the renderer had not drawn yet took every other turn, too. **That alone made it worse in Studio**, at 2 to 7 frames a
+    second: all 38 squares with an image lost it in three minutes. In a jump many squares begin in one frame, each took a canvas of its own (21 and
+    not 8, 74 MB of the 80 that Roblox has for what can be edited), those stayed when they were free, no small image could be made, and a square whose
+    new image fails gave up its old one. Now a square waits for one of the 8 canvases, a free one goes when there is no room for a small image,
+    those on their way are bounded as well, and a square keeps an image that only isn't as sharp as it should be. At most 47 MB.
+    This tool had missed it: nothing waited in it, so each canvas was back before the next square began. `whole-slow` has frames of a third of a
+    second, in which Roblox's work takes frames, and `images.luau` the 80 MB, free canvases counted, with nil and no error beyond them.
 15. In the same view things grew and shrank by up to 1 in 100, 8 pixels at the screen's edge. The camera is even, also with frames of uneven
     length. But where a square of the floor has no image, its sprites take over a hundred levels, all that is above them goes up by as many, and
     the camera sees what is nearer larger. That came and went with each square that found room or lost it. With 14 mended it is 0.4 pixels.
@@ -221,7 +225,7 @@ each of the fixes 4 to 7 below was taken out: every one was told of.
 
 ### The world
 
-54 scenes with upstream's sprites, 772 looks, no difference that stays. 12 looks had a patch that was gone some frames later: squares of the
+55 scenes with upstream's sprites, 772 looks, no difference that stays. 12 looks had a patch that was gone some frames later: squares of the
 floor after a jump, a walk, a zoom or a changed tile. A quarter of an hour for all, four processes at once (`play-1` runs `play-10` to `12` as well).
 
 | Scenes | Looks | What they show |
@@ -236,6 +240,7 @@ floor after a jump, a walk, a zoom or a changed tile. A quarter of an hour for a
 | `pods` | 18 | Pods that leave launch pads and come down on landing pads, in view and from out of it |
 | `fight-1`, `-2`, `far` | 32 | Fights, 54 bodies and up to 157 effects from sheets at once, and from as far as a player can zoom out |
 | `whole` | 1 | A map eight squares of the floor wide and five high, all in view: each has an image, and a smaller one than near |
+| `whole-slow` | 0 | A map of 325 by 325 at three frames a second (`Eye`'s `seconds`), the camera going up from 1.5 to 0.415: no square may be without an image. Only counts, no pictures |
 | `glide-1`, `-2` | 44 | The camera glides over a world that isn't drawn in each frame (`Stage.RESTS`) |
 | `play-1` to `12` | 288 | Three changes at random between two looks: tiles, teams, units, floors, the camera walks, jumps and zooms |
 

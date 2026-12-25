@@ -936,14 +936,9 @@ return {
 			assert.equal({ #kept.free, kept.coming, kept.small }, { 8, 0, 0 })
 		end
 		-- Others have the rest of the memory: a canvas that is free makes room for a small one.
-		local others = {}
-		while true do
+		repeat
 			local other = service:CreateEditableImage({ Size = roblox.Vector2.new(200, 200) })
-			if other == nil then
-				break
-			end
-			table.insert(others, other)
-		end
+		until other == nil
 		begin(2, 1)
 		assert.equal(ground.canvases.count, 7)
 		-- And what fails gives its canvas back.
