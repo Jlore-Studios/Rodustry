@@ -11,6 +11,7 @@
 -- An insect that has more to its steps has upstream's update always: one that stands over something deep, that hurts what it treads on, that walks in place,
 -- or whose legs are straightened or don't turn by themselves.
 local Angles = require("../core/arc/math/Angles")
+local Footfall = require("../core/entities/Footfall") :: any
 local LegsComp = require("../core/entities/comp/LegsComp") :: any
 local Mathf = require("../core/arc/math/Mathf")
 local Num = require("../core/java/Num")
@@ -103,7 +104,7 @@ local function land(unit: any, i: number)
 	)
 	-- Until ready() no joint is further off than its foot.
 	leg.joint:set(leg.base)
-	LegsComp.lands(unit, leg)
+	Footfall.lands(unit, leg)
 end
 
 -- LegsComp.update for one that the sheet shows. False if it has to have that.

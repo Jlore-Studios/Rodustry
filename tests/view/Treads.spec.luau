@@ -4,6 +4,7 @@
 -- and in the same places, and its own legs are where the other's are as soon as somebody asks for them.
 local Api = require("../../src/api")
 local Core: any = require("../../src/core/arc/Core")
+local Footfall: any = require("../../src/core/entities/Footfall")
 local LegsComp: any = require("../../src/core/entities/comp/LegsComp")
 local Mathf: any = require("../../src/core/arc/math/Mathf")
 local Team: any = require("../../src/core/game/Team")
@@ -18,7 +19,7 @@ local PLAIN = { "atrax" }
 -- Both walk `ticks` ticks along a way that bends. at is called after each.
 local function walk(name: string, ticks: number, at: (tick: number, short: any, full: any) -> ()): (number, number)
 	local shorts, fulls = 0, 0
-	keep({ Core, Vars, LegsComp, Time }, {
+	keep({ Core, Vars, Footfall, Time }, {
 		run = function()
 			local server = Vars.netServer
 			local game = Api.createWorld({ map = { width = 100, height = 100 }, mode = "sandbox", seed = 1 })
@@ -30,7 +31,7 @@ local function walk(name: string, ticks: number, at: (tick: number, short: any, 
 					unit:resetLegs()
 					unit.totalLength = 0
 				end
-				LegsComp.lands = function(unit: any)
+				Footfall.lands = function(unit: any)
 					if unit == short then
 						shorts += 1
 					else
