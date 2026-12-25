@@ -244,6 +244,10 @@ So 400 costs no time and takes one of the frames over 100 ms away, and fewer onl
 What a player sees with 400 at 365, 400: small blocks and the lower parts of turrets first, holes where walls and large turrets are to be, a boss's lamp without the boss, for two of the world's frames; from
 the third on it is the picture without it. With 800 that is one frame. A limit for what stands in chunks alone had been tried before: 2,771 parts for 2,872.
 
+**Nothing of ours is over 33 ms any more** in a fight or a flight, at 569da8f4b, one run each with the tests beside it. What runs without a break took 7.1 ms at most in the flight over sector 27
+and 3.7 in the fight, and a frame of the screen has its share (Pace) and one such piece at most. All that one frame of the game has to do, which is spread over several of the screen's, took 14.3 ms at
+most in the fight and 35.7 in the flight, there once in 300, 99 in 100 within 29.8. So the lane ends here.
+
 **Baking a chunk as soon as it is cached gained nothing, and is out** (`FloorRenderer.cached`, `Floors.early`, commit 8c00e4057 has them). By the coordinator in Studio, zoomed out, 18 places that
 were not seen before, the three ways in turns within one run, means:
 
