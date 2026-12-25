@@ -22,6 +22,8 @@ local Images = {}
 
 export type Images = {
 	assets: { [string]: any },
+	-- The same as tools/upload writes it, of upstream's sprites.
+	text: string?,
 	service: any,
 	pixelsOf: (uri: string) -> paint.Pixels?,
 	nameOf: (uri: string, u: number, v: number) -> string,
@@ -147,6 +149,7 @@ function Images.new(world: any, real: boolean): Images
 		end
 		local text = string.match((lib.module(host, packed, ids)), "%[%[\n(.*)%]%]")
 		self.assets = world.load("roblox/client/render/Assets").parse(text)
+		self.text = text
 		for name, asset in self.assets do
 			pages[asset.image] = pages[asset.image] or {}
 			table.insert(pages[asset.image], { name = name, asset = asset })
