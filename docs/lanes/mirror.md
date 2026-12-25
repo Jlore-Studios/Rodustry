@@ -24,7 +24,10 @@ clients have a screen. `init.luau` lists what it takes. After each stretch the p
    buffers. It is done as the players pause, and after the camera has jumped to other places at other zooms;
 3. **the gauges**: each building in view is read over 7 seconds on both sides, twice (`gauge.luau`): health, efficiency, items,
    liquids, power, ammunition, warmth, belts, directions, shields. What is apart both times, by more than an eighth of what fits, is
-   printed.
+   printed. `crowd.luau` counts the bullets, units, puddles and fires in view meanwhile.
+
+`fog=1` gives the world a fog, `teams=1` puts a player into another team after each hold, `waits=9` and `13` are a slow client's, and
+`grown=1` prints where each side holds more than after the first hold (`grown.luau`), for what grows over an hour.
 
 `plain=1` gives the last player none of the shortcuts, as a control. `in view, plain too` is wrong for them as well, so it is no
 fault of a shortcut. `in view, only with shortcuts` is what to look into. One game is one timeline: a change to the tool or the port

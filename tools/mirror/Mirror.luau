@@ -131,6 +131,20 @@ local function apart(
 	return out
 end
 
+-- What there is much less or more of on a client than on the server, over all reads.
+local function thinned(server: { [string]: number }, client: { [string]: number }, out: { [string]: any })
+	local kinds = table.clone(server)
+	for kind in client do
+		kinds[kind] = kinds[kind] or 0
+	end
+	for kind, count in kinds do
+		local mine = client[kind] or 0
+		if math.max(count, mine) >= READS and math.abs(count - mine) > math.max(count, mine) / 2 then
+			out[kind] = { kind = `{kind}, how many`, text = `at a time {count / READS}, client {mine / READS}` }
+		end
+	end
+end
+
 local function run(self: Mirror, ticks: number)
 	local soak = self.soak
 	local till = soak.ticks + ticks
@@ -146,7 +160,7 @@ local function read(self: Mirror, viewers: { Viewer }, plain: any): { { own: any
 	local soak = self.soak
 	local all: { any }, round = {}, soak.rounds
 	for i in viewers do
-		all[i] = { server = {}, own = {}, plain = {} }
+		all[i] = { server = {}, own = {}, plain = {}, crowds = { server = {}, own = {}, plain = {} } }
 	end
 	for _ = 1, READS do
 		for i, viewer in viewers do
@@ -154,7 +168,10 @@ local function read(self: Mirror, viewers: { Viewer }, plain: any): { { own: any
 			widen(all[i].own, viewer.seat.load("tools/mirror/gauge")(viewer.box))
 			if plain ~= nil then
 				widen(all[i].plain, plain.load("tools/mirror/gauge")(viewer.box))
+				plain.load("tools/mirror/crowd")(viewer.box, all[i].crowds.plain)
 			end
+			soak.load("tools/mirror/crowd")(viewer.box, all[i].crowds.server)
+			viewer.seat.load("tools/mirror/crowd")(viewer.box, all[i].crowds.own)
 		end
 		run(self, APART)
 	end
@@ -167,6 +184,10 @@ local function read(self: Mirror, viewers: { Viewer }, plain: any): { { own: any
 			own = apart(all[i].server, all[i].own),
 			plain = if plain ~= nil then apart(all[i].server, all[i].plain) else {},
 		}
+		thinned(all[i].crowds.server, all[i].crowds.own, out[i].own)
+		if plain ~= nil then
+			thinned(all[i].crowds.server, all[i].crowds.plain, out[i].plain)
+		end
 	end
 	return out
 end

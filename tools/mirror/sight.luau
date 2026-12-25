@@ -115,7 +115,18 @@ local function newBackend(): any
 	local to = recording()
 	to.AWAY = false
 	local create = to.create
+	local room = 5000
 	function to.create(self: any, look: any): any
+		if #to.sprites > room then
+			-- It keeps those that are gone.
+			local alive = {}
+			for _, sprite in to.sprites do
+				if sprite.alive then
+					table.insert(alive, sprite)
+				end
+			end
+			to.sprites, room = alive, #alive * 2 + 5000
+		end
 		local sprite = create(self, look)
 		sprite.part = sprite
 		return sprite
@@ -384,16 +395,6 @@ function sight.look(): { string }
 	end
 	seen.sprites(backend, anew, bounds, out)
 	other:destroy()
-	-- Those that are gone are kept by the recording.
-	backend.sprites = (function(): { any }
-		local alive = {}
-		for _, sprite in backend.sprites do
-			if sprite.alive then
-				table.insert(alive, sprite)
-			end
-		end
-		return alive
-	end)()
 	list:begin()
 
 	-- The same from nothing.

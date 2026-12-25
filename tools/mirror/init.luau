@@ -12,6 +12,7 @@
 -- width     and height: the screen, in pixels
 -- waits     for how many ticks at most the world isn't drawn, as on a slow client: one for each player, with commas (9 and 13 are Slow's)
 -- fog       1: the world has a fog, and what nobody has seen yet is dark
+-- grown     1: after each hold, where each side has more than after the first one (grown.luau)
 -- teams     1: after each hold one of the players is put into another team that has a core
 -- places    how many places each one looks at in a hold
 --
@@ -19,6 +20,7 @@
 local process = require("@lune/process")
 local collected = require("../tests/collected")
 local Mirror = require("@self/Mirror")
+local grown = require("@self/grown")
 
 local given: { [string]: string } = {
 	mode = "survival",
@@ -43,6 +45,7 @@ local given: { [string]: string } = {
 	waits = "0",
 	places = "2",
 	fog = "0",
+	grown = "0",
 	teams = "0",
 	turnover = "5400",
 	as = "native",
@@ -71,7 +74,16 @@ end
 if number("fog") == 1 then
 	rules.fog, rules.staticFog = true, true
 end
+local sides: { grown.Side } = {}
+local loads = {}
+if number("grown") == 1 then
+	for i = 1, number("players") + 1 do
+		sides[i] = grown.watch(given.as :: any)
+		loads[i] = sides[i].load
+	end
+end
 local mirror = Mirror.new({
+	loads = loads,
 	mode = given.mode,
 	maps = given.maps,
 	players = number("players"),
@@ -101,6 +113,7 @@ print(`{math.round(os.clock() - began)} s to load`)
 
 local minutes, every, round = number("minutes"), number("every"), number("round")
 local ended = 0
+local firsts: { grown.Counts } = {}
 while soak.ticks < minutes * 3600 do
 	soak.took, soak.clientsTook = 0, 0
 	local from = soak.ticks
@@ -125,6 +138,14 @@ while soak.ticks < minutes * 3600 do
 			#mirror.order
 		)
 	)
+	for i, side in sides do
+		local now = grown.count(side)
+		if firsts[i] == nil then
+			firsts[i] = now
+		else
+			grown.print(if i == 1 then "the server" else `client {i - 1}`, firsts[i], now)
+		end
+	end
 	if number("teams") == 1 then
 		mirror:turncoat()
 	end
