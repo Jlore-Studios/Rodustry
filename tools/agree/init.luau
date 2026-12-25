@@ -9,6 +9,7 @@
 --   lune run tools/agree crowd=1..20 themes=flows,liquids                    twenty of them, of these themes of tools/parity/fuzz
 --   lune run tools/agree fuzz=turrets2-7001 updates=300                      one of tools/parity/fuzz's worlds as it is
 --
+-- processors=1: world processors in each, which look at buildings, change them and set rules in the middle of an update.
 -- length: ticks in an update, 1 to 4, or "uneven": another from one to the next, as on a server that is late now and then. minutes or updates: how long.
 -- look: updates between two looks at everything (60). Between them the hash of both is taken every `hash` (10). after, until: looks after every update
 -- from one to the other, to find the first that differs. more: orders at random, also to a map's own buildings. waves=1: waves come by the clock.
@@ -33,6 +34,7 @@ local options: { [string]: string } = {
 	fuzz = "",
 	small = "",
 	themes = "",
+	processors = "",
 	across = "2",
 	more = "0",
 	mode = "survival",
@@ -127,7 +129,7 @@ for _, seed in seeds do
 		print(options.fuzz)
 	elseif options.crowd ~= "" then
 		local themes = if options.themes == "" then nil else string.split(options.themes, ",")
-		scene = crowd.make(seed, number("across"), themes, number("more"), updates)
+		scene = crowd.make(seed, number("across"), themes, number("more"), updates, nil, options.processors ~= "")
 		print(`crowd {seed}: {scene.about}`)
 	else
 		scene = {
