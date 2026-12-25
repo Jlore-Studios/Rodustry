@@ -10,6 +10,8 @@
 -- alternates. A machine's moods last longer than that, so the middle one of the ratios is good to some 1 or 2%, where two runs of
 -- tools/frame/client are 15% apart. SWAP=1 has this checkout begin.
 -- It also says what Roblox was told in one and not in the other.
+-- PARTS=OverlayRenderer.drawTop,FarUnits.update has a clock around those too, by the profiler's names: ms a frame with all they call, in both. A
+-- change of 1 in 100 is lost in the noise of a whole frame, and not in that of the function that it is in.
 local net = require("@lune/net") :: any
 local process = require("@lune/process") :: any
 local serde = require("@lune/serde") :: any
@@ -29,6 +31,8 @@ type Client = {
 	-- What each took, in ms, and what Roblox was told in them.
 	times: { number },
 	told: { [string]: number },
+	-- What each of PARTS took a frame, in ms.
+	parts: { [string]: number },
 	ended: boolean,
 }
 
@@ -52,7 +56,8 @@ local function takeTurns(self: Client)
 end
 
 for i, name in if process.env.SWAP == "1" then { "now", "before" } else { "before", "now" } do
-	clients[i] = { name = name, measures = 0, measuring = false, frames = 0, times = {}, told = {}, ended = false }
+	clients[i] =
+		{ name = name, measures = 0, measuring = false, frames = 0, times = {}, told = {}, parts = {}, ended = false }
 end
 
 local turns = tonumber(ports[2]) :: number + 1
@@ -63,6 +68,9 @@ local serving = net.serve(turns, function(request: any): any
 		self.measuring = true
 	elseif request.path == "/end" then
 		self.measuring = false
+		for name, took in serde.decode("json", request.body) do
+			self.parts[name] = (self.parts[name] or 0) + took / self.measures
+		end
 		return { status = 200 }
 	else
 		local frame = serde.decode("json", request.body)
@@ -133,6 +141,23 @@ print(
 		stats.mean(now.times) / stats.mean(before.times)
 	)
 )
+local parts = {}
+for name in now.parts do
+	table.insert(parts, name)
+end
+table.sort(parts)
+for _, name in parts do
+	local was, is = before.parts[name] or 0, now.parts[name]
+	print(
+		string.format(
+			"  %-36s %.3f ms, was %.3f: %.2f in 100 of the frame less",
+			name,
+			is,
+			was,
+			(was - is) / stats.mean(before.times) * 100
+		)
+	)
+end
 local names = {}
 for _, one in clients do
 	for name in one.told do
