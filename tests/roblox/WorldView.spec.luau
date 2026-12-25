@@ -638,7 +638,7 @@ local tests = {
 						end
 						largest = math.max(largest, object.Size.X, object.Size.Z)
 						if textureOf(object) == `rbxassetid://{core.block.name}` then
-							-- Four across to a world unit, however far away.
+							-- Four pixels to a world unit, however far away.
 							local size = core.block.region.width * core.block.region:scl()
 							cores += if math.abs(object.Size.X * across - size * 4) < 0.5 then 1 else 0
 						elseif object.Name == "Ground" then
