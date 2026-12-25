@@ -39,8 +39,10 @@ local Rand = require("../../src/core/arc/math/Rand") :: any
 local Reach = require("../../src/view/Reach") :: any
 local Renderer = require("../../src/core/core/Renderer") :: any
 local SpriteFrame = require("../../roblox/client/render/SpriteFrame") :: any
+local Teams = require("../../src/core/game/Teams") :: any
 local TextureRegionDrawable = require("../../src/core/arc/scene/style/TextureRegionDrawable") :: any
 local Time = require("../../src/core/arc/util/Time") :: any
+local UnitSteps = require("../../src/view/UnitSteps") :: any
 local Vars = require("../../src/core/Vars") :: any
 local gamefonts = require("../../tests/gamefonts") :: any
 local painted = require("./painted")
@@ -178,6 +180,7 @@ function sight.begin(given: Options)
 	-- As init.client.luau has it.
 	BlockRenderer.joins, BlockRenderer.later = true, true
 	OverlayRenderer.apart = 2
+	Teams.LOOKS, UnitSteps.RANKS = 10, 8
 	FloorRenderer.dynamic, MinimapRenderer.later = true, true
 	FloorRenderer.jumps = true
 	DrawList.sees = Reach.sees
