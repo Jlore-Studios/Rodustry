@@ -65,6 +65,9 @@ takes, of what it took before, everything interpreted, the same hashes in all:
 | server, sector 27, updates of one tick | 0.952, 0.967 |
 | server, `fight`, native code where a file asks for it | 0.983, 0.930 |
 | client, the usual fight | 0.976, 0.979 |
+| server, the crowd, after #642 rewrote how units are updated | 0.960, 0.951 |
+| client, `throng.txt`, 400 units, after #642 | 0.960, 0.968, 0.976 |
+| client, sector 27 at its core, after #642: no more than the noise | 1.012, 0.966 |
 
 `tests/core/java/Rounding.spec` holds the function to a buffer's 32-bit float for four million values: any bits, sums and products, halfway between two floats and the doubles beside
 it, subnormal ones, the ends. It fails too when a module of `src/` rounds with a third number.
