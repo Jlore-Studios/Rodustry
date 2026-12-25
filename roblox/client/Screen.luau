@@ -15,6 +15,7 @@ local Images = require("./render/Images")
 local Prints = require("./render/Prints")
 local Scene = require("./render/Scene")
 local ScreenBackend = require("./render/ScreenBackend")
+local ScreenDots = require("./render/ScreenDots")
 local Sheets = require("./render/Sheets")
 local SpriteFrame = require("./render/SpriteFrame")
 local Turns = require("./Turns")
@@ -50,8 +51,12 @@ local MAP_STANDS, MAP_MOVES = 1 / 7, 1 / 15
 -- How many layers that no pane has any more are kept for the next ones: a dialog that opens finds its letters made.
 local SPARES = 4
 
--- What a pane is shown with.
-type Layer = { backend: ScreenBackend.ScreenBackend, sprites: SpriteFrame.SpriteFrame }
+-- What a pane is shown with. dots: the small map's units, once there were some.
+type Layer = {
+	backend: ScreenBackend.ScreenBackend,
+	sprites: SpriteFrame.SpriteFrame,
+	dots: ScreenDots.ScreenDots?,
+}
 
 export type Screen = typeof(setmetatable(
 	{} :: {
@@ -300,6 +305,19 @@ local function letGo(self: any)
 	self.panes:release()
 end
 
+local function newLayer(backend: ScreenBackend.ScreenBackend, options: SpriteFrame.Options): Layer
+	local layer: Layer = { backend = backend, sprites = SpriteFrame.new(backend :: any, options), dots = nil }
+	layer.sprites.onStep = function(list: any, i: number)
+		local step = list:source(i)
+		if step ~= nil and step.name == "dots" then
+			local dots = layer.dots or ScreenDots.new(backend, layer.sprites)
+			layer.dots = dots
+			dots:show(step)
+		end
+	end
+	return layer
+end
+
 -- Shows those panes that changed, and takes those that are gone off the screen.
 local function stack(self: any)
 	local panes, spares = self.panes, self.spares
@@ -322,13 +340,20 @@ local function stack(self: any)
 			layer = table.remove(spares)
 			if layer == nil then
 				local backend = self.backend:layer()
-				layer = { backend = backend, sprites = SpriteFrame.new(backend :: any, self.options) }
+				layer = newLayer(backend, self.options)
 			end
 			pane.view = layer
 		end
 		-- What is hidden keeps its sprites.
 		if pane.seen then
+			if layer.dots ~= nil then
+				layer.dots:begin()
+			end
 			layer.sprites:show(list, 0, 0, self.width, self.height)
+			-- The step may have been its first.
+			if layer.dots ~= nil then
+				layer.dots:finish()
+			end
 		end
 	end
 	for _, pane in panes.panes do

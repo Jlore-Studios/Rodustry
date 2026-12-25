@@ -35,6 +35,7 @@ local Core = require(arc:WaitForChild("Core")) :: any
 local Draw = require(graphics:WaitForChild("g2d"):WaitForChild("Draw")) :: any
 local Glides = require(rodustry:WaitForChild("view"):WaitForChild("Glides")) :: any
 local Board = require(rodustry:WaitForChild("view"):WaitForChild("Board")) :: any
+local Turrets = require(rodustry:WaitForChild("view"):WaitForChild("Turrets")) :: any
 local Pictures = require(rodustry:WaitForChild("view"):WaitForChild("Pictures")) :: any
 local Lasers = require(rodustry:WaitForChild("view"):WaitForChild("Lasers")) :: any
 local DrawList = require(rodustry:WaitForChild("view"):WaitForChild("DrawList")) :: any
@@ -353,6 +354,7 @@ function Stage.between(self: Stage, seconds: number, at: number)
 		end
 		Slow.frame(seconds, typical, apart)
 		Longer.frame(apart)
+		Turrets.late = Longer.longest() == Longer.LONGEST
 		if pace ~= nil and pace.longest ~= nil then
 			pace.longest = Longer.longest()
 		end
@@ -467,6 +469,7 @@ function Stage.game(self: Stage)
 	-- A slow client's world waits for a known time (Slow): the frame that draws it is one of those too.
 	local waits = Slow.waits()
 	Turns.draws = self.rests and (not Turns.draws or (waits > 0 and self.ticks + Time.delta >= waits))
+	Turns.next(self.rests, self.ticks, Time.delta, math.max(Behind.waits(), waits))
 	if not Vars.state:isMenu() then
 		-- The renderer has changed how much is seen, may have moved the camera, and has shaken what draws.
 		glides:look(camera.position.x, camera.position.y, camera.height)

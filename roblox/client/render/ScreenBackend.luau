@@ -150,6 +150,14 @@ function ScreenBackend.stack(self: ScreenBackend, visible: boolean, order: numbe
 	end
 end
 
+-- Has a layer that lies within another be on a level among that one's sprites.
+function ScreenBackend.lift(self: ScreenBackend, level: number)
+	if self.order ~= level then
+		self.order = level;
+		(self.gui :: Frame).ZIndex = level
+	end
+end
+
 -- Of a layer whose sprites are destroyed.
 function ScreenBackend.destroyLayer(self: ScreenBackend)
 	self.gui:Destroy()
@@ -597,6 +605,37 @@ function ScreenBackend.move(self: ScreenBackend, sprites: { ScreenSprite }, plac
 		end
 		change(self, sprite)
 	end
+end
+
+-- What setSize, move and finish do of an image that is turned, in one pass over them in place of three. False if it isn't on the
+-- screen yet or repeats: then they are to do it. finish comes after it all the same, for one that is cut anew.
+function ScreenBackend.turn(
+	_self: ScreenBackend,
+	sprite: ScreenSprite,
+	x: number,
+	y: number,
+	level: number,
+	rotation: number,
+	width: number,
+	height: number
+): boolean
+	if not sprite.seen or sprite.shows ~= nil then
+		return false
+	end
+	sprite.x, sprite.y, sprite.rotation, sprite.width, sprite.height = x, y, rotation, width, height
+	local object = sprite.object
+	if sprite.level ~= level then
+		sprite.level = level
+		object.ZIndex = level
+	end
+	local w, h = math.max(1, math.round(width)), math.max(1, math.round(height))
+	local left, top = math.round(x - w / 2), math.round(-y - h / 2)
+	lay(sprite, object, left, top, w, h)
+	if math.abs(rotation - sprite.turned) * math.max(w, h) > TURNS then
+		sprite.turned = rotation
+		object.Rotation = -rotation
+	end
+	return true
 end
 
 function ScreenBackend.finish(self: ScreenBackend)
