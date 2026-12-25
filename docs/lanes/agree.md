@@ -71,6 +71,8 @@ Each has a spec that failed before.
 
 - Of a weapon that doesn't turn, `targetRotation`: `Ranks.luau` writes it only when the weapon shoots, and nothing else
   reads it.
+- `optionalEfficiency` of a force projector with less coolant than an update takes: it goes by how long its last update was.
+  Nobody reads it before the next update writes it anew, also after a load. It is a byte of a save, so the hash differs.
 - `warmup()` and `progress()` of a turret at rest, and `range()` of a force projector: only drawing calls them, and a
   processor's sensors settle the building first.
 - `potentialEfficiency` of a crafter that is full and short of a liquid: it goes by how long an update is, and it is only
