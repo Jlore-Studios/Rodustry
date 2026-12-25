@@ -997,6 +997,7 @@ It is a frozen handle that holds nothing. What its methods return is frozen too,
 | `apply(id, intent)` | Does what a player asks, or says why not. |
 | `startRound(which?)`, `hexes()` | For modes that play in rounds ([Rounds](#rounds-hex-pvp-and-tower-defense)). |
 | `campaign()`, `saveCampaign()` | What there is of a campaign, and all of it as a buffer ([The campaign](#the-campaign)). |
+| `captureCampaign()` | The same as `saveCampaign()` gives now, by a function that you call when there is time for it ([The campaign](#the-campaign)). |
 | `status()` | `tick`, `wave`, `waveCountdown` (ticks), `enemies`, `gameOver`, `paused`, `units`, `buildings`, `teams`, those with a core, and `round` in a mode that plays in them. |
 | `events()` | What happened since the last call, in order. |
 | `schematicPlans(schematic, x, y, rotation?)` | What to build for a schematic ([Schematics](#schematics)). |
@@ -1543,3 +1544,9 @@ are 0.43 MB as the Base64 text that a data store takes, and 26 are 1.6 MB, of th
 `saveCampaign()` takes a moment in which nothing else runs: 0.1 to 0.2 seconds with 10 sectors, and half a second or more with 26 on the
 largest maps. So save every few minutes, not every few seconds. This was measured with Lune (`lune run tools/weight`): a busy Roblox server takes
 longer.
+
+**Saving beside the game.** Most of that time goes into making the save small, which needs nothing of the game. `captureCampaign()` only writes the
+world down, and returns a function that does the rest and gives the buffer, the same to the byte as `saveCampaign()` gave in that tick. Call it once,
+whenever you like: the world may have gone on by then, or be closed. It runs through unless you let it wait, by what you give
+`setRest`: in a coroutine that yields there, it takes some ms after each update. A server with a `store` does this by itself for all but
+its last save.
