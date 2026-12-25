@@ -43,7 +43,7 @@ QuadTree.__index = QuadTree
 -- if many objects are stacked on a point, it may split infinitely, so floor the size
 QuadTree.minNodeSize = 10
 QuadTree.maxObjectsPerNode = 5
-local sized: { hitbox: any } = { hitbox = nil }
+local sized: { hitbox: any, insertAll: any } = { hitbox = nil, insertAll = nil }
 QuadTree.sized = sized
 
 -- Represents an object in a QuadTree: hitbox(out) fills the out parameter with this element's rough bounding box.
@@ -114,12 +114,31 @@ function QuadTree.split(self: QuadTree)
 	local objects = self.objects
 	local items = objects.items
 
+	local plain, box = self.hitbox == QuadTree.hitbox, sized.hitbox
+	local verticalMidpoint, horizontalMidpoint = self.middleX, self.middleY
+
 	-- Transfer objects to children if they fit entirely in one
 	local i = 0
 	while i < objects.size do
 		local obj = items[i + 1]
-		self:hitbox(obj)
-		local child = self:getFittingChild(TMP)
+		local child: QuadTree? = nil
+		if plain and obj.hitbox == box then
+			-- the same, in place
+			local size = obj.hitSize
+			local half = f32(size / 2)
+			local x, y = f32(obj.x - half), f32(obj.y - half)
+			local left = x < verticalMidpoint and f32(x + size) < verticalMidpoint
+			if left or x > verticalMidpoint then
+				if y > horizontalMidpoint then
+					child = if left then self.topLeft else self.topRight
+				elseif y < horizontalMidpoint and f32(y + size) < horizontalMidpoint then
+					child = if left then self.botLeft else self.botRight
+				end
+			end
+		else
+			self:hitbox(obj)
+			child = self:getFittingChild(TMP)
+		end
 		if child ~= nil then
 			child:insert(obj)
 			objects.size -= 1
@@ -165,8 +184,7 @@ function QuadTree.insert(self: QuadTree, obj: QuadTreeObject): QuadTree?
 	-- Java's method calls itself for the child that the object fits in. This goes down in a loop.
 	local node = self
 	while true do
-		local bounds = node.bounds
-		if not touches(bounds, x, y, right, top) then
+		if not touches(node.bounds, x, y, right, top) then
 			-- New object not in quad tree, ignoring
 			-- throw an exception?
 			return nil
@@ -183,8 +201,7 @@ function QuadTree.insert(self: QuadTree, obj: QuadTreeObject): QuadTree?
 			break
 		end
 		-- Add to relevant child, or root if can't fit completely in a child
-		local verticalMidpoint = f32(bounds.x + f32(bounds.width / 2))
-		local horizontalMidpoint = f32(bounds.y + f32(bounds.height / 2))
+		local verticalMidpoint, horizontalMidpoint = node.middleX, node.middleY
 		local child: QuadTree? = nil
 		if x < verticalMidpoint and right < verticalMidpoint then
 			if y > horizontalMidpoint then
@@ -206,6 +223,138 @@ function QuadTree.insert(self: QuadTree, obj: QuadTreeObject): QuadTree?
 	end
 	node.objects:add(obj)
 	return node
+end
+
+-- The four lists that a node parts its objects into, by child: bottom left, bottom right, top left, top right.
+local function partsOf(self: QuadTree): (Seq.Seq, Seq.Seq, Seq.Seq, Seq.Seq)
+	if self.fillBL == nil then
+		self.fillBL = Seq.new(false)
+		self.fillBR = Seq.new(false)
+		self.fillTL = Seq.new(false)
+		self.fillTR = Seq.new(false)
+	end
+	return self.fillBL :: Seq.Seq, self.fillBR :: Seq.Seq, self.fillTL :: Seq.Seq, self.fillTR :: Seq.Seq
+end
+
+-- Into a node with nothing in it go objects whose box is their hitSize around them, and that touch it, in the order in which insert would
+-- bring them one after another.
+local function settle(self: QuadTree, list: { any }, size: number)
+	local bounds, most = self.bounds, QuadTree.maxObjectsPerNode
+	local objects = self.objects
+	local deep = size > most and bounds.width > QuadTree.minNodeSize and bounds.height > QuadTree.minNodeSize
+	if deep then
+		if self.botLeft == nil then
+			makeChildren(self)
+		end
+		-- A child whose far edge is rounded to another place than its parent's may not touch what fits in it.
+		deep = self.farRight == f32(bounds.x + bounds.width) and self.farTop == f32(bounds.y + bounds.height)
+		if not deep then
+			for i = 1, size do
+				self:insert(list[i])
+			end
+			return
+		end
+	end
+	self.totalObjects = size
+	if not deep then
+		for i = 1, size do
+			objects:add(list[i])
+		end
+		return
+	end
+	self.leaf = false
+
+	local middleX, middleY = self.middleX, self.middleY
+	local botLeft, botRight, topLeft, topRight = partsOf(self)
+	-- The one too many splits the node, which gives its first ones to the children: the last takes the place of each that goes (split).
+	local items = objects.items
+	for i = 1, most do
+		items[i] = list[i]
+	end
+	objects.size = most
+	local left, at = most, 1
+	while at <= size do
+		local early = at <= left
+		if not early and at <= most then
+			-- the first ones are done
+			at = most + 1
+			continue
+		end
+		local object = if early then items[at] else list[at]
+		local across = object.hitSize
+		local half = f32(across / 2)
+		local x, y = f32(object.x - half), f32(object.y - half)
+		local into: Seq.Seq? = nil
+		if x < middleX and f32(x + across) < middleX then
+			if y > middleY then
+				into = topLeft
+			elseif y < middleY and f32(y + across) < middleY then
+				into = botLeft
+			end
+		elseif x > middleX then
+			if y > middleY then
+				into = topRight
+			elseif y < middleY and f32(y + across) < middleY then
+				into = botRight
+			end
+		end
+		if into ~= nil then
+			into:add(object)
+			if early then
+				items[at] = items[left]
+				items[left] = nil
+				left -= 1
+				objects.size = left
+				continue
+			end
+		elseif not early then
+			objects:add(object)
+		end
+		at += 1
+	end
+	for i = 1, 4 do
+		local part = if i == 1 then botLeft elseif i == 2 then botRight elseif i == 3 then topLeft else topRight
+		if part.size > 0 then
+			local child = if i == 1
+				then self.botLeft
+				elseif i == 2 then self.botRight
+				elseif i == 3 then self.topLeft
+				else self.topRight
+			settle(child :: QuadTree, part.items, part.size)
+			part:clear()
+		end
+	end
+end
+
+-- insert for each of these, one after another: the same tree. In one go if it is empty and the boxes are plain ones.
+function sized.insertAll(self: QuadTree, list: Seq.Seq)
+	local items, size = list.items, list.size
+	local whole = self.hitbox == QuadTree.hitbox and self.leaf and self.objects.size == 0 and size > 0
+	if whole then
+		local box, bounds = sized.hitbox, self.bounds
+		for i = 1, size do
+			local object = items[i]
+			if object.hitbox ~= box then
+				whole = false
+				break
+			end
+			local across = object.hitSize
+			local half = f32(across / 2)
+			local x, y = f32(object.x - half), f32(object.y - half)
+			if not touches(bounds, x, y, f32(x + across), f32(y + across)) then
+				-- insert leaves it out
+				whole = false
+				break
+			end
+		end
+	end
+	if whole then
+		settle(self, items, size)
+	else
+		for i = 1, size do
+			self:insert(items[i])
+		end
+	end
 end
 
 -- Rebuilds this tree from scratch using the given list of objects.
@@ -233,14 +382,7 @@ function QuadTree.fill(self: QuadTree, list: Seq.Seq)
 	end
 	self.leaf = false
 
-	if self.fillBL == nil then
-		self.fillBL = Seq.new(false)
-		self.fillBR = Seq.new(false)
-		self.fillTL = Seq.new(false)
-		self.fillTR = Seq.new(false)
-	end
-	local fillBL, fillBR = self.fillBL :: Seq.Seq, self.fillBR :: Seq.Seq
-	local fillTL, fillTR = self.fillTL :: Seq.Seq, self.fillTR :: Seq.Seq
+	local fillBL, fillBR, fillTL, fillTR = partsOf(self)
 
 	local items = list.items
 	local size = list.size

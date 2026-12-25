@@ -27,12 +27,6 @@ local Predict = {}
 local vresult = Vec2.new()
 local NAN = 0 / 0
 
--- EntityProcess.is(x, "HitboxComp"), in place: every weapon that aims asks it twice a tick
-local function hasHitbox(x: any): boolean
-	local components = if type(x) == "table" then x.components else nil
-	return type(components) == "table" and components.HitboxComp == true
-end
-
 -- The two solutions, or nil. Java's returns them as a vector.
 local function quad(a: number, b: number, c: number): (number?, number)
 	if math.abs(a) < 1e-6 then
@@ -51,13 +45,13 @@ local function quad(a: number, b: number, c: number): (number?, number)
 	return nil, 0
 end
 
--- Calculates the intercept of a stationary and moving target: the source, the target, the target's velocity (with the
--- source's subtracted if needed) and the bullet's speed. The result is reused by the next call.
 -- A unit's two weapons ask for the same as each other, and so does the unit that turns to its target. What the last one asked with and
 -- what came of it are numbers alone, so they can't be out of date.
 local lastSrcx, lastSrcy, lastDstx, lastDsty, lastDstvx, lastDstvy, lastV, lastDelta = NAN, 0, 0, 0, 0, 0, 0, 0
 local lastX, lastY = 0, 0
 
+-- Calculates the intercept of a stationary and moving target: the source, the target, the target's velocity (with the
+-- source's subtracted if needed) and the bullet's speed. The result is reused by the next call.
 local function solve(
 	srcx: number,
 	srcy: number,
@@ -92,23 +86,34 @@ local function solve(
 	local b = f32(2 * f32(f32(dstvx * tx) + f32(dstvy * ty)))
 	local c = f32(f32(tx * tx) + f32(ty * ty))
 
-	-- Solve quadratic
-	local t0, t1 = quad(a, b, c)
-
-	-- Find smallest positive solution
-	local sol = vresult:set(dstx, dsty)
-	if t0 ~= nil then
-		local t = Num.min(t0, t1)
-		if t < 0 then
-			t = Num.max(t0, t1)
+	-- Solve quadratic, and find smallest positive solution
+	local t = 0
+	local disc = f32(f32(b * b) - f32(f32(4 * a) * c))
+	if math.abs(a) >= 1e-6 and disc >= 0 and disc < math.huge then
+		-- quad, in place: a is no 0 and nothing infinite
+		disc = f32(math.sqrt(disc))
+		a = f32(2 * a)
+		local t0, t1 = f32(f32(-b - disc) / a), f32(f32(-b + disc) / a)
+		if t0 > t1 then
+			t0, t1 = t1, t0
 		end
-		if t > 0 then
-			sol:set(f32(dstx + f32(dstvx * t)), f32(dsty + f32(dstvy * t)))
+		t = if t0 < 0 then t1 else t0
+	else
+		local t0, t1 = quad(a, b, c)
+		if t0 ~= nil then
+			t = Num.min(t0, t1)
+			if t < 0 then
+				t = Num.max(t0, t1)
+			end
 		end
 	end
+	if t > 0 then
+		dstx, dsty = f32(dstx + f32(dstvx * t)), f32(dsty + f32(dstvy * t))
+	end
 
-	lastX, lastY = sol.x, sol.y
-	return sol
+	lastX, lastY = dstx, dsty
+	vresult.x, vresult.y = dstx, dsty
+	return vresult
 end
 
 function Predict.intercept(a: any, b: any, c: any, d: any, e: any, f: any, g: number?): Vec2.Vec2
@@ -129,15 +134,17 @@ function Predict.intercept(a: any, b: any, c: any, d: any, e: any, f: any, g: nu
 
 	local ddx, ddy = 0, 0
 	local srcx, srcy, dstx, dsty
-	-- what has a hitbox is an entity, whose getX() and getY() are fields
-	if hasHitbox(dst) then
+	-- what has a hitbox (EntityProcess.is, in place) is an entity, whose getX() and getY() are fields
+	local components = dst.components
+	if type(components) == "table" and components.HitboxComp == true then
 		dstx, dsty = dst.x, dst.y
 		ddx = f32(ddx + dst.deltaX)
 		ddy = f32(ddy + dst.deltaY)
 	else
 		dstx, dsty = dst:getX(), dst:getY()
 	end
-	if hasHitbox(src) then
+	components = src.components
+	if type(components) == "table" and components.HitboxComp == true then
 		srcx, srcy = src.x, src.y
 		if useSrcVelocity then
 			ddx = f32(ddx - src.deltaX)

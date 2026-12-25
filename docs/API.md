@@ -993,7 +993,7 @@ It is a frozen handle that holds nothing. What its methods return is frozen too,
 | `step(ticks?, length?)` | Runs the game on by that many ticks (1), sixty of which are a second, in updates of `length` ticks each ([Steps](#steps)). |
 | `join(options)`, `leave(id, reason?)`, `players()` | Lets a player in or out, and lists those who play. A `reason`, a text, is shown to the one who is out. |
 | `watch(id, watches)`, `watchers()` | Says anew what somebody may see who only watches, and lists those who do ([Watching](#watching)). |
-| `packets(id)` | The bytes for a player's client since the last call ([Clients](#clients-what-the-server-sends-as-bytes)). |
+| `packets(id, enough?)` | The bytes for a player's client since the last call ([Clients](#clients-what-the-server-sends-as-bytes)). |
 | `apply(id, intent)` | Does what a player asks, or says why not. |
 | `startRound(which?)`, `hexes()` | For modes that play in rounds ([Rounds](#rounds-hex-pvp-and-tower-defense)). |
 | `campaign()`, `saveCampaign()` | What there is of a campaign, and all of it as a buffer ([The campaign](#the-campaign)). |
@@ -1208,6 +1208,12 @@ On the server:
   `data` is a buffer, one packet. Send the reliable ones in order over a `RemoteEvent`. The others may be lost or come
   late, and go over an `UnreliableRemoteEvent` if they fit. Call it for every player with a client after `step`, also
   after they were kicked, whose reason is among the last. What isn't taken piles up.
+- `world:packets(id, enough)`: a player who comes with `deltas` is sent the world as it is at that moment, and packing it takes longer than writing it:
+  0.1 s in a round of 90 hexes, 0.6 s in the largest sector, on a server without native code. `packets(id)` packs all of it. With
+  `enough`, a function without arguments that says `true` once this update has had its time, the packing goes on from there at the next call,
+  and until it is done the list ends before the world. Nothing overtakes it, and the client gets the same bytes. `enough` is asked every
+  half millisecond or so, and only while there is something to pack. Several who came are packed one after another, in the order they came:
+  call it for all of them, each with an `enough` that looks at the same clock. For who has left, `packets(id, enough)` lets go of a world that isn't packed yet.
 - `world:join({ ..., client = true, deltas = true })`: snapshots, nearly all of the traffic, are only what has changed
   since what this client says it has: those of the entities, the buildings and the state. The buildings that upstream's server
   sends in one tick every six seconds come bit by bit over those six. A unit far from the view that the client's

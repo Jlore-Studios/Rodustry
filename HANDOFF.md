@@ -131,8 +131,12 @@ above all. What shows that Part 1 is complete:
    of Roblox's has isn't measured yet.
    **All units go through one loop** (#641, `Ranks`), and their AI asks nothing twice. In Studio, interpreted, a crowd of 401 units costs its server 16.5 and 17.3 ms an update (two runs) where the main before it
    has 21.0 (one run between them); by turns within one game the loop alone has 0.77 of the mean, less in each of ten rounds. In Lune the crowd has 0.84, the usual fight 0.87, Hex PvP 0.91, Tower Defense 0.90.
+   Their trees, pushing and aiming take less too (#644), and **a rounding to Java's float costs half** (#638: `vector.create(x, 0).x`, with no third number; `Rounding.spec` fails if a module of `src/` has one).
+   Both and #640 together, in Studio in turns with the main before them, two runs each, in ms an update of the server: the fight 5.48 and 5.61 before, 5.27 and 4.83 after; the crowd 14.2 and 18.1 before, 13.6 and 13.6 after.
+   **Who joins stops the server for what is written, and the packing goes on beside the game** (#640, `src/net/WorldJobs`, `world:packets(id, enough)`). In Studio with two players the longest update as one is sent sector 27 is
+   515 to 621 ms where it was 1,292 to 1,721, and the updates of the five seconds after it take some 20 ms more. In a new round of Hex PvP it is 62 to 67 ms. `docs/lanes/entry.md` has what is left of it.
    **What a building's update costs around its own work** (#639, `docs/lanes/dispatch.md`): 14 of 48 to 58 ms in sector 27, in seven parts, none of which can give 4 in 100. Three changes were tried and left out.
-   **Eight lanes work on speed since 2026-12-25**: `works` (crafters, drills, unloaders), `crowdserver`, `rounding`, `parallel` (several cores) and `entry` (joining) for servers, `recipes`
+   **Lanes at work on speed since 2026-12-25**: `works` (crafters, drills, unloaders), `crowdserver`, `rounding`, `parallel` (several cores) and `entry` (joining) for servers, `recipes`
    (drawing) and `thin` (slow phones) for clients. `dispatch` is done.
    **Twenty lanes worked on it on 2026-12-24**, each with its own files and scene, beside `pace`, `retained`, `hud`, `horizon`,
    `clientunits`, `memory` and `network`. A client's: `light`, `sheets` (draw calls), `sparks` (effects), `overlays`, `spikes` (long frames),
