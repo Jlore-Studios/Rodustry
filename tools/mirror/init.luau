@@ -1,0 +1,130 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- Games in which what the players see is held to what the server has (Mirror.luau).
+--
+--   lune run tools/mirror                                       two players in survival, 6 minutes of the game
+--   lune run tools/mirror mode=sandbox players=3 plain=1 plots=20 minutes=20 loss=5 delay=6
+--
+-- mode, maps, players, seed, minutes, length, uneven, every, round, build, zoo, plots, loss, delay, fill, turnover, as and sector are
+-- the soak's (tools/soak/init.luau). And besides:
+--
+-- plain     how many of the players have no screen and leave nothing out: what they have wrong as well is no fault of a client's shortcuts
+-- width     and height: the screen, in pixels
+-- waits     for how many ticks at most the world isn't drawn, as on a slow client: one for each player, with commas (9 and 13 are Slow's)
+-- places    how many places each one looks at in a hold
+--
+-- In the end it prints what the soak found, and what was seen: SEEN, what it is, how often, and the first time.
+local process = require("@lune/process")
+local collected = require("../tests/collected")
+local Mirror = require("@self/Mirror")
+
+local given: { [string]: string } = {
+	mode = "survival",
+	maps = "",
+	players = "2",
+	plain = "0",
+	seed = "1",
+	minutes = "6",
+	length = "2",
+	uneven = "0",
+	every = "2",
+	round = "0",
+	build = "1",
+	zoo = "0",
+	plots = "0",
+	loss = "0",
+	delay = "0",
+	sector = "",
+	fill = "2000",
+	width = "1280",
+	height = "720",
+	waits = "0",
+	places = "2",
+	turnover = "5400",
+	as = "native",
+}
+for _, arg in process.args do
+	local name, value = string.match(arg, "^(%w+)=([%w_,%-%.]+)$")
+	if name == nil or given[name] == nil then
+		error(`{arg} is none of what this file's header lists`, 0)
+	end
+	given[name] = value
+end
+local function number(name: string): number
+	return tonumber(given[name]) or error(`{name} is a number`, 0)
+end
+
+local began = os.clock()
+local planet, id = string.match(given.sector, "^(%a+)%-(%d+)$")
+local waits = {}
+for i, ticks in string.split(given.waits, ",") do
+	waits[i] = tonumber(ticks) or error("waits are numbers", 0)
+end
+local mirror = Mirror.new({
+	mode = given.mode,
+	maps = given.maps,
+	players = number("players"),
+	plain = number("plain"),
+	seed = number("seed"),
+	length = number("length"),
+	uneven = number("uneven") == 1,
+	rules = if number("build") ~= 1 then { buildSpeedMultiplier = number("build") } else nil,
+	zoo = number("zoo") == 1,
+	plots = number("plots"),
+	loss = number("loss"),
+	delay = number("delay"),
+	fill = number("fill"),
+	turnover = number("turnover"),
+	width = number("width"),
+	height = number("height"),
+	waits = waits,
+	places = number("places"),
+	as = given.as,
+	sector = if planet ~= nil
+		then { planet = planet, id = tonumber(id) }
+		elseif given.sector ~= "" then given.sector
+		else nil,
+} :: any)
+local soak = mirror.soak
+print(`{math.round(os.clock() - began)} s to load`)
+
+local minutes, every, round = number("minutes"), number("every"), number("round")
+local ended = 0
+while soak.ticks < minutes * 3600 do
+	soak.took, soak.clientsTook = 0, 0
+	local from = soak.ticks
+	soak:run(every * 3600)
+	local ticks = soak.ticks - from
+	local server, clients = soak.took / ticks * 1000, soak.clientsTook / ticks * 1000
+	local before = os.clock()
+	local held = mirror:hold()
+	print(
+		string.format(
+			"minute %.0f: round %d, a tick %.2f ms, clients %.2f ms, %.1f MB, %d buildings, %d units, wave %d, held in %.0f s%s, %d kinds",
+			soak.ticks / 3600,
+			soak.rounds,
+			server,
+			clients,
+			collected() / 1024,
+			soak.server.Groups.build:size(),
+			soak.server.Groups.unit:size(),
+			soak.server.Vars.state.wave,
+			os.clock() - before,
+			if held then "" else ", not compared",
+			#mirror.order
+		)
+	)
+	if round > 0 and soak.ticks // (round * 3600) > ended then
+		ended = soak.ticks // (round * 3600)
+		if given.mode == "campaign" then
+			soak:travel()
+		elseif ended % 2 == 0 and soak:enemy() ~= nil then
+			soak:lose(soak:enemy())
+		else
+			soak:lose()
+		end
+	end
+end
+mirror:print()
+mirror:close()
+print(`{math.round(os.clock() - began)} s`)
