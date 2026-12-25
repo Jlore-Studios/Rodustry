@@ -1632,7 +1632,7 @@ local function shield(self: SpriteFrame)
 	local width, fade, triangles = self.edge, self.fade, self.triangles
 	self.edge = 0
 	-- A field is one surface, of a few strips: half of it would be a patchwork.
-	local left = self.left
+	local still = self.left
 	self.left = math.huge
 	self.shields:fill(function(points: { number }, color: number)
 		local x1, y1, x2, y2, x3, y3, x4, y4 = table.unpack(points)
@@ -1672,7 +1672,7 @@ local function shield(self: SpriteFrame)
 			show(self, pool, cx, cy, level, rotation % 360, long, high, false, false, color, 1)
 		end
 	end)
-	self.left = left
+	self.left = still
 end
 
 -- How many lights to work out between two places to wait.
