@@ -35,6 +35,7 @@ local Bits = require("../../arc/struct/Bits")
 local BlockFlag = require("../../world/meta/BlockFlag")
 local BlockRenderer = require("../../graphics/BlockRenderer")
 local BlockStatus = require("../../world/meta/BlockStatus")
+local ByteArrayOutputStream = require("../../java/ByteArrayOutputStream")
 local Category = require("../../type/Category")
 local Consume: any = require("../../world/consumers/Consume")
 local ConsumeItems: any = require("../../world/consumers/ConsumeItems")
@@ -368,6 +369,9 @@ end
 
 -- What writeBase writes at once: its first nine bytes, and its last two.
 local headBytes, lastBytes = buffer.create(9), buffer.create(2)
+local room = ByteArrayOutputStream.room
+-- writeFloat has one NaN.
+local NAN_BYTES = bit32.byteswap(0x7fc00000)
 
 function BuildingComp.writeBase(entity: any, write: any)
 	local writeVisibility = rules().fog and (entity.visibleFlagsHi ~= 0 or entity.visibleFlagsLo ~= 0)
@@ -523,6 +527,71 @@ function BuildingComp.writeAll(entity: any, write: any)
 	Idle.settled(entity)
 	entity:writeBase(write)
 	entity:write(write)
+end
+
+-- Not upstream's: writes a building's version and then writeAll, where `write` writes to a ByteArrayOutputStream: `out`. The same bytes, but
+-- what every building has of writeBase goes straight into the stream's buffer. A map has tens of thousands of them, most of them walls.
+function BuildingComp.writeAllTo(entity: any, write: any, out: any)
+	if (entity.index__build or -1) >= 0 then
+		Idle.settled(entity)
+	end
+	local lastDisabler = entity.lastDisabler
+	if entity.writeBase ~= BuildingComp.writeBase or lastDisabler ~= nil or rules().fog then
+		write:b(entity:version())
+		entity:writeAll(write)
+		return
+	end
+	local items, power, liquids, timeScale = entity.items, entity.power, entity.liquids, entity.timeScale
+	local version = entity.version
+	local at = room(out, 10)
+	local buf, health = out.buf, entity.health
+	buffer.writeu8(buf, at, if version == BuildingComp.version then 0 else version(entity))
+	buffer.writef32(buf, at + 1, health)
+	buffer.writeu32(buf, at + 1, if health == health then bit32.byteswap(buffer.readu32(buf, at + 1)) else NAN_BYTES)
+	buffer.writeu8(buf, at + 5, bit32.bor(entity.rotation, 0x80))
+	buffer.writeu8(buf, at + 6, entity.team.id)
+	buffer.writeu8(buf, at + 7, 3)
+	buffer.writeu8(buf, at + 8, if entity.enabled then 1 else 0)
+	-- moduleBitmask()
+	buffer.writeu8(
+		buf,
+		at + 9,
+		8
+			+ (if items ~= nil then 1 else 0)
+			+ (if power ~= nil then 2 else 0)
+			+ (if liquids ~= nil then 4 else 0)
+			+ (if timeScale ~= 1 then 16 else 0)
+	)
+	if items ~= nil then
+		items:write(write)
+	end
+	if power ~= nil then
+		power:write(write)
+	end
+	if liquids ~= nil then
+		liquids:write(write)
+	end
+	if timeScale ~= 1 then
+		write:f(timeScale)
+		write:f(entity.timeScaleDuration)
+	end
+	at = room(out, 2)
+	buf = out.buf
+	local efficiency, optional = entity.efficiency, entity.optionalEfficiency
+	-- 0 and 1 are what nearly all have.
+	buffer.writeu8(
+		buf,
+		at,
+		if efficiency == 0 then 0 elseif efficiency == 1 then 255 else Num.toInt(f32(Mathf.clamp(efficiency) * 255))
+	)
+	buffer.writeu8(
+		buf,
+		at + 1,
+		if optional == 0 then 0 elseif optional == 1 then 255 else Num.toInt(f32(Mathf.clamp(optional) * 255))
+	)
+	if entity.write ~= BuildingComp.write then
+		entity:write(write)
+	end
 end
 
 function BuildingComp.readAll(entity: any, read: any, revision: number)
