@@ -119,9 +119,10 @@ says otherwise, and no difference left but those above.
 | groundZero, frozenForest, ruinousShores, 400 orders, uneven and at 1, 2 or 3 ticks | 3000 updates each: the same |
 | crateredBattleground, stainedMountains, tarFields, overgrowth, biomassFacility, onset, aegis, lake, 400 orders, uneven and at 1 to 4 ticks | 3000 updates each: the same, but only overgrowth and lake had many buildings that work |
 | `crowd=1500..1540 processors=1`, with saves on the way | 41 worlds: the same |
+| `tools/parity/fuzz all 9101 1 3` against Java, each world three times as long, resting and awake | 62 worlds: the same |
 | 30 sectors of both planets, 500 orders, 1 to 4 ticks or uneven, a look at every 100th update | 1500 updates each: saltFlats and perilousHarbor differed (the two faults of belts). With their fixes both are the same, and so are the others |
 
 ## What is next
 
 - The sectors with `revive=1` (running). The sector `craters` is called `crateredBattleground` here, and `caldera` of Erekir `caldera-erekir`.
-- More rounds against Java: the themes `each`, `cases`, `twice`, `ruled`, `ruledmix`.
+- More rounds against Java, from seed 9201 on.
