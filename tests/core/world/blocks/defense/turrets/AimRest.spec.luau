@@ -539,7 +539,7 @@ tests["what a turret shoots next goes by the ammo it had left, as if it never re
 				unit:set(40 * 8, 30 * 8)
 				world:step(1)
 				local held = {}
-				for i, entry in at(40, 20).ammo do
+				for _, entry in at(40, 20).ammo do
 					table.insert(held, `{entry.item.name} {entry.amount}`)
 				end
 				table.insert(out, table.concat(held, ", "))
