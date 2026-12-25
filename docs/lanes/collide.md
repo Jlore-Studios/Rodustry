@@ -47,16 +47,31 @@ lune run tests/run BodyGrid PhysicsProcess EntityCollisions
    | `serpulo`, two runs | 0.931, 0.960 |
    | `hex`, one run | 0.959 |
 
+   In the lane crowds' fight (`bench/crowd.luau`), one run each: a tick with 300 units 35.0 to 32.2 ms, with 800 units **88.4 to 80.4**. `PhysicsProcess.begin` 9.57 to 4.46 there.
+
    27 parts of the new code were broken one at a time (an order, an edge, a count, a rounding). 26 made a spec fail. The other one, `endX` in `pass`, guards against a
    rounding by one unit in the last place, which no test here comes upon.
 
 ## What was found out
 
-- On a server nearly every team's tree of units is asked in each tick, 15.7 of 16 in `hex`, so filling them late, as a client does, would save nothing there.
 - The size of the grid's squares makes no difference that can be told from 32 to 64.
 - A client in a server's game does next to nothing of this (`untouched` in PhysicsProcess): its units are moved by the server.
+- **A probe can make up a gain.** `EntityCollisions` knows bullets by their very `getCollisions`, so a clock around that function has every bullet ask every team, and `hex` seemed to spend 3.9 ms there. It was
+  1.2. Put the clock around the whole pass (`collideEntityGroup`).
+
+## Tried and left out
+
+- **A bullet asks only the trees of the teams beside it, `QuadTree.split` and `insert` in place, and a unit counted without calls** (`lane/collide-02-bullets`). `hex` took 0.951, 0.958 and 0.948 of the time by the middle ratio and 0.974
+  by the means, `fight` 1.002 and 0.981, `tower` 1.029 and 0.945. The lane targets has done the same for bullets and turrets at once (`Squares`), and fills most trees not at all, so it was left to that. The branch's `split` and
+  `insert` can be taken by themselves: putting the units of `hex` into their trees went from 0.92 to 0.38 ms a tick, when all of them were still filled.
+- **What is left of `PhysicsProcess.begin`** at 800 units, 3.9 ms of 80: 1.3 for the questions, 0.3 to fill the grid, 0.5 to move the 200 that were pushed, 0.4 for the pushes, 1.4 to ask each unit whether it is there and in
+  which layer. Half of the last could go, which is under 1 in 100.
+- **Noting where all units and bullets are for a late tree** (`updatePhysics`, `LateTree`): 0.6 ms in `fight` and 1.2 in `hex` then. `lastX` and `lastY` have the same places, but not of what its pool made anew since. Looked at, not tried.
+- **Avoidance**: 0.23 ms in `fight`, nothing in the others.
+- **A client.** By function, in `tools/play/fight.txt` on 2026-12-24, 23.7 ms a frame: legs 0.55, trees of units filled when asked 0.32, mechs that walk 0.31, bullets that hit 0.24, pushing 0.16, noting places 0.14.
+  That is 7 in 100 together, and no one thing in it can give 3.
 
 ## Next
 
-1. **A bullet asks the trees of all other teams once anybody is near it.** In `hex` that is 3.2 ms of a tick, 300 bullets and 15 trees each.
-2. `Teams.updateTeamStats` goes over 256 teams, and puts each unit into its team's tree one by one: 0.85 ms in `fight`, 1.5 in `hex`.
+Nothing that is known to be worth it. On `main` of 2026-12-25 `begin` is 6 in 100 of a tick in `fight`, 10 in `tower`, 4 in `hex` and 6 with 800 units, and what it does is mostly needed. A tank that rolls over blocks
+(`TankComp`) and very many units on legs were not measured, as no scene has them.
