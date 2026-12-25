@@ -27,12 +27,13 @@ Longer.LONGEST = 16 / 60
 
 -- For how long frames are looked at before anything is decided, in seconds, and the longest that one counts for: one that loads isn't late.
 local LOOKED, LONGEST = 1, 0.25
--- Fewer frames a second than that are late, if the game has at least that part of their time.
-local LATE, MUCH = 29, 0.35
--- More than that leave room, or a smaller part.
-local FINE, LITTLE = 45, 0.25
+-- Fewer frames a second than that are late, by the step that is taken then, if the game has at least that part of their time. The first step
+-- costs a press a thirtieth of a second and gives a phone half as many frames again. The others are for one that has fewer than 30 with it.
+local LATE, MUCH = { 40, 29, 29 }, 0.35
+-- More than that leave room, by the step that is taken back then, or a smaller part.
+local FINE, LITTLE = { 57, 45, 45 }, 0.25
 -- A game whose frames are so far apart has no time to spare: it misses some of it whenever one is longer.
-local TIGHT = 0.055
+local TIGHT = 0.045
 -- For how long there has to be room before a step is taken back, at first and at most, in seconds, and how soon after that a late client
 -- shows that it was wrong.
 local SOON, SELDOM, WRONG = 3, 60, 20
@@ -61,7 +62,7 @@ function Longer.frame(took: number, typical: number, apart: number)
 	seconds, frames = 0, 0
 	since += looked
 	tight = apart > TIGHT
-	if rate < LATE and part >= MUCH then
+	if rate < LATE[math.min(step + 1, #LATE)] and part >= MUCH then
 		room = 0
 		if step < #Longer.STEPS then
 			if since < WRONG then
@@ -72,7 +73,7 @@ function Longer.frame(took: number, typical: number, apart: number)
 			since = math.huge
 			step += 1
 		end
-	elseif step > 0 and (rate > FINE or part < LITTLE) then
+	elseif step > 0 and (rate > FINE[step] or part < LITTLE) then
 		room += looked
 		if room >= patience then
 			step -= 1
