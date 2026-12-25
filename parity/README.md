@@ -93,7 +93,8 @@ Positions are tiles, from 0. A team is `sharded` unless `team` names another.
   `content`), `save`, `turn` (one of the universe's), `travel` to a sector, `launch` to one with
   `resources` from the core, and `destination`, the sector that the launch pads send to.
   An action on a building that is gone by then is an error, unless it says `"ifThere": true`.
-  Also `killUnits` (every unit of a `team`), `wave` (the number that the next `runWave` is), `order` and `player`:
+  Also `killUnits` (every unit of a `team`), `wave` (the number that the next `runWave` is), `countdown` (the `ticks` until then),
+  `sectorDamage` (what an attack on a sector left alone comes to, with `amount` from 0 to 1), `order` and `player`:
   - `order` is what a player tells `units` at once, by `InputHandler`'s remote methods: `command`, `stance` (a list, or
     with `"off": true` what to stop), `moveTo`, `attack` (a unit's place, or a `{"build"}`), `"queue": true` to do it
     after the rest. Upstream works out a formation on another thread. Here it is there at once, on both sides.
@@ -224,6 +225,12 @@ fights with turrets that have every ammunition and coolant, under waves with bos
 rules that change on the way. The themes are `brawl`, `teams`, `crowd`, `ways`, `sieges`, `turrets`, `waves`, `helpers`, `logic`, `worlds`,
 `changes` and `plays`. Everything else is as for the made-up worlds above. A scenario that throws in Java can spoil those that run after it in the same
 JVM: take it out and ask Java again before you believe a difference in another.
+
+## Made-up programs
+
+`lune run tools/parity/programs <first seed> <how many>` makes up what processors run: every operation and condition on numbers, text, contents, buildings,
+units and null, with jumps, memory, messages, sensors and, for world processors, rules. All that a processor saves is compared, its variables too.
+A color is only unpacked where it was packed before, since the last bit of a sine or an arctangent may differ from Java's (`LogicOp.luau`).
 
 ## Adding one
 

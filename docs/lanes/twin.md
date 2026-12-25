@@ -31,7 +31,7 @@ nothing faster.
 | `cases` | 91 to 135 | 45 of 45 | 45 of 45 | 45 of 45 |
 | `twice` | 1 to 80 | 80 of 80 | 80 of 80 | 80 of 80 |
 | two of each theme | 1001, 1002 | 92 of 92 | 92 of 92 | 92 of 92 |
-| two of each theme | 1003, 1004 | 91 of 92 (fault 2) | 92 of 92 | 92 of 92 |
+| two of each theme | 1003, 1004 | 91 of 92 (fault 2) | 91 of 92 (2) | 92 of 92 |
 | each theme, eight times as long | 1101 | 46 of 46 | 46 of 46 | 46 of 46 |
 | fights, four of each theme | 1 to 4 | 48 of 48 | to run again | to run again |
 | fights, six of each theme | 5 to 10 | 71 of 72 (fault 5) | 71 of 72 (5) | 71 of 72 (5) |

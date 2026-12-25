@@ -929,6 +929,8 @@ public class ParityRun{
             case "rules" -> setRules(state.rules, a.get("rules"));
             case "runWave" -> logic.runWave();
             case "wave" -> state.wave = a.getInt("wave", 1);
+            case "countdown" -> state.wavetime = a.getFloat("ticks", 0);
+            case "sectorDamage" -> mindustry.maps.SectorDamage.apply(a.getFloat("amount", 0));
             case "killUnits" -> {
                 Team team = team(a);
                 for(Unit unit : Groups.unit.copy(new Seq<>())) if(unit.team == team) unit.kill();

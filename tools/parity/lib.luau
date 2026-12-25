@@ -137,6 +137,8 @@ local ACTION_KEYS: { [string]: { [string]: boolean } } = {
 	rules = allow("rules"),
 	runWave = {},
 	wave = allow("wave"),
+	countdown = allow("ticks"),
+	sectorDamage = allow("amount"),
 	killUnits = allow("team"),
 	bullet = allow("bullet team x y rotation"),
 	areaDamage = allow("team x y radius amount complete"),
@@ -995,6 +997,12 @@ local ACTIONS: { [string]: (a: Object) -> () } = {
 			world(a.radius),
 			true
 		)
+	end,
+	countdown = function(a)
+		Vars.state.wavetime = number(a.ticks or 0)
+	end,
+	sectorDamage = function(a)
+		(require :: any)("../../src/core/maps/SectorDamage").apply(number(a.amount or 0))
 	end,
 	fire = function(a)
 		(require :: any)("../../src/core/entities/Fires").create(tileAt(a.x, a.y))

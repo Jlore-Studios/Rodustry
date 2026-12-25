@@ -801,7 +801,7 @@ local function make(themeName: string, seed: number, times: number): Object
 	local scenario: Object = {
 		about = `Made up: {themeName}, seed {seed}.`,
 		map = { width = size, height = size, floor = pick(words("stone sand-floor basalt grass")), tiles = tiles },
-		rules = { waves = false, canGameOver = false },
+		rules = { waves = false, canGameOver = false, allowEditWorldProcessors = true },
 		seed = seed,
 		blocks = list,
 		cores = cores,
@@ -892,6 +892,17 @@ local function make(themeName: string, seed: number, times: number): Object
 		end
 		for _ = 1, math.random(0, 3) do
 			table.insert(actions, { tick = math.random(5, ticks - 5), ["do"] = "runWave" })
+		end
+		if chance(0.5) then
+			table.insert(
+				actions,
+				{ tick = math.random(5, ticks - 5), ["do"] = "countdown", ticks = math.random(0, 200) }
+			)
+		end
+		if chance(0.5) then
+			-- what a sector that was left alone in a war comes to
+			local amount = math.random(1, 10) / 10
+			table.insert(actions, { tick = math.random(5, ticks - 5), ["do"] = "sectorDamage", amount = amount })
 		end
 	end
 	if chance(0.2) then
