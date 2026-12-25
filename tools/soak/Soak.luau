@@ -750,8 +750,6 @@ local function hold(self: Soak, seat: Seat, server: any, client: any, before: an
 				build[field] ~= other[field]
 				and build[field] == earlier[field]
 				and not (field == "config" and waiting[pos])
-				-- rotateBlock is unreliable, as upstream's.
-				and not (field == "rotation" and (self.options.loss or 0) > 0)
 			then
 				differ(
 					self,
