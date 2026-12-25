@@ -34,6 +34,38 @@ local function put(to: Painted, x: number, y: number, color: number)
 	end
 end
 
+-- A convex shape of four corners, two of which may be one: row by row, the pixels whose middles are in it.
+local function fill(to: Painted, xs: { number }, ys: { number }, color: number)
+	local area = 0
+	for n = 1, 4 do
+		local m = n % 4 + 1
+		area += xs[n] * ys[m] - xs[m] * ys[n]
+	end
+	if math.abs(area) < 1e-6 then
+		return
+	end
+	local turn = if area > 0 then 1 else -1
+	local first, last = math.floor(math.min(table.unpack(ys))), math.ceil(math.max(table.unpack(ys)))
+	for py = math.max(first, 0), math.min(last, to.height - 1) do
+		local left, right = 0, to.width - 1
+		for n = 1, 4 do
+			local m = n % 4 + 1
+			local dx, dy = (xs[m] - xs[n]) * turn, (ys[m] - ys[n]) * turn
+			local up = dx * (py + 0.5 - ys[n])
+			if dy > 1e-9 then
+				right = math.min(right, math.floor(xs[n] + up / dy - 0.5 + 1e-6))
+			elseif dy < -1e-9 then
+				left = math.max(left, math.ceil(xs[n] + up / dy - 0.5 - 1e-6))
+			elseif up < -1e-6 then
+				right = -1
+			end
+		end
+		for px = left, right do
+			buffer.writeu32(to.pixels, (py * to.width + px) * 4, color)
+		end
+	end
+end
+
 function painted.read(self: any, list: any)
 	local stack: { Painted | false } = {}
 	local depth = 0
@@ -83,19 +115,7 @@ function painted.read(self: any, list: any)
 				xs[n + 1], ys[n + 1], color = list:corner(i, n)
 			end
 			color = bit32.band(color, 0xffffff)
-			for px = math.floor(math.min(table.unpack(xs))), math.ceil(math.max(table.unpack(xs))) do
-				for py = math.floor(math.min(table.unpack(ys))), math.ceil(math.max(table.unpack(ys))) do
-					local left, right = false, false
-					for n = 1, 4 do
-						local m = n % 4 + 1
-						local side = (xs[m] - xs[n]) * (py + 0.5 - ys[n]) - (ys[m] - ys[n]) * (px + 0.5 - xs[n])
-						left, right = left or side > 1e-6, right or side < -1e-6
-					end
-					if not (left and right) then
-						put(to, px, py, color)
-					end
-				end
-			end
+			fill(to, xs, ys, color)
 		end
 	end
 end
