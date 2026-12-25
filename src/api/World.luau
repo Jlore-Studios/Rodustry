@@ -1288,6 +1288,17 @@ function World.saveCampaign(self: World): buffer
 	return Campaign.save(campaign :: Campaign.Campaign)
 end
 
+-- The same as saveCampaign() gives in this tick, but only the writing of the world is done in it. The rest takes longer than that, reads nothing of the
+-- game, and is the function that this returns: call it once, whenever you like, and it gives the buffer. It calls what setRest was given where it can
+-- wait.
+function World.captureCampaign(self: World): () -> buffer
+	local campaign = open(self).campaign
+	if campaign == nil then
+		fail("this world is no campaign")
+	end
+	return Campaign.capture(campaign :: Campaign.Campaign)
+end
+
 -- The hexes of a "hexPvp" world, and who holds each: hex 0 of the events is the first. Other worlds have none.
 function World.hexes(self: World): { Hex }
 	local round = open(self).round

@@ -564,7 +564,9 @@ local function start(options: Options): Server
 			kept:update()
 			playing:settle()
 			if campaign ~= nil and not self.stopped then
-				campaign:update(campaignOf(playing, runner))
+				campaign:update(campaignOf(playing, runner), function(run: () -> ())
+					playing:later(run)
+				end)
 			end
 		end
 	end)
