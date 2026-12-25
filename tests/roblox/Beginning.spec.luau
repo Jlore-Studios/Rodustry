@@ -87,6 +87,17 @@ local function drawn(run: () -> ()): { Drawn }
 	return out
 end
 
+-- What the next frame that draws the world has: nothing calls for it here, so it rests in every other one (Stage), and which
+-- those are depends on when the floor was whole.
+local function drawnNext(shown: clients.Shown): { Drawn }
+	if not shown.player.world.load("roblox/client/Turns").draws then
+		shown.frame(1)
+	end
+	return drawn(function()
+		shown.frame(1)
+	end)
+end
+
 -- What the interface has over the world.
 local function boxes(): { screens.Box }
 	local out = {}
@@ -133,9 +144,7 @@ local function begins(shown: clients.Shown)
 	end
 	assert.truthy(shown.reads("Obtain:"))
 	assert.equal(Core.settings:getBool("hints", true), true)
-	local texts = drawn(function()
-		shown.frame(1)
-	end)
+	local texts = drawnNext(shown)
 	assert.equal(#texts, 1)
 	assert.equal(fault(texts[1]), nil)
 	assert.equal((string.find(texts[1].text, "WASD", 1, true)), nil)
@@ -249,9 +258,7 @@ local function researches(shown: clients.Shown)
 		objective.markers = { marker }
 	end)
 	shown.frame(20)
-	local now = drawn(function()
-		shown.frame(1)
-	end)[1].text
+	local now = drawnNext(shown)[1].text
 	local function words(of: string): string
 		return (string.gsub(of, "%s+", " "))
 	end
@@ -276,9 +283,7 @@ local function both(shown: clients.Shown)
 		}
 	end)
 	shown.frame(40)
-	local texts = drawn(function()
-		shown.frame(1)
-	end)
+	local texts = drawnNext(shown)
 	assert.equal(#texts, 2)
 	assert.equal({ fault(texts[1]) or "", fault(texts[2]) or "" }, { "", "" })
 	assert.equal(over(texts[1].box, texts[2].box), false)

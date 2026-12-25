@@ -693,6 +693,38 @@ local tests = {
 		sprites:destroy()
 	end,
 
+	["a force field comes as a whole where the camera jumped to, however few may come in a frame"] = function()
+		local shield, buffer = { name = "shield" }, FrameBuffer.new(8, 8)
+		local _, sprites, frame = setup({
+			images = newImages({ [buffer] = "screen" }),
+			fades = { [shield] = 0.18 },
+			edges = { [shield] = 2 },
+		})
+		local function field()
+			buffer:begin()
+			Draw.color(Color.red)
+			Fill.poly(0, 0, 6, 20)
+			buffer:end_()
+			buffer:blit(shield)
+		end
+		frame(field)
+		local whole = #sprites.backend.visible()
+		assert.truthy(whole > 6)
+		sprites:destroy()
+		frame(function() end)
+		sprites.comes = 1
+		sprites:show(Core.batch, 9000, 9000, 9000 + 2 * REACH, 9000 + 2 * REACH)
+		local visible = frame(function()
+			-- Two that come by and by.
+			square(100, 0)
+			square(200, 0)
+			field()
+		end)
+		assert.equal(sprites.pending, true)
+		assert.equal(#visible, 1 + whole)
+		sprites:destroy()
+	end,
+
 	["what is drawn into a buffer is drawn there, shown, or skipped"] = function()
 		local drawnInto, screen, skipped = FrameBuffer.new(8, 8), FrameBuffer.new(9, 9), FrameBuffer.new(7, 7)
 		local modes: { [any]: string } = {

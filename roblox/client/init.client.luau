@@ -12,6 +12,7 @@ local TextChatService = game:GetService("TextChatService")
 
 local Arriving = require("@self/Arriving")
 local Assets = require("@self/render/Assets")
+local WorldView = require("@self/render/WorldView")
 local Breaks = require("@self/Breaks")
 local ChatNames = require("@self/ChatNames")
 local Detail = require("@self/Detail")
@@ -165,6 +166,10 @@ BlockRenderer.joins = true
 OverlayRenderer.apart = 2
 -- A world is there before all of its floor and of its small map are, and the game before the planets.
 FloorRenderer.dynamic, MinimapRenderer.later, Planet.later, EffectsDialog.later = true, true, true, true
+-- The camera can be put anywhere in it.
+FloorRenderer.jumps, WorldView.jumps = true, true
+-- Fewer take longer, and no value took more of the long frames away.
+WorldView.comes = 400
 SettingsMenuDialog.once = true
 -- Between two entities that draw, nothing is half done.
 DrawList.sees = function(entity: any): boolean

@@ -410,6 +410,13 @@ export type SpriteFrame = typeof(setmetatable(
 		-- isn't seen.
 		going: { Standing.Standing },
 		ahead: number,
+		-- How many sprites that aren't there yet may come in a frame after the camera jumped: a host's to set, all at once without it. Then
+		-- how many still may in this frame, whether the camera jumped, and whether some have to wait for the next one, which the host has
+		-- to show soon. What is drawn first, the lowest, comes first.
+		comes: number?,
+		left: number,
+		jumped: boolean,
+		pending: boolean,
 		-- Whether nothing was shown yet, or all of it was destroyed.
 		first: boolean,
 		-- The layer of the kept lists that came one after another last, and their level.
@@ -527,6 +534,10 @@ function SpriteFrame.new(backend: Backend.Backend, options: Options?): SpriteFra
 		standing = nil :: Standing.Standing?,
 		going = {},
 		ahead = 0,
+		comes = nil :: number?,
+		left = math.huge,
+		jumped = false,
+		pending = false,
 		first = true,
 		runLayer = nil :: any,
 		runLevel = 0,
@@ -915,8 +926,12 @@ local function takeOut(self: SpriteFrame, pool: Pool): Slot
 		pool.last = math.min(pool.last, last - 1)
 		return if slot.look ~= pool.look then relook(self, pool, slot) else slot
 	end
+	self.left -= 1
 	return newSlot(self, pool)
 end
+
+-- What takes at least one in so many parts of the view never waits for a later frame.
+local LARGE = 16
 
 -- Puts a sprite of a look on the screen, reusing the one that was as far down the pool in the last frame.
 local function show(
@@ -975,6 +990,14 @@ local function show(
 	end
 	local slot = pool.slots[used]
 	if slot == nil then
+		local box = self.box
+		if self.left <= 0 and math.abs(width * height) * LARGE < (box[3] - box[1]) * (box[4] - box[2]) then
+			-- It comes in the next frame, or the one after. What lies over much of the view, as the ambient light does, can't: all would
+			-- be bright, and then dark.
+			pool.used, self.pending = used - 1, true
+			return
+		end
+		self.left -= 1
 		slot = newSlot(self, pool)
 		pool.slots[used] = slot
 	elseif pool.turns ~= nil and slot.look ~= pool.look then
@@ -1386,7 +1409,8 @@ local function keep(self: SpriteFrame, given: any)
 		end
 		kept.hidden = false
 		levels:reach(base + standing.tall)
-		self.moves, self.ahead = standing:fill(
+		local came: number?
+		self.moves, self.ahead, came = standing:fill(
 			seen[1] - beside,
 			seen[2] - beside,
 			seen[3] + beside,
@@ -1394,8 +1418,14 @@ local function keep(self: SpriteFrame, given: any)
 			self.ahead,
 			self.moved,
 			self.placements,
-			self.moves
+			self.moves,
+			if self.jumped then self.left else nil
 		)
+		if came ~= nil then
+			self.left -= came
+		else
+			self.left, self.pending = 0, true
+		end
 		return
 	end
 	local box = if given.spot == nil then self.box else nil
@@ -1601,6 +1631,9 @@ end
 local function shield(self: SpriteFrame)
 	local width, fade, triangles = self.edge, self.fade, self.triangles
 	self.edge = 0
+	-- A field is one surface, of a few strips: half of it would be a patchwork.
+	local still = self.left
+	self.left = math.huge
 	self.shields:fill(function(points: { number }, color: number)
 		local x1, y1, x2, y2, x3, y3, x4, y4 = table.unpack(points)
 		local rect = if #points == 8 then Shapes.rect(x1, y1, x2, y2, x3, y3, x4, y4) else nil
@@ -1639,6 +1672,7 @@ local function shield(self: SpriteFrame)
 			show(self, pool, cx, cy, level, rotation % 360, long, high, false, false, color, 1)
 		end
 	end)
+	self.left = still
 end
 
 -- How many lights to work out between two places to wait.
@@ -1792,6 +1826,21 @@ function SpriteFrame.show(
 	self.beside = beside or 0
 	-- The first frame of a world makes all of it: nobody plays yet, and nothing of it is left to do while they do.
 	self.ahead = if self.first then math.huge else self.options.ahead or 0
+	local box, comes = self.box, self.comes
+	if comes == nil or self.first then
+		self.jumped = false
+	elseif
+		-- To where less than half of what is seen was seen before.
+		math.abs(left + right - box[1] - box[3]) > right - left
+		or math.abs(bottom + top - box[2] - box[4]) > top - bottom
+	then
+		self.jumped = true
+	end
+	self.left, self.pending = math.huge, false
+	if self.jumped then
+		-- Nothing beside it meanwhile.
+		self.left, self.ahead = comes :: number, 0
+	end
 	self.first = false
 	local still = self.options.still
 	if still ~= nil then
@@ -1800,6 +1849,7 @@ function SpriteFrame.show(
 		self.stillTurn = math.deg(self.still) * 2
 	end
 	self:draw(list, left, bottom, right, top, pixels or 1, 0, nil)
+	self.jumped = self.pending
 	take(self, list)
 
 	-- The kept lists that weren't in it.
@@ -2551,6 +2601,11 @@ local function showShot(
 		return
 	end
 	local shot: Shot = self.shots[picture]
+	if self.left <= 0 and (shot == nil or #shot.slots == 0) then
+		-- It is filled once, so it comes as a whole, in the next frame or the one after.
+		self.pending = true
+		return
+	end
 	if shot == nil then
 		shot = {
 			picture = picture,

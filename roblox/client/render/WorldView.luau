@@ -23,6 +23,7 @@ local Cells = require("./Cells")
 local Discs = require("./Discs")
 local FloorBaker = require("./FloorBaker")
 local Floors = require("./Floors")
+local Foresight = require("./Foresight")
 local Images = require("./Images")
 local Lights = require("./Lights")
 local PartBackend = require("./PartBackend")
@@ -46,11 +47,20 @@ local Strides = require(rodustry:WaitForChild("view"):WaitForChild("Strides")) :
 local WorldView = {}
 WorldView.__index = WorldView
 
+-- Whether the camera may be put elsewhere in the world, as a player's is: then what it sees there comes at once, and what it could
+-- see is got ahead (Foresight). A host sets it before there is a view.
+WorldView.jumps = false
+-- How many sprites that aren't there yet come at most in each frame after a jump, the lowest first: read in every frame. All at once without it.
+WorldView.comes = nil :: number?
+
 -- A tile's sprites start half a tile before it, so cells that do too are fewer to a sprite (Levels.new).
 local HALF_TILE = 4
 -- How many chunks keep their images when some are off the screen. One takes 3.5 MB of the graphics memory, and one with
 -- walls twice that.
 local CHUNKS = 24
+-- With WorldView.jumps, how many seconds of a frame go into beginning to bake more chunks, and how many canvases there are for
+-- it: the four chunks around a corner take two each.
+local JUMP, CANVASES = 0.03, 8
 -- How many frames go by between two drawings of what the team's units see through the fog, which starts over each time.
 local FOG_EVERY = 6
 -- How many frames go by between two drawings of the lights, unless the camera leaves what they cover. In a slow client's
@@ -89,7 +99,9 @@ export type WorldView = typeof(setmetatable(
 		floors: Floors.Floors,
 		sprites: SpriteFrame.SpriteFrame,
 		hidden: boolean,
-		-- Whether nothing of the floor waits to be baked.
+		-- The tiles of the world whose images were asked for ahead, or are being (Foresight).
+		foreseen: { tiles: any },
+		-- Whether nothing of the floor waits to be baked, and no sprite for the next frame.
 		settled: boolean,
 		fades: { [any]: number },
 		edges: { [any]: number },
@@ -193,6 +205,8 @@ function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ()
 	local sources = pictures.sources :: Sources.Sources
 	local sheets = Sheets.new(Cells.reader(sources), Cells.make)
 	local self: any = {
+		-- Holds no world that is gone.
+		foreseen = setmetatable({}, { __mode = "v" }),
 		images = pictures,
 		assets = assets,
 		version = assets.version,
@@ -208,14 +222,16 @@ function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ()
 		bodies = Bodies.new(sheets),
 	}
 	self.backend.ready = READY
-	local ground = FloorBaker.new(assets, parent, sources)
-	self.floors = Floors.new(ground :: any, FloorBaker.new(assets, parent, sources, ground.canvases) :: any, {
+	local canvases = FloorBaker.canvases(if WorldView.jumps then CANVASES else nil)
+	local ground = FloorBaker.new(assets, parent, sources, canvases)
+	self.floors = Floors.new(ground :: any, FloorBaker.new(assets, parent, sources, canvases) :: any, {
 		walls = CacheLayer.walls,
 		size = function(): (number, number)
 			return Vars.world:width(), Vars.world:height()
 		end,
 		limit = CHUNKS,
 		pause = pause,
+		jump = if WorldView.jumps then JUMP else nil,
 	})
 	self.lights, self.slow = Lights.new(LIGHTS_EVERY), false
 	self.background = Background.new(assets, function(): any
@@ -289,6 +305,29 @@ function WorldView.ready(self: WorldView, list: any, margin: number?, wait: (() 
 	end
 end
 
+-- Once what the camera sees of a world is there, what it could see next is got beside the game.
+local function foresee(self: any)
+	local world, foreseen = Vars.world, self.foreseen
+	local tiles = if world ~= nil then world.tiles else nil
+	if tiles == nil or foreseen.tiles == tiles or Vars.state == nil or not Vars.state:isGame() then
+		return
+	end
+	foreseen.tiles = tiles
+	Breaks.beside(function()
+		Foresight.run(
+			tiles,
+			function(block: any): boolean
+				return block:isFloor() or block.cacheLayer == CacheLayer.walls
+			end,
+			self.assets,
+			self.sources,
+			function(): boolean
+				return foreseen.tiles == tiles and Vars.world.tiles == tiles
+			end
+		)
+	end)
+end
+
 -- Shows a finished list on a screen so many pixels wide. Returns the box it sees, or nil if it has no camera. margin is how
 -- far outside that sprites are shown too.
 function WorldView.show(self: WorldView, list: any, width: number, margin: number?): Box?
@@ -316,8 +355,14 @@ function WorldView.show(self: WorldView, list: any, width: number, margin: numbe
 	end
 	local left, bottom = seen.x - seen.width / 2, seen.y - seen.height / 2
 	local right, top = left + seen.width, bottom + seen.height
+	self.sprites.comes = WorldView.comes
 	self.sprites:show(list, left, bottom, right, top, width / seen.width, margin)
-	self.settled = not self.floors:finish(left, bottom, right, top) and not self.floors.busy
+	self.settled = not self.floors:finish(left, bottom, right, top)
+		and not self.floors.busy
+		and not self.sprites.pending
+	if self.settled and WorldView.jumps then
+		foresee(self)
+	end
 	self.background:next()
 	return seen
 end
