@@ -27,9 +27,8 @@ export type Options = {
 	as: string,
 	-- What it goes without: "rest", "units", "bullets", or "check" to do all and hold each rest to its update (tools/bases/check.luau).
 	without: { [string]: boolean },
-	-- Whether each building may rest after its first update in which it says it can, as one does whose rest was over by the clock. Others
-	-- have to say so twice, which hides it when one says so too soon. Not turrets: whether one has its efficiency goes by its ammunition and
-	-- its reload in the update before, and neither can have changed in the one after a rest that was over.
+	-- Whether each rest is over by the clock after a few ticks. After that a building rests again if it says once that it can, where others have
+	-- to say it twice, so it shows when one says so too soon.
 	eager: boolean?,
 }
 
@@ -65,13 +64,16 @@ return function(scene: Scene, options: Options): Side
 		Idle.on = false
 	end
 	if options.eager and fresh then
-		local BaseTurret = load("src/core/world/blocks/defense/turrets/BaseTurret")
 		local ask = Idle.ask
 		Idle.ask = function(idle: any, build: any, place: number)
-			if not BaseTurret.instanceOf(build.block) then
-				idle.untils[place] = -2
-			end
 			ask(idle, build, place)
+			local untils, clock = idle.untils, idle.clock
+			if untils[place] > clock and not idle.pours[place] then
+				untils[place] = math.min(untils[place], clock + 1 + (place + idle.pass) % 7)
+			end
+		end
+		Idle.more = function(): boolean
+			return false
 		end
 	end
 	local world: any
