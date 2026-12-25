@@ -39,6 +39,8 @@ export type Intent = { type: string, [string]: any }
 -- TypeIO's limits: the longest array and queue of plans it reads. And as many plans as NetClient shows the others in one
 -- packet.
 local MAX_ARRAY, MAX_PLANS, MAX_SHOWN = 1000, 20, 75
+-- How many milliseconds a client has to say that it put its unit where the server has it. One that never does may move again then.
+local ANSWERS = 5000
 
 type Read = Plain.Read
 
@@ -303,6 +305,10 @@ local KINDS: { [string]: Kind } = {
 			local body = if dead then player else player.unit
 			fields.snapshotID = con.lastReceivedClientSnapshot + 1
 			fields.unitID = if dead then -1 else body.id
+			if (con.putBack or 0) > 0 and Time.timeSinceMillis(con.putBackAt) < ANSWERS then
+				-- Said before the client knew where the server has the unit.
+				fields.unitID = -1
+			end
 			fields.dead = dead
 			local function default(name: string, value: any)
 				if fields[name] == nil then
@@ -478,6 +484,15 @@ local function packetsReceived(con: any, intent: any)
 	end
 end
 
+-- A client with deltas has put its unit where setPosition says: what it says of its place from here on is meant from there.
+local function positionTaken(con: any, intent: any)
+	table_(intent.type, intent, { type = true })
+	if con.deltas == nil then
+		refuse("this player's client is sent no deltas")
+	end
+	con.putBack = math.max(con.putBack - 1, 0)
+end
+
 local SHOWN = { type = true, places = true }
 
 local function showBuildings(con: any, intent: any)
@@ -555,6 +570,10 @@ function Intents.apply(
 		end
 		if type(intent) == "table" and intent.type == "showBuildings" then
 			showBuildings(con, intent)
+			return
+		end
+		if type(intent) == "table" and intent.type == "positionTaken" then
+			positionTaken(con, intent)
 			return
 		end
 		if type(intent) == "table" and Campaign.takes(intent.type) then

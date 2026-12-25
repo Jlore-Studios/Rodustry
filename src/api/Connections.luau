@@ -115,6 +115,9 @@ function Connection.send(self: Connection, packet: any, reliable: boolean)
 		local certain = reliable or packet.call == self.asked or packet.call == "unitSpawn"
 		if GONE[packet.call] then
 			dropSnapshots(self)
+		elseif packet.call == "setPosition" and self.deltas ~= nil then
+			self.putBack += 1
+			self.putBackAt = Time.millis()
 		end
 		local one = table.freeze({ data = self.provider:encode(packet), reliable = certain })
 		if packet.call == "entitySnapshot" then
@@ -189,6 +192,8 @@ end
 
 -- The world for a client with deltas, in fewer bytes than upstream's stream of it, which its reader makes of them again.
 function Connection.sendWorld(self: Connection)
+	-- What was said of the last world is over.
+	self.putBack = 0
 	local raw, marks, common = worldFor(self)
 	local packed = WorldPack.pack(raw, marks, function(id: number): number
 		return Vars.content:block(id).size
@@ -526,6 +531,9 @@ function Provider.serve(self: Provider, con: Connection, id: string, deltas: boo
 	con.plans = {}
 	con.deltas = if deltas then EntityDeltas.writer() else nil
 	con.names = names
+	-- How many times this client was told where its unit is and hasn't answered yet (positionTaken), and when it last was.
+	con.putBack, con.putBackAt = 0, 0
+	con.spareTime = if deltas then 0 else nil
 	self.waiting[id] = con.sent
 end
 

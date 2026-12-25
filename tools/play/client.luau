@@ -14,6 +14,7 @@
 -- STRAIGHT=1 has the client go into the world by itself, as Server.start's `straight`: the script begins as its game has
 -- loaded, before the server has heard of it.
 -- WINDOW=1280x720 is a computer's window of that size, 960 by 600 without it.
+-- LINE="delay=200 loss=5" is a bad connection (tools/play/line.luau).
 -- LOCALE=es-es is the language of the player's Roblox, English without it.
 --
 -- With "-" for the script, it runs one after another, each named by a line of its input, until that has an empty one. To
@@ -65,6 +66,8 @@
 --                             is one, is called before each frame, as for a mouse that moves.
 --                             With FPS=15 the client has that many frames a second meanwhile, in place of 60. FPS=real is
 --                             below
+--   smooth(name, n, each)     plays n ticks, each a frame, and prints how evenly the units and the camera went (evenness.luau), which
+--                             a bad connection spoils
 --   spikes(name, run)         plays run and says what its longest frames did: tools/frame/spikes.luau, with FRAME=1 SPIKES=1
 --   pace(ms)                  from here on the game's frame has so many milliseconds of each of Roblox's (Pace), and without a
 --                             number runs whole, as it does until then
@@ -114,6 +117,7 @@ local budgets = require("../frame/budget")
 local clock = require("../frame/clock")
 local device = require("../frame/device")
 local evenness = require("../frame/evenness")
+local Line = require("./line")
 local meter = require("../frame/meter")
 local Pictures = require("../../roblox/client/Pictures") :: any
 local pixels = require("../../tests/roblox/pixels") :: any
@@ -536,6 +540,7 @@ local function pace(ms: number?)
 	end
 end
 local bytes, ticks = 0, 0
+local wire = Line.new(process.env.LINE)
 local outgoing: { buffer } = {}
 local Plain = world.load("roblox/shared/Plain")
 player.hear = function(intent: any)
@@ -610,6 +615,7 @@ function player.world.task.wait()
 end
 -- How many of the server's ticks go by from one frame to the next: 1, but in measure().
 local apart, behind = 1, 0
+local seen: typeof(evenness.frame)? = nil
 local function step(seconds: number)
 	local first = if lengths ~= nil then #lengths else 0
 	local moved = partsMoved()
@@ -621,6 +627,9 @@ local function step(seconds: number)
 	end
 	rendered.fire(seconds)
 	timed()
+	if seen ~= nil then
+		seen(seconds, stage.view.sprites, Vars.player.unit, eye, nil)
+	end
 	if lengths ~= nil then
 		local took = 0
 		for i = first + 1, #lengths do
@@ -676,8 +685,11 @@ end
 
 local function play(count: number)
 	for _ = 1, count do
-		local sending = outgoing
+		local sending: { any } = outgoing
 		outgoing = {}
+		if wire ~= nil then
+			sending = wire:up(ticks, sending)
+		end
 		local answer = ask("/", buffer.tostring(Plain.encode({ sent = sending, done = answered })))
 		answered = {}
 		bytes += #answer
@@ -691,7 +703,7 @@ local function play(count: number)
 		for _, one in heard.done do
 			answers[one.number] = one
 		end
-		for _, one in heard.fired do
+		for _, one in if wire ~= nil then wire:down(ticks, heard.fired) else heard.fired do
 			player.remotes[one.remote]:fire(table.unpack(one.args))
 		end
 		behind += 1
@@ -1613,6 +1625,31 @@ local function measureReal(name: string, count: number)
 	evenness.finish(Vars.renderer.camerascale)
 end
 
+-- How a bad connection looks: plays n ticks at 60 frames a second, whatever this computer takes, and says how evenly what is seen went.
+local function smooth(name: string, count: number, each: (() -> ())?)
+	print(name)
+	evenness.begin()
+	seen = evenness.frame
+	for i = 1, count do
+		if each ~= nil then
+			each()
+		end
+		play(1)
+		if i % 10 == 0 then
+			local places: { [string]: { number } } = {}
+			for id, x, y in string.gmatch(server(WHERE), "(%d+):([-%d.]+):([-%d.]+)") do
+				places[id] = { tonumber(x) :: number, tonumber(y) :: number }
+			end
+			evenness.truth(places)
+		end
+	end
+	seen = nil
+	evenness.finish(Vars.renderer.camerascale)
+	if wire ~= nil then
+		print(`  lost {wire.lost}, sent again {wire.again}`)
+	end
+end
+
 -- What the longest frames of run did (tools/frame/spikes.luau), which plays something.
 local function measureSpikes(name: string, run: () -> ())
 	if spikes.profiler ~= nil and not spikes.profiler.on then
@@ -1707,6 +1744,7 @@ local environment: any = {
 		apart = 1
 	end,
 	spikes = measureSpikes,
+	smooth = smooth,
 	load = world.load,
 	texts = texts,
 	warnings = function(): { string }

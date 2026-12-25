@@ -71,7 +71,8 @@ local function names(sent: { any }): { string }
 	local out = {}
 	for i, one in sent do
 		local packet = Api.readPacket(one.data)
-		out[i] = packet.call or packet.kind.name
+		-- Not of upstream's kind: only a packetReader reads it.
+		out[i] = if packet == nil then "delta" else packet.call or packet.kind.name
 	end
 	return out
 end
@@ -117,6 +118,127 @@ return keep({ Core, Vars }, {
 		set({ { x = 3, y = 0 } })
 		set({})
 	end),
+
+	["snapshots that come late and all at once move a player as far as if they had come one by one"] = closing(
+		function()
+			-- 9 snapshots of a unit that flies on, each 6 ticks on, which come together after the last. How far it got, and how often it was
+			-- told where it is.
+			local function bunched(deltas: boolean, step: number): (number, number, any, any)
+				local world = create()
+				world:join({ id = "a", name = "a", client = true, deltas = deltas })
+				world:apply("a", { type = "connectConfirm" })
+				world:step(2)
+				local player = Vars.net.provider:find("a").player
+				local unit = player.unit
+				local x, y = unit.x, unit.y
+				world:apply("a", { type = "clientSnapshot", x = x, y = y })
+				world:step(54)
+				world:packets("a")
+				local function say(at: number)
+					assert.equal({ world:apply("a", { type = "clientSnapshot", x = x + at, y = y }) }, { true })
+				end
+				for i = 1, 9 do
+					say(i * step)
+				end
+				return unit.x - x, count(world:packets("a"), "setPosition"), world, say
+			end
+			local speed = UnitTypes.alpha.speed
+			-- Of upstream's kind only the first has any time to go. As long as that is not far off, it is let be.
+			local far = bunched(false, speed * 6)
+			assert.truthy(far < speed * 6 * 1.2, `{far}`)
+			closeAll()
+			local all, told = bunched(true, speed * 6)
+			assert.near(all, speed * 54, 0.01)
+			assert.equal(told, 0)
+			closeAll()
+			-- No faster than it can, and with what is left over never more than a second and a half's way.
+			local fast = bunched(true, speed * 9)
+			-- Two ticks of them were before the first snapshot.
+			assert.truthy(fast > speed * 54 * 1.09 and fast <= speed * 57 * 1.1, `{fast}`)
+			closeAll()
+			local _, _, world, say = bunched(true, 0)
+			local unit = Vars.net.provider:find("a").player.unit
+			world:step(600)
+			local x = unit.x
+			say(110)
+			say(220)
+			say(330)
+			world:step(600)
+			say(440)
+			assert.truthy(unit.x - x <= speed * 180 * 1.1 + 0.5, `{unit.x - x}`)
+		end
+	),
+
+	["a player who is put back is told once, and what their client said before it knew counts no more"] = closing(
+		function()
+			local world = create()
+			world:join({ id = "a", name = "a", client = true, deltas = true })
+			world:join({ id = "b", name = "b", client = true })
+			for _, id in { "a", "b" } do
+				world:apply(id, { type = "connectConfirm" })
+			end
+			world:step(2)
+			local con = Vars.net.provider:find("a")
+			local unit = con.player.unit
+			local x, y = unit.x, unit.y
+			local function say(at: number)
+				local intent = { type = "clientSnapshot", x = x + at, y = y, shooting = true }
+				assert.equal({ world:apply("a", intent) }, { true })
+			end
+			local function told(): number
+				return count(world:packets("a"), "setPosition")
+			end
+			say(0)
+			told()
+			local before = world:hash()
+			say(400)
+			assert.equal(told(), 1)
+			assert.truthy(world:hash() ~= before)
+			-- Those that were on their way.
+			local where = unit.x
+			for i = 1, 5 do
+				world:step(6)
+				say(400 + i)
+			end
+			assert.equal(told(), 0)
+			assert.near(unit.x, where, 0.01)
+			-- What else they say does.
+			assert.equal(unit.isShooting, true)
+			assert.equal({ world:apply("a", { type = "positionTaken" }) }, { true })
+			world:step(6)
+			say(where - x + 5)
+			assert.near(unit.x, where + 5, 0.01)
+			-- One answer too many is none for the next time.
+			world:apply("a", { type = "positionTaken" })
+			say(900)
+			assert.equal(told(), 1)
+			where = unit.x
+			world:step(6)
+			say(where - x + 5)
+			assert.near(unit.x, where, 0.01)
+			-- A client that never answers may move again after five seconds.
+			world:step(285)
+			say(where - x + 5)
+			assert.near(unit.x, where, 0.01)
+			world:step(12)
+			say(where - x + 5)
+			assert.near(unit.x, where + 5, 0.01)
+			-- And in a world that it is sent anew it was told nothing yet.
+			world:step(6)
+			say(2000)
+			assert.equal(told(), 1)
+			where = unit.x
+			Vars.netServer:sendWorldData(con.player)
+			world:apply("a", { type = "connectConfirm" })
+			world:step(6)
+			say(where - x + 5)
+			assert.near(unit.x, where + 5, 0.5)
+			-- It is for clients with deltas alone.
+			local refused = "this player's client is sent no deltas"
+			assert.equal({ world:apply("b", { type = "positionTaken" }) }, { false, refused } :: { any })
+			assert.equal((world:apply("a", { type = "positionTaken", count = 2 })), false)
+		end
+	),
 
 	["a player with a client is sent the world, and is in once the client says so"] = closing(function()
 		local world = create()

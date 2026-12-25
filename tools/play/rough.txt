@@ -1,0 +1,96 @@
+-- For tools/play with MODE=towerDefense and LINE (line.luau): what a bad connection does to who plays. Units that walk, a flight across them with turns, a
+-- row of blocks that is built, and how often the server put the player's unit back.
+server([[
+local TowerMaps = module("modes/TowerMaps")
+local rules = Vars.state.rules
+rules.canGameOver, rules.waveTimer = false, false
+rules.teams:get(rules.defaultTeam).unitHealthMultiplier = 1e6
+rules.teams:get(rules.defaultTeam).blockHealthMultiplier = 1e6
+rules.teams:get(rules.waveTeam).unitHealthMultiplier = 1e6
+Call.setRules(rules)
+kept.back = 0
+local set = Call.setPosition
+Call.setPosition = function(...)
+	kept.back += 1
+	return set(...)
+end
+-- They walk the mode's path, with all its turns, from so far along it.
+local path = TowerMaps[1].path
+local KINDS = { "dagger", "nova", "mace", "flare", "atrax", "crawler" }
+for i = 0, 23 do
+	local far = 4 + i * 3
+	local left = far
+	for n = 2, #path do
+		local a, b = path[n - 1], path[n]
+		local long = math.abs(b[1] - a[1]) + math.abs(b[2] - a[2])
+		if left <= long then
+			local x, y = a[1] + (b[1] - a[1]) * left / long, a[2] + (b[2] - a[2]) * left / long
+			local unit = Vars.content:unit(KINDS[i % #KINDS + 1]):spawn(rules.waveTeam, x * 8, y * 8)
+			module("arc/Events").fire(module("game/EventType").UnitSpawnEvent.new(unit))
+			unit.controller.along, unit.controller.mark = far * 8, far * 8
+			break
+		end
+		left -= long
+	end
+end
+kept.path = path
+]])
+scroll(-3)
+play(120)
+print("units", Groups.unit:size())
+smooth("standing", 900)
+local way, t = "D", 0
+keyDown(way)
+smooth("flying", 1200, function()
+	t += 1
+	if t % 240 == 0 then
+		keyUp(way)
+		way = if way == "D" then "A" else "D"
+		keyDown(way)
+	end
+end)
+keyUp(way)
+print("put back", server("return kept.back"), "dead", Vars.player:dead())
+play(240)
+
+-- Twenty blocks, one click each, where there is room for them near the unit.
+local Build = module("world/Build")
+local conveyor = Vars.content:block("conveyor")
+local px, py = Vars.player:tileX(), Vars.player:tileY()
+local place = {}
+for y = py - 4, py + 4, 2 do
+	for x = px - 8, px + 8, 2 do
+		if #place < 20 and Vars.world:tile(x, y) ~= nil and Build.validPlace(conveyor, Vars.player.team, x, y, 0) then
+			table.insert(place, { x, y })
+		end
+	end
+end
+local HAS = [[
+local all = 0
+for x, y in string.gmatch("]] .. (function()
+	local text = ""
+	for _, one in place do
+		text ..= `{one[1]}:{one[2]} `
+	end
+	return text
+end)() .. [[", "(%d+):(%d+)") do
+	all += if Vars.world:tile(tonumber(x), tonumber(y)):block().name == "conveyor" then 1 else 0
+end
+return all
+]]
+pick("conveyor")
+for _, one in place do
+	click(at(one[1], one[2]))
+end
+pick()
+local ticks, there = 0, 0
+repeat
+	play(10)
+	ticks += 10
+	there = 0
+	for _, one in place do
+		there += if Vars.world:tile(one[1], one[2]):block() == conveyor then 1 else 0
+	end
+until there == #place or ticks >= 1200
+print("built", there, "of", #place, "in", ticks, "ticks, the server has", server(HAS), "plans left", Vars.player.unit.plans.size)
+print("in the game", Vars.net:client(), Vars.state:isGame())

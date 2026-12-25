@@ -6,6 +6,7 @@
 --   local link = Link.new(function(packet)
 --     provider:receive(PacketCodec.read(packet, true))      provider: host/HostNet
 --   end, {})
+--   link.onPart = function(have, size) end    a part of a long packet has come: so many of its bytes are there now
 --   link:enter({ mobile = true })     from here on packets come: first the world
 --   link:send(intent)                 a table (docs/API.md)
 --   link:leave()                      out of the world, but still in the place
@@ -36,7 +37,13 @@ local Link = {}
 Link.__index = Link
 
 export type Link = typeof(setmetatable(
-	{} :: { remotes: any, handlers: { [string]: (data: any) -> () }, session: number, reader: any },
+	{} :: {
+		remotes: any,
+		handlers: { [string]: (data: any) -> () },
+		session: number,
+		reader: any,
+		onPart: ((have: number, size: number) -> ())?,
+	},
 	Link
 ))
 
@@ -51,6 +58,7 @@ function Link.new(onPacket: (packet: buffer) -> (), handlers: { [string]: (data:
 		handlers = handlers,
 		session = 0,
 		reader = Frames.Reader.new(),
+		onPart = nil :: ((have: number, size: number) -> ())?,
 	}, Link)
 	local function all(session: number, packets: { buffer })
 		for _, packet in packets do
@@ -63,6 +71,10 @@ function Link.new(onPacket: (packet: buffer) -> (), handlers: { [string]: (data:
 	self.remotes.Packets.OnClientEvent:Connect(function(session: number, chunk: buffer)
 		if session == self.session then
 			all(session, self.reader:read(chunk))
+			local reader = self.reader
+			if session == self.session and reader.packet ~= nil and self.onPart ~= nil then
+				self.onPart(reader.have, buffer.len(reader.packet))
+			end
 		end
 	end)
 	self.remotes.Snapshots.OnClientEvent:Connect(function(session: number, bundle: buffer)

@@ -1381,6 +1381,15 @@ function World.hash(self: World): string
 		out:bool(player.boosting)
 		-- How far they may have gone since.
 		out:i(math.min(Time.timeSinceMillis(player.con.lastReceivedClientTime), 1500))
+		local spare = player.con.spareTime
+		if spare ~= nil and spare > 0 then
+			out:f(spare)
+		end
+		-- And whether what their client says of their place counts.
+		if (player.con.putBack or 0) > 0 then
+			out:i(player.con.putBack)
+			out:f(Time.timeSinceMillis(player.con.putBackAt))
+		end
 	end
 	-- Groups.all leaves units and bullets out. Effects only show, but draw from the random state above.
 	for _, group in { Groups.all, Groups.unit, Groups.bullet } do

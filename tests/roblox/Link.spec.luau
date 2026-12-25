@@ -350,6 +350,14 @@ return {
 			end)
 		end
 		local big, large = bytes(100000, 6), bytes(1500, 7)
+		-- Nobody has to listen for the parts.
+		link:send("me", 1, { { data = big, reliable = true } })
+		table.clear(packets)
+		table.clear(ways)
+		local parts: { string } = {}
+		mine.onPart = function(have: number, size: number)
+			table.insert(parts, `{have} of {size}`)
+		end
 		local loose = link:send("me", 1, {
 			{ data = bytes(20, 1), reliable = false },
 			{ data = big, reliable = true },
@@ -361,6 +369,8 @@ return {
 		link:send("you", 1, { { data = bytes(3, 1), reliable = true } })
 		link:send("me", 2, { { data = bytes(3, 1), reliable = true }, { data = bytes(3, 1), reliable = false } })
 		link:send("me", 1, {})
+		-- Of the long one its first part is told, and nothing once it is whole.
+		assert.equal(parts, { `{Frames.CHUNK - 4} of 100000` })
 		-- What is too large for an unreliable event arrives all the same.
 		assert.equal(packets, {
 			buffer.tostring(big),

@@ -211,7 +211,7 @@ function UnitSteps.glide(unit: any, kind: Kind)
 		unit:interpolate()
 		return
 	end
-	local alpha = math.min(f32(f32(now - since) / f32(spacing)), 2)
+	local alpha = math.min(f32(f32(now - since) / f32(spacing)), EntityIO.farthest)
 	local last = vector.create(unit.x_LAST_, unit.y_LAST_, unit.rotation_LAST_)
 	local way = vector.create(unit.x_TARGET_, unit.y_TARGET_, unit.rotation_TARGET_) - last
 	local at = last + way * alpha

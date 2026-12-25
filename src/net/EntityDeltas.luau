@@ -482,6 +482,12 @@ export type Reader = typeof(setmetatable(
 		-- those that came since received() was called
 		came: { number },
 		reads: number,
+		-- The last packet's number, the last snapshot of entities, and how many just before that didn't come, or not all of them.
+		last: number?,
+		entities: number?,
+		lost: number,
+		-- Whether a packet is missing since the last one of entities.
+		gap: boolean,
 	},
 	Reader
 ))
@@ -492,6 +498,10 @@ function EntityDeltas.reader(): Reader
 		newest = nil :: number?,
 		came = {},
 		reads = 0,
+		last = nil :: number?,
+		entities = nil :: number?,
+		lost = 0,
+		gap = false,
 	}, Reader) :: any
 end
 
@@ -500,16 +510,39 @@ function EntityDeltas.is(data: buffer): boolean
 	return buffer.len(data) > 0 and KEYS[buffer.readu8(data, 0)] ~= nil
 end
 
+-- Counts what didn't come, for those who are to go on evenly without it (EntityIO.lost).
+local function notice(self: Reader, kind: number, number: number, sync: number)
+	local last, before = self.last, self.entities
+	-- One that came late was counted as lost, and is.
+	local gap = if last ~= nil then after(last, number) - 1 else 0
+	if gap >= NUMBERS / 2 then
+		return
+	end
+	self.last = number
+	self.gap = self.gap or gap > 0
+	if kind ~= PACKET then
+		return
+	end
+	if before ~= sync then
+		-- Which of the two snapshots the missing packets were of isn't known. Of none is the entity that says it was here a moment ago.
+		self.lost = (if before ~= nil then after(before, sync) - 1 else 0) + (if self.gap then 1 else 0)
+		self.entities = sync
+	end
+	self.gap = false
+end
+
 -- The entities' bytes as upstream's entitySnapshot has them, the buildings' as blockSnapshot has them, or the packet stateSnapshot,
 -- by the packet's first byte, and how many entities. nil if the packet can't be read:
 -- one that came so late that what it is written against is gone. Newer ones have come then.
-function Reader.read(self: Reader, data: buffer): (buffer?, number)
+-- fresh leaves out each entity whose newer bytes were read already, since this packet came late: a unit would go back to where it was.
+-- With none left there are no bytes, and 0 entities.
+function Reader.read(self: Reader, data: buffer, fresh: boolean?): (buffer?, number)
 	local kind = buffer.readu8(data, 0)
 	local more = KEYS[kind]
 	local number, sync = buffer.readu16(data, 1), buffer.readu16(data, 3)
 	-- What stands before each one's bytes.
 	local lead = if kind == PACKET then 5 elseif kind == BLOCKS then 4 else 0
-	local got: { { id: number, kept: Kept, base: number? } } = {}
+	local got: { { id: number, kept: Kept, base: number?, stale: boolean? } } = {}
 	local at, id, size = FIRST, 0, 0
 	while at < buffer.len(data) do
 		local step, head
@@ -552,18 +585,34 @@ function Reader.read(self: Reader, data: buffer): (buffer?, number)
 		table.insert(got, { id = id, kept = { sync = sync, class = class, bytes = bytes }, base = base })
 	end
 
+	local count = #got
+	if fresh then
+		-- The versions of each are in the order of their snapshots.
+		for _, one in got do
+			local versions = self.versions[more + one.id]
+			local since = if versions ~= nil then after(sync, versions[#versions].sync) else 0
+			if since > 0 and since < NUMBERS / 2 then
+				one.stale = true
+				count -= 1
+				size -= lead + buffer.len(one.kept.bytes)
+			end
+		end
+	end
+
 	local out = buffer.create(size)
 	at = 0
 	for _, one in got do
 		local kept = one.kept
-		if kind == PACKET then
-			buffer.writeu32(out, at, bit32.byteswap(one.id))
-			buffer.writeu8(out, at + 4, kept.class)
-		elseif kind == BLOCKS then
-			buffer.writeu32(out, at, bit32.byteswap(one.id % ROW * 65536 + one.id // ROW))
+		if not one.stale then
+			if kind == PACKET then
+				buffer.writeu32(out, at, bit32.byteswap(one.id))
+				buffer.writeu8(out, at + 4, kept.class)
+			elseif kind == BLOCKS then
+				buffer.writeu32(out, at, bit32.byteswap(one.id % ROW * 65536 + one.id // ROW))
+			end
+			buffer.copy(out, at + lead, kept.bytes)
+			at += lead + buffer.len(kept.bytes)
 		end
-		buffer.copy(out, at + lead, kept.bytes)
-		at += lead + buffer.len(kept.bytes)
 		local key = more + one.id
 		-- The server writes against what it was written against or newer from here on. This one goes where its snapshot
 		-- has it, and once: it may have come late, or twice.
@@ -584,6 +633,7 @@ function Reader.read(self: Reader, data: buffer): (buffer?, number)
 		self.versions[key] = left
 	end
 	table.insert(self.came, number)
+	notice(self, kind, number, sync)
 	if self.newest == nil or after(self.newest, sync) < NUMBERS / 2 then
 		self.newest = sync
 	end
@@ -597,7 +647,7 @@ function Reader.read(self: Reader, data: buffer): (buffer?, number)
 			end
 		end
 	end
-	return out, #got
+	return out, count
 end
 
 -- The packets that came since this was last called, for the server: the first and the last of each run of them.

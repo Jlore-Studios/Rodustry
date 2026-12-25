@@ -13,6 +13,10 @@
 -- leastSpacing is not upstream's: the fewest milliseconds that a client takes for the way from one state to the next. A
 -- host sets it to what the server has between two snapshots. Upstream takes the time between their arrivals, so of two that
 -- come at once an entity jumps to the second, and of two that come close together it goes past it by as much again.
+-- lost and farthest aren't either. lost is how many milliseconds of the time since the last state belong to snapshots that never came: a
+-- host sets it with each. The way from here to the next state isn't any longer for them, and upstream would go it more slowly.
+-- farthest is how many times that way an entity goes on by itself if no next one comes: upstream's 2 is one snapshot that is lost, if
+-- the one after it isn't late at all.
 --
 -- short is not upstream's either: while a host has it on, writeSync rounds where a thing is, goes and turns to what no one can tell
 -- from it (SHORT). A float that is a multiple of 1/16 ends in bytes that are 0, which src/net/EntityDeltas needn't send.
@@ -237,6 +241,8 @@ local function stepsOf(
 end
 
 EntityIO.leastSpacing = 0
+EntityIO.lost = 0
+EntityIO.farthest = 2
 EntityIO.short = false
 
 function EntityIO.millis(): number
@@ -326,7 +332,9 @@ function EntityIO.define(class: any, entity: Fields)
 
 	function class.readSync(self: any, read: any)
 		if self.lastUpdated ~= 0 then
-			self.updateSpacing = math.max(EntityIO.millis() - self.lastUpdated, EntityIO.leastSpacing)
+			local least = EntityIO.leastSpacing
+			local gap = EntityIO.millis() - self.lastUpdated - EntityIO.lost
+			self.updateSpacing = if gap < least * 1.5 then least else gap
 		end
 		self.lastUpdated = EntityIO.millis()
 		local islocal = self:isLocal()
@@ -378,7 +386,7 @@ function EntityIO.define(class: any, entity: Fields)
 	function class.interpolate(self: any)
 		if self.lastUpdated ~= 0 and self.updateSpacing ~= 0 then
 			local timeSinceUpdate = f32(EntityIO.millis() - self.lastUpdated)
-			local alpha = Num.min(f32(timeSinceUpdate / f32(self.updateSpacing)), 2)
+			local alpha = Num.min(f32(timeSinceUpdate / f32(self.updateSpacing)), EntityIO.farthest)
 			for i, field in fields do
 				local move: any = if field.angle then Mathf.slerp else Mathf.lerp
 				self[field.name] = move(self[lasts[i]], self[targets[i]], alpha)

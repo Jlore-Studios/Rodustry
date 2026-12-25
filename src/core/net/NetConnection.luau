@@ -40,6 +40,10 @@ function NetConnection.construct(self: NetConnection, address: string)
 	self.lastReceivedClientSnapshot = -1
 	-- Timestamp of last received snapshot.
 	self.lastReceivedClientTime = 0
+	-- Not upstream's: how many milliseconds the player may still move for, of those that went by before the last snapshot, or nil as in
+	-- upstream, where what a snapshot didn't need is lost. After a hitch of a connection several come at once, each with its bit of the
+	-- way. The first has all of the time then, and the others none. A host sets it to 0 for a client that is to have it kept.
+	self.spareTime = nil
 	-- Build requests that have been recently rejected. This is cleared every snapshot.
 	self.rejectedRequests = Seq.new()
 	-- Handles chat spam rate limits.

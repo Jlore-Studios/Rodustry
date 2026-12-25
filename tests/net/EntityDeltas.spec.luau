@@ -154,6 +154,71 @@ return {
 		assert.equal(buffer.tostring(read :: buffer) == texts({ other }, 1, 1), true)
 	end,
 
+	["what came late takes nothing back that newer packets said, if it is asked to"] = function()
+		local writer, reader = EntityDeltas.writer(), EntityDeltas.reader()
+		local rand = Rand.new(5)
+		local function entity(id: number): Entity
+			return { id = id, class = 3, bytes = random(rand, 50) }
+		end
+		local first = { entity(1), entity(2), entity(3) }
+		local old = writer:write(source(1, first))[1]
+		-- Of the second snapshot only the packet with entity 2 comes, and before the first.
+		local second_ = { entity(2) }
+		local bytes, amount = reader:read(writer:write(source(2, second_))[1], true)
+		assert.equal({ buffer.tostring(bytes :: buffer) == texts(second_, 1, 1), amount }, { true, 1 } :: { any })
+		bytes, amount = reader:read(old, true)
+		assert.equal(amount, 2)
+		assert.equal(buffer.tostring(bytes :: buffer) == texts({ first[1], first[3] }, 1, 2), true)
+		-- A second time it is the same snapshot's, which takes nothing back.
+		bytes, amount = reader:read(old, true)
+		assert.equal(amount, 2)
+		-- Without it, everything, as it was written.
+		bytes, amount = reader:read(old)
+		assert.equal({ buffer.tostring(bytes :: buffer) == texts(first, 1, 3), amount }, { true, 3 } :: { any })
+		-- It is said to have come all the same, and what is written against it can be read.
+		said(writer, reader)
+		local third = { first[1], second_[1], first[3] }
+		bytes, amount = reader:read(writer:write(source(3, third))[1], true)
+		assert.equal({ buffer.tostring(bytes :: buffer) == texts(third, 1, 3), amount }, { true, 3 } :: { any })
+		-- All of it old.
+		bytes, amount = reader:read(old, true)
+		assert.equal(amount, 0)
+	end,
+
+	["it says how many snapshots didn't come before this one"] = function()
+		local writer, reader = EntityDeltas.writer(), EntityDeltas.reader()
+		-- So that the numbers wrap around on the way.
+		writer.number = 65533
+		local rand = Rand.new(6)
+		local function packets(sync: number): { buffer }
+			local entities = {}
+			for i = 1, 30 do
+				entities[i] = { id = i, class = 3, bytes = random(rand, 50) }
+			end
+			local out = writer:write(source(65533 + sync, entities))
+			assert.equal(#out, 2)
+			return out
+		end
+		local function lost(packet: buffer): number
+			reader:read(packet, true)
+			return reader.lost
+		end
+		local all = {}
+		for i = 1, 9 do
+			all[i] = packets(i)
+		end
+		assert.equal({ lost(all[1][1]), lost(all[1][2]) }, { 0, 0 })
+		assert.equal({ lost(all[2][1]), lost(all[2][2]) }, { 0, 0 })
+		-- A whole one, whose packets are missing too: it may have been one more that lacks a part.
+		assert.equal({ lost(all[4][1]), lost(all[4][2]) }, { 2, 2 })
+		-- One that comes after all changes nothing, nor does one that comes twice.
+		assert.equal({ lost(all[3][2]), lost(all[4][2]) }, { 2, 2 })
+		assert.equal({ lost(all[5][1]) }, { 0 })
+		-- The second half of 5 is missing: those in it had no state since 4.
+		assert.equal({ lost(all[6][1]), lost(all[6][2]) }, { 1, 1 })
+		assert.equal({ lost(all[7][1]), lost(all[7][2]) }, { 0, 0 })
+	end,
+
 	["what came late is kept by its age, not by when it came"] = function()
 		local writer, reader = EntityDeltas.writer(), EntityDeltas.reader()
 		local packets = {}

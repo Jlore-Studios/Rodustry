@@ -56,6 +56,8 @@ export type Link = {
 -- The address of the place's own server, the only one there is.
 HostNet.ADDRESS = "roblox"
 HostNet.NAME = "Rodustry"
+-- For how many snapshots' time a unit goes on when none comes (EntityIO.farthest): two of them can be lost, or one, and the next be late.
+HostNet.FARTHEST = 3
 
 function HostNet.new(link: Link): HostNet
 	return setmetatable({
@@ -71,6 +73,8 @@ function HostNet.new(link: Link): HostNet
 		-- What reads this connection's packets, and whether it is about to say which came.
 		reader = nil,
 		confirming = false,
+		-- How much of a world has come, from 0 to 1, while it comes in parts.
+		arriving = nil,
 	}, HostNet)
 end
 
@@ -141,7 +145,7 @@ end
 function HostNet.connectClient(self: HostNet, ip: string, _port: number, success: () -> ())
 	self.number += 1
 	self.connected = true
-	self.reader, self.confirming = Api.packetReader(), false
+	self.reader, self.confirming, self.arriving = Api.packetReader(), false, nil
 	local packet = Packets.Connect.new()
 	packet.addressTCP = ip
 	success()
@@ -209,6 +213,7 @@ local function handle(self: HostNet, packet: any)
 		end
 		return
 	elseif packet.kind == Packets.WorldStream then
+		self.arriving = nil
 		for _, notice in self.notices do
 			notice:hide()
 		end
@@ -216,8 +221,35 @@ local function handle(self: HostNet, packet: any)
 	elseif packet.call == "entitySnapshot" then
 		-- They don't come as evenly as they were sent, and two of them often in one frame.
 		EntityIO.leastSpacing = self.link:interval()
+		EntityIO.farthest = HostNet.FARTHEST
+		EntityIO.lost = (packet.lost or 0) * EntityIO.leastSpacing
 	end
 	Vars.net:handleClientReceived(packet)
+	if packet.call == "setPosition" then
+		-- Until it hears that, the server takes no place from this client: those on their way were meant from the old one.
+		self.link:send({ type = "positionTaken" })
+	end
+end
+
+-- So many bytes of a packet's are there now. The only one that is long enough to come in parts is a world. As with each of upstream's
+-- StreamChunks, the client waits anew from here on, so that a slow connection gets there, and shows how far it is.
+function HostNet.part(self: HostNet, have: number, size: number)
+	if not self.connected then
+		return
+	end
+	post(self, function()
+		if not Vars.netClient:isConnecting() then
+			return
+		end
+		Vars.netClient:resetTimeout()
+		if self.arriving == nil then
+			Vars.net:handleClientReceived(Packets.StreamBegin.new(Packets.WorldStream, size))
+			Vars.ui.loadfrag:setProgress(function(): number
+				return self.arriving or 1
+			end)
+		end
+		self.arriving = have / size
+	end)
 end
 
 -- A packet that can't be read or handled is shown, and ends the connection, as ArcNetProvider's listener has it.

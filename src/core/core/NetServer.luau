@@ -1013,6 +1013,10 @@ function NetServer.clientSnapshot(
 		unit.mineTile = mining
 
 		local elapsed = math.min(Time.timeSinceMillis(con.lastReceivedClientTime), 1500)
+		if con.spareTime ~= nil then
+			elapsed = math.min(elapsed + con.spareTime, 1500)
+			con.spareTime = elapsed
+		end
 		local maxSpeed = unit:speed()
 
 		local maxMove = f32(f32(f32(f32(elapsed / 1000) * 60) * maxSpeed) * f32(1.1))
@@ -1036,6 +1040,10 @@ function NetServer.clientSnapshot(
 
 			newx = unit.x
 			newy = unit.y
+
+			if con.spareTime ~= nil and maxMove > 0 then
+				con.spareTime = elapsed * (1 - math.min(vector:len() / maxMove, 1))
+			end
 
 			if not verifyPosition then
 				unit:set(prevx, prevy)

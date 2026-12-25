@@ -71,14 +71,14 @@ local function packetReader(): PacketReader
 			elseif not EntityDeltas.is(data) then
 				return PacketCodec.read(data, true)
 			end
-			local bytes, amount = entities:read(data)
-			if bytes == nil then
+			local bytes, amount = entities:read(data, true)
+			if bytes == nil or amount == 0 then
 				return nil
 			elseif buffer.readu8(data, 0) == EntityDeltas.STATE then
 				return PacketCodec.read(bytes, true)
 			end
 			local call = if buffer.readu8(data, 0) == EntityDeltas.BLOCKS then "blockSnapshot" else "entitySnapshot"
-			return { call = call, amount = amount, data = bytes }
+			return { call = call, amount = amount, data = bytes, lost = entities.lost }
 		end,
 		received = function(_self: PacketReader): any
 			local ranges = entities:received()

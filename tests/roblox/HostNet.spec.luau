@@ -9,10 +9,12 @@ local keep = require("../keep")
 local Api = require("../../src/api")
 local Asks = require("../../src/view/Asks") :: any
 local BuildPlan = require("../../src/core/entities/units/BuildPlan") :: any
+local ByteArrayInputStream = require("../../src/core/java/ByteArrayInputStream") :: any
 local ByteArrayOutputStream = require("../../src/core/java/ByteArrayOutputStream") :: any
 local Call = require("../../src/core/gen/Call") :: any
 local CallData = require("../../src/core/gen/CallData") :: any
 local Core = require("../../src/core/arc/Core") :: any
+local DataInputStream = require("../../src/core/java/DataInputStream") :: any
 local DataOutputStream = require("../../src/core/java/DataOutputStream") :: any
 local EntityDeltas = require("../../src/net/EntityDeltas") :: any
 local EntityIO = require("../../src/core/entities/EntityIO") :: any
@@ -28,10 +30,12 @@ local Num = require("../../src/core/java/Num")
 local PacketCodec = require("../../src/net/PacketCodec") :: any
 local Point2 = require("../../src/core/arc/math/geom/Point2") :: any
 local Queue = require("../../src/core/arc/struct/Queue") :: any
+local Reads = require("../../src/core/arc/util/io/Reads") :: any
 local Remote = require("../../src/core/gen/Remote") :: any
 local Team = require("../../src/core/game/Team") :: any
 local Time = require("../../src/core/arc/util/Time") :: any
 local TypeIO = require("../../src/core/io/TypeIO") :: any
+local UnitSteps = require("../../src/view/UnitSteps") :: any
 local UnitTypes = require("../../src/core/content/UnitTypes") :: any
 local Vars = require("../../src/core/Vars") :: any
 local Version = require("../../src/core/core/Version") :: any
@@ -748,6 +752,238 @@ return keep({ Core, EntityIO, Time, Vars }, {
 			assert.truthy(slower <= 3.4, tostring(slower))
 			interval = 0
 			assert.near(longest({ 0, 0, 0, 0, EVERY, 0, 0, 0, 0, 0 }), 36, 0.1)
+		end)
+	end,
+
+	["a unit goes on evenly over snapshots that are lost"] = function()
+		setup(function(it)
+			local flare = UnitTypes.flare:spawn(Team.sharded, 0, 100)
+			local SPEED, EVERY = 3, 12
+			-- Without those of these numbers, or so many frames late. The longest and the shortest way of one frame.
+			local function ways(lost: { number }, late: { [number]: number }): (number, number)
+				local writer = EntityDeltas.writer()
+				local came: { [number]: { buffer } } = {}
+				for i = 1, 14 do
+					flare.x = i * EVERY * SPEED
+					local out = ByteArrayOutputStream.new()
+					local stream = DataOutputStream.new(out)
+					stream:writeInt(flare.id)
+					stream:writeByte(flare:classId())
+					flare:beforeWrite()
+					flare:writeSync(Writes.new(stream))
+					local packet = writer:write(EntityDeltas.source(i, out:toByteArray(), { 0 }))[1]
+					if table.find(lost, i) == nil then
+						local at = i * EVERY + (late[i] or 0)
+						came[at] = came[at] or {}
+						table.insert(came[at], packet)
+					end
+				end
+				flare.x, flare.lastUpdated, flare.updateSpacing = 0, 0, 0
+				local app = Core.app
+				local posted: { () -> () } = {}
+				Core.app = {
+					post = function(_app: any, run: () -> ())
+						table.insert(posted, run)
+					end,
+				}
+				local most, least = 0, math.huge
+				asClient(it, function()
+					table.clear(posted)
+					Vars.netClient = NetClient.new()
+					Vars.net:setClientLoaded(true)
+					for frame = 1, 14 * EVERY do
+						-- As in the game, what came is read before the frame's time goes on.
+						for _, data in came[frame] or {} do
+							it.client:receive(data)
+						end
+						local runs = table.clone(posted)
+						table.clear(posted)
+						for _, run in runs do
+							run()
+						end
+						Time.globalTime += 1
+						local x = flare.x
+						flare:interpolate()
+						if frame > 4 * EVERY then
+							most, least = math.max(most, flare.x - x), math.min(least, flare.x - x)
+						end
+					end
+				end)
+				Core.app = app
+				return most, least
+			end
+			interval = 200
+			local none, slowest = ways({}, {})
+			for _, one in
+				{
+					{ lost = { 7 }, late = {} },
+					{ lost = { 7, 8 }, late = {} },
+					{ lost = { 7 }, late = { [8] = 5 } },
+					{ lost = { 6, 9, 11 }, late = {} },
+				} :: { { lost: { number }, late: { [number]: number } } }
+			do
+				local most, least = ways(one.lost, one.late)
+				local what = `without {table.concat(one.lost, " ")}: {least} to {most}, {slowest} to {none}`
+				-- What is late is a little behind where it would be, and no more.
+				local slack = if next(one.late) ~= nil then 1.3 else 0.1
+				assert.truthy(most <= none + slack and least >= slowest - slack, what)
+			end
+			-- One that comes after a newer one doesn't take the unit back.
+			local _, back = ways({}, { [7] = 14 })
+			assert.truthy(back > SPEED - 1, `{back}`)
+		end)
+	end,
+
+	["what a unit takes for its way to the next state leaves out those that were lost"] = function()
+		setup(function()
+			local flare = UnitTypes.flare:spawn(Team.sharded, 0, 100)
+			local least, lost, farthest = EntityIO.leastSpacing, EntityIO.lost, EntityIO.farthest
+			local before = Time.globalTime
+			local function read(ticks: number, x: number)
+				local from = flare.x
+				flare.x = x
+				local out = ByteArrayOutputStream.new()
+				flare:beforeWrite()
+				flare:writeSync(Writes.new(DataOutputStream.new(out)))
+				flare.x = from
+				Time.globalTime = before + ticks
+				flare:readSync(Reads.new(DataInputStream.new(ByteArrayInputStream.new(out:toByteArray()))))
+			end
+			-- What it is after so many ticks, of which so many milliseconds are lost states'.
+			local function spacing(ticks: number, missing: number): number
+				EntityIO.lost = 0
+				read(0, 0)
+				EntityIO.lost = missing
+				read(ticks, 0)
+				return math.round(flare.updateSpacing)
+			end
+			local ok, err = pcall(function()
+				-- Upstream's.
+				EntityIO.leastSpacing, EntityIO.farthest = 0, 2
+				assert.equal({ spacing(6, 0), spacing(12, 0), spacing(24, 0) }, { 100, 200, 400 })
+				EntityIO.leastSpacing = 200
+				assert.equal({ spacing(0, 0), spacing(6, 0), spacing(12, 0) }, { 200, 200, 200 })
+				-- One that is late by less than half of it isn't slower for that. One that comes seldom, as those far away do, is.
+				assert.equal({ spacing(17, 0), spacing(19, 0), spacing(60, 0) }, { 200, 317, 1000 })
+				assert.equal({ spacing(24, 200), spacing(36, 400), spacing(72, 200) }, { 200, 200, 1000 })
+				-- And how far it goes by itself.
+				EntityIO.lost = 0
+				for most = 2, 3 do
+					EntityIO.farthest = most
+					read(0, 0)
+					flare.x = 0
+					read(12, 10)
+					for ticks, way in { [30] = math.min(25, most * 10), [100] = most * 10 } do
+						Time.globalTime = before + 12 + ticks
+						flare:interpolate()
+						assert.near(flare.x, way, 0.01)
+						UnitSteps.begin()
+						flare.x = 0
+						UnitSteps.glide(flare, { mech = false })
+						UnitSteps.finish()
+						assert.near(flare.x, way, 0.01)
+					end
+				end
+			end)
+			Time.globalTime = before
+			EntityIO.leastSpacing, EntityIO.lost, EntityIO.farthest = least, lost, farthest
+			assert.truthy(ok, err)
+		end)
+	end,
+
+	["it says when it put the player's unit where the server has it"] = function()
+		setup(function(it)
+			local posted: { () -> () } = {}
+			local app = Core.app
+			Core.app = {
+				post = function(_app: any, run: () -> ())
+					table.insert(posted, run)
+				end,
+			}
+			local ok, err = pcall(function()
+				asClient(it, function()
+					table.clear(posted)
+					Vars.netClient = NetClient.new()
+					Vars.net:setClientLoaded(true)
+					it.client:receive(PacketCodec.write({ call = "setPosition", x = 120, y = 88 }))
+					assert.equal(#it.sent, 0)
+					for _, run in posted do
+						run()
+					end
+					assert.equal({ it.unit.x, it.unit.y }, { 120, 88 })
+					local answers = {}
+					for _, intent in it.sent do
+						if intent.type ~= "packetsReceived" then
+							table.insert(answers, intent)
+						end
+					end
+					assert.equal(answers, { { type = "positionTaken" } })
+				end)
+			end)
+			Core.app = app
+			assert.truthy(ok, err)
+		end)
+	end,
+
+	["each part of a world has the player wait anew, and shows how far it is"] = function()
+		setup(function(it)
+			local posted: { () -> () } = {}
+			local app, ui = Core.app, Vars.ui
+			local resets, begun, shown, connecting = 0, {}, nil :: (() -> number)?, true
+			Core.app = {
+				post = function(_app: any, run: () -> ())
+					table.insert(posted, run)
+				end,
+			}
+			local function frame()
+				local runs = table.clone(posted)
+				table.clear(posted)
+				for _, run in runs do
+					run()
+				end
+			end
+			Vars.ui = {
+				loadfrag = {
+					setProgress = function(_self: any, progress: () -> number)
+						shown = progress
+					end,
+				},
+			}
+			local ok, err = pcall(function()
+				-- Before it is connected, none is for it.
+				it.client:part(1, 2)
+				assert.equal(#posted, 0)
+				asClient(it, function()
+					Vars.netClient = {
+						resetTimeout = function()
+							resets += 1
+						end,
+						isConnecting = function(): boolean
+							return connecting
+						end,
+					}
+					Vars.net:handleClient(Packets.StreamBegin, function(packet)
+						table.insert(begun, `{packet.type == Packets.WorldStream} {packet.total}`)
+					end)
+					frame()
+					it.client:part(50000, 200000)
+					assert.equal(resets, 0)
+					frame()
+					assert.equal({ resets, (shown :: any)() }, { 1, 0.25 })
+					it.client:part(100000, 200000)
+					it.client:part(150000, 200000)
+					frame()
+					assert.equal({ resets, (shown :: any)() }, { 3, 0.75 })
+					assert.equal(begun, { "true 200000" })
+					-- In the game a long packet is no world that anyone waits for.
+					connecting = false
+					it.client:part(1, 2)
+					frame()
+					assert.equal({ resets, #begun }, { 3, 1 })
+				end)
+			end)
+			Core.app, Vars.ui = app, ui
+			assert.truthy(ok, err)
 		end)
 	end,
 

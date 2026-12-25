@@ -187,7 +187,7 @@ UI.printed = function(text: string): string
 end
 
 local provider: HostNet.HostNet
-local link = Link.new(function(packet: buffer)
+local link: Link.Link = Link.new(function(packet: buffer)
 	provider:receive(packet)
 end, {
 	textRefused = Notices.refused,
@@ -215,6 +215,9 @@ end, {
 	end,
 })
 provider = HostNet.new(link :: any)
+link.onPart = function(have: number, size: number)
+	provider:part(have, size)
+end
 local styles = NameStyles.read(link:said().nameStyles or "")
 stage.nameStyles = styles
 PlayerListFragment.nameOf = function(user: any): (() -> string)?
