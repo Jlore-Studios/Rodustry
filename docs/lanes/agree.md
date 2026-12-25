@@ -102,6 +102,8 @@ says otherwise, and no difference left but those above.
 | `tools/agree/stale` over the parity scenarios but for 18 on maps, and 30 crowds | one reader: missiles, by their turret's aim (mended in #681) |
 | #681 with this tool, `processors=1` and turrets | 24 worlds: the same, and two of them differed before |
 | `processors=1` with blasts, floors, ores and new units | 109 worlds: two differed, by the second turn that #681 mends |
+| crowds with a player who stays, 2000..2060 and 2100..2130 | 92 worlds of 500 updates: the same |
+| `tools/agree/stale` with a player who stays: 37 scenarios, 15 crowds | nobody |
 | serpulo-27 with 300 orders | twice 400 updates |
 | fungalPass, frozenForest, onset, atolls | 240 to 600 updates |
 
