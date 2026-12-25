@@ -3,6 +3,7 @@
 -- The worlds that tools/sight looks at. Each has a map (src/api/World's), what is changed in the rules and the settings, and what happens in it:
 -- run(eye, check), which calls check(what) wherever it is to be looked at.
 local Vars = require("../../src/core/Vars") :: any
+local Planets = require("../../src/core/content/Planets") :: any
 local Team = require("../../src/core/game/Team") :: any
 
 export type Scene = {
@@ -372,5 +373,328 @@ for part = 1, PARTS do
 	}
 end
 scenes["units-crowd-all"] = { map = plain(500, 60), rules = QUIET, run = parade(shown, 7, { STATES[1] }) }
+
+scenes["blocks-erekir"] = {
+	map = plain(700, 60),
+	rules = QUIET,
+	run = gallery(function(block)
+		return isBuilding(block) and block:isOnPlanet(Planets.erekir)
+	end, nil),
+}
+-- Another team's, for whom a client has other sheets.
+scenes["blocks-crux"] = {
+	map = plain(700, 60),
+	rules = QUIET,
+	run = gallery(function(block)
+		return isBuilding(block)
+	end, Team.crux),
+}
+
+-- What stands still, and what is only ground: walls, boulders, floors, ores.
+scenes["ground"] = {
+	map = plain(500, 60),
+	rules = QUIET,
+	run = function(eye: any, check: (what: string) -> ())
+		local floors, walls, tall, boulders, overlays = {}, {}, {}, {}, {}
+		for _, block in Vars.content:blocks() do
+			if block:isAir() or block.name == "spawn" or block.name == "empty" then
+				continue
+			elseif block:isOverlay() then
+				table.insert(overlays, block)
+			elseif block:isFloor() then
+				table.insert(floors, block)
+			elseif block:isStatic() then
+				table.insert(walls, block)
+			elseif block.breakable and block.alwaysReplace then
+				table.insert(boulders, block)
+			elseif not block:hasBuilding() and block.name ~= "" and not block.update then
+				table.insert(tall, block)
+			end
+		end
+		-- Each floor in a square of its own, beside the last one's.
+		local function square(i: number): (number, number)
+			return 10 + (i - 1) // 4 * 6, 10 + (i - 1) % 4 * 6
+		end
+		for i, floor in floors do
+			local x, y = square(i)
+			for dx = 0, 5 do
+				for dy = 0, 5 do
+					local tile = Vars.world:tile(x + dx, y + dy)
+					tile:setFloor(floor)
+					if dx >= 3 and dx < 5 and dy >= 1 and dy < 4 and #overlays > 0 then
+						tile:setOverlay(overlays[i % #overlays + 1])
+					end
+				end
+			end
+			if #boulders > 0 then
+				Vars.world:tile(x + 1, y + 1):setBlock(boulders[i % #boulders + 1])
+			end
+		end
+		for i, wall in walls do
+			local x, y = square(i)
+			for dx = 0, 2 do
+				for dy = 0, 2 do
+					Vars.world:tile(x + dx, y + dy + 26):setBlock(wall)
+				end
+			end
+		end
+		for i, block in tall do
+			put(block, 12 + i * 5, 40, 0, Team.derelict)
+		end
+		Vars.world:addDarkness(Vars.world.tiles)
+		require("../../src/core/arc/Events").fire(require("../../src/core/game/EventType").WorldLoadEvent.new() :: any)
+		local count = math.ceil(math.max(#floors, #walls) / 4 * 6 / 48)
+		for _, y in { 20, 38 } do
+			for n = 1, count do
+				eye:look((10 + (n - 0.5) * 48) * 8, y * 8, 4)
+				eye:step(2)
+				check(`{y} {n}`)
+			end
+		end
+	end,
+}
+
+-- Every block half built and half taken away.
+local function building(from: number, to: number): Scene
+	return {
+		map = plain(700, 60),
+		rules = QUIET,
+		run = function(eye: any, check: (what: string) -> ())
+			local ConstructBlock = require("../../src/core/world/blocks/ConstructBlock") :: any
+			local pages, x, y, row, n = 1, 0, 0, 0, 0
+			local builds = {}
+			for _, block in Vars.content:blocks() do
+				if not block:isVisible() or not block:canBeBuilt() or block.size > 9 then
+					continue
+				end
+				n += 1
+				if n < from or n >= to then
+					continue
+				end
+				if x + block.size > WIDE then
+					x, y, row = 0, y + row + 1, 0
+				end
+				if y + block.size > HIGH then
+					x, y, row = 0, 0, 0
+					pages += 1
+				end
+				local offset = (block.size - 1) // 2
+				local build = put(
+					ConstructBlock.get(block.size),
+					10 + (pages - 1) * WIDE + x + offset,
+					10 + y + offset,
+					n % 4,
+					if n % 3 == 0 then Team.crux else Team.sharded
+				)
+				if n % 2 == 0 then
+					build:setConstruct(Vars.content:block("air"), block)
+				else
+					build:setDeconstruct(block)
+				end
+				table.insert(builds, build)
+				x += block.size + 1
+				row = math.max(row, block.size)
+			end
+			for _, progress in { 0.05, 0.4, 0.85 } do
+				for i, build in builds do
+					build.progressField = math.min(1, progress + i % 7 / 60)
+					build.lastBuilder = nil
+				end
+				for page = 1, pages do
+					eye:look((10 + (page - 0.5) * WIDE) * 8, (10 + HIGH / 2) * 8, 4)
+					eye:step(2)
+					check(`{progress} {page}`)
+				end
+			end
+		end,
+	}
+end
+scenes["built-1"], scenes["built-2"] = building(1, 160), building(160, 1000)
+
+-- What carries things, with things on it, in loops and turns, through all rotations.
+scenes["belts"] = {
+	map = plain(120, 60),
+	rules = QUIET,
+	run = function(eye: any, check: (what: string) -> ())
+		local kinds = {
+			"conveyor",
+			"titanium-conveyor",
+			"armored-conveyor",
+			"plastanium-conveyor",
+			"duct",
+			"armored-duct",
+			"surge-conveyor",
+			"conduit",
+			"pulse-conduit",
+			"plated-conduit",
+			"reinforced-conduit",
+		}
+		local all = {}
+		for i, name in kinds do
+			local x, y = 8 + (i - 1) % 6 * 8, 8 + (i - 1) // 6 * 12
+			-- A ring of six by six, with a way in and one that ends.
+			for n = 0, 4 do
+				table.insert(all, put(name, x + n, y, 0))
+				table.insert(all, put(name, x + 5, y + n, 1))
+				table.insert(all, put(name, x + 5 - n, y + 5, 2))
+				table.insert(all, put(name, x, y + 5 - n, 3))
+			end
+			table.insert(all, put(name, x + 2, y + 2, 3))
+			table.insert(all, put(name, x + 2, y + 1, 3))
+			table.insert(all, put(name, x + 3, y + 6, 1))
+			table.insert(all, put(name, x + 3, y + 7, 1))
+		end
+		for i, name in
+			{ "junction", "router", "sorter", "inverted-sorter", "overflow-gate", "underflow-gate", "distributor" }
+		do
+			put("conveyor", 58, 6 + i * 4, 0)
+			put(name, 59, 6 + i * 4)
+			put("conveyor", 61, 6 + i * 4, 0)
+			put("conveyor", 59, 8 + i * 4, 1)
+			put("conveyor", 59, 5 + i * 4, 1)
+		end
+		eye:look(34 * 8, 21 * 8, 4)
+		eye:step(2)
+		check("empty")
+		local items, liquids = Vars.content:items(), Vars.content:liquids()
+		local fed = 0
+		local function feed()
+			for i, build in all do
+				if build:isValid() then
+					local item = items:get(i % 16)
+					if build.items ~= nil and build:acceptItem(build, item) then
+						build:handleItem(build, item)
+						fed += 1
+					end
+					if build.liquids ~= nil and i % 25 < 12 then
+						local liquid = liquids:get((i // 24) % 4)
+						if not liquid.gas then
+							build.liquids:clear()
+							build.liquids:add(liquid, build.block.liquidCapacity * 0.6)
+						end
+					end
+				end
+			end
+		end
+		for n = 1, 4 do
+			feed()
+			eye:step(n * 7)
+			check(`with things {n}`)
+		end
+		eye:step(60)
+		check("a second later")
+		eye:look(62 * 8, 21 * 8, 4)
+		eye:step(3)
+		check("junctions")
+		-- Some of it is gone, and what was beside it joins otherwise.
+		eye:look(34 * 8, 21 * 8, 4)
+		for i, build in all do
+			if i % 9 == 0 and build:isValid() then
+				build.tile:setBlock(Vars.content:block("air"))
+			end
+		end
+		eye:step(2)
+		check("with gaps")
+		-- And turned.
+		for i, build in all do
+			if i % 7 == 0 and build:isValid() then
+				build.rotation = (build.rotation + 1) % 4
+				build:updateProximity()
+			end
+		end
+		eye:step(2)
+		check("turned")
+	end,
+}
+
+scenes["power"] = {
+	map = plain(120, 60),
+	rules = QUIET,
+	run = function(eye: any, check: (what: string) -> ())
+		local nodes = {}
+		for i, name in { "power-node", "power-node-large", "surge-tower", "beam-node", "beam-tower", "beam-link" } do
+			for n = 0, 3 do
+				table.insert(nodes, put(name, 10 + i * 6 - 5, 10 + n * 6))
+			end
+		end
+		put("battery", 12, 32)
+		put("diode", 14, 32)
+		put("battery-large", 17, 32)
+		put("combustion-generator", 21, 32)
+		put("illuminator", 25, 32)
+		put("mender", 28, 32)
+		put("bridge-conveyor", 32, 32)
+		put("bridge-conveyor", 35, 32)
+		put("phase-conveyor", 38, 32)
+		put("phase-conveyor", 38, 26)
+		put("bridge-conduit", 41, 32)
+		put("bridge-conduit", 41, 29)
+		put("mass-driver", 46, 31)
+		put("mass-driver", 46, 15)
+		put("duct-bridge", 50, 32, 3)
+		put("duct-bridge", 50, 29, 3)
+		for _, pair in { { 32, 32, 35, 32 }, { 38, 32, 38, 26 }, { 41, 32, 41, 29 }, { 46, 31, 46, 15 } } do
+			local from, to = Vars.world:build(pair[1], pair[2]), Vars.world:build(pair[3], pair[4])
+			from:configureAny(to:pos())
+		end
+		for i, node in nodes do
+			local other = nodes[i + 1]
+			if other ~= nil and i % 4 ~= 0 and node.block.laserRange ~= nil and node.block.maxNodes ~= nil then
+				node:configureAny(other:pos())
+			end
+		end
+		eye:look(32 * 8, 21 * 8, 4)
+		eye:step(3)
+		check("without power")
+		local function status(to: number)
+			for _, tile in Vars.world.tiles do
+				local build = tile.build
+				if build ~= nil and build.power ~= nil then
+					build.power.status = to
+					if build.power.graph ~= nil then
+						build.power.graph.satisfaction = to
+					end
+				end
+			end
+		end
+		for _, to in { 0.3, 1, 0 } do
+			status(to)
+			eye:frame(1)
+			check(`at {to}`)
+		end
+		eye:step(40)
+		check("later")
+		nodes[2].tile:setBlock(Vars.content:block("air"))
+		nodes[14].tile:setBlock(Vars.content:block("air"))
+		eye:step(2)
+		check("two gone")
+	end,
+}
+
+-- Vents, each one sprite of three by three tiles, across the borders of the squares that the floor is kept in.
+scenes["vents"] = {
+	map = plain(96, 60),
+	rules = QUIET,
+	run = function(eye: any, check: (what: string) -> ())
+		local names = { "rhyolite-vent", "carbon-vent", "arkyic-vent", "yellow-stone-vent", "red-stone-vent" }
+		for i, name in names do
+			local vent = Vars.content:block(name)
+			for n, at in { { 12 + i * 5, 28 + i % 3 }, { 28 + i % 3, 6 + i * 5 }, { 40 + i * 4, 16 } } do
+				local x, y = at[1], at[2]
+				for dx = -2, 2 do
+					for dy = -2, 2 do
+						local inside = math.abs(dx) < 2 and math.abs(dy) < 2
+						Vars.world:tile(x + dx, y + dy):setFloor(if inside then vent else vent.parent)
+					end
+				end
+				assert(n > 0)
+			end
+		end
+		require("../../src/core/arc/Events").fire(require("../../src/core/game/EventType").WorldLoadEvent.new() :: any)
+		eye:look(36 * 8, 24 * 8, 4)
+		eye:step(2)
+		check("across the borders")
+	end,
+}
 
 return scenes

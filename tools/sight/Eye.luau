@@ -142,6 +142,8 @@ function Eye.new(options: Options): any
 		end
 	end
 	self.images = Images.new(world, options.real)
+	-- Floors cut their edges by it as they load.
+	Draw.sclField = 0.25
 	self.busy = busyworld.new(options.units or 0, options.width, options.height, options.rules, options.map)
 	local graphics, frameId = Core.graphics, 1
 	function graphics.getFrameId(): number
@@ -169,7 +171,6 @@ function Eye.new(options: Options): any
 			block:load()
 		end
 	end
-	Draw.sclField = 0.25
 	local icon = TextureRegionDrawable.new(Core.atlas:find("warning-icon"))
 	Icon.warning, Icon.adminSmall = icon, icon
 	Fonts.outline = gamefonts.font("outline", gamefonts.world())
