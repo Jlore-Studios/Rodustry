@@ -130,7 +130,24 @@ sees one that is two units off. It fails without the fix of #677.
 
 ### The world
 
-The last run of every scene with the finished tool is under way; its numbers go here.
+52 scenes with upstream's sprites, 753 looks, no difference that stays. 12 looks had a patch that was gone some frames later: squares of the
+floor after a jump, a walk, a zoom or a changed tile. A quarter of an hour for all, four processes at once (`play-1` runs `play-10` to `12` as well).
+
+| Scenes | Looks | What they show |
+| --- | --- | --- |
+| `blocks-serpulo`, `-erekir`, `-crux` | 35 | Every building of both planets, new, damaged, full, switched off and whole again, turned each way, of the player's team and another |
+| `built`, `belts`, `power`, `fires` | 33 | Every block half built and half taken away, items on belts, power that is there and that isn't, fires |
+| `units-alone-1` to `4`, `units-crowd-1` to `4`, `-all` | 173 | Every unit in each state, one of each and in crowds: up to 49 bodies and 42 legs from sheets |
+| `crowds` | 16 | Crowds of seven that come down to one while the camera walks |
+| `doing` | 25 | Units that build, take down, mine, carry, rise, fall and die |
+| `bullets`, `effects-1` to `3` | 27 | Every bullet and effect |
+| `weather`, `fog`, `light`, `around`, `ground`, `vents`, `core` | 80 | Weathers, fog and what was seen before, dusk and night, what is around each planet's ground, every floor, cores that land and start |
+| `fight-1`, `-2`, `far` | 32 | Fights, 54 bodies and up to 157 effects from sheets at once, and from as far as a player can zoom out |
+| `glide-1`, `-2` | 44 | The camera glides over a world that isn't drawn in each frame (`Stage.RESTS`) |
+| `play-1` to `12` | 288 | Three changes at random between two looks: tiles, teams, units, floors, the camera walks, jumps and zooms |
+
+At a phone's size, `SIZE=640x360`: `play`, `fight`, `far`, `weather`, `bullets`, `fog`, `light`, `crowds`, `doing`, `glide` and `core`, 463 looks,
+no difference that stays, and 11 with squares of the floor that were late. No short way of drawing the world asks what device it is on.
 
 ### The interface
 
@@ -175,3 +192,9 @@ Four processes at once make that a quarter. What is told, and is none:
 What only Roblox does: real parts, their order and their filtering, which `docs/lanes/view.md` and `sheets.md` have. The planets' own globes
 (`Globe`), sounds, and a campaign's launch as it goes from one sector to
 another.
+
+### To go on from here
+
+Nothing is open. The next to run it: after a lane adds a short way, put it in the lists above and in `Eye`'s `short`, and run the scenes it
+touches, or all of them (a quarter of an hour), and `faces game window` for the interface (half a minute). Read the counts of sheets at each
+scene's end before a zero is believed. A new difference is a fault unless it has a name and a reason in `allowed.luau`.
