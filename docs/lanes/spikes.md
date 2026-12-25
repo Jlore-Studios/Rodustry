@@ -147,8 +147,8 @@ The rules (`Levels.over`), found by writing down what each cover needed in each 
 | the faster flight | 171 / 213 | 196 / 196 | 145 / 157 |
 | and back | 110 / 244 | 196 / 261 | 157 / 204 |
 
-**Still in a full frame** (Studio's worst: 171 new parts, 906 moved, 20 ms of script): a chunk is cached and drawn only once a tile of it is in view, two or three in one
-frame, and then what is seen takes all of the 30. `lane/spikes-04-ahead` caches and draws them before that.
+**Still in a full frame**: a chunk is cached and drawn only once a tile of it is in view, two or three in one frame, and then what is seen takes all of the 30. Drawing
+them before that gained nothing, see slice 3.
 
 **An order in turns isn't neutral**: the run that comes second was mostly the slower one, by 0.6 ms in the fight. Alternate it, leave the machine alone, and time a part by itself where it matters.
 
@@ -158,6 +158,46 @@ Tried, and left out:
   is 0.1 ms, and finding them isn't free.
 
 Not a cause: 90 new parts of `block-select` in the first lap are the outline of the core that the pointer of the scene happens to be over.
+
+## Slice 3: where the camera jumps to, the floor is there at once (`lane/spikes-04-ahead`)
+
+After a respawn, a tap on the small map or watching somebody, the floor was black for 0.3 to 2.2 s in Studio, and turrets had no bases. On the second visit all was there.
+
+`sh tools/frame/spikes.sh jump` (`tools/frame/jump.luau`) has the time from the jump until each chunk in view has its image. Lune answers at once where Roblox takes frames, so
+there `CreateEditableImageAsync` takes 100 ms and `CreateDataModelContentAsync` 50 (`READ`, `CONTENT`), in the time of the frames that go by. The 50 were seen in Studio, the 100
+are assumed. It also counts the pages of sprites that Roblox is asked to show for the first time: how long it takes to load those only Studio knows.
+
+What it was:
+
+1. **The same pages were read again and again.** `Sources` keeps the last page only, and `FloorBaker` asked for one sprite after another. The first place read 16 pages, of which there
+   are 4. Now the first sprite that isn't known has all of the chunk's read (`Sources.prepare`): each page once, up to 6 side by side.
+2. **Nothing was read before the camera was there.** `Foresight` goes over the world's tiles once its first picture is whole, reads the sprites of all kinds of floors and walls that it
+   has, a page after the other beside the game, and has Roblox load the pages of all its other blocks (`ContentProvider:PreloadAsync`): 17 in sector 27.
+3. **One chunk a frame.** Where the chunk in the camera's middle isn't there, `FloorRenderer.cacheAhead` caches all that are seen (`jumps`), and `Floors` begins to bake them, for 30 ms
+   at most (`jump`). In a flight the middle is always there, so it stays one a frame.
+4. **Six canvases** for four chunks that take two each. With `WorldView.jumps` there are eight, 28 MB of the 80.
+
+ms until the floor is whole, 911x416, four chunks in view:
+
+| | main at feb2164d | now | pages read |
+|---|---|---|---|
+| 275, 184 | 1789 | 97 | 16 to 1 |
+| 365, 154 | 613 | 95 | 4 to 0 |
+| 125, 484 | 1154 | 84 | 9 to 0 |
+| 335, 274 | 338 | 127 | 1 to 0 |
+| 335, 544 | 410 | 110 | 2 to 0 |
+| 125, 184 | 156 | 123 | 0 to 0 |
+| back at the core, whose images had gone | 100 | 55 | 0 to 0 |
+
+The first frame has 40 to 60 ms of script here, before and now: the blocks of four chunks. A respawn at a core whose images are kept is whole in its first frame, before and now.
+
+**Chunks of blocks drawn before they are in view gained nothing, and are out** (`BlockRenderer.ahead`, commit 2034b83bd has it): 12 tiles ahead, one list a frame. Three
+rounds in turns on top of slice 2. A lap: new parts 99 in 100 within 30 to 28, the most 63 to **78**; moved 286 to 296, 518 to 518. Another lap, a flight and back: the same to a part or
+two. The script's mean: 8.70 to 9.12, 7.63 to 7.33, 9.96 to 12.36, 8.13 to 10.33 ms. What is left in the fullest frames are lasers, arrows and fluids, which no chunk has.
+
+**The interface in a flight was not taken on.** In Studio a flight without it has 59.0 frames a second for 57.1, and 99 in 100 within 22.3 ms for 25.8. But all that it tells Roblox here is
+some 25 properties a frame (`TextSize` 7, positions 11, sizes 3), so the cost is Roblox drawing the screen anew for any of them, and that can't be seen here. The lane `hud` had the block
+info at 15 times a second in Studio and gained nothing.
 
 ## Looked at, and left
 
