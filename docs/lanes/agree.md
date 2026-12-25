@@ -50,6 +50,15 @@ they take now and then, and opens the parts of the map that are closed at the st
 who is switched off until the map area grows, and nothing there works without it. Look at how many in 100 buildings rested: where
 it is next to none, the game didn't try much.
 
+Three more that find what others miss:
+
+- `bursts=1`: orders come a few at a time to the same spot, one shortly after another. What goes wrong when two things happen to
+  neighbors hardly ever does when each happens anywhere at any time.
+- `net=0`: the fast side goes without the net that has every rest looked at again within 1200 ticks (`Idle.net`), so that a wake that
+  somebody forgot shows for good and not for a moment.
+- `themes=trickle`: long belts that get an item now and then, run empty, fall asleep and wake. All others have sources and are full. Of
+  the two faults of #711 none showed in a dozen worlds of the other themes for belts, and one in the eighth of these.
+
 An order that fails on both sides is said once, since it tries nothing.
 
 What the tool can't see: something done wrong on both sides. `idleFor` runs on the quick side alone, so a side effect in
@@ -121,8 +130,12 @@ says otherwise, and no difference left but those above.
 | `crowd=1500..1540 processors=1`, with saves on the way | 41 worlds: the same |
 | `tools/parity/fuzz all 9101 1 3` against Java, each world three times as long, resting and awake | 62 worlds: the same |
 | 30 sectors of both planets, 500 orders, 1 to 4 ticks or uneven, a look at every 100th update | 1500 updates each: saltFlats and perilousHarbor differed (the two faults of belts). With their fixes both are the same, and so are the others |
+| the same sectors and nine more with `revive=1`, 350 orders, 1 to 4 ticks or uneven | 39 sectors of 1000 updates: the same. Of their buildings 38 to 94 in 100 rested, but for taintedWoods, which has nothing but its core |
+| `crowd=2001..2060 themes=trickle`, `crowd=2101..2200` of all themes, `crowd=2201..2240 processors=1`, 800 orders with `bursts=1`, `net=0` | 200 worlds of 700 to 900 updates: the same |
 
 ## What is next
 
-- The sectors with `revive=1` (running). The sector `craters` is called `crateredBattleground` here, and `caldera` of Erekir `caldera-erekir`.
+- A theme like `trickle` for conduits, for payloads and for Erekir's power, if a fault is suspected there: a made-up
+  world shows only what its themes have happen.
+- The sector `craters` is called `crateredBattleground` here, and `caldera` of Erekir `caldera-erekir`.
 - More rounds against Java, from seed 9201 on.
