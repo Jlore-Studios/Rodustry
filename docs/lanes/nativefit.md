@@ -3,11 +3,23 @@
 See [LANES.md](../LANES.md). A server that has its native code where it counts, however little of it Roblox allows. [native.md](native.md) is the lane before it. How to
 measure and choose is in `bench/README.md`, "Which functions say `@native`".
 
-## Why
+## Where it stands: Roblox runs no native code at the moment (2026-12-25)
 
-Roblox stops compiling at a limit that it doesn't publish, and says nothing. On a server of the real app a small module with `--!native`, required once
-the game had started, ran as slowly as one without (2026-12-25). So such a server runs no native code at all, or the port's 145 modules had used the limit up.
-A probe that tells which is the coordinator's. **If it says that Roblox runs none there, all of this gains nothing**, and there is nothing more to do.
+Measured by the coordinator. On Roblox's own server a loop with `--!native` took 2.63 ms and the same plain one 2.64, before any module of the game was loaded. A second server and Studio 0.751 say the same, also
+in an almost empty place, with `--!native`, with `--!optimize 2` and with `@native`: 26 to 32 ms in all five, where Lune's native code is some ten times as fast as its interpreter. The shape fits too:
+natively the buffer loop takes half of the number loop's time, interpreted nearly as much, and the server has the interpreter's.
+
+So it isn't the port's size, and nothing in the port can change it. Roblox's staff wrote on the developer forum on 2026-07-17 that they had found an issue and switched native code off for a week, and on 2026-10-30 that servers,
+Android and Studio's plays have it. Most likely it is off once more and will come back. **Pull request #630 stays a draft until then**: nobody can try it now, and whether Roblox's limit is below 14.5 MB is still unknown.
+
+**What to measure when it is back**, in this order:
+
+1. **A loop in an almost empty place**, on Roblox's own server: the same module with `--!native` and without, numbers and a buffer. If both take as long, native code is still off: stop here.
+2. **`debug.dumpcodesize()` in the server's command bar** with a game running, on main and on #630: what is in use, and the limit.
+3. **Three scenes** on that server, main and #630 in turns, three runs each, the mean and the longest updates: Tower Defense at wave 40, Hex PvP after 15 minutes, and sector 27 with one player.
+
+Then: a limit above 14.5 MB and main as fast or faster, close #630 or `mark --mb 4`. A limit below that, merge it. One below 2.2 MB, first lower `LIMIT` and `mark` with a little less. If `src/core` has changed since, measure the functions anew
+(`bench/README.md`).
 
 ## What was found
 
@@ -58,5 +70,4 @@ chance isn't chosen. Real ticks of several choices are below.
 
 ## Next
 
-- What the probe says. A limit of so many MB: set `LIMIT` to somewhat less, measure, and `mark`. No limit that matters: `mark --mb 4`. No native code at all: nothing.
-- Studio can say how much is in use on a server: `debug.dumpcodesize()`.
+Nothing until Roblox runs native code again. Then what the top of this file says.
