@@ -1177,10 +1177,7 @@ function World.leave(self: World, player: string, reason: string?)
 	end
 	if con ~= nil then
 		con.refusal = reason
-		con:disconnect("left")
-		if reason ~= nil then
-			con:send({ call = "kick", reason = reason }, true)
-		end
+		con:disconnect("left", if reason ~= nil then { call = "kick", reason = reason } else nil)
 	end
 end
 
