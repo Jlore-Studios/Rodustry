@@ -30,6 +30,7 @@ local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local StorageBlock = require("./StorageBlock")
 local Time = require("../../../arc/util/Time")
+local UnloadFlow = require("./UnloadFlow")
 local Vars = require("../../../Vars")
 
 -- Num.f32, here so that the compiler puts it in place of each call.
@@ -117,11 +118,24 @@ function ContainerStat.new(): any
 		-- Cached !(building instanceof StorageBuild)
 		notStorage = false,
 		lastUsed = 0,
+		-- Not in upstream: what UnloadFlow keeps of the building, and of the last move.
+		items = false,
+		held = false,
+		gives = false,
+		asks = false,
+		filter = false,
+		most = false,
+		takes = 0,
+		room = false,
+		simply = false,
+		plainly = false,
+		rank = 0,
 	}, ContainerStat)
 end
 
 function ContainerStat.reset(self: any)
 	self.building = nil
+	self.items, self.held, self.filter = false, false, false
 end
 
 -- Java's Boolean.compare.
@@ -191,7 +205,9 @@ local function tradesOf(self: any): { any }
 		local other = pb.building
 		-- Building's own goes by the block alone
 		local asks = other.canUnload ~= Building.canUnload
-		if other.items ~= nil and (asks or other:canUnload()) then
+		local gives = asks or other:canUnload()
+		UnloadFlow.note(pb, gives, asks, BuildingComp.itemsWanted(other))
+		if other.items ~= nil and gives then
 			trades[1] += 1
 			table.move({ pb, other, asks }, 1, GIVER, #trades + 1, trades)
 		end
@@ -454,6 +470,21 @@ function UnloaderBuild.idleFor(self: any, updated: boolean?): number
 	return Idle.steady(self)
 end
 
+-- Its update as UnloadFlow does it.
+function UnloaderBuild.flowFor(self: any): { any }?
+	if self.updateTile ~= UnloaderBuild.updateTile then
+		return nil
+	end
+	local slots = tradesOf(self)[2]
+	local stats = self.possibleBlocks
+	for i = 1, stats.size do
+		if not saysWhen(stats.items[i].building) then
+			return nil
+		end
+	end
+	return UnloadFlow.of(self, slots, Unloader.allItems)
+end
+
 function UnloaderBuild.catchUp(self: any, idle: any, from: number, to: number)
 	if self.possibleBlocks.size < 2 then
 		self.unloadTimer = Idle.counter(idle, self.unloadTimer, math.huge, self.timeScale, 1, from, to)
@@ -461,13 +492,14 @@ function UnloaderBuild.catchUp(self: any, idle: any, from: number, to: number)
 end
 
 --allow dumping regardless of framerate. The expensive checks such as isPossibleItem() are still dependant on update()
-function UnloaderBuild.unloadAccumulate(self: any, item: any)
+-- Not in upstream: `moved` says that something was already moved in this update.
+function UnloaderBuild.unloadAccumulate(self: any, item: any, moved: boolean?)
 	if item == nil then
 		return
 	end
 
 	local speed = self.block.speed
-	local any = false
+	local any = moved == true
 	local pbi = self.possibleBlocks.items
 	local pbs = self.possibleBlocks.size
 
