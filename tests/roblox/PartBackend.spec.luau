@@ -825,6 +825,22 @@ return {
 		assert.equal(calls[5].source.Size, roblox.Vector2.new(16, 16))
 		assert.equal(calls[5].p, roblox.Vector2.new(416, 704))
 		assert.equal(calls[5].scale, roblox.Vector2.new(1, 1))
+		-- One that is to be a quarter as sharp is drawn as ever, and shows a copy made smaller by halves. The canvas waits for the next.
+		local far = { x = 1, y = 0, dirty = false, baked = true, seen = 1 }
+		assert.equal(baker:bake(far, { list }, nil, 1), true)
+		local small = baker.floors[far].image
+		assert.equal(small.Size, roblox.Vector2.new(240, 240))
+		assert.equal(small.calls[1].p, roblox.Vector2.new(120, 120))
+		assert.equal(small.calls[1].scale, roblox.Vector2.new(0.5, 0.5))
+		local half = small.calls[1].source
+		assert.equal(half.Size, roblox.Vector2.new(480, 480))
+		assert.equal(half.destroyed, true)
+		assert.equal(half.calls[1].p, roblox.Vector2.new(240, 240))
+		assert.equal(half.calls[1].source.Size, roblox.Vector2.new(960, 960))
+		assert.equal(baker.canvases.free, { half.calls[1].source })
+		baker:drop(far)
+		assert.equal(small.destroyed, true)
+		assert.equal(#baker.canvases.free, 1)
 		-- Each image is read once, the one that can't be is told once.
 		assert.equal(table.concat(drawnImages, " "), "rbxassetid://7 rbxassetid://7 rbxassetid://9 rbxassetid://7")
 		assert.equal(#world.warnings, 1)

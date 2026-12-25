@@ -630,6 +630,39 @@ local tests = {
 		assert.equal(all["fonts/monospace.woff"].images, nil)
 	end,
 
+	["the runes of upstream's font are letters that Roblox's fonts have"] = function()
+		local world = host.new()
+		local asked: { string } = {}
+		world.services.TextService = textService(asked)
+		local face = faces(world).text(roblox.Enum.Font.BuilderSansMedium)
+		local Letters = world.load("roblox/client/render/Letters")
+		-- sector.sector-serpulo-27.name and threat.unreasonable in upstream's global.properties: all of its texts that have any.
+		local shown: { string } = {}
+		for _, text in { "ᒆᐴᑫᑈᐴᐾᐶᒅᑜᒆ", "ᐰᐬᑀᐲᑚᑓᐭ" } do
+			for _, code in utf8.codes(text) do
+				assert.truthy(face.advance(code, 20) > 0)
+				local look = { font = { face = face, parameter = { borderWidth = 0, shadowOffsetY = 0 } }, code = code }
+				local letter = Letters.new(look).text.Text
+				for _, of in utf8.codes(letter) do
+					assert.truthy(of > 32 and of < 0x100, `{utf8.char(code)} is {letter}`)
+				end
+				-- Different runes are different letters.
+				shown[code] = letter
+			end
+		end
+		local seen: { [string]: boolean } = {}
+		for _, letter in shown do
+			assert.equal(seen[letter], nil, letter)
+			seen[letter] = true
+		end
+		-- As wide as what is shown.
+		for _, text in asked do
+			for _, of in utf8.codes(text) do
+				assert.truthy(of < 0x100, text)
+			end
+		end
+	end,
+
 	["the letters are as large and as far apart as the game wants them, whatever size of texts Roblox shows"] = function()
 		local world = host.new()
 		-- About what Roblox does: more for a larger choice, and less of it for larger texts.

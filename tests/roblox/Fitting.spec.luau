@@ -6,6 +6,7 @@ local BaseDialog = require("../../src/core/ui/dialogs/BaseDialog") :: any
 local clients = require("./clients")
 local Core = require("../../src/core/arc/Core") :: any
 local FileSystem = require("../../src/core/java/FileSystem") :: any
+local Image = require("../../src/core/arc/scene/ui/Image") :: any
 local keep = require("../keep")
 local roblox: any = require("@lune/roblox")
 local ScrollPane = require("../../src/core/arc/scene/ui/ScrollPane") :: any
@@ -113,6 +114,24 @@ tests["the map editor's tools make room for their scroll bar when the screen get
 		shown.frame(10)
 		assert.equal(pane:isScrollY(), true)
 		assert.near(pane:getWidth(), width, 0.5)
+	end
+)
+
+tests["the white that a landing begins with covers what is behind Roblox's bar too"] = clients.playing(
+	true,
+	function(shown: clients.Shown)
+		load(shown)
+		-- As CoreBuild.beginLaunch has it.
+		local image = Image.new()
+		image:setFillParent(true)
+		Core.scene:add(image)
+		for _, size in { roblox.Vector2.new(667, 375), roblox.Vector2.new(1920, 1080) } do
+			shown.player.camera.ViewportSize = size
+			shown.frame(2)
+			assert.equal(Core.scene.marginTop, 58)
+			assert.equal({ box(image) }, { 0, 0, size.Y, size.X, false })
+		end
+		image:remove()
 	end
 )
 

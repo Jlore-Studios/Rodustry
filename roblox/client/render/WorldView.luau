@@ -59,7 +59,7 @@ WorldView.SIZES = true
 -- A tile's sprites start half a tile before it, so cells that do too are fewer to a sprite (Levels.new).
 local HALF_TILE = 4
 -- How many chunks keep their images when some are off the screen. One takes 3.5 MB of the graphics memory, and one with
--- walls twice that.
+-- walls twice that. One that is seen from far above takes a quarter or a sixteenth, and counts for as much (Floors).
 local CHUNKS = 24
 -- With WorldView.jumps, how many seconds of a frame go into beginning to bake more chunks, and how many canvases there are for
 -- it: the four chunks around a corner take two each.
@@ -361,7 +361,7 @@ function WorldView.show(self: WorldView, list: any, width: number, margin: numbe
 	self.sprites.comes = WorldView.comes
 	self.sprites.sized = WorldView.SIZES
 	self.sprites:show(list, left, bottom, right, top, width / seen.width, margin)
-	self.settled = not self.floors:finish(left, bottom, right, top)
+	self.settled = not self.floors:finish(left, bottom, right, top, width / seen.width)
 		and not self.floors.busy
 		and not self.sprites.pending
 	if self.settled and WorldView.jumps then

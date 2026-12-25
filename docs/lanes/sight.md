@@ -180,7 +180,7 @@ each of the fixes 4 to 7 below was taken out: every one was told of.
 
 ## What was run, and what it found
 
-**Ten faults**, each with a spec that failed before:
+**Seventeen faults**, each with a spec that failed before:
 
 1. #677: a unit that is hit or healed in a crowd (four of a type or more) flashed white or green all over, with its team's color gone.
 2. #678: a vent or a tree on the border of two squares of the floor was cut off at it.
@@ -205,10 +205,23 @@ each of the fixes 4 to 7 below was taken out: every one was told of.
     many parts are told a size that is far from the one they had (by more than 4 units): 59 a frame in `tools/play/fight.txt` and 27 in
     `throng.txt`, and 10 and 6 since. Tried and left out: an index of all sizes in every pool (7% of the fight's frame), and what is nearly right
     before what is right on sheets (twice the writes in the crowd, and no faster). `Size` written a frame: 190 to 163, and 126 to 57.
+14. Seen in Studio: with all of a map of 330 by 330 tiles in view, squares of the floor at the screen's edges were missing, and stayed so. Each
+    square's image has 960 by 960 pixels and its walls another, however far off: 740 MB for the 121. With 200 MB for images that are only
+    shown and 80 for those that can be edited, 38 of the 121 got one here, and the rest came as 126,000 single sprites. Which of its limits
+    Roblox comes to in Studio isn't known, and a square that stays blank wasn't seen here. Now a square that is far off has half as many pixels to a
+    side, or a quarter (`Floors.sharpness`), never fewer than the screen shows of it, and `ChunkGrid`'s limit counts it for as much less: all 121 fit, with
+    146 MB at most, 113 of them from before the camera went up. Squares that the renderer had not drawn yet took every other turn, too.
+15. In the same view things grew and shrank by up to 1 in 100, 8 pixels at the screen's edge. The camera is even, also with frames of uneven
+    length. But where a square of the floor has no image, its sprites take over a hundred levels, all that is above them goes up by as many, and
+    the camera sees what is nearer larger. That came and went with each square that found room or lost it. With 14 mended it is 0.4 pixels.
+16. The name of Serpulo's sector 27 and the threat it is are in runes that upstream's font has in place of some Canadian syllabics. Roblox's fonts
+    have none, and that font isn't ours to ship (LICENSES.md). Each rune is the letters now that look most like it (`Letters.of`).
+17. The white that a landing begins with, and a launch ends with, is an image of the interface that fills the scene, and the scene ends below Roblox's
+    top bar: a strip of 58 pixels above it showed the world. It covers the window now (`Fitting`). The clouds themselves were right.
 
 ### The world
 
-53 scenes with upstream's sprites, 771 looks, no difference that stays. 12 looks had a patch that was gone some frames later: squares of the
+54 scenes with upstream's sprites, 772 looks, no difference that stays. 12 looks had a patch that was gone some frames later: squares of the
 floor after a jump, a walk, a zoom or a changed tile. A quarter of an hour for all, four processes at once (`play-1` runs `play-10` to `12` as well).
 
 | Scenes | Looks | What they show |
@@ -222,6 +235,7 @@ floor after a jump, a walk, a zoom or a changed tile. A quarter of an hour for a
 | `weather`, `fog`, `light`, `around`, `ground`, `vents`, `core` | 80 | Weathers, fog and what was seen before, dusk and night, what is around each planet's ground, every floor, cores that land and start |
 | `pods` | 18 | Pods that leave launch pads and come down on landing pads, in view and from out of it |
 | `fight-1`, `-2`, `far` | 32 | Fights, 54 bodies and up to 157 effects from sheets at once, and from as far as a player can zoom out |
+| `whole` | 1 | A map eight squares of the floor wide and five high, all in view: each has an image, and a smaller one than near |
 | `glide-1`, `-2` | 44 | The camera glides over a world that isn't drawn in each frame (`Stage.RESTS`) |
 | `play-1` to `12` | 288 | Three changes at random between two looks: tiles, teams, units, floors, the camera walks, jumps and zooms |
 
@@ -280,7 +294,8 @@ What `faces` tells, and is none:
 ### Not looked at
 
 What only Roblox does: real parts, their order and their filtering, which `docs/lanes/view.md` and `sheets.md` have. What it does at its lowest
-quality with one part that is larger than the 450 studs that it draws there (the clouds of a landing). Sounds. A planet behind a map has
+quality with one part that is larger than the 450 studs that it draws there (the clouds of a landing). How smoothly it draws an image half as large
+(`FloorBaker`'s `shrunk`), which the tool takes to be the mean of four pixels. Sounds. A planet behind a map has
 its picture from the same painter, and wasn't held to upstream's by itself.
 
 The whole way from one sector to another was run once with the whole client, frame by frame: up, white, the loading screen, the other sector,

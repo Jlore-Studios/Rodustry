@@ -19,6 +19,8 @@ export type Chunk = {
 	baked: boolean,
 	-- The last frame it was on the screen.
 	seen: number,
+	-- What its image counts toward the limit: 1 for one as sharp as can be.
+	weight: number,
 }
 
 export type ChunkGrid = typeof(setmetatable(
@@ -29,8 +31,9 @@ export type ChunkGrid = typeof(setmetatable(
 		chunks: { [number]: Chunk },
 		-- The chunks with an image, the ones a memory limit counts.
 		baked: { Chunk },
-		-- How many images to keep, at most, when some are off the screen.
+		-- How many images to keep, at most, when some are off the screen, by their weight, and what those there are weigh.
 		limit: number,
+		weight: number,
 		frame: number,
 	},
 	ChunkGrid
@@ -44,6 +47,7 @@ function ChunkGrid.new(tilesWide: number, tilesHigh: number, limit: number): Chu
 		chunks = {},
 		baked = {},
 		limit = limit,
+		weight = 0,
 		frame = 0,
 	}, ChunkGrid)
 end
@@ -53,7 +57,7 @@ function ChunkGrid.at(self: ChunkGrid, x: number, y: number): Chunk
 	local key = y * self.width + x
 	local chunk = self.chunks[key]
 	if chunk == nil then
-		chunk = { x = x, y = y, dirty = true, baked = false, seen = -1 }
+		chunk = { x = x, y = y, dirty = true, baked = false, seen = -1, weight = 1 }
 		self.chunks[key] = chunk
 	end
 	return chunk
@@ -62,6 +66,14 @@ end
 -- Marks a chunk whose image is out of date.
 function ChunkGrid.mark(self: ChunkGrid, x: number, y: number)
 	self:at(x, y).dirty = true
+end
+
+-- Says what a chunk's image counts toward the limit.
+function ChunkGrid.weigh(self: ChunkGrid, chunk: Chunk, weight: number)
+	if chunk.baked then
+		self.weight += weight - chunk.weight
+	end
+	chunk.weight = weight
 end
 
 -- Marks the chunks whose image shows a tile: its own, and a neighbor when the tile is on the edge between them, since
@@ -98,14 +110,16 @@ function ChunkGrid.box(
 end
 
 -- One frame: the chunks to bake now, at most budget of them, and the ones whose images to drop. Bake and drop them all:
--- they are marked as done. The view is a box in world units.
+-- they are marked as done. The view is a box in world units. drawn says whether there is something to bake of a chunk yet: one that
+-- has nothing waits, and takes no other's turn. All have without it.
 function ChunkGrid.update(
 	self: ChunkGrid,
 	left: number,
 	bottom: number,
 	right: number,
 	top: number,
-	budget: number
+	budget: number,
+	drawn: ((chunk: Chunk) -> boolean)?
 ): ({ Chunk }, { Chunk })
 	self.frame += 1
 	local frame = self.frame
@@ -115,7 +129,7 @@ function ChunkGrid.update(
 		for x = x1, x2 do
 			local chunk = self:at(x, y)
 			chunk.seen = frame
-			if chunk.dirty then
+			if chunk.dirty and (drawn == nil or drawn(chunk)) then
 				table.insert(wanted, chunk)
 			end
 		end
@@ -144,6 +158,7 @@ function ChunkGrid.update(
 		chunk.dirty = false
 		if not chunk.baked then
 			chunk.baked = true
+			self.weight += chunk.weight
 			table.insert(self.baked, chunk)
 		end
 		table.insert(bake, chunk)
@@ -151,20 +166,19 @@ function ChunkGrid.update(
 
 	-- Over the limit, the ones seen the longest ago go, but never one on the screen.
 	local drop: { Chunk } = {}
-	local over = #self.baked - self.limit
-	if over > 0 then
+	if self.weight > self.limit then
 		table.sort(self.baked, function(a, b)
 			if a.seen ~= b.seen then
 				return a.seen < b.seen
 			end
 			return a.y * self.width + a.x < b.y * self.width + b.x
 		end)
-		while over > 0 and self.baked[1].seen < frame do
+		while self.weight > self.limit and #self.baked > 0 and self.baked[1].seen < frame do
 			local chunk = table.remove(self.baked, 1) :: Chunk
 			chunk.baked = false
 			chunk.dirty = true
+			self.weight = if #self.baked == 0 then 0 else self.weight - chunk.weight
 			table.insert(drop, chunk)
-			over -= 1
 		end
 	end
 	return bake, drop

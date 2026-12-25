@@ -1551,4 +1551,40 @@ scenes["far"] = {
 	end,
 }
 
+-- All of a map in view, eight squares of the floor wide and five high.
+scenes["whole"] = {
+	map = (function(): any
+		local map = plain(236, 146, "stone")
+		local ground = {}
+		for i = 0, 23 do
+			local x, y = i % 8 * 30, i // 8 * 50
+			local floor = ({ "sand-floor", "grass", "ice", "darksand", "basalt" })[i % 5 + 1]
+			table.insert(
+				ground,
+				{ x = x, y = y, x2 = math.min(x + 13, 235), y2 = math.min(y + 24, 145), floor = floor }
+			)
+			table.insert(map.blocks, { block = "stone-wall", x = x + 20, y = y + 20, team = "derelict" })
+			table.insert(map.blocks, { block = "duo", x = x + 18, y = y + 9 })
+			table.insert(map.blocks, { block = "core-shard", x = x + 16, y = y + 30 })
+		end
+		map.ground = ground
+		return map
+	end)(),
+	rules = QUIET,
+	width = 960,
+	height = 600,
+	run = function(eye: any, check: Check)
+		eye:look(118 * 8, 73 * 8, 0.5)
+		eye:step(60)
+		local floors = eye.stage.view.floors
+		local shown = 0
+		for _, floor in floors.ground.floors do
+			shown += 1
+			assert(floor.image == nil or floor.image.Size.X < 960, "a square of the floor is as sharp as near")
+		end
+		assert(shown == 40, `{shown} of 40 squares of the floor have an image`)
+		check("all of it", 2)
+	end,
+}
+
 return scenes
