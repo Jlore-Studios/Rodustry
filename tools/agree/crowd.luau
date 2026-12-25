@@ -197,7 +197,7 @@ local function ruling(one: Object, seed: number)
 			local r = pick(records)
 			table.insert(lines, `getblock building b <{r.x} {r.y}>`)
 			for _ = 1, rand:randomInt(1, 3) do
-				local what = rand:randomInt(13)
+				local what = rand:randomInt(17)
 				if what <= 2 then
 					table.insert(lines, `sensor r b @{pick(SENSED)}`)
 					table.insert(lines, `op add sum sum r`)
@@ -225,6 +225,20 @@ local function ruling(one: Object, seed: number)
 					local rule = SET[of]
 					local to = rule[rand:randomInt(#rule - 2) + 2]
 					table.insert(lines, `setrule {rule[1]} {to} {if of >= OWN then "@sharded" else 0} 0 0 0`)
+				elseif what == 13 then
+					local floor = pick({ "sand-floor", "stone", "hotrock", "shallow-water", "grass", "tar", "ice" })
+					table.insert(lines, `setblock floor @{floor} <{r.x} {r.y}> @derelict 0`)
+				elseif what == 14 then
+					local ore = pick({ "ore-copper", "ore-lead", "ore-coal", "air" })
+					table.insert(lines, `setblock ore @{ore} <{r.x} {r.y}> @derelict 0`)
+				elseif what == 15 then
+					local unit, team = pick({ "dagger", "flare", "poly", "nova" }), pick({ "sharded", "crux" })
+					table.insert(lines, `spawn @{unit} <{r.x} {r.y}> 90 @{team} u`)
+					table.insert(lines, `status false {pick({ "burning", "freezing", "overdrive" })} u 5`)
+					table.insert(lines, `setprop @health u {pick({ 10, 200 })}`)
+				elseif what == 16 then
+					local team = pick({ "sharded", "crux", "derelict" })
+					table.insert(lines, `explosion @{team} <{r.x} {r.y}> 3 {pick({ 5, 60 })} true true false`)
 				elseif rand:randomInt(2) == 0 then
 					local team = pick({ "sharded", "sharded", "crux" })
 					table.insert(lines, `setblock block @{r.block} <{r.x} {r.y}> @{team} {rand:randomInt(3)}`)
