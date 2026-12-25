@@ -168,6 +168,31 @@ local function set(moment: Moment, air: boolean)
 	dialog.mode, dialog.launchSector = dialog.Mode[moment.mode or "look"], moment.launch
 end
 
+-- The ground of a planet has its blocks' colors on the small map, which are of an image that upstream's packer makes (sh tools/sprites/run.sh).
+-- Without it they are black, and so were the planets, with nothing on them to compare. Then each gets one that is made up, by its name.
+local function giveColors()
+	if Core.files:internal("sprites/block_colors.png"):exists() then
+		return
+	end
+	for _, block in Vars.content:blocks() do
+		local seed = 0
+		for i = 1, #block.name do
+			seed = (seed * 31 + string.byte(block.name, i)) % 4096
+		end
+		block.mapColor:set(
+			(64 + seed % 16 * 8) / 255,
+			(64 + seed // 16 % 16 * 8) / 255,
+			(64 + seed // 256 * 8) / 255,
+			1
+		)
+	end
+	for _, planet in Vars.content:planets() do
+		if not planet.unmade then
+			planet:reloadMesh()
+		end
+	end
+end
+
 -- The draw list of the planets alone, on a screen of the pictures' size.
 local function record(width: number, height: number): any
 	local list, before, graphics = DrawList.new(), Core.batch, Core.graphics
@@ -268,6 +293,7 @@ export type Look = {
 export type Globes = { names: { string }, look: (name: string, air: boolean?) -> Look }
 
 function Globes.open(it: any, width: number, height: number): Globes
+	giveColors()
 	Core.settings:put("campaignselect", true)
 	Vars.ui.planet:show()
 	for _ = 1, 3 do

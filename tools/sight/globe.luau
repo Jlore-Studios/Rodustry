@@ -22,8 +22,9 @@ local WIDE, HIGH = string.match(process.env.SIZE or "640x360", "^(%d+)x(%d+)$")
 assert(WIDE ~= nil, "SIZE is a width and a height, as 640x360")
 local AIR = process.env.AIR ~= nil
 
--- What is known is known of one size, and without the air.
-local wrong, told = 0, process.env.SIZE == nil and not AIR
+-- What is known is known of one size, without the air, and with the colors that upstream's packer makes (planets.luau).
+local COLORS = "upstream/mindustry/core/assets/sprites/block_colors.png"
+local wrong, told = 0, process.env.SIZE == nil and not AIR and fs.isFile(COLORS)
 screens.playing("window", function(it)
 	fs.writeDir(FOLDER)
 	local globes = Planets.open(it, tonumber(WIDE) :: number, tonumber(HIGH) :: number)
