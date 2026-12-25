@@ -66,6 +66,7 @@
 --                             With FPS=15 the client has that many frames a second meanwhile, in place of 60. FPS=real is
 --                             below
 --   spikes(name, run)         plays run and says what its longest frames did: tools/frame/spikes.luau, with FRAME=1 SPIKES=1
+--   minute(name, seconds)     plays so many seconds and says how they went, one after another: tools/frame/minute.luau, with FPS=real
 --   pace(ms)                  from here on the game's frame has so many milliseconds of each of Roblox's (Pace), and without a
 --                             number runs whole, as it does until then
 --   include(path)             another script, as if it stood here
@@ -116,6 +117,7 @@ local device = require("../frame/device")
 local evenness = require("../frame/evenness")
 local jump = require("../frame/jump")
 local meter = require("../frame/meter")
+local minute = require("../frame/minute")
 local Pictures = require("../../roblox/client/Pictures") :: any
 local pixels = require("../../tests/roblox/pixels") :: any
 local spikes = require("../frame/spikes")
@@ -439,6 +441,14 @@ for _, class in { "TextBox", "TextButton" } do
 	end
 end
 
+-- When each sheet's image is made is what minute() shows.
+local Cells = world.load("roblox/client/render/Cells")
+local makeCells = Cells.make
+function Cells.make(width: number, height: number, ...: any)
+	minute.sheet(width, height)
+	makeCells(width, height, ...)
+end
+
 -- While stretches() listens: when a frame could last go by, and where in the code that was.
 local least: number? = nil
 local since, came = 0, ""
@@ -665,6 +675,7 @@ local function step(seconds: number)
 		end
 		apart = math.max(1, if VSYNC then math.ceil(took * 60 - 0.05) else took * 60)
 		budgets.frame(ours, apart / 60)
+		minute.frame(ours, apart / 60, moved)
 		device.look()
 		local view = stage.view
 		local pace_, glides = stage.pace, stage.glides
@@ -1644,6 +1655,16 @@ local function measureReal(name: string, count: number)
 	evenness.finish(Vars.renderer.camerascale)
 end
 
+-- The seconds from now on, one after another (tools/frame/minute.luau), without waiting for anything to settle.
+local function measureMinute(name: string, seconds: number)
+	pace(tonumber(process.env.PACE))
+	lengths = {}
+	minute.begin()
+	play(seconds * 60)
+	minute.finish(name)
+	lengths, apart, behind = nil, 1, 0
+end
+
 -- What the longest frames of run did (tools/frame/spikes.luau), which plays something.
 local function measureSpikes(name: string, run: () -> ())
 	if spikes.profiler ~= nil and not spikes.profiler.on then
@@ -1756,6 +1777,7 @@ local environment: any = {
 		end)
 		apart = 1
 	end,
+	minute = measureMinute,
 	spikes = measureSpikes,
 	jump = measureJump,
 	load = world.load,

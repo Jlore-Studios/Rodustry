@@ -107,7 +107,29 @@ function Sheets.draw(self: Sheets, draw: () -> ()): { Piece }?
 	return piecesOf(list)
 end
 
+-- A pixel whose alpha is 1 or more, and one that hides what is under it.
+local SEEN, FULL = 0x1000000, 0xff000000
+local HALF = vector.create(0.5, 0.5, 0.5)
+
+-- Of a sprite whose pixels are asked for in four places each: its colors by how clear they are, and their alphas, from 1.
+type Decoded = { colors: { vector }, alphas: { number } }
+local function decoded(pixels: Pixels): Decoded
+	local data, count = pixels.data, pixels.width * pixels.height
+	local colors, alphas = table.create(count, vector.zero), table.create(count, 0)
+	for i = 1, count do
+		local pixel = readu32(data, i * 4 - 4)
+		if pixel >= SEEN then
+			local alpha = pixel // SEEN
+			colors[i] = vector.create(pixel % 256, pixel // 256 % 256, pixel // 65536 % 256) * alpha
+			alphas[i] = alpha
+		end
+	end
+	return { colors = colors, alphas = alphas }
+end
+
 -- Puts a sprite under what a cell has already, whose middle is at middleX, middleY of the image. The cell goes `half` pixels to each side.
+-- A sheet has a million pixels, so what most of them need comes first: nothing where something hides them or the sprite is clear, and the
+-- sprite's own pixel where there is nothing yet. `turned` keeps what decoded made. empty: nothing was painted into the cell yet.
 local function paint(
 	into: buffer,
 	wide: number,
@@ -116,7 +138,9 @@ local function paint(
 	half: number,
 	sharp: number,
 	piece: Piece,
-	pixels: Pixels
+	pixels: Pixels,
+	turned: { [Pixels]: Decoded },
+	empty: boolean
 )
 	local data, columns, rows = pixels.data, pixels.width, pixels.height
 	-- In pixels of the image, whose y goes down.
@@ -126,69 +150,182 @@ local function paint(
 		return
 	end
 	local left, top = piece.x * sharp, -piece.y * sharp
-	-- An upright one has a pixel of its own for each of the cell's. Of a turned one four places of each are asked.
-	local fine = if (abs(ay) < 1e-3 and abs(dx) < 1e-3) or (abs(ax) < 1e-3 and abs(dy) < 1e-3) then 1 else 2
 	local color, mix = piece.color, piece.mix
-	local colorR, colorG = bit32.band(color, 0xff) / 255, bit32.extract(color, 8, 8) / 255
-	local colorB, colorA = bit32.extract(color, 16, 8) / 255, min(1, bit32.rshift(color, 24) / 254) / 255
-	local mixed = min(1, bit32.rshift(mix, 24) / 254)
+	local tint = vector.create(color % 256, color // 256 % 256, color // 65536 % 256) / 255
+	-- Of an alpha from 0 to 255.
+	local colorA = min(1, color // SEEN / 254) / 255
 	-- As upstream's shader: v_color * mix(c, v_mix_color, its alpha).
-	local mixR, mixG = bit32.band(mix, 0xff) * mixed * colorR, bit32.extract(mix, 8, 8) * mixed * colorG
-	local mixB, rest = bit32.extract(mix, 16, 8) * mixed * colorB, 1 - mixed
+	local much = min(1, mix // SEEN / 254)
+	local mixed = vector.create(mix % 256, mix // 256 % 256, mix // 65536 % 256) * tint * much
+	tint *= 1 - much
+	-- Whether it is one color all over, as a shadow or a mask is, and what that is as a pixel without its alpha.
+	local flat = tint == vector.zero
+	local solid = (mixed.x + 0.5) // 1 + (mixed.y + 0.5) // 1 * 256 + (mixed.z + 0.5) // 1 * 65536
+	local plain = tint == vector.one and colorA == 1 / 255
+
 	local fromX, toX = left + min(0, ax) + min(0, dx), left + max(0, ax) + max(0, dx)
 	local fromY, toY = top + min(0, ay) + min(0, dy), top + max(0, ay) + max(0, dy)
-	for y = max(-half, floor(fromY)), min(half - 1, ceil(toY) - 1) do
+	local x1, x2 = max(-half, floor(fromX)), min(half - 1, ceil(toX) - 1)
+	local y1, y2 = max(-half, floor(fromY)), min(half - 1, ceil(toY) - 1)
+
+	-- An upright one has a pixel of its own for each of the cell's, and where that is goes by the column and by the row alone. Of a turned one
+	-- four places of each are asked.
+	local along = abs(ay) < 1e-3 and abs(dx) < 1e-3
+	local upright = along or (abs(ax) < 1e-3 and abs(dy) < 1e-3)
+	local places: { number } = {}
+	local colors: { vector }, alphas: { number } = {}, {}
+	if upright then
+		local first, last = nil :: number?, x1 - 1
+		for x = x1, x2 do
+			local px = x + 0.5 - left
+			local place = if along then px * dy / size * columns else -px * ay / size * rows
+			if place >= 0 and place < (if along then columns else rows) then
+				first, last = first or x, x
+				places[x - (first :: number) + 1] = place // 1 * (if along then 4 else columns * 4)
+			end
+		end
+		x1, x2 = first or x1, last
+	else
+		local known = turned[pixels]
+		if known == nil then
+			known = decoded(pixels)
+			turned[pixels] = known
+		end
+		colors, alphas = known.colors, known.alphas
+	end
+
+	-- The row of the sprite that the last row of the cell had.
+	local before = -1
+	for y = y1, y2 do
 		if y % 8 == 0 then
 			-- A large one takes longer than a frame has for it.
 			Threads.rest()
 		end
-		for x = max(-half, floor(fromX)), min(half - 1, ceil(toX) - 1) do
-			local at = ((y + middleY) * wide + x + middleX) * 4
-			local has = readu8(into, at + 3)
-			if has == 255 then
+		local at = ((y + middleY) * wide + x1 + middleX) * 4
+		if upright then
+			local py = y + 0.5 - top
+			local place = if along then py * ax / size * rows else -py * dx / size * columns
+			if place < 0 or place >= (if along then rows else columns) then
 				continue
 			end
-			local r, g, b, alpha = 0, 0, 0, 0
-			for n = 0, fine * fine - 1 do
-				local px, py = x + (n % fine + 0.5) / fine - left, y + (n // fine + 0.5) / fine - top
-				local column, row = (px * dy - py * dx) / size * columns, (py * ax - px * ay) / size * rows
-				if column < 0 or row < 0 or column >= columns or row >= rows then
-					continue
+			local from = place // 1 * (if along then columns * 4 else 4)
+			if empty and from == before then
+				-- A shadow is a small sprite drawn large, so some rows have the same.
+				buffer.copy(into, at, into, at - wide * 4, (x2 - x1 + 1) * 4)
+				continue
+			end
+			before = from
+			for i = 1, x2 - x1 + 1 do
+				local old = readu32(into, at)
+				if old < FULL then
+					local pixel = readu32(data, from + places[i])
+					if pixel >= SEEN then
+						if old ~= 0 then
+							-- What is over it hides a part of it.
+							local over = old // SEEN / 255
+							local under = pixel // SEEN * colorA * (1 - over)
+							local alpha = over + under
+							local part = under / alpha
+							local own = if flat
+								then mixed
+								else vector.create(pixel % 256, pixel // 256 % 256, pixel // 65536 % 256) * tint + mixed
+							local all = vector.create(old % 256, old // 256 % 256, old // 65536 % 256) * (1 - part)
+								+ own * part
+								+ HALF
+							writeu32(
+								into,
+								at,
+								all.x // 1 + all.y // 1 * 256 + all.z // 1 * 65536 + (alpha * 255 + 0.5) // 1 * SEEN
+							)
+						elseif plain then
+							writeu32(into, at, pixel)
+						else
+							local own = solid
+							if not flat then
+								local all = vector.create(pixel % 256, pixel // 256 % 256, pixel // 65536 % 256) * tint
+									+ mixed
+									+ HALF
+								own = all.x // 1 + all.y // 1 * 256 + all.z // 1 * 65536
+							end
+							writeu32(into, at, own + (pixel // SEEN * colorA * 255 + 0.5) // 1 * SEEN)
+						end
+					end
 				end
-				local pixel = readu32(data, (floor(row) * columns + floor(column)) * 4)
-				local part = bit32.rshift(pixel, 24) * colorA
-				alpha += part
-				r += bit32.band(pixel, 0xff) * part
-				g += bit32.extract(pixel, 8, 8) * part
-				b += bit32.extract(pixel, 16, 8) * part
+				at += 4
 			end
-			if alpha <= 0 then
-				continue
+			continue
+		end
+
+		-- Where the row is within the sprite: a leg lies askew in a box that is mostly clear. A pixel's places are within half a one of its middle.
+		local first, last = x1, x2
+		local middle = y + 0.5 - top
+		for side = 1, 2 do
+			-- As the places below: how far it is across the sprite or down it goes by step for each pixel.
+			local step = (if side == 1 then dy else -ay) / size
+			local start = (if side == 1 then -middle * dx else middle * ax) / size
+			local slack = (abs(dy) + abs(dx) + abs(ay) + abs(ax)) / abs(size) / 2
+			if abs(step) > 1e-9 then
+				local one, other = (-slack - start) / step + left - 0.5, (1 + slack - start) / step + left - 0.5
+				first, last = max(first, floor(min(one, other))), min(last, ceil(max(one, other)))
+			elseif start < -slack or start > 1 + slack then
+				last = first - 1
 			end
-			r = r / alpha * colorR * rest + mixR
-			g = g / alpha * colorG * rest + mixG
-			b = b / alpha * colorB * rest + mixB
-			alpha /= fine * fine
-			if has > 0 then
-				-- What is over it hides a part of it.
-				local over = has / 255
-				local under = alpha * (1 - over)
-				alpha = over + under
-				local old, part = readu32(into, at), under / alpha
-				r = bit32.band(old, 0xff) * (1 - part) + r * part
-				g = bit32.extract(old, 8, 8) * (1 - part) + g * part
-				b = bit32.extract(old, 16, 8) * (1 - part) + b * part
+		end
+		at += (first - x1) * 4
+		-- The column and the row of the sprite for the first of a pixel's four places, how far on the next pixel's are, and the other places'.
+		local px, py = 0.25 - left, y + 0.25 - top
+		local column, row = (px * dy - py * dx) / size * columns, (py * ax - px * ay) / size * rows
+		local columnStep, rowStep = dy / size * columns, -ay / size * rows
+		local columnDown, rowDown = -dx / size * columns / 2, ax / size * rows / 2
+		for x = first, last do
+			local old = readu32(into, at)
+			if old < FULL then
+				local sum, alpha = vector.zero, 0
+				local c, d = column + x * columnStep, row + x * rowStep
+				if c >= 0 and d >= 0 and c < columns and d < rows then
+					local i = d // 1 * columns + c // 1 + 1
+					sum, alpha = colors[i], alphas[i]
+				end
+				c += columnStep / 2
+				d += rowStep / 2
+				if c >= 0 and d >= 0 and c < columns and d < rows then
+					local i = d // 1 * columns + c // 1 + 1
+					sum += colors[i]
+					alpha += alphas[i]
+				end
+				c += columnDown
+				d += rowDown
+				if c >= 0 and d >= 0 and c < columns and d < rows then
+					local i = d // 1 * columns + c // 1 + 1
+					sum += colors[i]
+					alpha += alphas[i]
+				end
+				c -= columnStep / 2
+				d -= rowStep / 2
+				if c >= 0 and d >= 0 and c < columns and d < rows then
+					local i = d // 1 * columns + c // 1 + 1
+					sum += colors[i]
+					alpha += alphas[i]
+				end
+				if alpha > 0 then
+					local own = sum / alpha * tint + mixed
+					alpha *= colorA / 4
+					if old ~= 0 then
+						local over = old // SEEN / 255
+						local under = alpha * (1 - over)
+						alpha = over + under
+						local part = under / alpha
+						own = vector.create(old % 256, old // 256 % 256, old // 65536 % 256) * (1 - part) + own * part
+					end
+					own += HALF
+					writeu32(
+						into,
+						at,
+						own.x // 1 + own.y // 1 * 256 + own.z // 1 * 65536 + (alpha * 255 + 0.5) // 1 * SEEN
+					)
+				end
 			end
-			writeu32(
-				into,
-				at,
-				bit32.bor(
-					floor(r + 0.5),
-					bit32.lshift(floor(g + 0.5), 8),
-					bit32.lshift(floor(b + 0.5), 16),
-					bit32.lshift(floor(alpha * 255 + 0.5), 24)
-				)
-			)
+			at += 4
 		end
 	end
 end
@@ -201,8 +338,7 @@ local function unmask(pixels: buffer, wide: number, x: number, y: number, side: 
 		end
 		for at = (row * wide + x) * 4, (row * wide + x + side - 1) * 4, 4 do
 			local pixel = readu32(pixels, at)
-			local alpha = floor(bit32.rshift(pixel, 24) * bit32.band(pixel, 0xff) / 255 + 0.5)
-			writeu32(pixels, at, bit32.bor(0xffffff, bit32.lshift(alpha, 24)))
+			writeu32(pixels, at, 0xffffff + (pixel // SEEN * (pixel % 256) / 255 + 0.5) // 1 * SEEN)
 		end
 	end
 end
@@ -311,6 +447,7 @@ function Sheets.bake(
 		local pixels = buffer.create(count * 4)
 		local texture = { name = name, width = wide, height = high, object = nil :: any }
 		local regions, radius = {}, 0
+		local turned: { [Pixels]: Decoded } = {}
 		for n, pieces in cells do
 			local x, y = (n - 1) % columns * side, (n - 1) // columns * side
 			for i = #pieces, 1, -1 do
@@ -322,7 +459,9 @@ function Sheets.bake(
 					side / 2,
 					sharp,
 					pieces[i],
-					known[keyOf(pieces[i].region)]
+					known[keyOf(pieces[i].region)],
+					turned,
+					i == #pieces
 				)
 			end
 			if masks ~= nil and masks[n] then
