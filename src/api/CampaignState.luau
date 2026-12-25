@@ -3,6 +3,7 @@
 -- A campaign as one buffer, for a host to keep (docs/API.md, "The campaign"): a zip as upstream's "export data" makes it
 -- (SettingsMenuDialog.exportData), with settings.bin and the sectors' saves in it. Of the settings it has only what is the
 -- campaign's, and only that is taken from one: a player's own export holds their name, their servers and more.
+local ByteArrayOutputStream = require("../core/java/ByteArrayOutputStream")
 local CampaignContent = require("../net/CampaignContent")
 local Core: any = require("../core/arc/Core")
 local Fi = require("../core/arc/files/Fi")
@@ -103,8 +104,9 @@ local function settingsFile(): buffer
 	return bytes
 end
 
--- The state now: Core.settings, the save directory, and the saves that read() returned.
-function CampaignState.write(aside: { [string]: buffer }): buffer
+-- The state now: Core.settings, the save directory, and the saves that read() returned. It is made by the function that this returns, which reads
+-- nothing but what was there now, and may take its time. It is given what else there is to have by then, by the file's name.
+function CampaignState.gather(aside: { [string]: buffer }): (later: { [string]: buffer }?) -> buffer
 	local names: { string } = {}
 	local saves: { [string]: buffer } = table.clone(aside)
 	for _, save in Vars.saveDirectory:list() do
@@ -113,31 +115,35 @@ function CampaignState.write(aside: { [string]: buffer }): buffer
 			saves[save:name()] = save:readBytes()
 		end
 	end
-	for name in saves do
-		table.insert(names, name)
-	end
-	table.sort(names)
+	local kept, now = settingsFile(), Time.millis()
 
-	local file = Fi.new("/tmp/campaign.zip")
-	local zip = ZipOutputStream.new(file:write(false, 2048))
-	local function add(path: string, bytes: buffer?)
-		local entry = ZipFile.ZipEntry.new(path)
-		entry:setTime(Time.millis())
-		zip:putNextEntry(entry)
-		if bytes ~= nil then
-			zip:write(bytes)
+	return function(later: { [string]: buffer }?): buffer
+		for name, bytes in later or {} :: any do
+			saves[name] = bytes
 		end
-		zip:closeEntry()
+		for name in saves do
+			table.insert(names, name)
+		end
+		table.sort(names)
+		local file = ByteArrayOutputStream.new()
+		local zip = ZipOutputStream.new(file)
+		local function add(path: string, bytes: buffer?)
+			local entry = ZipFile.ZipEntry.new(path)
+			entry:setTime(now)
+			zip:putNextEntry(entry)
+			if bytes ~= nil then
+				zip:write(bytes)
+			end
+			zip:closeEntry()
+		end
+		add(SETTINGS, kept)
+		add(SAVES)
+		for _, name in names do
+			add(SAVES .. name, saves[name])
+		end
+		zip:close()
+		return file:toByteArray()
 	end
-	add(SETTINGS, settingsFile())
-	add(SAVES)
-	for _, name in names do
-		add(SAVES .. name, saves[name])
-	end
-	zip:close()
-	local data = file:readBytes()
-	file:delete()
-	return data
 end
 
 return table.freeze(CampaignState)
