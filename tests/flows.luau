@@ -181,9 +181,11 @@ function flows.play(
 				end
 				if build.tile.x < flows.ALONE then
 					local what = `{build.block.name} {build.tile.x}, {build.tile.y}`
+					-- batteries have no updates, and so aren't among these
+					local stored = build.power and build.power.graph:getBatteryStored()
 					table.insert(
 						raw,
-						`{what}: {build.efficiency} {build.optionalEfficiency} {build:status().name} {build.items and build.items:total()}`
+						`{what}: {stored} {build.efficiency} {build.optionalEfficiency} {build:status().name} {build.items and build.items:total()}`
 					)
 					if not quiet or tick == ticks then
 						table.insert(line, `{what}: {flows.numbers(build)}`)

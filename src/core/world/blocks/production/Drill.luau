@@ -501,9 +501,6 @@ function DrillBuild.updateTile(self: any)
 	end
 end
 
--- One that has nothing to do for so many ticks but to drill the next item rests until then.
-local RESTS = 16
-
 -- Until it has drilled the next item, or for as long as it is full or has nothing to drill with. Each update that drills asks
 -- whether it smokes.
 function DrillBuild.idleFor(self: any, updated: boolean?): (number, number?, boolean?)
@@ -553,8 +550,8 @@ function DrillBuild.flowFor(self: any): { any }?
 	local delayed = block:getDrillTime(item)
 	if
 		self.optionalEfficiency == 0
-		and self.items.totalField == 0
-		and (delayed - self.progressField) / (self.timeScale * self.dominantItems) > RESTS
+		and (delayed - self.progressField) / (self.timeScale * self.dominantItems) > WorkFlow.RESTS
+		and (if refused == self.id then self:waitsForTakers() else self:dumpBlocked())
 	then
 		return nil
 	end

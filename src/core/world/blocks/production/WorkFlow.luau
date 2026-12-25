@@ -24,6 +24,9 @@ end
 
 local WorkFlow = {}
 
+-- A drill that has nothing to do for so many ticks but to drill the next item rests until then.
+WorkFlow.RESTS = 16
+
 -- A list, as LiquidFlow's. BUILD and STILL are where Idle looks for them. What is where, first for all:
 local STEP, ENDS, SCALE = 1, 2, 3
 -- Its PowerModule, or false if it takes none. Its LiquidModule and the `liquids` in it, its ItemModule and the `items` in it, or false.
@@ -39,14 +42,15 @@ local WHOLE, MAKES, PUTS = 16, 17, 18
 -- A generator's: itemDuration with its multiplier, and whether it burns items.
 local LASTS, ITEMED = 16, 17
 -- A drill's: its item, how much ore is under it, the ticks that an item takes, the speed at which it works, whether it did in its last turn,
--- lastDrillSpeed, and the slot of what would speed it up and isn't there, or false. Even so an update has that be the current liquid.
-local ITEM, ORES, DELAY, SPEED, RUNS, SHOWN, DRY = 16, 17, 18, 19, 20, 21, 22
+-- lastDrillSpeed, the slot of what would speed it up and isn't there, or false, and whether nobody took anything the last time. Even without
+-- it, an update has that liquid be the current one.
+local ITEM, ORES, DELAY, SPEED, RUNS, SHOWN, DRY, VAIN = 16, 17, 18, 19, 20, 21, 22, 23
 
 -- A landing pad's: 0 or 1, by whether there is the water for a landing, and then the slot and the amount of that. How long it cools down.
 local WET, WATER, ENOUGH, COOLS = 16, 17, 18, 19
 
 -- From here on the liquids that it takes: slot, amount for each tick and the liquid, in turn.
-local TAKES = 23
+local TAKES = 24
 local TAKE = 3
 
 local ALMOST = f32(0.001)
@@ -192,7 +196,15 @@ local function drills(idle: any, flow: { any }, delta: number): (boolean, boolea
 	then
 		return false, false
 	elseif runs then
-		if not gets(flow, scaled) then
+		if
+			flow[VAIN]
+			and #flow < TAKES
+			and flow[WARMUP] == flow[SPEED]
+			and (flow[DELAY] - flow[PROGRESS]) / (scale * flow[ORES]) > WorkFlow.RESTS
+		then
+			-- it can rest until the next item, which is long
+			return false, false
+		elseif not gets(flow, scaled) then
 			return false, false
 		end
 	elseif flow[POWER] and flow[POWER].status ~= 1 then
@@ -202,14 +214,11 @@ local function drills(idle: any, flow: { any }, delta: number): (boolean, boolea
 		flow[RUNS] = runs
 		build.efficiency = if runs then 1 else 0
 		build.optionalEfficiency = if runs and not dry then 1 else 0
-		-- it takes power, or takes none any more
-		Idle.forget(idle, build.index__build + 1)
 	end
-	local dumped = false
-	if due(flow[TIMES], block.timerDump, f32(block.dumpTime / scale)) and items.totalField > 0 then
-		dumped = build:dump(if flow[HELD][slot] > 0 then flow[ITEM] else nil)
+	if due(flow[TIMES], block.timerDump, f32(block.dumpTime / scale)) then
+		flow[VAIN] = items.totalField == 0 or not build:dump(if flow[HELD][slot] > 0 then flow[ITEM] else nil)
 	end
-	local warmup = flow[WARMUP]
+	local warmup, still = flow[WARMUP], flow[VAIN]
 	flow[TOTAL] = f32(flow[TOTAL] + f32(warmup * scaled))
 	if runs then
 		local speed, ores, delayed = flow[SPEED], flow[ORES], flow[DELAY]
@@ -230,7 +239,9 @@ local function drills(idle: any, flow: { any }, delta: number): (boolean, boolea
 			progress = math.fmod(progress, delayed)
 		end
 		flow[PROGRESS] = progress
+		still = false
 	else
+		still = still and warmup == 0
 		flow[SHOWN] = 0
 		if warmup ~= 0 then
 			flow[WARMUP] = Mathf.approachDelta(warmup, 0, block.warmupSpeed)
@@ -240,16 +251,15 @@ local function drills(idle: any, flow: { any }, delta: number): (boolean, boolea
 		-- somebody who got an item woke it, which settled it for the first half of this turn
 		back(flow)
 	end
-	return true, not runs and not dumped and warmup == 0
+	return true, still
 end
 
--- LandingPadBuild.updateTile, while it gives away what has landed. That what is left is more than goes in a turn has it wait for no landing.
+-- LandingPadBuild.updateTile, while it gives away what has landed (handleLanding wakes it). That what is left is more than goes in a turn has it wait for no landing.
 local function lands(idle: any, flow: { any }, delta: number): (boolean, boolean)
 	local build, scaled, items = flow[BUILD], f32(delta * flow[SCALE]), flow[ITEMS]
 	local total = items.totalField
 	if
 		idle.clock >= flow[ENDS]
-		or build.arriving ~= nil
 		or total <= build.dumpAccum + scaled
 		or flow[WET] ~= (if flow[LIQUIDS][flow[WATER]] >= flow[ENOUGH] then 1 else 0)
 	then
@@ -328,6 +338,11 @@ local function new(build: any, step: any, optional: boolean, itself: boolean): {
 				return nil
 			end
 			flow[POWER] = build.power
+			-- Whether it is to have power changes with what it holds, and so its graph has to ask in each update: it keeps only what one needs
+			-- whose power is watched (PowerGraph's steadyAsk).
+			if Idle.unwatch(build.power, build) then
+				return nil
+			end
 		elseif kind == ITEMED_KIND then
 			if flow[NEEDS] then
 				return nil

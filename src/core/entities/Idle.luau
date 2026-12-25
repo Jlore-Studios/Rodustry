@@ -835,6 +835,24 @@ function Idle.watch(module: any, build: any)
 	join(list, build)
 end
 
+-- It waits for that no more. Whether anyone else does.
+function Idle.unwatch(module: any, build: any): boolean
+	local list = module.watch
+	if not list then
+		return false
+	end
+	local at = table.find(list, build)
+	if at ~= nil then
+		list[at] = list[#list]
+		list[#list] = nil
+	end
+	if #list == 0 then
+		module.watch = false
+		table.insert(spare, list)
+	end
+	return #list > 0
+end
+
 -- The same for a module of items when it is about to hold a kind that it didn't, or no longer: what most of a storage's
 -- changes aren't.
 function Idle.watchKinds(items: any, build: any)

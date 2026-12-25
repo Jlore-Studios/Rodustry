@@ -223,10 +223,6 @@ function LandingPadBuild.idleFor(self: LandingPadBuild, updated: boolean?): numb
 	if self.arriving ~= nil or LandingPad.keeper == self then
 		return 0
 	elseif items:total() > 0 then
-		if self.enabled and wet ~= (self.liquids:get(self.block.consumeLiquid) >= self.block.consumeLiquidAmount) then
-			-- its efficiency shows that only after the next update
-			return 0
-		end
 		local blocked = if updated and refused == self.id then self:waitsForTakers() else self:dumpBlocked()
 		if not blocked then
 			return 0

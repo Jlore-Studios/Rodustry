@@ -26,6 +26,12 @@ local function liquid(name: string): any
 	return Vars.content:getByName(Vars.content:liquid(0):getContentType(), name)
 end
 
+-- A player may not say so in this mode, only in a campaign.
+local function awaits(pad: any, what: any)
+	Idle.wake(pad)
+	pad.configField = what
+end
+
 local WORKS = {
 	"mechanical-drill",
 	"pneumatic-drill",
@@ -170,7 +176,9 @@ local function happens(seed: number, uneven: boolean): (tick: number) -> number?
 	end
 	local function sets(build: any)
 		local name = build.block.name
-		if name == "item-source" or name == "landing-pad" then
+		if name == "landing-pad" then
+			awaits(build, some())
+		elseif name == "item-source" then
 			build:configured(nil, some())
 		elseif name == "liquid-source" then
 			build:configured(nil, flowing())
@@ -330,7 +338,7 @@ do
 				for _, build in Groups.build do
 					if build.block.name == "landing-pad" then
 						if tick == 1 then
-							build:configured(nil, item("coal"))
+							awaits(build, item("coal"))
 							build.items:set(item("coal"), 100)
 						end
 						build.liquids:set(liquid("water"), build.block.liquidCapacity)
@@ -469,15 +477,17 @@ kept(
 		[1] = function()
 			at(10, 13):configured(nil, liquid("water"))
 			for _, x in { 10, 20 } do
-				at(x, 10):configured(nil, item("coal"))
+				awaits(at(x, 10), item("coal"))
 				at(x, 10).items:set(item("coal"), 90)
 				at(x, 10).cooldown = 0.7
 			end
 			at(13, 10).items:set(item("coal"), 280)
 			at(20, 10).liquids:set(liquid("water"), 5000)
 		end,
-		[150] = function()
+		[130] = function()
 			at(10, 13).tile:remove()
+		end,
+		[150] = function()
 			at(10, 10).liquids:set(liquid("water"), 5)
 		end,
 		[190] = function()
@@ -492,7 +502,7 @@ kept(
 		end,
 		[260] = function()
 			at(13, 10).items:set(item("coal"), 250)
-			at(20, 10):configured(nil, item("sand"))
+			awaits(at(20, 10), item("sand"))
 		end,
 		[300] = function()
 			at(13, 10).items:clear()
@@ -502,6 +512,129 @@ kept(
 	100
 )
 
+-- It is asked in the same update in which the last item goes whether it waits for the next landing.
+kept(
+	"a landing pad that has nothing left waits for a landing",
+	{ { "landing-pad", 10, 10 }, { "item-void", 13, 10 }, { "landing-pad", 20, 10 }, { "item-void", 23, 10 } },
+	420,
+	{
+		[1] = function()
+			for i, x in { 10, 20 } do
+				awaits(at(x, 10), item("coal"))
+				at(x, 10).items:set(item("coal"), 20 + 7 * i)
+			end
+			at(20, 10):applyBoost(2.5, 400)
+		end,
+	},
+	"landing-pad",
+	40,
+	function()
+		at(10, 10).liquids:set(liquid("water"), 5000)
+		at(20, 10).liquids:set(liquid("water"), 5000)
+	end
+)
+
+-- The battery shows who took power, and when. The container has room for an item now and then, so that the drill is full and goes on giving.
+kept(
+	"a full drill takes no power, and shows when there is none",
+	{ { "battery", 5, 27 }, { "laser-drill", 10, 10 }, { "container", 12, 10 } },
+	500,
+	{
+		[1] = function()
+			powers(at(5, 27))
+			at(5, 27).power.status = 1
+		end,
+		-- it rests between two items until then, and what it takes is kept
+		[130] = function()
+			at(10, 10).items:set(item("sand"), 8)
+			feed(at(10, 10), true)
+			at(12, 10).items:set(item("sand"), 300)
+		end,
+		[230] = function()
+			feed(at(10, 10), true)
+		end,
+		[262] = function()
+			at(5, 27).power.status = 0
+		end,
+		[320] = function()
+			at(5, 27).power.status = 1
+		end,
+		[450] = function()
+			at(10, 10).items:set(item("sand"), 2)
+		end,
+	},
+	"laser-drill",
+	100,
+	function(tick: number)
+		if tick < 130 then
+			at(12, 10).items:clear()
+		elseif tick % 45 == 0 then
+			at(12, 10).items:set(item("sand"), 299)
+		end
+	end
+)
+
+kept(
+	"a press has too few of an item, or no room for what it makes",
+	{ { "power-source", 5, 27 }, { "multi-press", 10, 10 }, { "spore-press", 15, 10 } },
+	300,
+	{
+		[1] = function()
+			powers(at(5, 27))
+		end,
+		[50] = function()
+			at(10, 10).items:set(item("coal"), 1)
+		end,
+		[90] = function()
+			feed(at(10, 10), true)
+		end,
+		[120] = function()
+			at(10, 10).items:set(item("graphite"), at(10, 10).block.itemCapacity)
+		end,
+		[160] = function()
+			at(10, 10).items:set(item("graphite"), 0)
+			at(10, 10).items:set(item("titanium"), 0)
+		end,
+		[200] = function()
+			feed(at(10, 10), true)
+			feed(at(15, 10), true)
+		end,
+	},
+	"multi-press",
+	60,
+	function(tick: number)
+		if tick < 50 then
+			feed(at(10, 10), true)
+		end
+	end
+)
+
+kept(
+	"a team begins to cheat, and stops",
+	{ { "power-source", 5, 27 }, { "laser-drill", 10, 10 }, { "item-void", 12, 10 }, { "cryofluid-mixer", 16, 10 } },
+	260,
+	{
+		[1] = function()
+			powers(at(5, 27))
+			feed(at(16, 10), true)
+		end,
+		[70] = function()
+			Vars.state.rules.teams:get(Team.sharded).cheat = true
+		end,
+		[150] = function()
+			Vars.state.rules.teams:get(Team.sharded).cheat = false
+		end,
+	},
+	"laser-drill",
+	100,
+	function(tick: number)
+		if tick < 200 and tick % 30 == 0 then
+			feed(at(10, 10), true)
+		end
+	end
+)
+
+local patched: () -> ()
 -- As beside an overdrive dome, which boosts again as the last boost ends, a tick before or a tick after.
 kept(
 	"boosts that end and come again",
@@ -520,6 +653,10 @@ kept(
 		[1] = function()
 			powers(at(5, 27))
 			at(8, 13).items:set(item("coal"), 100)
+			patched = flows.patch('{"block": {"landing-pad": {"canOverdrive": true}}}')
+		end,
+		[350] = function()
+			patched()
 		end,
 		[300] = function()
 			at(15, 6):applySlowdown(0.5, 20)
@@ -534,6 +671,9 @@ kept(
 			if tick % 30 == 0 then
 				feed(build, true)
 			end
+			if tick % 60 == 0 and i == 4 then
+				build.items:set(item("coal"), 100)
+			end
 			if tick < 240 and tick % 20 == i then
 				build:applyBoost(1 + i / 2, 18.7 + tick // 20 % 4)
 			end
@@ -541,7 +681,6 @@ kept(
 	end
 )
 
-local patched: () -> ()
 kept(
 	"a patch of the blocks reaches a Flow",
 	{
