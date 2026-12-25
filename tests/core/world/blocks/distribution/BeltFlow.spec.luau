@@ -72,6 +72,15 @@ local function open(blocks: { any }?): any
 	return opened
 end
 
+-- Many that rest, so that Idle's tidy, which looks after a few in each tick, doesn't come to a belt for a while.
+local function crowd(blocks: { any })
+	for x = 0, 35 do
+		for y = 12, 14 do
+			table.insert(blocks, { block = "mender", x = x, y = y, team = "sharded" })
+		end
+	end
+end
+
 local function belts(): { any }
 	local found = {}
 	for x = 0, WIDTH - 1 do
@@ -439,12 +448,7 @@ local tests: { [string]: () -> () } = {
 				table.insert(blocks, { block = "conveyor", x = x, y = 2, rotation = 0, team = "sharded" })
 				table.insert(blocks, { block = "conveyor", x = x, y = 9, rotation = 0, team = "sharded" })
 			end
-			-- these rest, so that Idle's tidy doesn't come to the one behind it for a while
-			for x = 0, 35 do
-				for y = 12, 14 do
-					table.insert(blocks, { block = "mender", x = x, y = y, team = "sharded" })
-				end
-			end
+			crowd(blocks)
 			Idle.on = rests
 			local world = open(blocks)
 			world:step(200)
@@ -472,6 +476,43 @@ local tests: { [string]: () -> () } = {
 		end
 		local all = feed(false)
 		assert.equal(feed(true), all)
+	end,
+
+	-- An overdriven one doesn't count the ticks until it sleeps, and begins again after that.
+	["one that is empty and is overdriven for a moment falls asleep as late as with every update"] = function()
+		local function feed(rests: boolean): { string }
+			Idle.on = rests
+			local blocks: { any } = {
+				{ block = "core-shard", x = 37, y = 17, team = "sharded" },
+				{ block = "conveyor", x = 5, y = 5, rotation = 0, team = "sharded" },
+				{ block = "conveyor", x = 6, y = 5, rotation = 0, team = "sharded" },
+				{ block = "item-void", x = 7, y = 5, team = "sharded" },
+			}
+			crowd(blocks)
+			local world, told = open(blocks), {}
+			local build = Vars.world:build(5, 5)
+			build:handleStack(Vars.content:item("sand"), 1, nil)
+			local left: number? = nil
+			for tick = 1, 300 do
+				world:step()
+				if left == nil and Vars.world:build(6, 5).items:total() > 0 then
+					left = tick
+				end
+				if left ~= nil and tick == left + 20 then
+					build:applyBoost(2, 8)
+				end
+				if build.sleeping then
+					table.insert(told, `asleep after {tick} ticks`)
+					break
+				end
+			end
+			world:close()
+			Idle.on = true
+			return told
+		end
+		local all, some = feed(false), feed(true)
+		assert.equal(#all, 1)
+		assert.equal(some[1], all[1])
 	end,
 
 	["a world that is closed holds none"] = function()

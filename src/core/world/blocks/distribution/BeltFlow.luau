@@ -1013,7 +1013,9 @@ end
 function BeltFlow.faster(build: any, faster: number)
 	local flow: Flow, slot = build.flow, build.flowSlot
 	if flow.states[slot] == EMPTY then
+		-- it counts no ticks until it sleeps while it is faster, and begins again after that: its next update sees to it
 		leave(build)
+		Idle.wake(build)
 		return
 	end
 	if flow.states[slot] == FREE then
