@@ -83,11 +83,16 @@ one run is only good to 15 in 100.
 | `Bodies` from 3 of a type on, ending below 2 | about as 4 and 3 |
 | Turrets | not begun: 1.00 and 0.97 without any of them |
 
-## What is next
+## Puddles and flyers: not worth it
 
-In sector 27 the puddles (54 in a picture, four sprites each) are at most some 4 in 100 of a frame, and the small flyers as much, by what drawing them costs. Neither is built. How much a frame has without either isn't measured: the runs for that never began (below).
+By what drawing one costs, the 54 puddles of sector 27 and its small flyers looked worth some 4 in 100 of a frame each. So each was left out altogether, which is the most that any cheaper way could gain (`pair.sh`, three runs each, 300 ticks before the measure). All drawn takes, of the time without them:
 
-- A puddle on a dry floor looks the same for each liquid but for its size (`Liquid.drawPuddle` seeds its random numbers by the liquid), so it could be one cell of a sheet, drawn larger or smaller.
-- A flare or a horizon would need its engines' pulse and its shadow in the sheet too. A zenith's weapons turn, so it doesn't fit.
+| not drawn | the middle ratio | by the means |
+|---|---|---|
+| puddles | 1.01, 0.99, 0.96 | 1.01, 0.96, 1.00 |
+| all flying units | 1.02, 0.99, 1.00 | 0.98, 1.00, 0.99 |
+
+That is nothing that can be measured, so neither was built. Turrets were 0.97 there and 1.00 in the fight, in one run each. Bullets weren't left out by themselves: [sparks.md](sparks.md) has 2 to 3 in 100 for lasers and shrapnel as one sprite each, which is under the bar too.
+Effects were 0.89 in one run, and most kinds of those are one sprite already (`Bursts`).
 
 `pair.sh` waits for good if `lune` isn't on the path (`. tools/env.sh`): its server's log says so, and it doesn't look for that.
