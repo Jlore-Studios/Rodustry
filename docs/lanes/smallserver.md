@@ -58,27 +58,35 @@ lune run bench/pair build/before tools/bases/late --ticks 100     # a change, up
 Out for good, since they change the game, show on the screen or were wrong: fewer steps of a way in a tick, AI in every second tick, a field that isn't worked out while nobody walks by it, 20 above, a dump's answer for a
 building that takes a liquid each time ([dispatch.md](dispatch.md)), menders asked right after a pulse (1.00).
 
+## The end of it
+
+One bundle, `lane/smallserver-02-rounds`, against `main` (092ee4fad): interpreted, five runs in turns of each scene, the middle one of them. The hashes are the same in all.
+
+| scene | of the time | a tick, mean | the middle tick | 95 in 100 within | 99 in 100 within | instructions an update |
+|---|---|---|---|---|---|---|
+| hex5, minute 5 of a round | **0.774** | 8.18 → 6.39 ms | 7.65 → 5.83 | 11.53 → 9.81 | 14.19 → 12.30 | 990,177 → 748,078 |
+| hex15 | **0.723** | 8.61 → 6.43 | 7.96 → 5.78 | 12.23 → 9.77 | 18.95 → 16.65 | 1,037,806 → 717,923 |
+| hex30 | **0.688** | 8.07 → 5.75 | 7.46 → 5.13 | 11.07 → 8.81 | 15.53 → 12.81 | 1,039,314 → 683,007 |
+| hex, the denser fight | **0.967** | 13.84 → 13.41 | 12.66 → 12.25 | 23.72 → 23.24 | 27.81 → 27.15 | 1,633,238 → 1,577,184 |
+| late | **0.960** | 32.39 → 30.73 | 31.82 → 30.16 | 39.05 → 37.13 | 42.81 → 39.63 | 4,159,514 → 3,711,072 |
+| crowd | **0.994** | 20.13 → 19.92 | 18.96 → 18.78 | 27.67 → 27.38 | 31.36 → 29.54 | not counted at the end |
+
+Nearly all of a round's gain is the ruins. The late game got no pull request of its own, since its changes came to 2 or 3 in 100 there: the two that are worth it are in this one. In the crowd nothing is left that is worth it.
+
 ## What is in it
 
-One commit each. "Alone" is against `main` with nothing else changed, the middle of the ratios in five runs in turns, on the scene named. "Count" is how many interpreted instructions an update of that scene
-takes (`bench/instructions.sh`), which has no noise: a timing here is off by 1 or 2 in 100 from one run to the next.
+One commit each. "Alone" is against `main` with nothing else changed, the middle of the ratios of each run in turns. A timing is off by 1 or 2 in 100 from one run to the next.
 
-| | what | scene | alone | count |
-|---|---|---|---|---|
-| 1 | **Ruins rest**: conveyors, drills, turrets and generators of nobody's team are turned off for good, and each had its update in every tick. A round of Hex PvP has some hundred of them | hex5 | see the bundle | 990,177 → 790,381 |
-| | | hex15 | see the bundle | 1,037,806 → 766,702 |
-| | | hex30 | see the bundle | 1,039,314 → 733,827 |
-| 2 | `Building.findClosestEdge` measures in place | hex15 | 0.966, 0.953, 0.975, 0.958, 0.971 | |
-| 3 | Belts and ducts round by a vector, as the rest of the game does | factory | 0.998, 0.974, 0.978, 0.980, 0.980 | |
-| | | ducts | 0.995, 0.940, 0.937 | |
-| 4 | `ControlPathfinder.getPathPosition` works out its ray only where it casts one | hex | 0.999, 0.976, 0.992, 0.987, 0.977 | |
-| 5 | `ObjectMap.get` remembers where a key is | hex | 0.955, 0.974, 0.970, 0.990, 0.990 | |
-| 6 | Units and rays find their tile in place | hex | 0.991, 0.986 | |
-| | | crowd | 0.998, 0.974, 0.992 | |
-| 7 | `TypeIO.writeController` asks for stances only where there are any | hex | in the noise | 1.6 in 100 fewer |
-| 8 | What rests asks the random source in one step (`Idle.drawn`) | hex15 | in the noise | 0.9 in 100 fewer |
-| 9 | `Pathfinder`'s fields are searched in a table (row 30 above) | late | 0.998, 0.962, 0.988, 0.970, 0.979 | 6.4 in 100 fewer |
-| 10 | A boost's end, a timer and a warmup are worked out for all the passes that one rested, and not pass by pass (`Idle`'s `settle`, `timer`, `lerps`) | late | 0.994, 0.993, 0.976, 0.971, 1.007 | 3.3 in 100 fewer |
+| | what | scene | alone |
+|---|---|---|---|
+| 1 | **Ruins rest**: conveyors, drills, turrets and generators of nobody's team are turned off for good, and each had its update in every tick | hex15 | 0.775, 0.763, 0.773, 0.768, 0.762 |
+| 2 | `Building.findClosestEdge` measures in place | hex15 | 0.966, 0.953, 0.975, 0.958, 0.971 |
+| 3 | Belts and ducts round by a vector, as the rest of the game does | factory | 0.998, 0.974, 0.978, 0.980, 0.980 |
+| | | ducts | 0.995, 0.940, 0.937 |
+| 4 | `ControlPathfinder.getPathPosition` works out its ray only where it casts one | hex | 0.999, 0.976, 0.992, 0.987, 0.977 |
+| 5 | `ObjectMap.get` remembers where a key is | hex | 0.955, 0.974, 0.970, 0.990, 0.990 |
+| 6 | `Pathfinder`'s fields are searched in a table (row 30 above). 16 bytes a tile for each field and not 8 | late | 0.998, 0.962, 0.988, 0.970, 0.979 |
+| 7 | A boost's end, a timer and a warmup are worked out for all the passes that one rested, and not pass by pass (`Idle`'s `settle`, `timer`, `lerps`). Just at the bar | late | 0.994, 0.993, 0.976, 0.971, 1.007 |
 
 What is kept from one tick for the next, and the test that fails when it goes stale: that ruins are off (`IdleRuins.spec`), and the slot of a key (`ObjectMap.spec`, and `get` looks whether the key is still
 there). All else keeps nothing.
@@ -89,6 +97,9 @@ there). All else keeps nothing.
 |---|---|
 | The walk over all places reads one list (row 1) | It passes over runs of 3 on average between two that are awake. By count it saves 0.5 in 100 of late, and a dozen places in `Idle` and `BeltFlow` would have to keep that list |
 | Menders and domes rest while their light is on its way, and right after a pulse (the rest of row 2) | 70 fewer updates of menders in each update of late, and as many more questions, wakes and changes in their power graphs: 3,844,000 → 3,861,000 instructions. Only right after a pulse: 0.1 in 100 fewer |
+| Units and rays find their tile in place (it was in the bundle, and is reverted) | hex: 0.994, 0.989, 0.998, 0.997, 0.995 |
+| `TypeIO.writeController` asks for stances only where there are any (reverted) | 1.6 in 100 fewer instructions of hex, but 1.000, 0.993, 0.996, 0.999, 1.004 |
+| What rests asks the random source in one step, `Idle.drawn` (reverted) | 0.9 in 100 fewer instructions of hex15, but 0.998, 0.990, 1.011, 0.980, 0.998 |
 | A dome's boost of one that rests as one step (half of row 2) | 0.6 in 100 fewer instructions of late, and no time: 0.979, 0.985, 1.005, 1.004, 1.011 |
 | The trees of units take a box as two vectors and add in place (rows 16 and 18) | 1.4 in 100 fewer instructions in the crowd and 0.5 in late, and no time: 1.019, 0.994, 0.996, 0.975, 1.030 |
 | Teams that never had anybody (row 23) | 0.05 ms of 7.7 in hex15 |
@@ -109,4 +120,11 @@ sh tools/before.sh origin/main build/before               # then ln -s the kept 
 lune run bench/pair build/before hex15 --ticks 150 --swap 1    # in turns: --swap 0 and 1
 ```
 
+An instruction count has no noise, but it isn't time: a `vector.create` counts as about one instruction and takes longer. A change is chosen by its five runs, and the count only says where to look.
+
 `WARM=20` is too short for late: the menders only come to rest after some 40 updates.
+
+## Where it stands
+
+Done, and nothing is left on the table that reached 0.7 in 100 when it was measured. A new session has only the pull request to look after. The branch was checked against the open pull requests of the day (#701 to #708) and merges with
+each of them.
