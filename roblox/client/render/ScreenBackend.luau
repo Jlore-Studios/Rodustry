@@ -35,6 +35,10 @@ local NOWHERE = -math.huge
 -- The color of an image that isn't there, so that it is seen to be missing.
 local MISSING = Color3.new(1, 0, 1)
 
+-- What a color runs from, at the left, and to, and how clear it is there.
+-- told: whether Roblox has been.
+type Run = { gradient: UIGradient, from: Color3, clear: number, to: Color3, toClear: number, told: boolean }
+
 type ScreenSprite = {
 	look: Backend.Look,
 	-- What is moved: the image, the rectangle, or the character (its shadow, when it has one, with the character in it).
@@ -46,6 +50,8 @@ type ScreenSprite = {
 	rim: { ImageLabel }?,
 	asset: Assets.Asset?,
 	letter: Letters.Letter?,
+	-- Of a rectangle whose color runs to another.
+	run: Run?,
 	-- Of an image that repeats, which is in a frame (object): what it shows, u, v, u2 and v2.
 	shows: { number }?,
 	-- What a cut character is in, which clips it.
@@ -92,6 +98,8 @@ export type ScreenBackend = typeof(setmetatable(
 	},
 	ScreenBackend
 ))
+
+ScreenBackend.runs = true
 
 -- order: what the gui is in front of, among other ScreenGuis.
 function ScreenBackend.new(assets: Assets.Assets, parent: Instance, order: number?): ScreenBackend
@@ -193,6 +201,12 @@ local function triangle(self: ScreenBackend): Content?
 	return self.triangle
 end
 
+-- Whether what triangles have in common is to be covered (SpriteFrame.join): each is rounded to whole pixels by itself, so
+-- that two that touch leave gaps. Not where no triangle is seen.
+function ScreenBackend.joins(self: ScreenBackend): boolean
+	return triangle(self) ~= nil
+end
+
 local plain = Letters.plain
 
 local NONE: { ImageLabel } = {}
@@ -252,6 +266,7 @@ function ScreenBackend.create(self: ScreenBackend, look: Backend.Look): ScreenSp
 		rim = nil,
 		asset = nil,
 		letter = nil,
+		run = nil,
 		shows = nil,
 		window = nil,
 		x = 0,
@@ -319,6 +334,19 @@ function ScreenBackend.create(self: ScreenBackend, look: Backend.Look): ScreenSp
 			plain(frame)
 			if look.kind == "image" then
 				frame.BackgroundColor3 = MISSING
+			elseif look.runs then
+				local gradient = Instance.new("UIGradient")
+				frame.BackgroundColor3 = Color3.new(1, 1, 1)
+				frame.BackgroundTransparency = 0
+				gradient.Parent = frame
+				sprite.run = {
+					gradient = gradient,
+					from = Color3.new(),
+					clear = 0,
+					to = Color3.new(),
+					toClear = 0,
+					told = false,
+				}
 			end
 			sprite.object = frame
 		end
@@ -340,6 +368,13 @@ function ScreenBackend.setSize(self: ScreenBackend, sprite: ScreenSprite, width:
 end
 
 function ScreenBackend.setPart(self: ScreenBackend, sprite: ScreenSprite, u: number, v: number, u2: number, v2: number)
+	local run = sprite.run
+	if run ~= nil then
+		run.to = Color3.fromRGB(bit32.extract(u, 0, 8), bit32.extract(u, 8, 8), bit32.extract(u, 16, 8))
+		run.toClear, run.told = 1 - v, false
+		change(self, sprite)
+		return
+	end
 	local shows = sprite.shows
 	if shows ~= nil then
 		shows[1], shows[2], shows[3], shows[4] = u, v, u2, v2
@@ -366,7 +401,7 @@ function ScreenBackend.setCut(
 end
 
 function ScreenBackend.setColor(
-	_self: ScreenBackend,
+	self: ScreenBackend,
 	sprite: ScreenSprite,
 	red: number,
 	green: number,
@@ -375,8 +410,12 @@ function ScreenBackend.setColor(
 )
 	local color, clear = Color3.new(red, green, blue), 1 - alpha
 	local letter, image = sprite.letter, sprite.image
+	local run = sprite.run
 	if sprite.look.scene ~= nil then
 		return
+	elseif run ~= nil then
+		run.from, run.clear, run.told = color, clear, false
+		change(self, sprite)
 	elseif letter ~= nil then
 		Letters.color(letter, sprite.look, color, alpha)
 	elseif image ~= nil and sprite.asset ~= nil then
@@ -510,7 +549,12 @@ end
 local function place(self: ScreenBackend, sprite: ScreenSprite)
 	local object, width, height = sprite.object, sprite.width, sprite.height
 	local bottomCut, topCut = sprite.cutBottom, sprite.cutTop
-	local letter, down = sprite.letter, 0
+	local letter, down, run = sprite.letter, 0, sprite.run
+	if run ~= nil and not run.told then
+		run.told = true
+		run.gradient.Color = ColorSequence.new(run.from, run.to)
+		run.gradient.Transparency = NumberSequence.new(run.clear, run.toClear)
+	end
 	if letter ~= nil then
 		down = Letters.fit(letter, sprite.look, height)
 	elseif sprite.look.kind == "glyph" then

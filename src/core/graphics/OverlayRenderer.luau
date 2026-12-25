@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/graphics/OverlayRenderer.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: CoreEdge.displayed is a function of the player's team; a client may have fewer indicators (apart).
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: CoreEdge.displayed is a function of the player's team; a client may have fewer indicators (apart), and works out the screen's middle once for all of them.
 
 -- What the player sees over the world: which way others are, what the cursor is on, the range of enemy cores and spawns,
 -- and what an item would be dropped into. The input handler (Vars.control.input) draws its own parts from here.
@@ -178,23 +178,36 @@ function OverlayRenderer.drawTop(self: OverlayRenderer)
 
 		if Core.settings:getBool("indicators") and not state.rules.fog then
 			table.clear(pointed)
-			Groups.unit:each(function(unit: any)
-				if unit.team ~= player.team and not onScreen(unit.x, unit.y) and not unit:isLocal() then
-					Tmp.v1:set(unit.x, unit.y):sub(player):setLength(indicatorLength)
-					local angle, apart = Tmp.v1:angle(), OverlayRenderer.apart
+			-- onScreen, whose rectangle is the same for all of them.
+			local wide, high = f32(camera.width * f32(0.9)), f32(camera.height * f32(0.9))
+			local left = f32(camera.position.x - f32(wide / 2))
+			local bottom = f32(camera.position.y - f32(high / 2))
+			local right, top = f32(left + wide), f32(bottom + high)
+			local own, apart, units = player.team, OverlayRenderer.apart, Groups.unit.array
+			local px, py = player:getX(), player:getY()
+			for i = 1, units.size do
+				local unit = units.items[i]
+				local x, y = unit.x, unit.y
+				if
+					unit.team ~= own
+					and not (left <= x and right >= x and bottom <= y and top >= y)
+					and not unit:isLocal()
+				then
 					if apart ~= nil then
-						local way = unit.team.id * 1000 + angle // apart
+						-- Most of a crowd ends here, so the angle comes before the mark itself.
+						local way = unit.team.id * 1000 + math.deg(math.atan2(y - py, x - px)) % 360 // apart
 						if pointed[way] then
-							return
+							continue
 						end
 						pointed[way] = true
 					end
 
+					Tmp.v1:set(x, y):sub(player):setLength(indicatorLength)
 					Lines.stroke(1, unit.team.color)
-					Lines.lineAngle(player.x + Tmp.v1.x, player.y + Tmp.v1.y, angle, 3)
+					Lines.lineAngle(player.x + Tmp.v1.x, player.y + Tmp.v1.y, Tmp.v1:angle(), 3)
 					Draw.reset()
 				end
-			end)
+			end
 		end
 		Core.batch:own(nil)
 	end

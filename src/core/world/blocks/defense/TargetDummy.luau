@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/TargetDummy.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: turrets that aim at its unit are told of its new team (Marks.lost).
 
 -- Tethers an invulnerable dummy unit and reports the damage per second it takes: a DPS meter for
 -- testing turrets.
@@ -25,6 +25,7 @@ local Draw = require("../../../arc/graphics/g2d/Draw")
 local Drawf = require("../../../graphics/Drawf")
 local Fx = require("../../../content/Fx")
 local Layer = require("../../../graphics/Layer")
+local Marks = require("../../../entities/Marks")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Strings = require("../../../arc/util/Strings")
@@ -198,6 +199,10 @@ function TargetDummyBuild.updateTile(self: any)
 	if unit ~= nil then
 		unit:updateBoosting(self.boosting)
 		unit.armor = self.unitArmor
+		if unit.team ~= self.unitTeam then
+			-- turrets that rest while they aim at it (AimRest) may have to let go of it
+			Marks.lost(unit)
+		end
 		unit.team = self.unitTeam
 		unit.hitSize = self.dummySize
 

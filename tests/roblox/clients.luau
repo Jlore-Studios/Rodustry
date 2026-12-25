@@ -19,6 +19,7 @@ local Log = require("../../src/core/arc/util/Log") :: any
 local MenuFragment = require("../../src/core/ui/fragments/MenuFragment") :: any
 local MapObjectives = require("../../src/core/game/MapObjectives") :: any
 local OverlayRenderer = require("../../src/core/graphics/OverlayRenderer") :: any
+local Teams = require("../../src/core/game/Teams") :: any
 local SettingsMenuDialog = require("../../src/core/ui/dialogs/SettingsMenuDialog") :: any
 local NetClient = require("../../src/core/core/NetClient") :: any
 local PerfCounter = require("../../src/core/core/PerfCounter") :: any
@@ -30,6 +31,7 @@ local sounds = require("./sounds")
 local Scl = require("../../src/core/arc/scene/ui/layout/Scl") :: any
 local Threads = require("../../src/core/arc/util/Threads")
 local UI = require("../../src/core/core/UI") :: any
+local UnitSteps = require("../../src/view/UnitSteps") :: any
 local Vars = require("../../src/core/Vars") :: any
 local Version = require("../../src/core/core/Version") :: any
 
@@ -276,6 +278,7 @@ function clients.playing(phone: boolean, test: (shown: Shown) -> (), ready: ((pl
 		Threads.setBeside(nil)
 		FloorRenderer.jumps = false
 		BlockRenderer.joins, BlockRenderer.later, OverlayRenderer.apart = false, false, nil
+		Teams.LOOKS, Teams.COUNT, UnitSteps.RANKS = 0, 10, 0
 		SettingsMenuDialog.once, MenuFragment.black = false, nil
 		Logic.updateUnits, Logic.updateBuildings, Logic.updateTeamStats, Effect.spares = nil, nil, nil, nil
 		Logic.updateGraphs, Logic.updateBullets, Logic.updateEffects, Logic.updateAll = nil, nil, nil, nil

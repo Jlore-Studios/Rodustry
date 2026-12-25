@@ -3,6 +3,12 @@
 -- What happens in the worlds of tools/agree besides what they do by themselves. An order is plain data, so that a world and its orders can be written
 -- down and made smaller (shrink.luau): `do` says what, and where is a tile, never a building, which may be another by then. The parity scenarios'
 -- actions (tools/parity/lib.luau) are here too, and what those lack: what boosts, slows, freezes, carries off, fills, empties and drains.
+-- What lives on Erekir, where a sector's orders bring these instead of Serpulo's.
+local EREKIR = string.split(
+	"stell locus precept vanquish conquer merui cleroi anthicus tecta collaris elude avert obviate quell disrupt evoke incite emanate",
+	" "
+)
+
 return function(load: (path: string) -> any, world: () -> any): (what: any) -> string?
 	local lib = load("tools/parity/lib")
 	local Vars = load("src/core/Vars")
@@ -10,6 +16,7 @@ return function(load: (path: string) -> any, world: () -> any): (what: any) -> s
 	local Num, Mathf = load("src/core/java/Num"), load("src/core/arc/math/Mathf")
 	local InputHandler = load("src/core/input/InputHandler")
 	local Damage = load("src/core/entities/Damage")
+	local Idle = load("src/core/entities/Idle")
 	local BuildPlan = load("src/core/entities/units/BuildPlan")
 	lib.begin()
 
@@ -40,6 +47,17 @@ return function(load: (path: string) -> any, world: () -> any): (what: any) -> s
 		local found = Vars.world:build(what.x, what.y)
 		return if found ~= nil and not found.dead then found else nil
 	end
+	-- All that stand, by their tiles.
+	local function standing(): { any }
+		local all, tiles = {}, Vars.world.tiles
+		for i = 0, tiles.width * tiles.height - 1 do
+			local tile = tiles:geti(i)
+			if tile.build ~= nil and tile.build.tile == tile then
+				table.insert(all, tile.build)
+			end
+		end
+		return all
+	end
 	-- What it takes, by its own word: some of each, up to `most` of one.
 	local function fill(one: any, most: number)
 		for _, item in Vars.content:items() do
@@ -62,6 +80,14 @@ return function(load: (path: string) -> any, world: () -> any): (what: any) -> s
 				end
 			end
 		end
+	end
+	-- A type of units by its name, or if those die in this world's environment, as all of Serpulo's do on Erekir, another that lives there.
+	local function lives(name: string, other: string?): any
+		local kind = Vars.content:unit(name)
+		if kind:supportsEnv(Vars.state.rules.env) then
+			return kind
+		end
+		return Vars.content:unit(other or if name == "poly" then "incite" else EREKIR[kind.id % #EREKIR + 1])
 	end
 	local function unit(what: any): any
 		local all = Groups.unit
@@ -112,6 +138,38 @@ return function(load: (path: string) -> any, world: () -> any): (what: any) -> s
 			local one = build(what)
 			if one ~= nil then
 				fill(one, what.most)
+			end
+		end,
+		-- A map's ruins are the player's and work, and so does what stands outside the part of it that is open yet.
+		revived = function()
+			Vars.state.rules.limitMapArea = false
+			for _, one in standing() do
+				if one.team == Team.derelict then
+					one:changeTeam(Vars.state.rules.defaultTeam)
+				end
+				if not one.enabled and one:allowUpdate() then
+					Idle.changed(one)
+					one.enabled = true
+				end
+			end
+		end,
+		-- All of the player's buildings get a little of what they take, and batteries a charge.
+		stocked = function(what)
+			for _, one in standing() do
+				if one.team == Vars.state.rules.defaultTeam then
+					fill(one, what.most)
+					if one.block.consPower ~= nil and one.block.consPower.buffered then
+						one.power.graph:chargeBatteries(what.most * 100)
+					end
+				end
+			end
+		end,
+		-- as somebody's hand does
+		given = function(what)
+			local one, item = build(what), Vars.content:item(what.item)
+			local amount = if one ~= nil and one.items ~= nil then one:acceptStack(item, what.amount, nil) else 0
+			if amount > 0 then
+				one:handleStack(item, amount, nil)
 			end
 		end,
 		emptied = function(what)
@@ -183,7 +241,7 @@ return function(load: (path: string) -> any, world: () -> any): (what: any) -> s
 		carried = function(what)
 			local one = build(what)
 			if one ~= nil then
-				local by = Vars.content:unit(what.by or "oct"):spawn(one.team, one.x, one.y)
+				local by = lives(what.by or "oct", "emanate"):spawn(one.team, one.x, one.y)
 				InputHandler.pickedBuildPayload(by, one, true)
 			end
 		end,
@@ -204,7 +262,7 @@ return function(load: (path: string) -> any, world: () -> any): (what: any) -> s
 			)
 		end,
 		come = function(what)
-			local one = Vars.content:unit(what.type):spawn(team(what.team), what.x * 8, what.y * 8)
+			local one = lives(what.type):spawn(team(what.team), what.x * 8, what.y * 8)
 			if what.command ~= nil and one.controller.command ~= nil then
 				one.controller:command(load("src/core/ai/UnitCommand")[what.command .. "Command"])
 			end

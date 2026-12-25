@@ -47,6 +47,17 @@ return {
 	["works whose power comes and goes are the same with every shortcut as with none"] = function()
 		same(2, { "dim" }, 150, 0)
 	end,
+	["belts that run empty and wake are the same when orders come in bursts, and without the net under a forgotten wake"] = function()
+		local played = settings(200, 0)
+		played.bare = true
+		local result = run.play(crowd.make(3, 1, { "trickle" }, 250, 200, nil, false, true), played)
+		if result.at ~= nil then
+			compare.print(result.compared :: any)
+			error(
+				`they differ after update {result.at}: lune run tools/agree crowd=3 across=1 more=250 updates=200 length=uneven net=0 bursts=1 themes=trickle`
+			)
+		end
+	end,
 	["world processors that meddle in the middle of an update do it alike to those that rest"] = function()
 		same(5, { "units" }, 100, 0, true)
 	end,

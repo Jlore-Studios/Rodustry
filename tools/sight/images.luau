@@ -22,10 +22,15 @@ local Images = {}
 
 export type Images = {
 	assets: { [string]: any },
+	-- The same as tools/upload writes it, of upstream's sprites.
+	text: string?,
 	service: any,
 	pixelsOf: (uri: string) -> paint.Pixels?,
 	nameOf: (uri: string, u: number, v: number) -> string,
 }
+
+-- How large an icon is that is made up.
+local ICON = 48
 
 -- Whether upstream's packer has been run here.
 function Images.packed(): boolean
@@ -147,6 +152,7 @@ function Images.new(world: any, real: boolean): Images
 		end
 		local text = string.match((lib.module(host, packed, ids)), "%[%[\n(.*)%]%]")
 		self.assets = world.load("roblox/client/render/Assets").parse(text)
+		self.text = text
 		for name, asset in self.assets do
 			pages[asset.image] = pages[asset.image] or {}
 			table.insert(pages[asset.image], { name = name, asset = asset })
@@ -158,6 +164,15 @@ function Images.new(world: any, real: boolean): Images
 		self.assets = setmetatable({}, {
 			__index = function(all: any, name: any): any
 				local uri = `rbxasset://{name}`
+				if string.sub(name, 1, 10) == "icon-font/" then
+					-- An icon of the font, which the packer draws as large as it is.
+					loaders[uri] = function(): paint.Pixels
+						return { width = ICON, height = ICON, data = madeUp(name, ICON, ICON, 0, 0, ICON, ICON) }
+					end
+					local asset = { image = uri, width = ICON, height = ICON }
+					rawset(all, name, asset)
+					return asset
+				end
 				local size = files[`sprites/{name}`]
 				if size ~= nil then
 					local wide, high = size[1], size[2]

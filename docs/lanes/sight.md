@@ -17,6 +17,7 @@ the server have it, doesn't do it: `roblox/client/init.client.luau` turns it on 
 | It waits longer under a dialog | `Behind.waits` returning 0 |
 | It waits longer on a slow client (`Slow.STEPS`) | `Slow.waits` returning 0 |
 | Cells of sheets go to the backend as one file (`DrawList.File`) | `Stage.FILES = false` |
+| A sprite takes a part of its own size, however far down its pool, before the next one | `WorldView.SIZES = false` |
 | All of it below but `sees`, `rests` and `drawGroup` at once | the setting `pixelate`, which has upstream's own way through a buffer: `Stage.game` then takes the board, pictures, bursts, lasers and files away |
 | Belts stand as parts, one for each picture (`Board`, `render/BoardParts`) | `list.board = nil` as `Stage`'s `draw` has made it |
 | A unit's body is kept while it stays as it is (`Pictures`) | `list.pictures = nil`, there too |
@@ -119,6 +120,34 @@ chat), and compares what the interface shows with what it shows when all of it i
 `tests/roblox/Sight.spec.luau` is the quick part, with made-up sprites: a crowd that stands, is hit and shrinks, and effects, and that the tool
 sees one that is two units off. It fails without the fix of #677.
 
+### The interface beside upstream's own
+
+`faces` can't see what is wrong each time. `lune run tools/sight/interface LIST SIZE` holds the same screens to upstream's: it runs the scene of
+`src/core` once more as upstream does, into one list, and reads that as SpriteBatch would draw it, with its scissors, blending and mix color
+(`listed.luau`); and it reads the client's objects as Roblox would show them (`gui.luau`). Both become things on the screen, and where the two don't have the
+same in the same order, both are painted and compared (`items.luau`). It looks while a screen opens and closes, halfway and further, once it
+stands, right after each of two rounds of changes behind it, and after it closed. What differs only until all is drawn anew is told as "late". A text
+is held by its box, color and string: each letter has a made-up picture. `PART`, `SCALE` (percent), `ONLY` and `PICTURES` are in its header.
+
+The sizes are those of `faces`, and `low` (1100 by 420) and `upright` (a phone, 393 by 852). A list more is `hands`: toasts, words over the game, a boss, a tooltip,
+lists that are rolled, sliders that are dragged, a text that is chosen.
+
+What it leaves out: the planets, which are `globe`'s; the menu's background, but at `window`, where its tiles lie on whole pixels; and a dialog
+that fades as one buffer. A shade within 70 of 255 at the edge of what is turned is excused, if both have an edge there.
+
+What it tells and is none that a player sees, all of a few pixels:
+
+- A row at the edge of a list that is rolled: an icon that ends between two pixels there is cut to one of them.
+- The ends of the ring around the player's health, whose pieces are rounded each by itself.
+- Faint lines in shapes of several triangles about halfway through a fade. (Look at the picture before you put something here: these were lines
+  of full strength through the loading screen's stripes at first, and passed for this.)
+- The logic editor's soft shadows as they open, and a unit's mark that sticks out a little at the small map's edge: a turned image isn't cut.
+- The editor's floor comes piece by piece after it opens (`Charts`, 10 ms a frame), and its grid lies half a pixel off.
+
+`tests/roblox/SightInterface.spec.luau` is the quick part, 11 seconds, with made-up images. Seven faults were planted, and it told of each: flat colors
+for the picker's bars, no strips over shared edges, no white images for the marks on the small map, all on one level, images a third too solid,
+images without their color, and nothing cut by a scissor.
+
 ### The planets and the launch
 
 `lune run tools/sight/globe [moment ...]` has moments of the campaign's planets (`tools/sight/planets.luau`): both planets by day, from the side
@@ -151,7 +180,7 @@ each of the fixes 4 to 7 below was taken out: every one was told of.
 
 ## What was run, and what it found
 
-**Nine faults**, each with a spec that failed before:
+**Ten faults**, each with a spec that failed before:
 
 1. #677: a unit that is hit or healed in a crowd (four of a type or more) flashed white or green all over, with its team's color gone.
 2. #678: a vent or a tree on the border of two squares of the floor was cut off at it.
@@ -163,6 +192,19 @@ each of the fixes 4 to 7 below was taken out: every one was told of.
 7. #694: the sides of a sector that is chosen or under the mouse showed through the ground, and a locked one lit up.
 8. #696: a core that lands or starts pulsed, and its clouds ended short of the screen, whenever the game's frame took several of the screen's.
 9. #697: in the first and last third of a second of that, it swelled to twice its size, with Roblox's sky beside the clouds.
+10. Units on the small and the large map were their own dark icons, tinted, where upstream fills their shape with their team's color. The interface
+   had no white images (`Whites`), which the world shows such a color with.
+11. The bars beside a player's health had dark hairlines through them: Roblox rounds each turned triangle to whole pixels by itself, so two
+   that touch leave gaps. A strip covers what they have in common (`ScreenBackend.joins`). So had the loading screen's
+   stripes for the half second in which it fades: on what isn't opaque the strip is clearer than the shape, since it shows twice beside a gap.
+12. The color picker's bars for saturation, brightness and alpha were one flat color, a quad's average, where upstream's run from one color to the
+   other. A rectangle's color may run now, on the screen (`Backend.Look.runs`, a UIGradient).
+13. In Roblox alone, seen in Studio: in single pictures of a large fight triangles and bars lay in wrong places, large and over other things. A pool
+    gave its parts away in order, so when something came or went, all after it were other parts, and Roblox shows a part's place at once and
+    its size a picture later when it is busy. No tool here can see that: the pictures compare what the parts are told. What it can count is how
+    many parts are told a size that is far from the one they had (by more than 4 units): 59 a frame in `tools/play/fight.txt` and 27 in
+    `throng.txt`, and 10 and 6 since. Tried and left out: an index of all sizes in every pool (7% of the fight's frame), and what is nearly right
+    before what is right on sheets (twice the writes in the crowd, and no faster). `Size` written a frame: 190 to 163, and 126 to 57.
 
 ### The world
 
@@ -202,7 +244,18 @@ Each screen as it opened, after each of two rounds of changes behind it, and aft
 | `campaign` (the planets, sectors, a launch) | 20 | 20, at `small` | 40 s |
 | `players` | 16 | 16 | 15 s |
 
-Four processes at once make that a quarter. What is told, and is none:
+Four processes at once make that a quarter. Beside upstream's own scene (`interface`), some 6,000 looks:
+
+| Size | Lists |
+| --- | --- |
+| `window` | `game`, `full`, `menu`, `editor`, `players`, `categories`, `hints`, `blocks` (parts 1 and 2 of 8), `campaign`, `hands`; at a scale of 150 % `menu` (half), `editor` (a third), `game`; at 70 % `menu` (a sixth), `campaign` |
+| `phone` | `menu`, `full`, `editor`, `game`, `players`, `campaign`, `hints` (a quarter), `categories` (half), `hands`; at 150 % `blocks` (an eighth), `game` (half); at 70 % `game` |
+| `upright` | `menu`, `full` (half), `editor` (a third), `game`, `players` (half), `blocks` (an eighth), `hands` |
+| `low` | `game`, `full` (half), `editor` (a third), `campaign`, `hints` (a quarter); at 150 % `hands` |
+
+It found the faults 10 to 12, and since they are mended nothing that a player sees. What isn't in the table wasn't run.
+
+What `faces` tells, and is none:
 
 - `over`: a letter more of the text that types itself, since the second picture is two frames later.
 - `campaign: the planets`: an orbit moves a pixel a frame, and one of its pieces leaves the screen between the two pictures.
@@ -236,6 +289,6 @@ down, and the player's unit after it. The camera saw what was drawn in each.
 ### To go on from here
 
 Nothing is open. The next to run it: after a lane adds a short way, put it in the lists above and in `Eye`'s `short`, and run the scenes it
-touches, or all of them (a quarter of an hour), and `faces game window` for the interface (half a minute). After a change to `Scene`, `Flat`, `Globe`, `Air` or `Fills` run `tools/sight/globe`,
+touches, or all of them (a quarter of an hour), and `faces game window` and `interface game window` for the interface (a minute). After a change to `Scene`, `Flat`, `Globe`, `Air` or `Fills` run `tools/sight/globe`,
 and after one to `SpriteFrame` or `Stage`'s camera `tools/sight/launch`. Read the counts of sheets at each
 scene's end before a zero is believed. A new difference is a fault unless it has a name and a reason in `allowed.luau`.

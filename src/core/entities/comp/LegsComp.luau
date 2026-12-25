@@ -1,16 +1,15 @@
 --!strict
 --!native
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/comp/LegsComp.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: resetLegs' two are one method, and update() has Luau's vectors for places.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: resetLegs' two are one method, update() has Luau's vectors for places, and a foot that comes down is in Footfall.
 
 -- A unit on many legs: each foot stays where it stands while the body moves, until its group steps.
 --
 --   - resetLegs() and resetLegs(legLength) are one method. The arrays legs and Java's index i keep their meaning, i
 --     from 0: legs[i + 1] is Java's legs[i].
 local Angles = require("../../arc/math/Angles")
-local Color = require("../../arc/graphics/Color")
-local Effect: any = require("../Effect")
 local EntityCollisions = require("../EntityCollisions")
+local Footfall = require("../Footfall")
 local Fx: any = require("../../content/Fx")
 local HitboxComp = require("./HitboxComp")
 local InverseKinematics = require("../../graphics/InverseKinematics")
@@ -20,7 +19,6 @@ local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
 local PosComp = require("./PosComp")
 local RotComp = require("./RotComp")
-local Rules = require("../../game/Rules")
 local Time = require("../../arc/util/Time")
 local Tmp = require("../../arc/util/Tmp")
 local UnitComp = require("./UnitComp")
@@ -29,12 +27,6 @@ local lazy = require("../../java/lazy")
 
 local damage = lazy(function(): any
 	return (require :: any)("../Damage")
-end)
-local blocks = lazy(function(): any
-	return (require :: any)("../../content/Blocks")
-end)
-local constructBlock = lazy(function(): any
-	return (require :: any)("../../world/blocks/ConstructBlock")
 end)
 
 -- Num.f32, which the compiler inlines only from its own module.
@@ -137,6 +129,10 @@ function LegsComp.destroy(entity: any)
 	local Damage = damage()
 	local type = entity.type
 	local legExplodeRad = f32(f32(type.legRegion.height / 4) / f32(1.45))
+
+	if entity.asksLegs then
+		entity.asksLegs(entity)
+	end
 
 	--create effects for legs being destroyed
 	for i, l in entity.legs do
@@ -302,39 +298,7 @@ function LegsComp.update(entity: any)
 		if l.group ~= group then
 			--create effect when transitioning to a group it can't move in
 			if not move and (moving or not type.legContinuousMove) and i % div == l.group then
-				local tile = Vars.world:tileWorld(foot.x, foot.y)
-				if not Vars.headless and Vars.player ~= nil and not entity:inFogTo(Vars.player.team) then
-					local floor = if tile == nil then blocks().air:asFloor() else tile:floor()
-					local floorColor = if tile == nil then Color.clear else tile:getFloorColor()
-					if floor.isLiquid and tile ~= nil and tile:block() == blocks().air then
-						floor.walkEffect:at(l.base.x, l.base.y, type.rippleScale, floorColor)
-						floor.walkSound:at(entity.x, entity.y, 1, floor.walkSoundVolume)
-					else
-						Fx.unitLandSmall:at(l.base.x, l.base.y, type.rippleScale, floorColor)
-						type.stepSound:at(
-							l.base.x,
-							l.base.y,
-							f32(type.stepSoundPitch + Mathf.range(type.stepSoundPitchRange)),
-							type.stepSoundVolume
-						)
-					end
-
-					--shake when legs contact ground
-					if type.stepShake > 0 then
-						Effect.shake(type.stepShake, type.stepShake, l.base)
-					end
-				end
-
-				if type.legSplashDamage > 0 and not entity.disarmed then
-					local Damage = damage()
-					local splash = f32(type.legSplashDamage * Rules.unitDamage(Vars.state.rules, entity.team))
-					Damage.damage(entity.team, l.base.x, l.base.y, type.legSplashRange, splash, false, true)
-
-					if tile ~= nil and tile:block().unitMoveBreakable then
-						local ConstructBlock = constructBlock()
-						ConstructBlock.deconstructFinish(tile, tile:block(), entity)
-					end
-				end
+				Footfall.lands(entity, l)
 			end
 
 			l.group = group

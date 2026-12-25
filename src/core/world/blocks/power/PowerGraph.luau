@@ -356,6 +356,8 @@ function PowerGraph.rescale(self: PowerGraph, consumer: number, scale: number)
 		local need = f32(ask * f32(self.needsDelta * scale))
 		self.needs[consumer] = need
 		put(self.needed, consumer, need)
+		-- one that is to have none is told what it would get by its scale, though it needs 0 as before
+		self.gaveDelta = 0 / 0
 	end
 end
 

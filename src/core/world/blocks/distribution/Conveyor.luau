@@ -40,10 +40,8 @@ local Time = require("../../../arc/util/Time")
 local Vars = require("../../../Vars")
 
 -- Num.f32, in this module so that the compiler inlines it: a tick rounds here thousands of times.
-local scratch = buffer.create(4)
 local function f32(x: number): number
-	buffer.writef32(scratch, 0, x)
-	return buffer.readf32(scratch, 0)
+	return vector.create(x, 0).x
 end
 
 local Conveyor = setmetatable({}, Block)
@@ -512,8 +510,8 @@ function ConveyorBuild.updateTile(self: any)
 			nextMax = f32(1 - over)
 		end
 	end
-	-- Whether nothing changes, and where the last item was.
-	local still, last = moved > 0, ys[1]
+	-- Whether nothing changes, and where the last item was. One that is turned off, as a ruin, moves nothing.
+	local still, last = moved > 0 or not self.enabled, ys[1]
 	local minBefore, midBefore = self.minitem, self.mid
 
 	-- i is Java's index, so slot i is ys[i + 1].
@@ -535,7 +533,7 @@ function ConveyorBuild.updateTile(self: any)
 		end
 
 		local x = xs[i + 1]
-		if x ~= 0 then
+		if x ~= 0 and slide ~= 0 then
 			xs[i + 1] = if x > slide then f32(x - slide) elseif x < -slide then f32(x + slide) else 0
 			still = false
 		end

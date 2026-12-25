@@ -20,6 +20,7 @@ local Time: any = require("../../src/core/arc/util/Time")
 local Turrets = require("../../src/view/Turrets")
 local Vars: any = require("../../src/core/Vars")
 local Writes: any = require("../../src/core/arc/util/io/Writes")
+local Zones: any = require("../../src/core/entities/Zones")
 local assert = require("../assert")
 local keep = require("../keep")
 
@@ -311,6 +312,69 @@ return keep({ Core, Vars, Time }, {
 			local two = named(updates, name)
 			assert.truthy(two[1] == 0 and two[2] > 0, `{name}: {two[1]} and {two[2]}`)
 		end
+	end,
+
+	["beam nodes out of view join as they do with all live, so that what is in view has its power"] = function()
+		-- A full battery at 20, 20, and nodes from there to 79, 20: the view begins at 70.
+		local blocks: { Block } = { { "battery", 20, 20 } }
+		for x = 25, 79, 9 do
+			table.insert(blocks, { "beam-node", x, 20 })
+		end
+		local function heard(all: boolean): { string }
+			local out: { string } = {}
+			play({
+				blocks = blocks,
+				frames = 400,
+				all = all,
+				prepare = function(at)
+					at(20, 20).power.status = 1
+				end,
+				each = function(frame, at)
+					local world = Vars.world
+					if frame == 100 then
+						world:tile(43, 20):setBlock(Vars.content:block("air"))
+					elseif frame == 200 then
+						world:tile(43, 20):setBlock(Vars.content:block("beam-node"), at(20, 20).team, 0)
+					elseif frame == 300 then
+						-- A wall that no beam goes through.
+						world:tile(38, 20):setBlock(Vars.content:block("plastanium-wall"), at(20, 20).team, 0)
+					end
+					if frame % 100 == 99 then
+						local graph = at(79, 20).power.graph
+						table.insert(out, `{frame}: {graph.all.size} on it, {graph:getBatteryStored()} stored`)
+					end
+				end,
+			})
+			return out
+		end
+		local all = heard(true)
+		assert.equal(all[1], "99: 8 on it, 4000 stored")
+		assert.equal(all[2], "199: 4 on it, 0 stored")
+		assert.equal(all[3], all[1]:gsub("99", "299", 1))
+		assert.equal(all[4], "399: 5 on it, 0 stored")
+		assert.equal(heard(false), all)
+	end,
+
+	["a diode out of view goes on filling the network before it"] = function()
+		local function stored(all: boolean): number
+			local out = 0
+			play({
+				-- From the battery behind it to the one before it, whose network may well go on to the view.
+				blocks = { { "battery", 20, 20 }, { "diode", 21, 20, 0 }, { "battery", 22, 20 } },
+				frames = 200,
+				all = all,
+				prepare = function(at)
+					at(20, 20).power.status = 1
+				end,
+				each = function(_, at)
+					out = at(22, 20).power.graph:getBatteryStored()
+				end,
+			})
+			return out
+		end
+		local all = stored(true)
+		assert.truthy(all > 100, `{all} with all live`)
+		assert.near(stored(false), all, 1)
 	end,
 
 	["a processor is live with what it is linked to, over a memory cell too"] = function()
@@ -752,6 +816,38 @@ return keep({ Core, Vars, Time }, {
 			end,
 		})
 		assert.truthy(checked > 600 and came > 100, `{checked} frames, {came} came`)
+	end,
+
+	["who is about is looked up every few ticks on a client, in every tick while somebody waits for bullets, and in a world of one's own"] = function()
+		-- How many of the last 32 of 40 ticks did.
+		local function looked(own: boolean, bullets: boolean, every: number?): number
+			local look, wants, count = Zones.look, Zones.wantsBullets, 0
+			keep({ Zones, Idle }, {
+				run = function()
+					Idle.LOOK = every or Idle.LOOK
+					function Zones.look(groups: any)
+						count += 1
+						look(groups)
+					end
+					function Zones.wantsBullets(): boolean
+						return bullets or wants()
+					end
+					play({
+						blocks = { { "duo", 80, 20 } },
+						own = own,
+						frames = 40,
+						each = function(frame)
+							count = if frame == 9 then 0 else count
+						end,
+					})
+				end,
+			}).run()
+			return count
+		end
+		assert.equal(looked(false, false), 32 / Idle.LOOK)
+		assert.equal(looked(false, false, 0), 32, "without it")
+		assert.equal(looked(false, true), 32, "for bullets")
+		assert.equal(looked(true, false), 32, "a world of one's own")
 	end,
 
 	["back in a world of one's own all are live again, and awake"] = function()

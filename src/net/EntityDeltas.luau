@@ -137,22 +137,24 @@ local function difference(before: buffer, now: buffer): buffer?
 	return exact
 end
 
--- `before` with the difference at `at` of `data` put in, `size` bytes of it, and where the difference ends.
+-- `before` with the difference at `at` of `data` put in, `size` bytes of it, and where the difference ends. Of a mask's bits, only those that are
+-- set are looked at, from the lowest: most groups that differ do so in two or three of their eight bytes.
 local function apply(before: buffer, size: number, data: buffer, at: number): (buffer, number)
 	local out = buffer.create(size)
 	buffer.copy(out, 0, before, 0, math.min(size, buffer.len(before)))
-	local groups = (size + 7) // 8
 	local top = at
-	at += (groups + 7) // 8
-	for group = 0, groups - 1 do
-		if bit32.btest(buffer.readu8(data, top + group // 8), 2 ^ (group % 8)) then
+	at += (size + 63) // 64
+	for index = 0, (size + 63) // 64 - 1 do
+		local groups = buffer.readu8(data, top + index)
+		while groups ~= 0 do
+			local from = index * 64 + bit32.countrz(groups) * 8
+			groups = bit32.band(groups, groups - 1)
 			local mask = buffer.readu8(data, at)
 			at += 1
-			for i = 0, 7 do
-				if bit32.btest(mask, 2 ^ i) then
-					buffer.writeu8(out, group * 8 + i, buffer.readu8(data, at))
-					at += 1
-				end
+			while mask ~= 0 do
+				buffer.writeu8(out, from + bit32.countrz(mask), buffer.readu8(data, at))
+				at += 1
+				mask = bit32.band(mask, mask - 1)
 			end
 		end
 	end
@@ -500,6 +502,49 @@ function EntityDeltas.is(data: buffer): boolean
 	return buffer.len(data) > 0 and KEYS[buffer.readu8(data, 0)] ~= nil
 end
 
+-- Puts what came of an entity into its versions, which are in the order of their snapshots. The server writes against what it was written against or
+-- newer from here on.
+local function keep(versions: { [number]: { Kept } }, key: number, kept: Kept, base: number | false)
+	local had, sync = versions[key], kept.sync
+	if had == nil then
+		versions[key] = { kept }
+		return
+	end
+	local count = #had
+	local late = after(had[count].sync, sync)
+	if base and count <= EntityDeltas.KEEP and late > 0 and late < NUMBERS / 2 then
+		-- It is the newest, as nearly all are.
+		local gone = 0
+		while gone < count and after(base, had[gone + 1].sync) >= NUMBERS / 2 do
+			gone += 1
+		end
+		if gone > 0 then
+			table.move(had, gone + 1, count, 1)
+		end
+		had[count - gone + 1] = kept
+		for i = count - gone + 2, count do
+			had[i] = nil
+		end
+		return
+	end
+	-- It goes where its snapshot has it, and once: it may have come late, or twice.
+	local left: { Kept } = {}
+	local place = 1
+	for _, other in had do
+		if other.sync ~= sync and (not base or after(base, other.sync) < NUMBERS / 2) then
+			table.insert(left, other)
+			if after(other.sync, sync) < NUMBERS / 2 then
+				place = #left + 1
+			end
+		end
+	end
+	table.insert(left, place, kept)
+	if #left > EntityDeltas.KEEP + 1 then
+		table.remove(left, 1)
+	end
+	versions[key] = left
+end
+
 -- The entities' bytes as upstream's entitySnapshot has them, the buildings' as blockSnapshot has them, or the packet stateSnapshot,
 -- by the packet's first byte, and how many entities. nil if the packet can't be read:
 -- one that came so late that what it is written against is gone. Newer ones have come then.
@@ -509,14 +554,16 @@ function Reader.read(self: Reader, data: buffer): (buffer?, number)
 	local number, sync = buffer.readu16(data, 1), buffer.readu16(data, 3)
 	-- What stands before each one's bytes.
 	local lead = if kind == PACKET then 5 elseif kind == BLOCKS then 4 else 0
-	local got: { { id: number, kept: Kept, base: number? } } = {}
+	-- Of each entity its id, what came of it, and what that was written against: false for nothing.
+	local ids: { number }, got: { Kept }, bases: { number | false } = {}, {}, {}
 	local at, id, size = FIRST, 0, 0
 	while at < buffer.len(data) do
 		local step, head
 		step, at = readVarint(data, at)
 		id += if step % 2 == 0 then step // 2 else -(step + 1) // 2
 		head, at = readVarint(data, at)
-		local class, length, bytes, base
+		local class, length, bytes
+		local base: number | false = false
 		if head == 0 then
 			class = buffer.readu8(data, at)
 			length, at = readVarint(data, at + 1)
@@ -533,6 +580,7 @@ function Reader.read(self: Reader, data: buffer): (buffer?, number)
 			for _, kept in (self.versions[more + id] or {}) :: { Kept } do
 				if kept.sync == base then
 					from = kept
+					break
 				end
 			end
 			if from == nil then
@@ -549,39 +597,23 @@ function Reader.read(self: Reader, data: buffer): (buffer?, number)
 			bytes, at = apply(from.bytes, length, data, at)
 		end
 		size += lead + length
-		table.insert(got, { id = id, kept = { sync = sync, class = class, bytes = bytes }, base = base })
+		local n = #got + 1
+		ids[n], got[n], bases[n] = id, { sync = sync, class = class, bytes = bytes }, base
 	end
 
 	local out = buffer.create(size)
 	at = 0
-	for _, one in got do
-		local kept = one.kept
+	for i, kept in got do
+		id = ids[i]
 		if kind == PACKET then
-			buffer.writeu32(out, at, bit32.byteswap(one.id))
+			buffer.writeu32(out, at, bit32.byteswap(id))
 			buffer.writeu8(out, at + 4, kept.class)
 		elseif kind == BLOCKS then
-			buffer.writeu32(out, at, bit32.byteswap(one.id % ROW * 65536 + one.id // ROW))
+			buffer.writeu32(out, at, bit32.byteswap(id % ROW * 65536 + id // ROW))
 		end
 		buffer.copy(out, at + lead, kept.bytes)
 		at += lead + buffer.len(kept.bytes)
-		local key = more + one.id
-		-- The server writes against what it was written against or newer from here on. This one goes where its snapshot
-		-- has it, and once: it may have come late, or twice.
-		local left: { Kept } = {}
-		local place = 1
-		for _, other in (self.versions[key] or {}) :: { Kept } do
-			if other.sync ~= sync and (one.base == nil or after(one.base, other.sync) < NUMBERS / 2) then
-				table.insert(left, other)
-				if after(other.sync, sync) < NUMBERS / 2 then
-					place = #left + 1
-				end
-			end
-		end
-		table.insert(left, place, kept)
-		if #left > EntityDeltas.KEEP + 1 then
-			table.remove(left, 1)
-		end
-		self.versions[key] = left
+		keep(self.versions, more + id, kept, bases[i])
 	end
 	table.insert(self.came, number)
 	if self.newest == nil or after(self.newest, sync) < NUMBERS / 2 then

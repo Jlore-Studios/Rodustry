@@ -38,11 +38,9 @@ local Time = require("../../../arc/util/Time")
 local Tmp = require("../../../arc/util/Tmp")
 local Vars = require("../../../Vars")
 
-local scratch = buffer.create(4)
 -- Num.f32, here so that the compiler puts it in place of its calls.
 local function f32(x: number): number
-	buffer.writef32(scratch, 0, x)
-	return buffer.readf32(scratch, 0)
+	return vector.create(x, 0).x
 end
 local tilesize = Vars.tilesize
 local SliceMode = Autotiler.SliceMode

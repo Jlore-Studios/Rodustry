@@ -40,6 +40,7 @@ local Rect = require("../core/arc/math/geom/Rect") :: any
 local StatusEffect = require("../core/type/StatusEffect") :: any
 local Strides = require("./Strides")
 local Time = require("../core/arc/util/Time") :: any
+local Treads = require("./Treads")
 local UnitType = require("../core/type/UnitType") :: any
 local Vars = require("../core/Vars") :: any
 local Vec2 = require("../core/arc/math/geom/Vec2") :: any
@@ -118,6 +119,8 @@ type Crowd = {
 	bottom: number,
 	right: number,
 	top: number,
+	-- And how much further out one is that upstream doesn't draw either: beyond its clip size.
+	beyond: number,
 	tiles: any,
 	wide: number,
 	high: number,
@@ -808,6 +811,21 @@ local function marked(unit: any): boolean
 	return false
 end
 
+-- controller.components ~= nil, by its class: an AI has none, which takes a look at each class that it comes from.
+local composed: { [any]: boolean } = {}
+local function hasComponents(controller: any): boolean
+	local class = getmetatable(controller)
+	if class == nil then
+		return controller.components ~= nil
+	end
+	local has = composed[class]
+	if has == nil then
+		has = controller.components ~= nil
+		composed[class] = has
+	end
+	return has
+end
+
 local function newCrowd(kind: any, team: any): Crowd
 	return {
 		kind = kind,
@@ -828,6 +846,7 @@ local function newCrowd(kind: any, team: any): Crowd
 		bottom = 0,
 		right = 0,
 		top = 0,
+		beyond = 0,
 		tiles = nil,
 		wide = 0,
 		high = 0,
@@ -879,6 +898,7 @@ local function look(self: Pictures, crowd: Crowd, unit: any)
 	local far = math.max(reach :: number, strides.sheet.reach * 1.5)
 	crowd.left, crowd.bottom = view.x - far, view.y - far
 	crowd.right, crowd.top = view.x + view.width + far, view.y + view.height + far
+	crowd.beyond = math.max(0, kind.clipSize / 2 - far)
 	local tiles = Vars.world.tiles
 	crowd.tiles, crowd.wide, crowd.high = tiles.array, tiles.width, tiles.height
 	table.insert(self.gathered, crowd)
@@ -909,6 +929,16 @@ function Pictures.join(self: Pictures, list: any, unit: any): boolean
 	if not its.able then
 		return false
 	end
+	local x, y, beyond = unit.x, unit.y, its.beyond
+	if
+		(x < its.left - beyond or x > its.right + beyond or y < its.bottom - beyond or y > its.top + beyond)
+		and unit.mineTile == nil
+		and not its.lit
+		and not (its.plans and unit.plans.size > 0)
+	then
+		-- Nothing of it is seen, whatever it has to show. One that builds or mines has a beam that reaches further, and so may a light.
+		return true
+	end
 	local controller = unit.controller
 	if
 		unit.dead
@@ -922,14 +952,13 @@ function Pictures.join(self: Pictures, list: any, unit: any): boolean
 		or unit.mineTile ~= nil
 		or rawget(unit, "draw") ~= nil
 		or unit == its.selected
-		or (controller ~= nil and (controller == its.player or controller.components ~= nil))
+		or (controller ~= nil and (controller == its.player or hasComponents(controller)))
 		or (its.plans and unit.plans.size > 0)
 		or (its.payloads and unit.payloads.size > 0)
 		or (unit.statuses.size > 0 and marked(unit))
 	then
 		return false
 	end
-	local x, y = unit.x, unit.y
 	if its.mech then
 		-- On what is liquid its legs have the floor's color.
 		local column, row = floor(x / 8 + 0.5), floor(y / 8 + 0.5)
@@ -1037,6 +1066,9 @@ local function drawCrowd(list: any, crowd: Crowd)
 		local unit, owner = units[i], owners[i]
 		local x, y, base = unit.x, unit.y, unit.baseRotation
 		local walked = if mech then unit.walkTime else unit.totalLength
+		if not mech then
+			Treads.sheeted(unit)
+		end
 		n += 1
 		underCells[n] = steps[min(floor(walked % period / period * STEPS), STEPS - 1) + 1]
 		underX[n], underY[n], underTurns[n], underColors[n], underOwners[n] = x, y, base - 90, plain, owner

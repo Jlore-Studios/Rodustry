@@ -11,14 +11,18 @@
 --
 -- processors=1: world processors in each, which look at buildings, change them and set rules in the middle of an update.
 -- pads=1: a sector gets landing pads around its core, and what other sectors send there.
+-- revive=1: a map's ruins are the player's and work, are given a little of what they take now and then, and all of the map is open.
 -- scenario=<file>: the world and the actions of a parity scenario.
 -- length: ticks in an update, 1 to 4, or "uneven": another from one to the next, as on a server that is late now and then. minutes or updates: how long.
 -- look: updates between two looks at everything (60). Between them the hash of both is taken every `hash` (10). after, until: looks after every update
 -- from one to the other, to find the first that differs. more: orders at random, also to a map's own buildings. waves=1: waves come by the clock.
+-- bursts=1: those orders come a few at a time to the same spot, one shortly after another.
 -- save: both are saved after so many updates and go on from what was saved, again and again. glance: only the
 -- quick one is saved, and goes on as if it hadn't been. without: what the plain one goes without, "rest,units,bullets,kept".
 -- fresh=1: whom units and turrets find, and where moves end, is held to asking afresh as well.
 -- eager=1: rests of the quick side end by the clock after a few ticks, and begin again when a building says once that it can.
+-- net=0: the quick side goes without the net that has every rest looked at again from time to time (Idle's tidy), so a wake that somebody forgot shows
+-- for good and not for a moment. For 2000 updates at most.
 -- from=build/old: the plain one is another checkout (tools/before.sh) that plays as it was; what only one of them has isn't looked at. as: how both are compiled, "native" if not said, as the game is the same.
 -- small=<file>: plays what shrink wrote.
 -- shrink=<file>: makes the first that differs smaller, for `seconds` at most, and writes it there as JSON.
@@ -38,9 +42,11 @@ local options: { [string]: string } = {
 	themes = "",
 	processors = "",
 	pads = "",
+	revive = "",
 	scenario = "",
 	across = "2",
 	more = "0",
+	bursts = "",
 	mode = "survival",
 	seed = "1",
 	minutes = "",
@@ -59,6 +65,7 @@ local options: { [string]: string } = {
 	ignore = "",
 	fresh = "",
 	eager = "",
+	net = "1",
 	quick = "",
 	shrink = "",
 	seconds = "240",
@@ -87,6 +94,11 @@ local updates = if options.minutes ~= ""
 	then math.floor(number("minutes") * 3600 / (if options.length == "uneven" then 1.75 else number("length")))
 	else number("updates")
 
+if options.net == "0" and updates > 2000 then
+	print("agree: net=0 is for 2000 updates at most: no more of their lengths are kept")
+	process.exit(2)
+end
+
 local settings: run.Settings = {
 	updates = updates,
 	length = if options.length == "uneven" then "uneven" else number("length"),
@@ -97,9 +109,11 @@ local settings: run.Settings = {
 	save = number("save"),
 	glance = number("glance"),
 	more = number("more"),
+	bursts = options.bursts ~= "",
 	without = if options.quick ~= "" then {} else set(options.without),
 	fresh = options.fresh ~= "",
 	eager = options.eager ~= "",
+	bare = options.net == "0",
 	from = if options.from == "" then "" else `{options.from}/`,
 	as = options.as,
 	ignore = set(options.ignore),
@@ -136,12 +150,28 @@ for _, seed in seeds do
 		print(options.scenario)
 	elseif options.crowd ~= "" then
 		local themes = if options.themes == "" then nil else string.split(options.themes, ",")
-		scene = crowd.make(seed, number("across"), themes, number("more"), updates, nil, options.processors ~= "")
+		scene = crowd.make(
+			seed,
+			number("across"),
+			themes,
+			number("more"),
+			updates,
+			nil,
+			options.processors ~= "",
+			options.bursts ~= ""
+		)
 		print(`crowd {seed}: {scene.about}`)
 	else
 		local first: { any }, orders: any = {}, {}
 		if options.pads ~= "" then
 			first, orders = crowd.pads(seed, updates)
+		end
+		if options.revive ~= "" then
+			table.insert(first, { ["do"] = "revived" })
+			for at = 1, updates, 80 do
+				orders[at] = orders[at] or {}
+				table.insert(orders[at], { ["do"] = "stocked", most = 3 })
+			end
 		end
 		scene = {
 			map = if options.map == "" then nil else options.map,

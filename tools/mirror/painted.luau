@@ -163,7 +163,11 @@ function painted.compare(
 	end
 end
 
--- The same, but for a pixel at an edge: the fog is painted as circles, and what is known of it goes by tiles, as upstream.
+-- A patch of this many pixels is no work of edges: a circle that wasn't painted leaves a larger one.
+local PATCH = 6
+
+-- The same, but for a pixel at an edge: the fog is painted as circles, and what is known of it goes by tiles, as upstream. Where the edges of
+-- several circles meet, a pixel or two are off within them, and in a long game there are many such places: so it goes by the largest patch.
 function painted.blurred(self: any, what: string, mine: any, others: any, theirs: any, out: { string })
 	local one: Painted, two: Painted = self.known[mine], others.known[theirs]
 	if one == nil or two == nil then
@@ -172,7 +176,7 @@ function painted.blurred(self: any, what: string, mine: any, others: any, theirs
 		end
 		return
 	end
-	local wrong, first = 0, ""
+	local wrong: { [number]: boolean }, all = {}, {}
 	for x = 2, one.width - 3 do
 		for y = 2, one.height - 3 do
 			local a = buffer.readu32(one.pixels, (y * one.width + x) * 4)
@@ -187,16 +191,43 @@ function painted.blurred(self: any, what: string, mine: any, others: any, theirs
 				end
 			end
 			if alike then
-				wrong += 1
-				if wrong == 1 then
-					first = text(what, x, y, a, b)
-				end
+				wrong[y * one.width + x] = true
+				table.insert(all, y * one.width + x)
 			end
 		end
 	end
-	-- Where the edges of several circles meet, a pixel or two are off within them.
-	if wrong > 8 then
-		table.insert(out, `{first}, and {wrong - 1} more`)
+	local largest, first = 0, 0
+	for _, at in all do
+		if not wrong[at] then
+			continue
+		end
+		wrong[at] = nil
+		local patch = { at }
+		for n = 1, math.huge do
+			local from = patch[n]
+			if from == nil then
+				break
+			end
+			for dx = -1, 1 do
+				for dy = -1, 1 do
+					local to = from + dx + dy * one.width
+					if wrong[to] then
+						wrong[to] = nil
+						table.insert(patch, to)
+					end
+				end
+			end
+		end
+		if #patch > largest then
+			largest, first = #patch, at
+		end
+	end
+	if largest >= PATCH then
+		local a, b = buffer.readu32(one.pixels, first * 4), buffer.readu32(two.pixels, first * 4)
+		table.insert(
+			out,
+			`{text(what, first % one.width, first // one.width, a, b)}, and {largest - 1} more in one patch, {#all} in all`
+		)
 	end
 end
 

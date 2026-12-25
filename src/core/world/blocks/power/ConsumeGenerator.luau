@@ -239,7 +239,6 @@ function ConsumeGeneratorBuild.idleFor(self: any): (number, number?)
 	if
 		getmetatable(self).updateTile ~= ConsumeGeneratorBuild.updateTile
 		or block.outputLiquid ~= nil
-		or not self.enabled
 		or self.productionEfficiency ~= f32(self.efficiency * self.efficiencyMultiplier)
 		or (not valid and self.generateTime > 0)
 	then

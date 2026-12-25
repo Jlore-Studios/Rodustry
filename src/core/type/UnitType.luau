@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/UnitType.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: overloads and methods named for fields are renamed, as its notes say.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: overloads and methods named for fields are renamed, as its notes say, and a client's insect may be asked for its legs first (asksLegs).
 --
 -- A unit type: dagger, flare, scepter: what its units are made from, and what they ask of it (docs/ENTITY_COMPONENTS.md:
 -- a type holds data and doesn't implement components).
@@ -2389,6 +2389,10 @@ function UnitType.drawTank(self: UnitType, unit: any)
 end
 
 function UnitType.drawLegs(self: UnitType, unit: any)
+	-- A client's that nobody saw until now (src/view/Treads).
+	if unit.asksLegs then
+		unit.asksLegs(unit)
+	end
 	self:applyColor(unit)
 	Tmp.c3:set(Draw.getMixColor())
 

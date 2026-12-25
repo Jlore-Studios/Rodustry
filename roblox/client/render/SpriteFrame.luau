@@ -11,7 +11,8 @@
 --     do (shaded). They need the white images too.
 --   - Additive blending draws as normal blending.
 --   - A quad's four colors become their average, but quads that make a disc, one color in the middle and another at the
---     edge (Fill.light), are one (discs). A quad of a texture that isn't quite a rectangle, as a tree that sways, shows
+--     edge (Fill.light), are one (discs), and on the screen a rectangle's color runs from one side to the other where
+--     that's what the four say. A quad of a texture that isn't quite a rectangle, as a tree that sways, shows
 --     it on the nearest one, and any other shows no texture.
 --   - A turned image at a scissor's edge isn't cut: it shows if its middle is inside.
 --   - Without lights (Options), lights don't light: the dark is one rectangle in lightEnd's ambient color.
@@ -64,6 +65,9 @@ type Slot = {
 	part: { number }?,
 	-- The same, as the region of a sheet's cell that a file had (showFile), if it is known.
 	cell: any?,
+	-- Its place in its pool, and the next one of its size, both as sizesOf last wrote them down.
+	at: number?,
+	same: Slot?,
 }
 
 -- What a quad on a font's page shows, as HostFonts.find says it: a character's code, or the region of an image.
@@ -289,6 +293,9 @@ type Pool = {
 	-- Of an image that is one of an animation's, all of them that were shown, by their numbers, and its own.
 	turns: { [number]: Pool }?,
 	turn: number,
+	-- Of a sheet: the first slot of each size (sizesOf), and whether this frame has written them down.
+	sizes: { [number]: Slot }?,
+	sorted: boolean,
 }
 
 -- What a picture has at one place in its order: as show was asked for it, with x and y from the picture's place.
@@ -363,6 +370,12 @@ export type SpriteFrame = typeof(setmetatable(
 		ownedCount: number,
 		ownedSlots: { Slot },
 		ownedBy: { number },
+		-- Whether a sprite looks for one that has its size already (ofSize), and those that wait for what the others leave
+		-- (settle): their pools, and WAIT numbers of each.
+		sized: boolean,
+		waits: number,
+		waitPools: { Pool },
+		waitNumbers: { number },
 		entityCount: number,
 		entities: { any },
 		entityX: { number },
@@ -470,8 +483,13 @@ local GROUP: Backend.Look = table.freeze({ kind = "image", u = 0, v = 0, u2 = 1,
 -- A sprite's bytes in the draw list's data, which DrawList.luau lays out. Reading them here is several calls less for each.
 local STRIDE = 92
 local readu8, readu32, readf32 = buffer.readu8, buffer.readu32, buffer.readf32
+-- How wide what covers the line between two triangles is, in the screen's pixels.
+local JOIN = 2
 -- How far apart two corners of a disc's quads may be that are the same one, in the list's units.
 local AROUND = 0.01
+-- How far apart, of 255, the ends of a rectangle's color are that is shown to run from one to the other, and not as their average. A line's
+-- color often changes a little from piece to piece.
+local RUNS = 24
 -- A ring has at least this many sides, and at this alpha it is solid.
 local LEAST_SIDES, SOLID = 8, 0.99
 -- A mix color this faint, of 255, is only a tint: it isn't worth a sprite.
@@ -535,6 +553,10 @@ function SpriteFrame.new(backend: Backend.Backend, options: Options?): SpriteFra
 		quick = (setmetatable({}, { __mode = "k" }) :: any) :: { [any]: Quick },
 		printed = (setmetatable({}, { __mode = "k" }) :: any) :: { [any]: { [number]: Printed } },
 		rects = nil :: Pool?,
+		sized = false,
+		waits = 0,
+		waitPools = {},
+		waitNumbers = {},
 		still = STILL,
 		stillTurn = 0,
 		transform = nil :: { number }?,
@@ -600,6 +622,8 @@ local function poolOf(
 			out = 0,
 			turns = nil,
 			turn = 0,
+			sizes = nil,
+			sorted = false,
 		}
 		self.pools[key] = pool
 		table.insert(self.order, pool)
@@ -982,6 +1006,91 @@ end
 
 -- What takes at least one in so many parts of the view never waits for a later frame.
 local LARGE = 16
+-- At how many of its pool's next ones a sprite looks for one that has its size, or is nearest to it.
+local LOOKS = 12
+-- A size that is off by less than so many units, or by less than this share of the new one, is near enough: nobody sees it for a picture.
+local TINY, NEARLY = 4, 0.25
+-- Sizes that differ by less than one in so many of a unit are one to sizesOf.
+local GRAIN = 32
+-- How many of those that the last frame didn't show sizesOf writes down too: a pool can keep hundreds.
+local WAITING = 48
+-- How many numbers show writes down of one that waits.
+local WAIT = 15
+
+-- Has slot n of a pool be the one at `used`, and the one that was there be at n.
+local function swap(pool: Pool, used: number, n: number)
+	local slots = pool.slots
+	local other = slots[used]
+	slots[used], slots[n] = slots[n], other
+	other.at = n
+	if n > pool.last and other.shown then
+		-- It is still to be hidden, if nobody takes it.
+		pool.last = n
+	end
+end
+
+-- Whether a pool's sprites are looked for by their size, however far down it they are. A sheet's are all that many units are made of, and
+-- change places as they like, and a shield or a laser that goes takes many plain ones with it. An image's are mostly an effect's,
+-- which grow or shrink in each picture, and one that is nearly right does.
+local function byIndex(look: Backend.Look): boolean
+	return look.cells or look.kind ~= "image"
+end
+
+local function sizeKey(width: number, height: number): number
+	return math.floor(width * GRAIN + 0.5) * 0x1000000 + math.floor(height * GRAIN + 0.5)
+end
+
+-- The slots from `used` on that the last frame showed, by their size.
+local function sizesOf(pool: Pool, used: number): { [number]: Slot }
+	local slots, sizes = pool.slots, pool.sizes or {}
+	if not pool.sorted then
+		pool.sizes, pool.sorted = sizes, true
+		table.clear(sizes)
+		-- From the last, so that the first comes first.
+		for n = math.min(#slots, pool.last + WAITING), used, -1 do
+			local slot = slots[n]
+			local key = sizeKey(slot.width, slot.height)
+			if key == key then
+				slot.at, slot.same = n, sizes[key]
+				sizes[key] = slot
+			end
+		end
+	end
+	return sizes
+end
+
+-- Has the slot at `used` be one that has a size already, if there is one. Roblox shows where a part is at once, and how large it is a
+-- picture later when much changes: one that was another triangle in the last picture is seen as that one, in the new one's place.
+local function ofSize(pool: Pool, used: number, width: number, height: number, still: number): boolean
+	local slots = pool.slots
+	if byIndex(pool.look) then
+		local sizes, key = sizesOf(pool, used), sizeKey(width, height)
+		local slot = sizes[key]
+		while slot ~= nil do
+			sizes[key] = slot.same :: any
+			local at = slot.at :: number
+			-- One that was taken is before `used`, and one that a picture took isn't there (takeOut).
+			if at >= used and slots[at] == slot then
+				swap(pool, used, at)
+				return true
+			end
+			slot = slot.same :: any
+		end
+		return false
+	end
+	for n = used + 1, math.min(#slots, used + LOOKS) do
+		local slot = slots[n]
+		local dw = slot.width - width
+		if dw <= still and dw >= -still then
+			local dh = slot.height - height
+			if dh <= still and dh >= -still then
+				swap(pool, used, n)
+				return true
+			end
+		end
+	end
+	return false
+end
 
 -- Puts a sprite of a look on the screen, reusing the one that was as far down the pool in the last frame.
 local function show(
@@ -1036,7 +1145,7 @@ local function show(
 			flipY,
 			color,
 			alpha,
-			if look.repeats or look.cells or look.cuts then self.part else nil
+			if look.repeats or look.cells or look.cuts or look.runs then self.part else nil
 		)
 		return
 	end
@@ -1060,6 +1169,26 @@ local function show(
 	elseif pool.turns ~= nil and slot.look ~= pool.look then
 		slot = relook(self, pool, slot)
 		pool.slots[used] = slot
+	elseif self.sized and pool.turns == nil then
+		local dw, dh = math.abs(slot.width - width), math.abs(slot.height - height)
+		local far = dw > TINY and dw > math.abs(width) * NEARLY or dh > TINY and dh > math.abs(height) * NEARLY
+		if far or (dw > self.still or dh > self.still) and byIndex(pool.look) then
+			if ofSize(pool, used, width, height, self.still) then
+				slot = pool.slots[used]
+			elseif far and not self.cuts then
+				-- One that comes later may want that one.
+				pool.used = used - 1
+				local waits, numbers = self.waits, self.waitNumbers
+				local at = waits * WAIT
+				self.waits, self.waitPools[waits + 1] = waits + 1, pool
+				numbers[at + 1], numbers[at + 2], numbers[at + 3], numbers[at + 4] = x, y, level, rotation
+				numbers[at + 5], numbers[at + 6], numbers[at + 7], numbers[at + 8] = width, height, color, alpha
+				numbers[at + 9], numbers[at + 10] = if flipX then 1 else 0, if flipY then 1 else 0
+				numbers[at + 11] = self.owner
+				table.move(self.part, 1, 4, at + 12, numbers)
+				return
+			end
+		end
 	end
 	local owner = self.owner
 	if owner ~= 0 then
@@ -1092,7 +1221,7 @@ local function show(
 		end
 	end
 	local look = pool.look
-	if look.repeats or look.cells or look.cuts then
+	if look.repeats or look.cells or look.cuts or look.runs then
 		local part, told = self.part, slot.part
 		if told == nil or told[1] ~= part[1] or told[2] ~= part[2] or told[3] ~= part[3] or told[4] ~= part[4] then
 			slot.part, slot.cell = table.move(part, 1, 4, 1, told or {}), nil
@@ -1122,6 +1251,47 @@ local function show(
 		placements[at + 1], placements[at + 2], placements[at + 3], placements[at + 4] = x, y, level, rotation
 		self.moves = moves + 1
 	end
+end
+
+-- Shows those that wait, each with the one that is nearest its size of those that the others left.
+local function settle(self: SpriteFrame)
+	local numbers, cut = self.waitNumbers, self.cut
+	self.sized, self.cuts = false, false
+	cut[1], cut[2], cut[3], cut[4] = 0, 0, 0, 0
+	for n = 1, self.waits do
+		local pool, at = self.waitPools[n], (n - 1) * WAIT
+		local slots, used = pool.slots, pool.used + 1
+		local width, height = numbers[at + 5], numbers[at + 6]
+		local best, least = used, math.huge
+		for i = used, math.min(#slots, used + LOOKS) do
+			local slot = slots[i]
+			local off = math.abs(slot.width - width) + math.abs(slot.height - height)
+			if off < least then
+				best, least = i, off
+			end
+		end
+		if best ~= used then
+			swap(pool, used, best)
+		end
+		self.owner = numbers[at + 11]
+		table.move(numbers, at + 12, at + 15, 1, self.part)
+		show(
+			self,
+			pool,
+			numbers[at + 1],
+			numbers[at + 2],
+			numbers[at + 3],
+			numbers[at + 4],
+			width,
+			height,
+			numbers[at + 9] == 1,
+			numbers[at + 10] == 1,
+			numbers[at + 7],
+			numbers[at + 8]
+		)
+	end
+	table.clear(self.waitPools)
+	self.waits, self.sized, self.owner = 0, true, 0
 end
 
 -- Whether a texture repeats, and is asked for with anything but all of it.
@@ -2258,6 +2428,20 @@ function SpriteFrame.over(
 	end
 end
 
+-- What shows a region's white image, or nil: it isn't there yet, or can't be had.
+function SpriteFrame.whitened(self: SpriteFrame, region: any): Backend.Look?
+	local whites, texture = self.options.whites, region.texture
+	if whites == nil then
+		return nil
+	end
+	local shown = shownOf(self, texture, region.u, region.v, region.u2, region.v2)
+	if shown.sliding or (shown.pool :: Pool).look.kind ~= "image" then
+		return nil
+	end
+	local white = whites:get(nameOf(texture), shown.u, shown.v, shown.u2, shown.v2)
+	return if white ~= nil then objectPool(self, white, 0, 0, 1, 1).look else nil
+end
+
 -- Shows a sprite as nearly as can be as upstream's shader for what is being made does. False if it is another shader.
 function SpriteFrame.shaded(
 	self: SpriteFrame,
@@ -3205,8 +3389,13 @@ function SpriteFrame.draw(
 	for _, pool in self.order do
 		pool.last = pool.used
 		pool.used = 0
+		pool.sorted = false
 	end
+	self.waits = 0
 	run(self, list, left - beside, bottom - beside, right + beside, top + beside, pixels)
+	if self.waits > 0 then
+		settle(self)
+	end
 
 	-- What the last frame showed and this one doesn't.
 	dropShots(self)
@@ -3317,6 +3506,74 @@ function SpriteFrame.object(
 	end
 end
 
+-- The color some of the way from one to another.
+local function between(from: number, to: number, way: number): number
+	local color = 0
+	for shift = 0, 16, 8 do
+		local a, b = bit32.extract(from, shift, 8), bit32.extract(to, shift, 8)
+		color = bit32.bor(color, bit32.lshift(math.round(a + (b - a) * way), shift))
+	end
+	return color
+end
+
+-- Whether two colors, alpha and all, are so far apart that one between them would be seen to be another.
+local function apart(a: number, b: number): boolean
+	for shift = 0, 24, 8 do
+		if math.abs(bit32.extract(a, shift, 8) - bit32.extract(b, shift, 8)) > RUNS then
+			return true
+		end
+	end
+	return false
+end
+
+-- Shows a rectangle whose color goes evenly from its first two corners' to its last two's. False if it isn't one.
+local function ramp(
+	self: SpriteFrame,
+	list: any,
+	x1: number,
+	y1: number,
+	x2: number,
+	y2: number,
+	x3: number,
+	y3: number,
+	x4: number,
+	y4: number,
+	from: number,
+	to: number,
+	mix: number
+): boolean
+	local x, y, width, height, turned = Shapes.box(x1, y1, x2, y2, x3, y3, x4, y4)
+	if x == nil then
+		return false
+	end
+	local rotation = turned % 360
+	local left, newX, newY, newWidth, newHeight = clipped(self, "rect", x, y, width, height, rotation)
+	if not left then
+		return true
+	end
+	local color, alpha = tint(list, from, mix)
+	local color2, alpha2 = tint(list, to, mix)
+	if newWidth < width then
+		-- A scissor leaves only some of the way.
+		local angle = math.rad(rotation)
+		local middle = ((newX - x) * math.cos(angle) + (newY - y) * math.sin(angle)) / width + 0.5
+		local half = newWidth / width / 2
+		local first, last = color, alpha
+		color, alpha = between(first, color2, middle - half), last + (alpha2 - last) * (middle - half)
+		color2, alpha2 = between(first, color2, middle + half), last + (alpha2 - last) * (middle + half)
+	end
+	if alpha <= 0 and alpha2 <= 0 then
+		return true
+	end
+	local pool = poolOf(self, "\0run", "rect", nil, 0, 0, 1, 1)
+	pool.look.runs = true
+	local part = self.part
+	part[1], part[2], part[3], part[4] = color2, alpha2 * self.fade, 0, 0
+	local level = self.levels:place(newX, newY, newWidth, newHeight, rotation)
+	show(self, pool, newX, newY, level, rotation, newWidth, newHeight, false, false, color, alpha * self.fade)
+	return true
+end
+
 function SpriteFrame.quad(self: SpriteFrame, list: any, i: number, outside: (number, number, number, number) -> boolean)
 	local data, r = list.data, list.order[i + 1]
 	local at = r * STRIDE
@@ -3387,6 +3644,23 @@ function SpriteFrame.quad(self: SpriteFrame, list: any, i: number, outside: (num
 	if plain and self.edge > 0 then
 		self.shields:add(x1, y1, x2, y2, x3, y3, x4, y4, color)
 		return
+	end
+	if
+		plain
+		and (c2 ~= c1 or c4 ~= c1)
+		and self.into == nil
+		and (self.backend :: any).runs
+		and apart(c1, if c2 ~= c1 then c2 else c4)
+	then
+		local done = false
+		if c1 == c4 and c2 == c3 then
+			done = ramp(self, list, x1, y1, x4, y4, x3, y3, x2, y2, c1, c2, mix)
+		elseif c1 == c2 and c3 == c4 then
+			done = ramp(self, list, x1, y1, x2, y2, x3, y3, x4, y4, c1, c4, mix)
+		end
+		if done then
+			return
+		end
 	end
 	alpha *= self.fade
 	if plain then
@@ -3499,6 +3773,48 @@ function SpriteFrame.quad(self: SpriteFrame, list: any, i: number, outside: (num
 	self:shape(x1, y1, x2, y2, x3, y3, x4, y4, color, alpha, false)
 end
 
+-- Whether the lines that the parts of a shape have in common are covered.
+local function joined(self: SpriteFrame): boolean
+	local backend: any = self.backend
+	return backend.joins ~= nil and backend:joins()
+end
+
+-- Covers the line that two parts of a shape have in common, at their level.
+local function join(
+	self: SpriteFrame,
+	level: number,
+	x1: number,
+	y1: number,
+	x2: number,
+	y2: number,
+	color: number,
+	alpha: number
+)
+	local dx, dy = x2 - x1, y2 - y1
+	-- What isn't opaque shows twice beside a gap. This clear, it is as much too solid there as it is too clear in the gap, and
+	-- where that is much, it is thinner.
+	local wide, clear = if alpha < 0.75 then 1 else JOIN, alpha / (2 - alpha)
+	-- A little shorter, so that its corners stay within the shape.
+	local long = math.sqrt(dx * dx + dy * dy) - (JOIN - 1)
+	if long >= 1 then
+		local rotation = math.deg(math.atan2(dy, dx)) % 360
+		show(
+			self,
+			rectPool(self),
+			(x1 + x2) / 2,
+			(y1 + y2) / 2,
+			level,
+			rotation,
+			long,
+			wide,
+			false,
+			false,
+			color,
+			clear
+		)
+	end
+end
+
 -- Shows a quad of one color. loose: a segment of a ring may be a rectangle that covers a little more than it does, and one
 -- of a line a rectangle with two small ends.
 function SpriteFrame.shape(
@@ -3519,11 +3835,12 @@ function SpriteFrame.shape(
 	if rect == nil and loose then
 		rect = Shapes.strip(x1, y1, x2, y2, x3, y3, x4, y4)
 	end
+	local ends: { { number } }? = nil
 	if rect == nil and loose then
-		local ends = {}
-		rect = Shapes.bar(ends, x1, y1, x2, y2, x3, y3, x4, y4)
+		ends = {}
+		rect = Shapes.bar(ends :: { { number } }, x1, y1, x2, y2, x3, y3, x4, y4)
 		if rect ~= nil then
-			self:wedges(ends, color, alpha)
+			self:wedges(ends :: { { number } }, color, alpha)
 		end
 	end
 	if rect ~= nil then
@@ -3532,6 +3849,12 @@ function SpriteFrame.shape(
 		if left then
 			local level = self.levels:place(x, y, width, height, rotation)
 			show(self, pool, x, y, level, rotation, width, height, false, false, color, alpha)
+			-- Where a line's rectangle meets its ends.
+			if ends ~= nil and rect.height >= 2 * JOIN and not self.scissored and joined(self) then
+				for _, e in ends do
+					join(self, level, e[3], e[4], e[5], e[6], color, alpha)
+				end
+			end
 		end
 		return
 	end
@@ -3543,6 +3866,7 @@ end
 function SpriteFrame.wedges(self: SpriteFrame, shapes: { { number } }, color: number, alpha: number)
 	local triangles, clip = self.triangles, self.clip
 	table.clear(triangles)
+	local joins: { { number } }? = if joined(self) then {} else nil
 	local left, bottom, right, top = math.huge, math.huge, -math.huge, -math.huge
 	for _, points in shapes do
 		local minX, minY, maxX, maxY = math.huge, math.huge, -math.huge, -math.huge
@@ -3555,8 +3879,14 @@ function SpriteFrame.wedges(self: SpriteFrame, shapes: { { number } }, color: nu
 		if self.scissored and (minX < clip[1] or minY < clip[2] or maxX > clip[3] or maxY > clip[4]) then
 			points = Shapes.within(points, clip)
 		end
+		-- One that is as thin as what would cover them stays as it is.
+		local covered = if joins ~= nil and Shapes.thickness(points) >= 2 * JOIN then joins else nil
 		for n = 5, #points, 2 do
-			Shapes.triangle(triangles, points[1], points[2], points[n - 2], points[n - 1], points[n], points[n + 1])
+			local x, y = points[n - 2], points[n - 1]
+			Shapes.triangle(triangles, points[1], points[2], x, y, points[n], points[n + 1], covered)
+			if covered ~= nil and n > 5 then
+				table.insert(covered, { points[1], points[2], x, y })
+			end
 		end
 	end
 	if #triangles == 0 then
@@ -3566,6 +3896,11 @@ function SpriteFrame.wedges(self: SpriteFrame, shapes: { { number } }, color: nu
 	local pool = poolOf(self, "\0triangle", "triangle", nil, 0, 0, 1, 1)
 	for _, t in triangles do
 		show(self, pool, t.x, t.y, level, t.rotation % 360, t.width, t.height, false, t.flipped, color, alpha)
+	end
+	if joins ~= nil then
+		for _, line in joins do
+			join(self, level, line[1], line[2], line[3], line[4], color, alpha)
+		end
 	end
 end
 

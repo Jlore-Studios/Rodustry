@@ -114,6 +114,8 @@ export type Idle = {
 	-- Passes over the group so far, and the sum of their deltas.
 	pass: number,
 	clock: number,
+	-- Until when, by it, a client doesn't look for who is about.
+	looks: number,
 	-- Of the last KEPT passes, by pass % KEPT + 1.
 	deltas: { number },
 	times: { number },
@@ -138,6 +140,8 @@ export type Idle = {
 
 -- Turned off, every building is updated in every tick.
 Idle.on = true
+-- Whether there is a net under a wake that somebody forgot (tidy). Only tools/agree takes it away, to find such a wake, for KEPT passes at most.
+Idle.net = true
 Idle.check = nil :: ((build: any, idle: Idle) -> ())?
 
 function Idle.new(): Idle
@@ -167,6 +171,7 @@ function Idle.new(): Idle
 		marked = {},
 		pass = 0,
 		clock = 0,
+		looks = 0,
 		deltas = table.create(KEPT, 0),
 		times = table.create(KEPT, 0),
 		sums = table.create(KEPT, 0),
@@ -321,8 +326,16 @@ local function settle(idle: Idle, build: any, place: number)
 	local catchUp = build.catchUp
 	if build.timeScale ~= 1 then
 		-- Its boost may have ended on the way. The pass in which it did has the plain scale already (BuildingComp.update).
-		local left, deltas = build.timeScaleDuration, idle.deltas
-		for pass = idle.boosts[place] + 1, to do
+		local left, deltas, counted = build.timeScaleDuration, idle.deltas, idle.boosts[place]
+		if counted >= idle.uneven and left > 0 and left % 1 == 0 and left < 8388608 and to > counted then
+			-- Whole numbers, as in countBoost: the passes before its last one are passed over, and all of them if it is still on.
+			if left > idle.sums[to % KEPT + 1] - idle.sums[counted % KEPT + 1] then
+				counted = to
+			elseif counted + 1 >= idle.turned then
+				counted, left = counted + math.ceil(left / deltas[to % KEPT + 1]) - 1, 0
+			end
+		end
+		for pass = counted + 1, to do
 			left = f32(left - deltas[pass % KEPT + 1])
 			if left <= 0 then
 				if catchUp ~= nil and pass - 1 > from then
@@ -1202,8 +1215,21 @@ end
 
 -- What Mathf.lerpDelta(from, to, alpha) makes of `from` in those passes, one after another.
 function Idle.lerps(idle: Idle, from: number, to: number, alpha: number, first: number, last: number): number
-	-- It ends a rounding away from `to`, where only a longer delta moves it any further.
-	local deltas, still, alike = idle.deltas, 0, first + 1 >= idle.turned
+	local deltas = idle.deltas
+	if first + 1 >= idle.turned then
+		-- the same in each pass: Mathf.lerp by Mathf.clamp of this. It ends a rounding away from `to`.
+		local by = math.min(f32(alpha * deltas[last % KEPT + 1]), 1)
+		for _ = first + 1, last do
+			local new = f32(from + f32(f32(to - from) * by))
+			if new == from then
+				break
+			end
+			from = new
+		end
+		return from
+	end
+	-- the longest delta that doesn't move it any more
+	local still = 0
 	for pass = first + 1, last do
 		if from == to then
 			break
@@ -1212,9 +1238,6 @@ function Idle.lerps(idle: Idle, from: number, to: number, alpha: number, first: 
 		if delta > still then
 			local new = Mathf.lerp(from, to, Mathf.clamp(f32(alpha * delta)))
 			if new == from then
-				if alike then
-					break
-				end
 				still = delta
 			end
 			from = new
@@ -1270,7 +1293,9 @@ function Idle.charge(
 	for pass = first + 1, last do
 		local delta = deltas[pass % KEPT + 1]
 		if heat ~= to and delta > still then
-			local new = Mathf.lerp(heat, to, Mathf.clamp(f32(alpha * delta)))
+			-- Mathf.lerp and Mathf.clamp
+			local by = f32(alpha * delta)
+			local new = f32(heat + f32(f32(to - heat) * (if by > 1 then 1 else by)))
 			if new == heat then
 				still = delta
 			end
@@ -1316,6 +1341,26 @@ function Idle.timer(idle: Idle, build: any, id: number, ticks: number, first: nu
 	local held = build.timerField.times
 	local times = idle.times
 	local came = held[id + 1]
+	local start, delta = times[(first + 1) % KEPT + 1], idle.deltas[(first + 1) % KEPT + 1]
+	if
+		first + 1 >= idle.turned
+		and last > first
+		and start >= came
+		and start < 8388608
+		and start % 1 == 0
+		and came % 1 == 0
+		and delta % 1 == 0
+		and delta > 0
+		and times[last % KEPT + 1] == start + (last - first - 1) * delta
+	then
+		-- Whole numbers, and the clock went on by the same in each pass: it comes round in the first in which it can, and then every so many.
+		local round = math.max(math.ceil((ticks - (start - came)) / delta), 0)
+		local left = last - first - 1 - round
+		if left >= 0 then
+			held[id + 1] = start + (round + left - left % math.max(math.ceil(ticks / delta), 1)) * delta
+		end
+		return
+	end
 	for pass = first + 1, last do
 		local now = times[pass % KEPT + 1]
 		if f32(now - came) >= ticks or now < came then
@@ -1464,13 +1509,18 @@ end
 function Idle.begin(idle: Idle)
 	idle.at = nil
 	builds()
-	-- Whoever this wakes owes nothing of the pass to come.
-	Zones.look(groups)
+	-- Whoever this wakes owes nothing of the pass to come. On a client that has only some live, a turret may see who comes some ticks later.
+	if idle.only == nil or idle.clock >= idle.looks or Zones.wantsBullets() then
+		idle.looks = idle.clock + Idle.LOOK
+		Zones.look(groups)
+	end
 	if Time.delta > idle.longest then
 		lengthens(idle)
 	end
 	Marks.look(idle.marked, Time.delta)
-	tidy(idle)
+	if Idle.net then
+		tidy(idle)
+	end
 	idle.pass += 1
 	Marks.note(idle.marked, idle.pass, Time.delta)
 	idle.clock += Time.delta
@@ -1714,6 +1764,8 @@ function Idle.cheating(idle: Idle, active: any, rules: any): boolean
 end
 
 Idle.EVERY = EVERY
+-- How often a client looks for units that a turret may wait for, in ticks. It can change while the game runs.
+Idle.LOOK = 4
 Idle.KEPT, Idle.NET = KEPT, NET
 
 --#endregion

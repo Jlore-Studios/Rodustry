@@ -106,10 +106,8 @@ local KEPT = Idle.KEPT
 local FOREVER, SOON = 1e9, 1e-9
 local ZERO = vector.zero
 
-local scratch = buffer.create(4)
 local function f32(x: number): number
-	buffer.writef32(scratch, 0, x)
-	return buffer.readf32(scratch, 0)
+	return vector.create(x, 0).x
 end
 
 local SPACE = f32(0.4)
@@ -1013,7 +1011,9 @@ end
 function BeltFlow.faster(build: any, faster: number)
 	local flow: Flow, slot = build.flow, build.flowSlot
 	if flow.states[slot] == EMPTY then
+		-- it counts no ticks until it sleeps while it is faster, and begins again after that: its next update sees to it
 		leave(build)
+		Idle.wake(build)
 		return
 	end
 	if flow.states[slot] == FREE then
@@ -1078,8 +1078,10 @@ function BeltFlow.gone(build: any)
 		return
 	end
 	local slot = build.flowSlot
-	for _, other in build.proximity do
-		if other.flow == flow and flow.nexts[other.flowSlot] == slot then
+	-- not only its proximity: one that is derelict by now has nobody there, and is still the next one of who is behind it
+	for side = 0, 3 do
+		local other = build:nearby(side)
+		if other ~= nil and other.flow == flow and flow.nexts[other.flowSlot] == slot then
 			flow.nexts[other.flowSlot] = 0
 		end
 	end

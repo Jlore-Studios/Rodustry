@@ -35,6 +35,8 @@ local Shots = {}
 Shots.SPAN = 12
 -- How far outside the view a bullet is still near, in world units: a fast one takes some ten ticks for it.
 Shots.MARGIN = 80
+-- Whether only the units where the bullets are get looked at, and tell whom one meets (UnitSquares.begin). It can change while the game runs.
+Shots.boxed = true
 
 -- Num.f32, which the compiler inlines only from its own module.
 local function f32(x: number): number
@@ -134,7 +136,18 @@ function Shots.updateBullets(waits: boolean?)
 		return true
 	end)
 	Time.delta = delta
-	Vars.collisions:collideEntityGroup(hitting, true)
+	if not Shots.boxed then
+		Vars.collisions:collideEntityGroup(hitting, true)
+	elseif #updated > 0 then
+		-- The way that each made, and a little more.
+		local west, south, east, north = math.huge, math.huge, -math.huge, -math.huge
+		for _, bullet in updated do
+			local x, y, lastX, lastY, far = bullet.x, bullet.y, bullet.lastX, bullet.lastY, bullet.hitSize / 2 + 2
+			west, east = math.min(west, x - far, lastX - far), math.max(east, x + far, lastX + far)
+			south, north = math.min(south, y - far, lastY - far), math.max(north, y + far, lastY + far)
+		end
+		Vars.collisions:collideEntityGroup(hitting, true, west, south, east, north)
+	end
 	table.clear(updated)
 end
 

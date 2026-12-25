@@ -1,0 +1,26 @@
+-- For tools/frame/pair.sh, with MODE=campaign SECTOR=serpulo-27: a player who has just landed in the largest base there is flies over it, 24 tiles a second, a
+-- step out from the usual zoom: 60 tiles to where they have not been, 60 up, and back over what they saw.
+Vars.ui.join:connect("roblox", Vars.port)
+while Groups.build:size() == 0 or Vars.player:dead() do
+	pass(1)
+end
+local tile = Vars.tilesize
+local fromX, fromY = Vars.player.x / tile, Vars.player.y / tile
+look(fromX, fromY, 0.75)
+play(60)
+-- How many ticks a frame has: FPS.
+local TICKS = math.max(1, math.round(60 / (tonumber(env.FPS) or 60)))
+-- The way: each piece from where the last one ended. At its end the camera goes on from the beginning.
+local WAY = { { 60, 0 }, { 0, 60 }, { -60, -60 } }
+local piece, gone = 1, 0
+local x, y = fromX, fromY
+measure("the flight", 170, function()
+	local way = WAY[piece]
+	local long = math.sqrt(way[1] ^ 2 + way[2] ^ 2)
+	gone += 0.4 * TICKS
+	local part = math.min(gone / long, 1)
+	Core.camera.position:set((x + way[1] * part) * tile, (y + way[2] * part) * tile)
+	if part == 1 then
+		x, y, gone, piece = x + way[1], y + way[2], 0, piece % #WAY + 1
+	end
+end)
