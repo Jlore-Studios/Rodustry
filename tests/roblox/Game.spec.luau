@@ -27,6 +27,7 @@ local Team = require("../../src/core/game/Team") :: any
 local UnitTypes = require("../../src/core/content/UnitTypes") :: any
 local Universe = require("../../src/core/game/Universe") :: any
 local Vars = require("../../src/core/Vars") :: any
+local WorldPack = require("../../src/net/WorldPack")
 
 type Setup = games.Setup
 
@@ -63,6 +64,49 @@ local function silent(): any
 end
 
 return keep({ Core, Vars }, {
+	["a player who comes is sent the world over several updates, and at once if nobody plays"] = function()
+		setup(function(it)
+			local game = it.game
+			local function worlds(machine: any): number
+				local n = 0
+				for _, data in machine.packets do
+					n += if WorldPack.is(data) then 1 else 0
+				end
+				return n
+			end
+			local ana, bo = it.machine("ana", "Ana"), it.machine("bo", "Bo")
+			ana.link:enter({})
+			assert.equal(worlds(ana), 1)
+			ana.link:send({ type = "connectConfirm" })
+			it.tick(5)
+			assert.equal(#game.world:players(), 1)
+			table.clear(ana.packets)
+			bo.link:enter({})
+			local ticks, heard = 0, 0
+			while worlds(bo) == 0 do
+				it.tick(1)
+				ticks += 1
+				assert.truthy(ticks < 200)
+			end
+			assert.truthy(ticks > 2, `{ticks}`)
+			-- The first thing that they hear is the world, and the game went on for the other one.
+			assert.truthy(WorldPack.is(bo.packets[1]))
+			heard = #ana.packets + #it.place.loose
+			assert.truthy(heard > 0)
+			bo.link:send({ type = "connectConfirm" })
+			assert.equal(#game.world:players(), 2)
+		end, function(it): { [string]: any }
+			return {
+				deltas = true,
+				-- Each look at the clock takes 3 ms.
+				clock = function(): number
+					it.place.now += 0.003
+					return it.place.now
+				end,
+			}
+		end)
+	end,
+
 	["a player enters the world, plays, leaves it and comes back"] = function()
 		setup(function(it)
 			local ana = it.machine("ana", "Ana")

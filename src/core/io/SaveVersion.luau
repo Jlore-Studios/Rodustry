@@ -16,6 +16,7 @@
 -- - A temporary content mapper is ContentLoader.setTemporaryMapper's: by type from 1, { n = length, [id + 1] = content }.
 local BlockPlan = require("../game/Teams").BlockPlan
 local Blocks = require("../content/Blocks")
+local BuildingComp = require("../entities/comp/BuildingComp")
 local ByteArrayOutputStream = require("../java/ByteArrayOutputStream")
 local Class = require("../java/Class")
 local ContentType = require("../ctype/ContentType")
@@ -62,6 +63,7 @@ local Version = require("../core/Version")
 local Writes = require("../arc/util/io/Writes")
 
 local band, bor = bit32.band, bit32.bor
+local writeAllTo = BuildingComp.writeAllTo
 
 local SaveVersion = setmetatable({}, SaveFileReader)
 SaveVersion.__index = SaveVersion
@@ -355,12 +357,13 @@ function SaveVersion.writeMap(_self: SaveVersion, stream: any, rests: boolean?)
 	-- Java's geti(i) is array[i + 1]. Both loops look at each tile, so they read the ids where tile:floorID() does.
 	local array: { any } = world.tiles.array
 	local len = width * height
-	local writeu8, room = buffer.writeu8, ByteArrayOutputStream.room
+	local writeu8, writeu32, room = buffer.writeu8, buffer.writeu32, ByteArrayOutputStream.room
 
 	-- write world size
 	stream:writeShort(width)
 	stream:writeShort(height)
 
+	-- After a look at PIECE there is always room for what a tile has.
 	local output = ReusableByteOutStream.new(PIECE * 2)
 	local writes = Writes.new(DataOutputStream.new(output))
 	local function flush()
@@ -395,12 +398,11 @@ function SaveVersion.writeMap(_self: SaveVersion, stream: any, rests: boolean?)
 		if output.count >= PIECE then
 			flush()
 		end
-		local at = room(output, 5)
+		local at = output.count
 		local out = output.buf
-		writeu8(out, at, floorID // 256)
-		writeu8(out, at + 1, floorID)
-		writeu8(out, at + 2, overlayID // 256)
-		writeu8(out, at + 3, overlayID)
+		output.count = at + 5
+		-- two shorts and a byte
+		writeu32(out, at, bit32.byteswap(floorID * 65536 + overlayID))
 		writeu8(out, at + 4, consecutives)
 		i += consecutives + 1
 	end
@@ -416,14 +418,16 @@ function SaveVersion.writeMap(_self: SaveVersion, stream: any, rests: boolean?)
 		local block = tile.blockField
 		local blockID = block.id
 
-		local savedata = tile:shouldSaveData()
+		-- tile:shouldSaveData()
+		local savedata = tile.floorField.saveData or tile.overlayField.saveData or block.saveData
 		local build = tile.build
 
 		if output.count >= PIECE then
 			flush()
 		end
-		local at = room(output, if savedata then 10 else 3)
+		local at = output.count
 		local out = output.buf
+		output.count = at + 3
 		writeu8(out, at, blockID // 256)
 		writeu8(out, at + 1, blockID)
 
@@ -435,34 +439,46 @@ function SaveVersion.writeMap(_self: SaveVersion, stream: any, rests: boolean?)
 
 		if savedata then
 			-- the new 'extra data' format writes 7 bytes of data instead of 1
+			output.count = at + 10
 			writeu8(out, at + 3, tile.data)
 			writeu8(out, at + 4, tile.floorData)
 			writeu8(out, at + 5, tile.overlayData)
-			buffer.writeu32(out, at + 6, bit32.byteswap(tile.extraData))
+			writeu32(out, at + 6, bit32.byteswap(tile.extraData))
 		end
+		at = output.count
 
 		-- only write the entity for multiblocks once - in the center
 		if build ~= nil then
 			local isCenter = build.tile == tile
-			at = room(output, 1)
-			writeu8(output.buf, at, if isCenter then 1 else 0)
+			output.count = at + 1
+			writeu8(out, at, if isCenter then 1 else 0)
 			if isCenter then
 				-- a chunk (writeChunk), whose length is known once it is written
 				local start = room(output, 4) + 4
-				writes:b(build:version())
-				build:writeAll(writes)
-				buffer.writeu32(output.buf, start - 4, bit32.byteswap(output.count - start))
+				writeAllTo(build, writes, output)
+				writeu32(output.buf, start - 4, bit32.byteswap(output.count - start))
 			end
 		elseif not savedata then -- don't write consecutive blocks when there is custom data
 			-- write consecutive non-entity blocks
 			local consecutives = 0
 
 			local j = i + 1
+			local floor = tile.floorField
 			while j < len and consecutives < 255 do
 				local nextTile = array[j + 1]
+				if nextTile.blockField ~= block then
+					break
+				end
 
 				-- nextTile:shouldSaveData(), but for its block's: that is this tile's too, which has none.
-				if nextTile.blockField ~= block or nextTile.floorField.saveData or nextTile.overlayField.saveData then
+				local nextFloor = nextTile.floorField
+				if nextFloor ~= floor then
+					if nextFloor.saveData then
+						break
+					end
+					floor = nextFloor
+				end
+				if nextTile.overlayField.saveData then
 					break
 				end
 
@@ -470,8 +486,8 @@ function SaveVersion.writeMap(_self: SaveVersion, stream: any, rests: boolean?)
 				j += 1
 			end
 
-			at = room(output, 1)
-			writeu8(output.buf, at, consecutives)
+			output.count = at + 1
+			writeu8(out, at, consecutives)
 			i += consecutives
 		end
 		i += 1
