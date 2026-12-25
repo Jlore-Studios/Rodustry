@@ -132,8 +132,13 @@ says otherwise, and no difference left but those above.
 | 32 sectors of both planets, 500 orders, 1 to 4 ticks or uneven, a look at every 100th update | 1500 updates each: saltFlats and perilousHarbor differed (the two faults of belts). With their fixes both are the same, and so are the others |
 | the same sectors and nine more with `revive=1`, 350 orders, 1 to 4 ticks or uneven | 39 sectors of 1000 updates: the same. Of their buildings 38 to 94 in 100 rested, but for taintedWoods, which has nothing but its core |
 | `crowd=2001..2060 themes=trickle`, `crowd=2101..2200` of all themes, `crowd=2201..2240 processors=1`, 800 orders with `bursts=1`, `net=0` | 200 worlds of 700 to 900 updates: the same |
+| `crowd=2301..2330` of trickles, dim works, lines, flows and ducts with `save=90 net=0`; `crowd=2331..2370 save=110 fresh=1`; `crowd=2371..2395 eager=1`, all with `bursts=1` and 600 orders | 95 worlds of 600 to 700 updates: the same |
+| saltFlats, perilousHarbor, nuclearComplex, overgrowth, windsweptIslands, impact0078, onset, atlas, marsh, lake with `seed=7 revive=1 bursts=1 net=0`, 1200 orders | 1200 updates each: the same |
 
 ## What is next
+
+The lane has ended: after the two faults of #711 about 450 worlds and sectors, played in every way above, showed no other. After a change to
+who rests or to what is kept, run `tools/agree/stale` and a few dozen crowds with `bursts=1 net=0`.
 
 - A theme like `trickle` for conduits, for payloads and for Erekir's power, if a fault is suspected there: a made-up
   world shows only what its themes have happen.
