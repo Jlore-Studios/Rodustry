@@ -510,6 +510,10 @@ function Idle.making(is: boolean)
 	making = is
 end
 
+function Idle.isMaking(): boolean
+	return making
+end
+
 -- The building itself is about to change, not just what it holds: its team, its place, its config, whether it is enabled. Wakes it,
 -- and all whose updates may depend on it.
 function Idle.changed(build: any)

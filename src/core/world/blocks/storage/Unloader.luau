@@ -22,6 +22,7 @@ local Idle = require("../../../entities/Idle")
 local Integer = require("../../../java/Integer")
 local Item = require("../../../type/Item")
 local ItemSelection = require("../ItemSelection")
+local Neighbors = require("../../../entities/Neighbors")
 local Num = require("../../../java/Num")
 local Pool = require("../../../arc/util/pooling/Pool")
 local Pools = require("../../../arc/util/pooling/Pools")
@@ -387,6 +388,18 @@ function UnloaderBuild.onProximityUpdate(self: any)
 	end
 	self:proximityChanged()
 end
+-- A container becomes a core's during a load.
+Neighbors.again(UnloaderBuild.onProximityUpdate, function(self: any): boolean
+	for _, other in self.proximity.items do
+		if
+			Building.instanceOf(other, StorageBlock.StorageBuild)
+			and not Building.instanceOf(other, CoreBlock.CoreBuild)
+		then
+			return false
+		end
+	end
+	return true
+end)
 
 -- How full a building is of an item, of what it takes at most.
 local function loadFactor(other: any, item: any): number

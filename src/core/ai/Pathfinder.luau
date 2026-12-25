@@ -519,6 +519,8 @@ Pathfinder.fieldTypes = Seq.with(EnemyCoreField.new)
 type Fields = {
 	-- tile data, see PathTile: a separate array, which only updateTile and its kin write
 	tiles: buffer,
+	-- On a client: which of them were asked for, and are there
+	known: buffer?,
 	tileCount: number,
 	-- maps team, cost, type to flow field
 	cache: { [number]: { [number]: { [number]: any } } },
@@ -902,6 +904,7 @@ function Pathfinder.new(): Pathfinder
 	local self = setmetatable(
 		{
 			tiles = buffer.create(0),
+			known = nil :: buffer?,
 			tileCount = 0,
 			cache = {},
 			threadList = Seq.new(),
@@ -933,9 +936,15 @@ function Pathfinder.new(): Pathfinder
 		self.mainList = Seq.new()
 		clearCache(self)
 
-		Threads.rest()
-		self:packTiles(world.tiles)
-		Threads.rest()
+		self.known = nil
+		if isClient() then
+			-- It finds no ways, and updateTile does nothing there. get() is asked for a few tiles that units walk on.
+			self.known = buffer.create(self.tileCount)
+		else
+			Threads.rest()
+			self:packTiles(world.tiles)
+			Threads.rest()
+		end
 
 		-- don't bother setting up paths unless necessary
 		if state.rules.waveTeam:needsFlowField() and not isClient() then
@@ -1302,7 +1311,13 @@ function Pathfinder.packTiles(self: Pathfinder, tiles: any)
 end
 
 function Pathfinder.get(self: Pathfinder, x: number, y: number): number
-	return readi32(self.tiles, (x + y * Pathfinder.wwidth) * 4)
+	local at = x + y * Pathfinder.wwidth
+	local known = self.known
+	if known ~= nil and buffer.readu8(known, at) == 0 then
+		buffer.writeu8(known, at, 1)
+		writei32(self.tiles, at * 4, self:packTile(vars().world.tiles:geti(at)))
+	end
+	return readi32(self.tiles, at * 4)
 end
 
 -- Update a tile in the internal pathfinding grid. Causes a complete pathfinding recalculation.

@@ -137,8 +137,18 @@ end
 
 -- A module may keep another's function to know it by, as QuadTree.sized does HitboxComp's hitbox, and took it before that had its
 -- clock. Without this the two would no longer be the same, and a profile would show the long way round where the game goes the short one.
+-- Neighbors has them as keys.
 local function mend(self: Profiler)
 	local function each(holder: any, deeper: boolean)
+		local keys: { any } = {}
+		for name in next, holder do
+			if type(name) == "function" and self.wrapped[name] ~= nil then
+				table.insert(keys, name)
+			end
+		end
+		for _, key in keys do
+			holder[self.wrapped[key]] = holder[key]
+		end
 		for name, value in next, holder do
 			if type(value) == "function" and self.wrapped[value] ~= nil then
 				holder[name] = self.wrapped[value]
