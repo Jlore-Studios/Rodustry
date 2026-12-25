@@ -235,8 +235,8 @@ return pathworlds.tests({
 					-- A target keeps 0 for a search until a neighbor reaches it, so these have to agree as well.
 					for i = 0, pathfinder.tileCount - 1 do
 						assert.equal(
-							buffer.readf64(made.reached, i * 8),
-							buffer.readf64(searched.reached, i * 8),
+							made.reached[i + made.width + 1],
+							searched.reached[i + searched.width + 1],
 							`{label}: search {i}`
 						)
 					end

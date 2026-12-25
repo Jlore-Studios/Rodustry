@@ -693,13 +693,22 @@ function BuildingComp.findClosestEdge(entity: any, to: any, solid: (any) -> bool
 	if to == nil then
 		return nil
 	end
+	-- dst2 between them, written out: a crowd that attacks asks it in each update.
 	local best: any = nil
-	local mindst = 0
+	local mindst = math.huge
+	local tiles, tile, tilesize = world(), entity.tile, vars().tilesize
+	local x, y, atx, aty = tile.x, tile.y, to:getX(), to:getY()
 	for _, point in Edges().getEdges(entity.block.size) do
-		local other = world():tile(entity.tile.x + point.x, entity.tile.y + point.y)
-		if other ~= nil and not solid(other) and (best == nil or to:dst2(other) < mindst) then
-			best = other
-			mindst = other:dst2(to)
+		local other = tiles:tile(x + point.x, y + point.y)
+		if other ~= nil then
+			local offset = other.blockField.offset
+			local away = vector.create(other.x * tilesize + offset - atx, other.y * tilesize + offset - aty, 0)
+			local square = away * away
+			local dst2 = vector.create(square.x + square.y, 0).x
+			if dst2 < mindst and not solid(other) then
+				best = other
+				mindst = dst2
+			end
 		end
 	end
 	return best

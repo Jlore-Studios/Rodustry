@@ -8,6 +8,7 @@
 --   ONLY=GETIMPORT sh bench/instructions.sh fight 40 time    the lines of one instruction alone
 --   CALLED=Seq sh bench/instructions.sh fight              who calls the functions of a module
 --   sh bench/instructions.sh serpulo-27 [ticks]            a campaign's sector, as tools/bases has it
+--   sh bench/instructions.sh tools/bases/late [ticks]      any other scene by its path
 --
 -- The counts are the same in each run. The times are samples, two in a millisecond, which cost an update a tenth: go by the shares. An instruction
 -- is given the wait for memory that isn't near, too, so one that reads along a large array between other work is dearer than by itself.
@@ -186,7 +187,9 @@ if string.find(scene, "^%l+%-%d+$") then
 		end, 0)
 	end)()
 else
-	local scenario = load(if scene == "crowd" then "bench/crowd" else `bench/scenarios/{scene}`)
+	local scenario = load(
+		if scene == "crowd" then "bench/crowd" elseif string.find(scene, "/") then scene else `bench/scenarios/{scene}`
+	)
 	local world = scenario.start(scenario.seed)
 	load("src/api").settleClasses()
 	local function step(tick: number)

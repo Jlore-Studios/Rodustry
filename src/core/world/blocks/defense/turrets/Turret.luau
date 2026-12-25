@@ -822,7 +822,6 @@ function TurretBuild.idleFor(self: any): number
 	local block = self.block
 	if
 		self.target ~= nil
-		or not self.enabled
 		or self.isShootingField
 		or self.wasShooting
 		or self.logicControlTime > 0

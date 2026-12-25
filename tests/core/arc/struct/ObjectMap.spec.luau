@@ -273,4 +273,28 @@ return {
 			end
 		end, "NoSuchElementException")
 	end,
+
+	["a key that is taken out isn't held on to, and one that moved is found where it is"] = function()
+		local map = ObjectMap.new()
+		local keys = {}
+		for i = 1, 200 do
+			keys[i] = { place = i }
+			map:put(keys[i], i)
+		end
+		-- each is found once, and so remembered
+		for i, key in keys do
+			assert.equal(map:get(key), i)
+		end
+		for i = 1, 200, 2 do
+			map:remove(keys[i])
+			assert.equal(map.found[keys[i]], nil, `key {i} is held`)
+			assert.equal(map:get(keys[i]), nil)
+		end
+		for i = 2, 200, 2 do
+			assert.equal(map:get(keys[i]), i)
+		end
+		map:clear()
+		assert.equal(next(map.found), nil)
+		assert.equal(map:get(keys[2]), nil)
+	end,
 }

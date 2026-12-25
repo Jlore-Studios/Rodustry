@@ -2583,6 +2583,15 @@ end
 local hitboxRect = Rect.new()
 local NEAR2 = (tilesize * 2.5) ^ 2
 
+-- initialCost and tileRectSize, which only raycastRect asks. Upstream has them for each call, though a unit mostly keeps to what it
+-- found last.
+local function rayOf(unit: any, team: number, cost: PathCost, tileOn: any): (number, number)
+	local initialCost = if tileOn == nil then 0 else cost(team, packedTile(tileOn:array()))
+	unit:hitboxTile(hitboxRect)
+	-- tile rect size has tile size factored in, since the ray cannot have thickness
+	return initialCost, f32(tilesize + hitboxRect.height)
+end
+
 -- Where a unit should head for now to get to destination. mainDestination, by default the same, is what the path leads
 -- to: units in a group share it, and their paths with it.
 function ControlPathfinder.getPathPosition(
@@ -2623,15 +2632,15 @@ function ControlPathfinder.getPathPosition(
 	end
 
 	local cost = idToCost(costId)
-	local tileOn = unit:tileOn()
-
 	local tileX, tileY = unit:tileX(), unit:tileY()
+	-- unit.tileOn()
+	local tileOn = world.tiles:get(tileX, tileY)
+
 	local packedPos = world:packArray(tileX, tileY)
 	local toTile = world.toTile
 	local destX, destY = toTile(mainDestination.x), toTile(mainDestination.y)
 	local actualDestX, actualDestY = toTile(destination.x), toTile(destination.y)
 	local actualDestPos = actualDestX + actualDestY * wwidth
-	local initialCost = if tileOn == nil then 0 else cost(team, packedTile(tileOn:array()))
 	local destPos = destX + destY * wwidth
 
 	-- do not allow commanding into areas outside the map bounds
@@ -2643,10 +2652,6 @@ function ControlPathfinder.getPathPosition(
 
 	local request: PathRequest? = self.unitRequests:get(unit)
 
-	unit:hitboxTile(hitboxRect)
-	-- tile rect size has tile size factored in, since the ray cannot have thickness
-	local tileRectSize = f32(tilesize + hitboxRect.height)
-
 	local lastRaycastTile = if request == nil or world.tileChanges ~= request.lastWorldUpdate
 		then -1
 		else request.lastRaycastTile
@@ -2657,6 +2662,7 @@ function ControlPathfinder.getPathPosition(
 		-- near the destination, standard raycasting tends to break down, so use the more permissive 'near' variant that
 		-- doesn't take into account edges of walls
 		if unit:within(destination, tilesize * 2.5) then
+			local initialCost, tileRectSize = rayOf(unit, team, cost, tileOn)
 			raycastResult = not raycastRect(
 				initialCost,
 				unit.x,
@@ -2733,7 +2739,7 @@ function ControlPathfinder.getPathPosition(
 			local targetCache: FieldCache = if old ~= nil then old else fieldCache
 			local requeue = old == nil
 			-- nullify the old field to be GCed, as it cannot be relevant anymore (this path is complete)
-			if fieldCache ~= request.oldCache and fieldCache.frontier:isEmpty() and old ~= nil then
+			if old ~= nil and fieldCache ~= old and fieldCache.frontier:isEmpty() then
 				request.oldCache = nil
 			end
 
@@ -2746,6 +2752,7 @@ function ControlPathfinder.getPathPosition(
 				-- TODO last pos can change if the flowfield changes.
 			elseif initialTileOn:pos() ~= request.lastTile or request.lastTargetTile == nil then
 				local anyNearSolid = false
+				local initialCost, tileRectSize = rayOf(unit, team, cost, tileOn)
 
 				-- find the next tile until one near a solid block is discovered
 				for _ = 1, maxIterations do
