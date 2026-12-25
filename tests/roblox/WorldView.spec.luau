@@ -22,6 +22,7 @@ local PlanetParams = require("../../src/core/graphics/g3d/PlanetParams") :: any
 local PlanetRenderer = require("../../src/core/graphics/g3d/PlanetRenderer") :: any
 local Planets = require("../../src/core/content/Planets") :: any
 local Appearance = require("../../src/net/Appearance")
+local FarUnits = require("../../src/view/FarUnits") :: any
 local Fonts = require("../../src/core/ui/Fonts") :: any
 local gamefonts = require("../gamefonts")
 local Groups = require("../../src/core/gen/Groups") :: any
@@ -788,6 +789,8 @@ local tests = {
 			local class = getmetatable(renderer)
 			local draw = class.draw
 			local drawn: { number }, right = {}, true
+			-- In which frames calm units have their update: 1, or 0 for those in which they go without.
+			local units, update = "", FarUnits.update
 			local x, goes = 240, 0
 			local unit: any = nil
 			for _, other in Groups.unit do
@@ -800,6 +803,9 @@ local tests = {
 						return if key == "block" or key == "mode" then nil else control.input[key]
 					end,
 				})
+				function FarUnits.update(_: any, rests: boolean?)
+					units ..= if rests == nil then "." elseif rests then "0" else "1"
+				end
 				class.draw = function(self: any)
 					table.insert(drawn, Time.delta)
 					draw(self)
@@ -814,6 +820,7 @@ local tests = {
 						x += goes
 						local before, awaited = #drawn, Turns.draws
 						Time.delta = 4
+						Turns.updateUnits()
 						stage:game()
 						assert.equal(stage.rests, #drawn == before)
 						-- The camera is where it is now, whether the world is drawn or not.
@@ -851,11 +858,19 @@ local tests = {
 				end
 				late(1.2)
 				table.clear(drawn)
+				assert.equal(units:sub(-4), "....")
+				frames(3)
+				table.clear(drawn)
+				units = ""
 				assert.equal(frames(9), "001001001")
+				-- They have it in the last frame before each picture.
+				assert.equal(units, "010010010")
 				-- It hears of all the ticks that went by.
 				assert.equal(drawn, { 12, 12, 12 })
 				late(1.2)
+				units = ""
 				assert.equal(frames(8), "00010001")
+				assert.equal(units, "00100010")
 				assert.truthy(right, "an update for the picture came after it")
 
 				-- A camera that goes along sees what was drawn beyond the view for it.
@@ -914,6 +929,7 @@ local tests = {
 				assert.equal(heard, { true, 0.03, false, 0.02 })
 			end)
 			Slow.reset()
+			FarUnits.update = update
 			class.draw = draw
 			renderer.update, Time.delta, Core.input, Vars.control = nil, delta, input, control
 			if not ok then

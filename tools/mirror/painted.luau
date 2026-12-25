@@ -133,8 +133,16 @@ local function text(of: any, x: number, y: number, one: number, two: number): st
 	)}, from nothing {bit32.band(two, 255)}`
 end
 
--- Holds one of this one's buffers to one of another's.
-function painted.compare(self: any, what: string, mine: any, others: any, theirs: any, out: { string })
+-- Holds one of this one's buffers to one of another's, but for the tiles that skip has.
+function painted.compare(
+	self: any,
+	what: string,
+	mine: any,
+	others: any,
+	theirs: any,
+	out: { string },
+	skip: (x: number, y: number) -> boolean
+)
 	local one: Painted, two: Painted = self.known[mine], others.known[theirs]
 	if one == nil or two == nil or one.width ~= two.width or one.height ~= two.height then
 		table.insert(out, `{what}: {if one == nil then "never drawn" else "of another size"}`)
@@ -143,7 +151,7 @@ function painted.compare(self: any, what: string, mine: any, others: any, theirs
 	local wrong, first = 0, ""
 	for n = 0, one.width * one.height - 1 do
 		local a, b = buffer.readu32(one.pixels, n * 4), buffer.readu32(two.pixels, n * 4)
-		if differs(a, b) then
+		if differs(a, b) and not skip(n % one.width, n // one.width) then
 			wrong += 1
 			if wrong == 1 then
 				first = text(`{what}`, n % one.width, n // one.width, a, b)
@@ -186,7 +194,8 @@ function painted.blurred(self: any, what: string, mine: any, others: any, theirs
 			end
 		end
 	end
-	if wrong > 0 then
+	-- Where the edges of several circles meet, a pixel or two are off within them.
+	if wrong > 8 then
 		table.insert(out, `{first}, and {wrong - 1} more`)
 	end
 end

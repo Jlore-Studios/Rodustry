@@ -45,13 +45,20 @@ the interface.
 | --- | --- | --- |
 | A belt or pipe that they turn within some seconds of coming to it turns twice on their client, and stays that way | The server's answer to `showBuildings` has it turned already and is reliable. The forwarded `rotateBlock` says "a quarter further", was unreliable, and came after it | #656 |
 | A force projector's shield is up that is down on the server, or the other way round, for up to half a minute after they come to it | Out of view it stands still, upstream doesn't sync it, and nobody asked for it | #656 |
+| What a water extractor, or a drill with water, fills stays half empty for a minute after they come to it: 13 of water in the extractor where the server has 25, and the pipes behind it a third full where they are full there | Out of view it stands still, upstream doesn't sync it, and only the pipes themselves were asked for. It then drank what the pipes had, or filled up from where it once stood | #667 |
+| After they change teams, patches that only the other team has explored are open on their map, for good | A client doesn't draw the world in every frame. What was explored in a frame without a drawing waited, and went onto the new team's map | #667 |
+| In PvP with fog the round ends for everyone, and a new one begins: a player had left while the server waited for the other team | In a pause a team still has who was in it as the pause began, so the server wrote a snapshot for one who was gone, into a list that the host had taken already | #674 |
 
 ## Looked at and found right, or known
 
 - Which item comes next on a belt or router, one item more or less on it, and how full a pipe between two fillings is: each side's own, in
   upstream as well.
 - What a crafter or turret out of view holds: it stands still there and is put right every six seconds (`DIFFERENT building's items`).
-- What a drill, pump or extractor holds for some seconds after it came into view: accepted in `docs/lanes/horizon.md`.
+- What a drill or pump on no pipe holds for some seconds after it came into view: accepted in `docs/lanes/horizon.md`.
+- After a change of teams, the new team's walls out of view are missing from the small map until they are seen once: upstream too, as a wall has
+  no update that would look.
 - Whether the floor under a wall is drawn goes by what stood around the wall when the chunk was drawn, as upstream.
 - A node's laser to one out of view comes once the camera has moved by a tile, as upstream.
+- In PvP with fog, who joins while the server waits for the other team is thrown out after 20 seconds ("no snapshots"): upstream too, as its
+  teams aren't gone over in a pause, and with fog the snapshots go by team.
 - Left: a shielded wall's shield that broke out of view shows up for up to 10 seconds. Asking for each of them would delay the belts.

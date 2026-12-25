@@ -3,11 +3,12 @@
 -- What the units, bullets and effects of a fight cost a client in a server's game, by part, interpreted: this checkout and another one, in
 -- one process, frame by frame in turn. Half a minute.
 --
---   lune run tools/frame/units [build/before] [--shoot 1] [--frames 240] [--length 2] [--swap 1] [--rows 40] [--count 400]
+--   lune run tools/frame/units [build/before] [--shoot 1] [--frames 240] [--length 2] [--swap 1] [--rows 40] [--count 400] [--pictures 3]
 --
 -- 120 units like those of tools/play/fight.txt walk by a base, 55 of them in view, and are told where they are every 12 ticks, as a server
 -- tells them. More than 120 are those of tools/play/throng.txt, seven in ten of them in view. With `--shoot 1` they shoot, and so does
--- the base. `length` is a frame's, in ticks: 2 are 30 frames a second. Without another checkout, `--rows` prints what each function
+-- the base. `length` is a frame's, in ticks: 2 are 30 frames a second. `pictures` is in which of the frames the world is drawn: every second one,
+-- or as roblox/client/Slow has a late client: `--count 400 --length 4 --pictures 3` is Studio's crowd. Without another checkout, `--rows` prints what each function
 -- takes. A client's whole frame is tools/frame/pair.sh's to compare.
 local fs = require("@lune/fs")
 local process = require("@lune/process")
@@ -16,7 +17,8 @@ local loader = require("../../bench/loader")
 local stats = require("../../bench/stats")
 
 local folder: string? = nil
-local options: { [string]: number } = { shoot = 0, frames = 240, length = 2, swap = 0, rows = 0, count = 120 }
+local options: { [string]: number } =
+	{ shoot = 0, frames = 240, length = 2, swap = 0, rows = 0, count = 120, pictures = 2 }
 do
 	local i = 1
 	while i <= #process.args do
@@ -91,6 +93,13 @@ local function side(name: string, at: string, profiler: Profiler.Profiler?): Sid
 	function Vars.net.client(): boolean
 		return true
 	end
+	-- Nobody points at any of them, or has selected one.
+	local input = own("src/core/arc/Core").input
+	function input.mouseWorldX(): number
+		return -100
+	end
+	input.mouseWorldY = input.mouseWorldX
+	Vars.control.input.selectedUnits = { size = 0 }
 	local clock, frames, shoots = 60000, 0, options.shoot ~= 0
 	function EntityIO.millis(): number
 		return math.floor(clock * 1000 / 60)
@@ -126,6 +135,15 @@ local function side(name: string, at: string, profiler: Profiler.Profiler?): Sid
 		end
 	end
 
+	-- As roblox/client/Turns has them: what waits as the world is drawn, and what goes once with each picture.
+	local function turn(): (boolean, boolean?)
+		local every = options.pictures
+		if every == 2 then
+			return frames % 2 == 1, nil
+		end
+		local since = frames % every
+		return since == 0 or since == every - 1 or since % 2 == 0, since ~= every - 1
+	end
 	local own_: { [string]: () -> () } = {
 		physics = function()
 			Groups.bullet:updatePhysics()
@@ -140,7 +158,7 @@ local function side(name: string, at: string, profiler: Profiler.Profiler?): Sid
 			end
 		end,
 		units = function()
-			FarUnits.update(frames % 2 == 1)
+			FarUnits.update(turn())
 		end,
 		effects = function()
 			if Shots ~= nil then
@@ -257,10 +275,14 @@ for _, one in sides do
 	local all, line = 0, {}
 	means[one.name] = {}
 	for _, part in PARTS do
-		-- A frame that waits and one that doesn't are a pair. The tenth of the frames that took longest are the machine's.
+		-- The frames from one picture to the next are one. The tenth of the frames that took longest are the machine's.
 		local times, sorted = one.times[part], {}
-		for i = 2, #times, 2 do
-			table.insert(sorted, (times[i - 1] + times[i]) / 2)
+		for i = options.pictures, #times, options.pictures do
+			local sum = 0
+			for j = i - options.pictures + 1, i do
+				sum += times[j]
+			end
+			table.insert(sorted, sum / options.pictures)
 		end
 		table.sort(sorted)
 		local sum, count = 0, math.ceil(#sorted * 0.9)

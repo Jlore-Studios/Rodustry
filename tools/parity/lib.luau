@@ -1149,6 +1149,31 @@ end
 
 --#endregion
 
+-- For tools/agree, whose world is another: forgets the units and the players of the scenario before, gives a block of one what it is set to and holds,
+-- puts one of its units there, and does one of its actions.
+function lib.begin()
+	table.clear(placed)
+	table.clear(players)
+	table.clear(held)
+	digest.players = players
+	table.clear(digest.refused)
+end
+lib.fill = fill
+lib.spawnUnit = spawnUnit
+function lib.act(a: Object)
+	if not a.ifThere or tileAt(a.x, a.y).build ~= nil then
+		(ACTIONS[a["do"]] or error(`unknown action "{a["do"]}"`, 0))(a)
+	end
+end
+-- What the games of its players send, which is every fourth tick.
+function lib.hold()
+	for i, player in players do
+		if held[i] then
+			snapshot(player, held[i])
+		end
+	end
+end
+
 -- A line of `text` that says where it is in the port, without the path to this checkout.
 local function short(text: string): string
 	return (string.gsub(string.split(text, "\n")[1], "^.-/?(src/[%w_/]+%.?%w*:%d+)", "%1"))
