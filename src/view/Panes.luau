@@ -30,6 +30,7 @@ local Blending = require("../core/arc/graphics/Blending") :: any
 local Core = require("../core/arc/Core") :: any
 local Dialog = require("../core/arc/scene/ui/Dialog") :: any
 local Draw = require("../core/arc/graphics/g2d/Draw") :: any
+local Dots = require("./Dots")
 local DrawList = require("./DrawList") :: any
 local Element = require("../core/arc/scene/Element") :: any
 local Group = require("../core/arc/scene/Group") :: any
@@ -45,6 +46,8 @@ local Panes = {}
 Panes.__index = Panes
 
 Panes.KEEPS = true
+-- Whether the small map's units are one step of its list, which the host shows by a shorter way (Dots).
+Panes.DOTS = true
 
 -- In seconds. A dialog is what a player looks at, so it waits no longer than SHORT.
 local SHORT, LONG = 1 / 30, 1 / 5
@@ -174,10 +177,26 @@ local function blends(list: any): boolean
 end
 
 function PaneList.call(self: any, what: any)
-	if what.name ~= "scissor" then
+	if what.name == "dots" then
+		what:finish()
+	elseif what.name ~= "scissor" then
 		self.restless = true
 	end
 	DrawList.call(self, what)
+end
+
+-- The units of the small map, to be added and then called, or nil to have them drawn one by one. There is one such step in a list.
+function PaneList.dots(self: any): Dots.Dots?
+	if not Panes.DOTS then
+		return nil
+	end
+	local dots = self.units
+	if dots == nil then
+		dots = Dots.new()
+		self.units = dots
+	end
+	dots:begin()
+	return dots
 end
 
 function PaneList.draw(self: any, ...: any)
@@ -632,6 +651,10 @@ local function same(a: any, b: any): boolean
 			end
 		elseif kind == DrawList.PROJECTION or kind == DrawList.TRANSFORM then
 			if not sameMatrix(source, other) then
+				return false
+			end
+		elseif kind == DrawList.CALL and source.name == "dots" and other.name == "dots" then
+			if not source:same(other) then
 				return false
 			end
 		elseif kind == DrawList.CALL then

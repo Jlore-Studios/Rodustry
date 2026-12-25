@@ -383,6 +383,35 @@ function MinimapRenderer.drawEntities(
 
 	scaleFactor = f32(1 / scaleFactor)
 
+	-- The port's: a host may take them all in one step of its list (src/view/Dots). The first has the color of what came before it.
+	local batch = Core.batch
+	local dots = if not fullView
+			and batch.dots ~= nil
+			and batch.colorPacked == Color.whiteFloatBits
+			and trans.val[1] == trans.val[5]
+		then batch:dots()
+		else nil
+	if dots ~= nil then
+		local viewer, width = Vars.player.team, f32(f32(Scl.scl(1) * tilesize) * 3)
+		local team: any, color = nil, 0
+		for _, unit in units do
+			if (rules.fog and unit:inFogTo(viewer)) or not unit.type.drawMinimap then
+				continue
+			end
+			local region = unit:icon()
+			if unit.team ~= team then
+				team = unit.team
+				Draw.mixcol(team.color, 1)
+				color = batch.mixColorPacked
+			end
+			local height = f32(f32(width * region.height) / region.width)
+			dots:add(unit, region, unit.x, unit.y, width, height, f32(unit.rotation - 90), color)
+		end
+		units:clear()
+		Draw.reset()
+		batch:call(dots)
+	end
+
 	for _, unit in units do
 		if unit:inFogTo(Vars.player.team) or not unit.type.drawMinimap then
 			continue
