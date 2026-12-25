@@ -23,6 +23,7 @@
 local Asks = require("./Asks")
 local BlockGroup = require("../core/world/meta/BlockGroup") :: any
 local FarBuildings = require("./FarBuildings")
+local ForceProjector = require("../core/world/blocks/defense/ForceProjector") :: any
 local Groups = require("../core/gen/Groups") :: any
 local Idle = require("../core/entities/Idle") :: any
 local MendProjector = require("../core/world/blocks/defense/MendProjector") :: any
@@ -230,7 +231,14 @@ local function raise(idle: any, known: Known, build: any, near: boolean)
 		return
 	end
 	local stood = place > 0 and not idle.live[place]
-	if (stood or place <= 0) and Horizon.ask ~= nil and build.block.update and carries(build.block) then
+	-- A force projector's shield broke on the server or is back since, for up to half a minute, and nothing else tells of that.
+	local block = build.block
+	if
+		(stood or place <= 0)
+		and Horizon.ask ~= nil
+		and block.update
+		and (carries(block) or ForceProjector.instanceOf(block))
+	then
 		Asks.add(known.asks, build, near)
 	end
 	Idle.raise(idle, build)
