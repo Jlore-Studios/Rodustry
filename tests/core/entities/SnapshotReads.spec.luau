@@ -1,7 +1,7 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- A unit's snapshot read where it lies in a buffer (EntityIO's quick): it leaves each kind of unit as its fields' own readers do, whatever is in
--- it, reads as many bytes, and asks none of them for what every unit has.
+-- it, reads as many bytes, and asks none of them for what every unit has. With UnitSync, which reads most units in one go, and without.
 local Api = require("../../../src/api")
 local ByteArrayOutputStream: any = require("../../../src/core/java/ByteArrayOutputStream")
 local CommandAI: any = require("../../../src/core/ai/types/CommandAI")
@@ -18,6 +18,7 @@ local Reads: any = require("../../../src/core/arc/util/io/Reads")
 local ReusableByteInStream: any = require("../../../src/core/arc/util/io/ReusableByteInStream")
 local StatusEffects: any = require("../../../src/core/content/StatusEffects")
 local Team: any = require("../../../src/core/game/Team")
+local UnitSync: any = require("../../../src/core/entities/UnitSync")
 local Vars: any = require("../../../src/core/Vars")
 local Writes: any = require("../../../src/core/arc/util/io/Writes")
 local assert = require("../../assert")
@@ -134,63 +135,109 @@ local function change(unit: any, rand: any, rare: boolean)
 	unit:setController(if kind == 0 then CommandAI.new() elseif kind == 1 then LogicAI.new() else GroundAI.new())
 end
 
-return keep({ Vars }, {
-	["every kind of unit is as its fields' own readers leave it, and as many bytes are read"] = function()
-		local world = Api.createWorld({
-			map = { width = 40, height = 40, blocks = { { block = "core-shard", x = 30, y = 30, team = "sharded" } } },
-			mode = "sandbox",
-			seed = 5,
-		} :: any)
-		-- Without a player each unit that nobody controls would be the player's own.
-		local player = Vars.player
-		Vars.player = { id = -1 }
-		local ok, why = pcall(function()
-			local rand = Rand.new(11)
-			local kinds, plain = 0, 0
-			for _, type_ in Vars.content:units() do
-				if type_.internal or type_.constructor == nil then
-					continue
-				end
-				local unit = type_:create(Team.sharded)
-				if unit.readSync == nil or unit.mounts == nil then
-					continue
-				end
-				kinds += 1
-				local quick, slow = EntityMapping.mapInt(unit:classId())(), EntityMapping.mapInt(unit:classId())()
-				-- A new unit has times at random, which no snapshot tells.
-				for name, value in quick do
-					if type(value) == "number" and name ~= "id" then
-						slow[name] = value
-					end
-				end
-				for turn = 1, 24 do
-					change(unit, rand, turn % 4 == 0)
-					local bytes = sent(unit)
-					local took, asked = get(quick, bytes, false)
-					local want, numbers = get(slow, bytes, true)
-					assert.equal({ took, want }, { buffer.len(bytes), buffer.len(bytes) }, type_.name)
-					local has, due = told(quick), told(slow)
-					for name, value in due do
-						assert.equal(has[name], value, `{type_.name}, snapshot {turn}: {name}`)
-					end
-					for name in has do
-						assert.truthy(due[name] ~= nil, `{type_.name}, snapshot {turn}: {name} is new`)
-					end
-					assert.truthy(numbers > 20, `{type_.name}: {numbers}`)
-					if turn % 4 == 3 and #unit.mounts <= 16 and quick.payloads == nil then
-						-- What it is given now is what it had, but for numbers.
-						assert.truthy(asked <= 8, `{type_.name}: asked for {asked} of {numbers}`)
-						plain += 1
-					end
+-- What each kind of unit is after some snapshots. Returns how many kinds there were, how many plain snapshots, and how many UnitSync read.
+local function all(): (number, number, number)
+	local kinds, plain, whole = 0, 0, 0
+	local read = UnitSync.read
+	UnitSync.read = function(...: any): any
+		local ends = read(...)
+		whole += if ends ~= nil then 1 else 0
+		return ends
+	end
+	local world = Api.createWorld({
+		map = { width = 40, height = 40, blocks = { { block = "core-shard", x = 30, y = 30, team = "sharded" } } },
+		mode = "sandbox",
+		seed = 5,
+	} :: any)
+	-- Without a player each unit that nobody controls would be the player's own.
+	local player = Vars.player
+	Vars.player = { id = -1 }
+	local ok, why = pcall(function()
+		local rand = Rand.new(11)
+		for _, type_ in Vars.content:units() do
+			if type_.internal or type_.constructor == nil then
+				continue
+			end
+			local unit = type_:create(Team.sharded)
+			if unit.readSync == nil or unit.mounts == nil then
+				continue
+			end
+			kinds += 1
+			local quick, slow = EntityMapping.mapInt(unit:classId())(), EntityMapping.mapInt(unit:classId())()
+			-- A new unit has times at random, which no snapshot tells.
+			for name, value in quick do
+				if type(value) == "number" and name ~= "id" then
+					slow[name] = value
 				end
 			end
-			assert.truthy(kinds > 40 and plain > 100, `{kinds} kinds, {plain} snapshots`)
-		end)
-		-- The next world's host has the same player.
-		Vars.player = player
-		world:close()
-		if not ok then
-			error(why, 0)
+			for turn = 1, 24 do
+				change(unit, rand, turn % 4 == 0)
+				local bytes = sent(unit)
+				local took, asked = get(quick, bytes, false)
+				local want, numbers = get(slow, bytes, true)
+				assert.equal({ took, want }, { buffer.len(bytes), buffer.len(bytes) }, type_.name)
+				local has, due = told(quick), told(slow)
+				for name, value in due do
+					assert.equal(has[name], value, `{type_.name}, snapshot {turn}: {name}`)
+				end
+				for name in has do
+					assert.truthy(due[name] ~= nil, `{type_.name}, snapshot {turn}: {name} is new`)
+				end
+				assert.truthy(numbers > 20, `{type_.name}: {numbers}`)
+				if turn % 4 == 3 and #unit.mounts <= 16 and quick.payloads == nil then
+					-- What it is given now is what it had, but for numbers.
+					assert.truthy(asked <= 8, `{type_.name}: asked for {asked} of {numbers}`)
+					plain += 1
+				end
+			end
 		end
+	end)
+	-- The next world's host has the same player.
+	Vars.player, UnitSync.read = player, read
+	world:close()
+	if not ok then
+		error(why, 0)
+	end
+	return kinds, plain, whole
+end
+
+return keep({ Vars, UnitSync }, {
+	["every kind of unit is as its fields' own readers leave it, and as many bytes are read"] = function()
+		UnitSync.on = false
+		local kinds, plain, whole = all()
+		assert.truthy(kinds > 40 and plain > 100, `{kinds} kinds, {plain} snapshots`)
+		assert.equal(whole, 0)
+	end,
+
+	["most are read in one go, with the same in them"] = function()
+		local kinds, plain, whole = all()
+		-- Of four snapshots the last has something rare, and the first brings another team, so UnitSync has the two between, of which one is
+		-- counted as plain. Tanks and missiles have forms of their own.
+		assert.truthy(kinds > 40 and plain > 100 and whole > 1.8 * plain, `{plain} snapshots, {whole} in one go`)
+	end,
+
+	["only an entity with just those fields, gone to in the same way, has the form"] = function()
+		local function fields(of: string): { { name: string, type: string } }
+			local out = {}
+			for name, type_ in string.gmatch(of, "([^ :]+):([^ ]+)") do
+				table.insert(out, { name = name, type = type_ })
+			end
+			return out
+		end
+		local FIRST, REST =
+			"abilities:Ability[] aimX:float aimY:float ",
+			"controller:UnitController elevation:float flag:double health:float "
+				.. "isShooting:boolean mineTile:Tile mounts:WeaponMount[] plans:Queue<BuildPlan> rotation:float shield:float spawnedByCore:boolean "
+				.. "stack:ItemStack statuses:Seq<StatusEntry> team:Team type:UnitType updateBuilding:boolean vel:Vec2 x:float y:float"
+		local glides = { rotation = "", x = "", y = "" }
+		local mech = { baseRotation = "", rotation = "", x = "", y = "" }
+		assert.equal(UnitSync.fits(fields(FIRST .. REST), glides), "unit")
+		assert.equal(UnitSync.fits(fields(FIRST .. "baseRotation:float " .. REST), mech), "mech")
+		assert.equal(UnitSync.fits(fields(FIRST .. "baseRotation:float " .. REST), glides), nil)
+		assert.equal(UnitSync.fits(fields(FIRST .. REST), { x = "", y = "" }), nil)
+		assert.equal(UnitSync.fits(fields(FIRST .. REST .. " z:float"), glides), nil)
+		assert.equal(UnitSync.fits(fields(FIRST .. "building:Building " .. REST), glides), nil)
+		assert.equal(UnitSync.fits(fields((string.gsub(FIRST .. REST, "shield:float", "shield:double"))), glides), nil)
+		assert.equal(UnitSync.fits(fields((string.gsub(FIRST .. REST, " y:float", ""))), glides), nil)
 	end,
 })

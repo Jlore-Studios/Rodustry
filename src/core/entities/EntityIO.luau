@@ -18,7 +18,8 @@
 -- from it (SHORT). A float that is a multiple of 1/16 ends in bytes that are 0, which src/net/EntityDeltas needn't send.
 --
 -- A client hears of every unit some five times a second, and most of what it hears is numbers. So a snapshot that lies whole in a buffer is
--- read from there (`quick`), and what holds anything rare (a status, plans, another team) by its own reader, as ever.
+-- read from there (`quick`), and what holds anything rare (a status, plans, another team) by its own reader, as ever. Most units' come in
+-- one form, which UnitSync reads in one go.
 --
 -- Java generates read, write, readSync and writeSync as source. Here each entity's saved fields, revision by revision, are
 -- gen/EntityRevisions.luau's, and a revision becomes a list of steps when it is first read or written. A step knows how
@@ -28,6 +29,7 @@ local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
 local lazy = require("../java/lazy")
 local Time = require("../arc/util/Time")
+local UnitSync = require("./UnitSync")
 
 local f32 = Num.f32
 
@@ -321,6 +323,12 @@ function EntityIO.define(class: any, entity: Fields)
 		lasts[i] = `{field.name}_LAST_`
 	end
 
+	local target: { [string]: string } = {}
+	local last: { [string]: string } = {}
+	for i, name in names do
+		target[name], last[name] = targets[i], lasts[i]
+	end
+
 	-- What is saved, made on first use: a class loads before TypeIO can.
 	local saved = lazy(function(): any
 		local entry = if entity.classId == nil then nil else revisions()[entity.classId]
@@ -342,6 +350,16 @@ function EntityIO.define(class: any, entity: Fields)
 			steps = {} :: { [number]: { Step } },
 			sync = lazy(function(): any
 				return stepsOf(newest, present, entity.noSync, true)
+			end),
+			-- "unit", "mech" or "other" (UnitSync.fits)
+			form = lazy(function(): any
+				local held: { { name: string, type: string } } = {}
+				for name, type_ in string.gmatch(newest, "([^ :]+):([^ ]+)") do
+					if not entity.noSync[name] then
+						table.insert(held, { name = name :: string, type = type_ :: string })
+					end
+				end
+				return UnitSync.fits(held, target) or "other"
 			end),
 		}
 	end)
@@ -383,16 +401,23 @@ function EntityIO.define(class: any, entity: Fields)
 		return
 	end
 
-	local target: { [string]: string } = {}
-	local last: { [string]: string } = {}
-	for i, name in names do
-		target[name], last[name] = targets[i], lasts[i]
-	end
+	-- Whether it is a unit whose snapshots UnitSync reads, once the first came.
+	local form: string? = nil
 
 	-- The same as readSync's loop below, of an entity that isn't the player's own, and of a snapshot that lies in `bytes`.
 	local function quick(self: any, read: any, bytes: any)
 		local buf, at = bytes.buf, bytes.pos
 		local size = bytes.count
+		if form == nil then
+			form = saved().form()
+		end
+		if form ~= "other" and UnitSync.on then
+			local ends = UnitSync.read(self, buf, at, size, form == "mech", staysAI)
+			if ends ~= nil then
+				bytes.pos = ends
+				return
+			end
+		end
 		for _, step in saved().sync() :: { Step } do
 			local name, code = step.field, step.code
 			local value: any = nil
@@ -478,10 +503,11 @@ function EntityIO.define(class: any, entity: Fields)
 	end
 
 	function class.readSync(self: any, read: any)
+		local now = EntityIO.millis()
 		if self.lastUpdated ~= 0 then
-			self.updateSpacing = math.max(EntityIO.millis() - self.lastUpdated, EntityIO.leastSpacing)
+			self.updateSpacing = math.max(now - self.lastUpdated, EntityIO.leastSpacing)
 		end
-		self.lastUpdated = EntityIO.millis()
+		self.lastUpdated = now
 		local islocal = self:isLocal()
 		local bytes = if islocal then nil else plainOf(read)
 		if bytes ~= nil then
