@@ -3,7 +3,8 @@
 -- Every screen of the interface after things changed behind it: what the client shows, which acts and draws each piece when it is due
 -- (src/view/Panes), beside the same drawn whole, as upstream does in every frame.
 --
---   lune run tools/sight/faces menu window        the lists: menu, full, game, categories, players, blocks, editor
+--   lune run tools/sight/faces menu window        the lists: menu, full, game, categories, players, blocks, editor,
+--                                                 hints, campaign
 --   lune run tools/sight/faces game phone         the sizes of tests/roblox/screens.luau
 --   PART=2/4 lune run tools/sight/faces blocks phone    the second of four parts of the list
 local process = require("@lune/process")
@@ -15,6 +16,7 @@ local screens = require("../../tests/roblox/screens")
 local Core = require("../../src/core/arc/Core") :: any
 local Panes = require("../../src/view/Panes") :: any
 local Rand = require("../../src/core/arc/math/Rand") :: any
+local SectorInfo = require("../../src/core/game/SectorInfo") :: any
 local UnitTypes = require("../../src/core/content/UnitTypes") :: any
 local Vars = require("../../src/core/Vars") :: any
 
@@ -196,6 +198,60 @@ local function stir(round: number)
 	Vars.ui.chatfrag:addMessage(`line {round}`)
 end
 
+-- What one who has a base sees of a campaign: the planets, a sector of theirs, what it has, and one to send a core to.
+local function campaign(it: any): { every.Screen }
+	Core.settings:put("campaignselect", true)
+	local zero, forest = Vars.content:sector("groundZero").sector, Vars.content:sector("frozenForest").sector
+	Vars.control:playSector(zero)
+	for _ = 1, 200 do
+		it.settle()
+		if Vars.state:isGame() and not Vars.player:dead() and screens.top() == Core.scene.root then
+			break
+		end
+	end
+	assert(Vars.state:isGame(), "no game")
+	for _, item in Vars.content:items() do
+		for _, stats in { zero.info.production, zero.info.export, zero.info.imports } do
+			local stat = SectorInfo.ExportStat.new()
+			stat.mean = 3.5
+			stats:put(item, stat)
+		end
+		zero.info.resources:add(item)
+		Vars.player.team:core().items:set(item, 4000)
+	end
+	zero.info.destination = forest
+	forest.preset:quietUnlock()
+	local function planet(name: string, sector: any?, ...: string): every.Screen
+		local words = { ... }
+		return {
+			name = `campaign: {name}`,
+			open = function()
+				if sector == forest then
+					Vars.state.rules.waves, zero.info.waves = false, false
+				end
+				Vars.ui.planet:show()
+				it.settle()
+				if sector ~= nil then
+					Vars.ui.planet:lookAt(sector)
+					Vars.ui.planet:selectSector(sector)
+					it.settle()
+				end
+				for _, word in words do
+					it.press(assert(screens.find(word), `no button {word}`))
+					it.settle()
+				end
+			end,
+		}
+	end
+	return {
+		planet("the planets"),
+		planet("a sector", zero),
+		planet("its stats", zero, "Stats"),
+		planet("another sector", forest),
+		planet("a launch", forest, "Launch"),
+	}
+end
+
 local LISTS: { [string]: (it: any) -> { every.Screen } } = {
 	menu = function()
 		return every.MENU
@@ -220,6 +276,11 @@ local LISTS: { [string]: (it: any) -> { every.Screen } } = {
 		every.play(it)
 		return every.blocks(it)
 	end,
+	hints = function(it)
+		every.play(it)
+		return every.hints()
+	end,
+	campaign = campaign,
 	editor = function(it)
 		every.edit(it)
 		return every.EDITOR

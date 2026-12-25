@@ -272,6 +272,17 @@ function paint.draw(things: { Thing }, view: View, pixelsOf: (uri: string) -> Pi
 		if thing.alpha <= 0.001 or thing.width <= 0 or thing.height <= 0 or thing.kind == "scene" then
 			continue
 		end
+		if thing.tile == nil and math.min(thing.width, thing.height) * scale < 1 then
+			-- Thinner than a pixel, it covers a part of one, and not only those whose middle is on it.
+			thing = table.clone(thing)
+			for _, side in { "width", "height" } do
+				local size = (thing :: any)[side] * scale
+				if size < 1 then
+					(thing :: any)[side] = 1 / scale
+					thing.alpha *= size
+				end
+			end
+		end
 		local halfX = (math.abs(thing.alongX) * thing.width + math.abs(thing.alongY) * thing.height) / 2
 		local halfY = (math.abs(thing.alongY) * thing.width + math.abs(thing.alongX) * thing.height) / 2
 		local fromX = math.max(0, math.floor((thing.x - halfX - left) * scale))

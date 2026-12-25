@@ -35,7 +35,7 @@ for name in scenes do
 end
 table.sort(names)
 
-local looks, wrong = 0, 0
+local looks, wrong, late = 0, 0, 0
 for _, name in names do
 	local scene = scenes[name]
 	local options = {
@@ -66,7 +66,7 @@ for _, name in names do
 		note("effects", eye.burst)
 		looks += 1
 		if #patches > 0 then
-			wrong += 1
+			local stays = true
 			print(
 				`{name}, {what}{if settles == 0
 					then ` (the world was {if eye.stage.rests then "left" else "drawn"})`
@@ -76,11 +76,17 @@ for _, name in names do
 			if settles ~= nil then
 				local later = eye:patches(MOST)
 				if #later == 0 then
+					stays = false
 					print("  gone some frames later")
 				else
 					print(`  THERE FOR GOOD, {#later} patches some frames later:`)
 					print(compare.text(later, MOST))
 				end
+			end
+			if stays then
+				wrong += 1
+			else
+				late += 1
 			end
 		end
 		if #patches > 0 then
@@ -118,5 +124,5 @@ for _, name in names do
 		)
 	)
 end
-print(`{looks} looks, {wrong} with something that differs`)
+print(`{looks} looks, {wrong} with something that differs, {late} with something that was only late`)
 process.exit(if wrong > 0 then 1 else 0)

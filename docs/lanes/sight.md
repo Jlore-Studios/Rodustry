@@ -96,15 +96,58 @@ What may differ has a name and a reason in `tools/sight/allowed.luau`, and the p
 | `shades` | The slit between two mechs that overlap is up to 34 of 255 lighter: the legs of one lie over the shadow of the other |
 | `still` | A sprite is up to an eighth of a pixel off its place |
 | `insects` | Four insects of a type or more have the legs of one that walks straight on |
+| `bursts` | An effect that has a sheet is another burst of the same kind: one of its three or four random looks, turned by quarters, at one of up to 24 ages, with soft edges. A sheet has four pixels to a unit, but `plasticExplosionFlak` and `massiveExplosion` have 1.7 and `flakExplosionBig` 2.25 |
 
-With these, a crowd that stands has no pixel that is more than 30 of 255 off, and 41 that are more than 15.
+With these, a crowd that stands has no pixel that is more than 30 of 255 off, and 41 that are more than 15. An effect is held to what
+upstream's renderer draws of the same look, at the same age, turned the same. To see that this is not too kind, the effects were broken on
+purpose, and the scene `bullets` told of all: 1.5 units off its place 98 patches, a third of its life older 87, red 30, turned by 25 degrees 4,
+gone 100, and as it is none.
 
-A frame or more late, and meant so: the floor is baked one square a frame, so a tile that changes shows a frame after what stands on it.
+A frame or more late, and meant so: the floor is baked one square a frame, so a tile that changes shows a frame after what stands on it, and
+after a jump or a fast pan the edge of the view is black for a frame. The tool tells these as "only late" and doesn't fail for them.
+
+**Look at what a scene showed.** Each ends with how many bodies, legs, crowds and effects came from sheets: a type gets its sheet only once
+some 60 of it were drawn (`WORTH`), so a scene that looks before that is clean and says nothing. Twice this lane took such a zero for a
+result: the scenes had none of the settings on (no effects, no lights, no lasers, no weather, no status), and most crowds had no sheet yet.
+Both are mended, `Eye` fails if its settings are gone, and all scenes were run again since.
+
+`lune run tools/sight/faces LIST SIZE` does the same for the interface: it opens each screen of a list (menu, full, game, categories, players,
+blocks, editor) at a size of `tests/roblox/screens.luau`, changes the world behind it twice (items, health, waves, units, a wall, a line of
+chat), and compares what the interface shows with what it shows when all of it is drawn anew (`Panes.KEEPS`), each time and after it closed.
+`PART=2/4` does a quarter of a list.
+
+`tests/roblox/Sight.spec.luau` is the quick part, with made-up sprites: a crowd that stands, is hit and shrinks, and effects, and that the tool
+sees one that is two units off. It fails without the fix of #677.
 
 ## What was run, and what it found
 
-**Two faults**, each with a spec that failed before:
+**Three faults**, each with a spec that failed before:
 
 1. #677: a unit that is hit or healed in a crowd (four of a type or more) flashed white or green all over, with its team's color gone.
 2. #678: a vent or a tree on the border of two squares of the floor was cut off at it.
+3. #683: a client that is short of image memory had the menu's background and the editor's buildings go blank every five seconds, each time that
+   `Sheets` tried to make their images again, until they were made.
 
+@RUNS@
+
+### Seen, and not a fault
+
+- A status diamond stays on a block that changed teams until the camera is a tile further. Upstream's list of those (`tileWithConsumerView`) is
+  filled anew only then as well.
+- Vents that overlap, which only a painted map has, may lie in another order at a square's border.
+- A pack of assets that comes makes `Sheets` forget all sheets once, while things load anyway.
+- In a crowd there is one arrow to an enemy for each two degrees; the small map may be a seventh of a second old.
+- A lifted foot has no shadow of its own on a sheet.
+
+### Read, and found to be right
+
+- `SpriteFrame.showFile` doesn't turn back a slot that was mirrored: cells of sheets are only ever drawn with widths above 0, so none is.
+- A list that is flushed in the middle of a frame would have the cells of its layer lie too low. What flushes does so while the blocks are
+  drawn, before the first unit, or inside a run, where it does nothing.
+- `Pictures.remix` changes every record that has the old mix color, and so what isn't tinted along with the unit. The parades of hit and healed
+  units, alone and in crowds, show no difference.
+
+### Not looked at
+
+What only Roblox does: real parts, their order and their filtering, which `docs/lanes/view.md` and `sheets.md` have. The planets' own globes
+(`Globe`), sounds, and the screens of a campaign (`ScreensCampaign`).
