@@ -774,11 +774,11 @@ function Bursts.again(self: Bursts, list: any, entity: any): boolean
 	end
 	local color = if sheet.white then tintOf(self, sheet, entity.color, age) else WHITE
 	list:z(sheet.z)
+	list.colorPacked, list.mixColorPacked = color, CLEAR
 	local left, bottom = sheet.lefts[n], sheet.bottoms[n]
 	local turned = if turn == TURNS then rotation else id // sheet.looks % 4 * 90
-	local x, y = entity.x + left, entity.y + bottom
-	list:cell(region, x, y, -left, -bottom, sheet.widths[n], sheet.heights[n], turned, color)
-	list.colorPacked, list.mixColorPacked = WHITE, CLEAR
+	list:draw(region, entity.x + left, entity.y + bottom, -left, -bottom, sheet.widths[n], sheet.heights[n], turned)
+	list.colorPacked = WHITE
 	return true
 end
 

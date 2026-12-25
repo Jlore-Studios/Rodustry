@@ -137,6 +137,10 @@ local function paint(
 	local fromX, toX = left + min(0, ax) + min(0, dx), left + max(0, ax) + max(0, dx)
 	local fromY, toY = top + min(0, ay) + min(0, dy), top + max(0, ay) + max(0, dy)
 	for y = max(-half, floor(fromY)), min(half - 1, ceil(toY) - 1) do
+		if y % 8 == 0 then
+			-- A large one takes longer than a frame has for it.
+			Threads.rest()
+		end
 		for x = max(-half, floor(fromX)), min(half - 1, ceil(toX) - 1) do
 			local at = ((y + middleY) * wide + x + middleX) * 4
 			local has = readu8(into, at + 3)
@@ -191,6 +195,9 @@ end
 -- Makes a cell a mask: it is white, and as clear as it was dark. So what was painted black takes away from what is white under it.
 local function unmask(pixels: buffer, wide: number, x: number, y: number, side: number)
 	for row = y, y + side - 1 do
+		if row % 8 == 0 then
+			Threads.rest()
+		end
 		for at = (row * wide + x) * 4, (row * wide + x + side - 1) * 4, 4 do
 			local pixel = readu32(pixels, at)
 			local alpha = floor(bit32.rshift(pixel, 24) * bit32.band(pixel, 0xff) / 255 + 0.5)
@@ -316,7 +323,6 @@ function Sheets.bake(
 					pieces[i],
 					known[keyOf(pieces[i].region)]
 				)
-				Threads.rest()
 			end
 			if masks ~= nil and masks[n] then
 				unmask(pixels, wide, x, y, side)

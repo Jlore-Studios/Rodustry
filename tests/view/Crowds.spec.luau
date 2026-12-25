@@ -334,6 +334,57 @@ return keep({ Core, Vars, DrawList, Draw, Reach }, {
 		end)
 	end,
 
+	["each gives the light that it gives alone, from where its body is, in view and beside it"] = function()
+		world(function(rigs)
+			local rand: any = Rand.new(29)
+			local lights, given = Vars.renderer.lights, {} :: { any }
+			local sees = DrawList.sees
+			local ok, why = pcall(function()
+				function lights.add(_self: any, x: any, y: any, radius: any, color: any, opacity: any)
+					table.insert(given, { x = x, y = y, radius = radius, color = color:rgba8888(), opacity = opacity })
+				end
+				Vars.state.rules.lighting = true
+				DrawList.sees = Reach.sees
+				local units = spawn(Vars.content:unit("mace"), 6)
+				local radius = units[1].type.lightRadius
+				assert.truthy(radius > 0)
+				for turn = 1, 40 do
+					for _, unit in units do
+						change(unit, rand)
+					end
+					units[1].x = X + Core.camera.width / 2 + 5 * turn
+					units[1].type.lightRadius = radius + turn % 3
+					local all: { { any } } = {}
+					for _, one in { rigs.alone, rigs.crowd } do
+						given = {}
+						draw(one, units)
+						table.sort(given, function(a, b)
+							return if a.x ~= b.x then a.x < b.x else a.y < b.y
+						end)
+						table.insert(all, given)
+					end
+					assert.equal(#all[1], 6)
+					assert.equal(#all[2], 6)
+					for n, light in all[1] do
+						local other = all[2][n]
+						assert.near(other.x, light.x, 0.01)
+						assert.near(other.y, light.y, 0.01)
+						assert.equal(
+							{ other.radius, other.color, other.opacity },
+							{ light.radius, light.color, light.opacity }
+						)
+					end
+				end
+				units[1].type.lightRadius = radius
+				assert.truthy(filed(rigs.crowd) > 0)
+			end)
+			lights.add, DrawList.sees, Vars.state.rules.lighting = nil, sees, false
+			if not ok then
+				error(why, 0)
+			end
+		end)
+	end,
+
 	["several types and teams on each other have all legs under all bodies, and lie as they did whoever is first"] = function()
 		world(function(rigs)
 			local units, notes = {}, {}

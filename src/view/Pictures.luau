@@ -108,6 +108,8 @@ type Crowd = {
 	plans: boolean,
 	payloads: boolean,
 	mech: boolean,
+	-- Whether each gives light.
+	lit: boolean,
 	-- The unit that is pointed at.
 	selected: any,
 	player: any,
@@ -819,6 +821,7 @@ local function newCrowd(kind: any, team: any): Crowd
 		plans = false,
 		payloads = false,
 		mech = false,
+		lit = false,
 		selected = nil,
 		player = nil,
 		left = 0,
@@ -847,7 +850,6 @@ local function look(self: Pictures, crowd: Crowd, unit: any)
 		or not known.plain
 		or self.atlas ~= Core.atlas
 		or self.scale ~= Draw.sclField
-		or rules.lighting
 		or (rules.fog and team ~= player.team)
 		or not kind.healFlash
 		or kind.sway ~= UnitType.sway
@@ -872,6 +874,7 @@ local function look(self: Pictures, crowd: Crowd, unit: any)
 	local overlays = if renderer ~= nil then renderer.overlays else nil
 	crowd.selected = if overlays ~= nil and overlays.unitFade > 0.001 then overlays.lastSelect else nil
 	crowd.player = player
+	crowd.lit = rules.lighting and rules.unitLight and kind.lightRadius > 0
 	Core.camera:bounds(view)
 	local far = math.max(reach :: number, strides.sheet.reach * 1.5)
 	crowd.left, crowd.bottom = view.x - far, view.y - far
@@ -938,8 +941,8 @@ function Pictures.join(self: Pictures, list: any, unit: any): boolean
 		end
 	end
 	if x < its.left or x > its.right or y < its.bottom or y > its.top then
-		-- Out of view.
-		return true
+		-- Out of view. Its light may not be, which DrawList.sees knows.
+		return not its.lit
 	elseif x ~= x or y ~= y then
 		return false
 	end
@@ -1029,7 +1032,7 @@ local function drawCrowd(list: any, crowd: Crowd)
 	for _, places_ in places do
 		moves = moves or places_ > 1
 	end
-	local now, plain = Time.time, DrawList.PLAIN
+	local now, plain, lit = Time.time, DrawList.PLAIN, crowd.lit
 	for i = 1, count do
 		local unit, owner = units[i], owners[i]
 		local x, y, base = unit.x, unit.y, unit.baseRotation
@@ -1045,6 +1048,12 @@ local function drawCrowd(list: any, crowd: Crowd)
 			local aside, ahead = sin(along) * side, sin(along * 2) * front
 			x -= s * aside + c * ahead
 			y += c * aside - s * ahead
+		end
+		if lit then
+			-- From where the body is, as UnitType.draw has it.
+			unit.x, unit.y = x, y
+			kind:drawLight(unit)
+			unit.x, unit.y = underX[n], underY[n]
 		end
 		local first = 1
 		if moves then
