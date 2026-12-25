@@ -1,7 +1,8 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- A late client's long frames (src/view/LongFrames): the player's own unit goes where it does in short ones, shoots as often and does once
--- what a key is pressed for, and belts pass on as much.
+-- what a key is pressed for, and belts pass on as much. On the ground it goes along a wall and around its corner as in short ones, and never
+-- into it.
 local Core: any = require("../../src/core/arc/Core")
 local FarUnits = require("../../src/view/FarUnits")
 local Groups: any = require("../../src/core/gen/Groups")
@@ -17,8 +18,29 @@ local keep = require("../keep")
 
 type Way = { x: number, y: number, rotation: number, walk: number, shots: number, moves: number, taps: number }
 
+-- A wall that stops whoever walks, on legs too, which go over walls: a floor that is solid, across the way.
+local WALL = { x1 = 40, y1 = 10, x2 = 48, y2 = 24 }
+
+local function wall()
+	local space = Vars.content:block("space")
+	for x = WALL.x1, WALL.x2 do
+		for y = WALL.y1, WALL.y2 do
+			local tile = Vars.world:tile(x, y)
+			tile:setAir()
+			tile:setFloor(space)
+		end
+	end
+end
+
 -- The player's unit for so many ticks in frames of so many, steered to the right and up while it shoots ahead. change: before each frame.
-local function steered(name: string, ticks: number, delta: number, change: ((unit: any, tick: number) -> ())?): Way
+-- seen: after each, with whether there is a wall in its way.
+local function steered(
+	name: string,
+	ticks: number,
+	delta: number,
+	change: ((unit: any, tick: number) -> ())?,
+	seen: ((unit: any, tick: number) -> ())?
+): Way
 	local busy = busyworld.new(0, 900, 400)
 	local net = Vars.net
 	local clientOf, before, internal, global =
@@ -26,6 +48,9 @@ local function steered(name: string, ticks: number, delta: number, change: ((uni
 	local out: Way = { x = 0, y = 0, rotation = 0, walk = 0, shots = 0, moves = 0, taps = 0 }
 	local ok, why = pcall(function()
 		busyworld.look(300, 160, 3)
+		if seen ~= nil then
+			wall()
+		end
 		local unit = Vars.content:unit(name):spawn(Team.sharded, 260, 130)
 		local player = Player.create()
 		player.team = Team.sharded
@@ -80,6 +105,9 @@ local function steered(name: string, ticks: number, delta: number, change: ((uni
 				Vars.control.input:updateMovement(unit)
 			end
 			assert.equal(Time.delta, delta)
+			if seen ~= nil then
+				seen(unit, tick)
+			end
 		end
 		out.x, out.y, out.rotation, out.walk = unit.x, unit.y, unit.rotation, unit.walkTime or 0
 		for i = 0, weapons.size - 1 do
@@ -130,6 +158,43 @@ return keep({ Core, Vars, Time }, {
 				assert.near(got.walk, want.walk, delta / 2, `{name} at {delta}`)
 				-- Once in a frame.
 				assert.equal(got.taps, 1 + 240 / delta)
+			end
+		end
+	end,
+
+	["a mech and one on legs go along a wall and around its corner in long frames as in short ones"] = function()
+		for _, name in { "dagger", "nova", "fortress", "atrax" } do
+			-- Where it was after each 16 ticks, in frames of 4.
+			local places: { [number]: { x: number, y: number } } = {}
+			local along, around = 0, false
+			local left, top = WALL.x1 * 8 - 4, WALL.y2 * 8 + 4
+			walk(name, 640, 4, nil, function(unit: any, tick: number)
+				if tick % 16 == 0 then
+					places[tick] = { x = unit.x, y = unit.y }
+				end
+				local last = places[tick - 16]
+				-- Held by the wall's left side, on its way up.
+				if tick % 16 == 0 and last ~= nil and unit.y > last.y + 1 and unit.y < top then
+					along += if unit.x > left - 16 and unit.x < left and math.abs(unit.x - last.x) < 0.01 then 1 else 0
+				end
+				around = around or (along > 0 and unit.y > top and unit.x > left + 16)
+			end)
+			-- It did meet the wall, went up along it and past its corner.
+			assert.truthy(along >= 3, `{name} went along the wall for {along} times 16 ticks`)
+			assert.truthy(around, `{name} went around the corner`)
+			for _, delta in { 8, 16 } do
+				walk(name, 640, delta, nil, function(unit: any, tick: number)
+					assert.equal(
+						unit:solidity()(unit:tileX(), unit:tileY()),
+						false,
+						`{name} at {delta} is in the wall after {tick} ticks`
+					)
+					if tick % 16 == 0 then
+						local want = places[tick]
+						assert.near(unit.x, want.x, 1e-3, `{name} at {delta} after {tick} ticks`)
+						assert.near(unit.y, want.y, 1e-3, `{name} at {delta} after {tick} ticks`)
+					end
+				end)
 			end
 		end
 	end,
