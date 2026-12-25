@@ -3,6 +3,9 @@
 -- The parity harness's command line (parity/README.md):
 --   lune run tools/parity check [name ...]   run the scenarios in the port and compare with parity/expected/
 --   lune run tools/parity check awake [name ...]   the same, with no building at rest (Idle.on = false)
+--   lune run tools/parity check seldom [name ...]  the same as the first, held to only one to three of Java's samples. To read a
+--                                            building ends its time in a list of those whose updates are done together (BeltFlow,
+--                                            LiquidFlow, WorkFlow, UnloadFlow): one that is read every few ticks is hardly ever in one.
 --   lune run tools/parity settle [name ...]  the same, and take the "pending" off each one that agrees now
 --   lune run tools/parity coverage           the block classes and AI types with a scenario, and those without
 --   lune run tools/parity luau <name>        print the port's digest of one scenario
@@ -71,12 +74,36 @@ local function names(wanted: { string }): { string }
 	return out
 end
 
+-- Has `scenario` be sampled at only one to three of the ticks that it was in Java, by its name, and leaves only those of `java`. One that
+-- asks what a processor's sensor reads stays as it is: that makes what a player may control of a block, in Java too, which takes the next
+-- entity's id. So the game would be another one without it.
+local function seldom(name: string, scenario: any, java: any)
+	for _, paths in scenario.probe or {} do
+		if table.find(paths, "senses") ~= nil then
+			return
+		end
+	end
+	local parts = 1
+	for i = 1, #name do
+		parts += string.byte(name, i)
+	end
+	scenario.sample *= math.max(1, scenario.ticks // scenario.sample // (parts % 3 + 1))
+	local kept = {}
+	for _, sample in java.samples do
+		if sample.tick % scenario.sample == 0 then
+			table.insert(kept, sample)
+		end
+	end
+	java.samples = kept
+end
+
 local command = process.args[1]
 if command == "check" or command == "settle" then
 	local tolerances = read("parity/tolerances.json").metrics
 	local awake = command == "check" and process.args[2] == "awake"
+	local rarely = command == "check" and process.args[2] == "seldom"
 	Idle.on = not awake
-	local chosen = names({ table.unpack(process.args, if awake then 3 else 2) })
+	local chosen = names({ table.unpack(process.args, if awake or rarely then 3 else 2) })
 	if process.env.RODUSTRY_REVERSE == "1" then
 		-- None may depend on what ran before it.
 		table.sort(chosen, function(a, b)
@@ -87,7 +114,11 @@ if command == "check" or command == "settle" then
 	for _, name in chosen do
 		local scenarioPath, expectedPath = `{SCENARIOS}/{name}.json`, `{EXPECTED}/{name}.json`
 		local java = if fs.isFile(expectedPath) then read(expectedPath) else nil
-		local verdict = lib.judge(name, read(scenarioPath), java, tolerances)
+		local scenario = read(scenarioPath)
+		if rarely and java ~= nil then
+			seldom(name, scenario, java)
+		end
+		local verdict = lib.judge(name, scenario, java, tolerances)
 		if verdict.status == "stale" and command == "settle" then
 			local text, found = string.gsub(fs.readFile(scenarioPath), '\n%s*"pending": "[^\n]*",', "", 1)
 			if found == 1 then
@@ -129,6 +160,6 @@ elseif command == "luau" and process.args[2] then
 		print(lib.show(sample))
 	end
 else
-	print("usage: lune run tools/parity check [awake]|settle [name ...] | coverage | luau <name>")
+	print("usage: lune run tools/parity check [awake|seldom]|settle [name ...] | coverage | luau <name>")
 	process.exit(2)
 end

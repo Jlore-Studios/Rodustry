@@ -17,6 +17,7 @@ parity/
 lune run tests/run Parity             # every scenario against the committed Java digests (CI: test)
 lune run tools/parity check [name]    # the same, scenario by scenario, with each difference listed ("turret-*" works)
 lune run tools/parity check awake [name]    # with no building at rest (docs/lanes/bases.md): it must agree as well
+lune run tools/parity check seldom [name]   # held to one to three of Java's samples: to read a building disturbs the lists that some are in
 lune run tools/parity settle          # check, and take "pending" off each scenario that agrees now
 lune run tools/parity coverage        # the block classes and AI types with a scenario, and those without
 lune run tools/parity luau <name>     # the port's digest of one scenario
@@ -201,6 +202,7 @@ every building, and what each building and each unit writes to a save. The same 
 lune run tools/parity/fuzz all 1 2                                  # two worlds of each theme, into build/fuzz
 RODUSTRY_PARITY=build/fuzz sh tools/parity/run.sh                   # what Java says, and the port held to it
 RODUSTRY_PARITY=build/fuzz lune run tools/parity check awake        # the port again, with no building at rest
+RODUSTRY_PARITY=build/fuzz lune run tools/parity check seldom       # and again, looked at one to three times
 ```
 
 A world that differs shows where to look: its first sample that differs, and in it `rand` and `lastId`. To make it small,

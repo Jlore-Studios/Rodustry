@@ -7,12 +7,13 @@
 --   lune run tools/parity/fuzz <theme|all> <first seed> <how many> [times as long]
 --   lune run tools/parity/fuzz keep <theme> <seed> [times as long]
 --
--- The first writes build/fuzz/scenarios/<theme>-<seed>.json, the same ones for the same seeds, and the second one of them,
--- made smaller, into parity/scenarios. Then
+-- The first writes build/fuzz/scenarios/<theme>-<seed>.json, or into another folder that RODUSTRY_PARITY names, the same ones for
+-- the same seeds, and the second one of them, made smaller, into parity/scenarios. Then
 --
 --   RODUSTRY_PARITY=build/fuzz sh tools/parity/run.sh            # Java's digests, and the port held to them
 --   RODUSTRY_PARITY=build/fuzz lune run tools/parity check       # the port again
 --   RODUSTRY_PARITY=build/fuzz lune run tools/parity check awake # the port with no building at rest
+--   RODUSTRY_PARITY=build/fuzz lune run tools/parity check seldom # the port, looked at one to three times
 --
 -- What a scenario probes is every plain field of each block's building, by parity/fields.json, and what each building and
 -- each unit writes to a save.
@@ -22,7 +23,7 @@ local json = require("../json")
 
 type Object = { [string]: any }
 
-local OUT = "build/fuzz/scenarios"
+local OUT = `{process.env.RODUSTRY_PARITY or "build/fuzz"}/scenarios`
 local content = "data/upstream/content/initialized"
 
 local blocks: { [string]: any } = {}
