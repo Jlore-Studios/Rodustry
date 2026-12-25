@@ -56,6 +56,22 @@ picture to picture, and doesn't flicker.
 
 `lune run tools/frame/picture build/before` has the picture alone, some 162 units: 0.40 of the time, 27 to 30 us for a unit before and 12 now.
 
+On the phone of [phones.md](phones.md), 800 by 360, `PACE=6 SETTLE=300`, three runs of each in turns: the middle one, and all three in brackets.
+
+| scene, how slow | | frames a second | script of a frame, ms | 95 and 99 in 100 within, ms |
+|---|---|---|---|---|
+| the fight, 3 | before | 36.8 (35.0, 37.0, 36.8) | 11.6 (13.0, 11.6, 11.5) | 19.8, 23.9 |
+| | now | 47.5 (44.7, 54.7, 47.5) | 8.3 (9.0, 6.9, 8.3) | 16.0, 19.6 |
+| the fight, 6 | before | 21.0 (21.0, 19.7, 22.7) | 31.5 (31.5, 34.5, 28.0) | 64.3, 79.1 |
+| | now | 26.0 (24.3, 26.0, 29.3) | 24.3 (26.2, 24.3, 19.9) | 51.5, 57.9 |
+| the crowd, 3 | before | 20.3 (15.8, 22.7, 20.3) | 33.3 (45.8, 28.1, 33.3) | 60.8, 76.8 |
+| | now | 21.0 (21.0, 23.2, 16.7) | 32.6 (32.6, 27.9, 44.1) | 71.4, 97.7 |
+| the crowd, 6 | before | 8.0 (7.3, 8.0, 8.5) | 110.9 (120.0, 110.9, 102.7) | 196.6, 240.0 |
+| | now | 8.5 (8.5, 9.3, 8.2) | 101.1 (101.1, 94.2, 105.5) | 185.6, 210.5 |
+
+(95 and 99 are each the middle one of the three, by itself.) In the fight every run now is better than every run before. **In the crowd the three runs overlap**, so there this measure shows no gain for sure: a phone that slow simulates most of its frame, and
+one run is only good to 15 in 100.
+
 ## Tried and left out
 
 | What | What it gave |
