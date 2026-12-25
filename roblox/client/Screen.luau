@@ -19,6 +19,7 @@ local ScreenDots = require("./render/ScreenDots")
 local Sheets = require("./render/Sheets")
 local SpriteFrame = require("./render/SpriteFrame")
 local Turns = require("./Turns")
+local Whites = require("./render/Whites")
 local clean = require("./clean")
 
 local rodustry = ReplicatedStorage:WaitForChild("Rodustry")
@@ -82,6 +83,11 @@ export type Screen = typeof(setmetatable(
 		backend: ScreenBackend.ScreenBackend,
 		charts: Charts.Charts?,
 		sheets: Sheets.Sheets?,
+		-- The white images of the units on the maps, and how many there were in the last frame.
+		whites: Whites.Whites?,
+		whitesMade: number,
+		assets: Assets.Assets,
+		version: number,
 		-- What went by since its last frame: in seconds, and in ticks (Time.delta).
 		seconds: number,
 		ticks: number,
@@ -115,6 +121,7 @@ function Screen.new(assets: Assets.Assets, parent: Instance, images: Images.Imag
 		else nil
 	local sheets = if sources ~= nil then Sheets.new(assets, sources, task.wait :: any, room) else nil
 	local scenes = Scene.new(assets, task.wait :: any)
+	local whites = if sources ~= nil then Whites.new(sources) else nil
 	local options: SpriteFrame.Options = {
 		find = HostFonts.find,
 		cell = CELL,
@@ -123,6 +130,7 @@ function Screen.new(assets: Assets.Assets, parent: Instance, images: Images.Imag
 		sheets = sheets :: any,
 		rest = Breaks.rest,
 		scenes = scenes :: any,
+		whites = whites :: any,
 	}
 	local self: Screen = setmetatable({
 		list = list,
@@ -141,6 +149,10 @@ function Screen.new(assets: Assets.Assets, parent: Instance, images: Images.Imag
 		backend = backend,
 		charts = charts,
 		sheets = sheets,
+		whites = whites,
+		whitesMade = 0,
+		assets = assets,
+		version = assets.version,
 		seconds = 0,
 		ticks = 0,
 		stood = false,
@@ -370,6 +382,19 @@ function Screen.frame(self: Screen, draw: () -> ())
 	if width ~= self.width or height ~= self.height then
 		self.width, self.height = width, height
 		self.panes:forget()
+	end
+	local whites = self.whites
+	if whites ~= nil then
+		if self.version ~= self.assets.version then
+			-- As WorldView does: what couldn't be had may be there now.
+			self.version = self.assets.version
+			whites:retry()
+		end
+		-- A unit that stands still on a map has another image now.
+		if whites.made ~= self.whitesMade then
+			self.whitesMade = whites.made
+			self.panes:forget()
+		end
 	end
 	self:into(function()
 		Draw.reset()

@@ -6,6 +6,7 @@
 local assert = require("../assert")
 local collected = require("../collected")
 local host = require("./host")
+local pixels = require("./pixels")
 local keep = require("../keep")
 local roblox: any = require("@lune/roblox")
 local Assets = require("../../roblox/client/render/Assets")
@@ -81,9 +82,9 @@ type Side = {
 	screen: any,
 }
 
-local function side(world: any, assets: any, map: any, marked: { on: boolean }, dots: boolean): Side
+local function side(world: any, assets: any, map: any, marked: { on: boolean }, dots: boolean, images: any?): Side
 	local parent = roblox.Instance.new("Folder")
-	local screen = world.load("roblox/client/Screen").new(assets, parent)
+	local screen = world.load("roblox/client/Screen").new(assets, parent, images)
 	local scene = Scene.new()
 	scene.panes = screen.panes
 	local picture = Element.new()
@@ -93,7 +94,9 @@ local function side(world: any, assets: any, map: any, marked: { on: boolean }, 
 	local over = TextureRegion.new(Texture.new("over", 32, 32))
 	function picture.draw(self: any)
 		if self:clipBegin() then
-			Draw.rect(under, self.x + SIDE / 2, self.y + SIDE / 2, SIDE, SIDE)
+			if images == nil then
+				Draw.rect(under, self.x + SIDE / 2, self.y + SIDE / 2, SIDE, SIDE)
+			end
 			map:drawEntities(self.x, self.y, SIDE, SIDE, false)
 			if marked.on then
 				Draw.rect(over, self.x + SIDE / 2, self.y + SIDE / 2, 20, 20)
@@ -304,7 +307,101 @@ local function playing(test: (play: Play) -> ()): () -> ()
 	end
 end
 
+-- The color that each unit's label has on a screen, with "white" before it if its image is a white one, by its place across.
+local function marks(parent: any, world: any, service: any): { string }
+	local white: { [string]: boolean } = {}
+	for image in service.images do
+		local content, all = world.contents[image], true
+		for at = 0, buffer.len(image.data) - 4, 4 do
+			all = all and bit32.band(buffer.readu32(image.data, at), 0xffffff) == 0xffffff
+		end
+		if content ~= nil then
+			white[content.Uri] = all
+		end
+	end
+	local out = {}
+	local function gather(from: any)
+		for _, object in from:GetChildren() do
+			if object.Name == "Layer" then
+				gather(object)
+			elseif object.ClassName == "ImageLabel" and read(object, "Visible", true) then
+				local content, color = read(object, "ImageContent", nil), object.ImageColor3
+				local uri = if content ~= nil and content.Uri ~= nil then content.Uri else read(object, "Image", "")
+				local tint = string.format("%.0f %.0f %.0f", color.R * 255, color.G * 255, color.B * 255)
+				table.insert(out, {
+					x = object.Position.X.Offset,
+					line = `{if white[uri] then "white" else "its own"} {tint}`,
+				})
+			end
+		end
+	end
+	gather(parent:FindFirstChild("Rodustry"))
+	table.sort(out, function(a: any, b: any)
+		return a.x < b.x
+	end)
+	local lines = {}
+	for i, one in out do
+		lines[i] = one.line
+	end
+	return lines
+end
+
 return keep({ Core, Groups, Panes, Time, Vars }, {
+	["a unit is its team's color all over, once its white image is there, though it stands still"] = playing(
+		function(play: Play)
+			local world, waiting = host.new(), {}
+			local service = pixels.service()
+			world.services.AssetService, world.services.TextService = service, {}
+			local create = service.CreateEditableImageAsync
+			-- Dark, as units are.
+			service.CreateEditableImageAsync = function(self: any, content: any): any
+				local image = create(self, content)
+				buffer.fill(image.data, 0, 0x40)
+				return image
+			end
+			world.task = {
+				wait = function() end,
+				-- Reading an image takes some frames.
+				spawn = function(run: any, ...: any)
+					table.insert(waiting, { run, ... })
+				end,
+			}
+			local assets = Assets.new()
+			for i, name in ICONS do
+				assets:add({ [name] = { image = `rbxassetid://{i}`, width = 32, height = 32 } })
+			end
+			local images = world.load("roblox/client/render/Images").new(function()
+				return nil
+			end, function(): (number, number)
+				return WIDE, TALL
+			end, world.load("roblox/client/render/Sources").new(assets))
+			play.units[1], play.units[2] = play.unit(60, 100, 90), play.unit(120, 100, 200)
+			play.units[2].region = play.icons[3]
+			play.units[1].team = { color = Color.new(1, 0.2, 0.4) }
+			play.units[2].team = { color = Color.new(0.2, 0.6, 1) }
+			-- One by one as on the large map, and as one step.
+			for _, dots in { false, true } do
+				table.clear(waiting)
+				local screen = side(world, assets, play.map, { on = false }, dots, images)
+				screen.frame()
+				local where = if dots then "as a step" else "one by one"
+				assert.equal(
+					marks(screen.parent, world, service),
+					{ "its own 255 51 102", "its own 51 153 255" },
+					where
+				)
+				repeat
+					for _, one in table.clone(waiting) do
+						table.remove(waiting, 1)
+						one[1](table.unpack(one, 2))
+					end
+				until #waiting == 0
+				screen.frame()
+				assert.equal(marks(screen.parent, world, service), { "white 255 51 102", "white 51 153 255" }, where)
+			end
+		end
+	),
+
 	["each change of a unit shows, by itself, and nothing is shown when there is none"] = playing(function(play: Play)
 		local units = play.units
 		for i = 1, 6 do
