@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Arc arc-core/src/arc/util/noise/Noise.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-10. Changes: arity overloads as optional arguments; Java's tables from 1.
+-- Translated to Luau by Jlore Studios, 2026-12-10. Changes: arity overloads as optional arguments; Java's tables from 1, made at the first use.
 
 -- Perlin noise implementation.
 --
@@ -11,6 +11,8 @@
 -- - The generator Java seeds its tables from is java.util.Random (src/core/java/JavaRandom.luau).
 -- - Java's Math.pow is Luau's ^. Java allows Math.pow an ulp of error, and HotSpot's x86 intrinsic uses it where C's
 --   pow is exact, so snoise with exp can differ from Java's by an ulp.
+-- - Java's class makes its tables when somebody first uses it. A module loads with those that require it, so here the first noise does: they
+--   take a tenth of a second, and a client that joins a game may never ask for any.
 local JavaRandom = require("../../../java/JavaRandom")
 local Num = require("../../../java/Num")
 
@@ -21,6 +23,8 @@ local abs, sqrt, floor = math.abs, math.sqrt, math.floor
 local Noise = {}
 
 local seed = 100
+-- Whether the tables are made.
+local made = false
 
 local P = 8
 local B = bit32.lshift(1, P)
@@ -57,6 +61,7 @@ local function normalize2(v: { number })
 end
 
 local function init()
+	made = true
 	local u, v, w, U, V, W, Hi, Lo
 	local r = JavaRandom.fromInt(seed)
 	local i = 0
@@ -139,6 +144,9 @@ local function init()
 end
 
 local function rawNoise1(x: number): number
+	if not made then
+		init()
+	end
 	local t = x + N
 	local bx0 = band(toInt(t), M)
 	local bx1 = band(bx0 + 1, M)
@@ -153,6 +161,9 @@ local function rawNoise1(x: number): number
 end
 
 local function rawNoise2(x: number, y: number): number
+	if not made then
+		init()
+	end
 	local t = x + N
 	local bx0 = band(toInt(t), M)
 	local bx1 = band(bx0 + 1, M)
@@ -201,6 +212,9 @@ local function cell(c: number): number
 end
 
 local function rawNoise3(x: number, y: number, z: number): number
+	if not made then
+		init()
+	end
 	local bx = cell(x)
 	local rx0 = x - floor(x)
 	local rx1 = rx0 - 1
@@ -297,7 +311,5 @@ function Noise.setSeed(s: number)
 	seed = int32(s)
 	init()
 end
-
-init()
 
 return Noise

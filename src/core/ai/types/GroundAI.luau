@@ -14,7 +14,10 @@ local Vars = require("../../Vars")
 
 local Units = require("../../entities/Units")
 
-local f32 = Num.f32
+-- Num.f32, here so that the compiler puts it in place of each call.
+local function f32(x: number): number
+	return vector.create(x, 0).x
+end
 
 local GroundAI = setmetatable({}, AIController)
 GroundAI.__index = GroundAI
@@ -103,7 +106,9 @@ function GroundAI.updateMovement(self: any)
 	self:faceTarget()
 
 	if moved then
-		if unit:within(self.stuckX, self.stuckY, stuckRange) then
+		local dx, dy = f32(self.stuckX - unit.x), f32(self.stuckY - unit.y)
+		-- unit.within(stuckX, stuckY, stuckRange)
+		if f32(f32(dx * dx) + f32(dy * dy)) < stuckRange * stuckRange then
 			self.stuckTime = f32(self.stuckTime + Time.delta)
 			if f32(self.stuckTime - Time.delta) < stuckThreshold and self.stuckTime >= stuckThreshold then
 				local scale = (Vars :: any).unitCollisionRadiusScale

@@ -62,6 +62,8 @@ type Slot = {
 	isCut: boolean,
 	-- What it shows of an image that repeats, or of a sheet.
 	part: { number }?,
+	-- The same, as the region of a sheet's cell that a file had (showFile), if it is known.
+	cell: any?,
 }
 
 -- What a quad on a font's page shows, as HostFonts.find says it: a character's code, or the region of an image.
@@ -1037,7 +1039,7 @@ local function show(
 	if pool.look.repeats or pool.look.cells then
 		local part, told = self.part, slot.part
 		if told == nil or told[1] ~= part[1] or told[2] ~= part[2] or told[3] ~= part[3] or told[4] ~= part[4] then
-			slot.part = table.move(part, 1, 4, 1, told or {})
+			slot.part, slot.cell = table.move(part, 1, 4, 1, told or {}), nil
 			backend:setPart(slot.sprite, part[1], part[2], part[3], part[4])
 		end
 	end
@@ -2665,6 +2667,92 @@ local function showShot(
 	self.moves = moves + #shot.slots
 end
 
+-- Shows a file (DrawList.File), all of whose cells are plain sprites: what `run` and `show` do for one, without asking what it could be.
+local function showFile(self: SpriteFrame, file: any, left: number, bottom: number, right: number, top: number)
+	local regions, xs, ys, turns = file.regions, file.xs, file.ys, file.turns
+	local colors, owners = file.colors, file.owners
+	local levels, backend, still, stillTurn = self.levels, self.backend, self.still, self.stillTurn
+	local put = levels.put
+	local moved, placements, ownedSlots, ownedBy = self.moved, self.placements, self.ownedSlots, self.ownedBy
+	local moves, owned = self.moves, self.ownedCount
+	for n = 1, file.runs do
+		local from, to = file.starts[n], if n < file.runs then file.starts[n + 1] - 1 else file.count
+		local width, height, reach = file.widths[n], file.heights[n], file.reaches[n]
+		-- Its middle is in there if it is in view.
+		local least, most, lowest, highest = left - reach, right + reach, bottom - reach, top + reach
+		local first = regions[from]
+		local quick: Quick? = self.quick[first.texture]
+			or newQuick(self, first.texture, first.u, first.v, first.u2, first.v2)
+		-- A sheet has one always.
+		local pool = (quick :: Quick).pool
+		local slots, used = pool.slots, pool.used
+		-- How much of a turn shows.
+		local turnStill = math.max(STILL_TURN, stillTurn / (width + height))
+		for i = from, to do
+			local x, y, packed = xs[i], ys[i], colors[i]
+			-- One that is nowhere is in no box.
+			if not (x >= least and x <= most and y >= lowest and y <= highest) or packed < 0x1000000 then
+				continue
+			end
+			local color, alpha = 0xffffff, 1
+			if packed ~= 0xfeffffff then
+				color, alpha = bit32.band(packed, 0xffffff), bit32.rshift(packed, 24) / 254
+			end
+			local region = regions[i]
+			local level, turn = put(levels, x, y, reach, reach), turns[i] % 360
+			used += 1
+			local slot = slots[used]
+			if slot == nil or slot.isCut then
+				-- Another sprite.
+				local part = self.part
+				part[1], part[2], part[3], part[4] = region.u, region.v, region.u2, region.v2
+				pool.used = used - 1
+				self.moves, self.ownedCount, self.owner = moves, owned, owners[i]
+				show(self, pool, x, y, level, turn, width, height, false, false, color, alpha)
+				moves, owned, used = self.moves, self.ownedCount, pool.used
+				continue
+			end
+			local owner = owners[i]
+			if owner ~= 0 then
+				owned += 1
+				ownedSlots[owned], ownedBy[owned] = slot, owner
+			end
+			local dw, dh = slot.width - width, slot.height - height
+			if dw > still or dw < -still or dh > still or dh < -still then
+				slot.width, slot.height = width, height
+				backend:setSize(slot.sprite, width, height)
+			end
+			if slot.color ~= color or slot.alpha ~= alpha then
+				colorSlot(self, slot, color, alpha)
+			end
+			if slot.cell ~= region then
+				slot.cell, slot.part = region, { region.u, region.v, region.u2, region.v2 }
+				backend:setPart(slot.sprite, region.u, region.v, region.u2, region.v2)
+			end
+			local dx, dy, turned = slot.x - x, slot.y - y, slot.rotation - turn
+			if
+				dx > still
+				or dx < -still
+				or dy > still
+				or dy < -still
+				or slot.level ~= level
+				or not slot.shown
+				or turned > turnStill
+				or turned < -turnStill
+			then
+				slot.shown = true
+				slot.x, slot.y, slot.level, slot.rotation = x, y, level, turn
+				moves += 1
+				moved[moves] = slot.sprite
+				local at = moves * 4
+				placements[at - 3], placements[at - 2], placements[at - 1], placements[at] = x, y, level, turn
+			end
+		end
+		pool.used = used
+	end
+	self.moves, self.ownedCount = moves, owned
+end
+
 -- Shows a list's commands: those in the box, and all steps.
 function run(self: SpriteFrame, list: any, left: number, bottom: number, right: number, top: number, pixels: number)
 	local levels, box = self.levels, self.box
@@ -2676,7 +2764,7 @@ function run(self: SpriteFrame, list: any, left: number, bottom: number, right: 
 	end
 
 	local images, whites = self.options.images, self.options.whites
-	local SPRITE, QUAD, CALL, PICTURE = list.SPRITE, list.QUAD, list.CALL, list.PICTURE
+	local SPRITE, QUAD, CALL, PICTURE, CELLS = list.SPRITE, list.QUAD, list.CALL, list.PICTURE, list.CELLS
 	local rest = self.options.rest
 	local data, commands, sources, shaders, pixmaps = list.data, list.order, list.sources, list.shaders, list.images
 	local looks: { [number]: any }? = if list.looked then list.looks else nil
@@ -2696,7 +2784,7 @@ function run(self: SpriteFrame, list: any, left: number, bottom: number, right: 
 		if owners ~= nil then
 			self.owner = owners[r + 1]
 		end
-		if changed and (kind == SPRITE or kind == PICTURE) then
+		if changed and (kind == SPRITE or kind == PICTURE or kind == CELLS) then
 			changed = false
 			plain = self.mode == "screen" and self.transform == nil and not self.scissored and self.edge == 0
 			if plain then
@@ -2875,6 +2963,21 @@ function run(self: SpriteFrame, list: any, left: number, bottom: number, right: 
 				local past = self.past
 				self.past = 0
 				run(self, list:unfold(i), left, bottom, right, top, pixels)
+				self.past = past
+			end
+			continue
+		end
+		if kind == CELLS then
+			if plain and self.fade == 1 then
+				if self.runLayer ~= nil then
+					levels:over(nil, self.runLayer, true)
+					self.runLayer = nil
+				end
+				showFile(self, sources[r + 1], left, bottom, right, top)
+			else
+				local past = self.past
+				self.past = 0
+				run(self, list:unfile(i), left, bottom, right, top, pixels)
 				self.past = past
 			end
 			continue

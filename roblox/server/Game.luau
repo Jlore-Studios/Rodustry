@@ -70,6 +70,13 @@ Game.LOOKS, Game.LOOKS_PER_SECOND = 10, 2
 -- How many players who come at once are sent the world in one tick. Writing it takes some 20 ms for each, and the players of a
 -- place that others are teleported to all come together: the rest get it in the next ticks, one in each.
 Game.ENTERS_AT_ONCE = 5
+-- For how many seconds of an update the server packs the worlds that it has written for them (World.packets), at least, beside those who
+-- play already: what the update's step left of a tick, or such a share of what it took, if that is more. And as long as nobody plays, after
+-- which others hear of it again.
+Game.PACK_SECONDS, Game.PACK_SHARE, Game.PACK_SECONDS_ALONE = 0.008, 0.25, 0.25
+-- For how many seconds after an update it goes on with what nobody waits for (Game.later): what is left of a tick, but at least so many, or a
+-- server that is late would never be through, and at most.
+Game.WORK_LEAST, Game.WORK_MOST = 0.003, 0.012
 -- Of how many belts and pipes that come to their view the server tells one player what they hold: a burst, and as many again each second. A
 -- client asks for 256 at once and 320 a second at most (src/view/Asks), and each is some 40 bytes.
 Game.SHOWS, Game.SHOWS_PER_SECOND = 640, 320
@@ -245,6 +252,9 @@ export type Game = typeof(setmetatable(
 		dated: number,
 		-- Who was kicked, by their id: how long they stay out, in the clock's seconds. For ever, if they were banned.
 		out: { [string]: number },
+		-- What is to run a bit after each update (Game.later), in its order, and the thread that is at the first of it.
+		works: { () -> () },
+		working: thread?,
 		-- In the order they came.
 		seats: { Seat },
 	},
@@ -289,6 +299,8 @@ function Game.new(options: Options): Game
 		enteredAt = -math.huge,
 		dated = options.clock(),
 		out = {},
+		works = {},
+		working = nil :: thread?,
 		seats = {},
 	}, Game)
 	if self.coming == nil then
@@ -355,10 +367,28 @@ local function send(self: Game, seat: Seat, call: any)
 	self.options.link:send(seat.player, seat.session, { { data = PacketCodec.write(call, true), reliable = true } })
 end
 
--- Returns how many bytes went that may be lost.
-local function flush(self: Game, seat: Seat): number
-	local sent = self.world:packets(seat.id)
+-- Returns how many bytes went that may be lost. enough is World.packets'.
+local function flush(self: Game, seat: Seat, enough: (() -> boolean)?): number
+	local sent = self.world:packets(seat.id, enough)
 	return if #sent > 0 then self.options.link:send(seat.player, seat.session, sent) else 0
+end
+
+-- For how long an update may pack the worlds of those who just came (World.packets), where its step took so many seconds: next to those who
+-- play, or without any. Then they are the sooner in.
+local function packing(self: Game, took: number): () -> boolean
+	local clock = self.options.clock
+	-- From when it is first asked.
+	local ends = -1
+	return function(): boolean
+		if ends < 0 then
+			local plays = #self.world:players() + #self.world:watchers() > 0
+			ends = clock()
+				+ if plays
+					then math.max(1 / 60 - took, took * Game.PACK_SHARE, Game.PACK_SECONDS)
+					else Game.PACK_SECONDS_ALONE
+		end
+		return clock() >= ends
+	end
 end
 
 -- Has the next snapshots wait as long as these, of so many bytes to one player, take of a second's.
@@ -416,7 +446,7 @@ local function join(self: Game, seat: Seat)
 		self.world:setAppearance({ player = seat.id }, self.looks[seat.id])
 	end
 	-- The world, or why not.
-	flush(self, seat)
+	flush(self, seat, packing(self, 0))
 end
 
 -- Has the place hear an event, once the game is between two things that it does.
@@ -578,8 +608,9 @@ local function shut(self: Game)
 		end
 		if not rawequal(Vars.state, state) and self.world ~= nil and not self.world:isClosed() then
 			-- It goes to another sector. The players hear that first, and their clients show that a world loads.
+			local enough = packing(self, 0)
 			for _, seat in self.seats do
-				flush(self, seat)
+				flush(self, seat, enough)
 			end
 		end
 	end))
@@ -689,9 +720,42 @@ local function callVote(self: Game, id: string, intent: any): (boolean, string?)
 	return called, why
 end
 
+-- Runs this after the updates, some ms after each. It reads nothing of the game, and rests as Api's own work does. Once the world is another
+-- one, what isn't through is dropped.
+function Game.later(self: Game, run: () -> ())
+	table.insert(self.works, run)
+end
+
+-- Goes on with the first of it, for so many seconds.
+local function work(self: Game, seconds: number)
+	local clock = self.options.clock
+	local till = clock() + seconds
+	local thread = self.working or coroutine.create(self.works[1])
+	self.working = thread
+	Api.setRest(function()
+		if clock() >= till and coroutine.running() == thread then
+			coroutine.yield()
+		end
+	end)
+	local ok, problem = coroutine.resume(thread)
+	Api.setRest(nil)
+	if coroutine.status(thread) == "dead" then
+		self.working = nil
+		table.remove(self.works, 1)
+		if not ok then
+			warn(debug.traceback(thread, `Rodustry: {problem}`))
+		end
+	end
+end
+
+local function dropWorks(self: Game)
+	self.works, self.working = {}, nil
+end
+
 -- Has the game go on with a world that was just made.
 local function open(self: Game, given: Given, world: any)
 	self.world, self.given = world, given
+	dropWorks(self)
 	if self.options.campaign ~= nil then
 		self.options.campaign:begun(given.options)
 	end
@@ -941,8 +1005,8 @@ local function leave(self: Game, seat: Seat, reason: string?)
 		self.options.texts:leave(seat.player)
 		self.world:leave(seat.id, reason)
 		if reason ~= nil then
-			-- With what they heard before it.
-			flush(self, seat)
+			-- With what they heard before it, but for a world that is still to be packed.
+			flush(self, seat, packing(self, 0))
 		end
 		-- Now, since they may be in again before the next tick.
 		hear(self)
@@ -951,7 +1015,9 @@ local function leave(self: Game, seat: Seat, reason: string?)
 	disconnected(self, seat)
 	if not self.world:isClosed() then
 		-- What was still for them is for nobody.
-		self.world:packets(seat.id)
+		self.world:packets(seat.id, function(): boolean
+			return true
+		end)
 	end
 end
 
@@ -1569,6 +1635,7 @@ function Game.close(self: Game, reason: string)
 	end
 	self.closed = true
 	self.world:close()
+	dropWorks(self)
 	self.telling = telling
 	deliver(self)
 end
@@ -1676,8 +1743,9 @@ local function idle(self: Game)
 	local now = self.options.clock()
 	self.world:idle(math.max(0, math.floor((now - self.dated) * 1000)))
 	self.dated = now
+	local enough = packing(self, 0)
 	for _, one in self.seats do
-		flush(self, one)
+		flush(self, one, enough)
 	end
 	hear(self)
 	sayWaiting(self)
@@ -1697,7 +1765,9 @@ local function update(self: Game, ticks: number)
 	end
 	self.options.texts:update()
 	-- What is due at once, as one update.
+	local began = self.options.clock()
 	self.world:step(ticks, ticks)
+	local enough = packing(self, self.options.clock() - began)
 	if passed(self, Game.STANDING_TICKS, ticks) then
 		local all: { any } = self.world:players()
 		local watchers = self.world:watchers()
@@ -1714,7 +1784,7 @@ local function update(self: Game, ticks: number)
 	end
 	local most = 0
 	for _, seat in self.seats do
-		most = math.max(most, flush(self, seat))
+		most = math.max(most, flush(self, seat, enough))
 	end
 	if Vars.netServer.snapshotSyncTime ~= self.synced then
 		self.synced = Vars.netServer.snapshotSyncTime
@@ -1781,8 +1851,12 @@ function Game.tick(self: Game, ticks: number?)
 	elseif self.fault ~= nil then
 		error(self.fault, 0)
 	end
+	local began = self.options.clock()
 	advance(self, ticks or 1)
 	deliver(self)
+	if #self.works > 0 and not self.closed and not busy(self) then
+		work(self, math.clamp(1 / 60 - (self.options.clock() - began), Game.WORK_LEAST, Game.WORK_MOST))
+	end
 end
 
 return Game

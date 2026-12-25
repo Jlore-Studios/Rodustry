@@ -16,6 +16,7 @@ local GestureDetector = require("../../src/core/arc/input/GestureDetector") :: a
 local DrawList = require("../../src/view/DrawList") :: any
 local Links = require("../../src/core/ui/Links") :: any
 local Log = require("../../src/core/arc/util/Log") :: any
+local MenuFragment = require("../../src/core/ui/fragments/MenuFragment") :: any
 local MapObjectives = require("../../src/core/game/MapObjectives") :: any
 local OverlayRenderer = require("../../src/core/graphics/OverlayRenderer") :: any
 local SettingsMenuDialog = require("../../src/core/ui/dialogs/SettingsMenuDialog") :: any
@@ -274,8 +275,8 @@ function clients.playing(phone: boolean, test: (shown: Shown) -> (), ready: ((pl
 		Threads.setSlice(nil)
 		Threads.setBeside(nil)
 		FloorRenderer.jumps = false
-		BlockRenderer.joins, OverlayRenderer.apart = false, nil
-		SettingsMenuDialog.once = false
+		BlockRenderer.joins, BlockRenderer.later, OverlayRenderer.apart = false, false, nil
+		SettingsMenuDialog.once, MenuFragment.black = false, nil
 		Logic.updateUnits, Logic.updateBuildings, Logic.updateTeamStats, Effect.spares = nil, nil, nil, nil
 		Logic.updateGraphs, Logic.updateBullets, Logic.updateEffects, Logic.updateAll = nil, nil, nil, nil
 		DrawList.sees, Schematics.room, MapObjectives.drawText = nil, nil, nil

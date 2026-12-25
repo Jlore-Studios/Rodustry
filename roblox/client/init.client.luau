@@ -62,12 +62,14 @@ local Logic = require(core:WaitForChild("core"):WaitForChild("Logic")) :: any
 local OverlayRenderer = require(core:WaitForChild("graphics"):WaitForChild("OverlayRenderer")) :: any
 local SettingsMenuDialog =
 	require(core:WaitForChild("ui"):WaitForChild("dialogs"):WaitForChild("SettingsMenuDialog")) :: any
+local Renderer = require(core:WaitForChild("core"):WaitForChild("Renderer")) :: any
 local Schematics = require(core:WaitForChild("game"):WaitForChild("Schematics")) :: any
 local UI = require(core:WaitForChild("core"):WaitForChild("UI")) :: any
 local Vars = require(core:WaitForChild("Vars")) :: any
 local view = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("view")
 local Asks = require(view:WaitForChild("Asks")) :: any
 local Horizon = require(view:WaitForChild("Horizon")) :: any
+local Pictures = require(view:WaitForChild("Pictures")) :: any
 local PowerGraphs = require(view:WaitForChild("PowerGraphs")) :: any
 local DrawList = require(view:WaitForChild("DrawList")) :: any
 local Reach = require(view:WaitForChild("Reach")) :: any
@@ -161,7 +163,7 @@ end
 local screen = Screen.new(stage.assets, playerGui, stage.images)
 TextSize.follow(playerGui, workspace)
 Interface.prepare()
-BlockRenderer.joins = true
+BlockRenderer.joins, BlockRenderer.later = true, true
 -- An indicator is four degrees wide where it stands.
 OverlayRenderer.apart = 2
 -- A world is there before all of its floor and of its small map are, and the game before the planets.
@@ -176,6 +178,10 @@ DrawList.sees = function(entity: any): boolean
 	Breaks.slice()
 	return Reach.sees(entity)
 end
+DrawList.rests = function()
+	Breaks.slice()
+end
+Renderer.drawGroup = Pictures.group
 Detail.reset()
 Effect.spares = Detail.spares
 Logic.updateUnits, Logic.updateBuildings, Logic.updateTeamStats =

@@ -43,7 +43,7 @@ local idiv = Num.idiv
 
 -- Num.f32, which the compiler inlines only from its own module.
 local function f32(x: number): number
-	return vector.create(x, 0, 0).x
+	return vector.create(x, 0).x
 end
 
 -- Size of one quadrant.
@@ -253,8 +253,8 @@ function BlockIndexer.new(): BlockIndexer
 
 			local kind = floor.id + tile:overlay().id * 65536 + block.id * 4294967296
 			local drop = drops[kind]
-			-- Of a tile without a building, process() only notes which blocks there are.
-			if tile.build ~= nil or drop == nil then
+			-- Of a tile without a building, and of a building's further ones, process() only notes which blocks there are.
+			if drop == nil or (tile.build ~= nil and tile.build.tile == tile) then
 				self:process(tile)
 			end
 			if drop == nil then

@@ -363,4 +363,84 @@ tests["a unit that saw a free way sees the wall that is built there"] = function
 	end
 end
 
+tests["a unit goes where one goes that keeps nothing of its ways, among walls and near where it ends"] = function()
+	local rand = Rand.new(5)
+	local blocks: { any } = { { block = "core-shard", x = 4, y = 4 } }
+	local ground = {}
+	for _ = 1, 60 do
+		-- a hole, which alone stops one with legs, and beside which a tile costs it nothing
+		local x, y = rand:randomInt(12, 50), rand:randomInt(6, 42)
+		table.insert(ground, { x = x, y = y, x2 = x, y2 = y, floor = "space" })
+	end
+	for x = 12, 50, 3 do
+		for y = 6, 42, 3 do
+			if rand:randomInt(3) > 0 then
+				table.insert(blocks, { block = "stone-wall", x = x + rand:randomInt(1), y = y + rand:randomInt(1) })
+			end
+		end
+	end
+	local world = World.create({
+		map = { width = WIDTH, height = HEIGHT, floor = "stone", ground = ground, blocks = blocks },
+		rules = { waveTimer = false, canGameOver = false },
+		seed = 1,
+	} :: any)
+	-- Upstream's costs all make a tile beside a wall dear, so who sees a free way there sees one near its goal, too. A cost that somebody adds
+	-- needn't: near its goal a unit sees what is beside its way, and then asks for a way.
+	local costs, arkyid = ControlPathfinder.costTypes, Vars.content:unit("arkyid")
+	local costId, pathCost = arkyid.pathCostId, ControlPathfinder.costLegs
+	costs:add(function(team: number, tile: number): number
+		return if pathCost(team, tile) < 0 then -1 else 1
+	end)
+	arkyid.pathCostId = costs.size - 1
+	local ok, why = pcall(function()
+		local units = {}
+		for _, name in { "dagger", "atrax", "arkyid" } do
+			table.insert(units, Vars.content:unit(name):spawn(Team.sharded, 160, 160))
+		end
+		local paths = Vars.controlPath
+		local keptOnes, asked, wrong = 0, 0, {}
+		local function ask(unit: any, goal: any): string
+			local found = paths:getPathPosition(unit, goal)
+			return `{found.move} {found.unreachable} {found.dest.x} {found.dest.y} {found.next}`
+		end
+		for round = 1, 500 do
+			local unit = units[rand:randomInt(1, #units)]
+			local x, y = rand:randomInt(12, 50), rand:randomInt(6, 42)
+			if Vars.world:tile(x, y):solid() then
+				continue
+			end
+			local goal = Vec2.new((x + rand:randomInt(-12, 12)) * 8, (y + rand:randomInt(-12, 12)) * 8)
+			if round % 3 > 0 then
+				-- as far as what counts as near
+				goal:trns(rand:random(360), 20):add(x * 8, y * 8)
+			end
+			paths.unitRequests:clear()
+			table.clear(paths.rays)
+			for step = 1, 8 do
+				-- about its tile, so that it comes near its goal and goes again
+				unit:set(x * 8 + rand:range(3.9), y * 8 + rand:range(3.9))
+				local before = paths.rays[unit]
+				local got = ask(unit, goal)
+				local kept = paths.rays[unit]
+				paths.rays[unit] = nil
+				local want = ask(unit, goal)
+				paths.rays[unit] = kept
+				asked += 1
+				keptOnes += if before ~= nil then 1 else 0
+				if got ~= want then
+					table.insert(wrong, `round {round}, step {step}: {got}, not {want}`)
+				end
+			end
+		end
+		assert.none(wrong, "what differs")
+		assert.truthy(keptOnes > 200 and asked - keptOnes > 200, `{keptOnes} of {asked}`)
+	end)
+	arkyid.pathCostId = costId
+	costs:pop()
+	world:close()
+	if not ok then
+		error(why, 0)
+	end
+end
+
 return keep({ Vars, Vars.state, Groups.unit, Pathfinder, ControlPathfinder }, tests)

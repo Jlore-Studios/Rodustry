@@ -1158,8 +1158,14 @@ end
 
 -- What the server has sent this player since the last call, as bytes, in order: nothing for one without a client. A
 -- player who was kicked has their last ones.
-function World.packets(self: World, player: string): { Sent }
-	return table.freeze(open(self).host.connections:take(player))
+-- For a client with deltas, the world they are sent on joining is written as they join and made a packet of here, which takes longer. With
+-- `enough`, that stops when `enough` returns true, and goes on in the next call: the world, and all that comes after it, are then in a later
+-- one's list. It is asked every millisecond or so. One who has left gets no world any more. Without it, all is there at once.
+function World.packets(self: World, player: string, enough: (() -> boolean)?): { Sent }
+	if enough ~= nil and type(enough) ~= "function" then
+		fail("enough is a function")
+	end
+	return table.freeze(open(self).host.connections:take(player, enough))
 end
 
 -- Takes a player out, if they are there. With a reason, a text, their client is told it as upstream's server tells whom it
@@ -1280,6 +1286,17 @@ function World.saveCampaign(self: World): buffer
 		fail("this world is no campaign")
 	end
 	return Campaign.save(campaign :: Campaign.Campaign)
+end
+
+-- The same as saveCampaign() gives in this tick, but only the writing of the world is done in it. The rest takes longer than that, reads nothing of the
+-- game, and is the function that this returns: call it once, whenever you like, and it gives the buffer. It calls what setRest was given where it can
+-- wait.
+function World.captureCampaign(self: World): () -> buffer
+	local campaign = open(self).campaign
+	if campaign == nil then
+		fail("this world is no campaign")
+	end
+	return Campaign.capture(campaign :: Campaign.Campaign)
 end
 
 -- The hexes of a "hexPvp" world, and who holds each: hex 0 of the events is the first. Other worlds have none.

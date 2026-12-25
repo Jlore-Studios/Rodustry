@@ -29,7 +29,7 @@ local readf32, writef32 = buffer.readf32, buffer.writef32
 
 -- Num.f32, Num.min, Num.max and Num.toInt, which the compiler inlines only from their own module.
 local function f32(x: number): number
-	return vector.create(x, 0, 0).x
+	return vector.create(x, 0).x
 end
 
 local function jmin(a: number, b: number): number

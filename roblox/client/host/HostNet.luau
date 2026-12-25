@@ -8,6 +8,7 @@
 --                                        and link:about() is what it says of itself
 --   Vars.net = Net.new(provider)
 --   Vars.net:connect(HostNet.ADDRESS, Vars.port, function() end)
+--   provider:ahead()                       before the connection: asks for the world already, which then waits for it
 --   provider:receive(data)                 what the server sent: the bytes of a packet of the game's
 --   provider:quit()                        the player is done with the place's server (Place)
 --   provider:lost("closed")                the server is gone
@@ -71,6 +72,8 @@ function HostNet.new(link: Link): HostNet
 		-- What reads this connection's packets, and whether it is about to say which came.
 		reader = nil,
 		confirming = false,
+		-- What came before there was a connection, for one that has asked ahead.
+		early = nil,
 	}, HostNet)
 end
 
@@ -138,10 +141,29 @@ function HostNet.update(self: HostNet)
 	end
 end
 
+-- An rgba int's three first bytes are the player's color.
+local function enter(self: HostNet, mobile: boolean, color: number)
+	local rgb = bit32.rshift(bit32.band(color, 0xffffffff), 8)
+	self.link:enter({ mobile = mobile, color = string.format("%06x", rgb), names = self.reader.names })
+end
+
+-- For a player who goes into the world as soon as the game is up: the server asks its place, reads and packs meanwhile, and the world is on its
+-- way. It needs the content and the player. The next connection has what came by then, in its order, and doesn't ask again.
+function HostNet.ahead(self: HostNet)
+	if self.connected or self.early ~= nil then
+		return
+	end
+	self.reader, self.early = Api.packetReader(), {}
+	enter(self, Vars.mobile, Vars.player.color:rgba())
+end
+
 function HostNet.connectClient(self: HostNet, ip: string, _port: number, success: () -> ())
 	self.number += 1
 	self.connected = true
-	self.reader, self.confirming = Api.packetReader(), false
+	self.confirming = false
+	if self.early == nil then
+		self.reader = Api.packetReader()
+	end
 	local packet = Packets.Connect.new()
 	packet.addressTCP = ip
 	success()
@@ -152,9 +174,16 @@ function HostNet.sendClient(self: HostNet, object: any, _reliable: boolean)
 	if not self.connected then
 		return
 	elseif getmetatable(object) == Packets.ConnectPacket then
-		-- The server has the name and the language from Roblox. An rgba int's three first bytes are its color.
-		local rgb = bit32.rshift(bit32.band(object.color, 0xffffffff), 8)
-		self.link:enter({ mobile = object.mobile, color = string.format("%06x", rgb), names = self.reader.names })
+		-- The server has the name and the language from Roblox.
+		local early = self.early
+		if early == nil then
+			enter(self, object.mobile, object.color)
+			return
+		end
+		self.early = nil
+		for _, data in early do
+			self:receive(data)
+		end
 	elseif object.call == "ping" then
 		-- Roblox knows how long the way there and back takes. The game's own ping would wait for the next frame too.
 		Vars.netClient.pingField = math.round(Players.LocalPlayer:GetNetworkPing() * 1000)
@@ -222,7 +251,10 @@ end
 
 -- A packet that can't be read or handled is shown, and ends the connection, as ArcNetProvider's listener has it.
 function HostNet.receive(self: HostNet, data: buffer)
-	if not self.connected then
+	if self.early ~= nil then
+		table.insert(self.early, data)
+		return
+	elseif not self.connected then
 		return
 	end
 	post(self, function()
@@ -262,6 +294,7 @@ end
 
 function HostNet.disconnectClient(self: HostNet)
 	if self.connected then
+		self.early = nil
 		self.link:leave()
 		self:lost("closed")
 	end

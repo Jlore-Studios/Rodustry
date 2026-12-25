@@ -38,7 +38,11 @@ local Call = require("../../gen/Call")
 local ControlPathfinder = require("../ControlPathfinder")
 local Units = require("../../entities/Units")
 
-local f32 = Num.f32
+-- Num.f32, here so that the compiler puts it in place of each call.
+local function f32(x: number): number
+	return vector.create(x, 0).x
+end
+
 local is = EntityProcess.is
 local timerTarget, timerTarget3, timerTarget4 =
 	AIController.timerTarget, AIController.timerTarget3, AIController.timerTarget4
@@ -233,7 +237,7 @@ function CommandAI.updateUnit(self: CommandAI)
 		controller:updateUnit()
 	else
 		self:defaultBehavior()
-		if self:shouldBoost() and unit.type.canBoost then
+		if unit.type.canBoost and self:shouldBoost() then
 			-- auto land when near target
 			if
 				(self.attackTarget ~= nil and unit:within(self.attackTarget, unit:range()))
@@ -362,7 +366,9 @@ function CommandAI.defaultBehavior(self: CommandAI)
 		self:finishPath()
 	end
 
-	local ramming = self:hasStance(UnitStance.ram)
+	-- most have no stance
+	local stances = not self.stances:isEmpty()
+	local ramming = stances and self:hasStance(UnitStance.ram)
 
 	if self.attackTarget ~= nil then
 		local attackTarget = self.attackTarget
@@ -400,7 +406,7 @@ function CommandAI.defaultBehavior(self: CommandAI)
 		local targetPos = self.targetPos
 		local move, isFinalPoint = true, self.commandQueueField.size == 0
 		-- actual final point that it needs to go to
-		currentDestination:set(targetPos)
+		currentDestination.x, currentDestination.y = targetPos.x, targetPos.y
 		local targetBuild = world:buildWorld(targetPos.x, targetPos.y)
 		self.targetBuild = targetBuild
 		if
@@ -417,9 +423,9 @@ function CommandAI.defaultBehavior(self: CommandAI)
 			end
 		end
 		-- target straight-line point it is currently moving to; can include pathfinding sub-waypoints
-		moveTarget:set(currentDestination)
+		moveTarget.x, moveTarget.y = currentDestination.x, currentDestination.y
 		-- destination + formation offset
-		offsetedDestination:set(currentDestination)
+		offsetedDestination.x, offsetedDestination.y = currentDestination.x, currentDestination.y
 
 		-- the enter payload command requires an exact position
 		local group = self.group
@@ -436,7 +442,8 @@ function CommandAI.defaultBehavior(self: CommandAI)
 		local target = self.targetField
 		if
 			(
-				self:hasStance(UnitStance.patrol)
+				stances
+				and self:hasStance(UnitStance.patrol)
 				and not self:hasStance(UnitStance.pursueTarget)
 				and target ~= nil
 				and unit:within(target, f32(type.range - 2))

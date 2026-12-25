@@ -817,13 +817,19 @@ function Control.dispose(self: Control)
 		and not state.gameOver
 	then
 		local ok, err = pcall(function()
-			SaveIO.save(Vars.control.saves:getCurrent().file)
+			local current = Vars.control.saves:getCurrent()
+			-- What waits to be deflated is older.
+			current.raw = nil
+			SaveIO.save(current.file)
 			Core.settings:forceSave()
 			Log.info("Saved on exit.")
 		end)
 		if not ok then
 			Log.errThrowable(Throwable.of(err))
 		end
+	elseif self.saves ~= nil and self.saves:getCurrent() ~= nil and self.saves:getCurrent().raw ~= nil then
+		-- An autosave from a moment ago may still wait to be deflated.
+		self.saves:getCurrent():settle()
 	end
 
 	for _, music in Core.assets:getAll(Music, Seq.new()) do
