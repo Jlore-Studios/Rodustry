@@ -92,6 +92,7 @@ export type Kind = {
 	legs: boolean,
 	payloads: boolean,
 	builds: boolean,
+	mines: boolean,
 	boosts: boolean,
 	hovers: boolean,
 	-- The components that have their own update at every step.
@@ -110,6 +111,8 @@ export type Kind = {
 }
 
 local kinds: { [any]: Kind } = setmetatable({}, { __mode = "k" }) :: any
+-- By class of a controller, whether it is a player.
+local players: { [any]: boolean } = {}
 -- The tiles of the world that they are of, which this doesn't hold: a world that is left has to go before the next one comes.
 local world: { tiles: any } = setmetatable({}, { __mode = "v" }) :: any
 -- What a step takes from the world, the same for all units of a frame: its tiles, let go of by finish(), where a unit on foot may be, and
@@ -228,6 +231,7 @@ local function kindOf(unit: any): Kind
 		legs = components.LegsComp == true,
 		payloads = components.PayloadComp == true,
 		builds = kind.buildSpeed > 0,
+		mines = kind.mineTier >= 0,
 		boosts = kind.canBoost,
 		hovers = kind.hovering,
 		crawls = if components.CrawlComp then CrawlComp.update else nil,
@@ -271,23 +275,35 @@ end
 
 -- What is known of a unit's type, or nil if it has to have upstream's update: a player's, or one that falls, builds or mines.
 function UnitSteps.of(unit: any): Kind?
-	local controller = unit.controller
-	local components = if controller ~= nil then controller.components else nil
-	if
-		unit.dead
-		or unit.spawnedByCore
-		or unit.mineTile ~= nil
-		or unit.plans.size > 0
-		or (components ~= nil and components.PlayerComp)
-	then
-		return nil
-	end
 	local kind = kinds[unit.type]
 	if kind == nil then
 		kind = kindOf(unit)
 		kinds[unit.type] = kind
 	end
-	return if unit.update == kind.update then kind else nil
+	if
+		unit.update ~= kind.update
+		or unit.dead
+		or unit.spawnedByCore
+		or (kind.mines and unit.mineTile ~= nil)
+		or (kind.builds and unit.plans.size > 0)
+	then
+		return nil
+	end
+	local controller = unit.controller
+	if controller ~= nil then
+		-- By its class: an AI has no components, which takes a look at each class that it comes from.
+		local class = getmetatable(controller)
+		local plays = players[class]
+		if plays == nil then
+			local components = controller.components
+			plays = components ~= nil and components.PlayerComp == true
+			players[class] = plays
+		end
+		if plays then
+			return nil
+		end
+	end
+	return kind
 end
 
 -- SyncComp.interpolate: where a unit is and how it is turned, between the last two snapshots. The three numbers go through one
@@ -451,8 +467,8 @@ local function rests(mount: any): boolean
 end
 
 -- Whether a unit that has just had its step does nothing that a player sees or hears until something happens to it: nothing fades or
--- cools down on it, no status or shield lasts, and it builds nothing. stirred() says whether something did.
-function UnitSteps.calm(unit: any, kind: Kind): boolean
+-- cools down on it, no status or shield lasts, and it builds nothing. stirred() says whether something did. resting is what the step said.
+function UnitSteps.calm(unit: any, kind: Kind, resting: boolean): boolean
 	if
 		not kind.calm
 		or unit.healTime > 0
@@ -463,18 +479,20 @@ function UnitSteps.calm(unit: any, kind: Kind): boolean
 	then
 		return false
 	end
-	for _, mount in unit.mounts do
-		if
-			mount.reload ~= 0
-			or mount.recoil ~= 0
-			or mount.heat ~= 0
-			or mount.charging
-			or mount.warmup > COLD
-			or mount.smoothReload > COLD
-			or mount.bullet ~= nil
-			or mount.sound ~= nil
-		then
-			return false
+	if not resting then
+		for _, mount in unit.mounts do
+			if
+				mount.reload ~= 0
+				or mount.recoil ~= 0
+				or mount.heat ~= 0
+				or mount.charging
+				or mount.warmup > COLD
+				or mount.smoothReload > COLD
+				or mount.bullet ~= nil
+				or mount.sound ~= nil
+			then
+				return false
+			end
 		end
 	end
 	for _, ability in unit.abilities do
@@ -514,8 +532,8 @@ function UnitSteps.wake(unit: any, ticks: number)
 	end
 end
 
--- A unit's update, with Time.delta, deltaX and deltaY those of all the time since its last.
-function UnitSteps.step(unit: any, kind: Kind)
+-- A unit's update, with Time.delta, deltaX and deltaY those of all the time since its last. Returns whether all its weapons rested.
+function UnitSteps.step(unit: any, kind: Kind): boolean
 	if kind.builds and (unit.lastActive ~= nil or unit.buildAlpha ~= 0 or unit.buildCounter < 10) then
 		BuilderComp.update(unit)
 	end
@@ -555,12 +573,14 @@ function UnitSteps.step(unit: any, kind: Kind)
 	if kind.swims ~= nil then
 		kind.swims(unit)
 	end
-	local resting = kind.rests
+	local may, resting = kind.rests, true
 	for i, mount in unit.mounts do
-		if not (resting[i] and rests(mount)) then
+		if not (may[i] and rests(mount)) then
+			resting = false
 			mount.weapon:update(unit, mount)
 		end
 	end
+	return resting
 end
 
 return UnitSteps
