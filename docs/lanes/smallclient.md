@@ -1,0 +1,69 @@
+# Lane: smallclient
+
+See [LANES.md](../LANES.md). What a client does in a frame, by the many small things that other lanes measured and left out because one alone was under their bar of 3 to 5 in 100. Together
+they may be worth it. The lane has `src/view`, `roblox/client`, the client's half of `src/net`, and `src/core` only where a server never goes. Its twin for the server is `smallserver`.
+
+It began on 2026-12-25, on `main` at b0552758. Only interpreted time counts: Roblox runs no native code at the moment.
+
+## The table: what was tried or thought of, and left out as too small
+
+"In 100" is of the frame's script in the scene that is named, as its lane gave it. "Applies" is whether it still means something on `main` as it is.
+
+### Built, on a branch that isn't in main
+
+| Idea | Number | Branch, commit | Touches | Applies |
+|---|---|---|---|---|
+| A unit in view that only goes has its update once in 6 ticks | crowd 3 (60 frames a second); 3 to 11 **worse** with frames of 4 ticks | `thin-03-crowds` ccbd4acec | `FarUnits`, `UnitSteps` | No: #673 took its other half (who is hurt, asked once), and has a calm unit wait for the picture |
+| A late client's bullets hurt nobody but the player | sector 27's crowd 3.5 to 4.5, not certain | `thin-02-hits` 4539df39e | bullets, `Damage` | Stays out: health on the screen is less true |
+| A crowd's sprites slide by a step, `UVScale` only if it is another | crowd 0 to 4; Studio nothing | `recipes-03-glide` fc3c16639 | `SpriteFrame`, `PartBackend` | Stays out: measured in Studio (#655). Its `UVScale` part alone was never measured |
+| Live turrets rarer: beams wait, one with a target looks half as often | sector 27's fight 0 | `horizon-04-turns` 3cc19bfc5 | `Turrets` | No: `Turrets.seldom` (#675) has its best part |
+| Half of what glides moves in each frame | Studio nothing | `pace-02-glide` e6babedd0 | `Glides`, `SpriteFrame` | Stays out (#554) |
+| Kept sprites of buildings | little | `retained-03-buildings` d010196ab | `Pictures`, `BlockRenderer` | Its quads and gathering are in main with `Lasers` |
+| Legs as one part | Studio nothing, script 1 to 2 worse | `retained-04-moving` 0a87c6409 | `Pictures`, `SpriteFrame` | No: a crowd's legs are cells of sheets |
+| A cell of a sheet with parts of its own | Studio nothing | `retained-08-cells` e6606f142 | `SpriteFrame` | Stays out (#600) |
+| Few effects of a kind at one place | nothing in fights that are played | `crowds-02-throngs` 624ffae5f | `Bursts`, `Effect` | Stays out |
+
+### Measured or reckoned, never built or thrown away
+
+| Idea | Number | From | Touches | Applies |
+|---|---|---|---|---|
+| Insects' legs aren't worked out while a sheet shows them | crowd 2 to 3 (0.8 ms with the profile on) | crowds | `UnitSteps`, `LegsComp`, `Strides` | Yes |
+| Turrets have one update for each picture | crowd 1 to 2, fight 1.7 | recipes | `Turns`, `Turrets` | Yes, but three frames of 4 ticks come near the reload of 18 at which shots are lost |
+| `show` doesn't ask a list for shaders and images that it has none of | 3 of `show`, so 0.5 | retained | `SpriteFrame` | Yes |
+| `Levels` with cells of 12 or 16 units, not 8 | 1 to 3 of `show`, so 0.3 | retained | `Levels` | Yes |
+| No roundings on a client | 3 at best | rounding | everywhere | Only for `src/view`'s own copies of upstream's sums; two versions of a hot path elsewhere |
+| Roundings that change nothing (`Position.within`, `floor(x / 8 + 0.5)`) | 1 | rounding | seven files of `src/core` | The lane smallserver's |
+| The fog's circles only for pictures that are painted | 1.3 to 2.5, with fog | light | `FogRenderer`, `WorldView` | Yes, only in a game with fog |
+| Shrapnel and lasers as one sprite each | sector 27's fight 2 to 3 | sparks | `Bursts` | Yes, much code |
+| Puddles drawn cheaper | 1 to 2 by reckoning, 0 when left out | sparks, recipes | | No: leaving all of them out gained nothing |
+| Hitboxes of units read in place in `QuadTree.intersect` | 0.1 to 0.2 ms of 22 | speed | `QuadTree` | Done since (`QuadTree.sized`) |
+| Item bridges, all of their drawing | 2.5 of sector 27's crowded spot | overlays | `ItemBridge` | Yes, what of it can be kept isn't known |
+| `OverlayRenderer.drawTop`, all of it | 2 to 2.3 | overlays | `OverlayRenderer` | Yes: in the crowd it is 5 now, below |
+| The interface at 15 frames a second while nobody touches it | 5 at 1920x1080 | speed, factories | `Screen` | No: panes are polled 5 times a second since #501 |
+| A pane that shows the same isn't drawn | 4 (crowd), 8 (fight) at 10 frames a second, 1 to 2 at 60 | interface | `Panes`, `arc/scene` | Not without a mark on every write, which costs what it saves |
+| Chat's 267 letters kept | 0.7 at 10 frames a second, while it is read | interface | `ChatFragment` | Yes, but it is gone after some seconds |
+| Belts' upright parts aren't asked for their turn | 1 at 1920x1080 | factories | `SpriteFrame` | Yes |
+| A sprite keeps the turned part of its `CFrame` | 0.1 ms of 38 | pace | `SpriteFrame`, `PartBackend` | No: nothing |
+| Trails in fewer pieces | 32 commands of 1,300 | sparks | `Trail` | Too few |
+| Indicators: one for each degree | 2 | sheets | `OverlayRenderer` | Done (`apart`) |
+| White labels of their own for flashes | none measured | retained | `Groups` | Only few units flash in a crowd now, whose bodies are cells |
+| Steps and ages of sheets change every second time | 1 ms at most in Studio | retained | `Strides`, `Bursts` | Shows in slow steps: stays out |
+| The collector | 2.5 for all of it | garbage | | Nothing to take |
+
+### On nobody's table, from a profile by function
+
+`tools/crowds/wave.txt` at 60 frames a second, 21.2 ms a frame with the profile's own cost taken off (`BY=function`), 212 of 401 units in view:
+
+| What | ms a frame, with what it calls | in 100 | Why it may be cheaper |
+|---|---|---|---|
+| `OverlayRenderer.drawTop` | 1.09 | 5.1 | Works out the camera's middle nine tenths again for each of 401 units, in five calls each |
+| `UnitSteps.of` | 0.50 | 2.4 | Asks each unit six things in every frame to find what is known of its type |
+| `PhysicsProcess.begin` on a client | 0.52 | 2.4 | Calls `isLocal()` on each unit to find the one that is the player's |
+| `EntityGroup.each` | 0.98 | 4.6 | Two passes over all units a frame, one of them `drawTop`'s |
+| `UnitSquares` for five bullets | 0.25 | 1.2 | Puts all 401 units into squares, to ask five times |
+| `Zones.look` | 0.22 | 1.0 | Every unit's square in every frame, for buildings that rest |
+| `EntityGroup.update` by itself | 0.94 | 4.4 | Shared by all groups; the units' has a closure called for each |
+
+## Where it stands
+
+The table above. Next: a measure that is good to less than 1 in 100, then the list from the best number for the least code.
