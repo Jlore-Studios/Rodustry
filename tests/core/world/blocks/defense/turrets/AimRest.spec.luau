@@ -8,6 +8,8 @@ local Groups: any = require("../../../../../../src/core/gen/Groups")
 local Idle: any = require("../../../../../../src/core/entities/Idle")
 local LAccess: any = require("../../../../../../src/core/logic/LAccess")
 local Marks: any = require("../../../../../../src/core/entities/Marks")
+local NetConnection: any = require("../../../../../../src/core/net/NetConnection")
+local Num = require("../../../../../../src/core/java/Num")
 local Squares: any = require("../../../../../../src/core/entities/Squares")
 local Team: any = require("../../../../../../src/core/game/Team")
 local Teams: any = require("../../../../../../src/core/game/Teams")
@@ -510,6 +512,82 @@ tests["a turret aims at a unit where a shield has pushed it, as if it never rest
 		Idle.on = true
 		assert.truthy(ok, err)
 		assert.truthy(not resting or rested > 10, `they rested in {rested}`)
+		return out
+	end
+	local plain, rested = aims(false), aims(true)
+	for i, held in plain do
+		assert.equal(rested[i], held, `after update {i}`)
+	end
+end
+
+-- A tractor beam moves a player's unit itself, in its own update (impulseNet). Before the next one it goes back to where the player's game
+-- last had it, so only who is updated after the beam sees the pull.
+tests["a turret aims at a player's unit where a tractor beam has pulled it, as if it never rested"] = function()
+	local function aims(resting: boolean): { string }
+		Idle.on = resting
+		local world = open({ { "salvo", 27, 20, "graphite" }, { "parallax", 34, 20 }, { "salvo", 41, 20, "graphite" } })
+		local out, rested, pulled = {}, 0, 0
+		local ok, err = pcall(function()
+			assert.truthy(world:join({ id = "a", name = "a", team = "crux" }))
+			local player = Groups.player:first()
+			local con = setmetatable({ send = function() end, close = function() end }, NetConnection)
+			NetConnection.construct(con, "nobody")
+			player.con = con
+			local unit = enemy("alpha", 34, 34, 1e6)
+			player:setUnit(unit)
+			-- the beam has power from the 60th on: nobody rests who aims at what it pulls
+			at(32, 16):configured(nil, at(34, 20):pos())
+			for i = 1, 90 do
+				if i == 60 then
+					at(32, 16):configured(nil, at(34, 20):pos())
+				end
+				world:step(1)
+				pulled += if unit.y < 34 * 8 then 1 else 0
+				rested += if Idle.rests(at(27, 20)) and Idle.rests(at(41, 20)) then 1 else 0
+				-- what looks settles them, so it is seldom
+				table.insert(out, if i % 5 == 0 then `{state(at(27, 20))} {state(at(41, 20))}` else "")
+			end
+			assert.equal(unit:isRemote(), true)
+		end)
+		world:close()
+		Idle.on = true
+		assert.truthy(ok, err)
+		assert.truthy(pulled > 20, `it was pulled in {pulled}`)
+		assert.truthy(not resting or rested > 10, `they rested in {rested}`)
+		return out
+	end
+	local plain, rested = aims(false), aims(true)
+	for i, held in plain do
+		assert.equal(rested[i], held, `after update {i}`)
+	end
+end
+
+-- What a target dummy is set to reaches its unit in its own update, among those of the turrets.
+tests["a turret lets go of a target dummy that changes its team, as if it never rested"] = function()
+	local function aims(resting: boolean): { string }
+		Idle.on = resting
+		local world = open({ { "salvo", 27, 20, "graphite" } })
+		local out, rested = {}, false
+		local ok, err = pcall(function()
+			Vars.world:tile(34, 30):setBlock(Vars.content:block("target-dummy"), Team.sharded, 0)
+			Vars.world:tile(41, 20):setBlock(Vars.content:block("salvo"), Team.sharded, 0)
+			at(41, 20).health = 1e6
+			arm({ "salvo", 41, 20, "graphite" })
+			local dummy = at(34, 30)
+			for i = 1, 90 do
+				-- the enemy's, its own again, and so on
+				if i % 23 == 1 then
+					rested = rested or Idle.rests(at(41, 20))
+					dummy:configured(nil, { 1 - i // 23 % 2, 0, 0, 120, Num.floatToIntBits(8) })
+				end
+				world:step(1)
+				table.insert(out, if i % 23 == 1 then `{state(at(27, 20))} {state(at(41, 20))}` else "")
+			end
+		end)
+		world:close()
+		Idle.on = true
+		assert.truthy(ok, err)
+		assert.equal(rested, resting, "it rests as its target changes")
 		return out
 	end
 	local plain, rested = aims(false), aims(true)
