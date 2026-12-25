@@ -5,8 +5,8 @@
 --
 -- A light shows as a round glow of its size, whatever region it has: upstream's glow, circle-shadow, is nearly all of
 -- them. A line's glow comes as three quads of circle-end: its middle, which says where it is, then its two ends.
-local AssetService = game:GetService("AssetService")
 
+local Editable = require("./Editable")
 local LightMap = require("./LightMap")
 
 local Lights = {}
@@ -102,10 +102,7 @@ function Lights.finish(self: Lights)
 	local size, key = Vector2.new(map.columns, map.rows), map.columns * 65536 + map.rows
 	local kept = self.images[key]
 	if kept == nil then
-		local ok, made = pcall(function()
-			return AssetService:CreateEditableImage({ Size = size })
-		end)
-		kept = { image = if ok then made else nil }
+		kept = { image = Editable.new(map.columns, map.rows) }
 		self.images[key] = kept
 	end
 	local image = kept.image
