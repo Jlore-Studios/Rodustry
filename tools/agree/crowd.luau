@@ -538,8 +538,8 @@ function crowd.make(
 		end
 		for _, action in one.actions or {} do
 			-- The rules are everybody's: only a theme that is about them changes them.
-			local rules = action["do"] == "rules" and string.sub(name, 1, 5) ~= "ruled"
-			if action["do"] == "reload" or rules or action.name == "setMapArea" then
+			local left = action["do"] == "rules" and string.sub(name, 1, 5) ~= "ruled"
+			if action["do"] == "reload" or left or action.name == "setMapArea" then
 				continue
 			end
 			local a = shift(action, by)
