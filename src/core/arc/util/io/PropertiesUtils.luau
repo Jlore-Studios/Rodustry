@@ -76,7 +76,7 @@ local function plainLines(properties: ObjectMap.ObjectMap, text: string, at: num
 			end
 			at = stop + 1
 		else
-			local key, value, after = string.match(text, "^([%w%.%-_]+)[ \t]*=[ \t]*([^\n]*)\n()", at)
+			local key: any, value: any, after: any = string.match(text, "^([%w%.%-_]+)[ \t]*=[ \t]*([^\n]*)\n()", at)
 			if key == nil then
 				return at
 			end
