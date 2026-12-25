@@ -163,6 +163,8 @@ each of the fixes 4 to 7 below was taken out: every one was told of.
 7. #694: the sides of a sector that is chosen or under the mouse showed through the ground, and a locked one lit up.
 8. #696: a core that lands or starts pulsed, and its clouds ended short of the screen, whenever the game's frame took several of the screen's.
 9. #697: in the first and last third of a second of that, it swelled to twice its size, with Roblox's sky beside the clouds.
+12. The color picker's bars for saturation, brightness and alpha were one flat color, a quad's average, where upstream's run from one color to the
+   other. A rectangle's color may run now, on the screen (`Backend.Look.runs`, a UIGradient).
 
 ### The world
 

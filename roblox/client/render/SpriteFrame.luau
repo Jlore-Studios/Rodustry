@@ -471,6 +471,9 @@ local GROUP: Backend.Look = table.freeze({ kind = "image", u = 0, v = 0, u2 = 1,
 -- A sprite's bytes in the draw list's data, which DrawList.luau lays out. Reading them here is several calls less for each.
 local STRIDE = 92
 local readu8, readu32, readf32 = buffer.readu8, buffer.readu32, buffer.readf32
+-- How far apart, of 255, the ends of a rectangle's color are that is shown to run from one to the other, and not as their average. A line's
+-- color often changes a little from piece to piece.
+local RUNS = 24
 -- How far apart two corners of a disc's quads may be that are the same one, in the list's units.
 local AROUND = 0.01
 -- A ring has at least this many sides, and at this alpha it is solid.
@@ -3328,6 +3331,16 @@ local function between(from: number, to: number, way: number): number
 	return color
 end
 
+-- Whether two colors, alpha and all, are so far apart that one between them would be seen to be another.
+local function apart(a: number, b: number): boolean
+	for shift = 0, 24, 8 do
+		if math.abs(bit32.extract(a, shift, 8) - bit32.extract(b, shift, 8)) > RUNS then
+			return true
+		end
+	end
+	return false
+end
+
 -- Shows a rectangle whose color goes evenly from its first two corners' to its last two's. False if it isn't one.
 local function ramp(
 	self: SpriteFrame,
@@ -3447,7 +3460,13 @@ function SpriteFrame.quad(self: SpriteFrame, list: any, i: number, outside: (num
 		self.shields:add(x1, y1, x2, y2, x3, y3, x4, y4, color)
 		return
 	end
-	if plain and (c2 ~= c1 or c4 ~= c1) and self.into == nil and (self.backend :: any).runs then
+	if
+		plain
+		and (c2 ~= c1 or c4 ~= c1)
+		and self.into == nil
+		and (self.backend :: any).runs
+		and apart(c1, if c2 ~= c1 then c2 else c4)
+	then
 		local done = false
 		if c1 == c4 and c2 == c3 then
 			done = ramp(self, list, x1, y1, x4, y4, x3, y3, x2, y2, c1, c2, mix)

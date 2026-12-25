@@ -1273,6 +1273,13 @@ local function screen(object: any): any
 		of.rotation, of.z, of.visible = object.Rotation, object.ZIndex, object.Visible
 		of.clips = object.ClipsDescendants
 		of.back, of.backClear = color(object.BackgroundColor3), object.BackgroundTransparency
+		local gradient = object:FindFirstChildOfClass("UIGradient")
+		if gradient ~= nil then
+			-- One color, halfway.
+			local ends, clears = gradient.Color.Keypoints, gradient.Transparency.Keypoints
+			of.back = color(ends[1].Value:Lerp(ends[2].Value, 0.5))
+			of.backClear = (clears[1].Value + clears[2].Value) / 2
+		end
 	end
 	if of.class == "ImageLabel" then
 		of.image, of.color, of.clear = read(object, "Image"), color(object.ImageColor3), object.ImageTransparency
