@@ -346,24 +346,31 @@ local function parade(
 	end
 end
 
+local function shown(kind: any): boolean
+	return not kind.internal and not kind:isHidden()
+end
+
 -- In parts, which can be looked at side by side.
 local PARTS = 4
-for name, many in { alone = 1, crowd = 7 } do
-	for part = 1, PARTS do
-		local states = {}
-		for i, state in STATES do
-			if i % PARTS == part % PARTS then
-				table.insert(states, state)
-			end
+for part = 1, PARTS do
+	local states = {}
+	for i, state in STATES do
+		if i % PARTS == part % PARTS then
+			table.insert(states, state)
 		end
-		scenes[`units-{name}-{part}`] = {
-			map = plain(500, 60),
-			rules = QUIET,
-			run = parade(function(kind)
-				return not kind.internal and not kind:isHidden()
-			end, many, states),
-		}
 	end
+	scenes[`units-alone-{part}`] = { map = plain(500, 60), rules = QUIET, run = parade(shown, 1, states) }
+	-- Those that walk are drawn otherwise in a crowd (Pictures.join).
+	scenes[`units-crowd-{part}`] = {
+		map = plain(500, 60),
+		rules = QUIET,
+		run = parade(function(kind)
+			return shown(kind)
+				and (kind.allowLegStep or kind.legCount ~= nil and kind.legCount > 0 or kind.mechStride ~= nil)
+				and (kind:create(Team.sharded).walkTime ~= nil or kind:create(Team.sharded).legs ~= nil)
+		end, 7, states),
+	}
 end
+scenes["units-crowd-all"] = { map = plain(500, 60), rules = QUIET, run = parade(shown, 7, { STATES[1] }) }
 
 return scenes

@@ -306,12 +306,14 @@ function Eye.plain(self: any): Shown
 	local folder = roblox.Instance.new("Folder")
 	local list = DrawList.new()
 	local view: any = nil
+	local unlegs = nil :: (() -> ())?
 	local drop: (() -> ())? = nil
 	local delta = Time.delta
 	local ok, fault = xpcall(function()
 		Idle.wake = function() end
 		short(false)
 		Renderer.drawGroup = allowed.ordered(self.joined)
+		unlegs = allowed.legs(self.stage.view)
 		WorldView.jumps, WorldView.comes = false, nil
 		view = WorldView.new(self.stage.assets, folder)
 		local options = view.sprites.options
@@ -354,6 +356,9 @@ function Eye.plain(self: any): Shown
 	Idle.wake = wake
 	short(true)
 	WorldView.jumps, WorldView.comes = jumps, comes
+	if unlegs ~= nil then
+		unlegs()
+	end
 	if drop ~= nil then
 		drop()
 	end

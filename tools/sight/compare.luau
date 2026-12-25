@@ -26,6 +26,8 @@ export type Patch = {
 compare.SEEN = 30
 -- A patch has at least so many pixels in one square of CELL.
 compare.LEAST = 4
+-- And of a whole patch, unless one is further off than this.
+compare.FAINT, compare.STRONG = 24, 48
 local CELL = 8
 
 local readf32 = buffer.readf32
@@ -162,6 +164,10 @@ function compare.patches(
 					end
 				end
 			end
+		end
+		if pixels < compare.FAINT and worst < compare.STRONG then
+			-- A sheet's pixels lie by up to half of one beside the sprite's.
+			continue
 		end
 		local x, y = left + (place % width + 0.5) / view.scale, top - (place // width + 0.5) / view.scale
 		table.insert(patches, {

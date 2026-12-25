@@ -4,11 +4,15 @@
 -- same, or the client leave it, so that everything else that differs is seen. With ALL=1 nothing is allowed.
 local process = require("@lune/process")
 
+local UnitType = require("../../src/core/type/UnitType") :: any
+
 local allowed = {}
 
 allowed.reasons = {
 	order = "in one layer a crowd lies by its type's number and its team's, over the units that aren't in one, and not as the group has them: "
 		.. "the same from picture to picture (docs/lanes/recipes.md)",
+	legs = "what a type's sheet shows of its legs doesn't turn white when it is hit, only the body over them does "
+		.. "(src/view/Strides, docs/lanes/crowds.md)",
 	insects = "four insects of a type or more have the legs of one that walks straight on, by how far each has walked "
 		.. "(src/view/Strides, docs/lanes/crowds.md)",
 }
@@ -26,6 +30,25 @@ function allowed.insects(view: any)
 				its.able = false
 			end
 		end
+	end
+end
+
+-- Has the legs of mechs with a sheet draw themselves as if they weren't hit. Returns what ends that.
+function allowed.legs(view: any): () -> ()
+	if not allowed.is("legs") then
+		return function() end
+	end
+	local drawMech, kinds = UnitType.drawMech, view.strides.kinds
+	function UnitType.drawMech(kind: any, unit: any)
+		local its, hit = kinds[kind], unit.hitTime
+		if its ~= nil and its.sheet ~= nil then
+			unit.hitTime = 0
+		end
+		drawMech(kind, unit)
+		unit.hitTime = hit
+	end
+	return function()
+		UnitType.drawMech = drawMech
 	end
 end
 
