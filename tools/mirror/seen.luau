@@ -264,7 +264,9 @@ function seen.sprites(one: any, two: any, box: { number }, out: { string })
 				continue
 			end
 			local name = `{s.look.image or s.look.kind}`
-			add(all, `{name} {s.look.u} {s.look.v} {s.flipX} {s.flipY}`, {
+			-- One of many cuts is told its own (SpriteFrame's PARTS), and which ones those are goes by what was drawn before.
+			local u, v = if s.look.cuts then s.u else s.look.u, if s.look.cuts then s.v else s.look.v
+			add(all, `{name} {u} {v} {s.flipX} {s.flipY}`, {
 				name = name,
 				numbers = {
 					s.x,
