@@ -42,6 +42,9 @@ local LASTS, ITEMED = 16, 17
 -- lastDrillSpeed, and the slot of what would speed it up and isn't there, or false.
 local ITEM, ORES, DELAY, SPEED, RUNS, SHOWN, DRY = 16, 17, 18, 19, 20, 21, 22
 
+-- A landing pad's: 0 or 1, by whether there is the water for a landing, and then the slot and the amount of that. How long it cools down.
+local WET, WATER, ENOUGH, COOLS = 16, 17, 18, 19
+
 -- From here on the liquids that it takes: slot, amount for each tick and the liquid, in turn.
 local TAKES = 23
 local TAKE = 3
@@ -236,9 +239,35 @@ local function drills(idle: any, flow: { any }, delta: number): (boolean, boolea
 	return true, not runs and not dumped and warmup == 0
 end
 
+-- LandingPadBuild.updateTile, while it gives away what has landed. That what is left is more than goes in a turn has it wait for no landing.
+local function lands(idle: any, flow: { any }, delta: number): (boolean, boolean)
+	local build, scaled, items = flow[BUILD], f32(delta * flow[SCALE]), flow[ITEMS]
+	local total = items.totalField
+	if
+		idle.clock >= flow[ENDS]
+		or build.arriving ~= nil
+		or total <= build.dumpAccum + scaled
+		or flow[WET] ~= (if flow[LIQUIDS][flow[WATER]] >= flow[ENOUGH] then 1 else 0)
+	then
+		return false, false
+	end
+	build:updateTimers()
+	local config = build.configField
+	local _, vain = build:dumpAccumulate(if config == nil or flow[HELD][config.id + 1] ~= total then nil else config)
+	local cooldown = build.cooldown
+	if cooldown > 0 then
+		build.cooldown = math.max(f32(cooldown - f32(scaled / flow[COOLS])), 0)
+	end
+	return true, vain
+end
+
 -- Has the fields of the building be what they are here.
 function back(flow: { any })
 	local build, step = flow[BUILD], flow[STEP]
+	if step == lands then
+		-- they are there
+		return
+	end
 	build.warmupField = flow[WARMUP]
 	if step == crafts then
 		build.progressField, build.totalProgressField = flow[PROGRESS], flow[TOTAL]
@@ -266,8 +295,6 @@ local function new(build: any, step: any, optional: boolean, itself: boolean): {
 		or not plan
 		or not build.enabled
 		or build.wasVisible
-		or build.potentialEfficiency ~= 1
-		or not build.shouldConsumePower
 		or class.productionValid ~= BuildingComp.productionValid
 		or class.updateConsumption ~= BuildingComp.updateConsumption
 		or (plan[1] and not itself)
@@ -317,6 +344,7 @@ function WorkFlow.ofCrafter(build: any): { any }?
 	local puts, makes = block.outputItems, block.outputLiquids
 	if
 		build.efficiency ~= 1
+		or not build.shouldConsumePower
 		or (makes ~= nil and (puts ~= nil or block.ignoreLiquidFullness or (block.dumpExtraLiquid and #makes > 1)))
 		or (makes == nil and block.consumePlan and #block.consumePlan < block.consumePlan[4])
 	then
@@ -350,6 +378,7 @@ function WorkFlow.ofGenerator(build: any): { any }?
 	local block = build.block
 	if
 		build.efficiency ~= 1
+		or not build.shouldConsumePower
 		or block.outputLiquid ~= nil
 		or block.filterItem ~= nil
 		or block.filterLiquid ~= nil
@@ -369,7 +398,13 @@ end
 -- `delayed` is getDrillTime of its item.
 function WorkFlow.ofDrill(build: any, delayed: number): { any }?
 	local item, runs, optional = build.dominantItem, build.efficiency == 1, build.optionalEfficiency
-	if item == nil or build.dominantItems <= 0 or not (runs or build.efficiency == 0) then
+	if
+		item == nil
+		or build.dominantItems <= 0
+		or not (runs or build.efficiency == 0)
+		or build.potentialEfficiency ~= 1
+		or not build.shouldConsumePower
+	then
 		return nil
 	end
 	local flow = new(build, drills, true, false)
@@ -397,12 +432,31 @@ function WorkFlow.ofDrill(build: any, delayed: number): { any }?
 	return flow
 end
 
+function WorkFlow.ofPad(build: any): { any }?
+	local block, efficiency = build.block, build.efficiency
+	if
+		build.arriving ~= nil
+		or build.items.totalField == 0
+		or not (efficiency == 0 or efficiency == 1)
+		or build.potentialEfficiency ~= efficiency
+	then
+		return nil
+	end
+	local flow = new(build, lands, true, true)
+	if flow == nil or #flow >= TAKES then
+		return nil
+	end
+	flow[WET], flow[WATER], flow[ENOUGH] = efficiency, block.consumeLiquid.id + 1, block.consumeLiquidAmount
+	flow[COOLS] = block.cooldownTime
+	return flow
+end
+
 --#endregion
 
 local function scaled(flow: { any }, scale: number, ends: number)
 	flow[SCALE], flow[ENDS] = scale, ends
 end
 
-Idle.pouring({ crafts, burns, drills }, { back = back, scaled = scaled, calm = 1, ends = ENDS })
+Idle.pouring({ crafts, burns, drills, lands }, { back = back, scaled = scaled, calm = 1, ends = ENDS })
 
 return WorkFlow

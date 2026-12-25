@@ -853,7 +853,38 @@ function Idle.stirKinds(items: any)
 	wakeList(list, true)
 end
 
+-- The same for a module of liquids when there may be less of one: for a building that has enough and goes by nothing else of them. One that
+-- hands a liquid on (LiquidFlow.luau) or uses it up has no such watch on its own.
+function Idle.watchLess(liquids: any, build: any)
+	local list = liquids.watchLess
+	if not list then
+		list = table.remove(spare) or {}
+		liquids.watchLess = list
+	elseif table.find(list, build) ~= nil then
+		return
+	end
+	join(list, build)
+end
+
+function Idle.stirLess(liquids: any)
+	if hushed then
+		return
+	end
+	local list = liquids.watchLess
+	liquids.watchLess = false
+	wakeList(list)
+end
+
 -- One is about to change in any way.
+function Idle.stirLiquids(liquids: any)
+	if liquids.watch then
+		Idle.stir(liquids)
+	end
+	if liquids.watchLess then
+		Idle.stirLess(liquids)
+	end
+end
+
 function Idle.stirAll(items: any)
 	if items.watch then
 		Idle.stir(items)
