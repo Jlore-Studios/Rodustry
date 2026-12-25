@@ -10,6 +10,7 @@
 -- Each is made when it is first asked for, one after another, and stays. No two are made in one frame: a volley that hits for the first
 -- time hits many kinds of units, and each of a kind's parts takes as long as a piece of the game's frame. They count toward the 80 MB that a client has for
 -- what it can edit, so there are at most LIMIT pixels of them. The sprites after those only have the tint.
+-- made counts those that are there: whoever shows again only what changed (Screen) sees by it that there are more.
 local Sources = require("./Sources")
 
 local Whites = {}
@@ -39,6 +40,7 @@ export type Whites = typeof(setmetatable(
 		waiting: { Kept },
 		busy: boolean,
 		pixels: number,
+		made: number,
 	},
 	Whites
 ))
@@ -51,6 +53,7 @@ function Whites.new(sources: Sources.Sources): Whites
 		waiting = {},
 		busy = false,
 		pixels = 0,
+		made = 0,
 	}, Whites)
 end
 
@@ -86,6 +89,7 @@ local function work(self: Whites)
 			self.pixels += image.Size.X * image.Size.Y
 			kept.range = whiten(image)
 			kept.image = image
+			self.made += 1
 			-- Whoever asks in this frame waits for the next one.
 			task.wait()
 		end

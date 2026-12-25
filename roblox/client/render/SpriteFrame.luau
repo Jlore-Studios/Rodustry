@@ -2258,6 +2258,20 @@ function SpriteFrame.over(
 	end
 end
 
+-- What shows a region's white image, or nil: it isn't there yet, or can't be had.
+function SpriteFrame.whitened(self: SpriteFrame, region: any): Backend.Look?
+	local whites, texture = self.options.whites, region.texture
+	if whites == nil then
+		return nil
+	end
+	local shown = shownOf(self, texture, region.u, region.v, region.u2, region.v2)
+	if shown.sliding or (shown.pool :: Pool).look.kind ~= "image" then
+		return nil
+	end
+	local white = whites:get(nameOf(texture), shown.u, shown.v, shown.u2, shown.v2)
+	return if white ~= nil then objectPool(self, white, 0, 0, 1, 1).look else nil
+end
+
 -- Shows a sprite as nearly as can be as upstream's shader for what is being made does. False if it is another shader.
 function SpriteFrame.shaded(
 	self: SpriteFrame,
