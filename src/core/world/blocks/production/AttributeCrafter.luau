@@ -13,6 +13,7 @@ local Bar = require("../../../ui/Bar")
 local Block = require("../../Block")
 local Core = require("../../../arc/Core")
 local GenericCrafter = require("./GenericCrafter")
+local Neighbors = require("../../../entities/Neighbors")
 local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
 local Seq = require("../../../arc/struct/Seq")
@@ -201,6 +202,7 @@ function AttributeCrafterBuild.onProximityUpdate(self: any)
 
 	self.attrsum = self.block:sumAttribute(self.block.attribute, self.tile.x, self.tile.y)
 end
+Neighbors.own(AttributeCrafterBuild.onProximityUpdate)
 
 -- Whether x is an AttributeCrafter: its class, or a superclass of its class, is AttributeCrafter.
 function AttributeCrafter.instanceOf(x: any): boolean

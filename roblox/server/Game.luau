@@ -74,6 +74,9 @@ Game.ENTERS_AT_ONCE = 5
 -- play already: what the update's step left of a tick, or such a share of what it took, if that is more. And as long as nobody plays, after
 -- which others hear of it again.
 Game.PACK_SECONDS, Game.PACK_SHARE, Game.PACK_SECONDS_ALONE = 0.008, 0.25, 0.25
+-- For how many seconds after an update it goes on with what nobody waits for (Game.later): what is left of a tick, but at least so many, or a
+-- server that is late would never be through, and at most.
+Game.WORK_LEAST, Game.WORK_MOST = 0.003, 0.012
 -- Of how many belts and pipes that come to their view the server tells one player what they hold: a burst, and as many again each second. A
 -- client asks for 256 at once and 320 a second at most (src/view/Asks), and each is some 40 bytes.
 Game.SHOWS, Game.SHOWS_PER_SECOND = 640, 320
@@ -249,6 +252,9 @@ export type Game = typeof(setmetatable(
 		dated: number,
 		-- Who was kicked, by their id: how long they stay out, in the clock's seconds. For ever, if they were banned.
 		out: { [string]: number },
+		-- What is to run a bit after each update (Game.later), in its order, and the thread that is at the first of it.
+		works: { () -> () },
+		working: thread?,
 		-- In the order they came.
 		seats: { Seat },
 	},
@@ -293,6 +299,8 @@ function Game.new(options: Options): Game
 		enteredAt = -math.huge,
 		dated = options.clock(),
 		out = {},
+		works = {},
+		working = nil :: thread?,
 		seats = {},
 	}, Game)
 	if self.coming == nil then
@@ -712,9 +720,42 @@ local function callVote(self: Game, id: string, intent: any): (boolean, string?)
 	return called, why
 end
 
+-- Runs this after the updates, some ms after each. It reads nothing of the game, and rests as Api's own work does. Once the world is another
+-- one, what isn't through is dropped.
+function Game.later(self: Game, run: () -> ())
+	table.insert(self.works, run)
+end
+
+-- Goes on with the first of it, for so many seconds.
+local function work(self: Game, seconds: number)
+	local clock = self.options.clock
+	local till = clock() + seconds
+	local thread = self.working or coroutine.create(self.works[1])
+	self.working = thread
+	Api.setRest(function()
+		if clock() >= till and coroutine.running() == thread then
+			coroutine.yield()
+		end
+	end)
+	local ok, problem = coroutine.resume(thread)
+	Api.setRest(nil)
+	if coroutine.status(thread) == "dead" then
+		self.working = nil
+		table.remove(self.works, 1)
+		if not ok then
+			warn(debug.traceback(thread, `Rodustry: {problem}`))
+		end
+	end
+end
+
+local function dropWorks(self: Game)
+	self.works, self.working = {}, nil
+end
+
 -- Has the game go on with a world that was just made.
 local function open(self: Game, given: Given, world: any)
 	self.world, self.given = world, given
+	dropWorks(self)
 	if self.options.campaign ~= nil then
 		self.options.campaign:begun(given.options)
 	end
@@ -1594,6 +1635,7 @@ function Game.close(self: Game, reason: string)
 	end
 	self.closed = true
 	self.world:close()
+	dropWorks(self)
 	self.telling = telling
 	deliver(self)
 end
@@ -1809,8 +1851,12 @@ function Game.tick(self: Game, ticks: number?)
 	elseif self.fault ~= nil then
 		error(self.fault, 0)
 	end
+	local began = self.options.clock()
 	advance(self, ticks or 1)
 	deliver(self)
+	if #self.works > 0 and not self.closed and not busy(self) then
+		work(self, math.clamp(1 / 60 - (self.options.clock() - began), Game.WORK_LEAST, Game.WORK_MOST))
+	end
 end
 
 return Game
