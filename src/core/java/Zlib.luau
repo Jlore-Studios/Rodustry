@@ -119,6 +119,9 @@ function Zlib.adler32(data: buffer, offset: number?, length: number?): number
 	-- 5552 bytes is the most that keeps s2 under 2^53 before reducing; do it more often to stay well clear.
 	local i = from
 	while i <= to do
+		if (i - from) % 64000 == 0 then
+			Threads().rest()
+		end
 		local stop = math.min(i + 3999, to)
 		local eights = i + (stop + 1 - i) // 8 * 8
 		for j = i, eights - 1, 8 do

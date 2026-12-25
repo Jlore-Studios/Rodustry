@@ -994,6 +994,7 @@ It is a frozen handle that holds nothing. What its methods return is frozen too,
 | `join(options)`, `leave(id, reason?)`, `players()` | Lets a player in or out, and lists those who play. A `reason`, a text, is shown to the one who is out. |
 | `watch(id, watches)`, `watchers()` | Says anew what somebody may see who only watches, and lists those who do ([Watching](#watching)). |
 | `packets(id)` | The bytes for a player's client since the last call ([Clients](#clients-what-the-server-sends-as-bytes)). |
+| `packLater(later)` | Has the world of who joins packed by and by, not in the tick in which they join ([Clients](#clients-what-the-server-sends-as-bytes)). |
 | `apply(id, intent)` | Does what a player asks, or says why not. |
 | `startRound(which?)`, `hexes()` | For modes that play in rounds ([Rounds](#rounds-hex-pvp-and-tower-defense)). |
 | `campaign()`, `saveCampaign()` | What there is of a campaign, and all of it as a buffer ([The campaign](#the-campaign)). |
@@ -1216,6 +1217,10 @@ On the server:
   packed (`src/net/WorldPack.luau`), in some half of the bytes.
 - `world:join({ ..., deltas = true, names = names })`: `names` is what the client's `packetReader().names` is. If that says that the client
   has the content that the server has, by the same names, the world comes without those, which are 4 KB. Anything else is no harm.
+- `world:packLater(later)`: packing the world for one with `deltas` is more than half of the time that their coming stops the server, a second in the largest
+  sector where code is interpreted. With this, `join` only writes the world, and `later(run)` gets the rest to do: run `run` once, whenever you like, in the order they
+  come, and in a coroutine that yields where `setRest`'s function says so. Set that only while the coroutine runs. Until it is through, `packets(id)` holds back that world and all that came after
+  it for that player. The game is the same however long it takes, but a client gives up after 30 seconds. Those who are all sent a new round's world get it at once, as without this. `Server.start` ([Places](#places)) does it.
 - What a player's client asks for comes as [intents](#intents): `roblox/client/host/Outbox` makes them of the client's calls.
 
 On the client:

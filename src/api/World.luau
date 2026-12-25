@@ -1162,6 +1162,14 @@ function World.packets(self: World, player: string): { Sent }
 	return table.freeze(open(self).host.connections:take(player))
 end
 
+-- Has the world of whoever joins with deltas packed by and by, and not in the tick in which they do, which in a large base stops the
+-- server for longer than all else together. `later` is given a function to run, once and whenever it likes, one after another: it reads nothing of the
+-- game, and calls what setRest was given where it can wait. Until it is through, packets() has nothing of that player's from the world on.
+-- The game is the same, however long it takes. nil packs at once, as without it.
+function World.packLater(self: World, later: ((run: () -> ()) -> ())?)
+	open(self).host.connections.later = later
+end
+
 -- Takes a player out, if they are there. With a reason, a text, their client is told it as upstream's server tells whom it
 -- kicks, and it is the event's. They may be back at once.
 function World.leave(self: World, player: string, reason: string?)

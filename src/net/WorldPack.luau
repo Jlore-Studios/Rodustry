@@ -49,6 +49,8 @@ local RUN = 255
 local REACH, NEAR = 30, 0x7e80
 -- With fewer buildings alike, links stay as they are.
 local ALIKE = 4
+-- After how many tiles or runs of the map packing has a place to rest.
+local REST = 1024
 
 --#region bytes
 
@@ -129,6 +131,7 @@ end
 -- `rows` of `size` bytes each as columns.
 local function columns(from: buffer, fromAt: number, to: buffer, toAt: number, rows: number, size: number)
 	for k = 0, size - 1 do
+		Threads.rest()
 		local at = fromAt + k
 		for _ = 1, rows do
 			buffer.writeu8(to, toAt, buffer.readu8(from, at))
@@ -266,6 +269,9 @@ local function same(a: buffer?, b: buffer?): boolean
 	end
 	local words = size // 4 * 4
 	for at = 0, words - 4, 4 do
+		if at % 65536 == 0 then
+			Threads.rest()
+		end
 		if buffer.readu32(a, at) ~= buffer.readu32(b, at) then
 			return false
 		end
@@ -322,8 +328,12 @@ local function mapOf(raw: buffer, from: number, to: number, sizeOf: (block: numb
 	-- The floors and the overlays.
 	local floors, overlays = buffer.create(count * 2), buffer.create(count * 2)
 	local floorKinds: Kinds, overlayKinds: Kinds = { of = {}, list = {} }, { of = {}, list = {} }
-	local i, last, lastRun = 0, -1, RUN
+	local i, last, lastRun, steps = 0, -1, RUN, 0
 	while i < count do
+		steps += 1
+		if steps % REST == 0 then
+			Threads.rest()
+		end
 		local both, run = buffer.readu32(raw, at), buffer.readu8(raw, at + 4)
 		if both == last and lastRun < RUN then
 			return nil
@@ -340,8 +350,12 @@ local function mapOf(raw: buffer, from: number, to: number, sizeOf: (block: numb
 	local order: { Group } = {}
 	local groups: { [number]: Group } = {}
 	local data: { number } = {}
-	i, last, lastRun = 0, -1, RUN
+	i, last, lastRun, steps = 0, -1, RUN, 0
 	while i < count do
+		steps += 1
+		if steps % REST == 0 then
+			Threads.rest()
+		end
 		local id, kind = u16(raw, at), buffer.readu8(raw, at + 2)
 		at += 3
 		if kind >= DATA then
@@ -393,6 +407,9 @@ local function mapOf(raw: buffer, from: number, to: number, sizeOf: (block: numb
 	local blockKinds: Kinds = { of = {}, list = {} }
 	local widths: { number } = {}
 	for cell = 0, count - 1 do
+		if cell % REST == 0 then
+			Threads.rest()
+		end
 		if buffer.readu16(blocks, cell * 2) ~= 0 then
 			continue
 		end
@@ -471,6 +488,7 @@ local function mapOf(raw: buffer, from: number, to: number, sizeOf: (block: numb
 				local cells = cellsOf(group, alike.which)
 				local k = 0
 				while k + 4 <= size do
+					Threads.rest()
 					if link(rows, size, k, cells, width) then
 						table.insert(links, k)
 						k += 4
@@ -514,6 +532,7 @@ export type Shared = { map: Map? }
 -- caller's, empty at first, for what this call and the next have alike: the packet is the same without it. `common` is for streams
 -- that are the same from the map on, to the byte, as those of a round's world are for all who are sent it. nil if the map isn't
 -- quite as writeMap writes it: then it has to go as it is.
+-- It reads nothing of the game, and has many places to rest (Threads.rest): so it can go on while the world does (Connections.sendWorld).
 function WorldPack.pack(
 	raw: buffer,
 	marks: { number },

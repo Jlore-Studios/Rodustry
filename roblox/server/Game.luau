@@ -90,6 +90,9 @@ Game.STANDING_TICKS = 60
 -- In a large battle the snapshots come at a longer interval, and clients take longer from one to the next. This is the
 -- longest, in milliseconds.
 Game.SNAPSHOT_BYTES, Game.LONGEST_INTERVAL = 40000, 1000
+-- How many seconds of an update's Heartbeat go to packing the world for who joins while others play: what the update left of a tick, or a
+-- share of what it took, but at least so many and at most. A late server would else never be through.
+Game.PACK_SHARE, Game.PACK_LEAST, Game.PACK_MOST = 0.25, 0.004, 0.012
 -- What a player is told whom the place's mayEnter doesn't let in, if it gives no reason, and if it fails.
 Game.NOT_NOW = "You can't enter this world now."
 Game.UNSURE = "The server couldn't find out whether you may enter. Try again later."
@@ -245,6 +248,9 @@ export type Game = typeof(setmetatable(
 		dated: number,
 		-- Who was kicked, by their id: how long they stay out, in the clock's seconds. For ever, if they were banned.
 		out: { [string]: number },
+		-- The worlds that are still to be packed for who joined, in their order, and the thread that is at the first of them.
+		packs: { () -> () },
+		packing: thread?,
 		-- In the order they came.
 		seats: { Seat },
 	},
@@ -289,6 +295,8 @@ function Game.new(options: Options): Game
 		enteredAt = -math.huge,
 		dated = options.clock(),
 		out = {},
+		packs = {},
+		packing = nil :: thread?,
 		seats = {},
 	}, Game)
 	if self.coming == nil then
@@ -689,9 +697,51 @@ local function callVote(self: Game, id: string, intent: any): (boolean, string?)
 	return called, why
 end
 
+-- Packs the worlds that wait for it (World.packLater) for some ms, after an update that began then.
+local function pack(self: Game, began: number)
+	if #self.packs == 0 then
+		return
+	end
+	local clock = self.options.clock
+	local now = clock()
+	local took = now - began
+	local till = now + math.clamp(math.max(1 / 60 - took, took * Game.PACK_SHARE), Game.PACK_LEAST, Game.PACK_MOST)
+	Api.setRest(function()
+		if clock() >= till and coroutine.running() == self.packing then
+			coroutine.yield()
+		end
+	end)
+	repeat
+		local thread = self.packing or coroutine.create(self.packs[1])
+		self.packing = thread
+		local ok, problem = coroutine.resume(thread)
+		if coroutine.status(thread) == "dead" then
+			self.packing = nil
+			table.remove(self.packs, 1)
+			if not ok then
+				warn(debug.traceback(thread, `Rodustry: a world couldn't be packed: {problem}`))
+			end
+		end
+	until #self.packs == 0 or clock() >= till
+	Api.setRest(nil)
+end
+
+-- What waited to be packed was of a world that is gone.
+local function dropPacks(self: Game)
+	self.packs, self.packing = {}, nil
+end
+
 -- Has the game go on with a world that was just made.
 local function open(self: Game, given: Given, world: any)
 	self.world, self.given = world, given
+	world:packLater(function(run: () -> ())
+		-- Where nobody plays yet, nobody stands still for it, and whoever comes is in sooner.
+		if #world:players() == 0 and #world:watchers() == 0 then
+			run()
+		else
+			table.insert(self.packs, run)
+		end
+	end)
 	if self.options.campaign ~= nil then
 		self.options.campaign:begun(given.options)
 	end
@@ -739,6 +789,7 @@ function Game.begin(self: Game)
 		keepDate(self, 0)
 		rememberKicked(self)
 		self.world:close()
+		dropPacks(self)
 	end
 	if campaign ~= nil then
 		campaign:begins(given.options)
@@ -1569,6 +1620,7 @@ function Game.close(self: Game, reason: string)
 	end
 	self.closed = true
 	self.world:close()
+	dropPacks(self)
 	self.telling = telling
 	deliver(self)
 end
@@ -1781,8 +1833,12 @@ function Game.tick(self: Game, ticks: number?)
 	elseif self.fault ~= nil then
 		error(self.fault, 0)
 	end
+	local began = self.options.clock()
 	advance(self, ticks or 1)
 	deliver(self)
+	if not busy(self) then
+		pack(self, began)
+	end
 end
 
 return Game

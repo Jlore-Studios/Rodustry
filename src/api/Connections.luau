@@ -34,6 +34,9 @@ export type Connection = any
 -- A packet for a client, and whether it has to arrive, in order after the others that do.
 export type Sent = { data: buffer, reliable: boolean }
 
+-- One in a player's list whose bytes are still to be made (sendWorld). It and what comes after it wait until they are.
+type Late = { data: buffer?, reliable: boolean, late: boolean }
+
 -- How long until a client is told again of a teammate's plans that haven't changed, in milliseconds. It may not have known
 -- the teammate the first time.
 local REPEAT_PLANS = 5000
@@ -187,9 +190,43 @@ local function worldFor(self: Connection): (buffer, { number }, any)
 	return raw, marks, first
 end
 
+-- sendWorld for a host that packs it by and by (World.packLater). What the world is was written in this tick, so the game may go on. The
+-- packet has its place among the others now, and those after it wait for it (Provider.take).
+local function packLater(self: Connection, raw: buffer, marks: { number }, later: (run: () -> ()) -> ())
+	local provider = self.provider
+	-- As they are now: another world can have other content.
+	local sizes: { [number]: number } = {}
+	for _, block in Vars.content:blocks() do
+		sizes[block.id] = block.size
+	end
+	local one: Late = { data = nil, reliable = true, late = true }
+	table.insert(self.sent, one)
+	self.late = true
+	later(function()
+		if not provider:has(self) then
+			return
+		end
+		local ok, packed: any = (pcall :: any)(WorldPack.pack, raw, marks, function(id: number): number
+			return sizes[id]
+		end, self.names, provider.grids)
+		-- Nobody waits for ever because of a fault: they get it as upstream sends it.
+		one.data = if ok and packed ~= nil
+			then packed
+			else PacketCodec.writeStream(Packets.WorldStream, Zlib.deflate(raw))
+		if not ok then
+			error(packed, 0)
+		end
+	end)
+end
+
 -- The world for a client with deltas, in fewer bytes than upstream's stream of it, which its reader makes of them again.
 function Connection.sendWorld(self: Connection)
 	local raw, marks, common = worldFor(self)
+	local later = self.provider.later
+	if later ~= nil and common == nil and self.sent ~= nil then
+		packLater(self, raw, marks, later)
+		return
+	end
 	local packed = WorldPack.pack(raw, marks, function(id: number): number
 		return Vars.content:block(id).size
 	end, self.names, self.provider.grids, common)
@@ -285,6 +322,8 @@ function Connections.provider(): Provider
 		whole = false,
 		-- the grids of the world that was sent last (WorldPack.pack)
 		grids = {} :: WorldPack.Kept,
+		-- what runs the packing of a world by and by (World.packLater), or nil: then it is packed as it is sent
+		later = nil :: ((run: () -> ()) -> ())?,
 		-- whether everyone is being sent one world (together), and that world, once the first of them has been
 		sharing = false,
 		shared = nil :: { raw: buffer, marks: { number }, from: number, map: any }?,
@@ -522,11 +561,29 @@ function Provider.serve(self: Provider, con: Connection, id: string, deltas: boo
 	con.sent = {}
 	-- Which of those are snapshots of entities.
 	con.snapshots = {}
+	-- Whether any of those may be a Late.
+	con.late = false
 	-- what this client was last told of each teammate's plans, by the player's id
 	con.plans = {}
 	con.deltas = if deltas then EntityDeltas.writer() else nil
 	con.names = names
 	self.waiting[id] = con.sent
+end
+
+-- take() for one who may have a Late: what is before the first that isn't ready. The rest stays.
+local function takeReady(self: Provider, con: Connection, id: string): { Sent }
+	local ready: { Sent }, left: { any }, snapshots = {}, {}, {}
+	for _, one: any in con.sent do
+		if #left > 0 or (one.late and one.data == nil) then
+			table.insert(left, one)
+			snapshots[one] = con.snapshots[one]
+		else
+			table.insert(ready, if one.late then table.freeze({ data = one.data, reliable = true }) else one)
+		end
+	end
+	con.sent, con.snapshots, con.late = left, snapshots, #left > 0
+	self.waiting[id] = left
+	return ready
 end
 
 -- What the server has sent this player since the last call.
@@ -537,10 +594,24 @@ function Provider.take(self: Provider, id: string): { Sent }
 	end
 	local con = self:find(id)
 	if con ~= nil and rawequal(con.sent, sent) then
+		if con.late then
+			return takeReady(self, con, id)
+		end
 		con.sent, con.snapshots = {}, {}
 		self.waiting[id] = con.sent
 	else
 		self.waiting[id] = nil
+		-- A world that isn't packed yet is for nobody now. What came after it, such as why they were kicked, still is.
+		for i = #sent, 1, -1 do
+			if (sent[i] :: any).late then
+				local data = sent[i].data
+				if data == nil then
+					table.remove(sent, i)
+				else
+					sent[i] = table.freeze({ data = data, reliable = true })
+				end
+			end
+		end
 	end
 	return sent
 end
