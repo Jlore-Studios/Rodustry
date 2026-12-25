@@ -50,6 +50,9 @@ function Frame.__mul(a: any, b: any): any
 		out
 	)
 end
+function Frame.__add(a: any, b: any): any
+	return frame(a.X + b.X, a.Y + b.Y, a.Z + b.Z, a.m)
+end
 function Frame.Inverse(a: any): any
 	local m = a.m
 	local turned = { m[1], m[4], m[7], m[2], m[5], m[8], m[3], m[6], m[9] }

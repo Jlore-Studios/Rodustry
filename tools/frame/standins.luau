@@ -32,6 +32,9 @@ end
 function Frame.__mul(a: any, _b: any): any
 	return frame(a.X, a.Y, a.Z)
 end
+function Frame.__add(a: any, b: any): any
+	return frame(a.X + b.X, a.Y + b.Y, a.Z + b.Z)
+end
 function Frame.Inverse(self: any): any
 	return self
 end

@@ -237,6 +237,48 @@ return {
 		assert.truthy(c.part.CFrame.Y < -1000, "only as many as asked")
 	end,
 
+	["what is slid is where it would be moved to, with its turn and its level, and what has no step stays"] = function()
+		local backend, world = setup()
+		local sprites, others = {}, {}
+		for n, kind in { "rect", "triangle", "image", "triangle" } do
+			for _, all in { sprites, others } do
+				all[n] = backend:create(look(kind, "duo"))
+				backend:setSize(all[n], 8, 6)
+			end
+		end
+		backend:setFlip(sprites[4], false, true)
+		backend:setFlip(others[4], false, true)
+		local from, to = {}, {}
+		for n = 1, 4 do
+			local x, y, level, turn = n * 100, 900 - n * 50, n + 2, n * 37
+			table.move({ x, y, level, turn }, 1, 4, #from + 1, from)
+			local goes = n ~= 3
+			table.move({ if goes then x + 3.25 else x, if goes then y - 1.5 else y, level, turn }, 1, 4, #to + 1, to)
+		end
+		backend:move(sprites, from, 4)
+		backend:move(others, to, 4)
+		local told, bulk = 0, world.workspace.BulkMoveTo
+		world.workspace.BulkMoveTo = function(self: any, parts: { any }, frames: { any })
+			told += #parts
+			bulk(self, parts, frames)
+		end
+		-- In two steps, by whose they are.
+		local step = backend:stepOf(1.625, -0.75)
+		for _ = 1, 2 do
+			backend:slide(sprites, { 2, 2, 1, 2 }, { false, step }, 4)
+		end
+		assert.equal(told, 6)
+		for n = 1, 4 do
+			local a, b = { sprites[n].part.CFrame:GetComponents() }, { others[n].part.CFrame:GetComponents() }
+			for i = 1, 12 do
+				assert.near(a[i], b[i], 1e-3, `{n} {i}`)
+			end
+		end
+		-- Nobody goes, so nothing is told.
+		backend:slide(sprites, { 2, 2, 1, 2 }, { false, false }, 4)
+		assert.equal(told, 6)
+	end,
+
 	["a wedge is the right triangle Shapes names, flipped or not, at any turn"] = function()
 		local backend = setup()
 		for _, flipped in { false, true } do

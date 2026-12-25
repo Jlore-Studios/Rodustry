@@ -47,6 +47,10 @@ export type Backend = {
 	setLook: ((self: any, sprite: Sprite, look: Look) -> boolean)?,
 	-- Moves count sprites at once. placements holds x, y, level and rotation for each in turn.
 	move: (self: any, sprites: { Sprite }, placements: { number }, count: number) -> (),
+	-- Moves each of the first count sprites so far as steps has it for its owner, if that isn't false, with its level and its turn as they are:
+	-- x to the right and y up, as stepOf makes one. For many that go on between two pictures.
+	slide: ((self: any, sprites: { Sprite }, owners: { number }, steps: { any }, count: number) -> ())?,
+	stepOf: ((self: any, x: number, y: number) -> any)?,
 	-- Takes a sprite off the screen. Moving it brings it back.
 	hide: (self: any, sprite: Sprite) -> (),
 	-- The same for the first count of these at once, if that is cheaper.

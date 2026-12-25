@@ -66,6 +66,8 @@ type PartSprite = {
 	-- What it is, which the calls of each frame go by, and how far it is turned for what is on it to have its top up.
 	form: number,
 	turn: number,
+	-- Where it was moved to last (move, slide), or nil if never.
+	frame: CFrame?,
 }
 
 export type PartBackend = typeof(setmetatable(
@@ -441,17 +443,49 @@ function PartBackend.move(self: PartBackend, sprites: { PartSprite }, placements
 		end
 		at += 4
 		parts[i] = sprite.part
+		local frame
 		if sprite.form == WEDGE then
 			-- A wedge lies on its side. Its right angle is at its back (+Z), at the bottom (-Y): the back goes to the right
 			-- of the screen (+X) and its top up it (-Z), or down it for a flipped one.
-			frames[i] = if sprite.flipY
+			frame = if sprite.flipY
 				then newFrame(x, y, z, 0, s, c, 1, 0, 0, 0, c, -s)
 				else newFrame(x, y, z, 0, -s, c, -1, 0, 0, 0, -c, -s)
 		else
-			frames[i] = newFrame(x, y, z, c, 0, s, 0, 1, 0, -s, 0, c)
+			frame = newFrame(x, y, z, c, 0, s, 0, 1, 0, -s, 0, c)
 		end
+		frames[i], sprite.frame = frame, frame
 	end
 	send(self, count)
+end
+
+-- What a frame is moved by for a way in world units.
+function PartBackend.stepOf(_self: PartBackend, x: number, y: number): Vector3
+	return Vector3.new(x * STUDS, 0, -y * STUDS)
+end
+
+-- A frame and a step make the next frame, without its turn or its level. What that rounds is a ten thousandth of a stud, and the next picture that
+-- turns or lifts the sprite has it anew.
+function PartBackend.slide(
+	self: PartBackend,
+	sprites: { PartSprite },
+	owners: { number },
+	steps: { Vector3 | false },
+	count: number
+)
+	local parts, frames, moves = self.parts, self.frames, 0
+	for i = 1, count do
+		local step = steps[owners[i]]
+		if step then
+			local sprite = sprites[i]
+			local frame = sprite.frame :: CFrame + step
+			sprite.frame = frame
+			moves += 1
+			parts[moves], frames[moves] = sprite.part, frame
+		end
+	end
+	if moves > 0 then
+		send(self, moves)
+	end
 end
 
 function PartBackend.hide(_self: PartBackend, sprite: PartSprite)

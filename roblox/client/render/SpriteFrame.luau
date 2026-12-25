@@ -35,6 +35,9 @@ local Standing = require("./Standing")
 local SpriteFrame = {}
 SpriteFrame.__index = SpriteFrame
 
+-- Whether what files show is slid from one picture to the next (Backend.slide), or moved like all else. It counts from the next picture on.
+SpriteFrame.SLIDES = true
+
 -- How many steps to take between two calls of rest.
 local REST = 2048
 
@@ -361,6 +364,16 @@ export type SpriteFrame = typeof(setmetatable(
 		ownedCount: number,
 		ownedSlots: { Slot },
 		ownedBy: { number },
+		-- The same of what files show (showFile), if the backend can slide them. Their slots don't know of a glide until `settle`: how far each
+		-- owner went since is in slidX and slidY, if any did.
+		filedCount: number,
+		filedSlots: { Slot },
+		filedSprites: { Backend.Sprite },
+		filedBy: { number },
+		steps: { any },
+		slidX: { number },
+		slidY: { number },
+		slid: boolean,
 		entityCount: number,
 		entities: { any },
 		entityX: { number },
@@ -503,6 +516,14 @@ function SpriteFrame.new(backend: Backend.Backend, options: Options?): SpriteFra
 		ownedCount = 0,
 		ownedSlots = {},
 		ownedBy = {},
+		filedCount = 0,
+		filedSlots = {},
+		filedSprites = {},
+		filedBy = {},
+		steps = {},
+		slidX = {},
+		slidY = {},
+		slid = false,
 		entityCount = 0,
 		entities = {},
 		entityX = {},
@@ -1803,6 +1824,25 @@ local function take(self: SpriteFrame, list: any)
 	for n = #self.ownedSlots, self.ownedCount + 1, -1 do
 		self.ownedSlots[n], self.ownedBy[n] = nil :: any, nil :: any
 	end
+	for n = #self.filedSlots, self.filedCount + 1, -1 do
+		self.filedSlots[n], self.filedSprites[n], self.filedBy[n] = nil :: any, nil :: any, nil :: any
+	end
+end
+
+-- Has the slots of files be where their sprites went (glide).
+local function settle(self: SpriteFrame)
+	if not self.slid then
+		return
+	end
+	self.slid = false
+	local by, xs, ys = self.filedBy, self.slidX, self.slidY
+	for n, slot in self.filedSlots do
+		local owner = by[n]
+		slot.x += xs[owner]
+		slot.y += ys[owner]
+	end
+	table.clear(xs)
+	table.clear(ys)
 end
 
 -- A frame doesn't have a kept list that stands somewhere: what is seen of it goes.
@@ -1959,6 +1999,25 @@ function SpriteFrame.glide(self: SpriteFrame, xs: { number }?, ys: { number }?)
 	end
 	if not went then
 		return
+	end
+	local filed = self.filedCount
+	if filed > 0 then
+		local backend, steps, slidX, slidY, slid = self.backend, self.steps, self.slidX, self.slidY, self.slid
+		self.slid = true
+		for n = 1, self.entityCount do
+			local dx, dy = ways[n], ups[n]
+			if not slid then
+				slidX[n], slidY[n] = 0, 0
+			end
+			if (dx ~= 0 or dy ~= 0) and (dx + dy) * 0 == 0 then
+				slidX[n] += dx
+				slidY[n] += dy
+				steps[n] = (backend.stepOf :: any)(backend, dx, dy)
+			else
+				steps[n] = false
+			end
+		end
+		(backend.slide :: any)(backend, self.filedSprites, self.filedBy, steps, filed)
 	end
 	local slots, by, moved, placements = self.ownedSlots, self.ownedBy, self.moved, self.placements
 	local moves, at = 0, 0
@@ -2673,8 +2732,11 @@ local function showFile(self: SpriteFrame, file: any, left: number, bottom: numb
 	local colors, owners = file.colors, file.owners
 	local levels, backend, still, stillTurn = self.levels, self.backend, self.still, self.stillTurn
 	local put = levels.put
-	local moved, placements, ownedSlots, ownedBy = self.moved, self.placements, self.ownedSlots, self.ownedBy
-	local moves, owned = self.moves, self.ownedCount
+	local moved, placements = self.moved, self.placements
+	local slides = SpriteFrame.SLIDES and backend.slide ~= nil
+	local ownedSlots = if slides then self.filedSlots else self.ownedSlots
+	local ownedBy, ownedSprites = if slides then self.filedBy else self.ownedBy, self.filedSprites
+	local moves, owned = self.moves, if slides then self.filedCount else self.ownedCount
 	for n = 1, file.runs do
 		local from, to = file.starts[n], if n < file.runs then file.starts[n + 1] - 1 else file.count
 		local width, height, reach = file.widths[n], file.heights[n], file.reaches[n]
@@ -2707,15 +2769,24 @@ local function showFile(self: SpriteFrame, file: any, left: number, bottom: numb
 				local part = self.part
 				part[1], part[2], part[3], part[4] = region.u, region.v, region.u2, region.v2
 				pool.used = used - 1
-				self.moves, self.ownedCount, self.owner = moves, owned, owners[i]
+				self.moves, self.owner = moves, owners[i]
+				if not slides then
+					self.ownedCount = owned
+				end
 				show(self, pool, x, y, level, turn, width, height, false, false, color, alpha)
-				moves, owned, used = self.moves, self.ownedCount, pool.used
+				moves, used = self.moves, pool.used
+				if not slides then
+					owned = self.ownedCount
+				end
 				continue
 			end
 			local owner = owners[i]
 			if owner ~= 0 then
 				owned += 1
 				ownedSlots[owned], ownedBy[owned] = slot, owner
+				if slides then
+					ownedSprites[owned] = slot.sprite
+				end
 			end
 			local dw, dh = slot.width - width, slot.height - height
 			if dw > still or dw < -still or dh > still or dh < -still then
@@ -2750,7 +2821,12 @@ local function showFile(self: SpriteFrame, file: any, left: number, bottom: numb
 		end
 		pool.used = used
 	end
-	self.moves, self.ownedCount = moves, owned
+	self.moves = moves
+	if slides then
+		self.filedCount = owned
+	else
+		self.ownedCount = owned
+	end
 end
 
 -- Shows a list's commands: those in the box, and all steps.
@@ -3118,6 +3194,7 @@ function SpriteFrame.draw(
 	transform: { number }?,
 	clip: { number }?
 )
+	settle(self)
 	local levels = self.outerLevels
 	-- A frame that failed may have left them otherwise.
 	self.levels, self.into = levels, nil
@@ -3136,7 +3213,7 @@ function SpriteFrame.draw(
 	levels:within(left - beside, bottom - beside, right + beside, top + beside)
 	levels:clear(base)
 	self.moves = 0
-	self.owner, self.ownedCount = 0, 0
+	self.owner, self.ownedCount, self.filedCount = 0, 0, 0
 	for _, pool in self.order do
 		pool.last = pool.used
 		pool.used = 0
@@ -3535,8 +3612,14 @@ function SpriteFrame.destroy(self: SpriteFrame, spares: boolean?)
 	table.clear(self.moved)
 	table.clear(self.ownedSlots)
 	table.clear(self.ownedBy)
+	table.clear(self.filedSlots)
+	table.clear(self.filedSprites)
+	table.clear(self.filedBy)
+	table.clear(self.slidX)
+	table.clear(self.slidY)
 	table.clear(self.entities)
-	self.ownedCount, self.entityCount, self.made = 0, 0, 0
+	self.ownedCount, self.filedCount, self.slid = 0, 0, false
+	self.entityCount, self.made = 0, 0
 	self.rects = nil
 	for _, kept in self.kept do
 		kept.frame:destroy()

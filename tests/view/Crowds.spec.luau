@@ -646,6 +646,121 @@ return keep({ Core, Vars, DrawList, Draw, Reach }, {
 		end)
 	end,
 
+	["a backend that slides has all of a crowd where one is that moves each, in every glide and in the pictures after"] = function()
+		sheetworld.world(function(sheets)
+			local moves = shows.rig(list(sheets, true), false)
+			local slides = shows.rig(list(sheets, true), false)
+			local backend, slid = slides.backend, 0
+			function backend.stepOf(_self: any, x: number, y: number): any
+				return { x, y }
+			end
+			function backend.slide(_self: any, sprites: { any }, owners: { number }, steps: { any }, count: number)
+				for n = 1, count do
+					local step = steps[owners[n]]
+					if step then
+						assert.truthy(sprites[n].shown)
+						sprites[n].x += step[1]
+						sprites[n].y += step[2]
+						slid += 1
+					end
+				end
+			end
+			local rand: any, notes = Rand.new(83), {} :: { [any]: any }
+			local units = spawn(Vars.content:unit("dagger"), 7)
+			table.move(spawn(Vars.content:unit("atrax"), 5), 1, 5, 8, units)
+			-- One by itself among them, whose sprites aren't in a file.
+			table.insert(units, spawn(Vars.content:unit("fortress"), 1)[1])
+			local function same()
+				local all, others = moves.backend.sprites, backend.sprites
+				assert.equal(#others, #all)
+				for n, one in all do
+					local other = others[n]
+					assert.equal(other.shown, one.shown)
+					if one.shown then
+						assert.near(other.x, one.x, 1e-9)
+						assert.near(other.y, one.y, 1e-9)
+						assert.equal({ other.level, other.rotation }, { one.level, one.rotation })
+					end
+				end
+			end
+			local drawn: { [any]: { number } } = {}
+			for turn = 1, 90 do
+				local n = 0
+				-- In every third, all are again just as they were drawn last, before they went on: a slot that hasn't heard of the glides would
+				-- take its sprite to be there.
+				local again = turn % 3 == 0
+				for unit, place in drawn do
+					if again then
+						unit.x, unit.y = place[1], place[2]
+					end
+				end
+				-- Fewer in some pictures, so that a slot is another unit's in the next.
+				local some = {}
+				for i, unit in units do
+					local of = turn - (if again then 1 else 0)
+					if not again then
+						unit.rotation += rand:range(6)
+					end
+					unit.health = if (of + i) % 5 == 0 then unit.maxHealth / 2 else unit.maxHealth
+					if of % 7 ~= i % 7 then
+						n += 1
+						some[n] = unit
+						drawn[unit] = { unit.x, unit.y }
+					end
+				end
+				-- What Pictures notes of a unit is each one's own.
+				local alphas, own = {}, {}
+				for i, unit in some do
+					alphas[i], own[i] = unit.shadowAlpha, unit.pictured
+				end
+				draw(moves, some)
+				for i, unit in some do
+					own[i], unit.shadowAlpha, unit.pictured = unit.pictured, alphas[i], notes[unit]
+				end
+				draw(slides, some)
+				for i, unit in some do
+					notes[unit], unit.pictured = unit.pictured, own[i]
+				end
+				same()
+				if turn < 30 then
+					-- Until the sheets are there.
+					continue
+				end
+				local before = { moves.backend.calls.moved, backend.calls.moved }
+				for part = 1, turn % 4 do
+					local xs, ys = {}, {}
+					for i, unit in some do
+						if (i + turn) % 4 ~= 0 then
+							unit.x += rand:range(2)
+							unit.y += rand:range(2)
+						end
+						xs[i], ys[i] = unit.x, unit.y
+					end
+					if part == 2 then
+						-- One that is nowhere stays where it was.
+						xs[1] = 0 / 0
+					end
+					slid = 0
+					for _, one in { moves, slides } do
+						one.sprites:glide(xs, ys)
+					end
+					same()
+					assert.truthy(slid > 0)
+					-- What isn't slid is moved.
+					assert.equal(moves.backend.calls.moved - before[1], backend.calls.moved - before[2] + slid)
+					before = { moves.backend.calls.moved, backend.calls.moved }
+				end
+			end
+			-- Once the world is gone, nobody and nothing is held.
+			slides.sprites:destroy()
+			local sprites = slides.sprites
+			assert.equal(
+				{ #sprites.filedSlots, #sprites.filedSprites, #sprites.filedBy, #sprites.entities },
+				{ 0, 0, 0, 0 }
+			)
+		end)
+	end,
+
 	["nobody is held once a picture is drawn, and the next world has none of the last one's"] = function()
 		world(function(rigs)
 			local units = spawn(Vars.content:unit("dagger"), 6)
