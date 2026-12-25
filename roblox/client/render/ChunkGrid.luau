@@ -83,6 +83,20 @@ function ChunkGrid.center(chunk: Chunk): (number, number)
 	return chunk.x * SIZE + SIZE / 2 - TILE / 2, chunk.y * SIZE + SIZE / 2 - TILE / 2
 end
 
+-- The first and the last chunk of the map in a box in world units: x1, y1, x2, y2. None if one is less than the other.
+function ChunkGrid.box(
+	self: ChunkGrid,
+	left: number,
+	bottom: number,
+	right: number,
+	top: number
+): (number, number, number, number)
+	return math.max(0, (left + TILE / 2) // SIZE),
+		math.max(0, (bottom + TILE / 2) // SIZE),
+		math.min(self.width - 1, (right + TILE / 2) // SIZE),
+		math.min(self.height - 1, (top + TILE / 2) // SIZE)
+end
+
 -- One frame: the chunks to bake now, at most budget of them, and the ones whose images to drop. Bake and drop them all:
 -- they are marked as done. The view is a box in world units.
 function ChunkGrid.update(
@@ -96,10 +110,7 @@ function ChunkGrid.update(
 	self.frame += 1
 	local frame = self.frame
 	local wanted: { Chunk } = {}
-	local x1 = math.max(0, (left + TILE / 2) // SIZE)
-	local x2 = math.min(self.width - 1, (right + TILE / 2) // SIZE)
-	local y1 = math.max(0, (bottom + TILE / 2) // SIZE)
-	local y2 = math.min(self.height - 1, (top + TILE / 2) // SIZE)
+	local x1, y1, x2, y2 = self:box(left, bottom, right, top)
 	for y = y1, y2 do
 		for x = x1, x2 do
 			local chunk = self:at(x, y)
