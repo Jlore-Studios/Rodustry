@@ -1016,10 +1016,10 @@ function Pathfinder.new(): Pathfinder
 		end
 	end)
 
-	Events.run(EventType.Trigger.afterGameUpdate, function()
-		-- Upstream's clock moves by itself.
-		PathClock.advance()
+	-- Upstream's clock moves by itself: whoever asks in an update finds it as it is in that update's pass.
+	Events.run(EventType.Trigger.beforeGameUpdate, PathClock.advance)
 
+	Events.run(EventType.Trigger.afterGameUpdate, function()
 		if not self.needsRefresh then
 			return
 		end
