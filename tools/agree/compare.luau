@@ -49,10 +49,6 @@ local KEEPS = {
 
 -- What differs and does no harm, each with why.
 local HARMLESS: { [string]: boolean } = {
-	-- One that rests while it is boosted keeps the number from before. Only its turning reads it, which wakes it first, and the estimate of its damage,
-	-- which is 0 for a liquid.
-	["wave.potentialEfficiency"] = true,
-	["tsunami.potentialEfficiency"] = true,
 	-- Only its shield goes by that, in its own update, and a processor's sensor settles it.
 	["force-projector method.range"] = true,
 	-- What an unloader last asked and got no use of. It is written anew before it is read, and what makes it true wakes one that rests.
