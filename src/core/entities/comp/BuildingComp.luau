@@ -696,13 +696,13 @@ function BuildingComp.findClosestEdge(entity: any, to: any, solid: (any) -> bool
 	-- dst2 between them, written out: a crowd that attacks asks it in each update.
 	local best: any = nil
 	local mindst = math.huge
-	local world, tile, tilesize = world(), entity.tile, vars().tilesize
+	local tiles, tile, tilesize = world(), entity.tile, vars().tilesize
 	local x, y, atx, aty = tile.x, tile.y, to:getX(), to:getY()
 	for _, point in Edges().getEdges(entity.block.size) do
-		local other = world:tile(x + point.x, y + point.y)
+		local other = tiles:tile(x + point.x, y + point.y)
 		if other ~= nil then
 			local offset = other.blockField.offset
-			local away = vector.create(other.x * tilesize + offset - atx, other.y * tilesize + offset - aty)
+			local away = vector.create(other.x * tilesize + offset - atx, other.y * tilesize + offset - aty, 0)
 			local square = away * away
 			local dst2 = vector.create(square.x + square.y, 0).x
 			if dst2 < mindst and not solid(other) then

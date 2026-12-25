@@ -194,11 +194,11 @@ local function play(options: Options, rests: boolean): ({ string }, { string }, 
 		local idle = Groups.build.idle
 		for place, build in Groups.build.array.items do
 			local name = build.block.name
-			local rests = Conveyor.instanceOf(build.block)
+			local kind = Conveyor.instanceOf(build.block)
 				or name == "mechanical-drill"
 				or name == "duo"
 				or name == "combustion-generator"
-			if rests and build.team == Team.derelict and idle.untils[place] <= idle.clock then
+			if kind and build.team == Team.derelict and idle.untils[place] <= idle.clock then
 				table.insert(awake, `{build.block.name} at {build.tile.x}, {build.tile.y}`)
 			end
 		end

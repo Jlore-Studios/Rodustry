@@ -22,8 +22,8 @@ return table.freeze({
 	ticks = 100,
 
 	start = function(_seed: number): any
-		before = FileSystem.current.resource
-		;(require("../../src/api") :: any).useFiles(host.read)
+		before = FileSystem.current.resource;
+		(require("../../src/api") :: any).useFiles(host.read)
 		local world = start(function(path: string): any
 			return (require :: any)(`../../{path}`)
 		end, host, "serpulo-27", process.env.FROM or "build/late.campaign")
@@ -41,8 +41,8 @@ return table.freeze({
 	end,
 
 	stop = function(world: any)
-		world.close()
-		;(require("../../src/api") :: any).useFiles(before)
+		world.close();
+		(require("../../src/api") :: any).useFiles(before)
 	end,
 
 	act = function(_world: any, _tick: number) end,
