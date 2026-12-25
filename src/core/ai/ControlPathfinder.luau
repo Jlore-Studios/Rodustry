@@ -2651,7 +2651,7 @@ function ControlPathfinder.getPathPosition(
 				actualDestY,
 				tileRectSize
 			)
-		elseif request == nil and not state.rules.limitMapArea then
+		elseif request == nil and tileOn ~= nil and not state.rules.limitMapArea then
 			-- One that can go straight on never has a request, and would ask in every tick. What was seen holds from this tile to that one
 			-- as long as no tile changes. A tile's number takes 20 bits, a team's 8.
 			local rays, changed = self.rays, Vars.pathfinder.changed

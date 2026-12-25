@@ -376,8 +376,8 @@ function Ranks.update(group: any)
 	local solid, move, moved = EntityCollisions.solid, all.Vel.move, Squares.moved
 	local air, none, always = blocks().air, statusEffects().none, unitController().isValidController
 	local cooled, healed = f32(delta / HIT_DURATION), f32(delta / 20)
-	-- the width of the last box moved here
-	local last: number? = nil
+	-- whose width EntityCollisions.overlapsTile reads, as the last move leaves it
+	local box = collisions.r1
 	passes += 1
 	table.clear(plain)
 	group.indexField = 0
@@ -459,7 +459,7 @@ function Ranks.update(group: any)
 					end
 					if open then
 						entity.x, entity.y = toX, toY
-						last = size
+						box.width = size
 						moved(entity)
 					else
 						collisions:move(entity, dx, dy, solid)
@@ -718,10 +718,6 @@ function Ranks.update(group: any)
 			arms(entity, delta, headless)
 		end
 		group.indexField += 1
-	end
-	if last ~= nil then
-		-- what overlapsTile reads, as the last move leaves it
-		collisions.r1.width = last
 	end
 	table.clear(plain)
 end
