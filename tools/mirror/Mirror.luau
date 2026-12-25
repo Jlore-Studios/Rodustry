@@ -188,6 +188,10 @@ end
 
 type Viewer = { seat: any, box: { number } }
 
+local function teamOf(seat: any): number
+	return seat.load("src/core/Vars").player.team.id
+end
+
 -- What is apart in each viewer's box: for their own client, and for one without a screen.
 local function read(self: Mirror, viewers: { Viewer }, plain: any): { { own: any, plain: any } }?
 	local soak = self.soak
@@ -197,7 +201,7 @@ local function read(self: Mirror, viewers: { Viewer }, plain: any): { { own: any
 	end
 	for _ = 1, READS do
 		for i, viewer in viewers do
-			local team = viewer.seat.load("src/core/Vars").player.team.id
+			local team = teamOf(viewer.seat)
 			widen(all[i].server, soak.load("tools/mirror/gauge")(viewer.box))
 			widen(all[i].own, viewer.seat.load("tools/mirror/gauge")(viewer.box))
 			if plain ~= nil then
@@ -219,7 +223,8 @@ local function read(self: Mirror, viewers: { Viewer }, plain: any): { { own: any
 			plain = if plain ~= nil then apart(all[i].server, all[i].plain) else {},
 		}
 		thinned(all[i].crowds.server, all[i].crowds.own, out[i].own)
-		if plain ~= nil then
+		-- In a fog the server doesn't tell one of another team what this one sees.
+		if plain ~= nil and (not soak.server.Vars.state.rules.fog or teamOf(plain) == teamOf(viewers[i].seat)) then
 			thinned(all[i].crowds.server, all[i].crowds.plain, out[i].plain)
 		end
 	end

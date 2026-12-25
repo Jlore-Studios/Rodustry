@@ -226,7 +226,7 @@ function seen.compare(kept: Seen, fresh: Seen, out: { string })
 			table.insert(cells[at], one)
 		end
 		-- Those that are the same first: of some that nearly are, one would take another's.
-		for _, part in { 0.02, 1 } do
+		for _, part in { 0.02, 0.1, 0.3, 1 } do
 			for _, one in mine do
 				for dx = -4, 4, 4 do
 					for dy = -4, 4, 4 do

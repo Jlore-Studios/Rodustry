@@ -282,6 +282,42 @@ return keep({ Core, Vars }, {
 		end)
 	end),
 
+	["a client has no more in a drill at a belt than the server, where the belt was blocked as it joined"] = closing(
+		function()
+			local world = create()
+			Vars.world:tile(42, 30):setNet(Vars.content:block("mechanical-drill"), Team.sharded, 0)
+			local drill = Vars.world:build(42, 30)
+			drill.items:add(Items.scrap, 10)
+			assert.truthy(world:join({ id = "b", name = "Bo", client = true, deltas = true }))
+			assert.equal({ world:apply("b", { type = "connectConfirm" }) }, { true })
+			local joined = world:packets("b")
+			drill.items:clear()
+			assert.equal({ world:apply("b", { type = "showBuildings", places = { pos(42, 30) } }) }, { true })
+			local sent = world:packets("b")
+			world:close()
+			table.clear(open)
+			local reader = Api.packetReader()
+			gameclient.play({
+				{
+					sent = joined,
+					look = function()
+						assert.equal(Vars.world:build(42, 30).items:get(Items.scrap), 10)
+					end,
+				},
+				{
+					sent = sent,
+					look = function()
+						assert.equal(Vars.world:build(42, 30).items:get(Items.scrap), 0)
+					end,
+				},
+			}, function(loads)
+				assert.equal(loads, 1)
+			end, function(data)
+				return reader:read(data)
+			end)
+		end
+	),
+
 	["a client has what a drill on a pipe has drunk since it joined"] = closing(function()
 		local world = create()
 		Vars.world:tile(42, 33):setNet(Vars.content:block("mechanical-drill"), Team.sharded, 0)
