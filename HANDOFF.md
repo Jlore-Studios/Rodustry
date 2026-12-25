@@ -129,6 +129,8 @@ above all. What shows that Part 1 is complete:
    eight do 123 in 16.7, and there are 16 at once at most. But a frame waits for them: no ordinary event comes while one works. An Actor begins 0.1 to 0.2 ms after the code that sent it a message, its
    answer comes with the next Heartbeat, and 1 MB costs 0.3 ms to send. So work that is split over several within a tick gains, and moving one thing to one Actor doesn't. How many cores a server
    of Roblox's has isn't measured yet.
+   **All units go through one loop** (#641, `Ranks`), and their AI asks nothing twice. In Studio, interpreted, a crowd of 401 units costs its server 16.5 and 17.3 ms an update (two runs) where the main before it
+   has 21.0 (one run between them); by turns within one game the loop alone has 0.77 of the mean, less in each of ten rounds. In Lune the crowd has 0.84, the usual fight 0.87, Hex PvP 0.91, Tower Defense 0.90.
    **What a building's update costs around its own work** (#639, `docs/lanes/dispatch.md`): 14 of 48 to 58 ms in sector 27, in seven parts, none of which can give 4 in 100. Three changes were tried and left out.
    **Eight lanes work on speed since 2026-12-25**: `works` (crafters, drills, unloaders), `crowdserver`, `rounding`, `parallel` (several cores) and `entry` (joining) for servers, `recipes`
    (drawing) and `thin` (slow phones) for clients. `dispatch` is done.
