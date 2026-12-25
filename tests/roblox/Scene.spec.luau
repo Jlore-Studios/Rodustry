@@ -420,6 +420,44 @@ return keep({ Core, Vars, Time }, {
 		assert.truthy(red > 200 and red < seen / 4, `{red} of {seen}`)
 	end),
 
+	["a sector's icon is over the planet, on the side that is seen"] = planets(function(set)
+		local renderer, serpulo = Vars.renderer.planets, Planets.serpulo
+		local near, far = nil, nil
+		for _, sector in serpulo.sectors do
+			local tile = sector.tile.v
+			if near == nil or tile.z > near.tile.v.z then
+				near = sector
+			end
+			if far == nil or tile.z < far.tile.v.z then
+				far = sector
+			end
+		end
+		local icon = Core.atlas:find("router")
+		-- PlanetDialog.renderProjections': once the glow is over the planets.
+		set.params.renderer = {
+			renderSectors = function() end,
+			renderProjections = function()
+				for _, sector in { near, far } do
+					renderer:drawPlane(sector, function()
+						Draw.rect(icon, 0, 0, 16, 16)
+					end)
+				end
+			end,
+		}
+		serpulo:lookAt(near, set.params.camPos)
+		local list, found = set.frame().list, {}
+		for i = 0, list.count - 1 do
+			if list:kind(i) == list.SPRITE and list:source(i) == icon.texture then
+				table.insert(found, i)
+			end
+		end
+		assert.equal(#found, 1)
+		local x, y, width, height = list:rect(found[1])
+		assert.near(x, WIDTH / 2, 1)
+		assert.near(y, HEIGHT / 2, 1)
+		assert.truthy(width > 10 and height > 10, `{width} by {height}`)
+	end),
+
 	["the sky is around the camera, as each side's image says"] = planets(function(set)
 		local function sides(): { any }
 			local out = {}
