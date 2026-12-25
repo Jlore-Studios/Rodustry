@@ -59,7 +59,7 @@ end
 
 return keep({ Core, Vars, Time, FileSystem }, {
 	["the interface is as upstream's sprite batch draws it, as it opens, stands and changes"] = Window.playing(
-		{ width = 700, height = 420, edges = { 0, 0, 0, 0 }, fingers = false },
+		{ width = 620, height = 680, edges = { 0, 0, 0, 0 }, fingers = false },
 		function(it, looks)
 			local function screen(name: string, open: () -> ())
 				open()
