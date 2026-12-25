@@ -71,8 +71,9 @@ Game.LOOKS, Game.LOOKS_PER_SECOND = 10, 2
 -- place that others are teleported to all come together: the rest get it in the next ticks, one in each.
 Game.ENTERS_AT_ONCE = 5
 -- For how many seconds of an update the server packs the worlds that it has written for them (World.packets), at least, beside those who
--- play already: half of what the update's step took, if that is more. And as long as nobody plays, after which others hear of it again.
-Game.PACK_SECONDS, Game.PACK_SECONDS_ALONE = 0.008, 0.25
+-- play already: what the update's step left of a tick, or such a share of what it took, if that is more. And as long as nobody plays, after
+-- which others hear of it again.
+Game.PACK_SECONDS, Game.PACK_SHARE, Game.PACK_SECONDS_ALONE = 0.008, 0.25, 0.25
 -- For how many seconds after an update it goes on with what nobody waits for (Game.later): what is left of a tick, but at least so many, or a
 -- server that is late would never be through, and at most.
 Game.WORK_LEAST, Game.WORK_MOST = 0.003, 0.012
@@ -381,7 +382,10 @@ local function packing(self: Game, took: number): () -> boolean
 	return function(): boolean
 		if ends < 0 then
 			local plays = #self.world:players() + #self.world:watchers() > 0
-			ends = clock() + if plays then math.max(took / 2, Game.PACK_SECONDS) else Game.PACK_SECONDS_ALONE
+			ends = clock()
+				+ if plays
+					then math.max(1 / 60 - took, took * Game.PACK_SHARE, Game.PACK_SECONDS)
+					else Game.PACK_SECONDS_ALONE
 		end
 		return clock() >= ends
 	end
