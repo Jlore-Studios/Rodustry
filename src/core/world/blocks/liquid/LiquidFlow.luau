@@ -30,50 +30,37 @@ end
 
 local LiquidFlow = {}
 
-export type Flow = {
-	build: any,
-	-- Which of the steps below is its own.
-	step: (idle: any, flow: Flow, delta: number) -> (boolean, boolean),
-	liquid: any,
-	-- The liquid's place in each `liquids`.
-	slot: number,
-	module: any,
-	liquids: { number },
-	capacity: number,
-	-- By how much what it dumps is divided.
-	scaling: number,
-	-- Whom it gives to, in the order in which dumpLiquid asks them: DRAIN fields each.
-	drains: { any },
-	-- ItemBridge.changes when it was made, if anything here goes by the bridges' links, or -1.
-	links: number,
+-- One is a list, since a turn reads all of it, one after the other, and named fields would lie all over it. What is where:
+export type Flow = { any }
 
-	-- A bridge's: the building it leads to, that one's LiquidModule and capacity, and how it accepts. Then what its arrows go by, which are
-	-- timerCheckMoved, moved, wasMoved, timeSpeed and time of ItemBridgeBuild.
-	other: any,
-	there: any,
-	most: number,
-	accepts: number?,
-	came: number,
-	moved: boolean,
-	was: boolean,
-	speed: number,
-	time: number,
+-- Which of the steps below is its own, the liquid and its place in each `liquids`.
+local STEP, LIQUID, SLOT = 1, 2, 3
+-- The building's LiquidModule, the `liquids` in it and the block's liquidCapacity.
+local MODULE, LIQUIDS, CAPACITY = 4, 5, 6
+-- ItemBridge.changes when it was made, if anything here goes by the bridges' links, or false.
+local LINKS = 7
+-- By how much what it dumps is divided.
+local SCALING = 8
+-- The building, and at how many of its turns to be asked nothing flowed, in a row (Idle.calm).
+local BUILD, CALM = 9, 10
 
-	-- A pump's: the most power that it can have (0 to 1), its time scale, and the clock's time up to which that lasts. What it pumps in a tick,
-	-- without its efficiency, or for one on solid ground over so many tiles. Whether it is to have power. Then fields of the building:
-	-- efficiency, warmupField, totalProgressField or pumpTime, and consTimer or lastPump.
-	status: number,
-	scale: number,
-	ends: number,
-	rate: number,
-	should: boolean,
-	efficiency: number,
-	warmup: number,
-	turned: number,
-	last: number,
-}
+-- A bridge's arrows: timerCheckMoved, moved, wasMoved, timeSpeed and time of ItemBridgeBuild.
+local CAME, MOVED, WAS, SPEED, TIME = 11, 12, 13, 14, 15
+-- If it leads to another one: that one's LiquidModule, the `liquids` in it, its capacity, how it accepts, and this one's liquidPressure.
+local THERE, OVER, MOST, ACCEPTS, PRESSURE = 16, 17, 18, 19, 20
 
--- In `drains`: the other's `liquids`, its capacity, how it accepts, the building and its LiquidModule.
+-- A pump's: the clock's time up to which its time scale lasts, that scale, the most power that it can have (0 to 1) and whether it is to have any.
+local ENDS, SCALE, STATUS, SHOULD = 11, 12, 13, 14
+-- Fields of the building: efficiency, warmupField, totalProgressField or pumpTime, and consTimer or lastPump.
+local EFFICIENCY, WARMUP, TURNED, LAST = 15, 16, 17, 18
+-- What it pumps in a tick, or for one on solid ground from so many tiles. Then the block's warmupSpeed and consumeTime, or its
+-- updateEffectChance and pumpAmount.
+local RATE, FIRST_OF_BLOCK, SECOND_OF_BLOCK = 19, 20, 21
+
+-- From here on whom it gives to, in the order in which dumpLiquid asks them: DRAIN fields each.
+local DRAINS = 22
+
+-- Of each: its `liquids`, its capacity, how it accepts, the building and its LiquidModule.
 local DRAIN = 5
 -- How one accepts: always, if it has this liquid or next to none, or as its acceptLiquid says. The last is one that says by itself where the
 -- liquid goes, and is asked for that each time.
@@ -101,44 +88,44 @@ end
 
 -- The flow's own holds another amount now. Who waits for that is told, but not the building itself.
 local function hold(flow: Flow, new: number)
-	local module = flow.module
+	local module = flow[MODULE]
 	local watch = module.watch
-	if watch and (watch[2] ~= nil or watch[1] ~= flow.build) then
-		Idle.stirOthers(module, flow.build)
+	if watch and (watch[2] ~= nil or watch[1] ~= flow[BUILD]) then
+		Idle.stirOthers(module, flow[BUILD])
 	end
-	flow.liquids[flow.slot] = new
+	flow[LIQUIDS][flow[SLOT]] = new
 end
 
 -- BuildingComp.dumpLiquid. Whether anybody got anything that shows here.
 local function pour(flow: Flow): boolean
-	local slot, capacity, drains = flow.slot, flow.capacity, flow.drains
-	local held = flow.liquids[slot]
+	local slot, capacity = flow[SLOT], flow[CAPACITY]
+	local held = flow[LIQUIDS][slot]
 	if held <= LEAST then
 		return false
 	end
 	local before = held
 	local fract = f32(held / capacity)
-	for at = 1, #drains, DRAIN do
-		local liquids: { number }, most, kind = drains[at], drains[at + 1], drains[at + 2]
+	for at = DRAINS, #flow, DRAIN do
+		local liquids: { number }, most, kind = flow[at], flow[at + 1], flow[at + 2]
 		if kind ~= THROUGH then
 			local there = liquids[slot]
 			local ofract = f32(there / most)
 			if ofract < fract then
-				local module, liquid = drains[at + 4], flow.liquid
+				local module, liquid = flow[at + 4], flow[LIQUID]
 				if kind == SAME then
 					local current = module.currentField
 					if current ~= liquid and liquids[current.id + 1] >= LITTLE then
 						continue
 					end
-				elseif kind == ASKS and not drains[at + 3]:acceptLiquid(flow.build, liquid) then
+				elseif kind == ASKS and not flow[at + 3]:acceptLiquid(flow[BUILD], liquid) then
 					continue
 				end
-				local amount, room = f32(f32(f32(fract - ofract) * capacity) / flow.scaling), f32(most - there)
+				local amount, room = f32(f32(f32(fract - ofract) * capacity) / flow[SCALING]), f32(most - there)
 				if room < amount then
 					amount = room
 				end
 				if kind == ASKS then
-					drains[at + 3]:handleLiquid(flow.build, liquid, amount)
+					flow[at + 3]:handleLiquid(flow[BUILD], liquid, amount)
 				else
 					add(module, liquids, slot, liquid, amount)
 				end
@@ -152,8 +139,8 @@ local function pour(flow: Flow): boolean
 			continue
 		end
 		-- as dumpLiquid has it, for the few of which nothing is known
-		local build, liquid = flow.build, flow.liquid
-		local other = drains[at + 3]:getLiquidDestination(build, liquid)
+		local build, liquid = flow[BUILD], flow[LIQUID]
+		local other = flow[at + 3]:getLiquidDestination(build, liquid)
 		local module = if other ~= nil then other.liquids else nil
 		if module == nil or not other.block.hasLiquids then
 			continue
@@ -163,7 +150,7 @@ local function pour(flow: Flow): boolean
 		if ofract < fract and build:canDumpLiquid(other, liquid) and other:acceptLiquid(build, liquid) then
 			local amount = Num.min(
 				f32(other.block.liquidCapacity - there),
-				f32(f32(f32(fract - ofract) * capacity) / flow.scaling)
+				f32(f32(f32(fract - ofract) * capacity) / flow[SCALING])
 			)
 			other:handleLiquid(build, liquid, amount)
 			local new = if amount < held then f32(held - amount) else 0
@@ -181,7 +168,7 @@ end
 -- own. Second, whether nothing flowed, so that it may come to rest.
 
 local function router(_idle: any, flow: Flow, _delta: number): (boolean, boolean)
-	if flow.module.currentField ~= flow.liquid or (flow.links >= 0 and flow.links ~= ItemBridge.changes) then
+	if flow[MODULE].currentField ~= flow[LIQUID] or (flow[LINKS] and flow[LINKS] ~= ItemBridge.changes) then
 		return false, false
 	end
 	return true, not pour(flow)
@@ -189,23 +176,23 @@ end
 
 -- The arrows of a bridge (ItemBridgeBuild.updateTile).
 local function arrows(flow: Flow, delta: number)
-	local now, came = Time.time, flow.came
+	local now, came = Time.time, flow[CAME]
 	if f32(now - came) >= 30 or now < came then
-		flow.came, flow.was, flow.moved = now, flow.moved, false
+		flow[CAME], flow[WAS], flow[MOVED] = now, flow[MOVED], false
 	end
-	local speed, faster = flow.speed, if flow.was then 1 else 0
+	local speed, faster = flow[SPEED], if flow[WAS] then 1 else 0
 	if speed ~= faster then
 		speed = Mathf.approachDelta(speed, faster, f32(1 / 60))
-		flow.speed = speed
+		flow[SPEED] = speed
 	end
 	if speed ~= 0 then
-		flow.time = f32(flow.time + f32(speed * delta))
+		flow[TIME] = f32(flow[TIME] + f32(speed * delta))
 	end
 end
 
 -- A bridge at the end of its line.
 local function dumps(_idle: any, flow: Flow, delta: number): (boolean, boolean)
-	if flow.module.currentField ~= flow.liquid or flow.links ~= ItemBridge.changes then
+	if flow[MODULE].currentField ~= flow[LIQUID] or flow[LINKS] ~= ItemBridge.changes then
 		return false, false
 	end
 	arrows(flow, delta)
@@ -214,47 +201,47 @@ end
 
 -- One that leads to another (BuildingComp.moveLiquid).
 local function leads(_idle: any, flow: Flow, delta: number): (boolean, boolean)
-	local there, liquid = flow.there, flow.liquid
+	local there, liquid = flow[THERE], flow[LIQUID]
 	local current = there.currentField
 	if
-		flow.module.currentField ~= liquid
-		or flow.links ~= ItemBridge.changes
-		or (current ~= liquid and there.liquids[current.id + 1] > 0)
+		flow[MODULE].currentField ~= liquid
+		or flow[LINKS] ~= ItemBridge.changes
+		or (current ~= liquid and flow[OVER][current.id + 1] > 0)
 	then
 		-- two liquids may react
 		return false, false
 	end
 	arrows(flow, delta)
-	local slot, capacity = flow.slot, flow.capacity
-	local held, over = flow.liquids[slot], there.liquids[slot]
+	local slot, capacity = flow[SLOT], flow[CAPACITY]
+	local held, over = flow[LIQUIDS][slot], flow[OVER][slot]
 	if held <= 0 then
 		return true, true
 	end
-	local ofract = f32(over / flow.most)
-	local fract = f32(f32(held / capacity) * flow.build.block.liquidPressure)
+	local ofract = f32(over / flow[MOST])
+	local fract = f32(f32(held / capacity) * flow[PRESSURE])
 	local more = f32(fract - ofract)
 	local amount = f32((if more > 1 then 1 else more) * capacity)
-	amount = math.min(amount, held, f32(flow.most - over))
-	if not (amount > 0) or not flow.accepts then
+	amount = math.min(amount, held, f32(flow[MOST] - over))
+	if not (amount > 0) or not flow[ACCEPTS] then
 		return true, true
 	end
-	add(there, there.liquids, slot, liquid, amount)
+	add(there, flow[OVER], slot, liquid, amount)
 	local new = f32(held - amount)
 	if new ~= held then
 		hold(flow, new)
 	end
 	if amount > f32(0.05) then
-		flow.moved = true
+		flow[MOVED] = true
 	end
 	return true, false
 end
 
 -- What a pump's updateConsumption finds, by how much it holds: whether it is to have power. Its graph is told when that is another.
 local function wants(idle: any, flow: Flow, held: number)
-	local should = held < f32(flow.capacity - f32(0.01))
-	if should ~= flow.should then
-		flow.should = should
-		local place = flow.build.index__build + 1
+	local should = held < f32(flow[CAPACITY] - f32(0.01))
+	if should ~= flow[SHOULD] then
+		flow[SHOULD] = should
+		local place = flow[BUILD].index__build + 1
 		if idle.pours[place] == flow then
 			Idle.forget(idle, place)
 		end
@@ -263,67 +250,68 @@ end
 
 -- PumpBuild.updateTile.
 local function pump(idle: any, flow: Flow, delta: number): (boolean, boolean)
-	local block, liquid = flow.build.block, flow.liquid
-	local scaled = f32(delta * flow.scale)
-	local slot, efficiency = flow.slot, if flow.should then flow.status else 0
+	local liquid = flow[LIQUID]
+	local scaled = f32(delta * flow[SCALE])
+	local slot, efficiency = flow[SLOT], if flow[SHOULD] then flow[STATUS] else 0
 	if
-		idle.clock >= flow.ends
-		or flow.module.currentField ~= liquid
-		or (flow.links >= 0 and flow.links ~= ItemBridge.changes)
+		idle.clock >= flow[ENDS]
+		or flow[MODULE].currentField ~= liquid
+		or (flow[LINKS] and flow[LINKS] ~= ItemBridge.changes)
 		-- it uses its items then
-		or (efficiency > 0 and f32(flow.last + scaled) >= block.consumeTime)
+		or (efficiency > 0 and f32(flow[LAST] + scaled) >= flow[SECOND_OF_BLOCK])
 	then
 		return false, false
 	end
-	local warmup, target = flow.warmup, 0
+	local warmup, target = flow[WARMUP], 0
 	if efficiency > 0 then
-		local held = flow.liquids[slot]
-		local most = math.min(f32(flow.capacity - held), f32(flow.rate * f32(efficiency * scaled)))
+		local held = flow[LIQUIDS][slot]
+		local most = math.min(f32(flow[CAPACITY] - held), f32(flow[RATE] * f32(efficiency * scaled)))
 		local new = f32(held + most)
 		if new ~= held then
 			hold(flow, new)
 		end
-		flow.last = f32(flow.last + scaled)
+		flow[LAST] = f32(flow[LAST] + scaled)
 		target = if most > f32(0.001) then 1 else 0
 	end
 	if warmup ~= target then
-		warmup = Mathf.approachDelta(warmup, target, block.warmupSpeed)
-		flow.warmup = warmup
+		warmup = Mathf.approachDelta(warmup, target, flow[FIRST_OF_BLOCK])
+		flow[WARMUP] = warmup
 	end
-	flow.efficiency = efficiency
-	flow.turned = f32(flow.turned + f32(warmup * delta))
+	flow[EFFICIENCY] = efficiency
+	flow[TURNED] = f32(flow[TURNED] + f32(warmup * delta))
 	local flows = pour(flow)
-	wants(idle, flow, flow.liquids[slot])
+	wants(idle, flow, flow[LIQUIDS][slot])
 	return true, not flows and warmup == 0
 end
 
 -- SolidPumpBuild.updateTile.
 local function solid(idle: any, flow: Flow, delta: number): (boolean, boolean)
 	if
-		idle.clock >= flow.ends
-		or flow.module.currentField ~= flow.liquid
-		or (flow.links >= 0 and flow.links ~= ItemBridge.changes)
+		idle.clock >= flow[ENDS]
+		or flow[MODULE].currentField ~= flow[LIQUID]
+		or (flow[LINKS] and flow[LINKS] ~= ItemBridge.changes)
 	then
 		return false, false
 	end
-	local build = flow.build
-	local block, scaled = build.block, f32(delta * flow.scale)
-	local slot, capacity, warmup = flow.slot, flow.capacity, flow.warmup
-	local held, efficiency = flow.liquids[slot], if flow.should then flow.status else 0
+	local build = flow[BUILD]
+	local block, scaled = build.block, f32(delta * flow[SCALE])
+	local slot, capacity, warmup = flow[SLOT], flow[CAPACITY], flow[WARMUP]
+	local held, efficiency = flow[LIQUIDS][slot], if flow[SHOULD] then flow[STATUS] else 0
 	-- one that is to have power is less full than that
 	if efficiency > 0 then
 		local attribute = block.attribute
-		local fraction = Num.max(f32(flow.rate + (if attribute == nil then 0 else attribute:env())), 0)
-		local most = math.min(f32(capacity - held), f32(f32(f32(block.pumpAmount * scaled) * fraction) * efficiency))
+		local fraction = Num.max(f32(flow[RATE] + (if attribute == nil then 0 else attribute:env())), 0)
+		local most =
+			math.min(f32(capacity - held), f32(f32(f32(flow[SECOND_OF_BLOCK] * scaled) * fraction) * efficiency))
 		local new = f32(held + most)
 		if new ~= held then
 			hold(flow, new)
 		end
-		flow.last = f32(most / delta)
+		flow[LAST] = f32(most / delta)
 		if warmup ~= 1 then
 			warmup = Mathf.lerpDelta(warmup, 1, f32(0.02))
 		end
-		if Mathf.chance(f32(scaled * block.updateEffectChance)) then
+		if Mathf.chance(f32(scaled * flow[FIRST_OF_BLOCK])) then
 			block.updateEffect:at(
 				f32(build.x + Mathf.range(f32(block.size * 2))),
 				f32(build.y + Mathf.range(f32(block.size * 2)))
@@ -333,36 +321,36 @@ local function solid(idle: any, flow: Flow, delta: number): (boolean, boolean)
 		if warmup ~= 0 then
 			warmup = Mathf.lerpDelta(warmup, 0, f32(0.02))
 		end
-		flow.last = 0
+		flow[LAST] = 0
 	end
-	flow.warmup, flow.efficiency = warmup, efficiency
-	flow.turned = f32(flow.turned + f32(warmup * f32(efficiency * scaled)))
+	flow[WARMUP], flow[EFFICIENCY] = warmup, efficiency
+	flow[TURNED] = f32(flow[TURNED] + f32(warmup * f32(efficiency * scaled)))
 	local flows = pour(flow)
-	wants(idle, flow, flow.liquids[slot])
+	wants(idle, flow, flow[LIQUIDS][slot])
 	return true, not flows and efficiency == 0
 end
 
 -- Has the fields of the building be what they are here.
 local function back(flow: Flow)
-	local build, step = flow.build, flow.step
+	local build, step = flow[BUILD], flow[STEP]
 	if step == router then
 		return
 	elseif step == dumps or step == leads then
-		build.timerField.times[build.block.timerCheckMoved + 1] = flow.came
-		build.moved, build.wasMoved, build.timeSpeed, build.time = flow.moved, flow.was, flow.speed, flow.time
+		build.timerField.times[build.block.timerCheckMoved + 1] = flow[CAME]
+		build.moved, build.wasMoved, build.timeSpeed, build.time = flow[MOVED], flow[WAS], flow[SPEED], flow[TIME]
 		return
 	end
-	build.efficiency, build.optionalEfficiency, build.warmupField = flow.efficiency, flow.efficiency, flow.warmup
+	build.efficiency, build.optionalEfficiency, build.warmupField = flow[EFFICIENCY], flow[EFFICIENCY], flow[WARMUP]
 	if step == pump then
-		build.totalProgressField, build.consTimer = flow.turned, flow.last
+		build.totalProgressField, build.consTimer = flow[TURNED], flow[LAST]
 	else
-		build.pumpTime, build.lastPump = flow.turned, flow.last
+		build.pumpTime, build.lastPump = flow[TURNED], flow[LAST]
 	end
 end
 
 -- An update of one, in its turn. False if it needs one of its own.
 local function run(idle: any, flow: Flow, place: number): (boolean, boolean)
-	local done, still = flow.step(idle, flow, Time.delta)
+	local done, still = flow[STEP](idle, flow, Time.delta)
 	if done and idle.pours[place] ~= flow then
 		-- Something woke it on the way. It had this turn, and goes on with what that left.
 		back(flow)
@@ -421,10 +409,10 @@ end
 
 -- Whom it gives to, in the order in which BuildingComp.dumpLiquid asks them, which begins at cdump. False if that isn't worked out yet.
 local function drain(flow: Flow): boolean
-	local build, liquid = flow.build, flow.liquid
+	local build, liquid = flow[BUILD], flow[LIQUID]
 	local STEP = BuildingComp.DRAIN
 	local near = build.near
-	local all: { any } = near and near[flow.slot] or BuildingComp.drainsOf(build, liquid)
+	local all: { any } = near and near[flow[SLOT]] or BuildingComp.drainsOf(build, liquid)
 	local size, count, first = all[1], #all, build.cdump
 	if size == 0 or count == 1 then
 		return true
@@ -466,13 +454,12 @@ local function drain(flow: Flow): boolean
 			end
 		end
 		if linked then
-			flow.links = ItemBridge.changes
+			flow[LINKS] = ItemBridge.changes
 		end
 		if kind ~= nil then
-			local drains = flow.drains
-			local to = #drains
-			drains[to + 1], drains[to + 2] = if module then module.liquids else false, other.block.liquidCapacity
-			drains[to + 3], drains[to + 4], drains[to + 5] = kind, other, module or false
+			local to = #flow
+			flow[to + 1], flow[to + 2] = if module then module.liquids else false, other.block.liquidCapacity
+			flow[to + 3], flow[to + 4], flow[to + 5] = kind, other, module or false
 		end
 	end
 	return true
@@ -491,36 +478,15 @@ local function new(build: any, liquid: any, step: any, scaling: number): Flow?
 	then
 		return nil
 	end
-	return {
-		build = build,
-		step = step,
-		liquid = liquid,
-		slot = liquid.id + 1,
-		module = module,
-		liquids = module.liquids,
-		capacity = build.block.liquidCapacity,
-		scaling = scaling,
-		drains = {},
-		links = -1,
-		other = false,
-		there = false,
-		most = 0,
-		accepts = nil,
-		came = 0,
-		moved = false,
-		was = false,
-		speed = 0,
-		time = 0,
-		status = 1,
-		scale = 1,
-		ends = math.huge,
-		rate = 0,
-		should = true,
-		efficiency = 0,
-		warmup = 0,
-		turned = 0,
-		last = 0,
-	}
+	local flow: Flow = table.create(DRAINS + 4 * DRAIN - 1, false)
+	flow[STEP], flow[LIQUID], flow[SLOT] = step, liquid, liquid.id + 1
+	flow[MODULE], flow[LIQUIDS], flow[CAPACITY] = module, module.liquids, build.block.liquidCapacity
+	flow[SCALING], flow[BUILD], flow[CALM] = scaling, build, 0
+	for at = #flow, DRAINS, -1 do
+		-- room for four, and nobody there yet
+		flow[at] = nil
+	end
+	return flow
 end
 
 -- Whether all that it uses is power, or nothing, and how much of what it wants it has: 0 to 1. Nil if it isn't so, or if its last update had
@@ -599,7 +565,8 @@ function LiquidFlow.ofBridge(build: any): Flow?
 		if kind ~= nil and kind ~= SAME then
 			return nil
 		end
-		flow.other, flow.there, flow.most, flow.accepts = other, other.liquids, other.block.liquidCapacity, kind
+		flow[THERE], flow[OVER], flow[MOST] = other.liquids, other.liquids.liquids, other.block.liquidCapacity
+		flow[ACCEPTS], flow[PRESSURE] = kind ~= nil, build.block.liquidPressure
 	elseif build.warmupField ~= 0 or not drain(flow) then
 		return nil
 	end
@@ -607,9 +574,9 @@ function LiquidFlow.ofBridge(build: any): Flow?
 	if Idle.steady(build, true) == 0 then
 		return nil
 	end
-	flow.links = ItemBridge.changes
-	flow.came = build.timerField.times[build.block.timerCheckMoved + 1]
-	flow.moved, flow.was, flow.speed, flow.time = build.moved, build.wasMoved, build.timeSpeed, build.time
+	flow[LINKS] = ItemBridge.changes
+	flow[CAME] = build.timerField.times[build.block.timerCheckMoved + 1]
+	flow[MOVED], flow[WAS], flow[SPEED], flow[TIME] = build.moved, build.wasMoved, build.timeSpeed, build.time
 	return flow
 end
 
@@ -623,16 +590,18 @@ local function ofPump(build: any, liquid: any, step: any): Flow?
 	if flow == nil or not drain(flow) or Idle.steady(build) == 0 then
 		return nil
 	end
-	flow.status, flow.scale, flow.should = status, build.timeScale, build:shouldConsume()
-	flow.efficiency, flow.warmup = build.efficiency, build.warmupField
+	flow[ENDS] = math.huge
+	flow[STATUS], flow[SCALE], flow[SHOULD] = status, build.timeScale, build:shouldConsume()
+	flow[EFFICIENCY], flow[WARMUP] = build.efficiency, build.warmupField
 	return flow
 end
 
 function LiquidFlow.ofPump(build: any): Flow?
 	local flow = if build.liquidDrop == nil then nil else ofPump(build, build.liquidDrop, pump)
 	if flow ~= nil then
-		flow.rate = f32(build.amount * build.block.pumpAmount)
-		flow.turned, flow.last = build.totalProgressField, build.consTimer
+		flow[RATE] = f32(build.amount * build.block.pumpAmount)
+		flow[FIRST_OF_BLOCK], flow[SECOND_OF_BLOCK] = build.block.warmupSpeed, build.block.consumeTime
+		flow[TURNED], flow[LAST] = build.totalProgressField, build.consTimer
 	end
 	return flow
 end
@@ -640,14 +609,22 @@ end
 function LiquidFlow.ofSolidPump(build: any): Flow?
 	local flow = ofPump(build, build.block.result, solid)
 	if flow ~= nil then
-		flow.rate = f32(build.validTiles + build.boost)
-		flow.turned, flow.last = build.pumpTime, build.lastPump
+		flow[RATE] = f32(build.validTiles + build.boost)
+		flow[FIRST_OF_BLOCK], flow[SECOND_OF_BLOCK] = build.block.updateEffectChance, build.block.pumpAmount
+		flow[TURNED], flow[LAST] = build.pumpTime, build.lastPump
 	end
 	return flow
 end
 
 --#endregion
 
-Idle.pouring(run, back)
+-- It has another time scale from now on, or keeps the one it has until the clock says `ends`.
+local function scaled(flow: Flow, scale: number, ends: number)
+	if flow[STEP] == pump or flow[STEP] == solid then
+		flow[SCALE], flow[ENDS] = scale, ends
+	end
+end
+
+Idle.pouring({ run = run, back = back, scaled = scaled })
 
 return LiquidFlow

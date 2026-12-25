@@ -207,8 +207,8 @@ local function updateAwake(self: EntityGroup, idle: Idle.Idle, filter: Filter?)
 					idle.at = place
 					local done, still = pour(idle, flow, place)
 					if done then
-						if still and (pass + place) % every < 1 and untils[place] > 0 then
-							Idle.calm(idle, item, place)
+						if (pass + place) % every < 1 and idle.pours[place] then
+							Idle.calm(idle, item, place, still)
 						end
 						self.indexField += 1
 						continue
