@@ -25,15 +25,14 @@ local function settings(updates: number, save: number): run.Settings
 	}
 end
 
-local function same(seed: number, themes: { string }, updates: number, save: number)
-	local result = run.play(crowd.make(seed, 1, themes, 80, updates), settings(updates, save))
+local function same(seed: number, themes: { string }, updates: number, save: number, processors: boolean?)
+	local result = run.play(crowd.make(seed, 1, themes, 80, updates, nil, processors), settings(updates, save))
 	if result.at ~= nil then
 		compare.print(result.compared :: any)
 		error(
-			`they differ after update {result.at}: lune run tools/agree crowd={seed} across=1 more=80 updates={updates} length=uneven themes={table.concat(
-				themes,
-				","
-			)}`
+			`they differ after update {result.at}: lune run tools/agree crowd={seed} across=1 more=80 updates={updates} length=uneven{if processors
+				then " processors=1"
+				else ""} themes={table.concat(themes, ",")}`
 		)
 	end
 end
@@ -47,6 +46,9 @@ return {
 	end,
 	["works whose power comes and goes are the same with every shortcut as with none"] = function()
 		same(2, { "dim" }, 150, 0)
+	end,
+	["world processors that meddle in the middle of an update do it alike to those that rest"] = function()
+		same(5, { "units" }, 100, 0, true)
 	end,
 	["what differs is found, and where"] = function()
 		local played = settings(40, 0)

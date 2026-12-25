@@ -1,0 +1,26 @@
+{"scenario": "turret-dry-tank", "samples": [
+{"tick": 0, "builds": [
+  {"at": "5,5", "block": "tsunami", "team": "sharded", "rotation": 0, "health": 2250.0, "efficiency": 0.0, "liquids": {"cryofluid": 3.5}, "estimateDps()": 0.0},
+  {"at": "10,5", "block": "wave", "team": "sharded", "rotation": 0, "health": 1000.0, "efficiency": 0.0, "liquids": {"water": 2.6}, "estimateDps()": 0.0},
+  {"at": "16,5", "block": "titan", "team": "sharded", "rotation": 0, "health": 4000.0, "efficiency": 0.0, "items": {}, "liquids": {"hydrogen": 0.2}, "estimateDps()": 0.0}]},
+{"tick": 20, "builds": [
+  {"at": "5,5", "block": "tsunami", "team": "sharded", "rotation": 1, "health": 2250.0, "efficiency": 0.0, "liquids": {"cryofluid": 3.5}, "estimateDps()": 8.0},
+  {"at": "10,5", "block": "wave", "team": "sharded", "rotation": 1, "health": 1000.0, "efficiency": 0.0, "liquids": {"water": 2.6}, "estimateDps()": 0.0},
+  {"at": "16,5", "block": "titan", "team": "sharded", "rotation": 1, "health": 4000.0, "efficiency": 0.0, "items": {}, "liquids": {}, "estimateDps()": 0.0}]},
+{"tick": 40, "builds": [
+  {"at": "5,5", "block": "tsunami", "team": "sharded", "rotation": 1, "health": 2250.0, "efficiency": 0.0, "liquids": {"cryofluid": 3.5}, "estimateDps()": 8.0},
+  {"at": "10,5", "block": "wave", "team": "sharded", "rotation": 1, "health": 1000.0, "efficiency": 0.0, "liquids": {"water": 2.6}, "estimateDps()": 0.0},
+  {"at": "16,5", "block": "titan", "team": "sharded", "rotation": 1, "health": 4000.0, "efficiency": 0.0, "items": {}, "liquids": {}, "estimateDps()": 0.0}]},
+{"tick": 60, "builds": [
+  {"at": "5,5", "block": "tsunami", "team": "sharded", "rotation": 1, "health": 2250.0, "efficiency": 0.0, "liquids": {"cryofluid": 3.5}, "estimateDps()": 7.0},
+  {"at": "10,5", "block": "wave", "team": "sharded", "rotation": 1, "health": 1000.0, "efficiency": 0.0, "liquids": {"water": 2.6}, "estimateDps()": 0.0},
+  {"at": "16,5", "block": "titan", "team": "sharded", "rotation": 1, "health": 4000.0, "efficiency": 0.0, "items": {}, "liquids": {}, "estimateDps()": 0.0}]},
+{"tick": 80, "builds": [
+  {"at": "5,5", "block": "tsunami", "team": "sharded", "rotation": 1, "health": 2250.0, "efficiency": 0.0, "liquids": {"cryofluid": 3.5}, "estimateDps()": 8.0},
+  {"at": "10,5", "block": "wave", "team": "sharded", "rotation": 1, "health": 1000.0, "efficiency": 0.0, "liquids": {"water": 2.6}, "estimateDps()": 0.0},
+  {"at": "16,5", "block": "titan", "team": "sharded", "rotation": 1, "health": 4000.0, "efficiency": 0.0, "items": {}, "liquids": {}, "estimateDps()": 0.0}]},
+{"tick": 100, "builds": [
+  {"at": "5,5", "block": "tsunami", "team": "sharded", "rotation": 1, "health": 2250.0, "efficiency": 0.0, "liquids": {"cryofluid": 3.5}, "estimateDps()": 8.0},
+  {"at": "10,5", "block": "wave", "team": "sharded", "rotation": 1, "health": 1000.0, "efficiency": 0.0, "liquids": {"water": 2.6}, "estimateDps()": 0.0},
+  {"at": "16,5", "block": "titan", "team": "sharded", "rotation": 1, "health": 4000.0, "efficiency": 0.0, "items": {}, "liquids": {}, "estimateDps()": 0.0}]}
+]}

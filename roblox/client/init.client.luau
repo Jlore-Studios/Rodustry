@@ -71,13 +71,14 @@ local Vars = require(core:WaitForChild("Vars")) :: any
 local view = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("view")
 local Asks = require(view:WaitForChild("Asks")) :: any
 local Horizon = require(view:WaitForChild("Horizon")) :: any
+local OwnName = require(view:WaitForChild("OwnName")) :: any
 local LongFrames = require(view:WaitForChild("LongFrames")) :: any
 local Pictures = require(view:WaitForChild("Pictures")) :: any
 local PowerGraphs = require(view:WaitForChild("PowerGraphs")) :: any
 local DrawList = require(view:WaitForChild("DrawList")) :: any
 local Reach = require(view:WaitForChild("Reach")) :: any
 
-print(`Rodustry demo client: porting Mindustry {Rodustry.upstream.MINDUSTRY_TAG}`)
+print(`Rodustry client, built on Mindustry {Rodustry.upstream.MINDUSTRY_TAG} by Anuke and contributors`)
 
 -- The game has its own list of players (Tab), and no characters, tools or emotes.
 for _, part in
@@ -165,7 +166,7 @@ if most ~= nil then
 end
 local screen = Screen.new(stage.assets, playerGui, stage.images)
 TextSize.follow(playerGui, workspace)
-Interface.prepare()
+Interface.prepare(stage.assets:get(OwnName.SPRITE))
 BlockRenderer.joins, BlockRenderer.later = true, true
 -- An indicator is four degrees wide where it stands.
 OverlayRenderer.apart = 2

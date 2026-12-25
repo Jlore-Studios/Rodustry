@@ -18,7 +18,7 @@ local ServerStorage = game:GetService("ServerStorage")
 local Rodustry = require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("api")) :: any
 local Server = require(ServerScriptService:WaitForChild("RodustryServer")) :: any
 
-print(`Rodustry server: porting Mindustry {Rodustry.upstream.MINDUSTRY_TAG}`)
+print(`Rodustry server, built on Mindustry {Rodustry.upstream.MINDUSTRY_TAG} by Anuke and contributors`)
 
 local FOLDER = "RodustryMessages"
 -- What the place may answer. Each is about a player, but for "round": what the round of a number is, as start's `rounds` says.

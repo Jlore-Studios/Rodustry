@@ -139,7 +139,16 @@ spec failed each time.
 
 **Tried and left out:** a repair field that mends while its unit waits, without the unit's update: 0.971 of the frame, no better than with it, and it mended otherwise. `thin-03-crowds` (d186de653), a unit in view updated once in 6 ticks: gains only with short frames, and with frames of 4 ticks takes 1.03 to 1.11.
 
-**Perhaps next:** `Turns.updateBuildings` (2.7 ms in Studio) also runs in two of three frames when `Slow` has every third draw, by the same rule as units did. Not looked into.
+**Turrets once for each picture: tried and left out.** In `Turns.updateBuildings` only turrets go by the rule that units had, two updates of three frames; every other building in view has one in each. With one update for each picture, on `ffb364a48` with `Turrets.seldom = true` as a late client has it, by turns as above:
+
+| | the frame | `updateBuildings` | saved, by the means |
+|---|---|---|---|
+| the wave of 401, three runs | 0.977, 1.015, 0.984 | 0.910, 0.836, 0.847 | 0.19, 0.23, 0.24 ms of 18 to 23 |
+| the usual fight | 0.952 | 0.798 | 0.15 ms of 8.8 |
+
+That is 1 to 2 in 100 at most; the rest of the frame's ratio is chance. And three frames of 4 ticks come near the reload of 18 below which shots would be swallowed.
+
+**Where the lane stands:** #652 and #673 are merged, #655 was measured in Studio and closed. #673 has not been measured in Studio. Nothing else that was looked at is worth 4 in 100.
 
 ## Tried and left out
 

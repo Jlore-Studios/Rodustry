@@ -85,4 +85,5 @@ Michael Klier and Lee Barkovich of opengameart.org, but not which files are thei
   2. Have a lawyer review whether uploading GPL-3.0 art to Roblox (whose terms take a broad license to uploaded
      content) is compatible with the GPL.
   3. The name "Mindustry" and its logo are a trademark question, not a copyright one. Rodustry uses neither as
-     branding.
+     branding. Its own name on the main menu is a drawing of its own (`tools/upload/wordmark.luau`), in the style of upstream's logo:
+     nothing of that image is in it, but whether the likeness is all right is part of the same question.

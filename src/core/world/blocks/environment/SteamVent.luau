@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/environment/SteamVent.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: none.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: drawOut, for what it draws beyond its tile (FloorRenderer).
 
 -- A vent: a 3x3 patch of floor that steams from its centre, which units and vent condensers use.
 local BlockFlag = require("../../meta/BlockFlag")
@@ -58,7 +58,11 @@ function SteamVent.drawMain(self: SteamVent, tile: any)
 	if Floor.instanceOf(self.parent) then
 		self.parent:drawMain(tile)
 	end
+	self:drawOut(tile)
+end
 
+-- Not upstream's: what it draws beyond its tile (FloorRenderer).
+function SteamVent.drawOut(self: SteamVent, tile: any)
 	if self:checkAdjacent(tile) then
 		Draw.rect(
 			self.variantRegions[Mathf.randomSeedInt(tile:pos(), 0, math.max(0, #self.variantRegions - 1)) + 1],

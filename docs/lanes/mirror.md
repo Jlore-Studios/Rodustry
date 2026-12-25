@@ -36,6 +36,10 @@ makes it another game from there on.
 `tests/roblox/Mirror.spec.luau` is its quick part: two clients draw what they would draw from nothing, and a client that forgets to
 draw anew is found out.
 
+For other tools: `painted.new()` keeps the shadows, the darkness and the fog as pixels. `read(list)` takes what each finished list draws into them, and
+`compare` and `blurred` hold one to another. `sight.look()` holds what a renderer kept to the same moment drawn from nothing, in any game that has a
+renderer of `sight.begin`.
+
 What it doesn't look at: `WorldView`'s own sheets for crowds (`Strides`, `Bodies`, `Bursts`), `Glides`, the floor's baked images, and
 the interface.
 
@@ -47,10 +51,35 @@ the interface.
 | A force projector's shield is up that is down on the server, or the other way round, for up to half a minute after they come to it | Out of view it stands still, upstream doesn't sync it, and nobody asked for it | #656 |
 | What a water extractor, or a drill with water, fills stays half empty for a minute after they come to it: 13 of water in the extractor where the server has 25, and the pipes behind it a third full where they are full there | Out of view it stands still, upstream doesn't sync it, and only the pipes themselves were asked for. It then drank what the pipes had, or filled up from where it once stood | #667 |
 | After they change teams, patches that only the other team has explored are open on their map, for good | A client doesn't draw the world in every frame. What was explored in a frame without a drawing waited, and went onto the new team's map | #667 |
+| A belt they come to in a game with fog, or after a pause, is empty where the server's has items, or holds what it had when they last saw it, until something comes over it | Two reasons. What was in the fog when they came to it got no answer, and was never asked for again once the fog was off it. And a belt that slept out of view and was woken there counted as live, so it wasn't asked for as it came into view in the same frame | #686 |
 | In PvP with fog the round ends for everyone, and a new one begins: a player had left while the server waited for the other team | In a pause a team still has who was in it as the pause began, so the server wrote a snapshot for one who was gone, into a list that the host had taken already | #674 |
 
 ## Looked at and found right, or known
 
+- **A hundred plans queued at once, of which half never stand** (found in a Ground Zero campaign, 111 plans, `cheat`, speed 4.5 and 14).
+  Upstream's too, so nothing was changed. The most likely cause is content that the server has unlocked and the client doesn't know of.
+  - What happens: the client's `BuilderComp` asks `unlockedNowHost()`, which on a client is `rules.researched`, and drops a plan whose
+    block isn't in it, a few each tick. The server knows better and builds what the snapshots bring it meanwhile. Once the client has
+    dropped a plan, the next snapshot takes it out of the server's queue too, and what was begun stays a site. `BuilderComp.java`,
+    `UnlockableContent.java` and `NetServer.java` do the same.
+  - How to get there: `quietUnlock()` or `unlocked = true` on the server. Upstream's `unlock()` fires `UnlockEvent`, which sends
+    `Call.researched`. The game itself unlocks blocks only with `unlock()`, so no player gets there by playing.
+  - What was measured with `tools/play` (server and client in two processes, the client's input and all, `SECTOR=groundZero`), 111 plans of
+    conveyors, drills, duos and walls, 4000 of each item, speed 14: with `quietUnlock()` the client's queue is empty after 2 seconds, 58
+    stand, 10 are sites, 43 never began; the same on a phone. With `unlock()`, before or after the rules are sent, or with the rules changed on
+    the server alone: 111 stand after 3.5 seconds. In survival on `fork`: 111. At speed 1, 100 conveyors, junctions and walls: 100
+    after 30 seconds.
+  - With `tools/soak` and all its shortcuts, up to 12 ticks of delay, 10% of the snapshots lost and 1 to 4 ticks an update, speeds 4.5 and 14:
+    no plan was dropped that didn't stand.
+  - `cheat` has blocks run without power and items, but building still costs items (`infiniteResources` is the rule for that). When the core runs
+    out, the plans stay in the client's queue and wait, which isn't this.
+  - To tell in a place: on the client, `Vars.content:block("conveyor"):unlockedNowHost()` is false where the server says true.
+  - `tests/roblox/PlansInLine.spec.luau` queues 100 plans at speed 14, with late and lost packets, and at speed 1. All stand.
+- A pipe beside a source that holds a third on one side and is full on the other, for as long as one looks (hydrogen in the attack game of
+  seed 51, ozone in the PvP game of seed 53). The ozone one was traced: the pipe ends in the open, so it is filled to 20 and leaks 13.33 of it each tick
+  (`leakResistance` 1.5). Where the source comes before the pipe in the group, 6.67 is left after a tick, and where it comes after it, 20. The order
+  is each side's own, in upstream as well. The hydrogen one has the same numbers, and wasn't traced.
+- A liquid source that still holds some of what it was set to before: nothing shows it, and it gives only what it is set to.
 - Which item comes next on a belt or router, one item more or less on it, and how full a pipe between two fillings is: each side's own, in
   upstream as well.
 - What a crafter or turret out of view holds: it stands still there and is put right every six seconds (`DIFFERENT building's items`).

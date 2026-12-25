@@ -246,6 +246,39 @@ return keep({ Core, Vars, Time }, {
 		assert.truthy(came > 20, `{came} came`)
 	end,
 
+	["a belt that is woken in the frame in which the view comes back to it is asked for"] = function()
+		local places: { [number]: number } = {}
+		local ask = Horizon.ask
+		local frame = 0
+		Horizon.ask = function(asked: { number })
+			for _, place in asked do
+				places[place] = frame
+			end
+		end
+		local ok, why = pcall(play, {
+			blocks = { { "conveyor", 20, 20 }, { "conveyor", 21, 20 } },
+			frames = 420,
+			x = 20,
+			each = function(now: number, at: At)
+				frame = now
+				local slept = at(20, 20)
+				if now == 200 then
+					Core.camera.position:set(120 * 8, 20 * 8)
+				elseif now == 300 then
+					assert.truthy(slept.sleeping, "it doesn't sleep")
+					-- As after a pause, in which both came.
+					slept:handleItem(slept, Vars.content:item("copper"))
+					Core.camera.position:set(20 * 8, 20 * 8)
+				end
+			end,
+		})
+		Horizon.ask = ask
+		if not ok then
+			error(why, 0)
+		end
+		assert.truthy((places[20 * 32768 + 20] or 0) >= 300, "it isn't asked for")
+	end,
+
 	["what reaches into the view is live, and what doesn't isn't"] = function()
 		-- the view's right edge is at tile 90
 		local boosted = 0

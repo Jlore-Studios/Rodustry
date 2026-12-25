@@ -2875,7 +2875,7 @@ function ControlPathfinder.getPathPosition(
 		self.unitRequests:put(unit, f)
 		self.rays[unit] = nil
 		f.oldCache = previousField
-		f.lastRecomputeTime = PathClock.ticks
+		f.lastRecomputeTime = PathClock.now()
 
 		-- on the next pass: initialize the request
 		self.queue:post(function()

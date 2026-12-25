@@ -17,10 +17,13 @@ parity/
 lune run tests/run Parity             # every scenario against the committed Java digests (CI: test)
 lune run tools/parity check [name]    # the same, scenario by scenario, with each difference listed ("turret-*" works)
 lune run tools/parity check awake [name]    # with no building at rest (docs/lanes/bases.md): it must agree as well
+lune run tools/parity check seldom [name]   # held to one to three of Java's samples: to read a building disturbs the lists that some are in
+lune run tools/parity check saves [name]    # where a scenario saves and loads its game, it loads what Java saved (RODUSTRY_SAVES=1 below)
 lune run tools/parity settle          # check, and take "pending" off each scenario that agrees now
 lune run tools/parity coverage        # the block classes and AI types with a scenario, and those without
 lune run tools/parity luau <name>     # the port's digest of one scenario
 sh tools/parity/run.sh [name ...]     # write expected/ in real Mindustry, for all or for some, then check (CI: parity)
+RODUSTRY_SAVES=1 sh tools/parity/run.sh [name ...]   # the same, and keep the save of each "reload", for "check saves"
 ```
 
 Another folder than `parity`, with its own `scenarios/` and `expected/`, goes in `RODUSTRY_PARITY`.
@@ -90,7 +93,8 @@ Positions are tiles, from 0. A team is `sharded` unless `team` names another.
   `content`), `save`, `turn` (one of the universe's), `travel` to a sector, `launch` to one with
   `resources` from the core, and `destination`, the sector that the launch pads send to.
   An action on a building that is gone by then is an error, unless it says `"ifThere": true`.
-  Also `killUnits` (every unit of a `team`), `wave` (the number that the next `runWave` is), `order` and `player`:
+  Also `killUnits` (every unit of a `team`), `wave` (the number that the next `runWave` is), `countdown` (the `ticks` until then),
+  `sectorDamage` (what an attack on a sector left alone comes to, with `amount` from 0 to 1), `order` and `player`:
   - `order` is what a player tells `units` at once, by `InputHandler`'s remote methods: `command`, `stance` (a list, or
     with `"off": true` what to stop), `moveTo`, `attack` (a unit's place, or a `{"build"}`), `"queue": true` to do it
     after the rest. Upstream works out a formation on another thread. Here it is there at once, on both sides.
@@ -175,6 +179,8 @@ Mindustry isn't deterministic as it stands. Both sides run a scenario this way, 
 - `Building.updateProximity` and `Tile.changeBuild` collect the buildings around in a set that Java iterates by identity
   hash, so in upstream the order of a building's `proximity` is arbitrary, and with it who gets its items first. Here
   they are in the order they were added, that of `Edges.getEdges`. The port must do the same: an `OrderedSet` there.
+- `ControlPathfinder` works ways out again, after the map changed, in the order of three sets and maps that go by identity hash. Here that is the
+  order in which the ways were asked for, as the port has it, so what ran before in the same JVM makes no difference.
 - What an assembler holds, a map that iterates by identity hash too, is saved by the contents' types and ids.
 
 `sh tools/parity/steady.sh` runs the scenarios again in reverse order and with other identity hashes. The digests must not
@@ -201,6 +207,7 @@ every building, and what each building and each unit writes to a save. The same 
 lune run tools/parity/fuzz all 1 2                                  # two worlds of each theme, into build/fuzz
 RODUSTRY_PARITY=build/fuzz sh tools/parity/run.sh                   # what Java says, and the port held to it
 RODUSTRY_PARITY=build/fuzz lune run tools/parity check awake        # the port again, with no building at rest
+RODUSTRY_PARITY=build/fuzz lune run tools/parity check seldom       # and again, looked at one to three times
 ```
 
 A world that differs shows where to look: its first sample that differs, and in it `rand` and `lastId`. To make it small,
@@ -209,6 +216,21 @@ that `RODUSTRY_FIELDS` names, after a new version of upstream.
 
 Some of them are kept as scenarios, `made-up-<theme>-<seed>.json`: between them they reach more of the blocks' code than any
 others would. `lune run tools/parity/fuzz keep <theme> <seed>` writes one, with fewer samples and without the probes.
+
+## Made-up fights
+
+`lune run tools/parity/fights <theme|all> <first seed> <how many> [times as long]` writes worlds the same way, but of units: two to nine teams of
+every kind of unit over deep water, cliffs, slag and narrow ways, ordered about one by one and in groups with stances and queues, in
+fights with turrets that have every ammunition and coolant, under waves with bosses and shields, with processors that steer units and turrets, and with
+rules that change on the way. The themes are `brawl`, `teams`, `crowd`, `ways`, `sieges`, `turrets`, `waves`, `helpers`, `logic`, `worlds`,
+`changes` and `plays`. Everything else is as for the made-up worlds above. A scenario that throws in Java can spoil those that run after it in the same
+JVM: take it out and ask Java again before you believe a difference in another.
+
+## Made-up programs
+
+`lune run tools/parity/programs <first seed> <how many>` makes up what processors run: every operation and condition on numbers, text, contents, buildings,
+units and null, with jumps, memory, messages, sensors and, for world processors, rules. All that a processor saves is compared, its variables too.
+A color is only unpacked where it was packed before, since the last bit of a sine or an arctangent may differ from Java's (`LogicOp.luau`).
 
 ## Adding one
 
