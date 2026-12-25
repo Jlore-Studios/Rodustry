@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: derived from Mindustry core/src/mindustry/game/Teams.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-12. Changes: what needs the world is required on first use.
 
@@ -115,6 +114,7 @@ function Teams.new(): Teams
 	return self
 end
 
+@native
 function Teams.closestEnemyCore(_self: Teams, x: number, y: number, team: any): any?
 	local closest: any = nil
 	local closestDst = Num.f32(3.4028235e38) -- Float.MAX_VALUE
@@ -259,6 +259,7 @@ function Teams.count(self: Teams, unit: any)
 end
 
 -- The units that a unit carries, each counted. A part of upstream's count.
+@native
 function Teams.countPayloads(self: Teams, unit: any)
 	if EntityProcess.is(unit, "PayloadComp") then
 		for _, payload in unit.payloads do
@@ -316,6 +317,7 @@ end
 local edges = Rect.new()
 
 -- trees: whether the units go into their teams' trees.
+@native
 local function count(self: Teams, trees: boolean)
 	-- Whether they wait there until somebody asks. Few teams' trees are all asked for.
 	local late = trees and self.present.size >= Teams.MANY
@@ -705,6 +707,7 @@ function TeamData.unitCache(self: TeamData, unitType: any): any?
 	return byType[unitType.id + 1]
 end
 
+@native
 function TeamData.updateCount(self: TeamData, unitType: any, amount: number)
 	if unitType == nil then
 		return

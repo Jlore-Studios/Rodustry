@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: derived from Arc arc-core/src/arc/math/Rand.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-10. Changes: longs as 32-bit halves; no clock seed; int overloads renamed.
 
@@ -75,6 +74,7 @@ end
 -- hi, lo.
 --
 -- Subclasses should override this, as this is used by all other methods.
+@native
 function Rand.nextLong(self: Rand): (number, number)
 	local s1hi, s1lo = self.seed0hi, self.seed0lo
 	local s0hi, s0lo = self.seed1hi, self.seed1lo
@@ -143,6 +143,7 @@ end
 
 -- Returns a pseudo-random, uniformly distributed float value between 0.0 and 1.0 from this random number generator's
 -- sequence.
+@native
 function Rand.nextFloat(self: Rand): number
 	local hi = self:nextLong()
 	-- (float)((nextLong() >>> 40) * NORM_FLOAT): 24 bits, exact in a float.

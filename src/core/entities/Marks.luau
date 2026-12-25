@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: original file (GPL-3.0).
 -- Where the units that turrets aim at have been, tick by tick, written down once for all the turrets that look at the same one. A turret
 -- that has its target and waits for its next shot does nothing but turn after it. So it rests (AimRest.luau, Idle.luau), and what

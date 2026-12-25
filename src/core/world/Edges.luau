@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: derived from Mindustry core/src/mindustry/world/Edges.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-21. Changes: the three getFacingEdge forms are one dispatching function.
 
@@ -106,6 +105,7 @@ end
 -- getFacingEdge(block, tilex, tiley, other): the tile of a (possibly multiblock) block at
 -- (tilex, tiley) that faces other. getFacingEdge(tile, other) and
 -- getFacingEdge(building, otherBuilding) fall back to the tile itself when there is none.
+@native
 function Edges.getFacingEdge(a: any, b: any, c: any?, d: any?): any
 	if type(b) == "number" then
 		local block, other = a, d

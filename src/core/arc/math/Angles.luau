@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: derived from Arc arc-core/src/arc/math/Angles.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-10. Changes: floats rounded; overloads by type get their own names.
 --
@@ -111,6 +110,7 @@ function Angles.backwardDistance(angle1: number, angle2: number): number
 	return f32(360 - abs(f32(angle1 - angle2)))
 end
 
+@native
 local function angleDist(a: number, b: number): number
 	a = Mathf.mod(a, 360)
 	b = Mathf.mod(b, 360)
@@ -134,6 +134,7 @@ function Angles.clampRange(angle: number, dest: number, range: number): number
 	return if dst <= range then angle else Angles.moveToward(angle, dest, f32(dst - range))
 end
 
+@native
 function Angles.moveToward(angle: number, to: number, speed: number): number
 	local goal = to
 	-- Mathf.mod(angle, 360) and Mathf.mod(to, 360), which angleDist asks for too: a unit turns two or three times a tick
@@ -164,6 +165,7 @@ end
 
 -- angle(x, y): the angle in degrees from the origin to (x, y). angle(x, y, x2, y2): from (x, y) to (x2, y2).
 -- Each in [0, 360).
+@native
 function Angles.angle(x: number, y: number, x2: number?, y2: number?): number
 	if x2 == nil then
 		return Angles.angle(0, 0, x, y)

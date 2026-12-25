@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/distribution/Duct.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-18. Changes: none but that one that is empty or blocked rests (Idle.luau).
 
@@ -324,6 +323,7 @@ function DuctBuild.drawAt(self: any, x: number, y: number, bits: number, rotatio
 	end
 end
 
+@native
 function DuctBuild.updateTile(self: any)
 	local current = self.current
 	if current ~= nil and self.next ~= nil then
@@ -347,6 +347,7 @@ function DuctBuild.updateTile(self: any)
 end
 
 -- One rests that is empty, or whose item nobody takes (Idle.luau).
+@native
 function DuctBuild.idleFor(self: any): (number, number?, boolean?)
 	if
 		DuctRest.may(self, DuctBuild.updateTile)
@@ -367,6 +368,7 @@ function DuctBuild.catchUp(self: any, idle: any, from: number, to: number)
 	end
 end
 
+@native
 function DuctBuild.acceptItem(self: any, source: any, _item: any): boolean
 	if self.current ~= nil or self.items:total() ~= 0 then
 		return false
@@ -399,6 +401,7 @@ function DuctBuild.handleStack(self: any, item: any, amount: number, source: any
 	self.current = item
 end
 
+@native
 function DuctBuild.handleItem(self: any, source: any, item: any)
 	Idle.wake(self)
 	self.current = item

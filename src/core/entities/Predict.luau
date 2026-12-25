@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/Predict.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-23. Changes: one intercept for the overloads, one interceptHitbox; floats rounded per step.
 
@@ -33,6 +32,7 @@ local function hasHitbox(x: any): boolean
 end
 
 -- The two solutions, or nil. Java's returns them as a vector.
+@native
 local function quad(a: number, b: number, c: number): (number?, number)
 	if math.abs(a) < 1e-6 then
 		if math.abs(b) < 1e-6 and math.abs(c) < 1e-6 then
@@ -52,6 +52,7 @@ end
 
 -- Calculates the intercept of a stationary and moving target: the source, the target, the target's velocity (with the
 -- source's subtracted if needed) and the bullet's speed. The result is reused by the next call.
+@native
 local function solve(
 	srcx: number,
 	srcy: number,
@@ -88,6 +89,7 @@ local function solve(
 	return sol
 end
 
+@native
 function Predict.intercept(a: any, b: any, c: any, d: any, e: any, f: any, g: number?): Vec2.Vec2
 	if type(a) == "number" then
 		return solve(a, b, c, d, e, f, g :: number)

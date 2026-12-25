@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: original file (GPL-3.0).
 -- Which bodies of a layer overlap one of them: what PhysicsWorld asks its quad tree in Java. That tree is made anew in each tick, and
 -- to find 70 pairs that touch it looks at 1,850 bodies (bench's `fight`). This is a grid that is kept from tick to tick: a body is in
@@ -196,6 +195,7 @@ function BodyGrid.remove(self: BodyGrid, body: Body)
 end
 
 -- QuadTree.fill.
+@native
 function BodyGrid.fill(self: BodyGrid, list: Seq.Seq)
 	self.list = list
 	self.placed = false
@@ -227,6 +227,7 @@ function BodyGrid.fill(self: BodyGrid, list: Seq.Seq)
 end
 
 -- Everybody's place among the nodes, by where they were at the step's start.
+@native
 local function place(self: BodyGrid)
 	self.placed = true
 	local left, bottom, stripWidth, stripHeight = self.x, self.y, self.stripWidth, self.stripHeight
@@ -263,6 +264,7 @@ local function place(self: BodyGrid)
 end
 
 -- Whether the tree's walk comes to one body before it comes to another.
+@native
 local function before(self: BodyGrid, a: Body, b: Body): boolean
 	local levels = self.levels
 	local columns, rows = bit32.bxor(a.column, b.column), bit32.bxor(a.row, b.row)
@@ -317,6 +319,7 @@ local function reaches(self: BodyGrid, body: Body, x: number, y: number, right: 
 end
 
 -- QuadTree.intersect with a body's box: fills `out`, which is empty, with those of the others that come after it.
+@native
 function BodyGrid.intersect(self: BodyGrid, body: Body, out: Seq.Seq)
 	local bodyX, bodyY, radius, size = body.x, body.y, body.radius, body.hitSize
 	local x, y = f32(bodyX - radius), f32(bodyY - radius)

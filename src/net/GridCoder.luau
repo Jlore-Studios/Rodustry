@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: original file (GPL-3.0).
 -- Grids of a world's tiles in few bytes: which floor, which ore and which block each has. A tile is nearly always what one
 -- beside it is, and where it isn't, how the tiles around it lie says how likely that is. So for each tile, row by row, a few

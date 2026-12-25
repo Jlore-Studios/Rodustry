@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: derived from Mindustry core/src/mindustry/async/AvoidanceProcess.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-23. Changes: end() is end_(); each int[] of the world's size is a buffer of i32.
 
@@ -128,6 +127,7 @@ function AvoidanceProcess.begin(self: AvoidanceProcess)
 	end
 end
 
+@native
 function AvoidanceProcess.process(self: AvoidanceProcess)
 	-- double buffering; one buffer is always valid (not being updated)
 	local target = if self.swap then self.buffer1 else self.buffer2

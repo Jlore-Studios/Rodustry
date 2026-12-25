@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: derived from Mindustry core/src/mindustry/async/PhysicsProcess.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-23. Changes: end() is end_(); each layer's world updates in begin(), without threads, from a fixed seed.
 
@@ -167,6 +166,7 @@ local function hasLocal(bodies: Seq.Seq): boolean
 	return false
 end
 
+@native
 function PhysicsWorld.update(self: PhysicsWorld)
 	local begin = PerfCounter.nanos()
 	local client = vars().net:client()
@@ -330,6 +330,7 @@ local function untouched(self: PhysicsProcess): boolean
 	return true
 end
 
+@native
 function PhysicsProcess.begin(self: PhysicsProcess)
 	local physics = self.physics
 	if physics == nil then

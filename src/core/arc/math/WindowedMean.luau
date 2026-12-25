@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: derived from Arc arc-core/src/arc/math/WindowedMean.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-10. Changes: the field mean is meanField; values is a Luau array, from 1.
 
@@ -94,6 +93,7 @@ end
 
 -- adds a new sample to this mean. In case the window is full the oldest value will be replaced by this new value.
 -- @param value The value to add
+@native
 function WindowedMean.add(self: WindowedMean, value: number)
 	local values = self.values
 	if self.addedValues < #values then

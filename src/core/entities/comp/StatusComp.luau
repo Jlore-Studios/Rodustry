@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/comp/StatusComp.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the comp as a mixin; floats rounded per step.
 
@@ -165,6 +164,7 @@ function StatusComp.unapply(entity: any, effect: any)
 	end)
 end
 
+@native
 function StatusComp.isBoss(entity: any): boolean
 	return entity:hasEffect(StatusEffects.boss)
 end
@@ -255,6 +255,7 @@ function StatusComp.isGrounded(_entity: any): boolean
 	error("StatusComp: isGrounded is abstract", 2)
 end
 
+@native
 function StatusComp.update(entity: any)
 	if entity:isGrounded() and not entity.type.hovering then
 		--apply effect

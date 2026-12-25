@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: original file (GPL-3.0).
 -- Where the units of all teams are while the bullets are held against them (EntityCollisions.collideEntityGroup). Java's bullet asks the
 -- tree of units of each team but its own, in every tick, and of a hundred that ask some ninety find nobody: with sixteen teams that is
@@ -39,6 +38,7 @@ local present: any = nil
 -- Whether all are where they were put in, whether one may have moved since, and whether nobody can say.
 local filled, moved, unknown = false, false, false
 
+@native
 local function fill(): boolean
 	table.clear(lasts)
 	table.clear(units)
@@ -79,6 +79,7 @@ local function fill(): boolean
 end
 
 -- Whether every unit is where it was put in.
+@native
 local function still(): boolean
 	for i, unit in units do
 		if unit.x ~= xs[i] or unit.y ~= ys[i] or unit.hitSize ~= sizes[i] then
@@ -107,6 +108,7 @@ function UnitSquares.finish()
 end
 
 -- Whether no unit of a team other than this one has a box that overlaps a rectangle. False if nobody can say.
+@native
 function UnitSquares.empty(x: number, y: number, width: number, height: number, team: number): boolean
 	if not filled or moved then
 		if unknown then

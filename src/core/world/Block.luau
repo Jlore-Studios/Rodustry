@@ -1330,6 +1330,7 @@ function Block.bounds(self: Block, x: number, y: number, rect: any): any
 		:setCenter(f32(x * tilesize() + self.offset), f32(y * tilesize() + self.offset))
 end
 
+@native
 function Block.isMultiblock(self: Block): boolean
 	return self.size > 1
 end
@@ -1392,6 +1393,7 @@ function Block.placeBegan(_self: Block, _tile: any, _previous: Block, _builder: 
 function Block.placeEnded(_self: Block, _tile: any, _builder: any, _rotation: number, _config: any) end
 
 -- Called right before building of this block begins.
+@native
 function Block.beforePlaceBegan(_self: Block, _tile: any, _previous: Block) end
 
 -- Called when pick blocked in the editor.
@@ -1408,6 +1410,7 @@ local function overlayFloorClass(): any
 	return overlayFloorModule
 end
 
+@native
 function Block.isFloor(self: Block): boolean
 	return isA(self, floorClass())
 end

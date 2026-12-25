@@ -1012,7 +1012,7 @@ function CoreBuild.onProximityUpdate(self: any)
 		if other.tile == self.tile then
 			continue
 		end
-		self.storageCapacity += other.block.itemCapacity + other.proximity:sum(function(e: any): number
+		self.storageCapacity += other.block.itemCapacity + other.proximity:sum(@native function(e: any): number
 			return if self:owns(other, e) then e.block.itemCapacity else 0
 		end)
 	end
@@ -1086,6 +1086,7 @@ function CoreBuild.drawSelect(self: any)
 end
 
 -- owns(Building) and owns(Building core, Building tile).
+@native
 function CoreBuild.owns(self: any, a: any, b: any?): boolean
 	local core, tile = self, a
 	if b ~= nil then
@@ -1226,6 +1227,7 @@ function CoreBuild.read(self: any, read: any, revision: number)
 end
 
 -- Whether x is a CoreBlock: its class, or a superclass of its class, is CoreBlock.
+@native
 function CoreBlock.instanceOf(x: any): boolean
 	local mt = getmetatable(x)
 	while mt ~= nil do

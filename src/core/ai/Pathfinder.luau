@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: derived from Mindustry core/src/mindustry/ai/Pathfinder.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the thread's loop runs in the game update, on PathClock's ticks and steps; a preloaded field is searched cheapest tile first.
 
@@ -144,16 +143,19 @@ function PathTile.get(
 end
 
 -- scaled block health
+@native
 function PathTile.health(tile: number): number
 	return band(tile, 0xFF)
 end
 
 -- team of block, if applicable (0 by default)
+@native
 function PathTile.team(tile: number): number
 	return extract(tile, 8, 8)
 end
 
 -- general solid state
+@native
 function PathTile.solid(tile: number): boolean
 	return extract(tile, 16) ~= 0
 end
@@ -169,6 +171,7 @@ function PathTile.legSolid(tile: number): boolean
 end
 
 -- whether this block is near liquids
+@native
 function PathTile.nearLiquid(tile: number): boolean
 	return extract(tile, 19) ~= 0
 end
@@ -179,6 +182,7 @@ function PathTile.nearGround(tile: number): boolean
 end
 
 -- whether this block is near a solid object
+@native
 function PathTile.nearSolid(tile: number): boolean
 	return extract(tile, 21) ~= 0
 end
@@ -189,16 +193,19 @@ function PathTile.nearLegSolid(tile: number): boolean
 end
 
 -- whether this block is deep / drownable
+@native
 function PathTile.deep(tile: number): boolean
 	return extract(tile, 23) ~= 0
 end
 
 -- whether the floor damages
+@native
 function PathTile.damages(tile: number): boolean
 	return extract(tile, 24) ~= 0
 end
 
 -- whether all tiles nearby are deep
+@native
 function PathTile.allDeep(tile: number): boolean
 	return extract(tile, 25) ~= 0
 end
@@ -373,6 +380,7 @@ function Flowfield.getNextTile(self: any, from: any, diagonals: boolean?): any
 end
 
 -- The next tile to travel to for this flowfield, given the unit's avoidance id.
+@native
 function Flowfield.getNextTileInt(self: any, from: any, unitAvoidanceId: number): any
 	return vars().pathfinder:getTargetTile(from, self, true, unitAvoidanceId)
 end
@@ -391,6 +399,7 @@ function Flowfield.needsRefresh(self: any): boolean
 	return self.refreshRate == 0
 end
 
+@native
 function Flowfield.passable(self: any, pos: number): boolean
 	local amount = self.cost(self.team.id, readi32(vars().pathfinder.tiles, pos * 4))
 	-- edge case: naval reports costs of 6000+ for non-liquids, even though they are not technically passable
@@ -1121,6 +1130,7 @@ local NO_TILE = 128
 -- Not upstream's: packTile of every tile, for the loop of WorldLoadEvent. packTile asks each tile the same questions for
 -- each of its neighbors. This asks each tile once, which takes a third of the time: a big map's load was half that loop.
 -- Marking the neighbors of a solid tile as near a solid one isn't needed here, since each of them finds that by itself.
+@native
 function Pathfinder.packTiles(self: Pathfinder, tiles: any)
 	local width, count = Pathfinder.wwidth, self.tileCount
 	local height = Pathfinder.wheight
@@ -1362,6 +1372,7 @@ function Pathfinder.getField(self: Pathfinder, team: any, costType: number, fiel
 end
 
 -- Gets next tile to travel to. diagonals is true unless given.
+@native
 function Pathfinder.getTargetTile(
 	self: Pathfinder,
 	tile: any,

@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: derived from Mindustry core/src/mindustry/type/Weapon.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-18. Changes: bullet() and shoot() are bulletUnit and shootUnit.
 
@@ -381,6 +380,7 @@ function Weapon.draw(self: Weapon, unit: any, mount: any)
 	Draw.z(z)
 end
 
+@native
 function Weapon.range(self: Weapon): number
 	return self.bullet.range
 end
@@ -419,6 +419,7 @@ local function fastEnough(self: Weapon, unit: any): boolean
 	return velLen >= self.minShootVelocity and (self.maxShootVelocity == -1 or velLen <= self.maxShootVelocity)
 end
 
+@native
 function Weapon.update(self: Weapon, unit: any, mount: any)
 	local bullet = self.bullet
 	local can = unit:canShoot()

@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: derived from Mindustry core/src/mindustry/maps/filters/GenerateFilter.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-23. Changes: module form; a host may rest at each row; a tile that a filter leaves as it is isn't set again; a load applies filters together (applyAll).
 

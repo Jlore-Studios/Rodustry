@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: original file (GPL-3.0).
 -- A Tower Defense map's path: straight runs from corner to corner. How far along it a point is, what is at a distance
 -- along it, and which tiles it covers. Distances are world units but where they say tiles.
@@ -33,6 +32,7 @@ function TowerPath.new(corners: { { number } }): TowerPath
 end
 
 -- The run that a distance along the path is on, or the one before if it is at a corner. `near` is one that it was on a while ago.
+@native
 function TowerPath.run(self: TowerPath, along: number, near: number): number
 	local at = self.at
 	local run = if at[near] < along then near else 1
@@ -44,6 +44,7 @@ end
 
 -- The point a distance along the path. Before its start is the start, and past its end the end. `run` says that it is on that one or
 -- a later one.
+@native
 function TowerPath.point(self: TowerPath, along: number, run: number?): (number, number)
 	local xs, ys, at = self.xs, self.ys, self.at
 	for i = run or 1, #xs - 1 do
@@ -56,6 +57,7 @@ function TowerPath.point(self: TowerPath, along: number, run: number?): (number,
 end
 
 -- The nearest point of the path's part between two distances along it: how far along, and how far away. `run` is the run that `from` is on.
+@native
 function TowerPath.nearest(
 	self: TowerPath,
 	x: number,

@@ -377,6 +377,7 @@ function Floor.hasSurface(self: Floor): boolean
 	return not self.isLiquid and not self.solid
 end
 
+@native
 function Floor.isDeep(self: Floor): boolean
 	return self.drownTime > 0
 end
@@ -507,6 +508,7 @@ function Floor.doEdge(self: Floor, tile: any, otherTile: any, other: Floor): boo
 end
 
 -- Whether being on this floor can damage a unit.
+@native
 function Floor.damages(self: Floor): boolean
 	return self.damageTaken > 0 or (self.status ~= nil and self.status.damage > 0)
 end

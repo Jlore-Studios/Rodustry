@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: original file (GPL-3.0).
 -- Java's long (a 64-bit two's complement integer) on Luau's doubles, which hold only 53 bits exactly. A long is a pair
 -- of unsigned 32-bit numbers, hi and lo, passed and returned as two values so no table is allocated: Long.add(ahi,
@@ -127,25 +126,30 @@ function Long.compare(ahi: number, alo: number, bhi: number, blo: number): numbe
 	return 0
 end
 
+@native
 function Long.isNegative(hi: number, _lo: number): boolean
 	return hi >= TWO31
 end
 
+@native
 function Long.neg(hi: number, lo: number): (number, number)
 	return Long.add(bxor(hi, 0xffffffff), bxor(lo, 0xffffffff), 0, 1)
 end
 
+@native
 function Long.add(ahi: number, alo: number, bhi: number, blo: number): (number, number)
 	local lo = alo + blo
 	local carry = if lo >= TWO32 then 1 else 0
 	return (ahi + bhi + carry) % TWO32, lo % TWO32
 end
 
+@native
 function Long.sub(ahi: number, alo: number, bhi: number, blo: number): (number, number)
 	local nhi, nlo = Long.neg(bhi, blo)
 	return Long.add(ahi, alo, nhi, nlo)
 end
 
+@native
 function Long.mul(ahi: number, alo: number, bhi: number, blo: number): (number, number)
 	local hi, lo = mul32wide(alo, blo)
 	return (hi + mul32(ahi, blo) + mul32(alo, bhi)) % TWO32, lo
@@ -201,6 +205,7 @@ end
 
 -- Unsigned a / b and a % b, for 0 < b <= 2^63 and a < 2^64, by shifting and subtracting a bit at a time: the
 -- remainder stays under b, so doubling it stays under 2^64.
+@native
 local function udivmod(ahi: number, alo: number, bhi: number, blo: number): (number, number, number, number)
 	local qhi, qlo, rhi, rlo = 0, 0, 0, 0
 	for i = 63, 0, -1 do

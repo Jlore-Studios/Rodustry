@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: derived from Mindustry core/src/mindustry/logic/ConditionOp.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-23. Changes: plain-table constants, each with its functions; test takes the constant first.
 
@@ -48,7 +47,7 @@ local function add(name: string, symbol: string, fn: (number, number) -> boolean
 	ConditionOp[name] = op
 end
 
-add("equal", "==", function(a, b)
+add("equal", "==", @native function(a, b)
 	return math.abs(a - b) < 0.000001
 end, function(a, b)
 	return Structs.eq(a, b)
@@ -58,7 +57,7 @@ add("notEqual", "not", function(a, b)
 end, function(a, b)
 	return not Structs.eq(a, b)
 end)
-add("lessThan", "<", function(a, b)
+add("lessThan", "<", @native function(a, b)
 	return a < b
 end)
 add("lessThanEq", "<=", function(a, b)

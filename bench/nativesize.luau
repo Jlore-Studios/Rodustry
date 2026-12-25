@@ -11,7 +11,7 @@ local nativesize = {}
 
 -- **The most that the port's native code may take, in MB.** Roblox stops at a limit that it doesn't publish and interprets the rest without
 -- a word. To lower it: change it here, then `lune run bench/native-choose measure` and `mark --mb` with somewhat less than it.
-nativesize.LIMIT = 3
+nativesize.LIMIT = 2.4
 
 nativesize.PER_INSTRUCTION = 61
 -- The helpers that Luau puts in each module's native code, and what is left of its last page on average.

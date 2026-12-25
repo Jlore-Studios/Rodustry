@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: derived from Arc arc-core/src/arc/math/geom/Vec2.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-10. Changes: floats rounded per step; overloads dispatch on arguments.
 
@@ -69,6 +68,7 @@ Vec2.Y = Vec2.new(0, 1)
 Vec2.ZERO = Vec2.new(0, 0)
 
 -- trns(angle, amount): (amount, 0) rotated by angle degrees. trns(angle, x, y): (x, y) rotated by angle degrees.
+@native
 function Vec2.trns(self: Vec2, angle: number, a: number, b: number?): Vec2
 	-- set(a, b or 0), then rotate(angle).
 	local y = b or 0
@@ -98,17 +98,20 @@ function Vec2.cpy(self: Vec2): Vec2
 	return Vec2.new(self)
 end
 
+@native
 function Vec2.len(self: Vec2): number
 	local x, y = self.x, self.y
 	return f32(sqrt(f32(f32(x * x) + f32(y * y))))
 end
 
+@native
 function Vec2.len2(self: Vec2): number
 	local x, y = self.x, self.y
 	return f32(f32(x * x) + f32(y * y))
 end
 
 -- set(v): the components of a Vec2, a Position or a Vec3. set(x, y): the given components.
+@native
 function Vec2.set(self: Vec2, a: any, b: number?): Vec2
 	if b ~= nil then
 		self.x = a
@@ -171,6 +174,7 @@ function Vec2.dot(self: Vec2, a: any, b: number?): number
 end
 
 -- scl(scalar): scales by a scalar. scl(x, y): by each component. scl(v): by a Vec2's components.
+@native
 function Vec2.scl(self: Vec2, a: any, b: number?): Vec2
 	local sx, sy
 	if b ~= nil then
@@ -283,6 +287,7 @@ function Vec2.setLength(self: Vec2, len: number): Vec2
 end
 
 -- Sets the length of this vector, from the square of the desired length. Does nothing if this vector is zero.
+@native
 function Vec2.setLength2(self: Vec2, len2: number): Vec2
 	local oldLen2 = self:len2()
 	if oldLen2 == 0 or oldLen2 == len2 then
@@ -550,6 +555,7 @@ end
 
 -- epsilonEquals(other, epsilon?): whether another Vec2 is within epsilon of this one on each axis.
 -- epsilonEquals(x, y, epsilon?): whether (x, y) is. Epsilon defaults to Mathf.FLOAT_ROUNDING_ERROR.
+@native
 function Vec2.epsilonEquals(self: Vec2, a: any, b: number?, c: number?): boolean
 	local x, y, epsilon
 	if type(a) == "number" then
@@ -566,10 +572,12 @@ function Vec2.epsilonEquals(self: Vec2, a: any, b: number?, c: number?): boolean
 	return not (abs(f32(y - self.y)) > epsilon)
 end
 
+@native
 function Vec2.isNaN(self: Vec2): boolean
 	return self.x ~= self.x or self.y ~= self.y
 end
 
+@native
 function Vec2.isInfinite(self: Vec2): boolean
 	return abs(self.x) == math.huge or abs(self.y) == math.huge
 end
@@ -582,6 +590,7 @@ function Vec2.isUnit(self: Vec2, margin: number?): boolean
 end
 
 -- isZero(): whether this vector is exactly zero. isZero(margin): whether its squared length is below margin.
+@native
 function Vec2.isZero(self: Vec2, margin: number?): boolean
 	if margin ~= nil then
 		return self:len2() < margin

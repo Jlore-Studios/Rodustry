@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: original file (GPL-3.0).
 -- zlib streams (RFC 1950) around deflate (RFC 1951), as java.util.zip's Inflater and Deflater read and write them:
 -- Mindustry's maps, saves and schematics are zlib streams. Zlib.inflate reads any valid stream (stored, fixed and
@@ -112,6 +111,7 @@ local CLEN_ORDER = { 16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 
 local MOD_ADLER = 65521
 
 -- The Adler-32 checksum of `length` bytes of `data` from `offset`.
+@native
 function Zlib.adler32(data: buffer, offset: number?, length: number?): number
 	local from = offset or 0
 	local to = from + (length or (buffer.len(data) - from)) - 1
@@ -230,6 +230,7 @@ function Zlib.inflateRaw(data: buffer, offset: number, length: number, most: num
 	end
 
 	local bitBuf, bitCount = 0, 0
+	@native
 	local function bits(need: number): number
 		while bitCount < need do
 			if pos >= limit then
@@ -246,6 +247,7 @@ function Zlib.inflateRaw(data: buffer, offset: number, length: number, most: num
 	end
 
 	-- unused: what's wrong with bits that are no code's.
+	@native
 	local function decode(h: Huffman, unused: string): number
 		local code, first, index = 0, 0, 0
 		local counts, symbols = h.counts, h.symbols
@@ -262,6 +264,7 @@ function Zlib.inflateRaw(data: buffer, offset: number, length: number, most: num
 		error("zlib: " .. unused, 0)
 	end
 
+	@native
 	local function codes(lit: Huffman, dist: Huffman)
 		while true do
 			local sym = decode(lit, "invalid literal/length code")
@@ -834,6 +837,7 @@ local CONFIG: { { good: number, lazy: number, nice: number, chain: number, slow:
 	{ good = 32, lazy = 258, nice = 258, chain = 4096, slow = true },
 }
 
+@native
 local function compress(w: Writer, input: buffer, level: number)
 	local n = buffer.len(input)
 	-- A match is compared past the end of the data, into zeros.
@@ -855,6 +859,7 @@ local function compress(w: Writer, input: buffer, level: number)
 	-- Where zlib's 64K window starts in the data: a position at or before it can't be matched.
 	local base = 0
 
+	@native
 	local function tally(dist: number, lc: number): boolean
 		buffer.writeu32(syms, symNext * 4, dist + lc * 65536)
 		symNext += 1
@@ -1012,6 +1017,7 @@ local function compress(w: Writer, input: buffer, level: number)
 	-- The longest match for the string at strStart along the chain from curMatch, if longer than prevLength: its
 	-- length and start.
 	local matchStart = 0
+	@native
 	local function longestMatch(strStart: number, curMatch: number, prevLength: number): number
 		local chainLength = config.chain
 		local bestLen = prevLength

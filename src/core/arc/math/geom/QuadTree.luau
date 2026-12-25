@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: derived from Arc arc-core/src/arc/math/geom/QuadTree.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-10. Changes: floats rounded per step; intersect(Boolf) is intersectBoolf.
 
@@ -101,6 +100,7 @@ local function makeChildren(self: QuadTree)
 	self.nearBottom, self.middleY, self.farTop = near.y, far.y, f32(far.y + far.height)
 end
 
+@native
 function QuadTree.split(self: QuadTree)
 	if not self.leaf or self.bounds.width <= QuadTree.minNodeSize or self.bounds.height <= QuadTree.minNodeSize then
 		return
@@ -149,6 +149,7 @@ function QuadTree.unsplit(self: QuadTree)
 end
 
 -- Inserts an object into this node or its child nodes. This will split a leaf node if it exceeds the object limit.
+@native
 function QuadTree.insert(self: QuadTree, obj: QuadTreeObject): QuadTree?
 	local x, y, width, height
 	if self.hitbox == QuadTree.hitbox and obj.hitbox == sized.hitbox then
@@ -348,6 +349,7 @@ local function clearChild(child: QuadTree)
 end
 
 -- Removes all objects.
+@native
 function QuadTree.clear(self: QuadTree)
 	local objects = self.objects
 	if objects.size > 0 then
@@ -363,6 +365,7 @@ function QuadTree.clear(self: QuadTree)
 	self.leaf = true
 end
 
+@native
 function QuadTree.getFittingChild(self: QuadTree, boundingBox: Rect.Rect): QuadTree?
 	local bounds = self.bounds
 	local verticalMidpoint = f32(bounds.x + f32(bounds.width / 2))
@@ -399,6 +402,7 @@ local function children(self: QuadTree): (QuadTree, QuadTree, QuadTree, QuadTree
 end
 
 -- intersect, with the rectangle's far edges in place of its size.
+@native
 local function walk(
 	self: QuadTree,
 	x: number,
@@ -511,6 +515,7 @@ end
 -- intersect(x, y, width, height, out) and intersect(rect, out): with out a Cons (a function), processes objects that
 -- may intersect the given rectangle; this will never result in false positives. With out a Seq, fills it with any
 -- objects that may intersect the given rectangle.
+@native
 function QuadTree.intersect(self: QuadTree, a: any, b: any, c: number?, d: number?, e: any)
 	if self.totalObjects == 0 then
 		return

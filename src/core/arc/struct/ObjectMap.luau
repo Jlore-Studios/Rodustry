@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: derived from Arc arc-core/src/arc/struct/ObjectMap.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-10. Changes: translated to Luau.
 
@@ -184,11 +183,13 @@ function ObjectMap.new(a: any?, loadFactor: number?): ObjectMap
 end
 
 -- Where key's search starts, from 0: its hash, spread by Fibonacci hashing over the table.
+@native
 function ObjectMap.place(self: ObjectMap, item: any): number
 	return fibonacci(Obj.hashCode(item), self.shift)
 end
 
 -- The key's index (from 0) if it is in the table, or -(index + 1) of the empty slot its search ended at.
+@native
 function ObjectMap.locateKey(self: ObjectMap, key: any): number
 	if key == nil then
 		error("key cannot be null.", 3)
@@ -319,6 +320,7 @@ end
 
 -- get(key): key's value, or nil if the map has no such key. get(key, defaultValue): defaultValue in its place, and
 -- for a nil key too.
+@native
 function ObjectMap.get(self: ObjectMap, key: any, ...: any): any
 	if select("#", ...) > 0 then
 		local defaultValue = ...

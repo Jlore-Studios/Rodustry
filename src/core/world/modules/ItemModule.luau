@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: derived from Mindustry core/src/mindustry/world/modules/ItemModule.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-12. Changes: data and storage.
 
@@ -291,6 +290,7 @@ function ItemModule.isEmpty(self: ItemModule): boolean
 	return self.totalField == 0
 end
 
+@native
 function ItemModule.total(self: ItemModule): number
 	return self.totalField
 end
@@ -325,6 +325,7 @@ function ItemModule.take(self: ItemModule): any?
 	return nil
 end
 
+@native
 function ItemModule.get(self: ItemModule, item: any): number
 	local id = if type(item) == "number" then item else item.id
 	return self.items[id + 1]
@@ -346,6 +347,7 @@ function ItemModule.turn(self: ItemModule, times: number)
 end
 
 -- The item that take would give next, which stays. A take after it goes on from there.
+@native
 function ItemModule.next(self: ItemModule): any?
 	local items = self.items
 	for i = 1, #items do
@@ -390,6 +392,7 @@ function ItemModule.add(self: ItemModule, stacks: any, amount: number?)
 	end
 end
 
+@native
 function ItemModule.addAt(self: ItemModule, index: number, amount: number)
 	stirBy(self, index + 1, amount)
 	self.items[index + 1] += amount
@@ -418,6 +421,7 @@ end
 
 -- remove(item, amount), remove(ItemStack[]), remove(ItemSeq), remove(Iterable) and remove(ItemStack): one method
 -- told apart as add's are, with a bare stack last.
+@native
 function ItemModule.remove(self: ItemModule, stacks: any, amount: number?)
 	if amount ~= nil then
 		local item: any = stacks
@@ -469,6 +473,7 @@ function ItemModule.checkArrayCapacity(self: ItemModule, size: number)
 	self.flow = nil
 end
 
+@native
 function ItemModule.write(self: ItemModule, write: any)
 	local amount = 0
 	for _, item in self.items do

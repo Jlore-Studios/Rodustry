@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/comp/LegsComp.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-23. Changes: resetLegs' two are one method, and update() has Luau's vectors for places.
 
@@ -46,6 +45,7 @@ local straightVec = Vec2.new()
 
 -- at.sub(from).clampLength(min, max).add(from): each leg's joint and foot are held twice an update. Here and in update(), a place
 -- is a Luau vector, whose sums and products are floats, each rounded as Java's are.
+@native
 local function hold(at: vector, from: vector, min: number, max: number): vector
 	local way = at - from
 	local squares = way * way
@@ -109,6 +109,7 @@ local vars = lazy(function(): any
 	return (require :: any)("../../Vars")
 end)
 
+@native
 function LegsComp.solidity(entity: any): ((number, number) -> boolean)?
 	if entity:ignoreSolids() then
 		return nil
@@ -116,6 +117,7 @@ function LegsComp.solidity(entity: any): ((number, number) -> boolean)?
 	return if entity.type.allowLegStep then EntityCollisions.legsSolid else EntityCollisions.solid
 end
 
+@native
 function LegsComp.drownFloor(entity: any): any
 	return entity.lastDeepFloor
 end
@@ -399,6 +401,7 @@ function LegsComp.legAngle(entity: any, index: number): number
 	return entity:defaultLegAngle(index)
 end
 
+@native
 function LegsComp.defaultLegAngle(entity: any, index: number): number
 	local step = f32(360 / #entity.legs)
 	return f32(f32(entity.baseRotation + f32(step * index)) + f32(step / 2))

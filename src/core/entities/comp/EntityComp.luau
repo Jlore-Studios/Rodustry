@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/comp/EntityComp.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the comp as a mixin (docs/ENTITY_COMPONENTS.md).
 
@@ -37,6 +36,7 @@ local function isUnit(entity: any): boolean
 	return entity.components ~= nil and entity.components.UnitComp == true
 end
 
+@native
 function EntityComp.isAdded(entity: any): boolean
 	return entity.added
 end
@@ -57,6 +57,7 @@ function EntityComp.isLocal(entity: any): boolean
 	return entity == player or (entity.controller == player and isUnit(entity))
 end
 
+@native
 function EntityComp.isRemote(entity: any): boolean
 	return isUnit(entity) and entity:isPlayer() and not entity:isLocal()
 end

@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: original file (GPL-3.0).
 -- Conveyors that work, all in a few lists. A server's base has thousands of them, each a table of some hundred fields with five more under
 -- it, all over the memory, and what an update of one costs is mostly to fetch and to call those. A conveyor that only carries has
@@ -202,6 +201,7 @@ end
 
 -- A pass over `len` items of which none reaches the end, as updateTile has it: none comes nearer to the one before it than SPACE, nor
 -- beyond nextMax.
+@native
 local function advance(ys: vector, len: number, moved: number, nextMax: number): vector
 	local y1, y2, y3 = ys.x, ys.y, ys.z
 	local ahead = 0
@@ -230,6 +230,7 @@ local function advance(ys: vector, len: number, moved: number, nextMax: number):
 end
 
 -- What the updates of the passes up to this one do to one that rests (BeltRest.catchUp).
+@native
 local function catch(flow: Flow, slot: number, to: number)
 	local from = flow.since[slot]
 	if from >= to then
@@ -298,6 +299,7 @@ local function rouseTail(flow: Flow, slot: number)
 end
 
 -- Those that wait for it to change.
+@native
 local function rouseWaiting(flow: Flow, slot: number)
 	local waits = flow.waits[slot]
 	if waits ~= ZERO then
@@ -357,6 +359,7 @@ local function takes(flow: Flow, slot: number, side: number): boolean
 end
 
 -- ConveyorBuild.handleItem, from the conveyor here that has the slot `source`, or 0 for any other building.
+@native
 local function take(flow: Flow, slot: number, side: number, item: number, source: number, x: number)
 	local free = flow.states[slot] == FREE
 	if free then
@@ -409,6 +412,7 @@ local function nextOf(flow: Flow, slot: number): number
 end
 
 -- How many ticks it is FREE for after its step (BeltRest's free).
+@native
 local function free(flow: Flow, slot: number, len: number): number
 	local ys = flow.ys[slot]
 	local first = ys.x
@@ -503,6 +507,7 @@ local function waitsFor(flow: Flow, slot: number): boolean
 end
 
 -- After a step, or as it comes in: when it has its next one (BeltRest.after).
+@native
 local function settle(flow: Flow, slot: number, len: number, still: boolean)
 	flow.plain[slot] = false
 	local state, ticks = MOVING, 0
@@ -740,6 +745,7 @@ end
 
 -- A step of one whose items follow each other so closely that it can't rest, and of which none reaches the end now: most steps are such. False
 -- if it is another, and nothing is done.
+@native
 local function run(flow: Flow, slot: number, pass: number, delta: number): boolean
 	local pace, ys, len = flow.paces[slot], flow.ys[slot], flow.lens[slot]
 	if pace.delta ~= delta then
@@ -784,6 +790,7 @@ local function run(flow: Flow, slot: number, pass: number, delta: number): boole
 end
 
 -- An update of the one in this place, in its turn. False if it needs one of its own, as an ordinary conveyor.
+@native
 function BeltFlow.step(idle: Idle.Idle, slot: number): boolean
 	local flow: Flow = idle.flow
 	local pass, delta = idle.pass, Time.delta
@@ -1186,6 +1193,7 @@ end
 -- What ConveyorBuild's sideOf says.
 local BEHIND, NEVER = 0, 2
 
+@native
 local function acceptItem(self: any, source: any, sideOf: (any, any) -> number): boolean
 	local flow: Flow, slot = self.flow, self.flowSlot
 	if flow.lens[slot] >= CAPACITY then
@@ -1284,7 +1292,7 @@ end
 -- from what faces it and from conveyors.
 function BeltFlow.join(class: any, sideOf: (any, any) -> number, only: ((source: any) -> boolean)?)
 	local own: { [any]: any } = { handleItem = handleItem, write = write, writeBase = writeBase }
-	own.acceptItem = function(self: any, source: any): boolean
+	own.acceptItem = @native function(self: any, source: any): boolean
 		return acceptItem(self, source, sideOf) and (only == nil or self.side == BEHIND or only(source))
 	end
 	local here = {}

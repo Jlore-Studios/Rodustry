@@ -33,6 +33,7 @@ function CounterInputStream.skip(self: CounterInputStream, l: number): number
 	return skipped
 end
 
+@native
 function CounterInputStream.read(self: CounterInputStream, bytes: buffer?, offset: number?, length: number?): number
 	if bytes == nil then
 		self.count += 1

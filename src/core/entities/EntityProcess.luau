@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: original file (GPL-3.0).
 -- Assembles entity classes from their components, as upstream's annotation processor does when Mindustry is built
 -- (annotations/src/main/java/mindustry/annotations/entity/EntityProcess.java; docs/ENTITY_COMPONENTS.md has the
@@ -192,7 +191,7 @@ local function chain(functions: { (...any) -> ...any }, method: string): (...any
 		return functions[1]
 	elseif method == "update" then
 		-- it has no arguments, and a unit's twenty run in every tick
-		return function(self: any)
+		return @native function(self: any)
 			for i = 1, count do
 				functions[i](self)
 			end
@@ -234,6 +233,7 @@ local function sortedMethods(components: { any }): { string }
 end
 
 -- Whether an entity has a component: Java's `x instanceof Velc`, by the component's name.
+@native
 function EntityProcess.is(x: any, name: string): boolean
 	if type(x) ~= "table" then
 		return false

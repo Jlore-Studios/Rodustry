@@ -82,6 +82,7 @@ end
 
 -- read(): the next inflated byte, or -1 at the end. read(b, off, len): up to len inflated bytes into b from off, the
 -- number read, 0 when len is 0, or -1 at the end.
+@native
 function InflaterInputStream.read(self: InflaterInputStream, b: buffer?, off: number?, len: number?): number
 	-- What is asked for is there, with more after it: whatever may be wrong with the stream comes later (ready). A map's
 	-- save is read a few bytes at a time.

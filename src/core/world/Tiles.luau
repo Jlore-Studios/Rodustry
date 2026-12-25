@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: derived from Mindustry core/src/mindustry/world/Tiles.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-12. Changes: Java's long[] tmp states are Luau buffers, 8 bytes an entry; a host may rest between rows (Threads.rest).
 
@@ -119,6 +118,7 @@ function Tiles.setPuddle(self: Tiles, pos: number, p: any)
 	self.puddles[pos + 1] = p
 end
 
+@native
 function Tiles.getFire(self: Tiles, pos: number): any
 	return self.fires[pos + 1]
 end
@@ -163,11 +163,13 @@ end
 
 -- Whether these coordinates are in bounds: in(x, y), which Luau keeps as a keyword, takes its parameters'
 -- type as a suffix (CLAUDE.md, rule 3).
+@native
 function Tiles.inInt(self: Tiles, x: number, y: number): boolean
 	return x >= 0 and x < self.width and y >= 0 and y < self.height
 end
 
 -- A tile at coordinates, or nil if out of bounds.
+@native
 function Tiles.get(self: Tiles, x: number, y: number): any
 	if x < 0 or x >= self.width or y < 0 or y >= self.height then
 		return nil
@@ -191,6 +193,7 @@ function Tiles.getc(self: Tiles, x: number, y: number): any
 end
 
 -- A tile at an iteration index [0, width * height].
+@native
 function Tiles.geti(self: Tiles, idx: number): any
 	return self.array[idx + 1]
 end
@@ -241,7 +244,7 @@ end
 Tiles.__iter = function(self: Tiles): () -> (number?, any)
 	local size = self.width * self.height
 	local index = 0
-	return function()
+	return @native function()
 		if index >= size then
 			return nil, nil
 		end

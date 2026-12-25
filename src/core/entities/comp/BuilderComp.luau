@@ -102,10 +102,12 @@ local function lacks(core: any, requirements: { any }, needed: (stack: any) -> n
 	return false
 end
 
+@native
 function BuilderComp.canBuild(entity: any): boolean
 	return entity.type.buildSpeed > 0 and entity.buildSpeedMultiplier > 0
 end
 
+@native
 function BuilderComp.update(entity: any)
 	entity:updateBuildLogic()
 end

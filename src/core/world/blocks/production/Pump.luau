@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/production/Pump.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-18. Changes: none but the language's.
 
@@ -194,6 +193,7 @@ function PumpBuild.onProximityUpdate(self: any)
 	end
 end
 
+@native
 function PumpBuild.shouldConsume(self: any): boolean
 	local liquidDrop = self.liquidDrop
 	return liquidDrop ~= nil

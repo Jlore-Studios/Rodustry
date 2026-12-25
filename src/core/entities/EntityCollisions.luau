@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/EntityCollisions.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-23. Changes: floats rounded per step; collide(EntityGroup) is collideEntityGroup.
 
@@ -93,10 +92,10 @@ function EntityCollisions.new(): EntityCollisions
 		} :: Fields,
 		EntityCollisions
 	)
-	self.hitCons = function(solid: any)
+	self.hitCons = @native function(solid: any)
 		updateCollision(self, solid)
 	end
-	self.treeCons = function(tree: any)
+	self.treeCons = @native function(tree: any)
 		tree:intersect(self.r2, self.arrOut)
 	end
 	return self
@@ -116,6 +115,7 @@ end
 
 -- A coordinate after a move's steps in its direction, and the smallest and the largest near edge of the boxes that moveDelta would look
 -- around with, all as it rounds them.
+@native
 local function steps(at: number, half: number, delta: number): (number, number, number)
 	local low, high = math.huge, -math.huge
 	local sign = if delta < 0 then -1 else 1
@@ -131,6 +131,7 @@ end
 
 -- The whole of a move, if nothing solid is on its way. False if something may be: then nothing was changed.
 -- r1 is the entity's tile hitbox, a square around it.
+@native
 local function pass(self: EntityCollisions, entity: any, deltax: number, deltay: number, solidCheck: SolidPred): boolean
 	if math.abs(deltax) > tilesize or math.abs(deltay) > tilesize then
 		return false
@@ -184,6 +185,7 @@ local function pass(self: EntityCollisions, entity: any, deltax: number, deltay:
 end
 
 -- move(entity, deltax, deltay) and move(entity, deltax, deltay, solidCheck).
+@native
 function EntityCollisions.move(
 	self: EntityCollisions,
 	entity: any,
@@ -323,6 +325,7 @@ function EntityCollisions.overlapsTile(self: EntityCollisions, rect: Rect.Rect, 
 	return false
 end
 
+@native
 function EntityCollisions.updatePhysics(_self: EntityCollisions, group: any)
 	group:fillTree()
 
@@ -338,6 +341,7 @@ function EntityCollisions.updatePhysics(_self: EntityCollisions, group: any)
 	end
 end
 
+@native
 function EntityCollisions.legsSolid(x: number, y: number): boolean
 	local tile = world():tile(x, y)
 	return tile == nil or tile:legSolid()
@@ -348,6 +352,7 @@ function EntityCollisions.waterSolid(x: number, y: number): boolean
 	return tile == nil or tile:solid() or not tile:floor().isLiquid
 end
 
+@native
 function EntityCollisions.solid(x: number, y: number): boolean
 	-- world.tile(x, y), in place: a unit that moves asks for eighteen tiles
 	local tile = vars().world.tiles:get(x, y)
@@ -493,6 +498,7 @@ local function listed(solid: any, box: Rect.Rect, out: Seq.Seq): boolean
 	return true
 end
 
+@native
 function updateCollision(self: EntityCollisions, solid: any)
 	local r1, r2, arrOut = self.r1, self.r2, self.arrOut
 	arrOut:clear()

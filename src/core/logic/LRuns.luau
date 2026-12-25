@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: original file (GPL-3.0).
 -- What the commonest instructions of a program do, made ready once: a processor runs the same few hundred times a second. An instruction's
 -- `run` (LExecutor.luau) finds out anew each time what its operation is, and whether what it senses with is an item or a property,

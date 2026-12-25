@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: derived from Arc arc-core/src/arc/math/geom/Rect.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-10. Changes: floats rounded per step; overloads dispatch on arguments.
 
@@ -66,6 +65,7 @@ Rect.tmp2 = Rect.new()
 
 -- setCentered(x, y, size): a size by size square centered on (x, y). setCentered(x, y, width, height): a width by
 -- height rectangle centered there.
+@native
 function Rect.setCentered(self: Rect, x: number, y: number, width: number, height: number?): Rect
 	local h = if height == nil then width else height
 	-- set, in place: every hitbox comes through here (bench/)
@@ -223,6 +223,7 @@ function Rect.contains(a: any, b: any, c: number?, d: number?, e: number?, f: nu
 end
 
 -- overlaps(r): whether this rectangle overlaps the other rectangle. overlaps(rx, ry, rwidth, rheight): the box.
+@native
 function Rect.overlaps(self: Rect, a: any, ry: number?, rwidth: number?, rheight: number?): boolean
 	local rx: number, rw: number, rh: number, y: number
 	if type(a) == "number" then

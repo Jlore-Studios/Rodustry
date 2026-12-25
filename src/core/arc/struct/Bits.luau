@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: derived from Arc arc-core/src/arc/struct/Bits.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-10. Changes: a long word is two unsigned 32-bit halves; renames below.
 --
@@ -75,6 +74,7 @@ function Bits.setBits(self: Bits, other: Bits)
 	table.move(other.bits, 1, 2 * length, 1, self.bits)
 end
 
+@native
 function Bits.get(self: Bits, index: number): boolean
 	local word = rshift(index, 6)
 	local bits = self.bits
@@ -182,6 +182,7 @@ function Bits.flip(self: Bits, index: number)
 end
 
 -- Java's clear(index), and clear() with no index: every bit.
+@native
 function Bits.clear(self: Bits, index: number?)
 	local bits = self.bits
 	if index == nil then

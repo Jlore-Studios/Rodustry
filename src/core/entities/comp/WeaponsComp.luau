@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/comp/WeaponsComp.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the comp as a mixin; mounts is an array from 1.
 
@@ -124,6 +123,7 @@ function WeaponsComp.remove(entity: any)
 end
 
 -- Update shooting and rotation for this unit.
+@native
 function WeaponsComp.update(entity: any)
 	for _, mount in entity.mounts do
 		mount.weapon:update(entity, mount)

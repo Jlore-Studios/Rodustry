@@ -74,7 +74,7 @@ local function primitive(method: string): Kind
 		read = function(read)
 			return read[method](read)
 		end,
-		write = function(write, value)
+		write = @native function(write, value)
 			write[method](write, value)
 		end,
 	}
@@ -102,7 +102,7 @@ local function typed(reader: string, writer: string, mutates: boolean?): Kind
 			else function(read)
 				return typeIO()[reader](read)
 			end,
-		write = function(write, value)
+		write = @native function(write, value)
 			typeIO()[writer](write, value)
 		end,
 	}
@@ -177,7 +177,7 @@ local function nearest(value: number, steps: number): number
 end
 
 local function rounded(steps: number): Write
-	return function(write, value)
+	return @native function(write, value)
 		write:f(nearest(value, steps))
 	end
 end
@@ -350,6 +350,7 @@ function EntityIO.define(class: any, entity: Fields)
 		self:afterSync()
 	end
 
+	@native
 	function class.writeSync(self: any, write: any)
 		local short = EntityIO.short
 		for _, step in saved().sync() :: { Step } do

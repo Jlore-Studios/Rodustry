@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: derived from Arc arc-core/src/arc/struct/LongMap.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-10. Changes: each long key is two 32-bit halves; IntMap's translation.
 
@@ -183,12 +182,14 @@ end
 
 -- Where a key's search starts, from 0: (int)((key ^ key >>> 32) * 0x9E3779B97F4A7C15L >>> shift). The shift is over
 -- 32, so this is the product's high half shifted right by shift - 32.
+@native
 function LongMap.place(self: LongMap, hi: number, lo: number): number
 	local productHi = Long.mul(hi, bit32.bxor(lo, hi), GOLDEN_HI, GOLDEN_LO)
 	return bit32.rshift(productHi, self.shift - 32)
 end
 
 -- The key's index (from 0) if it is in the table, or -(index + 1) of the empty slot its search ended at.
+@native
 local function locateKey(self: LongMap, hi: number, lo: number): number
 	local keyTable, mask = self.keyTable, self.mask
 	local i = self:place(hi, lo)
@@ -287,6 +288,7 @@ end
 
 -- get(hi, lo): the key's value, or nil if the map has no such key. get(hi, lo, defaultValue): defaultValue in its
 -- place.
+@native
 function LongMap.get(self: LongMap, hi: number, lo: number, ...: any): any
 	local defaultValue = if select("#", ...) > 0 then ... else nil
 	if hi == 0 and lo == 0 then

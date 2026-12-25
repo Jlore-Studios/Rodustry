@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: original file (GPL-3.0).
 -- Buildings that rest. Most of a large base does nothing: another update of a bridge without items, or of a turret without
 -- a target, would leave everything as it is. Upstream updates them all the same. Here Groups.build passes over a building
@@ -214,6 +213,7 @@ end
 --#region waking
 
 -- BuildingComp.update counts this down whatever it is.
+@native
 local function countBoost(idle: Idle, build: any, place: number, to: number)
 	local left, deltas = build.timeScaleDuration, idle.deltas
 	local from = idle.boosts[place]
@@ -251,6 +251,7 @@ local function lightNow(): number
 end
 
 -- Of a building that rests: does what it owes up to this pass.
+@native
 local function settle(idle: Idle, build: any, place: number)
 	if idle.flows[place] then
 		beltFlow.leave(build)
@@ -314,6 +315,7 @@ local function rescale(idle: Idle, place: number, scale: number)
 end
 
 -- It doesn't rest any more, and its power graph asks it again.
+@native
 local function stand(idle: Idle, place: number, soon: boolean?)
 	idle.untils[place] = if soon then -2 elseif idle.untils[place] > 0 and idle.sure[place] then WOKEN else 0
 	if next(untouched) ~= nil then
@@ -327,6 +329,7 @@ end
 Idle.stand = stand
 
 -- Has it updated again from its next turn on, which is in this pass if that hasn't come to it yet.
+@native
 function Idle.wake(build: any)
 	if hushed then
 		return
@@ -434,6 +437,7 @@ end
 
 -- The building itself is about to change, not just what it holds: its team, its place, its config, whether it is enabled. Wakes it,
 -- and all whose updates may depend on it.
+@native
 function Idle.changed(build: any)
 	if making then
 		return
@@ -527,6 +531,7 @@ local function ends(build: any, now: number): number
 end
 
 -- It has got that boost, or the one that it has lasts longer. A rest that this one's end would have ended goes on until then.
+@native
 function Idle.lasts(build: any)
 	local group = builds()
 	local idle = if group ~= nil then group.idle else nil
@@ -838,6 +843,7 @@ end
 -- What idleFor begins with: watches the building's own modules. How long the rest of it holds if they don't change, or 0 if its consumers take
 -- something in each update. The class vouches for shouldConsume, productionValid and the rest of its own, and with `dry` for its
 -- liquids: that no update goes by them. With `kinds` it vouches that an update goes by its items only through its consumers.
+@native
 function Idle.steady(build: any, dry: boolean?, kinds: boolean?): number
 	if build.efficiency > 0 then
 		for _, cons in build.block.updateConsumers do
@@ -1045,6 +1051,7 @@ function Idle.stays(build: any, next: any, liquid: any): boolean
 end
 
 -- What Mathf.lerpDelta(from, to, alpha) makes of `from` in those passes, one after another.
+@native
 function Idle.lerps(idle: Idle, from: number, to: number, alpha: number, first: number, last: number): number
 	-- It ends a rounding away from `to`, where only a longer delta moves it any further.
 	local deltas, still, alike = idle.deltas, 0, first + 1 >= idle.turned
@@ -1069,6 +1076,7 @@ end
 
 -- What `held` is after so many times `held = f32(held + step)`, neither less than 0. Between two powers of two a float has steps of
 -- one size, so each addition adds as much there as the one before, and is done with them at once.
+@native
 local function added(held: number, step: number, count: number): number
 	while count > 0 do
 		local new = f32(held + step)
@@ -1100,6 +1108,7 @@ Idle.added = added
 
 -- What a projector's heat and its charge are after those passes: the heat goes on to `to` as in lerps, and each then adds
 -- heat * (delta * scale) to the charge.
+@native
 function Idle.charge(
 	idle: Idle,
 	heat: number,
@@ -1132,6 +1141,7 @@ end
 
 -- What a counter holds after those passes that each adds its delta to, at this scale and efficiency, and takes `whole`
 -- from while it has that much, and how many times it does. (BuildingComp.dumpAccumulate's, for one.)
+@native
 function Idle.counter(
 	idle: Idle,
 	count: number,
@@ -1156,6 +1166,7 @@ function Idle.counter(
 end
 
 -- What a timer that is asked in every update holds after those passes: when it last came round, or nil if it hasn't.
+@native
 function Idle.timer(idle: Idle, build: any, id: number, ticks: number, first: number, last: number)
 	local held = build.timerField.times
 	local times = idle.times
@@ -1183,6 +1194,7 @@ end
 --#region EntityGroup's part
 
 -- One that rests on is boosted (BuildingComp.applyBoost): has its timeScaleDuration be what it would be, and its timeScale.
+@native
 function Idle.boosted(build: any)
 	local group = builds()
 	local idle = if group ~= nil then group.idle else nil
@@ -1242,6 +1254,7 @@ end
 
 -- Whether this is the building whose turn it is, in a pass that passes over those that rest. Then it can say at the end of its update that
 -- it rests from now on (Idle.rest). For one that knows it by itself, and need not be asked (idleFor).
+@native
 function Idle.turn(build: any): boolean
 	local group = builds()
 	local idle = if group ~= nil then group.idle else nil
@@ -1335,6 +1348,7 @@ end
 
 -- Takes from the random source what the update of one that rests would, Mathf.chanceDelta(chance). True if that comes up: then
 -- the number is back, and the update has to be done.
+@native
 function Idle.drawn(chance: number): boolean
 	local rand = Mathf.rand
 	local hi0, lo0, hi1, lo1 = rand.seed0hi, rand.seed0lo, rand.seed1hi, rand.seed1lo
@@ -1417,6 +1431,7 @@ function Idle.more(idle: Idle, build: any, place: number): boolean
 end
 
 -- After an update: has the building rest if it can, and could after the last one.
+@native
 function Idle.ask(idle: Idle, build: any, place: number)
 	local idleFor = build.idleFor
 	if idleFor == nil then

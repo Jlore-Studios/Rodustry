@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/comp/VelComp.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the comp as a mixin; floats rounded per step.
 
@@ -49,6 +48,7 @@ local vars = lazy(function(): any
 	return (require :: any)("../../Vars")
 end)
 
+@native
 function VelComp.update(entity: any)
 	-- do not update velocity on the client at all, unless it's non-interpolated
 	-- velocity conflicts with interpolation.
@@ -70,10 +70,12 @@ function VelComp.update(entity: any)
 end
 
 -- Function to use for check solid state. if null, no checking is done.
+@native
 function VelComp.solidity(_entity: any): ((number, number) -> boolean)?
 	return nil
 end
 
+@native
 function VelComp.ignoreSolids(_entity: any): boolean
 	return false
 end
@@ -94,6 +96,7 @@ function VelComp.moving(entity: any): boolean
 end
 
 -- move(v) and move(cx, cy).
+@native
 function VelComp.move(entity: any, cx: any, cy: number?)
 	if cy == nil then
 		entity:move(cx.x, cx.y)

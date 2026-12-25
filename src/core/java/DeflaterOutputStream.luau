@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: original file (GPL-3.0).
 -- java.util.zip.DeflaterOutputStream, as Mindustry uses it (new DeflaterOutputStream(out), a zlib stream at the
 -- default level, and Arc's FastDeflaterOutputStream on top): what is written reaches the wrapped stream deflated, on

@@ -477,6 +477,7 @@ function Net.server(self: Net): boolean
 end
 
 -- Whether this is a client or not.
+@native
 function Net.client(self: Net): boolean
 	return not self.serverField and self.activeField
 end

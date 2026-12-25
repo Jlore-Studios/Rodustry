@@ -132,6 +132,7 @@ function Building.new(): Building
 end
 
 -- Whether x is an instance of a building class (Java's x instanceof ConveyorBuild), or of Building without one.
+@native
 function Building.instanceOf(x: any, class: any?): boolean
 	if type(x) ~= "table" then
 		return false

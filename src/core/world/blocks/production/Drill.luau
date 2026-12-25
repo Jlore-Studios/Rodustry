@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/production/Drill.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-18. Changes: the building's field warmup is warmupField; a load counts the ores once.
 
@@ -260,6 +259,7 @@ function Drill.drawPlace(self: Drill, x: number, y: number, rotation: number, va
 	end
 end
 
+@native
 function Drill.getDrillTime(self: Drill, item: any): number
 	local base = f32(self.drillTime + f32(self.hardnessDrillMultiplier * item.hardness))
 	-- most drills have none
@@ -449,6 +449,7 @@ end
 -- The id of the drill that nobody took anything of, in the last update of one.
 local refused = -1
 
+@native
 function DrillBuild.updateTile(self: any)
 	local block = self.block
 	refused = -1
@@ -535,6 +536,7 @@ function DrillBuild.idleFor(self: any, updated: boolean?): (number, number?, boo
 	return math.min(Idle.steady(self), left), chance, sure
 end
 
+@native
 function DrillBuild.catchUp(self: any, idle: any, from: number, to: number)
 	local block, scale, item = self.block, self.timeScale, self.dominantItem
 	Idle.timer(idle, self, block.timerDump, f32(block.dumpTime / scale), from, to)

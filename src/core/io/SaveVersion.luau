@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: derived from Mindustry core/src/mindustry/io/SaveVersion.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a game without settings or mods writes neither; a version's fields come from construct(); a map is read by runs of tiles and written in pieces.
 
@@ -349,6 +348,7 @@ local PIECE = 65536
 local RUNS = 32
 
 -- rests: whether a host may rest meanwhile (SaveOptions).
+@native
 function SaveVersion.writeMap(_self: SaveVersion, stream: any, rests: boolean?)
 	local world = Vars.world
 	local width, height = world:width(), world:height()

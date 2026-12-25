@@ -38,7 +38,7 @@ local SCENES = {
 		env = { UNITS = "84", KINDS = "stell,locus,precept,merui,elude" },
 	},
 	{ name = "joining", path = "bench/joining", ticks = 20, weight = 0.15 },
-	{ name = "landings", path = "tools/bases/landings", ticks = 1, weight = 0.1 },
+	{ name = "landings", path = "tools/bases/landings", ticks = 1, weight = 0.4 },
 } :: { { name: string, path: string?, ticks: number, weight: number, env: { [string]: string }? } }
 -- What a call over the border takes longer than one within native code beyond what the two functions' own times have, in ns: into native
 -- code, and out of it.

@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/comp/HitboxComp.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the comp as a mixin; floats rounded per step.
 
@@ -65,6 +64,7 @@ function HitboxComp.deltaLen(entity: any): number
 	return Mathf.len(entity.deltaX, entity.deltaY)
 end
 
+@native
 function HitboxComp.deltaAngle(entity: any): number
 	return Mathf.angle(entity.deltaX, entity.deltaY)
 end
@@ -73,6 +73,7 @@ function HitboxComp.collides(_entity: any, _other: any): boolean
 	return true
 end
 
+@native
 function HitboxComp.hitbox(entity: any, rect: any)
 	-- rect.setCentered, in place: a quadtree's query asks every entity it meets
 	local size = entity.hitSize
@@ -85,6 +86,7 @@ end
 -- Trees work it out themselves from the same three fields.
 QuadTree.sized.hitbox = HitboxComp.hitbox
 
+@native
 function HitboxComp.hitboxTile(entity: any, rect: any)
 	-- tile hitboxes are never bigger than a tile, otherwise units get stuck
 	local size = Num.min(f32(entity.hitSize * f32(0.66)), f32(7.8))

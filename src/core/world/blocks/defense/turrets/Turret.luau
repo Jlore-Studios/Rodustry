@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/turrets/Turret.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none.
 
@@ -154,7 +153,7 @@ function Turret.construct(self: Turret, name: string)
 	self.alwaysShooting = false
 	self.predictTarget = true
 	self.unitSort = UnitSorts.closest
-	self.unitFilter = function(_u: any): boolean
+	self.unitFilter = @native function(_u: any): boolean
 		return true
 	end
 	self.buildingFilter = function(b: any): boolean
@@ -479,6 +478,7 @@ function TurretBuild.drawrot(self: any): number
 	return f32(self.rotationField - 90)
 end
 
+@native
 function TurretBuild.shouldConsume(self: any): boolean
 	return self.isShootingField or self.reloadCounter < self.block.reload
 end
@@ -590,6 +590,7 @@ function TurretBuild.controlled(self: any): boolean
 end
 TurretBuild.isControlled = TurretBuild.controlled
 
+@native
 function TurretBuild.logicControlled(self: any): boolean
 	return self.logicControlTime > 0
 end
@@ -636,6 +637,7 @@ function TurretBuild.drawSelect(self: any)
 	end
 end
 
+@native
 function TurretBuild.updateTile(self: any)
 	local block, unit = self.block, self.unitField
 	-- Upstream asks again further down. Until then only logic can let go of it, or the ammo of one that heals change.
@@ -912,6 +914,7 @@ function TurretBuild.handleLiquid(self: any, source: any, liquid: any, amount: n
 	ReloadTurretBuild.handleLiquid(self, source, liquid, amount)
 end
 
+@native
 function TurretBuild.canConsume(self: any): boolean
 	if self.block.heatRequirement > 0 and self.heatReq <= 0 then
 		return false
@@ -1050,11 +1053,13 @@ function TurretBuild.hasAmmo(self: any): boolean
 	return ammo.size > 0 and (ammo:peek().amount >= ammoPerShot or self:cheating())
 end
 
+@native
 function TurretBuild.charging(self: any): boolean
 	return self.queuedBullets > 0 and self.block.shoot.firstShotDelay > 0
 end
 
 -- What updateReload returns, if it was asked and what the turret was cooled with doesn't change it.
+@native
 function TurretBuild.handleReload(self: any): (boolean?, any)
 	--turret always reloads regardless of whether it's targeting something
 	if (self.block.reloadWhileCharging or not self:charging()) and self.reloadCounter < self.block.reload then

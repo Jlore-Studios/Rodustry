@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/comp/HealthComp.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-12. Changes: floats rounded per step.
 
@@ -45,6 +44,7 @@ HealthComp.component = {
 	empty = { killed = true },
 }
 
+@native
 function HealthComp.isValid(entity: any): boolean
 	return not entity.dead and entity:isAdded()
 end
@@ -53,6 +53,7 @@ function HealthComp.healthf(entity: any): number
 	return f32(entity.health / entity.maxHealth)
 end
 
+@native
 function HealthComp.update(entity: any)
 	entity.hitTime = f32(entity.hitTime - f32(Time.delta / HIT_DURATION))
 end
@@ -83,6 +84,7 @@ function HealthComp.heal(entity: any, amount: number?)
 	end
 end
 
+@native
 function HealthComp.damaged(entity: any): boolean
 	return entity.health < f32(entity.maxHealth - f32(0.001))
 end
