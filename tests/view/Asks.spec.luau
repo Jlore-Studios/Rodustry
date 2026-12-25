@@ -116,6 +116,43 @@ return {
 		assert.equal(Asks.next(asks, 1000 + Asks.EVERY, always), { pos(6, 5) })
 	end,
 
+	["one in the fog is asked for once the fog is off it, and holds up nobody else"] = function()
+		local asks = Asks.new()
+		local builds, fog, alive = {}, {}, {}
+		for x = 1, 100 do
+			builds[x] = stub(x, 0)
+			fog[builds[x]], alive[builds[x]] = x <= 98, true
+			Asks.add(asks, builds[x], true)
+		end
+		local function ask(clock: number): { number }?
+			return Asks.next(asks, clock, function(build: any): boolean
+				return alive[build]
+			end, function(build: any): boolean
+				return fog[build]
+			end)
+		end
+		assert.equal(ask(0), { pos(99, 0), pos(100, 0) })
+		assert.equal(ask(1000), nil)
+		-- It waits already, and one that stands still by then isn't asked for.
+		Asks.add(asks, builds[1], true)
+		fog[builds[1]], fog[builds[2]], fog[builds[90]] = false, false, false
+		alive[builds[2]] = false
+		local got: { number } = {}
+		for clock = 1001, 1100 do
+			for _, place in ask(clock) or {} do
+				table.insert(got, place)
+			end
+		end
+		table.sort(got)
+		assert.equal(got, { pos(1, 0), pos(90, 0) })
+		-- All that is left goes with what stands still.
+		table.clear(alive)
+		for clock = 1101, 1200 do
+			assert.equal(ask(clock), nil)
+		end
+		assert.equal({ next(asks.waits), #asks.hidden }, { nil, 0 } :: { any })
+	end,
+
 	["one waits once, and what is gone or stands still again isn't asked for"] = function()
 		local asks = Asks.new()
 		local builds = {}
