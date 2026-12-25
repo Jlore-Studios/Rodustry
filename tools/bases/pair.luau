@@ -2,7 +2,7 @@
 -- Rodustry: original file (GPL-3.0).
 -- What a change saves a server with a large base: this checkout and another one, in one process, tick by tick in turn.
 --
---   lune run tools/bases/pair build/before [--length 4] [--settle 70] [--pairs 40] [--swap 1] [--client 1] [--fight 100]
+--   lune run tools/bases/pair build/before [--length 4] [--settle 70] [--pairs 40] [--swap 1] [--client 1] [--fight 100] [--from build/late.campaign]
 --
 -- `build/before` is another checkout, inside of this one: `git archive <commit> src tests tools bench data | tar x -C build/before`,
 -- with a link to upstream/. Both land in sector 27 (tools/bases), take the same ticks, and have to have the same hash after them. After
@@ -11,6 +11,8 @@
 -- 10% apart. The one that lands second takes 1% longer than the same code landed first: that is this checkout, or with `--swap 1` the
 -- other. Everything is interpreted, as in Studio.
 --
+-- With `--from <file>` both go on with a campaign that `tools/bases/long --keep` wrote.
+--
 -- With `--client 1` the updates that are timed are a client's, whose view is at its core: of the buildings (src/view/Turrets.luau) and
 -- of the power graphs. It hears nothing of a server, and each side goes its own way, so the hashes may differ.
 --
@@ -18,12 +20,13 @@
 -- updates are printed too: turrets that were placed together look for a target in the same one.
 local fs = require("@lune/fs")
 local process = require("@lune/process")
-local landing = require("./landing")
 local loader = require("../../bench/loader")
 local scene = require("./scene")
+local start = require("./start")
 local stats = require("../../bench/stats")
 
 local folder: string? = nil
+local from: string? = nil
 local options: { [string]: number } = { length = 4, settle = 70, pairs = 40, swap = 0, client = 0, fight = 0 }
 do
 	local i = 1
@@ -31,6 +34,9 @@ do
 		local name = string.match(process.args[i], "^%-%-(%l+)$")
 		if name == nil then
 			folder = process.args[i]
+		elseif name == "from" then
+			i += 1
+			from = process.args[i]
 		else
 			i += 1
 			assert(options[name], `no option --{name}`)
@@ -62,9 +68,7 @@ local function land(name: string, at: string, play: (Side) -> ())
 	end
 	local host = own("tests/hostcampaign")
 	host.closing(function()
-		landing.open(own("src/core/ui/dialogs/PlanetDialog"))
-		local world = host.create({ campaign = { sector = landing.sector("serpulo-27") } })
-		own("src/api").settleClasses()
+		local world = start(own, host, "serpulo-27", from)
 		local Groups = own("src/core/gen/Groups")
 		-- How many rest, by kind.
 		local function resting(): { [string]: number }

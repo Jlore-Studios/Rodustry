@@ -114,6 +114,8 @@ function ContainerStat.new(): any
 		-- Cached !(building instanceof StorageBuild)
 		notStorage = false,
 		lastUsed = 0,
+		-- Not in upstream: what getMaximumAccepted answers for any item, or false if it has to be asked (tradesOf).
+		room = false,
 	}, ContainerStat)
 end
 
@@ -172,7 +174,7 @@ end
 -- What it keeps of possibleBlocks, as BuildingComp does of a building's neighbors (keepNear), so that most items are ruled out
 -- without a question: how many can ever give something, and the slots of the items that anybody can ever take, in order. Then for each
 -- that can give its ContainerStat, the building and whether canUnload has to be asked, and after them for each that can ever take
--- something its ContainerStat, the building and what itemsWanted says of it.
+-- something its ContainerStat, the building and what itemsWanted says of it. Each ContainerStat gets its `room`.
 -- onProximityUpdate forgets it as well, since it makes possibleBlocks anew.
 local GIVER, RECEIVER = 3, 4
 
@@ -199,6 +201,9 @@ local function tradesOf(self: any): { any }
 		if pb.notStorage and filter ~= nil then
 			table.move({ pb, pb.building, filter, most }, 1, RECEIVER, #trades + 1, trades)
 		end
+		pb.room = if pb.building.getMaximumAccepted == BuildingComp.getMaximumAccepted
+			then pb.building.block.itemCapacity
+			else false
 	end
 	for slot = 1, #Unloader.allItems do
 		for at = trades[1] * GIVER + 3, #trades, RECEIVER do
@@ -249,9 +254,38 @@ end
 -- Nothing of a building may stay in them: it would hold its whole world once that is gone. So givers are numbers, and stocks are let go of.
 local stocks: { { number } | false }, givers: { number } = {}, {}
 
--- The item to move next, or nil, and the last that upstream's search asks isPossibleItem of. Goes by what isPossibleItem would say,
--- without the stats, and so with no more questions than that takes.
-local function nextItem(self: any): (any, any)
+-- What isPossibleItem leaves of an item for which `found` is the first in the trades that takes it, but for `passed`, which wasn't asked.
+local function noteStats(
+	self: any,
+	trades: { any },
+	giving: number,
+	found: number,
+	passed: any,
+	item: any,
+	slot: number
+)
+	local pbi = self.possibleBlocks.items
+	for i = 1, self.possibleBlocks.size do
+		pbi[i].canLoad, pbi[i].canUnload = false, false
+	end
+	for giver = 1, giving do
+		if (stocks[giver] :: { number })[slot] > 0 then
+			trades[givers[giver]].canUnload = true
+		end
+	end
+	trades[found].canLoad = true
+	for taker = trades[1] * GIVER + 3, #trades, RECEIVER do
+		if taker > found or (taker < found and trades[taker] == passed) then
+			local filter = trades[taker + 2]
+			trades[taker].canLoad = (not filter or filter[slot])
+				and takesItem(self, trades[taker + 1], filter, trades[taker + 3], item, slot)
+		end
+	end
+end
+
+-- The item to move next, or nil, and the last that upstream's search asks isPossibleItem of. Goes by what isPossibleItem would say, with no more questions
+-- than that takes. With `note` the stats of an item that it finds are what isPossibleItem leaves, without asking anybody again.
+local function nextItem(self: any, note: boolean?): (any, any)
 	local trades, sortItem = tradesOf(self), self.sortItem
 	local first, last = trades[1] * GIVER + 3, #trades
 	--selects the next item for nulloaders
@@ -315,6 +349,9 @@ local function nextItem(self: any): (any, any)
 					and takesItem(self, trades[taker + 1], filter, trades[taker + 3], item, slot)
 				then
 					found = item
+					if note then
+						noteStats(self, trades, giving, taker, if more then nil else provider, item, slot)
+					end
 					break
 				end
 			end
@@ -382,9 +419,7 @@ function UnloaderBuild.updateTile(self: any)
 	if self.unloadTimer < speed or possibleBlocks.size < 2 then
 		return
 	end
-	local item, asked = nextItem(self)
-	-- canLoad and canUnload are what upstream's last question leaves
-	self:isPossibleItem(asked)
+	local item, asked = nextItem(self, true)
 
 	if item ~= nil then
 		self.rotations = item.id --next rotation for nulloaders --TODO maybe if(sortItem == null)
@@ -392,7 +427,12 @@ function UnloaderBuild.updateTile(self: any)
 
 		for i = 1, possibleBlocks.size do
 			local pb = pbi[i]
-			pb.loadFactor = loadFactor(pb.building, item)
+			local room, other = pb.room, pb.building
+			pb.loadFactor = if room
+					and room ~= 0
+					and other.items ~= nil
+				then f32(other.items.items[item.id + 1] / f32(room))
+				else loadFactor(other, item)
 			pb.lastUsed = (pb.lastUsed + 1) % Integer.MAX_VALUE --increment the priority if not used
 		end
 
@@ -407,6 +447,8 @@ function UnloaderBuild.updateTile(self: any)
 		end
 		self:unloadAccumulate(item)
 	else
+		-- canLoad and canUnload are what upstream's last question leaves
+		self:isPossibleItem(asked)
 		self.unloadTimer = Num.min(self.unloadTimer, speed)
 		self.foundNone = true
 	end
@@ -420,8 +462,9 @@ local function saysWhen(other: any): boolean
 		or canUnload == CoreBlock.CoreBuild.canUnload
 end
 
--- It rests while there is nothing for it to move. The timer is at its most then.
-function UnloaderBuild.idleFor(self: any, updated: boolean?): number
+-- It rests while there is nothing for it to move. The timer is at its most then. It is sure of that at once: what its update looked at is as it was,
+-- since it moved nothing, and it goes by no efficiency.
+function UnloaderBuild.idleFor(self: any, updated: boolean?): (number, number?, boolean?)
 	-- its update has just looked at every item
 	local looked = updated and self.foundNone
 	local possibleBlocks = self.possibleBlocks
@@ -448,7 +491,7 @@ function UnloaderBuild.idleFor(self: any, updated: boolean?): number
 			Idle.follow(other, self)
 		end
 	end
-	return Idle.steady(self)
+	return Idle.steady(self), nil, true
 end
 
 function UnloaderBuild.catchUp(self: any, idle: any, from: number, to: number)
@@ -467,6 +510,8 @@ function UnloaderBuild.unloadAccumulate(self: any, item: any)
 	local any = false
 	local pbi = self.possibleBlocks.items
 	local pbs = self.possibleBlocks.size
+	-- Until something is moved, all is as it was when the stats were made (updateTile): nobody is asked again.
+	local fresh = true
 
 	while self.unloadTimer >= speed do
 		self.dumpingTo = nil
@@ -475,7 +520,7 @@ function UnloaderBuild.unloadAccumulate(self: any, item: any)
 		--choose the building to accept the item
 		for i = 1, pbs do
 			local pb = pbi[i]
-			if pb.canLoad and pb.building:acceptItem(self, item) then
+			if pb.canLoad and (fresh or pb.building:acceptItem(self, item)) then
 				self.dumpingTo = pb
 				break
 			end
@@ -486,9 +531,7 @@ function UnloaderBuild.unloadAccumulate(self: any, item: any)
 			local pb = pbi[i]
 			if
 				pb.canUnload
-				and pb.building:canUnload()
-				and pb.building.items ~= nil
-				and pb.building.items:has(item)
+				and (fresh or (pb.building:canUnload() and pb.building.items ~= nil and pb.building.items:has(item)))
 			then
 				self.dumpingFrom = pb
 				break
@@ -503,8 +546,11 @@ function UnloaderBuild.unloadAccumulate(self: any, item: any)
 		local from = dumpingFrom.building
 		local to = dumpingTo.building
 
-		dumpingFrom.loadFactor = loadFactor(from, item)
-		dumpingTo.loadFactor = loadFactor(to, item)
+		if not fresh then
+			dumpingFrom.loadFactor = loadFactor(from, item)
+			dumpingTo.loadFactor = loadFactor(to, item)
+		end
+		fresh = false
 
 		--trade the items
 		if dumpingFrom.loadFactor ~= dumpingTo.loadFactor or not dumpingFrom.canLoad then

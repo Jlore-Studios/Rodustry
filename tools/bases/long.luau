@@ -3,16 +3,21 @@
 -- A long game in a large sector on a server, whose one player does nothing: what grows in it, for each half minute (docs/lanes/longsector.md).
 --
 --   lune run tools/bases/long [--minutes 7] [--every 30] [--length 3] [--as none|server|native] [--sector serpulo-27] [--rows 12]
+--     [--keep build/late.campaign] [--from build/late.campaign]
 --
 -- For each `every` seconds of the game: ms an update on average, the middle one, that which 95 in 100 are within and the longest, over the bench's
 -- fixed work too; how many buildings had an update and of which kinds; the units by team and kind; bullets, fires and puddles; how many fields of
 -- ways are kept and how many tiles wait in them; the heap, and what was allocated. And the world's hash, which is the same in every run with the
 -- same length and minutes, however it is compiled. `length` is how many ticks pass in an update.
 --
+-- --keep writes the campaign after the last of them, and --from goes on with one (start.luau), as battle and pair do too: so what is dear late in a game can
+-- be asked again and again in a minute.
+--
 -- `lune run tools/bases/battle --units 0 --settle <ticks> --length 3 --by kind|function|wakes|nothing` looks closer at one of its minutes.
+local fs = require("@lune/fs")
 local process = require("@lune/process")
-local landing = require("./landing")
 local loader = require("../../bench/loader")
+local start = require("./start")
 local stats = require("../../bench/stats")
 
 local options: { [string]: string } = {
@@ -22,6 +27,8 @@ local options: { [string]: string } = {
 	as = "none",
 	sector = "serpulo-27",
 	rows = "12",
+	from = "",
+	keep = "",
 }
 do
 	local i = 1
@@ -64,9 +71,7 @@ end
 
 local host = load("tests/hostcampaign")
 host.closing(function()
-	landing.open(load("src/core/ui/dialogs/PlanetDialog"))
-	local world = host.create({ campaign = { sector = landing.sector(options.sector) } })
-	load("src/api").settleClasses()
+	local world = start(load, host, options.sector, options.from)
 	local Groups, Vars = load("src/core/gen/Groups"), load("src/core/Vars")
 	local Fire, Puddle = load("src/core/entities/Fire"), load("src/core/entities/Puddle")
 	local builds = Groups.build
@@ -86,7 +91,7 @@ host.closing(function()
 			if update % 10 == 0 then
 				table.insert(pulses, pulse())
 			end
-			if update % 100 == 0 then
+			if update % math.max(part // 6, 1) == 0 then
 				-- not in the time
 				looks += 1
 				local idle, items = builds.idle, builds.array.items
@@ -140,6 +145,9 @@ host.closing(function()
 		print(`      awake: {list(awake, looks, rows)}`)
 		print(`      units: {list(units, 1, 40)}`)
 		print(`      {world:hash()}`)
+	end
+	if options.keep ~= "" then
+		fs.writeFile(options.keep, buffer.tostring(world:saveCampaign()))
 	end
 	world:close()
 end)()

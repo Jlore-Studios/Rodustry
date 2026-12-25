@@ -4,7 +4,7 @@
 -- (docs/lanes/bigfights.md).
 --
 --   lune run tools/bases/battle [--by seconds|kind|wakes|nothing|function|stages] [--settle 240] [--seconds 4] [--units 100]
---     [--mortal 0] [--length 1] [--late 0] [--sector serpulo-27] [--rows 30]
+--     [--mortal 0] [--length 1] [--late 0] [--sector serpulo-27] [--rows 30] [--from build/late.campaign]
 --
 -- The scene is that of tools/bases/fight.txt: `units` of them at the most crowded place, two of five the player's, among turrets that shoot
 -- at them. None dies and nothing is destroyed, unless --mortal is 1. The world is the same in every run, and its hash is printed.
@@ -19,9 +19,9 @@
 local process = require("@lune/process")
 local Profiler = require("../../bench/Profiler")
 local kinds = require("./kinds")
-local landing = require("./landing")
 local loader = require("../../bench/loader")
 local scene = require("./scene")
+local start = require("./start")
 local stats = require("../../bench/stats")
 
 local options: { [string]: string } = {
@@ -34,6 +34,7 @@ local options: { [string]: string } = {
 	late = "0",
 	sector = "serpulo-27",
 	rows = "30",
+	from = "",
 }
 do
 	local i = 1
@@ -131,9 +132,7 @@ end
 
 local host = load("tests/hostcampaign")
 host.closing(function()
-	landing.open(load("src/core/ui/dialogs/PlanetDialog"))
-	local world = host.create({ campaign = { sector = landing.sector(options.sector) } })
-	load("src/api").settleClasses()
+	local world = start(load, host, options.sector, options.from)
 	local Groups, Idle = load("src/core/gen/Groups"), load("src/core/entities/Idle")
 	local builds = Groups.build
 
