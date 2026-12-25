@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/graphics/FogRenderer.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: an event is two halves of a long.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: an event is two halves of a long; rest().
 
 -- Highly experimental fog-of-war renderer.
 --
@@ -38,6 +38,8 @@ export type FogRenderer = typeof(setmetatable(
 		events: any,
 		rect: any,
 		lastTeam: any,
+		-- How many of events were there as the world was last not drawn.
+		rested: number,
 	},
 	FogRenderer
 ))
@@ -49,11 +51,13 @@ function FogRenderer.new(): FogRenderer
 		events = LongSeq.new(),
 		rect = Rect.new(),
 		lastTeam = nil :: any,
+		rested = 0,
 	}, FogRenderer)
 
 	Events.on(EventType.WorldLoadEvent, function(_event: any)
 		self.lastTeam = nil
 		self.events:clear()
+		self.rested = 0
 	end)
 	return self
 end
@@ -68,6 +72,15 @@ end
 
 function FogRenderer.getDynamicTexture(self: FogRenderer): any
 	return self.dynamicFog:getTexture()
+end
+
+-- The world isn't drawn in this frame (roblox/client/Stage). Not upstream's, which draws it in each: what waits now it has drawn before its
+-- player can go over to another team, and here it would come to be on that team's map.
+function FogRenderer.rest(self: FogRenderer)
+	local rules = Vars.state.rules
+	if rules.fog and rules.staticFog and Vars.fogControl:getDiscovered(Vars.player.team) ~= nil then
+		self.rested = self.events.size
+	end
 end
 
 local function poly(x: number, y: number, rad: number)
@@ -99,8 +112,10 @@ function FogRenderer.drawFog(self: FogRenderer)
 
 	dynamicFog:resize(world:width(), world:height())
 
+	local first = 0
 	if rules.staticFog and player.team ~= self.lastTeam then
 		self:copyFromCpu()
+		first = self.rested
 		self.lastTeam = player.team
 		clearStatic = false
 	end
@@ -146,10 +161,11 @@ function FogRenderer.drawFog(self: FogRenderer)
 		Draw.color(Color.white)
 
 		-- process new static fog events
-		for i = 0, events.size - 1 do
+		for i = first, events.size - 1 do
 			renderEvent(events:get(i))
 		end
 		events:clear()
+		self.rested = 0
 
 		staticFog:end_()
 		ScissorStack.pop()
