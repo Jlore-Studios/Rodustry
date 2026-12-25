@@ -13,6 +13,7 @@
 -- from one to the other, to find the first that differs. more: orders at random, also to a map's own buildings. waves=1: waves come by the clock.
 -- save: both are saved after so many updates and go on from what was saved, again and again. without: what the plain one goes without, "rest,units,bullets".
 -- from=build/old: the plain one is another checkout (tools/before.sh). as: how both are compiled, "native" if not said, as the game is the same.
+-- shrink=<file>: makes the first that differs smaller, for `seconds` at most, and writes it there as JSON.
 -- ignore: fields that may differ, as they are printed. quick=1 for both sides with everything, which finds what isn't the same game twice.
 local fs = require("@lune/fs")
 local process = require("@lune/process")
@@ -44,6 +45,7 @@ local options: { [string]: string } = {
 	ignore = "",
 	quick = "",
 	shrink = "",
+	seconds = "240",
 }
 for _, arg in process.args do
 	local name, value = string.match(arg, "^(%l+)=(.*)$")
@@ -54,7 +56,8 @@ for _, arg in process.args do
 	options[name :: string] = value :: string
 end
 local function number(name: string): number
-	return assert(tonumber(options[name]), `{name} takes a number`)
+	local value = assert(tonumber(options[name]), `{name} takes a number`)
+	return value
 end
 local function set(text: string): { [string]: boolean }
 	local out = {}
@@ -119,7 +122,16 @@ for _, seed in seeds do
 		print(`  DIFFERS after update {result.at}{if result.good ~= nil then `, and not after {result.good}` else ""}:`)
 		compare.print(result.compared :: any)
 		if options.shrink ~= "" then
-			local small = run.shrink(scene, settings, result)
+			local small, found = run.shrink(scene, settings, result, number("seconds"))
+			compare.print(found.compared :: any)
+			-- Orders by their update as a list, since JSON's keys are text.
+			local orders = {}
+			for at = 1, updates do
+				for _, what in small.orders[at] or {} do
+					table.insert(orders, { at = at, what = what })
+				end
+			end
+			small.orders = orders
 			fs.writeFile(options.shrink, (require("@lune/serde") :: any).encode("json", small, true))
 			print(`  made smaller, in {options.shrink}`)
 		end

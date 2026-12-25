@@ -100,17 +100,17 @@ return function(scene: Scene, options: Options): Side
 		order = does,
 		again = function(): buffer
 			local campaign = scene.sector ~= nil
-			local kept = if campaign then self.world:saveCampaign() else self.world:save()
+			local saved = if campaign then self.world:saveCampaign() else self.world:save()
 			self.world:close()
 			self.world = if campaign
 				then Api.createWorld({
-					campaign = { state = kept },
+					campaign = { state = saved },
 					planets = { "serpulo", "erekir" },
 					seed = scene.seed,
 				})
-				else Api.loadWorld(kept, { seed = scene.seed })
+				else Api.loadWorld(saved, { seed = scene.seed })
 			plainly()
-			return kept
+			return saved
 		end,
 		close = function()
 			self.world:close()

@@ -155,8 +155,98 @@ function run.play(scene: any, settings: Settings): Result
 		}
 end
 
-function run.shrink(_scene: any, _settings: Settings, _result: Result): any
-	return {}
+-- The smallest scene that still differs in one of the fields that this one did: without all blocks, units and orders that it takes nothing from. It is
+-- tried again and again without a half of them, a quarter and so on, for `seconds` at most.
+function run.shrink(scene: any, settings: Settings, result: Result, seconds: number): (any, Result)
+	local began = os.clock()
+	local kinds = (result.compared :: compare.Compared).kinds
+	local tried: Settings = table.clone(settings)
+	tried.say = function() end
+	tried.more = 0
+
+	local function differs(small: any): Result?
+		local ok, found = pcall(run.play, small, tried)
+		if ok and found.at ~= nil then
+			for kind in (found.compared :: compare.Compared).kinds do
+				if kinds[kind] ~= nil then
+					return found
+				end
+			end
+		end
+		return nil
+	end
+
+	-- After which update exactly.
+	tried.updates, tried.look = result.at :: number, 1
+	local best = scene
+	local last = differs(best)
+	if last == nil then
+		settings.say("  not the same difference with a look after every update")
+		return scene, result
+	end
+
+	-- Everything that can be left out, in one list.
+	type Piece = { of: string, what: any, at: number? }
+	local pieces: { Piece } = {}
+	for _, block in if scene.made ~= nil then scene.made.blocks else {} do
+		table.insert(pieces, { of = "block", what = block })
+	end
+	for _, what in scene.first do
+		table.insert(pieces, { of = "first", what = what })
+	end
+	for at = 1, last.at :: number do
+		for _, what in scene.orders[at] or {} do
+			table.insert(pieces, { of = "order", what = what, at = at })
+		end
+	end
+	local function of(kept: { Piece }): any
+		local small = table.clone(scene)
+		small.first, small.orders = {}, {}
+		local blocks = {}
+		for _, piece in kept do
+			if piece.of == "block" then
+				table.insert(blocks, piece.what)
+			elseif piece.of == "first" then
+				table.insert(small.first, piece.what)
+			else
+				local at = piece.at :: number
+				small.orders[at] = small.orders[at] or {}
+				table.insert(small.orders[at], piece.what)
+			end
+		end
+		if scene.made ~= nil then
+			small.made = table.clone(scene.made)
+			small.made.blocks = blocks
+		end
+		return small
+	end
+	local size = math.ceil(#pieces / 2)
+	while #pieces > 0 and os.clock() - began < seconds do
+		local from, less = 1, false
+		while from <= #pieces and os.clock() - began < seconds do
+			local kept = {}
+			for i, piece in pieces do
+				if i < from or i >= from + size then
+					table.insert(kept, piece)
+				end
+			end
+			tried.updates = (last :: Result).at :: number
+			local small = of(kept)
+			local found = differs(small)
+			if found ~= nil then
+				pieces, best, last, less = kept, small, found, true
+			else
+				from += size
+			end
+		end
+		if size > 1 then
+			size = math.ceil(size / 2)
+		elseif not less then
+			break
+		end
+	end
+	settings.say(`  {#pieces} blocks, units and orders are left, and it differs after update {(last :: Result).at}`)
+	return best, last :: Result
 end
 
 return run

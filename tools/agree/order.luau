@@ -117,7 +117,12 @@ return function(load: (path: string) -> any, world: () -> any): (what: any) -> s
 		emptied = function(what)
 			local one = build(what)
 			if one ~= nil then
-				if one.items ~= nil then
+				-- A belt counts its items apart from where they lie, so they are taken off it, as an unloader or a unit does.
+				if one.items ~= nil and one.block.group == load("src/core/world/meta/BlockGroup").transportation then
+					for _, item in Vars.content:items() do
+						one:removeStack(item, one.items:get(item))
+					end
+				elseif one.items ~= nil then
 					one.items:clear()
 				end
 				if one.liquids ~= nil then

@@ -28,6 +28,12 @@ local KEEPS = {
 	follows = true,
 	onto = true,
 	mark = true,
+	giver = true,
+	askedOf = true,
+	askedFrom = true,
+	askedAt = true,
+	askedBlock = true,
+	askedSide = true,
 	flowClass = true,
 	flowSuits = true,
 	itemsAway = true,
@@ -36,10 +42,24 @@ local KEEPS = {
 	ysAway = true,
 }
 
+-- What differs and does no harm, each with why.
+local HARMLESS: { [string]: boolean } = {
+	-- One that rests while it is boosted keeps the number from before. Only its turning reads it, which wakes it first, and the estimate of its damage,
+	-- which is 0 for a liquid.
+	["wave.potentialEfficiency"] = true,
+	["tsunami.potentialEfficiency"] = true,
+}
+
 local MOST = 60
 local DEPTH = 7
 
 local compare = {}
+
+-- And what an unloader keeps of a building beside it (Unloader.luau).
+local STAT = {}
+for _, key in string.split("items held gives asks filter most takes room simply plainly rank", " ") do
+	STAT[key] = true
+end
 
 -- What a table is, if it is a thing of its own that others only lead to, or nil.
 local function named(value: any): string?
@@ -98,7 +118,10 @@ function compare.sides(plain: Side, quick: Side, ignore: { [string]: boolean }?)
 
 	local function differs(path: string, a: any, b: any)
 		local field = `{kind}{(string.gsub(path, "%[%d+%]", "[]"))}`
-		if ignore ~= nil and (ignore[field] or ignore[`*{(string.gsub(path, "%[%d+%]", "[]"))}`]) then
+		if
+			HARMLESS[field]
+			or ignore ~= nil and (ignore[field] or ignore[`*{(string.gsub(path, "%[%d+%]", "[]"))}`])
+		then
 			return
 		end
 		out.count += 1
@@ -153,17 +176,24 @@ function compare.sides(plain: Side, quick: Side, ignore: { [string]: boolean }?)
 			end
 			return
 		end
-		-- Of a weapon that doesn't turn, which way it was last to is written only when it shoots (Ranks.luau, whose header says so).
+		local stat = rawget(a, "canUnload") ~= nil and rawget(a, "loadFactor") ~= nil
 		local weapon = rawget(a, "weapon")
-		local fixed = weapon ~= nil and rawget(a, "targetRotation") ~= nil and not weapon.rotate
+		local function keeps(key: any): boolean
+			return type(key) == "table"
+				or KEEPS[key]
+				or (stat and STAT[key])
+				-- Of a weapon that doesn't turn, which way it was last to is written only when it shoots (Ranks.luau, whose header says so).
+				or (key == "targetRotation" and weapon ~= nil and not weapon.rotate)
+				-- the side that a conveyor's last giver is on
+				or (key == "side" and rawget(a, "block") ~= nil)
+		end
 		for key, value in next, a do
-			if type(key) == "table" or KEEPS[key] or (fixed and key == "targetRotation") then
-				continue
+			if not keeps(key) then
+				one(value, rawget(b, key), path, key, depth)
 			end
-			one(value, rawget(b, key), path, key, depth)
 		end
 		for key, value in next, b do
-			if type(key) ~= "table" and not KEEPS[key] and rawget(a, key) == nil then
+			if rawget(a, key) == nil and not keeps(key) then
 				one(nil, value, path, key, depth)
 			end
 		end
