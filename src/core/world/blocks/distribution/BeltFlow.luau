@@ -286,6 +286,7 @@ local function rouse(flow: Flow, slot: number)
 		catch(flow, slot, upTo(idle, place))
 		flow.states[slot] = MOVING
 		idle.untils[place] = SOON
+		Idle.touch(idle, place)
 	end
 end
 
@@ -527,6 +528,7 @@ local function settle(flow: Flow, slot: number, len: number, still: boolean)
 	flow.states[slot] = state
 	local idle = flow.idle
 	idle.untils[flow.places[slot]] = if ticks >= LEAST then idle.clock + ticks else SOON
+	Idle.touch(idle, flow.places[slot])
 end
 
 --#endregion
@@ -653,6 +655,7 @@ leave = function(build: any)
 	build.flowAway = idle.pass + AWAY
 	if state == MOVING then
 		idle.untils[place] = 0
+		Idle.touch(idle, place)
 	else
 		-- as Idle.rest has it
 		idle.owns[place], idle.paces[place], idle.sure[place] = idle.untils[place], 0, false
@@ -1154,6 +1157,7 @@ function BeltFlow.enter(build: any, still: boolean): boolean
 	hide(flow, slot, build)
 	idle.since[place], idle.boosts[place], idle.flows[place] = idle.pass, idle.pass, slot
 	idle.draws[place], idle.forever[place] = false, false
+	Idle.touch(idle, place)
 	settle(flow, slot, flow.lens[slot], still)
 	return true
 end
@@ -1233,6 +1237,7 @@ local function watched(build: any, source: any, who: any, sideOf: (any, any) -> 
 			local clock = if to == idle.pass then idle.clock else idle.clock - Time.delta
 			idle.untils[place] =
 				math.max(SOON, math.min(idle.untils[place], clock + opensIn(flow, slot, flow.mins[slot])))
+			Idle.touch(idle, place)
 		end
 	end
 	local list = build.openers
