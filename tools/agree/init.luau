@@ -14,6 +14,7 @@
 -- from one to the other, to find the first that differs. more: orders at random, also to a map's own buildings. waves=1: waves come by the clock.
 -- save: both are saved after so many updates and go on from what was saved, again and again. without: what the plain one goes without, "rest,units,bullets,kept".
 -- fresh=1: whom units and turrets find, and where moves end, is held to asking afresh as well.
+-- eager=1: buildings of the quick side rest as soon as they say once that they can, where most have to say it twice.
 -- from=build/old: the plain one is another checkout (tools/before.sh). as: how both are compiled, "native" if not said, as the game is the same.
 -- small=<file>: plays what shrink wrote.
 -- shrink=<file>: makes the first that differs smaller, for `seconds` at most, and writes it there as JSON.
@@ -49,6 +50,7 @@ local options: { [string]: string } = {
 	as = "native",
 	ignore = "",
 	fresh = "",
+	eager = "",
 	quick = "",
 	shrink = "",
 	seconds = "240",
@@ -88,6 +90,7 @@ local settings: run.Settings = {
 	more = number("more"),
 	without = if options.quick ~= "" then {} else set(options.without),
 	fresh = options.fresh ~= "",
+	eager = options.eager ~= "",
 	from = if options.from == "" then "" else `{options.from}/`,
 	as = options.as,
 	ignore = set(options.ignore),

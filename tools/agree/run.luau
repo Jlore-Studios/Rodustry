@@ -21,6 +21,8 @@ export type Settings = {
 	without: { [string]: boolean },
 	-- Whether what the quick side finds is held to asking afresh as well (tools/soak/fresh.luau).
 	fresh: boolean,
+	-- Whether its buildings rest as soon as they say they can (side.luau).
+	eager: boolean?,
 	from: string,
 	as: string,
 	ignore: { [string]: boolean },
@@ -79,7 +81,7 @@ end
 
 function run.play(scene: any, settings: Settings): Result
 	local plain = side(scene, { root = settings.from, as = settings.as, without = settings.without })
-	local quick = side(scene, { root = "", as = settings.as, without = {} })
+	local quick = side(scene, { root = "", as = settings.as, without = {}, eager = settings.eager })
 	local orders = scene.orders
 	if settings.more > 0 and scene.made == nil then
 		local world = quick.load("src/core/Vars").world

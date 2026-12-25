@@ -27,6 +27,10 @@ export type Options = {
 	as: string,
 	-- What it goes without: "rest", "units", "bullets", or "check" to do all and hold each rest to its update (tools/bases/check.luau).
 	without: { [string]: boolean },
+	-- Whether each building may rest after its first update in which it says it can, as one does whose rest was over by the clock. Others
+	-- have to say so twice, which hides it when one says so too soon. Not turrets: whether one has its efficiency goes by its ammunition and
+	-- its reload in the update before, and neither can have changed in the one after a rest that was over.
+	eager: boolean?,
 }
 
 export type Side = {
@@ -45,7 +49,9 @@ local ASSETS = "upstream/mindustry/core/assets/"
 local kept: { [string]: (path: string) -> any } = {}
 
 return function(scene: Scene, options: Options): Side
-	local key = `{options.root} {options.as} {if next(options.without) == nil then "quick" else "plain"}`
+	local key =
+		`{options.root} {options.as} {if next(options.without) == nil then "quick" else "plain"} {options.eager}`
+	local fresh = kept[key] == nil
 	local loads = kept[key] or loader.new(options.as :: any)
 	kept[key] = loads
 	local function load(path: string): any
@@ -57,6 +63,15 @@ return function(scene: Scene, options: Options): Side
 	local Groups, Idle = load("src/core/gen/Groups"), load("src/core/entities/Idle")
 	if options.without.rest then
 		Idle.on = false
+	end
+	if options.eager and fresh then
+		local ask = Idle.ask
+		Idle.ask = function(idle: any, build: any, place: number)
+			if build.reloadCounter == nil then
+				idle.untils[place] = -2
+			end
+			ask(idle, build, place)
+		end
 	end
 	local world: any
 	if scene.sector ~= nil then
