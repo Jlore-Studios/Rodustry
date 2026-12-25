@@ -105,6 +105,83 @@ function crowd.dim(seed: number): Object
 	return { map = { floor = "stone", tiles = tiles }, blocks = blocks, actions = actions }
 end
 
+-- What a trickle runs through: belts of a kind, what stands between them, and where they end.
+local TRICKLES = {
+	{ "conveyor titanium-conveyor", "junction router sorter overflow-gate", "container item-void duo vault" },
+	{ "conveyor armored-conveyor titanium-conveyor", "junction bridge-conveyor", "item-void container incinerator" },
+	{ "duct armored-duct", "duct-router overflow-duct", "reinforced-container item-void" },
+	{ "titanium-conveyor", "router", "core-shard item-void" },
+}
+
+-- A world of long belts that are given an item or a few now and then, so that they run empty, fall asleep and wake: fuzz's have sources and are full
+-- all the time. The lines wind, cross and run into each other. themes=trickle.
+function crowd.trickle(seed: number): Object
+	local rand = Rand.new(seed * 19 + 11)
+	local SIZE = 40
+	local taken: { [number]: boolean }, blocks: { Object }, actions: { Object } = {}, {}, {}
+	local function pick(of: string): string
+		local words = string.split(of, " ")
+		return words[rand:randomInt(#words - 1) + 1]
+	end
+	local ITEMS = "copper lead sand coal"
+	for _ = 1, 14 do
+		local kind = TRICKLES[rand:randomInt(#TRICKLES - 1) + 1]
+		local x, y, turn = rand:randomInt(2, SIZE - 3), rand:randomInt(2, SIZE - 3), rand:randomInt(3)
+		local line: { { number } } = {}
+		for step = 1, rand:randomInt(8, 34) do
+			if x < 1 or y < 1 or x > SIZE - 2 or y > SIZE - 2 or taken[y * SIZE + x] then
+				break
+			end
+			taken[y * SIZE + x] = true
+			if step > 1 and rand:randomInt(5) == 0 then
+				turn = (turn + (if rand:randomInt(1) == 0 then 1 else 3)) % 4
+			end
+			local between = step > 2 and rand:randomInt(14) == 0
+			table.insert(
+				blocks,
+				{ block = pick(if between then kind[2] else kind[1]), x = x, y = y, rotation = turn, team = nil }
+			)
+			table.insert(line, { x, y })
+			x += if turn == 0 then 1 elseif turn == 2 then -1 else 0
+			y += if turn == 1 then 1 elseif turn == 3 then -1 else 0
+		end
+		-- another line may be there, which it runs into then
+		local block = pick(kind[3])
+		local far = if block == "vault" or block == "core-shard" then 1 else 0
+		local free = #line > 0 and x - far >= 1 and y - far >= 1 and x + far + 1 < SIZE and y + far + 1 < SIZE
+		for dx = -far, far + 1 do
+			for dy = -far, far + 1 do
+				free = free and not taken[(y + dy) * SIZE + x + dx]
+			end
+		end
+		if free then
+			for dx = -far, far + 1 do
+				for dy = -far, far + 1 do
+					taken[(y + dy) * SIZE + x + dx] = true
+				end
+			end
+			table.insert(blocks, { block = block, x = x, y = y })
+		end
+		local at = rand:randomInt(1, 60)
+		while #line > 0 and at < 4000 do
+			local where = line[rand:randomInt(math.max(#line // 2, 1) - 1) + 1]
+			table.insert(
+				actions,
+				{
+					tick = at,
+					["do"] = "given",
+					x = where[1],
+					y = where[2],
+					item = pick(ITEMS),
+					amount = rand:randomInt(1, 4),
+				}
+			)
+			at += rand:randomInt(5, 160)
+		end
+	end
+	return { map = { floor = "stone", tiles = {} }, blocks = blocks, actions = actions }
+end
+
 -- One world of fuzz's, as it would have written it to its file, or a parity scenario from its own.
 function crowd.one(theme: string, seed: number): Object
 	local text: string? = nil
@@ -362,14 +439,16 @@ local COMMON = string.split(
 
 export type Target = { x: number, y: number, block: string, team: string, size: number }
 
--- So many orders to those, in `updates` of them.
+-- So many orders to those, in `updates` of them. With `bursts` a few at a time come to the same spot within a few updates, since what goes wrong
+-- when two things happen to neighbors hardly ever does when each happens anywhere at any time.
 function crowd.more(
 	seed: number,
 	targets: { Target },
 	count: number,
 	updates: number,
 	width: number,
-	height: number
+	height: number,
+	bursts: boolean?
 ): { [number]: { Object } }
 	local rand = Rand.new(seed * 31 + 7)
 	local out: { [number]: { Object } } = {}
@@ -385,8 +464,24 @@ function crowd.more(
 	local function any(): Target
 		return targets[rand:randomInt(#targets - 1) + 1]
 	end
+	local spot: { Target }, left, began = {}, 0, 0
 	for _ = 1, count do
-		local at, target = rand:randomInt(1, updates), any()
+		local at, target
+		if bursts then
+			if left == 0 then
+				local middle = any()
+				spot, left, began = {}, rand:randomInt(3, 12), rand:randomInt(1, updates)
+				for _, one in targets do
+					if math.max(math.abs(one.x - middle.x), math.abs(one.y - middle.y)) <= 2 then
+						table.insert(spot, one)
+					end
+				end
+			end
+			left -= 1
+			at, target = began + rand:randomInt(40), spot[rand:randomInt(#spot - 1) + 1]
+		else
+			at, target = rand:randomInt(1, updates), any()
+		end
 		local what: Object = { x = target.x, y = target.y }
 		if rand:randomInt(9) == 0 then
 			-- somebody comes
@@ -477,7 +572,8 @@ function crowd.make(
 	more: number,
 	updates: number,
 	theme: string?,
-	processors: boolean?
+	processors: boolean?,
+	bursts: boolean?
 ): any
 	local rand = Rand.new(seed)
 	local from = themes or crowd.THEMES
@@ -494,7 +590,10 @@ function crowd.make(
 	for i = 0, across * across - 1 do
 		local name = theme or from[rand:randomInt(#from - 1) + 1]
 		local place = if theme ~= nil then seed else seed * 100 + i
-		local one = if name == "dim" then crowd.dim(place) else crowd.one(name, place)
+		local one = if name == "dim"
+			then crowd.dim(place)
+			elseif name == "trickle" then crowd.trickle(place)
+			else crowd.one(name, place)
 		if processors then
 			ruling(one, place)
 			rules.allowEditWorldProcessors = true
@@ -593,7 +692,7 @@ function crowd.make(
 			table.insert(targets, { x = record.x, y = record.y, block = record.block, team = record.team, size = 1 })
 		end
 	end
-	for at, list in crowd.more(seed, targets, more, updates, size, size) do
+	for at, list in crowd.more(seed, targets, more, updates, size, size, bursts) do
 		orders[at] = orders[at] or {}
 		table.move(list, 1, #list, #orders[at] + 1, orders[at])
 	end

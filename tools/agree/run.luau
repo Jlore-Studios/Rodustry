@@ -20,11 +20,13 @@ export type Settings = {
 	-- After how many updates the quick side alone is saved, again and again, and goes on without being loaded.
 	glance: number?,
 	more: number,
+	bursts: boolean?,
 	without: { [string]: boolean },
 	-- Whether what the quick side finds is held to asking afresh as well (tools/soak/fresh.luau).
 	fresh: boolean,
 	-- Whether its buildings rest as soon as they say they can (side.luau).
 	eager: boolean?,
+	bare: boolean?,
 	from: string,
 	as: string,
 	ignore: { [string]: boolean },
@@ -85,11 +87,20 @@ function run.play(scene: any, settings: Settings): Result
 	-- Another checkout plays as it was.
 	local without = if settings.from == "" then settings.without else {}
 	local plain = side(scene, { root = settings.from, as = settings.as, without = without })
-	local quick = side(scene, { root = "", as = settings.as, without = {}, eager = settings.eager })
+	local quick =
+		side(scene, { root = "", as = settings.as, without = {}, eager = settings.eager, bare = settings.bare })
 	local orders = scene.orders
 	if settings.more > 0 and scene.made == nil then
 		local world = quick.load("src/core/Vars").world
-		orders = crowd.more(scene.seed, standing(quick), settings.more, settings.updates, world:width(), world:height())
+		orders = crowd.more(
+			scene.seed,
+			standing(quick),
+			settings.more,
+			settings.updates,
+			world:width(),
+			world:height(),
+			settings.bursts
+		)
 	end
 	local good: number? = nil
 	local out: Result? = nil

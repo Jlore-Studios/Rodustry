@@ -164,6 +164,14 @@ return function(load: (path: string) -> any, world: () -> any): (what: any) -> s
 				end
 			end
 		end,
+		-- as somebody's hand does
+		given = function(what)
+			local one, item = build(what), Vars.content:item(what.item)
+			local amount = if one ~= nil and one.items ~= nil then one:acceptStack(item, what.amount, nil) else 0
+			if amount > 0 then
+				one:handleStack(item, amount, nil)
+			end
+		end,
 		emptied = function(what)
 			local one = build(what)
 			if one ~= nil then
