@@ -364,6 +364,7 @@ function WorldView.show(self: WorldView, list: any, width: number, margin: numbe
 	local detail = Core.camera.detail
 	if detail ~= nil then
 		-- A picture of the map is under the floor (src/view/Overview), so none of it has to come at once.
+		self.floors:hide()
 		if detail.width > 0 then
 			self.floors:finish(
 				detail.x,

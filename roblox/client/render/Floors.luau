@@ -26,6 +26,8 @@ local AGAIN, AGAIN_SECONDS = 300, 5
 local SHARP, LEAST, MORE = 4, 1, 1.2
 -- A chunk's side, in world units.
 local UNITS = ChunkGrid.CHUNK * 8
+-- The level of what isn't shown: far below the ground.
+local AWAY = -300000
 
 local Floors = {}
 Floors.__index = Floors
@@ -51,6 +53,8 @@ type Record = {
 	baked: { any },
 	-- Whether it was baked before, or is being.
 	begun: boolean,
+	-- The last frame that it was seen in.
+	at: number,
 	-- Whether it is baked now. What changes meanwhile is seen afterwards, so that the older image can't come last.
 	baking: boolean,
 	-- Whether it can't be baked and has no image, and the frame and the time to try again, if that may help.
@@ -190,10 +194,11 @@ function Floors.see(self: Floors, step: any, level: number, sharp: number?): boo
 			ground = level,
 			walls = level,
 			seen = -1,
+			at = -1,
 		}
 		self.records[chunk] = record
 	end
-	record.steps, record.sharp = step.chunk, sharp
+	record.steps, record.sharp, record.at = step.chunk, sharp, self.frame
 	local again = record.again ~= nil and (self.frame >= record.again or os.clock() >= record.againAt)
 	if record.baked[step.layer.id + 1] ~= step or record.bakedSharp ~= sharp or again then
 		self.grid:mark(step.x, step.y)
@@ -336,9 +341,21 @@ local function start(self: Floors, chunk: ChunkGrid.Chunk, record: Record)
 	end)()
 end
 
+-- Hides the chunks that the last frame didn't show, though the camera sees where they are (Camera.detail). They are back as they are seen
+-- again.
+function Floors.hide(self: Floors)
+	for chunk, record in self.records do
+		if record.at ~= self.frame then
+			self.ground:place(chunk, AWAY)
+			self.walls:place(chunk, AWAY)
+		end
+	end
+	self.frame += 1
+end
+
 -- Ends a frame that showed the box from (left, bottom) to (right, top), in world units: bakes a chunk, if one is due, or all
--- that have no image yet where the camera jumped to, unless calm: something is there without them. pixels: how many of the screen's go to a unit, without which all are as sharp as can be.
--- Returns whether one was, and none is on the way.
+-- that have no image yet where the camera jumped to, unless calm: something is there without them. pixels: how many of the
+-- screen's go to a unit, without which all are as sharp as can be. Returns whether one was, and none is on the way.
 function Floors.finish(
 	self: Floors,
 	left: number,

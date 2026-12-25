@@ -1524,32 +1524,34 @@ local function wide(): any
 	end
 	return map
 end
-scenes["core-wide"] = {
-	map = wide(),
-	rules = QUIET,
-	width = 1000,
-	height = 600,
-	run = function(eye: any, check: Check)
-		local core = Vars.world:tile(150, 150).build
-		Vars.state.rules.cloudColor = Vars.content:planet("serpulo").landCloudColor
-		eye:look(core.x, core.y, 3)
-		eye:step(3)
-		for _, way in { "lands", "starts" } do
+for name, launching in { ["land-wide"] = false, ["start-wide"] = true } do
+	scenes[name] = {
+		map = wide(),
+		rules = QUIET,
+		width = 1000,
+		height = 600,
+		run = function(eye: any, check: Check)
+			local core = Vars.world:tile(150, 150).build
+			Vars.state.rules.cloudColor = Vars.content:planet("serpulo").landCloudColor
+			eye:look(core.x, core.y, 3)
+			eye:step(3)
 			local renderer = Vars.renderer
-			renderer.launchAnimator, renderer.launching = core, way == "starts"
+			-- As far as a player can go (Eye.look has another).
+			renderer.minZoom = 1.5
+			renderer.launchAnimator, renderer.launching = core, launching
 			renderer.landTime = core:launchDuration()
-			core:beginLaunch(way == "starts")
+			core:beginLaunch(launching)
 			for n = 1, 7 do
 				eye:step(if n == 1 then 12 else 20)
-				check(`it {way} {n}`, 1)
+				check(`at {string.format("%.2f", renderer.camerascale)}, {renderer.landTime} left`, 1)
 			end
 			renderer.landTime = 0
 			core:endLaunch()
 			eye:step(12)
-		end
-		check("it stands")
-	end,
-}
+			check("it stands")
+		end,
+	}
+end
 
 -- Pods that leave launch pads and come down on landing pads, in view and from pads that are out of it.
 local function pods(): any

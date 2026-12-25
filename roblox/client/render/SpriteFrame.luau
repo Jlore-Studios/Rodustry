@@ -475,6 +475,8 @@ local STILL = 0.0025
 local STILL_TURN = 0.01
 -- How many images a fluid has (Liquid.animationFrames), and how many of them a frame may be ahead of the last one.
 local FLUID_FRAMES, BACK = 50, 10
+-- By how many units what is drawn of a mask may be less than what is seen, and still all of it.
+local CUTS = 1
 -- How many parts of a texture have pools, sprites and white images of their own. A region that is cut elsewhere in each frame, as the top of
 -- a payload conveyor, would have new ones in each. From here on all parts share a pool, and each sprite is told its own (Look.cuts).
 local PARTS = 16
@@ -3482,6 +3484,43 @@ function SpriteFrame.object(
 		flipY = not flipY
 	end
 	width, height = math.abs(width), math.abs(height)
+	local box = self.box
+	if
+		map
+		and self.backend.setLook ~= nil
+		and self.transform == nil
+		and maxU > minU
+		and maxV > minV
+		and (
+			math.max(x - width / 2, box[1]) > box[1] + CUTS
+			or math.min(x + width / 2, box[3]) < box[3] - CUTS
+			or math.max(y - height / 2, box[2]) > box[2] + CUTS
+			or math.min(y + height / 2, box[4]) < box[4] - CUTS
+		)
+	then
+		-- Less than all that is seen of it was asked for (Camera.detail), and no more is to be there.
+		if clipped(self, "image", x, y, width, height, rotation) then
+			local part = self.part
+			part[1], part[2], part[3], part[4] = minU, minV, maxU, maxV
+			local pool = objectPool(self, object, 0, 0, 1, 1, nil, true)
+			local level = self.levels:over()
+			show(
+				self,
+				pool,
+				x,
+				y,
+				level,
+				rotation,
+				width,
+				height,
+				flipX,
+				flipY,
+				if black then 0 else color,
+				if black then 1 else alpha
+			)
+		end
+		return
+	end
 	if map and maxU > minU and maxV > minV then
 		-- All of it, which stays where it is as the camera moves.
 		local growX, growY = 1 / (maxU - minU), 1 / (maxV - minV)

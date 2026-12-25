@@ -10,6 +10,8 @@
 --   eye:kept()                  what it shows: things and their picture (paint). It has had a few more frames then, in which no time goes by,
 --                               for what comes a frame or two later
 --   eye:plain()                 the same moment from nothing
+local fs = require("@lune/fs")
+
 local roblox: any = require("@lune/roblox")
 
 local Bits = require("../../src/core/arc/struct/Bits") :: any
@@ -198,6 +200,24 @@ function Eye.new(options: Options): any
 	self.drop = Events.collect(function()
 		self.busy = busyworld.new(options.units or 0, options.width, options.height, options.rules, options.map)
 	end)
+	if options.real then
+		-- As the client has them (Launcher): what is seen from far up is of these colors.
+		local files = Core.files
+		Core.files = {
+			internal = function(_: any, path: string): any
+				return {
+					readBytes = function(): buffer
+						return buffer.fromstring(fs.readFile(`upstream/mindustry/core/assets/{path}`))
+					end,
+					toString = function(): string
+						return path
+					end,
+				}
+			end,
+		} :: any
+		Vars.content:loadColors()
+		Core.files = files
+	end
 	-- The world has settings of its own, where nothing is on.
 	set(options.settings)
 	local fog, handleEvent = Vars.renderer.fog, FogRenderer.handleEvent

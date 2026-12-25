@@ -17,10 +17,10 @@
 local Blocks: any = require("../core/content/Blocks")
 local Core: any = require("../core/arc/Core")
 local Draw: any = require("../core/arc/graphics/g2d/Draw")
-local Groups: any = require("../core/gen/Groups")
 local Pixmap: any = require("../core/arc/graphics/Pixmap")
 local Rect: any = require("../core/arc/math/geom/Rect")
 local Scl: any = require("../core/arc/scene/ui/layout/Scl")
+local Team: any = require("../core/game/Team")
 local Texture: any = require("../core/arc/graphics/Texture")
 local TextureRegion: any = require("../core/arc/graphics/g2d/TextureRegion")
 local Threads: any = require("../core/arc/util/Threads")
@@ -37,7 +37,7 @@ Overview.__index = Overview
 -- zoom on.
 Overview.FROM = 0.3
 -- As many buildings as a frame has room for in it.
-Overview.MOST = 500
+Overview.MOST = 2500
 
 -- In how many ticks the ground's picture is made while a core starts: its camera sees more than a player's after 88 (CoreBlock's 160 with
 -- Interp.pow3).
@@ -48,6 +48,7 @@ local UNITS, START = CHUNK * 8, -4
 
 -- Upstream's packer notes the mean color of a sprite, a floor's times the first and any other's times the second (its Generators' block colors).
 local FLOOR, OTHER = 0.77, 1.1
+local ITEM = 1.4
 -- How much of its tiles covers what isn't square: an ore, a boulder, a building. Measured from upstream's sprites, 0.28 to 0.41 for ores,
 -- 0.6 for a boulder.
 local ORE, THING, BUILDING = 0.35, 0.6, 0.6
@@ -63,10 +64,11 @@ local function colorOf(tile: any, floor: any, overlay: any, block: any): number
 	local air = Blocks.air
 	local r, g, b, a = 0, 0, 0, 0
 	local function over(what: any, factor: number, cover: number)
-		if what == air or not what.hasColor then
+		if what == air or not (what.hasColor or what.itemDrop ~= nil) then
 			return
 		end
-		local r2, g2, b2 = mean(what.mapColor, factor)
+		-- An ore has the color of its item, which its sprites are darker than.
+		local r2, g2, b2 = mean(what.mapColor, if what.hasColor then factor else ITEM)
 		-- One that has another color on each tile says it so.
 		local own = what:minimapColor(tile)
 		if own ~= 0 then
@@ -196,22 +198,17 @@ function Overview.begin(self: Overview)
 	local across = math.ceil(width / CHUNK)
 	local counts = table.create(across * math.ceil(height / CHUNK), 0)
 	local colors: { [any]: { number } } = {}
-	local n = 0
-	for _, build in Groups.build do
-		n += 1
-		if n % 256 == 0 then
-			Threads.rest()
-		end
+	local function lay(build: any)
 		local tile, block = build.tile, build.block
 		if tile == nil or (fog and not build.wasVisible) then
-			continue
+			return
 		end
 		local size = block.size
 		local left, bottom = tile.x - (size - 1) // 2, tile.y - (size - 1) // 2
 		local square = math.clamp(tile.y // CHUNK, 0, math.ceil(height / CHUNK) - 1) * across + tile.x // CHUNK + 1
 		counts[square] += 1
 		if not block.hasColor then
-			continue
+			return
 		end
 		local color = colors[block]
 		if color == nil then
@@ -234,6 +231,18 @@ function Overview.begin(self: Overview)
 						0xff000000
 					)
 				)
+			end
+		end
+	end
+	-- Groups.build has only those that update, and no wall.
+	for _, team in Team.all do
+		local data = Vars.state.teams:getOrNull(team)
+		if data ~= nil then
+			for n, build in data.buildings do
+				if n % 256 == 0 then
+					Threads.rest()
+				end
+				lay(build)
 			end
 		end
 	end
@@ -366,7 +375,8 @@ function Overview.frame(self: Overview, renderer: any)
 			else nil
 	end
 	camera.detail = self:boxOf(camera.width, camera.height)
-	renderer.overview = if camera.detail ~= nil then self.draw else nil
+	-- Also under a view that is drawn as ever: a square of the floor may come later than it is seen.
+	renderer.overview = self.draw
 end
 
 function Overview.finish(self: Overview, renderer: any?)
