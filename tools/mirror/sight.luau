@@ -181,6 +181,7 @@ function sight.begin(given: Options)
 	FloorRenderer.dynamic, MinimapRenderer.later = true, true
 	FloorRenderer.jumps = true
 	DrawList.sees = Reach.sees
+	Renderer.drawGroup = Pictures.group
 	Turns = given.load("roblox/client/Turns")
 	local Detail = given.load("roblox/client/Detail")
 	Detail.reset()
@@ -416,7 +417,7 @@ function sight.look(): { string }
 	local drop: () -> ()
 	local ok, fault = xpcall(function()
 		Idle.wake = function() end
-		DrawList.sees = nil
+		DrawList.sees, Renderer.drawGroup = nil, nil
 		FloorRenderer.dynamic, MinimapRenderer.later = false, false
 		BlockRenderer.joins, BlockRenderer.later = false, false
 		Core.batch = fresh
@@ -446,7 +447,7 @@ function sight.look(): { string }
 		freshBuffers:read(fresh)
 	end, debug.traceback)
 	Core.batch = batch
-	Idle.wake, DrawList.sees = wake, sees
+	Idle.wake, DrawList.sees, Renderer.drawGroup = wake, sees, Pictures.group
 	FloorRenderer.dynamic, MinimapRenderer.later = true, true
 	BlockRenderer.joins, BlockRenderer.later = true, true
 	if drop ~= nil then
