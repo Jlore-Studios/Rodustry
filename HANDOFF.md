@@ -1,10 +1,10 @@
 # Handoff
 
-Where the port stands on 2026-12-24. Every session reads this first. The coordinator keeps it current; a lane writes in
+Where the port stands on 2026-12-25 (UTC). Every session reads this first. The coordinator keeps it current; a lane writes in
 `docs/lanes/` ([docs/LANES.md](docs/LANES.md)).
 
-**Part 1 is complete** by docs/PLAN.md's list, and released. The latest release is `v0.1.2`, on 55915577 (2026-12-24). `v0.1.1` came the
-day before, and has two grave faults that v0.1.2 fixes. What shows that Part 1 is complete:
+**Part 1 is complete** by docs/PLAN.md's list, and released. The latest release is `v0.1.3`, on ed497b3cb (2026-12-25): speed
+above all. What shows that Part 1 is complete:
 
 - No file is `todo` or `partial`: 1,105 tested, 34 ported (upstream's own tests, and interfaces and small classes), 39
   replaced and 86 skipped, each with its reason (`port/status.json`).
@@ -125,7 +125,16 @@ day before, and has two grave faults that v0.1.2 fixes. What shows that Part 1 i
    **A new round of Hex PvP** (two players, Studio's local server, four rounds each): both play 1.5 s after `startRound`, where it was 3.7 before
    #563, #564, #577, #589 and #593, and each has their name, team and core. **Sector 27** is on the screen 22 to 26 s after the client's first line, where it was
    30 to 40; 7 s of that are the tries at a data store that an unpublished place doesn't have. Its client's memory is level over 17 minutes.
-   **Twenty lanes work on speed since 2026-12-24**, each with its own files and scene, beside `pace`, `retained`, `hud`, `horizon`,
+   **Several cores** (#637, a probe that isn't merged; Studio 0.751, 8 cores with 16 threads, two runs): Actors do run at the same time. Four do 50 ms of work in 13.4,
+   eight do 123 in 16.7, and there are 16 at once at most. But a frame waits for them: no ordinary event comes while one works. An Actor begins 0.1 to 0.2 ms after the code that sent it a message, its
+   answer comes with the next Heartbeat, and 1 MB costs 0.3 ms to send. So work that is split over several within a tick gains, and moving one thing to one Actor doesn't. How many cores a server
+   of Roblox's has isn't measured yet.
+   **All units go through one loop** (#641, `Ranks`), and their AI asks nothing twice. In Studio, interpreted, a crowd of 401 units costs its server 16.5 and 17.3 ms an update (two runs) where the main before it
+   has 21.0 (one run between them); by turns within one game the loop alone has 0.77 of the mean, less in each of ten rounds. In Lune the crowd has 0.84, the usual fight 0.87, Hex PvP 0.91, Tower Defense 0.90.
+   **What a building's update costs around its own work** (#639, `docs/lanes/dispatch.md`): 14 of 48 to 58 ms in sector 27, in seven parts, none of which can give 4 in 100. Three changes were tried and left out.
+   **Eight lanes work on speed since 2026-12-25**: `works` (crafters, drills, unloaders), `crowdserver`, `rounding`, `parallel` (several cores) and `entry` (joining) for servers, `recipes`
+   (drawing) and `thin` (slow phones) for clients. `dispatch` is done.
+   **Twenty lanes worked on it on 2026-12-24**, each with its own files and scene, beside `pace`, `retained`, `hud`, `horizon`,
    `clientunits`, `memory` and `network`. A client's: `light`, `sheets` (draw calls), `sparks` (effects), `overlays`, `spikes` (long frames),
    `phones`, `arrive` (the time until one can play). A server's: `hexserver`, `tdserver`, `bigfights`, `paths`, `belts`, `flows` (power, liquids,
    logic), `bullets2`, `native`. Both: `targets`, `collide`, `unitcost`, `garbage`, `crowds` (300 to 800 units). Each brings three
@@ -136,7 +145,7 @@ day before, and has two grave faults that v0.1.2 fixes. What shows that Part 1 i
    are values under a player's name (#529), the game's texts with Roblox's larger Text Size (#534), Reset Character and Reduce Motion (#535), and voice as a
    place's option (#536), which nobody has heard yet. Two real clients on one server were tried in Studio on 2026-12-24: watching, playing again,
    values under a name and a line to one player work. A gamepad alone plays the game since #540, tried with a stand-in for one only.
-   For the next release's notes: a server now refuses a pack that can't be as it starts, by the pack's name (#508).
+   A server refuses a pack that can't be as it starts, by the pack's name (#508).
    And what the soak found (#539): a guest could end a campaign's game with `/votekick`, what was unlocked was lost as a rule changed, and a
    titan without hydrogen never shot again. Belts that come into view have on them what the server has (#549).
 3. Several real players at once and a real phone are still to be tried. A few simulated players and Studio's simulated phones were.
