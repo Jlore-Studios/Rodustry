@@ -177,15 +177,13 @@ local function updateAwake(self: EntityGroup, idle: Idle.Idle, filter: Filter?)
 			if holds == nil then
 				local turns = idle.turns
 				while true do
-					local at, last = place * 8, size * 8
-					while at <= last and buffer.readf64(turns, at) > clock do
-						at += 8
+					while place <= size and buffer.readf64(turns, place * 8) > clock do
+						place += 1
 					end
-					place = at / 8
-					if at > last or pours[place] or untils[place] <= clock or draws[place] then
+					if place > size or pours[place] or untils[place] <= clock or draws[place] then
 						break
 					end
-					buffer.writef64(turns, at, untils[place])
+					buffer.writef64(turns, place * 8, untils[place])
 					place += 1
 				end
 			else
