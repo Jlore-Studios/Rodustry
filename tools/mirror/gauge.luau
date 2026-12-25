@@ -22,6 +22,10 @@ return function(box: { number }): { [number]: Gauge }
 				continue
 			end
 			seen[build] = true
+			if not Vars.net:server() and build:inFogTo(Vars.player.team) then
+				-- The server doesn't tell of it.
+				continue
+			end
 			local numbers: { [string]: number } = {
 				health = build.health / build.maxHealth,
 				efficiency = build.efficiency or 0,

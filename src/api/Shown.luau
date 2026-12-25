@@ -1,8 +1,8 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- The intent showBuildings: what belts, pipes and the like hold that a client's view has come to (src/view/Asks), and whether a
--- force projector's shield is up. Block snapshots have only what upstream syncs, turrets and crafters among them, since each of its
--- clients plays out all the rest.
+-- The intent showBuildings: what belts, pipes and the like hold that a client's view has come to (src/view/Asks), what a drill
+-- on a pipe has, and whether a force projector's shield is up. Block snapshots have only what upstream syncs, turrets and crafters among
+-- them, since each of its clients plays out all the rest.
 --
 -- The answer is one packet blockSnapshot, which arrives and stays in order with what turns and sets buildings. But a player's own
 -- setting is on their client before the server has it. An answer that was written in between undoes it there, and nobody would put
@@ -25,8 +25,8 @@ Shown.RECENT = 5000
 -- Those shown since `at`, and those in the time before that. Places, which hold no world.
 type Recent = { at: number, now: { [number]: boolean }, before: { [number]: boolean } }
 
--- Whether a client may know what it holds, of one who plays or only watches: what hands things on, or has a shield, and isn't in a fog. What
--- stores things is sent by itself.
+-- Whether a client may know what it holds, of one who plays or only watches: what hands things on, has a shield or drinks from pipes, and
+-- isn't in a fog. What stores things is sent by itself.
 local function may(build: any, con: any): boolean
 	local watching = con.watching
 	local open = not Vars.state.rules.fog or (watching ~= nil and watching.open)
@@ -35,7 +35,7 @@ local function may(build: any, con: any): boolean
 	local carries = (group == BlockGroup.transportation or group == BlockGroup.liquids or group == BlockGroup.payloads)
 		and not StorageBlock.instanceOf(block)
 	return block.update
-		and (carries or ForceProjector.instanceOf(block))
+		and (carries or ForceProjector.instanceOf(block) or (block.hasLiquids and not block.sync))
 		and (open or build.team == con.player.team or not build:inFogTo(con.player.team))
 end
 
