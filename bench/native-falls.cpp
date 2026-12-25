@@ -209,6 +209,49 @@ static int counts(lua_State* L)
     return 0;
 }
 
+static std::map<std::pair<Proto*, Proto*>, uint64_t> calls;
+
+// Before each instruction of the interpreter: whether a function begins, and which one called it. One that C calls is nobody's.
+static void onStep(lua_State* L, lua_Debug*)
+{
+    CallInfo* ci = L->ci;
+    if (ci == L->base_ci || !ci->p || ci->savedpc != ci->p->code + 1)
+        return;
+    if (Proto* from = (ci - 1)->p)
+        calls[{from, ci->p}]++;
+}
+
+// step(run): runs it and notes each call from one function to another, in what is interpreted.
+static int step(lua_State* L)
+{
+    luaL_checktype(L, 1, LUA_TFUNCTION);
+    lua_callbacks(L)->debugstep = onStep;
+    lua_singlestep(L, 1);
+    lua_pushvalue(L, 1);
+    lua_call(L, 0, 0);
+    lua_singlestep(L, 0);
+    lua_callbacks(L)->debugstep = nullptr;
+    return 0;
+}
+
+// calls(each): each(file, name, line, file, name, line, how often), the caller first.
+static int eachCall(lua_State* L)
+{
+    for (auto& [pair, count] : calls)
+    {
+        lua_pushvalue(L, 1);
+        for (Proto* p : {pair.first, pair.second})
+        {
+            lua_pushstring(L, getstr(p->source));
+            lua_pushstring(L, p->debugname ? getstr(p->debugname) : "?");
+            lua_pushinteger(L, p->linedefined);
+        }
+        lua_pushnumber(L, double(count));
+        lua_call(L, 7, 0);
+    }
+    return 0;
+}
+
 struct Sample
 {
     Proto* p;
@@ -321,7 +364,7 @@ int main(int argc, char** argv)
     Luau::CodeGen::create(L);
     luaL_openlibs(L);
     static const luaL_Reg host[] = {
-        {"readFile", readFile}, {"isFile", isFile}, {"isDir", isDir}, {"load", load}, {"counts", counts}, {"sample", sample}, {"samples", eachSample}, {"sizes", sizes}, {"env", env}, {nullptr, nullptr}};
+        {"readFile", readFile}, {"isFile", isFile}, {"isDir", isDir}, {"load", load}, {"counts", counts}, {"sample", sample}, {"samples", eachSample}, {"sizes", sizes}, {"step", step}, {"calls", eachCall}, {"env", env}, {nullptr, nullptr}};
     // As Roblox does. Without it no function may take a library's functions for what they are, and each leaves at its first.
     luaL_sandbox(L);
     bool gain = argc > 1 && strcmp(argv[1], "gain") == 0;

@@ -3,7 +3,7 @@
 -- How much native code the port asks a Roblox server for, and how much it may (tests/NativeSize.spec.luau).
 --
 -- Lune can't tell what native code takes, so this counts the instructions of bytecode in each function that asks for it, with --!native
--- before a module or @native before a function. On x64 an instruction makes some 80 bytes, in small functions as in large ones:
+-- before a module or @native before a function. On x64 an instruction makes some 60 bytes in those that were chosen (80 in all of src):
 -- `lune run bench/native-choose` has the real ones, by Luau's own compiler.
 local luau = require("@lune/luau")
 
@@ -13,7 +13,7 @@ local nativesize = {}
 -- a word. To lower it: change it here, then `lune run bench/native-choose measure` and `mark --mb` with somewhat less than it.
 nativesize.LIMIT = 3
 
-nativesize.PER_INSTRUCTION = 80
+nativesize.PER_INSTRUCTION = 61
 -- The helpers that Luau puts in each module's native code, and what is left of its last page on average.
 nativesize.PER_MODULE = 256 + 2048
 
@@ -93,15 +93,14 @@ function nativesize.count(source: string): (number, number)
 		end
 		assert(byte() == 0, "it was compiled without names of locals")
 	end
-	local main = flags[int() + 1]
+	local main = int() + 1
 	assert(at == buffer.len(data), "Luau's bytecode has more in it than this knows")
 
+	-- CodeGenLower.h's gatherFunctions: all but what runs once, or else those that are marked, of which the module itself is told to have some.
+	local whole = bit32.btest(flags[main], NATIVE_MODULE)
 	local instructions, functions = 0, 0
 	for i, own in flags do
-		local native = if bit32.btest(main, NATIVE_MODULE)
-			then not bit32.btest(own, NATIVE_COLD)
-			else bit32.btest(own, NATIVE_FUNCTION)
-		if native then
+		if if whole then not bit32.btest(own, NATIVE_COLD) else i ~= main and bit32.btest(own, NATIVE_FUNCTION) then
 			instructions += sizes[i]
 			functions += 1
 		end

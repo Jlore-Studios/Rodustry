@@ -60,7 +60,7 @@ end
 
 -- Whether some of its functions have @native before them.
 local function hasNativeFunctions(text: string): boolean
-	return string.find(text, "%f[@]@native%f[^%w_]") ~= nil
+	return string.find(text, "\n%s*@native\n") ~= nil or string.find(text, "@native function(", 1, true) ~= nil
 end
 
 -- What was compiled, by file, for who loads the same modules more than once (tools/soak).

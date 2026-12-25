@@ -8,7 +8,8 @@
 -- does meanwhile. A function that the compiler puts in place of a call counts for its caller, and so does what C does for one.
 --
 -- It prints a line for each function, by tabs: "function", file, line, name, ms a tick interpreted, ms a tick native, bytes. Before them the
--- modules: "module", file, bytes of code with the helpers that each module has once, bytes of data.
+-- modules: "module", file, bytes of code with the helpers that each module has once, bytes of data. After them the
+-- calls: "call", file, line and name of the caller, the same of whom it calls, and how often in a tick.
 local host: any, arguments: { string } = ...
 -- Microseconds between two looks.
 local EVERY = 100
@@ -92,6 +93,16 @@ for at = warm + 1, warm + ticks do
 	end
 end
 host.sample(false)
+-- Who calls whom goes by the interpreted side, in the ticks after those. It runs some twenty times slower for that.
+local counted = math.max(1, ticks // 20)
+host.step(function()
+	for at = warm + ticks + 1, warm + ticks + counted do
+		step(sides[1], at)
+	end
+end)
+for at = warm + ticks + 1, warm + ticks + counted do
+	step(sides[2], at)
+end
 assert(sides[1].world:hash() == sides[2].world:hash(), "the two sides played another game")
 
 type Row =
@@ -129,6 +140,7 @@ end, function(source: string, name: string, line: number, bytes: number, instruc
 	found.bytes += bytes
 	found.instructions += instructions
 end)
+-- The loader puts a line of its own before a module's first, so each is one less in its file.
 -- From looks to milliseconds a tick, by what each side took in all.
 local each: { [string]: number } = {}
 for _, side in sides do
@@ -138,6 +150,23 @@ end
 for _, key in order do
 	local r = rows[key]
 	print(
-		`function\t{r.file}\t{r.line}\t{r.name}\t{r.none * each.none}\t{r.native * each.native}\t{r.bytes}\t{r.instructions}`
+		`function\t{r.file}\t{r.line - 1}\t{r.name}\t{r.none * each.none}\t{r.native * each.native}\t{r.bytes}\t{r.instructions}`
 	)
 end
+host.calls(
+	function(
+		fromFile: string,
+		fromName: string,
+		fromLine: number,
+		file: string,
+		name: string,
+		line: number,
+		count: number
+	)
+		local fromSide, from = split(fromFile)
+		local side, to = split(file)
+		if fromSide == "none" and side == "none" then
+			print(`call\t{from}\t{fromLine - 1}\t{fromName}\t{to}\t{line - 1}\t{name}\t{count / counted}`)
+		end
+	end
+)
