@@ -7,27 +7,56 @@ nothing faster.
 ## How to look
 
 1. `tools/parity/fuzz.luau` as blockcheck.md says, into a folder of its own (`RODUSTRY_PARITY=build/sweeps/a`), and each world three ways: `check`,
-   `check awake`, and **`check seldom`**.
+   `check awake`, and **`check seldom`**. `tools/parity/fights.luau` does the same for units (parity/README.md, "Made-up fights").
 2. **To look at a building changes what is tried.** A conveyor, pump, crafter or unloader whose update is done from a list (BeltFlow, LiquidFlow,
    WorkFlow, UnloadFlow) leaves it when it is read, for 16 ticks and more. A made-up world is read every 10 ticks, so in such a world
    hardly any was ever in a list: one of each theme, read as often as Java, comes to 4 of the 237 places of BeltFlow. `check seldom` holds the same
    worlds to one to three of Java's samples.
-3. **What is reached** is counted as blockcheck.md says: a copy of `src/core` with a mark at each place where a block begins, 51,834 of them.
+3. **`awake` turns off buildings' rests, and nothing else.** The one loop for all units (`Ranks`), the kept ways and the lists of units stay on. What differs
+   often and seldom but not awake is a rest. What differs all three ways is something else.
+4. **`check saves`**: with `RODUSTRY_SAVES=1`, `run.sh` keeps what Java writes at each `reload`, and here the game goes on from that file. The same
+   world held to Java's digest without it goes on from the port's own save.
+5. **Java isn't always the same as itself.** Before a difference counts, ask Java for that world alone. Two things made it differ: an earlier
+   scenario in the same JVM that had thrown, and the pathfinder's sets that go by identity hash, which ParityRun now puts in order.
+6. **What is reached** is counted as blockcheck.md says: a copy of `src/core` with a mark at each place where a block begins, 51,834 of them.
    2,117 of them are on lines that came after 2026-12-24 14:52, blockcheck's last commit.
 
 ## What was run
 
-| Worlds | Seeds | Ways | Differ |
-| --- | --- | --- | --- |
-| one of each theme | 1 | often, awake, seldom | 0 |
-| `each` | 1 to 80 | often, awake, seldom | 0 |
-| `cases` | 1 to 45 | often, awake | 0 |
+| Worlds | Seeds | Often | Seldom | Awake |
+| --- | --- | --- | --- | --- |
+| one of each theme | 1 | 46 of 46 | 46 of 46 | not run |
+| `each` | 1 to 80 | 80 of 80 | 80 of 80 | 80 of 80 |
+| `cases` | 1 to 90 | 90 of 90 | not run | 90 of 90 |
+| `cases` | 91 to 135 | 45 of 45 | 45 of 45 | 45 of 45 |
+| `twice` | 1 to 80 | 80 of 80 | 80 of 80 | 80 of 80 |
+| two of each theme | 1001, 1002 | 92 of 92 | 92 of 92 | 92 of 92 |
+| two of each theme | 1003, 1004 | 91 of 92 (fault 2) | 92 of 92 | 92 of 92 |
+| each theme, eight times as long | 1101 | 46 of 46 | 46 of 46 | 46 of 46 |
+| fights, four of each theme | 1 to 4 | 48 of 48 | to run again | to run again |
+| fights, six of each theme | 5 to 10 | 71 of 72 (fault 5) | 71 of 72 (5) | 71 of 72 (5) |
+| fights, six of each theme | 11 to 16 | 71 of 72 (fault 3) | 72 of 72 | 72 of 72 |
+| fights, six of each theme | 17 to 22 | 70 of 72 (faults 4, 5) | 70 of 72 | 71 of 72 (5) |
+| worlds of 1001 and 1002, saved and loaded in the middle | | 50 of 50 | | |
+| the same from Java's saves | | 50 of 50 | | |
+
+The numbers are from the run that found the fault. With all of them fixed, each world that differed agrees.
 
 ## Found
 
-Nothing yet.
+| | What | What a player would have seen | Scenario |
+| --- | --- | --- | --- |
+| 1 | The loop of all units had what crawls (`latum`, `renale`) drown by the tile under its middle | A crawler over deep water with its middle on a rock never drowned | `drowning-crawlers` |
+| 2 | A resting turret with a nearly empty tank had the efficiency of an earlier tick's length | An AI that leads an army took such a turret for weaker or stronger than it is | `turret-dry-tank` |
+| 3 | The aim of a turret that rests stood still until somebody settled it, and missiles in the air follow it | A scathe's missile flew behind a target that walked | `scathe-moving-target` |
+| 4 | Upstream's loop goes back a place for each building that another's update removes; those that rest missed the update that gives them | After a shot that destroyed several buildings, drills and turrets were a tick behind | `shot-steps-back` |
+| 5 | The pathfinders' clock left out the update under way. Not from a lane that made it fast: it was always so | Where ticks differ in length, who followed a unit asked for its new way an update early or late | `way-clock` |
+
+Pull request #668 (lane agree) fixed another that two of these worlds showed as well: what a titan does with the last drops of its hydrogen.
 
 ## Looked at and found right
 
 - A scenario that asks a block for `senses` plays another game when it is read less often, in Java as well: that makes what a player may control of
   the block, which takes the next entity's id. So `seldom` leaves those as they are.
+- `ControlPathfinder.unitRequests` goes by a number that each unit gets when it is first asked for. The order matters only when two ways
+  end in the same update, and no world showed it.

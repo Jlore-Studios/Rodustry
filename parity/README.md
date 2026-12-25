@@ -18,10 +18,12 @@ lune run tests/run Parity             # every scenario against the committed Jav
 lune run tools/parity check [name]    # the same, scenario by scenario, with each difference listed ("turret-*" works)
 lune run tools/parity check awake [name]    # with no building at rest (docs/lanes/bases.md): it must agree as well
 lune run tools/parity check seldom [name]   # held to one to three of Java's samples: to read a building disturbs the lists that some are in
+lune run tools/parity check saves [name]    # where a scenario saves and loads its game, it loads what Java saved (RODUSTRY_SAVES=1 below)
 lune run tools/parity settle          # check, and take "pending" off each scenario that agrees now
 lune run tools/parity coverage        # the block classes and AI types with a scenario, and those without
 lune run tools/parity luau <name>     # the port's digest of one scenario
 sh tools/parity/run.sh [name ...]     # write expected/ in real Mindustry, for all or for some, then check (CI: parity)
+RODUSTRY_SAVES=1 sh tools/parity/run.sh [name ...]   # the same, and keep the save of each "reload", for "check saves"
 ```
 
 Another folder than `parity`, with its own `scenarios/` and `expected/`, goes in `RODUSTRY_PARITY`.
@@ -176,6 +178,8 @@ Mindustry isn't deterministic as it stands. Both sides run a scenario this way, 
 - `Building.updateProximity` and `Tile.changeBuild` collect the buildings around in a set that Java iterates by identity
   hash, so in upstream the order of a building's `proximity` is arbitrary, and with it who gets its items first. Here
   they are in the order they were added, that of `Edges.getEdges`. The port must do the same: an `OrderedSet` there.
+- `ControlPathfinder` works ways out again, after the map changed, in the order of three sets and maps that go by identity hash. Here that is the
+  order in which the ways were asked for, as the port has it, so what ran before in the same JVM makes no difference.
 - What an assembler holds, a map that iterates by identity hash too, is saved by the contents' types and ids.
 
 `sh tools/parity/steady.sh` runs the scenarios again in reverse order and with other identity hashes. The digests must not
@@ -211,6 +215,15 @@ that `RODUSTRY_FIELDS` names, after a new version of upstream.
 
 Some of them are kept as scenarios, `made-up-<theme>-<seed>.json`: between them they reach more of the blocks' code than any
 others would. `lune run tools/parity/fuzz keep <theme> <seed>` writes one, with fewer samples and without the probes.
+
+## Made-up fights
+
+`lune run tools/parity/fights <theme|all> <first seed> <how many> [times as long]` writes worlds the same way, but of units: two to nine teams of
+every kind of unit over deep water, cliffs, slag and narrow ways, ordered about one by one and in groups with stances and queues, in
+fights with turrets that have every ammunition and coolant, under waves with bosses and shields, with processors that steer units and turrets, and with
+rules that change on the way. The themes are `brawl`, `teams`, `crowd`, `ways`, `sieges`, `turrets`, `waves`, `helpers`, `logic`, `worlds`,
+`changes` and `plays`. Everything else is as for the made-up worlds above. A scenario that throws in Java can spoil those that run after it in the same
+JVM: take it out and ask Java again before you believe a difference in another.
 
 ## Adding one
 

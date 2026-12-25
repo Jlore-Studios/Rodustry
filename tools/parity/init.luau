@@ -6,6 +6,8 @@
 --   lune run tools/parity check seldom [name ...]  the same as the first, held to only one to three of Java's samples. To read a
 --                                            building ends its time in a list of those whose updates are done together (BeltFlow,
 --                                            LiquidFlow, WorkFlow, UnloadFlow): one that is read every few ticks is hardly ever in one.
+--   lune run tools/parity check saves [name ...]   the same as the first, but where a scenario saves and loads its game, it loads what Java
+--                                            saved. RODUSTRY_SAVES=1 sh tools/parity/run.sh writes those (build/parity/saves).
 --   lune run tools/parity settle [name ...]  the same, and take the "pending" off each one that agrees now
 --   lune run tools/parity coverage           the block classes and AI types with a scenario, and those without
 --   lune run tools/parity luau <name>        print the port's digest of one scenario
@@ -24,6 +26,8 @@ local lib = require("@self/lib")
 local folder = process.env.RODUSTRY_PARITY or "parity"
 local SCENARIOS = `{folder}/scenarios`
 local EXPECTED = `{folder}/expected`
+-- Not in parity/, which is committed.
+local SAVES = if folder == "parity" then "build/parity/saves" else `{folder}/saves`
 
 local function read(path: string): any
 	return json.decode(fs.readFile(path), { null = digest.NULL })
@@ -102,8 +106,18 @@ if command == "check" or command == "settle" then
 	local tolerances = read("parity/tolerances.json").metrics
 	local awake = command == "check" and process.args[2] == "awake"
 	local rarely = command == "check" and process.args[2] == "seldom"
+	local javas = command == "check" and process.args[2] == "saves"
 	Idle.on = not awake
-	local chosen = names({ table.unpack(process.args, if awake or rarely then 3 else 2) })
+	if javas then
+		lib.javaSave = function(name: string, nth: number): buffer?
+			local file = `{SAVES}/{name}.{nth}.msav`
+			if not fs.isFile(file) then
+				error(`no {file}: run RODUSTRY_SAVES=1 sh tools/parity/run.sh {name}`, 0)
+			end
+			return buffer.fromstring(fs.readFile(file))
+		end
+	end
+	local chosen = names({ table.unpack(process.args, if awake or rarely or javas then 3 else 2) })
 	if process.env.RODUSTRY_REVERSE == "1" then
 		-- None may depend on what ran before it.
 		table.sort(chosen, function(a, b)
@@ -160,6 +174,6 @@ elseif command == "luau" and process.args[2] then
 		print(lib.show(sample))
 	end
 else
-	print("usage: lune run tools/parity check [awake|seldom]|settle [name ...] | coverage | luau <name>")
+	print("usage: lune run tools/parity check [awake|seldom|saves]|settle [name ...] | coverage | luau <name>")
 	process.exit(2)
 end

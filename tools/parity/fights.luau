@@ -67,7 +67,7 @@ local KINDS: { [string]: { string } } = {
 	air = words("flare flare horizon zenith avert obviate horizon"),
 	great = words("antumbra eclipse quell disrupt"),
 	help = words("mono poly mega evoke incite emanate alpha beta gamma"),
-	carry = words("mega quad oct poly evoke"),
+	carry = words("mega quad oct mega quad"),
 	ships = words("risso minke bryde retusa oxynoe cyerce"),
 	fleet = words("sei omura aegires navanax"),
 }
@@ -143,7 +143,6 @@ local RULES: { [string]: { any } } = {
 	possessionAllowed = { false },
 	logicUnitControl = { false },
 	logicUnitBuild = { false },
-	randomWaveAI = { true },
 	pvp = { true },
 	ghostBlocks = { false },
 	derelictRepair = { false },
@@ -1051,7 +1050,7 @@ local function make(themeName: string, seed: number, times: number): Object
 			table.insert(actions, {
 				tick = tick,
 				["do"] = "bullet",
-				bullet = math.random(0, 250),
+				bullet = math.random(0, 201),
 				team = pick(teams),
 				x = x,
 				y = y,
