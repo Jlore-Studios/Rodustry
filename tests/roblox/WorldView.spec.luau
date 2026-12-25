@@ -1110,6 +1110,80 @@ local tests = {
 		end)
 	end,
 
+	["a core that lands is seen at the zoom that it was drawn for, until it is drawn for the next"] = function()
+		with(false, nil, function(shown)
+			local camera: any = { ViewportSize = roblox.Vector2.new(WIDTH, HEIGHT) }
+			local folder = roblox.Instance.new("Folder")
+			local atlas, seen, assets = Core.atlas, Core.camera, Core.assets
+			local stage = shown.host.load("roblox/client/Stage").new(camera, folder)
+			Core.atlas, Core.camera = atlas, seen
+			local clouds = Texture.new("clouds.png", 256, 256)
+			clouds:setWrap(Texture.TextureWrap["repeat"])
+			-- Four of the screen's frames to one of the game's.
+			local FRAME = 1 / 60
+			local pace = { clock = 0, time = 0, seconds = FRAME, sliced = true }
+			stage.pace = pace
+			local renderer, delta, rules = Vars.renderer, Time.delta, Vars.state.rules
+			local core = Vars.player.team:core()
+			-- How much of the world the camera sees from top to bottom, and how high the clouds are.
+			local function sees(): number
+				return 2 * camera.CFrame.Y * math.tan(math.rad(camera.FieldOfView) / 2) / Space.STUDS_PER_UNIT
+			end
+			local function covers(): number
+				local most = 0
+				for _, part in folder:FindFirstChild("Sprites"):GetChildren() do
+					if part:FindFirstChildOfClass("Texture") ~= nil and part.CFrame.Y > 0 then
+						most = math.max(most, part.Size.Z / Space.STUDS_PER_UNIT)
+					end
+				end
+				return most
+			end
+			local ok, why = pcall(function()
+				Time.delta = 4
+				stage.assets.assets = setmetatable({}, {
+					__index = function(_all: any, name: any): any
+						return { image = `rbxassetid://{name}`, width = 32, height = 32 }
+					end,
+				})
+				Core.assets = setmetatable({
+					get = function(): any
+						return clouds
+					end,
+				}, { __index = assets })
+				rules.cloudColor:set(0.5, 0.3, 0.8, 0.5)
+				core.cloudSeed = 0.3
+				renderer.launchAnimator, renderer.launching, renderer.landTime =
+					core, false, core:launchDuration() * 0.8
+				renderer.update = function()
+					renderer.landTime -= Time.delta
+					renderer.camerascale = core:zoomLaunch()
+					busyworld.look(core.x, core.y, renderer.camerascale)
+					renderer:draw()
+				end
+				local last = math.huge
+				for _ = 1, 10 do
+					pace.clock = pace.time
+					stage:game()
+					local drawn = Core.camera.height
+					assert.truthy(drawn < last * 0.98, "it comes nearer")
+					last = drawn
+					for _ = 1, 4 do
+						pace.time += FRAME
+						stage:between(FRAME, pace.time)
+						assert.near(sees(), drawn, drawn * 1e-3)
+						assert.near(covers(), sees(), drawn * 1e-3)
+					end
+				end
+			end)
+			renderer.update, renderer.launchAnimator, renderer.landTime = nil, nil, 0
+			rules.cloudColor:set(0, 0, 0, 0)
+			Time.delta, Core.assets = delta, assets
+			if not ok then
+				error(why, 0)
+			end
+		end)
+	end,
+
 	["a click means what the player saw, though the game's camera is elsewhere by then"] = function()
 		with(false, nil, function(shown)
 			local camera: any = { ViewportSize = roblox.Vector2.new(WIDTH, HEIGHT) }
