@@ -241,7 +241,7 @@ end
 local readu8, readf32, writef32 = buffer.readu8, buffer.readf32, buffer.writef32
 
 -- A pixel of an image between four of its own, each weighed by its alpha.
-local function between(pixels: Pixels, x: number, y: number): (number, number, number, number)
+function paint.between(pixels: Pixels, x: number, y: number): (number, number, number, number)
 	local data, width, height = pixels.data, pixels.width, pixels.height
 	x -= 0.5
 	y -= 0.5
@@ -341,7 +341,7 @@ function paint.draw(things: { Thing }, view: View, pixelsOf: (uri: string) -> Pi
 					end
 					local pr, pg, pb, pa
 					if smooth then
-						pr, pg, pb, pa = between(pixels, u * wide, v * tall)
+						pr, pg, pb, pa = paint.between(pixels, u * wide, v * tall)
 					else
 						local at = (math.floor(v * tall) * wide + math.floor(u * wide)) * 4
 						pa = readu8(pixels.data, at + 3)
