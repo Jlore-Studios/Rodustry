@@ -134,11 +134,16 @@ export type Compared = {
 function compare.sides(plain: Side, quick: Side, ignore: { [string]: boolean }?): Compared
 	local out: Compared = { differences = {}, count = 0, kinds = {} }
 	local of, kind = "", ""
+	-- Whether both of a building stand still.
+	local still = false
 
 	local function differs(path: string, a: any, b: any)
 		local field = `{kind}{(string.gsub(path, "%[%d+%]", "[]"))}`
 		if
 			HARMLESS[field]
+			-- What it could do with less of a liquid than an update takes, which goes by how long the update is. What it is matters only to one that turns
+			-- or builds by it, and that doesn't rest then. The others ask whether there is any.
+			or (still and path == ".potentialEfficiency" and a > 0 and b > 0)
 			or ignore ~= nil and (ignore[field] or ignore[`*{(string.gsub(path, "%[%d+%]", "[]"))}`])
 		then
 			return
@@ -283,7 +288,9 @@ function compare.sides(plain: Side, quick: Side, ignore: { [string]: boolean }?)
 		IdleB.settled(b)
 		-- one whose items are elsewhere has them again (BeltFlow.luau)
 		local _, _ = a.len, b.len
+		still = a.efficiency == 0 and b.efficiency == 0
 		start(a.block.name, `{a.block.name} at {a.tile.x}, {a.tile.y}`, a, b)
+		still = false
 	end
 	for i = 0, tilesA.width * tilesA.height - 1 do
 		local a, b = tilesA:geti(i), tilesB:geti(i)

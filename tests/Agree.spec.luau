@@ -45,6 +45,9 @@ return {
 	["works are the same with every shortcut as with none, and after they were loaded"] = function()
 		same(4, { "mix" }, 100, 50)
 	end,
+	["works whose power comes and goes are the same with every shortcut as with none"] = function()
+		same(2, { "dim" }, 150, 0)
+	end,
 	["what differs is found, and where"] = function()
 		local played = settings(40, 0)
 		played.meddle = function(update: number, load: (path: string) -> any)

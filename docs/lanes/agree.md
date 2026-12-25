@@ -19,14 +19,15 @@ old while its building rests is found too.
     lune run tools/agree small=build/a.json after=240 until=260                    # what shrink wrote, closely
     lune run tools/agree/scenario <scenario.json> <smaller.json> [seconds]
 
-The last one makes a parity scenario smaller whose digests differ when its buildings rest. `tools/agree/init.luau` lists
+`themes=dim` is a world of works with just about enough power, whose batteries are given a little now and then and run
+empty: what goes on as if it had power shows there first. The last one makes a parity scenario smaller whose digests differ when its buildings rest. `tools/agree/init.luau` lists
 the options. A crowd is made of the themes of `tools/parity/fuzz`, which hold every placeable block, joined; the orders
 (`order.luau`) place, turn, configure, hurt, mend, remove, freeze, boost, fill, empty, cut, pick up and drop, change
 teams, and bring units that walk, fly, mine, build, carry and shoot.
 
 Options worth knowing: `save=150` saves and loads both sides on the way, `glance=9` saves the quick one alone, which must
-change nothing, `eager=1` has buildings rest the first time they say they can (most have to say it twice, which hides it
-when one says so too soon), `fresh=1` holds whom units and turrets find to asking afresh, and `from=build/before` has
+change nothing, `eager=1` ends every rest by the clock after a few ticks (after that a building has to say only
+once that it can rest, which shows when one says so too soon), `fresh=1` holds whom units and turrets find to asking afresh, and `from=build/before` has
 the plain side be another checkout (`tools/before.sh`), which shows a change that both sides share.
 
 What the tool can't see: something done wrong on both sides. `idleFor` runs on the quick side alone, so a side effect in
@@ -52,8 +53,8 @@ Each has a spec that failed before.
 - `potentialEfficiency` of a turret for liquids that rests while boosted: only its turning reads it, which wakes it.
 - `warmup()` and `progress()` of a turret at rest, and `range()` of a force projector: only drawing calls them, and a
   processor's sensors settle the building first.
-- With `eager=1` alone: a turret's efficiency, and the progress of an overflow duct that has just passed its item on. A
-  game can't get there: only a rest that ended by the clock is asked once, and nothing of the two changes then.
+- `potentialEfficiency` of a crafter that is full and short of a liquid: it goes by how long an update is, and it is only
+  asked whether it is 0.
 - "Duplicate entity ID in save" is upstream's own: a unit read out of a payload gets an id that a later one of the save
   may have, and Java gives that a new one, too.
 
@@ -69,6 +70,7 @@ says otherwise, and no difference left but those above.
 | the same with `eager=1`, `save=150`, `fresh=1` | seeds 101 to 146 but for 116 to 130: 103 and 106 differed (the fifth) |
 | the same at 1, 2 and (once) 3 ticks an update | seeds 151 to 159 |
 | #664 (`WorkFlow`), merged with the fixes | 102 worlds, 134,000 ticks: the same |
+| #664 with `themes=dim`, power that comes and goes | 55 worlds of 600 updates: the same |
 | serpulo-27 with 300 orders | twice 400 updates |
 | fungalPass, frozenForest, onset, atolls | 240 to 600 updates |
 

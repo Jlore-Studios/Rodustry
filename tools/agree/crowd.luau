@@ -21,6 +21,90 @@ crowd.THEMES = string.split(
 	" "
 )
 
+-- What takes power, with its size, what it needs and how much power a tick.
+local TAKERS: { { block: string, size: number, power: number, items: { string }, liquid: string? } } = {
+	{ block = "laser-drill", size = 3, power = 1.1, items = {}, liquid = "water" },
+	{ block = "laser-drill", size = 3, power = 1.1, items = {} },
+	{ block = "blast-drill", size = 4, power = 3, items = {}, liquid = "water" },
+	{ block = "cryofluid-mixer", size = 2, power = 1, items = { "titanium" }, liquid = "water" },
+	{ block = "silicon-smelter", size = 2, power = 0.5, items = { "coal", "sand" } },
+	{ block = "plastanium-compressor", size = 2, power = 3, items = { "titanium" }, liquid = "oil" },
+	{ block = "multi-press", size = 3, power = 1.8, items = { "coal" }, liquid = "water" },
+	{ block = "water-extractor", size = 2, power = 1.5, items = {} },
+	{ block = "spore-press", size = 2, power = 0.7, items = { "spore-pod" } },
+	{ block = "coal-centrifuge", size = 2, power = 0.7, items = {}, liquid = "oil" },
+}
+local SOLAR = 1.6
+
+-- A world of works whose power is just about enough: four grids of drills and crafters in full work on solar panels, with batteries that are given a
+-- little now and then and run empty again. fuzz has none, and what goes on as if there were power shows here first. Not among those that a crowd
+-- takes by itself, so that its seeds stay what they were: themes=dim.
+function crowd.dim(seed: number): Object
+	local rand = Rand.new(seed * 17 + 3)
+	local tiles: { Object }, blocks: { Object }, actions: { Object } = {}, {}, {}
+	for grid = 0, 3 do
+		local cx, cy = 10 + grid % 2 * 21, 10 + grid // 2 * 21
+		local points: { any }, batteries: { Object }, needs = {}, {}, 0
+		local slots: { { number } } = {}
+		for slot = 0, 8 do
+			if slot ~= 4 then
+				table.insert(slots, { cx + (slot % 3 - 1) * 7, cy + (slot // 3 - 1) * 7 })
+			end
+		end
+		local function take(): (number, number)
+			local at = table.remove(slots, rand:randomInt(#slots - 1) + 1) :: { number }
+			table.insert(points, { at[1] - cx, at[2] - cy })
+			return at[1], at[2]
+		end
+		for _ = 1, rand:randomInt(2, 4) do
+			local kind = TAKERS[rand:randomInt(#TAKERS - 1) + 1]
+			local x, y = take()
+			local left, right = if kind.size == 2 then 1 else 2, if kind.size == 4 then 3 else 2
+			needs += kind.power
+			table.insert(blocks, { block = kind.block, x = x, y = y })
+			if string.find(kind.block, "drill") then
+				table.insert(tiles, { x = x - 1, y = y - 1, x2 = x + 2, y2 = y + 2, overlay = "ore-copper" })
+			end
+			for i, item in kind.items do
+				table.insert(blocks, { block = "item-source", x = x - left, y = y + i - 1, config = { item = item } })
+			end
+			if kind.liquid ~= nil then
+				table.insert(
+					blocks,
+					{ block = "liquid-source", x = x + right, y = y, config = { liquid = kind.liquid } }
+				)
+			end
+			table.insert(blocks, { block = "item-void", x = x, y = y - left })
+			table.insert(blocks, { block = "liquid-void", x = x + 1, y = y - left })
+			if rand:randomInt(1) == 0 then
+				local at = rand:randomInt(20, 500)
+				table.insert(actions, { tick = at, ["do"] = "switched", x = x, y = y })
+				table.insert(actions, { tick = at + rand:randomInt(1, 90), ["do"] = "switched", x = x, y = y })
+			end
+		end
+		for _ = 1, math.clamp(math.round(needs / SOLAR), 1, 3) do
+			local x, y = take()
+			table.insert(blocks, { block = "solar-panel-large", x = x, y = y })
+		end
+		for _ = 1, rand:randomInt(1, 2) do
+			if #slots > 0 then
+				local x, y = take()
+				table.insert(batteries, { block = "battery", x = x, y = y, power = rand:randomInt(40) / 1000 })
+			end
+		end
+		table.move(batteries, 1, #batteries, #blocks + 1, blocks)
+		for _, battery in batteries do
+			for _ = 1, rand:randomInt(3, 6) do
+				local record = table.clone(battery)
+				record.power = rand:randomInt(40) / 1000
+				table.insert(actions, { tick = rand:randomInt(10, 600), ["do"] = "fill", record = record })
+			end
+		end
+		table.insert(blocks, { block = "power-node-large", x = cx, y = cy, config = { points = points } })
+	end
+	return { map = { floor = "stone", tiles = tiles }, blocks = blocks, actions = actions }
+end
+
 -- One world of fuzz's, as it would have written it to its file.
 function crowd.one(theme: string, seed: number): Object
 	local text: string? = nil
@@ -263,7 +347,13 @@ function crowd.make(
 	local unitCount, playerCount = 0, 0
 	for i = 0, across * across - 1 do
 		local name = theme or from[rand:randomInt(#from - 1) + 1]
-		local one = crowd.one(name, if theme ~= nil then seed else seed * 100 + i)
+		local one = if name == "dim"
+			then crowd.dim(seed * 100 + i)
+			else crowd.one(name, if theme ~= nil then seed else seed * 100 + i)
+		if name == "dim" then
+			-- from too little to a bit more than enough
+			rules.solarMultiplier = 0.7 + (seed % 9) * 0.05
+		end
 		table.insert(names, name)
 		if theme ~= nil then
 			for rule, value in one.rules or {} do
@@ -311,6 +401,10 @@ function crowd.make(
 				continue
 			end
 			local a = shift(action, by)
+			if a.record ~= nil then
+				a.record = shift(a.record, by)
+				a.record.team = a.record.team or own
+			end
 			if a["do"] == "player" and a.player == nil then
 				a.team = own
 				playerCount += 1

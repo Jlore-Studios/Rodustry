@@ -15,7 +15,7 @@
 -- save: both are saved after so many updates and go on from what was saved, again and again. glance: only the
 -- quick one is saved, and goes on as if it hadn't been. without: what the plain one goes without, "rest,units,bullets,kept".
 -- fresh=1: whom units and turrets find, and where moves end, is held to asking afresh as well.
--- eager=1: buildings of the quick side rest as soon as they say once that they can, where most have to say it twice.
+-- eager=1: rests of the quick side end by the clock after a few ticks, and begin again when a building says once that it can.
 -- from=build/old: the plain one is another checkout (tools/before.sh). as: how both are compiled, "native" if not said, as the game is the same.
 -- small=<file>: plays what shrink wrote.
 -- shrink=<file>: makes the first that differs smaller, for `seconds` at most, and writes it there as JSON.
@@ -99,11 +99,6 @@ local settings: run.Settings = {
 	ignore = set(options.ignore),
 	say = print,
 }
-
-if options.eager ~= "" then
-	-- One that has just passed its item on puts this back to 0 in its next update, and without an item nothing goes by it.
-	settings.ignore["overflow-duct.progressField"], settings.ignore["underflow-duct.progressField"] = true, true
-end
 
 local seeds = { number("seed") }
 if options.crowd ~= "" then
