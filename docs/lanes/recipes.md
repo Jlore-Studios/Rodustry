@@ -109,6 +109,7 @@ By what drawing one costs, the 54 puddles of sector 27 and its small flyers look
 | puddles | 1.01, 0.99, 0.96 | 1.01, 0.96, 1.00 |
 | all flying units | 1.02, 0.99, 1.00 | 0.98, 1.00, 0.99 |
 
-That is nothing that can be measured, so neither was built. With turrets and bullets it is the same (above). What is left of that sector's frame is not in how a kind of thing is drawn.
+That is nothing that can be measured, so neither was built. Turrets were 0.97 there and 1.00 in the fight, in one run each. Bullets weren't left out by themselves: [sparks.md](sparks.md) has 2 to 3 in 100 for lasers and shrapnel as one sprite each, which is under the bar too.
+Effects were 0.89 in one run, and most kinds of those are one sprite already (`Bursts`).
 
 `pair.sh` waits for good if `lune` isn't on the path (`. tools/env.sh`): its server's log says so, and it doesn't look for that.
