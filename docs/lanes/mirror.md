@@ -38,7 +38,7 @@ draw anew is found out.
 
 For other tools: `painted.new()` keeps the shadows, the darkness and the fog as pixels. `read(list)` takes what each finished list draws into them, and
 `compare` and `blurred` hold one to another. `sight.look()` holds what a renderer kept to the same moment drawn from nothing, in any game that has a
-renderer of `sight.begin`. Whole pictures of blocks, units and screens are `tools/sight`'s.
+renderer of `sight.begin`.
 
 What it doesn't look at: `WorldView`'s own sheets for crowds (`Strides`, `Bodies`, `Bursts`), `Glides`, the floor's baked images, and
 the interface.
@@ -51,7 +51,7 @@ the interface.
 | A force projector's shield is up that is down on the server, or the other way round, for up to half a minute after they come to it | Out of view it stands still, upstream doesn't sync it, and nobody asked for it | #656 |
 | What a water extractor, or a drill with water, fills stays half empty for a minute after they come to it: 13 of water in the extractor where the server has 25, and the pipes behind it a third full where they are full there | Out of view it stands still, upstream doesn't sync it, and only the pipes themselves were asked for. It then drank what the pipes had, or filled up from where it once stood | #667 |
 | After they change teams, patches that only the other team has explored are open on their map, for good | A client doesn't draw the world in every frame. What was explored in a frame without a drawing waited, and went onto the new team's map | #667 |
-| A belt they come to in a game with fog, or after a pause, is empty where the server's has items, or holds what it had when they last saw it, until something comes over it | Two reasons. What was in the fog when they came to it got no answer, and was never asked for again once the fog was off it. And a belt that slept out of view and was woken there counted as live, so it wasn't asked for as it came into view in the same frame | `lane/mirror-06-uncovered` |
+| A belt they come to in a game with fog, or after a pause, is empty where the server's has items, or holds what it had when they last saw it, until something comes over it | Two reasons. What was in the fog when they came to it got no answer, and was never asked for again once the fog was off it. And a belt that slept out of view and was woken there counted as live, so it wasn't asked for as it came into view in the same frame | #686 |
 | In PvP with fog the round ends for everyone, and a new one begins: a player had left while the server waited for the other team | In a pause a team still has who was in it as the pause began, so the server wrote a snapshot for one who was gone, into a list that the host had taken already | #674 |
 
 ## Looked at and found right, or known

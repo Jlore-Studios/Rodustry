@@ -261,13 +261,13 @@ return keep({ Core, Vars, Time }, {
 			x = 20,
 			each = function(now: number, at: At)
 				frame = now
-				local belt = at(20, 20)
+				local slept = at(20, 20)
 				if now == 200 then
 					Core.camera.position:set(120 * 8, 20 * 8)
 				elseif now == 300 then
-					assert.truthy(belt.sleeping, "it doesn't sleep")
+					assert.truthy(slept.sleeping, "it doesn't sleep")
 					-- As after a pause, in which both came.
-					belt:handleItem(belt, Vars.content:item("copper"))
+					slept:handleItem(slept, Vars.content:item("copper"))
 					Core.camera.position:set(20 * 8, 20 * 8)
 				end
 			end,
