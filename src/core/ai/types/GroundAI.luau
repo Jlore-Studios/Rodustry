@@ -14,7 +14,10 @@ local Vars = require("../../Vars")
 
 local Units = require("../../entities/Units")
 
-local f32 = Num.f32
+-- Num.f32, here so that the compiler puts it in place of each call.
+local function f32(x: number): number
+	return vector.create(x, 0).x
+end
 
 local GroundAI = setmetatable({}, AIController)
 GroundAI.__index = GroundAI
@@ -52,9 +55,16 @@ function GroundAI.updateMovement(self: any)
 	local core = unit:closestEnemyCore()
 	local moved = false
 
-	if
-		core ~= nil and unit:within(core, f32(f32(unit:range() / f32(1.3)) + f32(core.block.size * Vars.tilesize / 2)))
-	then
+	-- unit.within(core, dst), which is asked twice
+	local far, near = math.huge, false
+	if core ~= nil then
+		local dx, dy = f32(core.x - unit.x), f32(core.y - unit.y)
+		far = f32(f32(dx * dx) + f32(dy * dy))
+		local reach = f32(f32(unit:range() / f32(1.3)) + f32(core.block.size * Vars.tilesize / 2))
+		near = far < f32(reach * reach)
+	end
+
+	if near then
 		self.targetField = core
 		for _, mount in unit.mounts do
 			if mount.weapon.controllable and mount.weapon.bullet.collidesGround then
@@ -63,7 +73,8 @@ function GroundAI.updateMovement(self: any)
 		end
 	end
 
-	if core == nil or not unit:within(core, f32(unit.type.range * 0.5)) then
+	local half = f32(unit.type.range * 0.5)
+	if core == nil or not (far < f32(half * half)) then
 		local move = true
 
 		if rules.waves and unit.team == rules.defaultTeam then
@@ -95,7 +106,9 @@ function GroundAI.updateMovement(self: any)
 	self:faceTarget()
 
 	if moved then
-		if unit:within(self.stuckX, self.stuckY, stuckRange) then
+		local dx, dy = f32(self.stuckX - unit.x), f32(self.stuckY - unit.y)
+		-- unit.within(stuckX, stuckY, stuckRange)
+		if f32(f32(dx * dx) + f32(dy * dy)) < stuckRange * stuckRange then
 			self.stuckTime = f32(self.stuckTime + Time.delta)
 			if f32(self.stuckTime - Time.delta) < stuckThreshold and self.stuckTime >= stuckThreshold then
 				local scale = (Vars :: any).unitCollisionRadiusScale
