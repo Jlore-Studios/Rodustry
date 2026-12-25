@@ -69,6 +69,7 @@ local UI = require(core:WaitForChild("core"):WaitForChild("UI")) :: any
 local Vars = require(core:WaitForChild("Vars")) :: any
 local view = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("view")
 local Asks = require(view:WaitForChild("Asks")) :: any
+local Hits = require(view:WaitForChild("Hits")) :: any
 local Horizon = require(view:WaitForChild("Horizon")) :: any
 local LongFrames = require(view:WaitForChild("LongFrames")) :: any
 local PowerGraphs = require(view:WaitForChild("PowerGraphs")) :: any
@@ -185,6 +186,7 @@ Logic.updateUnits, Logic.updateBuildings, Logic.updateTeamStats =
 	Turns.updateUnits, Turns.updateBuildings, Turns.updateTeamStats
 Logic.updateBullets, Logic.updateEffects, Logic.updateAll = Turns.updateBullets, Turns.updateEffects, Turns.updateAll
 Logic.updateGraphs = PowerGraphs.update
+Hits.install()
 DesktopInput.updateMovement = LongFrames.moves(DesktopInput.updateMovement)
 MobileInput.updateMovement = LongFrames.moves(MobileInput.updateMovement)
 Horizon.ask = function(places: { number })

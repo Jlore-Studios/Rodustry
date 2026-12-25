@@ -34,6 +34,7 @@ local ArcCamera = require(graphics:WaitForChild("Camera")) :: any
 local Core = require(arc:WaitForChild("Core")) :: any
 local Draw = require(graphics:WaitForChild("g2d"):WaitForChild("Draw")) :: any
 local Glides = require(rodustry:WaitForChild("view"):WaitForChild("Glides")) :: any
+local Hits = require(rodustry:WaitForChild("view"):WaitForChild("Hits")) :: any
 local Board = require(rodustry:WaitForChild("view"):WaitForChild("Board")) :: any
 local Pictures = require(rodustry:WaitForChild("view"):WaitForChild("Pictures")) :: any
 local Lasers = require(rodustry:WaitForChild("view"):WaitForChild("Lasers")) :: any
@@ -350,6 +351,7 @@ function Stage.between(self: Stage, seconds: number, at: number)
 		end
 		Slow.frame(seconds, typical, apart)
 		Longer.frame(apart)
+		Hits.late = Slow.step() > 0
 		if pace ~= nil and pace.longest ~= nil then
 			pace.longest = Longer.longest()
 		end
