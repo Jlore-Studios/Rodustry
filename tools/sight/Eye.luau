@@ -304,6 +304,7 @@ function Eye.kept(self: any, settles: number?): Shown
 	self.stage.view.whites.pixels = 0
 	local pictures = self.stage.list.pictures
 	local view = self.stage.view
+	allowed.still(view)
 	self.joined, self.legged, self.bodied = allowed.watch(pictures, view)
 	for _ = 1, settles or SETTLES do
 		lucky()
@@ -341,8 +342,8 @@ function Eye.plain(self: any): Shown
 		Idle.wake = function() end
 		short(false)
 		Renderer.drawGroup = allowed.ordered(self.joined)
-		unlegs = allowed.legs(self.legged)
-		unstep = allowed.steps(self.stage.view, self.bodied, self.legged)
+		unlegs = allowed.legs(self.stage.view, self.legged)
+		unstep = allowed.steps(self.stage.view, self.bodied)
 		WorldView.jumps, WorldView.comes = false, nil
 		view = WorldView.new(self.stage.assets, folder)
 		local options = view.sprites.options

@@ -76,6 +76,35 @@ the server have it, doesn't do it: `roblox/client/init.client.luau` turns it on 
 | Each fragment and dialog is acted and drawn when it is due (`Panes`) | `Panes.KEEPS = false` |
 | The small map's picture stands for a while (`Screen`: `MAP_STANDS`, `MAP_MOVES`), and a pane's sprites settle (`STANDS`, `SETTLES`) | those constants at 0 |
 
+## The tool
+
+`lune run tools/sight [scene ...]` (scenes by how their names begin). A scene is a world and a camera (`tools/sight/scenes.luau`). The client
+draws it as it does, with all that it has kept, and then once from nothing with every short way of the lists above turned off. Both are read
+back from the parts and images that Roblox would have, painted, and compared: what is more than a shade (30 of 255) or a pixel off is told,
+with what lies there on either side, and lands in `build/sight/<scene>-<check>.png`, the client's on the left, and as `-near.png` six times as
+large. The moving scenes (`fight`, `play`) are looked at on the very next frame, and again some frames later: "gone" was a delay, "THERE FOR
+GOOD" is a fault.
+
+What may differ has a name and a reason in `tools/sight/allowed.luau`, and the plain picture does the same, so that all else is still seen.
+`ALL=1` allows nothing, `ALL=steps,legs` all but those:
+
+| Name | What a player could see of it |
+|---|---|
+| `order` | In a crowd, who lies over whom goes by type and team |
+| `legs` | A mech of a crowd that is hit flashes, its legs don't |
+| `steps` | A mech's step has 32 places, a recoil in a crowd up to four |
+| `shades` | The slit between two mechs that overlap is up to 34 of 255 lighter: the legs of one lie over the shadow of the other |
+| `still` | A sprite is up to an eighth of a pixel off its place |
+| `insects` | Four insects of a type or more have the legs of one that walks straight on |
+
+With these, a crowd that stands has no pixel that is more than 30 of 255 off, and 41 that are more than 15.
+
+A frame or more late, and meant so: the floor is baked one square a frame, so a tile that changes shows a frame after what stands on it.
+
 ## What was run, and what it found
 
-The setup only, so far. Next: `tools/sight`.
+**Two faults**, each with a spec that failed before:
+
+1. #677: a unit that is hit or healed in a crowd (four of a type or more) flashed white or green all over, with its team's color gone.
+2. #678: a vent or a tree on the border of two squares of the floor was cut off at it.
+
