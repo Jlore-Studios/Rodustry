@@ -265,6 +265,12 @@ local function updateAwake(self: EntityGroup, idle: Idle.Idle, filter: Filter?)
 			froms[place] = -1
 		end
 		item:update()
+		if self.indexField < place - 1 and only == nil then
+			-- Some before it left in its update, so those from here on have another turn in this pass: whoever rests among them, too.
+			for again = self.indexField + 2, math.min(place - 1, array.size) do
+				Idle.wakeAt(idle, array.items[again], again)
+			end
+		end
 		if only ~= nil and array.items[place] ~= item then
 			-- It has left, and whoever has its place now is still to come, as in update().
 			turn -= 1
