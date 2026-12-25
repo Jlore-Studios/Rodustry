@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- For specs of buildings that have their updates done from a list (LiquidFlow.luau, UnloadFlow.luau): plays a small world with and without,
+-- For specs of buildings that have their updates done from a list (LiquidFlow.luau, UnloadFlow.luau, WorkFlow.luau): plays a small world with and without,
 -- and compares every number of every building after every tick.
 local assert = require("./assert")
 local Api = require("../src/api")
@@ -36,6 +36,7 @@ local OWN: { [any]: boolean } = {
 	flowSuits = true,
 	watch = true,
 	watchKinds = true,
+	watchLess = true,
 	followers = true,
 	-- a belt's place in BeltFlow and its last question, and a gate's
 	askedSide = true,
@@ -123,6 +124,9 @@ flows.ALONE = 30
 -- The core's middle.
 flows.CORE = { x = 26, y = 26 }
 
+-- What the floor is from x = 5 on, up to where those are that touch nothing. The map's own if there is none.
+flows.floor = nil :: string?
+
 -- `does` has its turn before each tick, and says how long that is. Nobody reads a building in between if `quiet`.
 function flows.play(
 	flowing: boolean,
@@ -152,7 +156,10 @@ function flows.play(
 			width = 50,
 			height = 50,
 			blocks = blocks,
-			ground = { { x = 0, y = 0, x2 = 3, y2 = 49, floor = "deep-water" } },
+			ground = {
+				{ x = 0, y = 0, x2 = 3, y2 = 49, floor = "deep-water" },
+				if flows.floor then { x = 5, y = 0, x2 = flows.ALONE - 1, y2 = 49, floor = flows.floor } else nil,
+			},
 		} :: any,
 		mode = "survival",
 		rules = { waves = false, waveTimer = false } :: any,
@@ -174,9 +181,11 @@ function flows.play(
 				end
 				if build.tile.x < flows.ALONE then
 					local what = `{build.block.name} {build.tile.x}, {build.tile.y}`
+					-- batteries have no updates, and so aren't among these
+					local stored = build.power and build.power.graph:getBatteryStored()
 					table.insert(
 						raw,
-						`{what}: {build.efficiency} {build.optionalEfficiency} {build:status().name} {build.items and build.items:total()}`
+						`{what}: {stored} {build.efficiency} {build.optionalEfficiency} {build:status().name} {build.items and build.items:total()}`
 					)
 					if not quiet or tick == ticks then
 						table.insert(line, `{what}: {flows.numbers(build)}`)
