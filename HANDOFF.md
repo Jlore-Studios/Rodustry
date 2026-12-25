@@ -88,8 +88,13 @@ day before, and has two grave faults that v0.1.2 fixes. What shows that Part 1 i
    pictures. Without them there are no sheets (#599, #602), so a crowd's number is worse than it will be, and all else may be better.
    The first try ended after a second: a published game may make no images until its owner allows it, each one errors when it is used, and after 300 such frames
    the client sends its player away. `Editable` tries the first one, and the game goes on without them (`Editable.spec`).
-   **Open: after a jump of the camera** (a respawn, a tap on the small map) to a place not seen before, floor and blocks come in pieces: 0.3 to 0.7 s
-   at half of six places in sector 27, up to 2.2 s before #621. The second visit is quick. `spikes` looks at it.
+   **A jump of the camera** (a respawn, a tap on the small map) to a place not seen before (#625): the floor is whole after 0.2 to 0.4 s near and 0.9 to 1.6 zoomed
+   out, where it was 0.2 to 0.6 and 1.5 to 1.8 (one run each, at different times). All that is seen is baked at once, and the sprites are read ahead. The jump still has some seven frames over 50 ms,
+   and one of 120 to 250, nearly all of it Roblox's: `spikes` tries to spread what is new over more frames.
+   **A server in sector 27 is the largest thing left** (Studio, interpreted, one player who does nothing, 2026-12-25 UTC): an update takes 32 to 46 ms in the first minute and 50 to 78 after four to six,
+   so there are 25 updates a second and later 12 to 18, each of them for as many ticks as passed. The buildings have 82 in 100 of it at first, 1,750 of 14,833 awake; later 2,300 to 2,700 are, and
+   the enemy's factories have made 60 units. `longsector` and `update27` have that. **Whether a live server runs `--!native` at all is open**: a small module that says so, required once the
+   game had started, was as slow as one that doesn't on Roblox's own server. Either none runs there, or the port's 13.3 MB are over the limit. `nativefit` works on both cases.
    **A long fight in sector 27** (#612, 600 units in six waves, five minutes, the camera going round): the client's memory comes back to
    373 to 386 MB each time that Roblox collects, also after the fight. One run with the fix, none without it.
    **Fixed on the way:** eight snapshots failed to be read in #615's run (`IdleSync`, a building whose boost had ended on the server but not yet on
