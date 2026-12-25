@@ -45,10 +45,12 @@ connection for gone. So no run before that one says anything of what players do 
 taking over a turret, carrying blocks), but for what they hold down from the start. They have a connection that sends
 nothing now, and a spec counts them.
 
-Three of the hidden maps differed in `sleepTime`, how long a belt has been empty: one in BeltFlow's lists keeps its count
-when an overdrive projector reaches it, where upstream's goes back to 0. Its rest ends before the boost does, which puts
-that right, so it falls asleep in the same tick: tried in 144 worlds whose ticks were laid so that the two ends meet. The
-tool passes over that count while the boost lasts, and only then.
+`revive=1` with a `map=` or a `sector=` gives a map's ruins to the player's team, lets them work, gives them a little of what
+they take now and then, and opens the parts of the map that are closed at the start. Most sectors are full of ruins, or of an enemy
+who is switched off until the map area grows, and nothing there works without it. Look at how many in 100 buildings rested: where
+it is next to none, the game didn't try much.
+
+An order that fails on both sides is said once, since it tries nothing.
 
 What the tool can't see: something done wrong on both sides. `idleFor` runs on the quick side alone, so a side effect in
 it shows here, where `tools/bases --check` can't see it. A mistake in the port that both sides share takes Java
@@ -64,8 +66,10 @@ it shows here, where `tools/bases --check` can't see it. A mistake in the port t
 | A phase conduit whose other end is built again stays without power for seconds, and so does a phase conveyor | It rested on the update in which it found its other end, whose efficiency still goes by the one before | `ItemBridge.idleFor` (#662) |
 | A drill whose water ends in a trickle goes on at its boosted speed, and a generator without its liquid, until the item is done | An empty tank was taken for one that was never filled, but the efficiency was still of the last drops | `Idle`'s `takes` (#668) |
 | A factory at rest goes by what units cost, and by which are banned, one update after a world processor says so | Only the next pass over the buildings asked for rules that changed | `SetRuleI` wakes who rests, as for the light (lane/agree-07-rules, with `processors=1`) |
-| Turrets behind a tractor beam in the order of their updates aim up to a fortieth of a tile beside a player's unit that it pulls | The beam moves such a unit in its own update (`impulseNet`), and nobody told those that rest while they aim at it | `PhysicsComp.impulseNet` (lane/agree-09-pulled) |
-| A turret lets go of a target dummy that is set to its own team one update late | The dummy gives its unit the team in its own update, and told nobody | `TargetDummy` (lane/agree-09-pulled) |
+| Turrets behind a tractor beam in the order of their updates aim up to a fortieth of a tile beside a player's unit that it pulls | The beam moves such a unit in its own update (`impulseNet`), and nobody told those that rest while they aim at it | `PhysicsComp.impulseNet` (#705) |
+| A turret lets go of a target dummy that is set to its own team one update late | The dummy gives its unit the team in its own update, and told nobody | `TargetDummy` (#705) |
+| Items vanish from a full belt whose next conveyor has become derelict, and turn up on another belt, anywhere on the map | A derelict conveyor counts nobody to those beside it, so who stood behind it wasn't told that its place in BeltFlow's lists is another's by now | `BeltFlow.gone` (#711) |
+| An empty belt that is overdriven for a moment falls asleep up to a second too early, and items meet in another order from then on | It left BeltFlow's lists but rested on with its old count, where upstream begins it again. This lane had taken that for harmless, and the tool passed over it: it does no more | `BeltFlow.faster` (#711) |
 
 Each has a spec that failed before.
 
@@ -113,8 +117,11 @@ says otherwise, and no difference left but those above.
 | fungalPass, frozenForest, onset, atolls | 240 to 600 updates |
 | every sector preset, built-in map and hidden map that has buildings, with waves, 500 uneven updates each (`serpulo/hidden/245` 200) | 111, 127, 133 and 245 of the hidden ones differed in numbers nobody goes by (see above); the rest are the same |
 | groundZero, frozenForest, ruinousShores, 400 orders, uneven and at 1, 2 or 3 ticks | 3000 updates each: the same |
+| crateredBattleground, stainedMountains, tarFields, overgrowth, biomassFacility, onset, aegis, lake, 400 orders, uneven and at 1 to 4 ticks | 3000 updates each: the same, but only overgrowth and lake had many buildings that work |
+| `crowd=1500..1540 processors=1`, with saves on the way | 41 worlds: the same |
+| 30 sectors of both planets, 500 orders, 1 to 4 ticks or uneven, a look at every 100th update | 1500 updates each: saltFlats and perilousHarbor differed (the two faults of belts). With their fixes both are the same, and so are the others |
 
 ## What is next
 
-- A dozen sectors for 3000 updates each with 400 orders, uneven and at 1, 2, 3 or 4 ticks (running). The sector `craters` is called `crateredBattleground` here.
+- The sectors with `revive=1` (running). The sector `craters` is called `crateredBattleground` here, and `caldera` of Erekir `caldera-erekir`.
 - More rounds against Java: the themes `each`, `cases`, `twice`, `ruled`, `ruledmix`.

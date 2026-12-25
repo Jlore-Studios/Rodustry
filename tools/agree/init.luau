@@ -11,6 +11,7 @@
 --
 -- processors=1: world processors in each, which look at buildings, change them and set rules in the middle of an update.
 -- pads=1: a sector gets landing pads around its core, and what other sectors send there.
+-- revive=1: a map's ruins are the player's and work, are given a little of what they take now and then, and all of the map is open.
 -- scenario=<file>: the world and the actions of a parity scenario.
 -- length: ticks in an update, 1 to 4, or "uneven": another from one to the next, as on a server that is late now and then. minutes or updates: how long.
 -- look: updates between two looks at everything (60). Between them the hash of both is taken every `hash` (10). after, until: looks after every update
@@ -38,6 +39,7 @@ local options: { [string]: string } = {
 	themes = "",
 	processors = "",
 	pads = "",
+	revive = "",
 	scenario = "",
 	across = "2",
 	more = "0",
@@ -142,6 +144,13 @@ for _, seed in seeds do
 		local first: { any }, orders: any = {}, {}
 		if options.pads ~= "" then
 			first, orders = crowd.pads(seed, updates)
+		end
+		if options.revive ~= "" then
+			table.insert(first, { ["do"] = "revived" })
+			for at = 1, updates, 80 do
+				orders[at] = orders[at] or {}
+				table.insert(orders[at], { ["do"] = "stocked", most = 3 })
+			end
 		end
 		scene = {
 			map = if options.map == "" then nil else options.map,

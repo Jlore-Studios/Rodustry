@@ -181,7 +181,10 @@ return function(scene: Scene, options: Options): Side
 		end,
 	}
 	for _, what in scene.first do
-		does(what)
+		local problem = does(what)
+		if problem ~= nil then
+			print(`  {what["do"]} fails: {problem}`)
+		end
 	end
 	return self
 end

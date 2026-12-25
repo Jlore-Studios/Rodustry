@@ -98,6 +98,7 @@ function run.play(scene: any, settings: Settings): Result
 	local rested, looked, most = 0, 0, 0
 	-- Whether what was found last does no harm, but is in the hash.
 	local saved = false
+	local failed: { [string]: boolean } = {}
 
 	local function look(update: number): boolean
 		local compared = compare.sides(plain, quick, settings.ignore, settings.from ~= "")
@@ -121,6 +122,10 @@ function run.play(scene: any, settings: Settings): Result
 				local a, b = plain.order(what), quick.order(what)
 				if a ~= b then
 					settings.say(`  update {update}: {what["do"]} at {what.x}, {what.y}: plain "{a}", quick "{b}"`)
+				elseif a ~= nil and not failed[what["do"]] then
+					-- an order that nobody carries out tries nothing
+					failed[what["do"]] = true
+					settings.say(`  update {update}: {what["do"]} fails on both sides: {a}`)
 				end
 			end
 			if settings.meddle ~= nil then

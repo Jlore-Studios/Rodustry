@@ -16,6 +16,7 @@ return function(load: (path: string) -> any, world: () -> any): (what: any) -> s
 	local Num, Mathf = load("src/core/java/Num"), load("src/core/arc/math/Mathf")
 	local InputHandler = load("src/core/input/InputHandler")
 	local Damage = load("src/core/entities/Damage")
+	local Idle = load("src/core/entities/Idle")
 	local BuildPlan = load("src/core/entities/units/BuildPlan")
 	lib.begin()
 
@@ -45,6 +46,17 @@ return function(load: (path: string) -> any, world: () -> any): (what: any) -> s
 	local function build(what: any): any
 		local found = Vars.world:build(what.x, what.y)
 		return if found ~= nil and not found.dead then found else nil
+	end
+	-- All that stand, by their tiles.
+	local function standing(): { any }
+		local all, tiles = {}, Vars.world.tiles
+		for i = 0, tiles.width * tiles.height - 1 do
+			local tile = tiles:geti(i)
+			if tile.build ~= nil and tile.build.tile == tile then
+				table.insert(all, tile.build)
+			end
+		end
+		return all
 	end
 	-- What it takes, by its own word: some of each, up to `most` of one.
 	local function fill(one: any, most: number)
@@ -126,6 +138,30 @@ return function(load: (path: string) -> any, world: () -> any): (what: any) -> s
 			local one = build(what)
 			if one ~= nil then
 				fill(one, what.most)
+			end
+		end,
+		-- A map's ruins are the player's and work, and so does what stands outside the part of it that is open yet.
+		revived = function()
+			Vars.state.rules.limitMapArea = false
+			for _, one in standing() do
+				if one.team == Team.derelict then
+					one:changeTeam(Vars.state.rules.defaultTeam)
+				end
+				if not one.enabled and one:allowUpdate() then
+					Idle.changed(one)
+					one.enabled = true
+				end
+			end
+		end,
+		-- All of the player's buildings get a little of what they take, and batteries a charge.
+		stocked = function(what)
+			for _, one in standing() do
+				if one.team == Vars.state.rules.defaultTeam then
+					fill(one, what.most)
+					if one.block.consPower ~= nil and one.block.consPower.buffered then
+						one.power.graph:chargeBatteries(what.most * 100)
+					end
+				end
 			end
 		end,
 		emptied = function(what)
