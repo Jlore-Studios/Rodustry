@@ -201,11 +201,14 @@ function Stage.recover(self: Stage)
 	clean(self.list)
 end
 
--- Whether there is something behind the world that goes with the camera, or slower than the world does. It is right only where
--- it was drawn.
+-- Whether there is something behind the world that goes with the camera, or slower than the world does, or a core lands or starts,
+-- whose size and clouds are the camera's. It is right only where it was drawn.
 local function edged(): boolean
 	local rules = Vars.state.rules
-	return rules.backgroundTexture ~= nil or rules.planetBackground ~= nil or rules.customBackgroundCallback ~= nil
+	return rules.backgroundTexture ~= nil
+		or rules.planetBackground ~= nil
+		or rules.customBackgroundCallback ~= nil
+		or Vars.renderer.landTime > 0
 end
 
 -- Whether this frame can go without drawing the world: the last one drew it, or a dialog is over it (Behind), and the camera, which
