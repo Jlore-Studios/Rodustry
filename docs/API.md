@@ -116,6 +116,7 @@ Then:
 - **Before you let players in, allow the game to make images**: in Studio, Experience Settings, Security, "Allow Mesh / Image APIs", or in the
   Creator Dashboard, Configure, Settings, "Enable Mesh / Image APIs". A published game may make none otherwise, however right all
   looks in Studio, and the baked floors, the shadows, the fog, the lights in the dark and sloped shapes are such images.
+  The game goes on without them, plainer and with none of these, and the client's log says once what to turn on.
 - `Server.dataStore` and `Server.campaignStore` keep nothing in Studio unless Experience Settings, Security, "Enable Studio Access to API
   Services" is on. The server's log says that files weren't loaded. Studio has the same data stores as your published game then,
   so do that in a place for tests.
