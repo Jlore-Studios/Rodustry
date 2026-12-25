@@ -60,6 +60,8 @@ type Record = {
 	-- Whether it can't be baked, and the frame to try again, if that may help.
 	failed: boolean,
 	again: number?,
+	-- Whether it is tried again: its sprites show until all that is seen of it is made.
+	retried: boolean,
 	seen: number,
 }
 
@@ -195,7 +197,8 @@ function Sheets.see(self: Sheets, step: any, transform: { number }, box: { numbe
 
 	local record = self.records[step.sheet]
 	if record == nil then
-		record = { now = newSheet(step, sharp), last = nil, failed = false, again = nil, seen = self.frame }
+		record =
+			{ now = newSheet(step, sharp), last = nil, failed = false, again = nil, retried = false, seen = self.frame }
 		self.records[step.sheet] = record
 		table.insert(self.names, step.sheet)
 	end
@@ -204,7 +207,7 @@ function Sheets.see(self: Sheets, step: any, transform: { number }, box: { numbe
 		if record.again == nil or self.frame < record.again then
 			return false, placed
 		end
-		record.failed, record.again = false, nil
+		record.failed, record.again, record.retried = false, nil, true
 		record.now = newSheet(step, sharp)
 	end
 	local now = record.now
@@ -226,6 +229,10 @@ function Sheets.see(self: Sheets, step: any, transform: { number }, box: { numbe
 		dropSheet(self, record.last)
 		record.last = nil
 	end
+	if record.retried and not whole then
+		return false, placed
+	end
+	record.retried = false
 	place(self, record.last or now, view, transform)
 	return true, placed
 end

@@ -263,6 +263,46 @@ local tests = {
 		assert.equal((set.sheets:see(white, zoom(1), BOX)), true)
 	end,
 
+	["one that there was no memory for keeps its sprites while it is tried again, until all that is seen of it is made"] = function()
+		local waiting: { thread } = {}
+		local set = setup(function()
+			table.insert(waiting, coroutine.running())
+			coroutine.yield()
+		end)
+		-- Three cells, each of which takes some frames.
+		local step = newStep("a", { 0, 0, 720, 240 }, { { 100, 100 }, { 340, 100 }, { 580, 100 } })
+		set.clock.step = 1
+		-- Whether its sprites show in a frame, and how many images do.
+		local function frame(): (boolean, number)
+			local seen, placed = set.sheets:see(step, zoom(1), BOX)
+			local images = #placed / 5
+			set.sheets:finish()
+			local now = waiting
+			waiting = {}
+			for _, thread in now do
+				assert.truthy(coroutine.resume(thread))
+			end
+			return not seen, images
+		end
+		set.service.memory = 0
+		local shows, tries = false, 0
+		while not shows and tries < 100 do
+			tries += 1
+			shows = frame()
+		end
+		assert.equal(shows, true)
+		-- It is tried again without any, and then with enough.
+		for i = 1, 900 do
+			if i == 450 then
+				set.service.memory = nil
+			end
+			local sprites, images = frame()
+			assert.truthy(sprites or images == 3, `frame {i}: no sprites, and {images} images of 3`)
+			shows = sprites
+		end
+		assert.equal(shows, false)
+	end,
+
 	["the menu's thousands of tiles are few images, which take 20 of a client's 80 MB at most"] = function()
 		local waiting: { thread } = {}
 		local function wait()
