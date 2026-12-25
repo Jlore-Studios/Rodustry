@@ -1141,8 +1141,12 @@ local function updateBounds(entity: any, Vars: any)
 	end
 end
 
+-- Two parts of update() that Ranks runs, too.
+local parts = {}
+UnitComp.updateParts = parts
+
 -- update()'s knockback: what flies or walks into the place where the enemy comes from is pushed out.
-function UnitComp.shoved(entity: any)
+function parts.shoved(entity: any)
 	if not entity:hittable() then
 		return
 	end
@@ -1162,7 +1166,7 @@ function UnitComp.shoved(entity: any)
 end
 
 -- update()'s wreck: it smokes and falls until it hits the ground.
-function UnitComp.falls(entity: any)
+function parts.falls(entity: any)
 	local type = entity.type
 	--less drag when dead
 	entity.drag = f32(0.01)
@@ -1308,12 +1312,12 @@ function UnitComp.update(entity: any)
 
 	--apply knockback based on spawns
 	if entity.team ~= rules.waveTeam and state:hasSpawns() and (not net:client() or entity:isLocal()) then
-		entity:shoved()
+		parts.shoved(entity)
 	end
 
 	--simulate falling down
 	if entity.dead or entity.health <= 0 then
-		entity:falls()
+		parts.falls(entity)
 	end
 
 	if tile ~= nil and tile.build ~= nil then

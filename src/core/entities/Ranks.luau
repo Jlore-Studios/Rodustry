@@ -371,6 +371,7 @@ function Ranks.update(group: any)
 		return
 	end
 	local all = comps()
+	local parts = all.Unit.updateParts
 	local world, state, collisions = Vars.world, Vars.state, Vars.collisions
 	local headless, delta = Vars.headless, Time.delta
 	local solid, move, moved = EntityCollisions.solid, all.Vel.move, Squares.moved
@@ -660,10 +661,11 @@ function Ranks.update(group: any)
 
 			-- What follows may do anything to the unit: what stands under it, an enemy's camp, its controller.
 			if entity.team ~= rules.waveTeam and rules.waves and state:hasSpawns() then
-				entity:shoved()
+				parts.shoved(entity)
 			end
-			if able and (entity.dead or entity.health <= 0) then
-				entity:falls()
+			-- it may have drowned just now
+			if entity.dead or entity.health <= 0 then
+				parts.falls(entity)
 			end
 			local build = tile.build
 			if build ~= nil then

@@ -213,12 +213,6 @@ function Mathf.wrapAngleAroundZero(a: number): number
 	end
 end
 
--- Math.copySign(magnitude, sign) for a sign that is not NaN.
-local function copySign(magnitude: number, sign: number): number
-	local negative = sign < 0 or (sign == 0 and 1 / sign < 0)
-	return if negative then -abs(magnitude) else abs(magnitude)
-end
-
 -- Close approximation of the frequently-used trigonometric method atan2, with higher precision than libGDX's atan2
 -- approximation. Average error is 1.057E-6 radians; maximum error is 1.922E-6. Takes x and y (in that unusual order)
 -- as floats, and returns the angle from the origin to that point in radians. Note the order: x first, then y.

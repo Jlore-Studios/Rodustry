@@ -93,7 +93,6 @@ end
 function AIController.sizeOf(x: any): number
 	return if x.hitSize ~= nil then Sized.hitSize(x) else 0
 end
-local sizeOf = AIController.sizeOf
 
 -- Whether x is a building of blockClass's building class, by its Java name (`x instanceof ConstructBuild`).
 function AIController.isBuild(x: any, blockClass: any, name: string): boolean
