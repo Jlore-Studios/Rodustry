@@ -64,6 +64,8 @@ it shows here, where `tools/bases --check` can't see it. A mistake in the port t
 | A phase conduit whose other end is built again stays without power for seconds, and so does a phase conveyor | It rested on the update in which it found its other end, whose efficiency still goes by the one before | `ItemBridge.idleFor` (#662) |
 | A drill whose water ends in a trickle goes on at its boosted speed, and a generator without its liquid, until the item is done | An empty tank was taken for one that was never filled, but the efficiency was still of the last drops | `Idle`'s `takes` (#668) |
 | A factory at rest goes by what units cost, and by which are banned, one update after a world processor says so | Only the next pass over the buildings asked for rules that changed | `SetRuleI` wakes who rests, as for the light (lane/agree-07-rules, with `processors=1`) |
+| Turrets behind a tractor beam in the order of their updates aim up to a fortieth of a tile beside a player's unit that it pulls | The beam moves such a unit in its own update (`impulseNet`), and nobody told those that rest while they aim at it | `PhysicsComp.impulseNet` (lane/agree-09-pulled) |
+| A turret lets go of a target dummy that is set to its own team one update late | The dummy gives its unit the team in its own update, and told nobody | `TargetDummy` (lane/agree-09-pulled) |
 
 Each has a spec that failed before.
 
@@ -104,13 +106,15 @@ says otherwise, and no difference left but those above.
 | #681 with this tool, `processors=1` and turrets | 24 worlds: the same, and two of them differed before |
 | `processors=1` with blasts, floors, ores and new units | 109 worlds: two differed, by the second turn that #681 mends |
 | crowds with a player who stays, 2000..2060 and 2100..2130 | 92 worlds of 500 updates: the same |
+| `crowd=1000..1060 eager=1 save=130`, `crowd=1100..1140 fresh=1 processors=1`, 600 updates | 102 worlds: the same |
+| `crowd=1200..1215 across=3 more=600`, 1500 updates | 16 worlds: one differed (1214, the tractor beam). With its fix the same, and so are 26 more of `themes=turrets,turrets2,units,power` |
 | `tools/agree/stale` with a player who stays: 37 scenarios, 15 crowds | nobody |
 | serpulo-27 with 300 orders | twice 400 updates |
 | fungalPass, frozenForest, onset, atolls | 240 to 600 updates |
+| every sector preset, built-in map and hidden map that has buildings, with waves, 500 uneven updates each (`serpulo/hidden/245` 200) | 111, 127 and 245 of the hidden ones differed in numbers nobody goes by (see above); the rest are the same |
+| groundZero, frozenForest, ruinousShores, 400 orders, uneven and at 1, 2 or 3 ticks | 3000 updates each: the same |
 
 ## What is next
 
-- Every sector preset and every built-in map with buildings, 500 uneven updates each with waves (running), then those
-  with orders, and a dozen for several minutes at 1, 2, 3 and 4 ticks.
-- Crowds from seed 300 on with `save`, `eager` and `fresh`.
+- A dozen sectors for 3000 updates each with 400 orders, uneven and at 1, 2, 3 or 4 ticks (running). The sector `craters` is called `crateredBattleground` here.
 - More rounds against Java: the themes `each`, `cases`, `twice`, `ruled`, `ruledmix`.
