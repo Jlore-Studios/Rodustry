@@ -17,6 +17,7 @@ local Groups: any = require("../gen/Groups")
 local Host = require("./Host")
 local JavaString = require("../java/JavaString")
 local JsonIO = require("../io/JsonIO")
+local MapBytes = require("../io/MapBytes")
 local Map = require("../maps/Map")
 local MapLocales = require("../type/MapLocales")
 local Obj = require("../java/Obj")
@@ -91,6 +92,7 @@ function NetworkIO.writeWorld(player: any, os: any, mark: (() -> ())?)
 		if mark ~= nil then
 			mark()
 		end
+		MapBytes.keep()
 		writer:writeMap(stream)
 		if mark ~= nil then
 			mark()

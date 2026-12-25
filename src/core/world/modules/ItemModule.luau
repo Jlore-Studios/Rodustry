@@ -23,6 +23,7 @@
 --   - getFlowRate multiplies the per-tick mean by 60, as Java's does.
 local Bits = require("../../arc/struct/Bits")
 local BlockModule = require("./BlockModule")
+local ByteArrayOutputStream = require("../../java/ByteArrayOutputStream")
 local Idle = require("../../entities/Idle")
 local Integer = require("../../java/Integer")
 local Interval = require("../../arc/util/Interval")
@@ -31,6 +32,8 @@ local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
 local Vars = require("../../Vars")
 local WindowedMean = require("../../arc/math/WindowedMean")
+
+local room = ByteArrayOutputStream.room
 
 local ItemModule = setmetatable({}, BlockModule)
 ItemModule.__index = ItemModule
@@ -485,6 +488,23 @@ function ItemModule.write(self: ItemModule, write: any)
 			write:i(self.items[i + 1]) -- item amount
 		end
 	end
+end
+
+-- Not upstream's: what write writes, straight into a ByteArrayOutputStream (BuildingComp.writeAllTo).
+function ItemModule.writeTo(self: ItemModule, out: any)
+	local items = self.items
+	local start = room(out, 2 + 6 * #items)
+	local buf, at = out.buf, start + 2
+	for i, amount in items do
+		if amount > 0 then
+			-- item ID, item amount
+			buffer.writeu16(buf, at, bit32.byteswap(i - 1) // 65536)
+			buffer.writeu32(buf, at + 2, bit32.byteswap(amount))
+			at += 6
+		end
+	end
+	buffer.writeu16(buf, start, bit32.byteswap((at - start) // 6) // 65536)
+	out.count = at
 end
 
 function ItemModule.read(self: ItemModule, read: any, legacy: boolean?)

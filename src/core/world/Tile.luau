@@ -129,6 +129,15 @@ local function world(): any
 	return found
 end
 
+-- Another floor, overlay, block or building: what is kept of the map's writing (MapBytes) hears of it.
+local function touched(tile: any)
+	local found = vars().world
+	local kept = found ~= nil and found.tiles ~= nil and found.tiles.kept
+	if kept then
+		kept:touch(tile.x, tile.y)
+	end
+end
+
 -- Vars.renderer: nil until a client makes one (view, roblox).
 local function renderer(): any
 	local found = vars().renderer
@@ -511,6 +520,7 @@ end
 -- Internal method for data patches - do not use!!
 function Tile.updateBlockReference(self: Tile, block: any)
 	self.blockField = block
+	touched(self)
 end
 
 function Tile.cblock(self: Tile): any
@@ -618,6 +628,7 @@ function Tile.setBlock(self: Tile, type: any, team: any?, rotation: number?, ent
 								end
 								other.build = entity
 								other.blockField = block
+								touched(other)
 							end
 						end
 					end
@@ -629,6 +640,7 @@ function Tile.setBlock(self: Tile, type: any, team: any?, rotation: number?, ent
 		self.blockField = block
 	end
 
+	touched(self)
 	self:changed()
 	changing[self] = nil
 
@@ -649,6 +661,7 @@ function Tile.setFloor(self: Tile, type: any, overlay: any?)
 
 	local prev = self.floorField
 	self.floorField = type
+	touched(self)
 
 	if not vars().headless and not world():isGenerating() and not self:isEditorTile() then
 		renderer().blocks:removeFloorIndex(self)
@@ -767,6 +780,7 @@ function Tile.setOverlay(self: Tile, block: any)
 	local prev = self.overlayField
 
 	self.overlayField = block
+	touched(self)
 
 	self:recache()
 
@@ -782,6 +796,7 @@ end
 -- Sets the overlay without a recache.
 function Tile.setOverlayQuiet(self: Tile, block: any)
 	self.overlayField = block
+	touched(self)
 end
 
 function Tile.clearOverlay(self: Tile)
@@ -957,6 +972,7 @@ function Tile.preChanged(self: Tile)
 
 						other.build = nil
 						other.blockField = air()
+						touched(other)
 
 						-- manually call changed event
 						other:fireChanged()

@@ -17,6 +17,7 @@
 --     there says. read keeps Java's order: an amount lands in its slot before it is compared with the current one's.
 local Bits = require("../../arc/struct/Bits")
 local BlockModule = require("./BlockModule")
+local ByteArrayOutputStream = require("../../java/ByteArrayOutputStream")
 local Idle = require("../../entities/Idle")
 local Interval = require("../../arc/util/Interval")
 local Num = require("../../java/Num")
@@ -27,6 +28,8 @@ local WindowedMean = require("../../arc/math/WindowedMean")
 local function f32(x: number): number
 	return vector.create(x, 0).x
 end
+
+local room = ByteArrayOutputStream.room
 
 local LiquidModule = setmetatable({}, BlockModule)
 LiquidModule.__index = LiquidModule
@@ -258,6 +261,25 @@ function LiquidModule.write(self: LiquidModule, write: any)
 			write:f(self.liquids[i + 1]) -- liquid amount
 		end
 	end
+end
+
+-- Not upstream's: what write writes, straight into a ByteArrayOutputStream (BuildingComp.writeAllTo).
+function LiquidModule.writeTo(self: LiquidModule, out: any)
+	local liquids = self.liquids
+	local start = room(out, 2 + 6 * #liquids)
+	local buf, at = out.buf, start + 2
+	for i, amount in liquids do
+		-- That is never NaN here, of which a stream writes only one.
+		if amount > 0 then
+			-- liquid ID, liquid amount
+			buffer.writeu16(buf, at, bit32.byteswap(i - 1) // 65536)
+			buffer.writef32(buf, at + 2, amount)
+			buffer.writeu32(buf, at + 2, bit32.byteswap(buffer.readu32(buf, at + 2)))
+			at += 6
+		end
+	end
+	buffer.writeu16(buf, start, bit32.byteswap((at - start) // 6) // 65536)
+	out.count = at
 end
 
 function LiquidModule.read(self: LiquidModule, read: any, legacy: boolean?)

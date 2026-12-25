@@ -348,6 +348,8 @@ end
 -- Call to signify the beginning of map loading. TileEvents will not be fired until endMapLoad().
 function World.beginMapLoad(self: World)
 	self.generating = true
+	-- Whoever makes a map tells nobody of its tiles, and may take this one's.
+	self.tiles.kept = nil
 	-- In case the last one failed.
 	Idle.making(false)
 	Events.fire(EventType.WorldLoadBeginEvent.new())

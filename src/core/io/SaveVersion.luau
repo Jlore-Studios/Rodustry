@@ -363,6 +363,13 @@ function SaveVersion.writeMap(_self: SaveVersion, stream: any, rests: boolean?)
 	stream:writeShort(width)
 	stream:writeShort(height)
 
+	-- The same, for a world whose map is kept.
+	local kept = world.tiles.kept
+	if kept ~= nil then
+		kept:write(stream, rests)
+		return
+	end
+
 	-- After a look at PIECE there is always room for what a tile has.
 	local output = ReusableByteOutStream.new(PIECE * 2)
 	local writes = Writes.new(DataOutputStream.new(output))

@@ -525,6 +525,7 @@ function TurretBuild.controlObject(self: any, access: any, p1: any, p2: number?,
 end
 
 function TurretBuild.sense(self: any, sensor: any): number
+	Idle.settled(self)
 	if sensor == LAccess.ammo then
 		return self.totalAmmo
 	elseif sensor == LAccess.ammoCapacity then
