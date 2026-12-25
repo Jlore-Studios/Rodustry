@@ -583,7 +583,13 @@ local function finish(self: Scene, view: Flat.View): Shown
 	-- What is flat comes over them all, once every body that may hide it is known.
 	local fills, balls = self.fills, view.balls
 	fills:begin()
-	view.fills = fills :: any
+	local walls: { number } = {}
+	view.fills, view.walls = fills :: any, walls
+	local filled: Fills.Placed?, counted = nil, -1
+	local function fill()
+		filled = fills:finish(view.left, view.bottom, view.left + view.width, view.bottom + view.height)
+		counted = fills.count
+	end
 	for _, step in steps do
 		view.texture, view.culls = step.texture, step.culls
 		view.balls = if step.tests then balls else {}
@@ -591,11 +597,18 @@ local function finish(self: Scene, view: Flat.View): Shown
 			Flat.grid(list, view, step)
 		elseif step.shader.name == "vertexbatch" then
 			Flat.mesh(list, view, step)
+			if #walls > 0 then
+				fill()
+				Flat.walls(list, view)
+				table.clear(walls)
+			end
 		end
 	end
 	view.balls = balls
 	list:finish()
-	local filled = fills:finish(view.left, view.bottom, view.left + view.width, view.bottom + view.height)
+	if fills.count ~= counted then
+		fill()
+	end
 	if filled ~= nil then
 		-- The light is added to them (PlanetRenderer.renderTransparent).
 		table.insert(airs, 1, filled)

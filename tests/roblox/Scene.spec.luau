@@ -357,7 +357,7 @@ return keep({ Core, Vars, Time }, {
 				end
 				if hovered then
 					for i = 0, planet.sectors.size - 1, 8 do
-						renderer:fill(planet.sectors:get(i), Color.new(1, 0, 0, 0.5), -0.003)
+						renderer:fill(planet.sectors:get(i), Color.new(1, 0, 0, 0.5), 0.001)
 					end
 				end
 				renderer.batch:flush(Gl.triangles)
@@ -419,6 +419,62 @@ return keep({ Core, Vars, Time }, {
 		end
 		assert.truthy(red > 200 and red < seen / 4, `{red} of {seen}`)
 	end),
+
+	["what is down from a filled sector is hidden by it: a color below, and the sides of a sector"] = planets(
+		function(set)
+			local renderer, serpulo = Vars.renderer.planets, Planets.serpulo
+			local red, green, dark = Color.new(1, 0, 0, 0.5), Color.new(0, 1, 0, 0.5), Color.new(0, 0, 0, 0.7)
+			local middle = nil
+			for _, sector in serpulo.sectors do
+				if middle == nil or sector.tile.v.z > middle.tile.v.z then
+					middle = sector
+				end
+			end
+			local open = false
+			-- PlanetDialog.renderSectors', of a sector that is locked, or not, with the mouse on it.
+			set.params.renderer = {
+				renderSectors = function(_self: any, planet: any)
+					for _, sector in planet.sectors do
+						if sector ~= middle or not open then
+							renderer:fill(sector, dark, -0.001)
+						end
+					end
+					if not open then
+						renderer:fill(middle, dark, -0.003)
+						renderer:fill(middle, red, -0.003)
+					end
+					renderer:drawBorders(middle, green, 1)
+					renderer.batch:flush(Gl.triangles)
+				end,
+				renderProjections = function() end,
+			}
+			serpulo:lookAt(middle, set.params.camPos)
+			-- From the side, or a sector's own are seen from their edges.
+			set.params.camPos:rotate(Vec3.new(0, 1, 0), 40)
+			local function look(): (number, number)
+				local shown = set.frame()
+				local sides, reds = 0, 0
+				for i = 0, shown.list.count - 1 do
+					local color = if shown.list:kind(i) == shown.list.QUAD
+						then select(3, shown.list:corner(i, 0))
+						else 0
+					sides += if bit32.band(color, 0xffffff) == 0x00ff00 then 1 else 0
+				end
+				local data = shown.airs[1].image.data
+				for i = 0, buffer.len(data) - 4, 4 do
+					reds += if buffer.readu8(data, i) > 0 or buffer.readu8(data, i + 3) > 179 then 1 else 0
+				end
+				return sides, reds
+			end
+			local sides, reds = look()
+			assert.equal({ sides, reds }, { 0, 0 })
+			-- With nothing over it, those that face the camera from its far end are seen, and not those before it.
+			open = true
+			sides = look()
+			local corners = #middle.tile.corners
+			assert.truthy(sides >= 2 and sides <= corners * 2 - 2, `{sides} for {corners}`)
+		end
+	),
 
 	["a sector's icon is over the planet, on the side that is seen"] = planets(function(set)
 		local renderer, serpulo = Vars.renderer.planets, Planets.serpulo
