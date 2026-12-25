@@ -162,12 +162,11 @@ local screen = Screen.new(stage.assets, playerGui, stage.images)
 TextSize.follow(playerGui, workspace)
 Interface.prepare()
 BlockRenderer.joins = true
--- What comes into view stands there before it does (WorldView, SpriteFrame's ahead).
-BlockRenderer.ahead = 12
 -- An indicator is four degrees wide where it stands.
 OverlayRenderer.apart = 2
 -- A world is there before all of its floor and of its small map are, and the game before the planets.
 FloorRenderer.dynamic, MinimapRenderer.later, Planet.later, EffectsDialog.later = true, true, true, true
+-- The camera can be put anywhere in it.
 FloorRenderer.jumps, WorldView.jumps = true, true
 SettingsMenuDialog.once = true
 -- Between two entities that draw, nothing is half done.

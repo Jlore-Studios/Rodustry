@@ -184,6 +184,34 @@ return {
 		end
 	end,
 
+	["one that changes while it is baked in a jump is baked again after that, not beside it"] = function()
+		local waiting: { thread } = {}
+		local floors, ground = setup(function()
+			table.insert(waiting, coroutine.running())
+			coroutine.yield()
+		end)
+		floors.options.jump = -1
+		floors.options.size = function(): (number, number)
+			return 90, 30
+		end
+		local chunks = { newChunk(0, 0, { "floor 0" }), newChunk(1, 0, { "floor 1" }), newChunk(2, 0, { "floor 2" }) }
+		-- The middle one begins, and is another while the others do.
+		see(floors, chunks, 0, 2)
+		chunks[2] = newChunk(1, 0, { "other 1" })
+		for _ = 1, 5 do
+			see(floors, chunks, 0, 2)
+		end
+		assert.equal(#waiting, 3)
+		for _, thread in table.clone(waiting) do
+			assert.truthy(coroutine.resume(thread))
+		end
+		assert.equal(ground.lists["1 0"], { "floor 1" })
+		see(floors, chunks, 0, 2)
+		assert.equal(#waiting, 4)
+		assert.truthy(coroutine.resume(waiting[4]))
+		assert.equal(ground.lists, { ["0 0"] = { "floor 0" }, ["1 0"] = { "other 1" }, ["2 0"] = { "floor 2" } })
+	end,
+
 	["a chunk that can't be baked is shown as sprites, until it is another"] = function()
 		local floors, ground, walls = setup()
 		local chunk = newChunk(0, 0, { [1] = "sand", [3] = "rock" })

@@ -42,6 +42,8 @@ type Record = {
 	baked: { any },
 	-- Whether it was baked before, or is being.
 	begun: boolean,
+	-- Whether it is baked now. What changes meanwhile is seen afterwards, so that the older image can't come last.
+	baking: boolean,
 	-- Whether it can't be baked, and the frame to try again, if that may help.
 	failed: boolean,
 	again: number?,
@@ -146,6 +148,7 @@ function Floors.see(self: Floors, step: any, level: number, sharp: number?): boo
 			steps = step.chunk,
 			baked = {},
 			begun = false,
+			baking = false,
 			failed = false,
 			again = nil,
 			sharp = sharp,
@@ -234,13 +237,14 @@ local function bare(self: Floors, left: number, bottom: number, right: number, t
 end
 
 local function start(self: Floors, chunk: ChunkGrid.Chunk, record: Record)
-	record.begun = true
+	record.begun, record.baking = true, true
 	self.busy = true
 	self.bakes += 1
 	coroutine.wrap(function()
 		local ok, why: any = pcall(function()
 			bake(self, chunk, record)
 		end)
+		record.baking = false
 		self.bakes -= 1
 		self.busy = self.bakes > 0
 		if not ok then
@@ -275,7 +279,7 @@ function Floors.finish(self: Floors, left: number, bottom: number, right: number
 		end
 		baked = true
 		local record = self.records[chunk]
-		if record ~= nil then
+		if record ~= nil and not record.baking then
 			start(self, chunk, record)
 		end
 		self.jumped = self.jumped and bare(self, left, bottom, right, top)

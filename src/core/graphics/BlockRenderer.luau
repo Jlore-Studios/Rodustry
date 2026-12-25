@@ -69,9 +69,6 @@ BlockRenderer.drawQuadtreeDebug = false
 -- Not upstream's: whether the shadows and the darkness of a world just loaded are drawn with fewer rectangles, for a host
 -- to say. The pixels are the same.
 BlockRenderer.joins = false
--- Not upstream's: how many tiles beside the view the chunks are cached and drawn too, one list a frame, for a host that shows
--- what isn't seen yet by and by. 0 is upstream's.
-BlockRenderer.ahead = 0
 
 BlockRenderer.shadowColor = Color.new(0, 0, 0, f32(0.71))
 BlockRenderer.blendShadowColor = Color.white:cpy():lerp(Color.black, BlockRenderer.shadowColor.a)
@@ -184,8 +181,6 @@ function BlockRenderer.new(): BlockRenderer
 
 	self.chunksToDraw = IntSeq.new()
 	self.chunksToDrawSet = IntSet.new()
-	-- Those beside the view (BlockRenderer.ahead), the nearest first.
-	self.chunksAhead = IntSeq.new()
 	self.tileview = Seq.new(false)
 	self.tileExtraCachedView = Seq.new(false)
 	self.tileWithConsumerView = Seq.new(false)
@@ -486,7 +481,6 @@ function BlockRenderer.reload(self: BlockRenderer)
 	self.spriteCaches, self.spriteCacheRoom = table.create(amount, 0), table.create(amount, 0)
 	local chunksx, chunksy = Mathf.ceil(world:width() / chunkSize), Mathf.ceil(world:height() / chunkSize)
 	self.stamps = nil
-	self.chunksAhead:clear()
 	self.cacheChunks = table.create(chunksx)
 	for x = 1, chunksx do
 		self.cacheChunks[x] = table.create(chunksy, false)
@@ -894,61 +888,6 @@ function BlockRenderer.drawShadows(self: BlockRenderer)
 	Draw.shader()
 end
 
--- Not upstream's: which chunks beside the view have something to draw, for BlockRenderer.ahead.
-local function findAhead(self: BlockRenderer)
-	local chunksAhead = self.chunksAhead
-	chunksAhead:clear()
-	if BlockRenderer.ahead <= 0 then
-		return
-	end
-	local camera, cacheChunks, size = Core.camera, self.cacheChunks, chunkSize * tilesize
-	local x, y = camera.position.x, camera.position.y
-	local halfx, halfy =
-		camera.width / 2 + BlockRenderer.ahead * tilesize, camera.height / 2 + BlockRenderer.ahead * tilesize
-	local away: { [number]: number } = {}
-	-- Its tiles reach from half a tile before it. The one beside it has none in that, less an edge.
-	local inside = tilesize / 2 - 1
-	for cx = math.max(0, (x - halfx) // size), math.min(#cacheChunks - 1, (x + halfx) // size) do
-		for cy = math.max(0, (y - halfy) // size), math.min(#cacheChunks[1] - 1, (y + halfy) // size) do
-			local coords = Point2.pack(cx, cy)
-			if
-				not self.chunksToDrawSet:contains(coords)
-				and self.blockCachedTree:any(cx * size - inside, cy * size - inside, size - 2, size - 2)
-			then
-				-- How far its nearest edge is from the view.
-				local beside = math.abs((cx + 0.5) * size - x) - (camera.width + size) / 2
-				local above = math.abs((cy + 0.5) * size - y) - (camera.height + size) / 2
-				away[coords] = math.max(beside, above)
-				chunksAhead:add(coords)
-			end
-		end
-	end
-	if chunksAhead.size > 1 then
-		local all = table.move(chunksAhead.items, 1, chunksAhead.size, 1, {})
-		table.sort(all, function(a: number, b: number): boolean
-			return if away[a] ~= away[b] then away[a] < away[b] else a < b
-		end)
-		table.move(all, 1, #all, 1, chunksAhead.items)
-	end
-end
-
--- Not upstream's: caches one list more of a chunk that comes into view next.
-local function cacheAhead(self: BlockRenderer)
-	local chunksAhead = self.chunksAhead
-	for i = 1, chunksAhead.size do
-		local xy = chunksAhead.items[i]
-		local cx, cy = Point2.x(xy), Point2.y(xy)
-		local chunk = self.cacheChunks[cx + 1][cy + 1]
-		for layer = 0, amount - 1 do
-			if not chunk or not chunk.caches[layer + 1] then
-				self:cacheChunk(layer, cx, cy)
-				-- The others are still dirty: a chunk that is seen before it has them gets them then.
-				return
-			end
-		end
-	end
-end
-
 -- Process all blocks to draw.
 function BlockRenderer.processBlocks(self: BlockRenderer)
 	local camera, state = Core.camera, Vars().state
@@ -972,7 +911,6 @@ function BlockRenderer.processBlocks(self: BlockRenderer)
 		and self.lastRangeY == rangey
 		and self.lastTeam == pteam
 	then
-		cacheAhead(self)
 		return
 	end
 
@@ -1078,8 +1016,6 @@ function BlockRenderer.processBlocks(self: BlockRenderer)
 		end
 	end)
 
-	findAhead(self)
-
 	self.lastCamX = avgx
 	self.lastCamY = avgy
 	self.lastRangeX = rangex
@@ -1134,8 +1070,7 @@ function BlockRenderer.drawBlocks(self: BlockRenderer)
 
 	self:drawDestroyed()
 
-	local chunksAhead = self.chunksAhead
-	if self.chunksToDraw.size > 0 or chunksAhead.size > 0 then
+	if self.chunksToDraw.size > 0 then
 		for layer = 0, amount - 1 do
 			Draw.draw(BuildingCacheLayer.layers[layer + 1], function()
 				if layer == 0 then
@@ -1154,13 +1089,6 @@ function BlockRenderer.drawBlocks(self: BlockRenderer)
 
 				for _, index in self.queuedCacheIndices[layer + 1] do
 					for _, chunk in self.queuedCacheDraws[layer + 1][index + 1] do
-						Core.batch:call(chunk.caches[layer + 1])
-					end
-				end
-				for i = 1, chunksAhead.size do
-					local xy = chunksAhead.items[i]
-					local chunk = self.cacheChunks[Point2.x(xy) + 1][Point2.y(xy) + 1]
-					if chunk and chunk.caches[layer + 1] then
 						Core.batch:call(chunk.caches[layer + 1])
 					end
 				end
