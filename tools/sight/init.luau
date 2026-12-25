@@ -1,0 +1,75 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- What a player sees, held to what upstream's renderer would show (docs/lanes/sight.md): each scene (scenes.luau) is a world and a camera that
+-- the client draws as it does, with all that it kept and every short way it has, and then once more from nothing with none of them. What
+-- differs by more than a shade or a pixel is told, with what is there, and drawn: build/sight/<scene>-<check>.png has the client's on the
+-- left.
+--
+--   lune run tools/sight                 every scene
+--   lune run tools/sight blocks units    those whose names begin so
+--   PICTURES=1 lune run tools/sight ...  draws what is the same, too
+--
+-- It needs upstream's sprites for the true pictures (sh tools/sprites/run.sh). Without them each sprite is made up.
+local fs = require("@lune/fs")
+local process = require("@lune/process")
+
+local Eye = require("@self/Eye")
+local Images = require("@self/images")
+local compare = require("@self/compare")
+local paint = require("@self/paint")
+local scenes = require("@self/scenes")
+
+local FOLDER = "build/sight"
+local MOST = tonumber(process.env.MOST) or 6
+
+fs.writeDir(FOLDER)
+local names = {}
+for name in scenes do
+	local wanted = #process.args == 0
+	for _, start in process.args do
+		wanted = wanted or string.sub(name, 1, #start) == start
+	end
+	if wanted then
+		table.insert(names, name)
+	end
+end
+table.sort(names)
+
+local looks, wrong = 0, 0
+for _, name in names do
+	local scene = scenes[name]
+	local options = {
+		width = scene.width or 1600,
+		height = scene.height or 900,
+		real = Images.packed(),
+		map = scene.map,
+		rules = scene.rules,
+		settings = scene.settings,
+	}
+	local began = os.clock()
+	local eye = Eye.new(options)
+	local function check(what: string)
+		local patches, kept, plain = eye:patches(MOST)
+		looks += 1
+		if #patches > 0 then
+			wrong += 1
+			print(`{name}, {what}: {#patches} patches differ`)
+			print(compare.text(patches, MOST))
+		end
+		if #patches > 0 or process.env.PICTURES ~= nil then
+			fs.writeFile(
+				`{FOLDER}/{name}-{string.gsub(what, "[^%w]+", "-")}.png`,
+				paint.png(kept.picture, plain.picture)
+			)
+		end
+	end
+	local ok, fault = xpcall(scene.run, debug.traceback, eye, check)
+	eye:close()
+	if not ok then
+		wrong += 1
+		print(`{name} failed: {fault}`)
+	end
+	print(string.format("%s: %.1f s", name, os.clock() - began))
+end
+print(`{looks} looks, {wrong} with something that differs`)
+process.exit(if wrong > 0 then 1 else 0)

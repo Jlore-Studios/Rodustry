@@ -1,0 +1,227 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- Where two pictures of one moment differ (Eye), and by what: patches, each with the things there in either.
+--
+--   compare.patches(kept, plain, view, nameOf)     the largest first
+local paint = require("./paint")
+
+local compare = {}
+
+export type Patch = {
+	-- In world units: its worst pixel, and its box.
+	x: number,
+	y: number,
+	left: number,
+	bottom: number,
+	right: number,
+	top: number,
+	-- How many pixels, and how far off the worst one is, of 255.
+	pixels: number,
+	worst: number,
+	kept: { string },
+	plain: { string },
+}
+
+-- What differs less than this, of 255, isn't seen; nor what is a pixel off its place.
+compare.SEEN = 20
+-- A patch has at least so many pixels in one square of CELL.
+compare.LEAST = 4
+local CELL = 8
+
+local readf32 = buffer.readf32
+
+-- How far a pixel of one picture is from the nearest of the nine around its place in the other.
+local function off(a: buffer, b: buffer, width: number, height: number, x: number, y: number): number
+	local at = (y * width + x) * 12
+	local r, g, bl = readf32(a, at), readf32(a, at + 4), readf32(a, at + 8)
+	local best =
+		math.max(math.abs(r - readf32(b, at)), math.abs(g - readf32(b, at + 4)), math.abs(bl - readf32(b, at + 8)))
+	if best <= compare.SEEN then
+		return best
+	end
+	for row = math.max(0, y - 1), math.min(height - 1, y + 1) do
+		for column = math.max(0, x - 1), math.min(width - 1, x + 1) do
+			local to = (row * width + column) * 12
+			local far = math.max(
+				math.abs(r - readf32(b, to)),
+				math.abs(g - readf32(b, to + 4)),
+				math.abs(bl - readf32(b, to + 8))
+			)
+			if far < best then
+				best = far
+			end
+		end
+	end
+	return best
+end
+
+-- What lies at a point, the highest first, with how much of it is seen.
+function compare.at(
+	things: { paint.Thing },
+	x: number,
+	y: number,
+	nameOf: (uri: string, u: number, v: number) -> string,
+	most: number
+): { string }
+	local out = {}
+	for i = #things, 1, -1 do
+		local thing = things[i]
+		local inside, across, down = paint.within(thing, x, y)
+		if not inside or thing.alpha <= 0.001 then
+			continue
+		end
+		local name: string = thing.kind
+		if thing.kind == "image" then
+			name = if thing.tile ~= nil
+				then nameOf(thing.uri, 0, 0)
+				else nameOf(thing.uri, thing.u + across * thing.across, thing.v + down * thing.down)
+		elseif thing.kind == "text" then
+			name = thing.uri
+		end
+		local color = string.format("%02x%02x%02x", thing.r * 255 + 0.5, thing.g * 255 + 0.5, thing.b * 255 + 0.5)
+		table.insert(
+			out,
+			string.format(
+				"%s at %.2f, %.2f, %.2f by %.2f, turned %.1f, %s %.2f, high %.3f",
+				name
+					.. (if thing.across < 0 then " (mirrored)" else "")
+					.. (if thing.down < 0 then " (upside down)" else ""),
+				thing.x,
+				thing.y,
+				thing.width,
+				thing.height,
+				-math.deg(math.atan2(thing.alongY, thing.alongX)) % 360,
+				color,
+				thing.alpha,
+				thing.high
+			)
+		)
+		if #out == most then
+			break
+		end
+	end
+	return out
+end
+
+type Shown = { things: { paint.Thing }, picture: paint.Picture }
+
+function compare.patches(
+	kept: Shown,
+	plain: Shown,
+	view: paint.View,
+	nameOf: (uri: string, u: number, v: number) -> string,
+	most: number?
+): { Patch }
+	local width, height = view.width, view.height
+	local a, b = kept.picture.data, plain.picture.data
+	local across, down = math.ceil(width / CELL), math.ceil(height / CELL)
+	local counts, worsts, places = {}, {}, {}
+	for i = 1, across * down do
+		counts[i], worsts[i], places[i] = 0, 0, 0
+	end
+	for y = 0, height - 1 do
+		for x = 0, width - 1 do
+			local far = off(a, b, width, height, x, y)
+			if far > compare.SEEN or far == far and off(b, a, width, height, x, y) > compare.SEEN then
+				far = math.max(far, off(b, a, width, height, x, y))
+				local cell = y // CELL * across + x // CELL + 1
+				counts[cell] += 1
+				if far > worsts[cell] then
+					worsts[cell], places[cell] = far, y * width + x
+				end
+			end
+		end
+	end
+	local patches: { Patch } = {}
+	local left, top = view.x - width / view.scale / 2, view.y + height / view.scale / 2
+	local done: { [number]: boolean } = {}
+	for first = 1, across * down do
+		if done[first] or counts[first] < compare.LEAST then
+			continue
+		end
+		local queue, pixels, worst, place = { first }, 0, 0, 0
+		done[first] = true
+		local minX, maxX, minY, maxY = math.huge, -math.huge, math.huge, -math.huge
+		local n = 1
+		while n <= #queue do
+			local cell = queue[n]
+			n += 1
+			local column, row = (cell - 1) % across, (cell - 1) // across
+			minX, maxX = math.min(minX, column), math.max(maxX, column + 1)
+			minY, maxY = math.min(minY, row), math.max(maxY, row + 1)
+			pixels += counts[cell]
+			if worsts[cell] > worst then
+				worst, place = worsts[cell], places[cell]
+			end
+			for otherRow = math.max(0, row - 1), math.min(down - 1, row + 1) do
+				for otherColumn = math.max(0, column - 1), math.min(across - 1, column + 1) do
+					local other = otherRow * across + otherColumn + 1
+					if not done[other] and counts[other] > 0 then
+						done[other] = true
+						table.insert(queue, other)
+					end
+				end
+			end
+		end
+		local x, y = left + (place % width + 0.5) / view.scale, top - (place // width + 0.5) / view.scale
+		table.insert(patches, {
+			x = x,
+			y = y,
+			left = left + minX * CELL / view.scale,
+			right = left + maxX * CELL / view.scale,
+			top = top - minY * CELL / view.scale,
+			bottom = top - maxY * CELL / view.scale,
+			pixels = pixels,
+			worst = worst,
+			kept = {},
+			plain = {},
+		})
+	end
+	table.sort(patches, function(one, other)
+		return if one.pixels ~= other.pixels
+			then one.pixels > other.pixels
+			elseif one.y ~= other.y then one.y < other.y
+			else one.x < other.x
+	end)
+	for i = 1, math.min(#patches, most or 12) do
+		local patch = patches[i]
+		patch.kept = compare.at(kept.things, patch.x, patch.y, nameOf, 5)
+		patch.plain = compare.at(plain.things, patch.x, patch.y, nameOf, 5)
+	end
+	return patches
+end
+
+function compare.text(patches: { Patch }, most: number): string
+	local lines = {}
+	for i = 1, math.min(#patches, most) do
+		local patch = patches[i]
+		table.insert(
+			lines,
+			string.format(
+				"  %d pixels, %d of 255 off, worst at %.1f, %.1f (tile %d, %d), in %.0f, %.0f to %.0f, %.0f",
+				patch.pixels,
+				patch.worst,
+				patch.x,
+				patch.y,
+				(patch.x + 4) // 8,
+				(patch.y + 4) // 8,
+				patch.left,
+				patch.bottom,
+				patch.right,
+				patch.top
+			)
+		)
+		for _, line in patch.kept do
+			table.insert(lines, `    kept   {line}`)
+		end
+		for _, line in patch.plain do
+			table.insert(lines, `    plain  {line}`)
+		end
+	end
+	if #patches > most then
+		table.insert(lines, `  and {#patches - most} more`)
+	end
+	return table.concat(lines, "\n")
+end
+
+return compare

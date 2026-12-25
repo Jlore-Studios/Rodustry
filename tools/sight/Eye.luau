@@ -1,0 +1,370 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- What a client shows of a world (tests/roblox/busyworld), twice: as it does, with all that it kept from the frames before and every short way
+-- that it has, and the same moment as upstream's renderer draws it, by nothing that was kept and none of them (docs/lanes/sight.md lists them).
+--
+--   local eye = Eye.new({ width = 1600, height = 900, real = true, map = ..., rules = ... })
+--   eye:look(x, y, scale)       where the camera is, in world units, and how many pixels go to one
+--   eye:step(ticks)             the game goes on, a tick each, and the client has a frame for each
+--   eye:frame(delta)            a frame of the client's (Stage.game), without the game's
+--   eye:kept()                  what it shows: things and their picture (paint). It has had a few more frames then, in which no time goes by,
+--                               for what comes a frame or two later
+--   eye:plain()                 the same moment from nothing
+local roblox: any = require("@lune/roblox")
+
+local BlockRenderer = require("../../src/core/graphics/BlockRenderer") :: any
+local Core = require("../../src/core/arc/Core") :: any
+local Draw = require("../../src/core/arc/graphics/g2d/Draw") :: any
+local DrawList = require("../../src/view/DrawList") :: any
+local Effect = require("../../src/core/entities/Effect") :: any
+local EventType = require("../../src/core/game/EventType") :: any
+local Events = require("../../src/core/arc/Events") :: any
+local FloorRenderer = require("../../src/core/graphics/FloorRenderer") :: any
+local FogRenderer = require("../../src/core/graphics/FogRenderer") :: any
+local Fonts = require("../../src/core/ui/Fonts") :: any
+local Icon = require("../../src/core/gen/Icon") :: any
+local Idle = require("../../src/core/entities/Idle") :: any
+local Images = require("./images")
+local LightRenderer = require("../../src/core/graphics/LightRenderer") :: any
+local Mathf = require("../../src/core/arc/math/Mathf") :: any
+local MinimapRenderer = require("../../src/core/graphics/MinimapRenderer") :: any
+local OverlayRenderer = require("../../src/core/graphics/OverlayRenderer") :: any
+local Pictures = require("../../src/view/Pictures") :: any
+local Rand = require("../../src/core/arc/math/Rand") :: any
+local Reach = require("../../src/view/Reach") :: any
+local Renderer = require("../../src/core/core/Renderer") :: any
+local Seq = require("../../src/core/arc/struct/Seq") :: any
+local Settings = require("../../src/core/arc/Settings") :: any
+local TextureRegionDrawable = require("../../src/core/arc/scene/style/TextureRegionDrawable") :: any
+local Threads = require("../../src/core/arc/util/Threads") :: any
+local Time = require("../../src/core/arc/util/Time") :: any
+local Vars = require("../../src/core/Vars") :: any
+local busyworld = require("../../tests/roblox/busyworld") :: any
+local compare = require("./compare")
+local gamefonts = require("../../tests/gamefonts") :: any
+local hosts = require("../../tests/roblox/host")
+local paint = require("./paint")
+
+local Eye = {}
+Eye.__index = Eye
+
+export type Options = {
+	width: number,
+	height: number,
+	-- Whether with upstream's sprites, which its packer has to have made here, or with made up ones.
+	real: boolean,
+	map: any,
+	rules: { [string]: any }?,
+	units: number?,
+	settings: { [string]: any }?,
+}
+
+export type Shown = { things: { paint.Thing }, picture: paint.Picture }
+
+local SETTINGS: { [string]: any } = {
+	animatedwater = true,
+	atmosphere = true,
+	blockstatus = true,
+	bridgeopacity = 100,
+	destroyedblocks = true,
+	drawlight = true,
+	effects = true,
+	hidedisplays = false,
+	indicators = true,
+	lasersopacity = 100,
+	pixelate = false,
+	playerindicators = true,
+	screenshake = 0,
+	showotherbuildplans = true,
+	showpings = true,
+	showweather = true,
+	unitlaseropacity = 100,
+	bloom = false,
+}
+
+local function no(): boolean
+	return false
+end
+
+local function silent(fields: { [string]: any }): any
+	return setmetatable(fields, {
+		__index = function()
+			return function() end
+		end,
+	})
+end
+
+-- The switches that init.client.luau turns on.
+local function short(on: boolean)
+	BlockRenderer.joins, BlockRenderer.later = on, on
+	OverlayRenderer.apart = if on then 2 else nil
+	FloorRenderer.dynamic, MinimapRenderer.later = true, on
+	FloorRenderer.jumps = on
+	DrawList.sees = if on then Reach.sees else nil
+	Renderer.drawGroup = if on then Pictures.group else nil
+end
+
+function Eye.new(options: Options): any
+	local self: any = setmetatable({ options = options, scale = 4, x = 0, y = 0 }, Eye)
+	self.settings = Core.settings
+	Core.settings = Settings.new()
+	for name, value in SETTINGS do
+		Core.settings:put(name, value)
+	end
+	for name, value in options.settings or {} do
+		Core.settings:put(name, value)
+	end
+	self.random, self.sclField, self.spares = Mathf.rand, Draw.sclField, Effect.spares
+	self.outline = Fonts.outline
+	Threads.setBeside(function(work: () -> ())
+		work()
+	end)
+
+	local world = hosts.new()
+	self.host = world
+	world.workspace.BulkMoveTo = function(_self: any, parts: { any }, frames: { any })
+		for i, part in parts do
+			part.CFrame = frames[i]
+		end
+	end
+	self.images = Images.new(world, options.real)
+	self.busy = busyworld.new(options.units or 0, options.width, options.height, options.rules, options.map)
+	local graphics, frameId = Core.graphics, 1
+	function graphics.getFrameId(): number
+		return frameId
+	end
+	function graphics.incrementFrameId()
+		frameId += 1
+	end
+	graphics.getDeltaTime = function(): number
+		return Time.delta / 60
+	end
+	local renderer = Vars.renderer
+	-- As ClientLoadEvent has it, for one who hears no others.
+	local cracks = {}
+	for size = 1, BlockRenderer.maxCrackSize do
+		cracks[size] = {}
+		for i = 0, BlockRenderer.crackRegions - 1 do
+			cracks[size][i + 1] = Core.atlas:find(`cracks-{size}-{i}`)
+		end
+	end
+	renderer.blocks.cracks = cracks
+	renderer:loadFluidFrames()
+	for _, block in Vars.content:blocks() do
+		if block.rotateRegions ~= nil then
+			block:load()
+		end
+	end
+	Draw.sclField = 0.25
+	local icon = TextureRegionDrawable.new(Core.atlas:find("warning-icon"))
+	Icon.warning, Icon.adminSmall = icon, icon
+	Fonts.outline = gamefonts.font("outline", gamefonts.world())
+	local input = Vars.control.input
+	input.isUsingSchematic, input.isDroppingItem, input.logicCutscene = no, no, false
+	Vars.ui.hudfrag = silent({
+		blockfrag = silent({}),
+		shown = function(): boolean
+			return true
+		end,
+	})
+	-- Nobody presses anything.
+	Core.input = silent({
+		keyDown = no,
+		getKeyboard = function(): any
+			local none = { size = 0 }
+			return silent({ isTapped = no, isPressed = no, justPressed = none, justReleased = none, axes = none })
+		end,
+		isTouched = no,
+	})
+	self.scene = Core.scene
+	Core.scene =
+		silent({ root = { children = Seq.new() }, hasKeyboard = no, hasMouse = no, hasField = no, hasDialog = no })
+	self.minimap = renderer.minimap
+
+	self.folder = roblox.Instance.new("Folder")
+	local Assets = world.load("roblox/client/render/Assets")
+	self.assets = Assets.new()
+	self.assets.assets = self.images.assets
+	-- As init.client.luau has it.
+	self.WorldView = world.load("roblox/client/render/WorldView")
+	self.WorldView.jumps, self.WorldView.comes = true, 400
+	short(true)
+	local Stage = world.load("roblox/client/Stage")
+	local camera = { ViewportSize = roblox.Vector2.new(options.width, options.height) }
+	local atlas = Core.atlas
+	self.stage = Stage.new(camera, self.folder)
+	-- Its own atlas is one white pixel.
+	Core.atlas = atlas
+	Core.camera = require("../../src/core/arc/graphics/Camera").new()
+	self.stage.assets.assets = self.images.assets
+	self.stage.assets.version += 1
+	world.workspace.CurrentCamera = camera
+	-- What a world's shadows and darkness are drawn into is this list's.
+	Events.fire(EventType.WorldLoadEvent.new())
+	return self
+end
+
+-- Whoever draws by chance has the same luck each time.
+local function lucky()
+	Mathf.rand = Rand.new(7)
+	Core.graphics.incrementFrameId()
+end
+
+function Eye.look(self: any, x: number, y: number, scale: number?)
+	self.x, self.y, self.scale = x, y, scale or self.scale
+	local renderer = Vars.renderer
+	renderer.camerascale, renderer.targetscale = self.scale, self.scale
+	renderer.minZoom, renderer.maxZoom = 0.1, 100
+	Core.camera.position:set(x, y)
+end
+
+function Eye.frame(self: any, delta: number)
+	local before = Time.delta
+	Time.delta = delta
+	Core.camera.position:set(self.x, self.y)
+	Core.graphics.incrementFrameId()
+	local ok, fault = xpcall(self.stage.game, debug.traceback, self.stage)
+	Time.delta = before
+	if not ok then
+		error(fault, 0)
+	end
+end
+
+function Eye.step(self: any, ticks: number)
+	for _ = 1, ticks do
+		busyworld.step(self.busy)
+		self:frame(1)
+	end
+end
+
+function Eye.see(self: any, folder: any): Shown
+	local pixelsOf = self.images.pixelsOf
+	local things = paint.read(folder, pixelsOf)
+	return {
+		things = things,
+		picture = paint.draw(things, {
+			x = self.x,
+			y = self.y,
+			width = self.options.width,
+			height = self.options.height,
+			scale = self.scale,
+		}, pixelsOf),
+	}
+end
+
+-- How many frames more it has: the fog is drawn every sixth, and a jump's sprites come 400 in each.
+local SETTLES = 16
+
+function Eye.kept(self: any): Shown
+	local rests, random = self.stage.RESTS, Mathf.rand
+	local Stage = getmetatable(self.stage)
+	Stage.RESTS = false
+	for _ = 1, SETTLES do
+		lucky()
+		self:frame(0)
+	end
+	Stage.RESTS, Mathf.rand = rests, random
+	return self:see(self.folder)
+end
+
+function Eye.plain(self: any): Shown
+	local renderer, random = Vars.renderer, Mathf.rand
+	local before = {}
+	for _, name in { "blocks", "fog", "lights" } do
+		before[name] = renderer[name]
+	end
+	local visible, flags = {}, {}
+	for _, tile in Vars.world.tiles do
+		local build = tile.build
+		if build ~= nil and rawequal(build.tile, tile) then
+			visible[build] = build.wasVisible
+			flags[build] = { build.visibleFlagsHi, build.visibleFlagsLo }
+		end
+	end
+	local WorldView = self.WorldView
+	local wake, batch = Idle.wake, Core.batch
+	local jumps, comes = WorldView.jumps, WorldView.comes
+	local folder = roblox.Instance.new("Folder")
+	local list = DrawList.new()
+	local drop: (() -> ())? = nil
+	local delta = Time.delta
+	local ok, fault = xpcall(function()
+		Idle.wake = function() end
+		short(false)
+		WorldView.jumps, WorldView.comes = false, nil
+		local view = WorldView.new(self.stage.assets, folder)
+		local options = view.sprites.options
+		options.floors, options.discs, options.circle, options.ahead, options.still = nil, nil, nil, nil, 0
+		view.slow = true
+		-- What a logic display shows was drawn into its buffer once, as its processor said so. There is no other.
+		local images, others = view.images, self.stage.images
+		local find = getmetatable(images).find
+		function images.find(own: any, texture: any, pixmap: any): ...any
+			local object, map, black = find(own, texture, pixmap)
+			if object ~= nil then
+				return object, map, black
+			end
+			return others:find(texture, pixmap)
+		end
+		view.backend.createGroup = false
+		Core.batch = list
+		list:begin()
+		drop = Events.collect(function()
+			renderer.blocks = BlockRenderer.new()
+			renderer.fog = FogRenderer.new()
+			renderer.lights = LightRenderer.new()
+		end)
+		renderer.blocks.cracks, renderer.blocks.brokenFade = before.blocks.cracks, before.blocks.brokenFade
+		Time.delta = 0
+		renderer.blocks:reload()
+		renderer.blocks.floor:reload()
+		for _ = 1, 2 do
+			-- What reloads draws into buffers.
+			lucky()
+			renderer:draw()
+			list:finish()
+			view:show(list, Core.graphics:getWidth(), 0)
+			list:begin()
+		end
+	end, debug.traceback)
+	Time.delta = delta
+	Core.batch = batch
+	Idle.wake = wake
+	short(true)
+	WorldView.jumps, WorldView.comes = jumps, comes
+	if drop ~= nil then
+		drop()
+	end
+	for name, value in before do
+		renderer[name] = value
+	end
+	for build, was in visible do
+		build.wasVisible = was
+		build.visibleFlagsHi, build.visibleFlagsLo = flags[build][1], flags[build][2]
+	end
+	Mathf.rand = random
+	if not ok then
+		error(fault, 0)
+	end
+	return self:see(folder)
+end
+
+-- What differs between the two now, the largest patch first.
+function Eye.patches(self: any, most: number?): ({ compare.Patch }, Shown, Shown)
+	local kept = self:kept()
+	local plain = self:plain()
+	local options = self.options
+	local view = { x = self.x, y = self.y, width = options.width, height = options.height, scale = self.scale }
+	return compare.patches(kept, plain, view, self.images.nameOf, most), kept, plain
+end
+
+function Eye.close(self: any)
+	short(false)
+	FloorRenderer.dynamic = false
+	Mathf.rand, Draw.sclField, Effect.spares, Fonts.outline = self.random, self.sclField, self.spares, self.outline
+	Threads.setBeside(nil)
+	self.busy.close()
+	Core.settings, Core.scene = self.settings, self.scene
+end
+
+return Eye
