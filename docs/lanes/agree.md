@@ -45,7 +45,7 @@ connection for gone. So no run before that one says anything of what players do 
 taking over a turret, carrying blocks), but for what they hold down from the start. They have a connection that sends
 nothing now, and a spec counts them.
 
-Two of the hidden maps differed in `sleepTime`, how long a belt has been empty: one in BeltFlow's lists keeps its count
+Three of the hidden maps differed in `sleepTime`, how long a belt has been empty: one in BeltFlow's lists keeps its count
 when an overdrive projector reaches it, where upstream's goes back to 0. Its rest ends before the boost does, which puts
 that right, so it falls asleep in the same tick: tried in 144 worlds whose ticks were laid so that the two ends meet. The
 tool passes over that count while the boost lasts, and only then.
@@ -111,7 +111,7 @@ says otherwise, and no difference left but those above.
 | `tools/agree/stale` with a player who stays: 37 scenarios, 15 crowds | nobody |
 | serpulo-27 with 300 orders | twice 400 updates |
 | fungalPass, frozenForest, onset, atolls | 240 to 600 updates |
-| every sector preset, built-in map and hidden map that has buildings, with waves, 500 uneven updates each (`serpulo/hidden/245` 200) | 111, 127 and 245 of the hidden ones differed in numbers nobody goes by (see above); the rest are the same |
+| every sector preset, built-in map and hidden map that has buildings, with waves, 500 uneven updates each (`serpulo/hidden/245` 200) | 111, 127, 133 and 245 of the hidden ones differed in numbers nobody goes by (see above); the rest are the same |
 | groundZero, frozenForest, ruinousShores, 400 orders, uneven and at 1, 2 or 3 ticks | 3000 updates each: the same |
 
 ## What is next
