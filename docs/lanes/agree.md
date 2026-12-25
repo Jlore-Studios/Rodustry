@@ -75,8 +75,6 @@ it shows here, where `tools/bases --check` can't see it. A mistake in the port t
 | A phase conduit whose other end is built again stays without power for seconds, and so does a phase conveyor | It rested on the update in which it found its other end, whose efficiency still goes by the one before | `ItemBridge.idleFor` (#662) |
 | A drill whose water ends in a trickle goes on at its boosted speed, and a generator without its liquid, until the item is done | An empty tank was taken for one that was never filled, but the efficiency was still of the last drops | `Idle`'s `takes` (#668) |
 | A factory at rest goes by what units cost, and by which are banned, one update after a world processor says so | Only the next pass over the buildings asked for rules that changed | `SetRuleI` wakes who rests, as for the light (lane/agree-07-rules, with `processors=1`) |
-| Turrets behind a tractor beam in the order of their updates aim up to a fortieth of a tile beside a player's unit that it pulls | The beam moves such a unit in its own update (`impulseNet`), and nobody told those that rest while they aim at it | `PhysicsComp.impulseNet` (lane/agree-09-pulled) |
-| A turret lets go of a target dummy that is set to its own team one update late | The dummy gives its unit the team in its own update, and told nobody | `TargetDummy` (lane/agree-09-pulled) |
 | The power bar of a factory without a plan, and a processor that reads it, stay at what it would get without an overdrive that has just reached it | It needs nothing at any speed, so its graph saw no change and didn't work its estimate out again | `PowerGraph.rescale` (lane/agree-10-boosted) |
 | Turrets behind a tractor beam in the order of their updates aim up to a fortieth of a tile beside a player's unit that it pulls | The beam moves such a unit in its own update (`impulseNet`), and nobody told those that rest while they aim at it | `PhysicsComp.impulseNet` (#705) |
 | A turret lets go of a target dummy that is set to its own team one update late | The dummy gives its unit the team in its own update, and told nobody | `TargetDummy` (#705) |
@@ -130,11 +128,6 @@ says otherwise, and no difference left but those above.
 | serpulo-27 with 300 orders | twice 400 updates |
 | fungalPass, frozenForest, onset, atolls | 240 to 600 updates |
 | every sector preset, built-in map and hidden map that has buildings, with waves, 500 uneven updates each (`serpulo/hidden/245` 200) | 111, 127, 133 and 245 of the hidden ones differed in numbers nobody goes by (see above); the rest are the same |
-| groundZero, frozenForest, ruinousShores, windsweptIslands, 400 orders, uneven and at 1, 2 or 3 ticks | 3000 updates each: the same |
-
-## What is next
-
-- A dozen sectors for 3000 updates each with 400 orders, uneven and at 1, 2, 3 or 4 ticks (running). The sector `craters` is called `crateredBattleground` here.
 | groundZero, frozenForest, ruinousShores, 400 orders, uneven and at 1, 2 or 3 ticks | 3000 updates each: the same |
 | crateredBattleground, stainedMountains, tarFields, overgrowth, biomassFacility, onset, aegis, lake, 400 orders, uneven and at 1 to 4 ticks | 3000 updates each: the same, but only overgrowth and lake had many buildings that work |
 | `crowd=1500..1540 processors=1`, with saves on the way | 41 worlds: the same |

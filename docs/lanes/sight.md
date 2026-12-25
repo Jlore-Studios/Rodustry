@@ -199,7 +199,7 @@ each of the fixes 4 to 7 below was taken out: every one was told of.
    stripes for the half second in which it fades: on what isn't opaque the strip is clearer than the shape, since it shows twice beside a gap.
 12. The color picker's bars for saturation, brightness and alpha were one flat color, a quad's average, where upstream's run from one color to the
    other. A rectangle's color may run now, on the screen (`Backend.Look.runs`, a UIGradient).
-10. In Roblox alone, seen in Studio: in single pictures of a large fight triangles and bars lay in wrong places, large and over other things. A pool
+13. In Roblox alone, seen in Studio: in single pictures of a large fight triangles and bars lay in wrong places, large and over other things. A pool
     gave its parts away in order, so when something came or went, all after it were other parts, and Roblox shows a part's place at once and
     its size a picture later when it is busy. No tool here can see that: the pictures compare what the parts are told. What it can count is how
     many parts are told a size that is far from the one they had (by more than 4 units): 59 a frame in `tools/play/fight.txt` and 27 in
