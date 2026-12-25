@@ -12,6 +12,7 @@ local assert = require("../../assert")
 local base64 = require("../../base64")
 local json = require("../../../tools/json")
 local Rand = require("../../../src/core/arc/math/Rand")
+local Threads = require("../../../src/core/arc/util/Threads")
 local Zlib = require("../../../src/core/java/Zlib")
 
 local vectors = json.decode(fs.readFile("data/upstream/vectors/zlib.json"))
@@ -239,6 +240,40 @@ return {
 		local stored = Zlib.deflate(buffer.fromstring("ab"), 0)
 		assert.equal(select(2, Zlib.inflatePrefix(stored, nil, nil, 1)), "too large")
 		assert.equal(select(2, Zlib.inflatePrefix(stored, nil, nil, 2)), nil)
+	end,
+
+	["two that are deflated by turns come out as each does alone"] = function()
+		local function text(seed: number): buffer
+			local data = buffer.create(150000)
+			for at = 0, buffer.len(data) - 1 do
+				seed = (seed * 1103515245 + 12345) % 2147483648
+				buffer.writeu8(data, at, if seed // 65536 % 3 == 0 then seed // 65536 % 40 else at // 50 % 7)
+			end
+			return data
+		end
+		local a, b = text(1), text(2)
+		local aloneA, aloneB = Zlib.deflate(a), Zlib.deflate(b)
+		local results: { buffer } = {}
+		local threads: { thread } = {}
+		for i, data in { a, b } do
+			threads[i] = coroutine.create(function()
+				results[i] = Zlib.deflate(data)
+			end)
+		end
+		local turns = 0
+		while coroutine.status(threads[1]) ~= "dead" or coroutine.status(threads[2]) ~= "dead" do
+			for _, thread in threads do
+				if coroutine.status(thread) ~= "dead" then
+					Threads.restingBy(coroutine.yield :: any, function()
+						assert.truthy(coroutine.resume(thread))
+					end)
+					turns += 1
+				end
+			end
+		end
+		assert.truthy(turns > 40, `{turns} turns`)
+		assert.truthy(same(results[1], aloneA))
+		assert.truthy(same(results[2], aloneB))
 	end,
 
 	["it says of a damaged stream what Java's Inflater does"] = function()

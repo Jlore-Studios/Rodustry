@@ -93,7 +93,7 @@ end)
 
 -- Num.f32, which the compiler inlines only from its own module.
 local function f32(x: number): number
-	return vector.create(x, 0, 0).x
+	return vector.create(x, 0).x
 end
 
 local NAN = 0 / 0
@@ -305,7 +305,7 @@ end
 
 function UnitComp.floorSpeedMultiplier(entity: any): number
 	local type = entity.type
-	local on = if entity:isFlying() or type.hovering then air():asFloor() else entity:floorOn()
+	local on = if entity.elevation >= FLYING or type.hovering then air() else entity:floorOn()
 	local by = on.speedMultiplier
 	return if by == 1 then entity.speedMultiplier else f32(f32(by ^ type.floorMultiplier) * entity.speedMultiplier)
 end
@@ -398,7 +398,7 @@ end
 -- @return speed with boost & floor multipliers factored in.
 function UnitComp.speed(entity: any): number
 	local type = entity.type
-	local strafePenalty = if entity:isGrounded() or not entity:isPlayer()
+	local strafePenalty = if entity.elevation < GROUNDED or not entity:isPlayer()
 		then 1
 		else Mathf.lerp(1, type.strafePenalty, f32(Angles.angleDist(entity.vel:angle(), entity.rotation) / 180))
 	local boost = if type.canBoost then Mathf.lerp(1, type.boostMultiplier, entity.elevation) else 1

@@ -110,6 +110,8 @@ local DIST_EXTRA = { 0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8,
 local CLEN_ORDER = { 16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15 }
 
 local MOD_ADLER = 65521
+-- How many bytes to sum up at a time, and in between two calls of Threads.rest.
+local ADLER_BYTES, ADLER_REST = 4000, 32000
 
 -- The Adler-32 checksum of `length` bytes of `data` from `offset`.
 function Zlib.adler32(data: buffer, offset: number?, length: number?): number
@@ -119,7 +121,10 @@ function Zlib.adler32(data: buffer, offset: number?, length: number?): number
 	-- 5552 bytes is the most that keeps s2 under 2^53 before reducing; do it more often to stay well clear.
 	local i = from
 	while i <= to do
-		local stop = math.min(i + 3999, to)
+		if (i - from) % ADLER_REST == 0 then
+			Threads().rest()
+		end
+		local stop = math.min(i + ADLER_BYTES - 1, to)
 		local eights = i + (stop + 1 - i) // 8 * 8
 		for j = i, eights - 1, 8 do
 			s1 += buffer.readu8(data, j)
@@ -816,7 +821,7 @@ local MAX_DIST = W_SIZE - MIN_LOOKAHEAD
 -- A match of 3 bytes further back than this costs more than its literals.
 local TOO_FAR = 4096
 -- How many bytes to look for matches in between two calls of Threads.rest.
-local REST_BYTES = 8192
+local REST_BYTES = 2048
 local HASH_SIZE, HASH_MASK = 32768, 32767
 -- How many symbols a block holds: zlib's lit_bufsize - 1 at the default memory level.
 local SYM_END = 16383

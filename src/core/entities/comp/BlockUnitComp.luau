@@ -8,11 +8,13 @@
 -- Three methods share a name with a field: tile(Building) is setTile, team(Team) is setTeam, and dead(), which is
 -- whether the building is, is isDead. Java's `unit.dead()` on any unit reaches this one, but `unit.dead` is the
 -- field, which stays false here, as Java's does. damage(amount) alone is ShieldComp's still.
-local Num = require("../../java/Num")
 local ShieldComp = require("./ShieldComp")
 local UnitComp = require("./UnitComp")
 
-local f32 = Num.f32
+-- Num.f32, here so that the compiler puts it in place of each call.
+local function f32(x: number): number
+	return vector.create(x, 0).x
+end
 
 local BlockUnitComp = {}
 

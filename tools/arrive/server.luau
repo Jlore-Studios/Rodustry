@@ -5,7 +5,7 @@
 --
 --   lune run tools/arrive/server [serpulo-27|serpulo-170|towerDefense|hexPvp|files] [--from build/before]
 --
--- A server's code, native where a file says so. The world's hash says whether two checkouts still make the same.
+-- A server's code, native where a file says so, and none of it with AS=none. The world's hash says whether two checkouts still make the same.
 local fs = require("@lune/fs")
 local process = require("@lune/process")
 local loader = require("../../bench/loader")
@@ -27,7 +27,7 @@ end
 -- BY=function says where a player's coming goes.
 local profiler = if process.env.BY == "function" then Profiler.new() else nil
 local own = loader.new(
-	"server",
+	(process.env.AS or "server") :: any,
 	if profiler ~= nil
 		then function(file, value)
 			profiler:watch(file, value, nil)
@@ -106,10 +106,14 @@ host.closing(function()
 				end
 			end
 		end
-		local bytes = 0
-		for _, packet in world:packets(id) do
-			bytes += buffer.len(packet.data)
-		end
+		-- A host spreads this over several updates (`enough`). Here it is all at once.
+		local bytes = timed("and their world is packed", function()
+			local sum = 0
+			for _, packet in world:packets(id) do
+				sum += buffer.len(packet.data)
+			end
+			return sum
+		end)
 		print(string.format("%8.1f kB  that they are sent", bytes / 1000))
 		timed("and their client is ready", function()
 			return world:apply(id, { type = "connectConfirm" })
