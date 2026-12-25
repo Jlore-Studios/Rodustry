@@ -143,10 +143,14 @@ static int counts(lua_State* L)
     return 0;
 }
 
+static const int DEEP = 40;
+
 struct Sample
 {
     Proto* p;
     void* helper; // the VM's function that native code had called, or none
+    Proto* callers[DEEP]; // who runs, then who called it, and so on
+    int deep;
 };
 
 static lua_State* running;
@@ -171,6 +175,10 @@ static void onTime(int, siginfo_t*, void* context)
     while (ci > running->base_ci && !ci->p)
         ci--;
     sample.p = ci->p;
+    sample.deep = 0;
+    for (CallInfo* at = ci; at > running->base_ci && sample.deep < DEEP; at--)
+        if (at->p)
+            sample.callers[sample.deep++] = at->p;
     void** frame = reinterpret_cast<void**>(registers[REG_RBP]);
     void* pc = reinterpret_cast<void*>(registers[REG_RIP]);
     char* stack = reinterpret_cast<char*>(registers[REG_RSP]);
@@ -185,20 +193,23 @@ static void onTime(int, siginfo_t*, void* context)
     taken = taken + 1;
 }
 
-// sample(on)
+// sample(on, fine). fine is by the clock on the wall, five times a millisecond, where the processor's time comes in steps of 4 ms: only for
+// a process that has a processor of its own.
 static int sample(lua_State* L)
 {
     itimerval every = {};
+    static int which = ITIMER_PROF;
     if (lua_toboolean(L, 1))
     {
+        which = lua_toboolean(L, 2) ? ITIMER_REAL : ITIMER_PROF;
         running = L;
         struct sigaction action = {};
         action.sa_sigaction = onTime;
         action.sa_flags = SA_SIGINFO | SA_RESTART;
-        sigaction(SIGPROF, &action, nullptr);
-        every.it_interval.tv_usec = every.it_value.tv_usec = 1000;
+        sigaction(which == ITIMER_REAL ? SIGALRM : SIGPROF, &action, nullptr);
+        every.it_interval.tv_usec = every.it_value.tv_usec = which == ITIMER_REAL ? 200 : 1000;
     }
-    setitimer(ITIMER_PROF, &every, nullptr);
+    setitimer(which, &every, nullptr);
     return 0;
 }
 
@@ -214,6 +225,36 @@ static std::string symbol(void* pc)
     std::string name = plain ? plain : info.dli_sname;
     free(plain);
     return name.substr(0, name.find('('));
+}
+
+static std::string nameOf(Proto* p)
+{
+    return std::string(getstr(p->source)) + ":" + std::to_string(p->linedefined) + " " + (p->debugname ? getstr(p->debugname) : "?");
+}
+
+// stacks(each): each sample, as each(names), the names of who runs, who called it and so on, with a line break between them.
+static int eachStack(lua_State* L)
+{
+    for (int i = 0; i < taken; i++)
+    {
+        std::string names;
+        for (int k = 0; k < samples[i].deep; k++)
+            names += (k ? "\n" : "") + nameOf(samples[i].callers[k]);
+        lua_pushvalue(L, 1);
+        lua_pushlstring(L, names.data(), names.size());
+        lua_call(L, 1, 0);
+    }
+    return 0;
+}
+
+static int environment(lua_State* L)
+{
+    const char* value = getenv(luaL_checkstring(L, 1));
+    if (value)
+        lua_pushstring(L, value);
+    else
+        lua_pushnil(L);
+    return 1;
 }
 
 // samples(each): each sample, as each(file, function, line, helper).
@@ -242,7 +283,7 @@ int main(int argc, char** argv)
     Luau::CodeGen::create(L);
     luaL_openlibs(L);
     static const luaL_Reg host[] = {
-        {"readFile", readFile}, {"isFile", isFile}, {"isDir", isDir}, {"load", load}, {"counts", counts}, {"sample", sample}, {"samples", eachSample}, {nullptr, nullptr}};
+        {"readFile", readFile}, {"isFile", isFile}, {"isDir", isDir}, {"load", load}, {"counts", counts}, {"sample", sample}, {"samples", eachSample}, {"stacks", eachStack}, {"env", environment}, {nullptr, nullptr}};
     // As Roblox does. Without it no function may take a library's functions for what they are, and each leaves at its first.
     luaL_sandbox(L);
     std::ifstream file("bench/native-falls.luau");

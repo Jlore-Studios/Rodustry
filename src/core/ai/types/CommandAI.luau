@@ -168,6 +168,8 @@ end
 
 function CommandAI.updateUnit(self: CommandAI)
 	local unit = self.unit
+	-- most have no stance, and what follows asks for one after another
+	local stances = not self.stances:isEmpty()
 	if
 		self.commandField == UnitCommand.mineCommand
 		and not self:hasStance(UnitStance.mineAuto)
@@ -180,7 +182,8 @@ function CommandAI.updateUnit(self: CommandAI)
 
 	-- pursue the target if relevant
 	if
-		self:hasStance(UnitStance.pursueTarget)
+		stances
+		and self:hasStance(UnitStance.pursueTarget)
 		and not self:hasStance(UnitStance.patrol)
 		and self.targetField ~= nil
 		and self.attackTarget == nil
@@ -191,7 +194,8 @@ function CommandAI.updateUnit(self: CommandAI)
 
 	-- pursue the target for patrol, keeping the current position
 	if
-		self:hasStance(UnitStance.patrol)
+		stances
+		and self:hasStance(UnitStance.patrol)
 		and self:hasStance(UnitStance.pursueTarget)
 		and self.targetField ~= nil
 		and self.attackTarget == nil

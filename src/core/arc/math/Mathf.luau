@@ -213,39 +213,6 @@ function Mathf.wrapAngleAroundZero(a: number): number
 	end
 end
 
--- Math.copySign(magnitude, sign) for a sign that is not NaN.
-local function copySign(magnitude: number, sign: number): number
-	local negative = sign < 0 or (sign == 0 and 1 / sign < 0)
-	return if negative then -abs(magnitude) else abs(magnitude)
-end
-
--- A variant on atan that does not tolerate infinite inputs for speed reasons, and because infinite inputs only
--- should ever be an option for the atan2 function. The input is a double and the arithmetic is Java's, in doubles.
-local function atn(i: number): number
-	local n = abs(i)
-	local c = (n - 1.0) / (n + 1.0)
-	local c2 = c * c
-	local c3 = c * c2
-	local c5 = c3 * c2
-	local c7 = c5 * c2
-	local c9 = c7 * c2
-	local c11 = c9 * c2
-	return f32(
-		copySign(
-			(math.pi * 0.25)
-				+ (
-					0.99997726 * c
-					- 0.33262347 * c3
-					+ 0.19354346 * c5
-					- 0.11643287 * c7
-					+ 0.05265332 * c9
-					- 0.0117212 * c11
-				),
-			i
-		)
-	)
-end
-
 -- Close approximation of the frequently-used trigonometric method atan2, with higher precision than libGDX's atan2
 -- approximation. Average error is 1.057E-6 radians; maximum error is 1.922E-6. Takes x and y (in that unusual order)
 -- as floats, and returns the angle from the origin to that point in radians. Note the order: x first, then y.
@@ -256,10 +223,37 @@ function Mathf.atan2(x: number, y: number): number
 	elseif n - n ~= n - n then
 		x = 0 -- if n is infinite, y is infinitely larger than x.
 	end
-	if x > 0 then
-		return atn(n)
-	elseif x < 0 then
-		return if y >= 0 then f32(atn(n) + PI) else f32(atn(n) - PI)
+	if x > 0 or x < 0 then
+		-- atn(n), in place: every unit asks for a few angles a tick. A variant on atan that does not tolerate infinite inputs for
+		-- speed reasons, and because infinite inputs only should ever be an option for the atan2 function. n is a double and the
+		-- arithmetic is Java's, in doubles.
+		local m = abs(n)
+		local c = (m - 1.0) / (m + 1.0)
+		local c2 = c * c
+		local c3 = c * c2
+		local c5 = c3 * c2
+		local c7 = c5 * c2
+		local c9 = c7 * c2
+		local angle = abs(
+			(math.pi * 0.25)
+				+ (
+					0.99997726 * c
+					- 0.33262347 * c3
+					+ 0.19354346 * c5
+					- 0.11643287 * c7
+					+ 0.05265332 * c9
+					- 0.0117212 * (c9 * c2)
+				)
+		)
+		-- Math.copySign
+		if n < 0 or (n == 0 and 1 / n < 0) then
+			angle = -angle
+		end
+		angle = f32(angle)
+		if x > 0 then
+			return angle
+		end
+		return if y >= 0 then f32(angle + PI) else f32(angle - PI)
 	elseif y > 0 then
 		return f32(x + halfPi)
 	elseif y < 0 then
