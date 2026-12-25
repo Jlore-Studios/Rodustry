@@ -41,5 +41,35 @@ Microseconds for each unit and tick, 150 of a kind in the same fight, one run ea
 
 Besides that each unit costs some 4 to 9 for pushing, 4 to 6 for the statistics, 2 to 8 for the bullets that may hit it and 2.5 for the snapshots.
 
-So it is flat, but it asks the same things over and over: its tile and floor five times, whether it flies nine times, where to aim once for each of two mirrored weapons and again to face
-the target, whether the target is in reach twice for each weapon, and the flow field's next tile in each tick though it stands on one tile for ten or more.
+So it was flat, but it asked the same things over and over: its tile and floor five times, whether it flies nine times, where to aim once for each of two mirrored weapons and again
+to face the target, whether the target is in reach twice for each weapon, and the flow field's next tile in each tick though it stands on one tile for ten or more.
+
+## 1. One loop for all units (`lane/crowdserver-02-ranks`)
+
+**`src/core/entities/Ranks.luau`** is to units what `Flight` is to bullets: `Groups.unit.fly`, which `EntityGroup.update` calls in place of its own loop. In Java a unit's update is
+that of some fifteen components one after another. Ranks goes through them in the same order in one function. It asks for the tile, the floor and whether it flies once, and passes over
+components with nothing to do: a unit without plans doesn't build, one without a status has no statuses to go through, and a weapon with no target that has cooled down rests. What holds
+for a type or a weapon is a plan, made anew in each pass, so a content patch is seen at once. Anything out of the ordinary has the whole update that Java has for it, or that component's:
+players' units, the dying, those at the edge, landing or taking off, classes and types with a method of their own.
+
+One thing isn't as Java leaves it: a mount that doesn't turn has a new `targetRotation` only when it shoots, which is when it is read. A snapshot doesn't have it.
+
+**The AI**: `updateWeapons` judges a target once for all mounts and works out where to aim once for two mirrored ones. `Predict` remembers its last answer by the numbers it was asked with,
+so turning to the target costs nothing more. `getTargetTile` keeps the next tile by tile, for each field (`nexts`), until its weights (`completed`) or any tile (`Pathfinder.changed`) change.
+A commanded unit that sees a free way keeps that until it is on another tile or a tile changes (`ControlPathfinder.rays`).
+
+Each of three runs, interpreted, in ms a tick, `bench/pair` with 100 ticks:
+
+| | before | after | the middle ratio | 95 in 100 within |
+|---|---|---|---|---|
+| crowd, 400 units | 38.5, 35.8, 36.7 | 32.3, 29.7, 30.9 | 0.843, 0.823, 0.848 | 49.3 to 44.8, 47.4 to 38.7, 46.8 to 38.1 |
+| fight | 12.6, 14.3, 13.3 | 11.1, 12.0, 11.7 | 0.873, 0.842, 0.879 | 16.6 to 14.6, 19.6 to 17.1, 17.1 to 15.3 |
+| hex | 21.8, 23.9, 23.3 | 20.0, 21.8, 21.0 | 0.913, 0.910, 0.896 | 31.2 to 30.4, 37.2 to 36.0, 35.5 to 33.7 |
+| tower | 4.5, 4.6, 4.6 | 4.0, 4.0, 4.2 | 0.895, 0.867, 0.903 | 6.1 to 5.5, 6.7 to 5.6, 6.3 to 5.6 |
+
+Sector 27 with 100 units in it (`tools/bases/pair build/before --length 1 --settle 40 --pairs 60 --fight 100`, one run): 53.0 to 52.0 ms, 0.988. There turrets, bullets and the base cost most.
+All with the same hashes.
+
+**What holds it.** `tests/core/entities/Ranks.spec.luau` plays the same games with the loop and without it, and compares each field of each unit after each tick; it also holds the kept tiles and
+ways to fresh ones while doors open and walls are built. Each count that lets something kept go was taken out once to see the spec fail. Java's own runs (`UnitRuns`, `UnitJobs`, `UnitGaps`)
+update the group and so go through the loop: they found that a unit that drowns has to start to fall in the same tick, which my games had not.
