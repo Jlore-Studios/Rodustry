@@ -13,12 +13,14 @@ local Groups: any = require("../../src/core/gen/Groups")
 local Mathf: any = require("../../src/core/arc/math/Mathf")
 local Num = require("../../src/core/java/Num")
 local Rand: any = require("../../src/core/arc/math/Rand")
+local RepairFieldAbility: any = require("../../src/core/entities/abilities/RepairFieldAbility")
 local Seq: any = require("../../src/core/arc/struct/Seq")
 local Sounds: any = require("../../src/core/gen/Sounds")
 local StatusEffects: any = require("../../src/core/content/StatusEffects")
 local Team: any = require("../../src/core/game/Team")
 local Time: any = require("../../src/core/arc/util/Time")
 local UnitSteps = require("../../src/view/UnitSteps")
+local Units: any = require("../../src/core/entities/Units")
 local Vars: any = require("../../src/core/Vars")
 local Weapon: any = require("../../src/core/type/Weapon")
 local assert = require("../assert")
@@ -602,6 +604,72 @@ local tests = {
 		assert.truthy(mended > 50 and menders == 2, `{mended} mended by {menders}`)
 		-- Two of three frames, but while one wades. If they went by their timer alone, it would be one of three.
 		assert.truthy(waited >= 64, `{waited} waited`)
+	end,
+
+	["a repair field takes the first of the hurt as the team's tree has them, asked anew after RANKS ticks"] = function()
+		keep({ Core, Vars, RepairFieldAbility }, {
+			look = function()
+				local busy = busyworld.new(0, 900, 400)
+				local net, tick = Vars.net, Vars.state.tick
+				local clientOf = rawget(net, "client")
+				UnitSteps.RANKS = 8
+				local ok, why = pcall(function()
+					function net.client(): boolean
+						return true
+					end
+					local units = {}
+					for i = 1, 60 do
+						units[i] =
+							Vars.content:unit("nova"):spawn(Team.sharded, 300 + i * 37 % 60 * 3, 200 + i * 23 % 60 * 3)
+						units[i]:damage(30)
+					end
+					local function ask(fields: (each: (any) -> ()) -> ()): { number }
+						local ids = {}
+						fields(function(unit: any)
+							if #ids < 6 and unit:damaged() then
+								table.insert(ids, unit.id)
+							end
+						end)
+						return ids
+					end
+					local function both(): ({ number }, { number })
+						Groups.unit:updatePhysics()
+						Vars.state.teams:updateTeamStats()
+						UnitSteps.begin(true)
+						local got = ask(function(each)
+							RepairFieldAbility.nearby(Team.sharded, 390, 290, 90, each, 6)
+						end)
+						local want = ask(function(each)
+							Units.nearby(Team.sharded, 390, 290, 90, each)
+						end)
+						UnitSteps.finish()
+						return got, want
+					end
+					local got, want = both()
+					assert.equal(#want, 6)
+					assert.equal(got, want)
+					local function scatter()
+						for i, unit in units do
+							unit:set(300 + i * 11 % 60 * 3, 200 + i * 41 % 60 * 3)
+						end
+					end
+					scatter()
+					Vars.state.tick = tick + 7
+					got, want = both()
+					assert.equal(#got, 6)
+					assert.truthy(table.concat(got, " ") ~= table.concat(want, " "), "still the old order")
+					Vars.state.tick = tick + 8
+					got, want = both()
+					assert.equal(got, want)
+				end)
+				net.client, Vars.state.tick = clientOf, tick
+				RepairFieldAbility.nearby, UnitSteps.RANKS = nil, 0
+				busy.close()
+				if not ok then
+					error(why, 0)
+				end
+			end,
+		}).look()
 	end,
 
 	["one that the player points at or has selected has all its updates as ever"] = function()

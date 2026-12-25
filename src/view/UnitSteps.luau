@@ -27,6 +27,7 @@ local StatusComp = require("../core/entities/comp/StatusComp") :: any
 local StatusEffects = require("../core/content/StatusEffects") :: any
 local TankComp = require("../core/entities/comp/TankComp") :: any
 local Time = require("../core/arc/util/Time") :: any
+local Treads = require("./Treads")
 local UnitComp = require("../core/entities/comp/UnitComp") :: any
 local UnitType = require("../core/type/UnitType") :: any
 local Vars = require("../core/Vars") :: any
@@ -34,6 +35,10 @@ local WaterMoveComp = require("../core/entities/comp/WaterMoveComp") :: any
 local Weapon = require("../core/type/Weapon") :: any
 
 local UnitSteps = {}
+
+-- So many ticks the order in which a team's tree has its units holds for its repair fields (orderedOf). With 0 it is asked in every frame that
+-- wants it, and they mend whom upstream's would. The host sets it, also while the game runs.
+UnitSteps.RANKS = 0
 
 -- Num.f32, which the compiler inlines only from its own module.
 local function f32(x: number): number
@@ -92,6 +97,7 @@ export type Kind = {
 	legs: boolean,
 	payloads: boolean,
 	builds: boolean,
+	mines: boolean,
 	boosts: boolean,
 	hovers: boolean,
 	-- The components that have their own update at every step.
@@ -110,6 +116,8 @@ export type Kind = {
 }
 
 local kinds: { [any]: Kind } = setmetatable({}, { __mode = "k" }) :: any
+-- By class of a controller, whether it is a player.
+local players: { [any]: boolean } = {}
 -- The tiles of the world that they are of, which this doesn't hold: a world that is left has to go before the next one comes.
 local world: { tiles: any } = setmetatable({}, { __mode = "v" }) :: any
 -- What a step takes from the world, the same for all units of a frame: its tiles, let go of by finish(), where a unit on foot may be, and
@@ -140,17 +148,28 @@ local function hurtOf(team: any): { any }
 	return those
 end
 
+-- Who is hurt, in the order in which the team's tree has its units. That order hardly changes from tick to tick, and the tree of 400 units
+-- costs as much as all else that their fields do. So it is asked every RANKS ticks, and each unit knows its rank meanwhile. One that came since is last.
+local function before(a: any, b: any): boolean
+	local first, second = a.treeRank or math.huge, b.treeRank or math.huge
+	return first < second or (first == second and a.id < b.id)
+end
+
 local function orderedOf(team: any): { any }
 	local those = ordered[team]
 	if those == nil then
-		local found = {}
-		team:data():tree():intersect(-FAR, -FAR, 2 * FAR, 2 * FAR, function(unit: any)
-			if unit:damaged() then
-				table.insert(found, unit)
-			end
-		end)
-		ordered[team] = found
-		return found
+		local data, at = team:data(), Vars.state.tick
+		if data.rankedAt == nil or math.abs(at - data.rankedAt) >= UnitSteps.RANKS then
+			data.rankedAt = at
+			local rank = 0
+			data:tree():intersect(-FAR, -FAR, 2 * FAR, 2 * FAR, function(unit: any)
+				rank += 1
+				unit.treeRank = rank
+			end)
+		end
+		those = table.clone(hurtOf(team))
+		table.sort(those, before)
+		ordered[team] = those
 	end
 	return those
 end
@@ -170,23 +189,40 @@ local function mends(team: any, x: number, y: number, range: number): boolean
 	return false
 end
 
+-- Those within a repair field's reach, of its last look.
+local within: { any } = {}
+
 -- What a repair field asks of Units.nearby: those of a team around a place, of whom it only wants the hurt. In a crowd of novas each has a
 -- hundred others around it, and the same few are hurt for all of them. A field takes the first `most` that it is told of: so if
--- more are hurt, they come in Units.nearby's order.
+-- more are hurt within its reach, they come in Units.nearby's order, for which the team's tree has to be filled.
 local function hurtNear(team: any, x: number, y: number, range: number, each: (unit: any) -> (), most: number)
-	local those, count = hurtOf(team), 0
-	if #those > most then
-		those = orderedOf(team)
-	end
-	for _, unit in those do
+	local count = 0
+	for _, unit in hurtOf(team) do
 		if reaches(x, y, range, unit) then
-			each(unit)
 			count += 1
-			if count >= most then
-				return
+			if count > most then
+				break
+			end
+			within[count] = unit
+		end
+	end
+	if count > most then
+		table.clear(within)
+		count = 0
+		for _, unit in orderedOf(team) do
+			if reaches(x, y, range, unit) then
+				count += 1
+				within[count] = unit
+				if count >= most then
+					break
+				end
 			end
 		end
 	end
+	for i = 1, count do
+		each(within[i])
+	end
+	table.clear(within)
 end
 
 local function kindOf(unit: any): Kind
@@ -228,6 +264,7 @@ local function kindOf(unit: any): Kind
 		legs = components.LegsComp == true,
 		payloads = components.PayloadComp == true,
 		builds = kind.buildSpeed > 0,
+		mines = kind.mineTier >= 0,
 		boosts = kind.canBoost,
 		hovers = kind.hovering,
 		crawls = if components.CrawlComp then CrawlComp.update else nil,
@@ -271,23 +308,35 @@ end
 
 -- What is known of a unit's type, or nil if it has to have upstream's update: a player's, or one that falls, builds or mines.
 function UnitSteps.of(unit: any): Kind?
-	local controller = unit.controller
-	local components = if controller ~= nil then controller.components else nil
-	if
-		unit.dead
-		or unit.spawnedByCore
-		or unit.mineTile ~= nil
-		or unit.plans.size > 0
-		or (components ~= nil and components.PlayerComp)
-	then
-		return nil
-	end
 	local kind = kinds[unit.type]
 	if kind == nil then
 		kind = kindOf(unit)
 		kinds[unit.type] = kind
 	end
-	return if unit.update == kind.update then kind else nil
+	if
+		unit.update ~= kind.update
+		or unit.dead
+		or unit.spawnedByCore
+		or (kind.mines and unit.mineTile ~= nil)
+		or (kind.builds and unit.plans.size > 0)
+	then
+		return nil
+	end
+	local controller = unit.controller
+	if controller ~= nil then
+		-- By its class: an AI has no components, which takes a look at each class that it comes from.
+		local class = getmetatable(controller)
+		local plays = players[class]
+		if plays == nil then
+			local components = controller.components
+			plays = components ~= nil and components.PlayerComp == true
+			players[class] = plays
+		end
+		if plays then
+			return nil
+		end
+	end
+	return kind
 end
 
 -- SyncComp.interpolate: where a unit is and how it is turned, between the last two snapshots. The three numbers go through one
@@ -451,8 +500,8 @@ local function rests(mount: any): boolean
 end
 
 -- Whether a unit that has just had its step does nothing that a player sees or hears until something happens to it: nothing fades or
--- cools down on it, no status or shield lasts, and it builds nothing. stirred() says whether something did.
-function UnitSteps.calm(unit: any, kind: Kind): boolean
+-- cools down on it, no status or shield lasts, and it builds nothing. stirred() says whether something did. resting is what the step said.
+function UnitSteps.calm(unit: any, kind: Kind, resting: boolean): boolean
 	if
 		not kind.calm
 		or unit.healTime > 0
@@ -463,18 +512,20 @@ function UnitSteps.calm(unit: any, kind: Kind): boolean
 	then
 		return false
 	end
-	for _, mount in unit.mounts do
-		if
-			mount.reload ~= 0
-			or mount.recoil ~= 0
-			or mount.heat ~= 0
-			or mount.charging
-			or mount.warmup > COLD
-			or mount.smoothReload > COLD
-			or mount.bullet ~= nil
-			or mount.sound ~= nil
-		then
-			return false
+	if not resting then
+		for _, mount in unit.mounts do
+			if
+				mount.reload ~= 0
+				or mount.recoil ~= 0
+				or mount.heat ~= 0
+				or mount.charging
+				or mount.warmup > COLD
+				or mount.smoothReload > COLD
+				or mount.bullet ~= nil
+				or mount.sound ~= nil
+			then
+				return false
+			end
 		end
 	end
 	for _, ability in unit.abilities do
@@ -514,8 +565,8 @@ function UnitSteps.wake(unit: any, ticks: number)
 	end
 end
 
--- A unit's update, with Time.delta, deltaX and deltaY those of all the time since its last.
-function UnitSteps.step(unit: any, kind: Kind)
+-- A unit's update, with Time.delta, deltaX and deltaY those of all the time since its last. Returns whether all its weapons rested.
+function UnitSteps.step(unit: any, kind: Kind): boolean
 	if kind.builds and (unit.lastActive ~= nil or unit.buildAlpha ~= 0 or unit.buildCounter < 10) then
 		BuilderComp.update(unit)
 	end
@@ -524,7 +575,9 @@ function UnitSteps.step(unit: any, kind: Kind)
 	end
 	unit.hitTime = f32(unit.hitTime - f32(Time.delta / HIT_DURATION))
 	if kind.legs then
-		LegsComp.update(unit)
+		if not unit.sheeted or not Treads.step(unit) then
+			LegsComp.update(unit)
+		end
 	elseif kind.mech then
 		walk(unit)
 	end
@@ -555,12 +608,14 @@ function UnitSteps.step(unit: any, kind: Kind)
 	if kind.swims ~= nil then
 		kind.swims(unit)
 	end
-	local resting = kind.rests
+	local may, resting = kind.rests, true
 	for i, mount in unit.mounts do
-		if not (resting[i] and rests(mount)) then
+		if not (may[i] and rests(mount)) then
+			resting = false
 			mount.weapon:update(unit, mount)
 		end
 	end
+	return resting
 end
 
 return UnitSteps

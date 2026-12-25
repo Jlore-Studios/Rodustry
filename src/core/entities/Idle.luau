@@ -114,6 +114,8 @@ export type Idle = {
 	-- Passes over the group so far, and the sum of their deltas.
 	pass: number,
 	clock: number,
+	-- Until when, by it, a client doesn't look for who is about.
+	looks: number,
 	-- Of the last KEPT passes, by pass % KEPT + 1.
 	deltas: { number },
 	times: { number },
@@ -167,6 +169,7 @@ function Idle.new(): Idle
 		marked = {},
 		pass = 0,
 		clock = 0,
+		looks = 0,
 		deltas = table.create(KEPT, 0),
 		times = table.create(KEPT, 0),
 		sums = table.create(KEPT, 0),
@@ -1464,8 +1467,11 @@ end
 function Idle.begin(idle: Idle)
 	idle.at = nil
 	builds()
-	-- Whoever this wakes owes nothing of the pass to come.
-	Zones.look(groups)
+	-- Whoever this wakes owes nothing of the pass to come. On a client that has only some live, a turret may see who comes some ticks later.
+	if idle.only == nil or idle.clock >= idle.looks or Zones.wantsBullets() then
+		idle.looks = idle.clock + Idle.LOOK
+		Zones.look(groups)
+	end
 	if Time.delta > idle.longest then
 		lengthens(idle)
 	end
@@ -1714,6 +1720,8 @@ function Idle.cheating(idle: Idle, active: any, rules: any): boolean
 end
 
 Idle.EVERY = EVERY
+-- How often a client looks for units that a turret may wait for, in ticks. It can change while the game runs.
+Idle.LOOK = 4
 Idle.KEPT, Idle.NET = KEPT, NET
 
 --#endregion

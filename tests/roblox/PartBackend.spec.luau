@@ -309,6 +309,24 @@ return {
 		assert.equal(missing.part.Transparency, 0)
 	end,
 
+	["a cell of a sheet says how large it is where that changes, also after it was flipped"] = function()
+		local backend = setup()
+		local sprite = backend:create(look("image", "duo"))
+		backend:setPart(sprite, 0.25, 0.5, 0.5, 0.75)
+		showsPart(sprite, 0.25, 0.5, 0.25, 0.25, "a cell")
+		backend:setPart(sprite, 0.5, 0.5, 0.75, 0.75)
+		showsPart(sprite, 0.5, 0.5, 0.25, 0.25, "the next")
+		backend:setPart(sprite, 0.75, 0.5, 0.5, 0.75)
+		showsPart(sprite, 0.75, 0.5, -0.25, 0.25, "mirrored")
+		backend:setPart(sprite, 0, 0, 0.125, 0.25)
+		showsPart(sprite, 0, 0, 0.125, 0.25, "a smaller one")
+		-- What else sets it is noticed.
+		backend:setFlip(sprite, true, false)
+		showsPart(sprite, 1, 0, -1, 1, "the whole image, mirrored")
+		backend:setPart(sprite, 0, 0, 0.125, 0.25)
+		showsPart(sprite, 0, 0, 0.125, 0.25, "the smaller one again")
+	end,
+
 	["every picture has its top up and its left on the left, at any turn"] = function()
 		local backend, _, assets = setup()
 		assets:add({ paged = { image = "rbxassetid://8", width = 32, height = 64, left = 100, top = 2 } })

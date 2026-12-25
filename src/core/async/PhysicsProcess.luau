@@ -259,6 +259,8 @@ type Fields = {
 	-- On a client: the largest radius of a body, and how often begin() did nothing since it last did something.
 	largest: number,
 	idled: number,
+	-- And where the ref of its own unit was last.
+	own: number,
 }
 
 export type PhysicsProcess = typeof(setmetatable({} :: Fields, PhysicsProcess))
@@ -268,7 +270,14 @@ PhysicsProcess.end_ = AsyncProcess.end_
 
 function PhysicsProcess.new(): PhysicsProcess
 	return setmetatable(
-		{ physics = nil, refs = Seq.new(false, 20), pendingAdds = Seq.new(false, 20), largest = 0, idled = 0 } :: Fields,
+		{
+			physics = nil,
+			refs = Seq.new(false, 20),
+			pendingAdds = Seq.new(false, 20),
+			largest = 0,
+			idled = 0,
+			own = 0,
+		} :: Fields,
 		PhysicsProcess
 	)
 end
@@ -302,34 +311,57 @@ end
 -- How many times a client's begin() may do nothing in a row: then it lets go of the units that are gone.
 local IDLE = 60
 
+-- Where the ref of the player's own unit is, or 0 if it has none. It is mostly where it was.
+local function ownPlace(self: PhysicsProcess): number
+	local items, size, own = self.refs.items, self.refs.size, self.own
+	if own > 0 and own <= size then
+		local entity = items[own].entity
+		if entity:isLocal() and entity:isAdded() then
+			return own
+		end
+	end
+	local player = vars().player
+	for i = 1, size do
+		local entity = items[i].entity
+		-- EntityComp.isLocal, which costs more to ask of each
+		if entity.controller == player and entity:isLocal() and entity:isAdded() then
+			self.own = i
+			return i
+		end
+	end
+	return 0
+end
+
 -- Whether begin() would change nothing on a client: only a body of its own moves there, and only if another one of its layer overlaps it.
 local function untouched(self: PhysicsProcess): boolean
-	local refs = self.refs
 	if self.idled >= IDLE then
 		return false
 	end
-	for i = 1, refs.size do
-		local ref = refs.items[i]
-		local own = ref.entity
-		if own:isLocal() then
-			local body, layer = ref.body, own:collisionLayer()
-			-- pushed in the last step, which moves it in this one
-			if body.x ~= ref.startX or body.y ~= ref.startY then
-				return false
-			end
-			-- a little more than two bodies that touch are apart
-			local x, y, reach = own.x, own.y, body.radius + self.largest + 1
-			for k = 1, refs.size do
-				local other = refs.items[k].entity
-				if
-					math.abs(other.x - x) < reach
-					and math.abs(other.y - y) < reach
-					and k ~= i
-					and other:collisionLayer() == layer
-				then
-					return false
-				end
-			end
+	local place = ownPlace(self)
+	if place == 0 then
+		return true
+	end
+	local items = self.refs.items
+	local ref = items[place]
+	local own, body = ref.entity, ref.body
+	-- pushed in the last step, which moves it in this one
+	if body.x ~= ref.startX or body.y ~= ref.startY then
+		return false
+	end
+	local layer = own:collisionLayer()
+	-- a little more than two bodies that touch are apart
+	local x, y, reach = own.x, own.y, body.radius + self.largest + 1
+	for k = 1, self.refs.size do
+		local other = items[k].entity
+		local dx = other.x - x
+		if
+			dx < reach
+			and dx > -reach
+			and math.abs(other.y - y) < reach
+			and k ~= place
+			and other:collisionLayer() == layer
+		then
+			return false
 		end
 	end
 	return true

@@ -50,6 +50,8 @@ type Owed = { ticks: number, x: number, y: number, far: boolean, calm: boolean, 
 -- What the far units haven't had yet, and the tables of those that have.
 local owes: { [any]: Owed } = setmetatable({}, { __mode = "k" }) :: any
 local view = Rect.new()
+-- Its edges.
+local left, bottom, right, top = 0, 0, 0, 0
 local clock = 0
 -- Where the player points at in this frame, and whom they have selected, or nil.
 local pointX, pointY = 0, 0
@@ -73,10 +75,7 @@ end
 local function near(unit: any): boolean
 	-- As EntityGroup.draw asks.
 	local x, y, half = unit.x, unit.y, unit:clipSize() / 2
-	return x + half > view.x
-		and x - half < view.x + view.width
-		and y + half > view.y
-		and y - half < view.y + view.height
+	return x + half > left and x - half < right and y + half > bottom and y - half < top
 end
 
 -- Whether a unit in view can't wait: it draws a trail, or a weapon of its fires by itself or has a beam.
@@ -132,8 +131,7 @@ local function owedOf(unit: any): Owed
 	return owed :: Owed
 end
 
-local function owe(unit: any, delta: number, inView: boolean)
-	local owing = owedOf(unit)
+local function owe(unit: any, owing: Owed, delta: number, inView: boolean)
 	owing.ticks += delta
 	owing.x += unit.deltaX
 	owing.y += unit.deltaY
@@ -169,10 +167,7 @@ local function steps(unit: any, kind: any, due: boolean, waits: boolean?, rests:
 	local half = kind.half
 	-- As EntityGroup.draw asks.
 	local x, y = unit.x, unit.y
-	local inView = x + half > view.x
-		and x - half < view.x + view.width
-		and y + half > view.y
-		and y - half < view.y + view.height
+	local inView = x + half > left and x - half < right and y + half > bottom and y - half < top
 	local owed = owes[unit]
 	local indebted = owed ~= nil and owed.ticks > 0
 	local ticks = if owed ~= nil then owed.ticks + delta else delta
@@ -201,10 +196,10 @@ local function steps(unit: any, kind: any, due: boolean, waits: boolean?, rests:
 			unit.deltaX, unit.deltaY = dx + owed.x, dy + owed.y
 			owed.ticks, owed.x, owed.y = 0, 0, 0
 		end
-		UnitSteps.step(unit, kind)
+		local resting = UnitSteps.step(unit, kind)
 		if rests ~= nil and inView and kind.calm then
-			local own = owedOf(unit)
-			own.calm, own.far, own.off = UnitSteps.calm(unit, kind), false, not turn
+			local own = owed or owedOf(unit)
+			own.calm, own.far, own.off = UnitSteps.calm(unit, kind, resting), false, not turn
 		elseif owed ~= nil then
 			owed.calm, owed.off = false, false
 		end
@@ -213,7 +208,7 @@ local function steps(unit: any, kind: any, due: boolean, waits: boolean?, rests:
 		unit.deltaX, unit.deltaY = dx, dy
 		return
 	end
-	owe(unit, delta, inView)
+	owe(unit, owed or owedOf(unit), delta, inView)
 	UnitSteps.glide(unit, kind)
 	if inView and kind.legs then
 		turnLegs(unit)
@@ -231,6 +226,36 @@ local function steps(unit: any, kind: any, due: boolean, waits: boolean?, rests:
 	end
 end
 
+-- The same for one that has upstream's update.
+local function other(unit: any, due: boolean, waits: boolean?, sound: any, delta: number)
+	local owed = owes[unit]
+	local indebted = owed ~= nil and owed.ticks > 0
+	local inView = near(unit)
+	if delta > LongFrames.PART and unit:isLocal() then
+		LongFrames.own(unit, delta)
+		return
+	end
+	if busy(unit) or (if inView then indebted or not waits or eager(unit) else due) then
+		if owed ~= nil and indebted then
+			Time.delta = delta + owed.ticks
+			unit.deltaX += owed.x
+			unit.deltaY += owed.y
+			owed.ticks, owed.x, owed.y = 0, 0, 0
+		end
+		unit:update()
+		return
+	end
+	owe(unit, owed or owedOf(unit), delta, inView)
+	unit:interpolate()
+	if unit.legs ~= nil and inView then
+		turnLegs(unit)
+	end
+	if sound ~= nil then
+		UnitSteps.loops(sound, unit)
+		weaponLoops(sound, unit)
+	end
+end
+
 -- Logic.updateUnits: Groups.unit:update(), but for the far ones on a client. waits: whether those in view wait for the next
 -- frame too. None does twice in a row. rests: whether those of them that are calm go without in this frame, however long they have, or nil
 -- if they are to be updated as the others are.
@@ -243,6 +268,7 @@ function FarUnits.update(waits: boolean?, rests: boolean?)
 	local SPAN, MARGIN = FarUnits.SPAN, FarUnits.MARGIN
 	Core.camera:bounds(view)
 	view:grow(MARGIN * 2)
+	left, bottom, right, top = view.x, view.y, view.x + view.width, view.y + view.height
 
 	local delta = Time.delta
 	local before = clock
@@ -257,44 +283,24 @@ function FarUnits.update(waits: boolean?, rests: boolean?)
 		attend()
 	end
 	UnitSteps.begin(FarUnits.ONCE)
-	units:update(function(unit: any): boolean
+	-- EntityGroup.update: one that is removed meanwhile moves the group's index back.
+	local array = units.array
+	units.indexField = 0
+	while units.indexField < array.size do
 		-- No unit is half updated here.
 		Threads.slice()
-		Time.delta = delta
+		local unit = array.items[units.indexField + 1]
 		-- Each at its own time, so that every frame has as many.
 		local due = (before + unit.id) // SPAN ~= (clock + unit.id) // SPAN
 		local kind = UnitSteps.of(unit)
 		if kind ~= nil then
 			steps(unit, kind, due, waits, rests, sound, delta)
-			return false
+		else
+			other(unit, due, waits, sound, delta)
+			Time.delta = delta
 		end
-		local owed = owes[unit]
-		local indebted = owed ~= nil and owed.ticks > 0
-		local inView = near(unit)
-		if delta > LongFrames.PART and unit:isLocal() then
-			LongFrames.own(unit, delta)
-			return false
-		end
-		if busy(unit) or (if inView then indebted or not waits or eager(unit) else due) then
-			if owed ~= nil and indebted then
-				Time.delta = delta + owed.ticks
-				unit.deltaX += owed.x
-				unit.deltaY += owed.y
-				owed.ticks, owed.x, owed.y = 0, 0, 0
-			end
-			return true
-		end
-		owe(unit, delta, inView)
-		unit:interpolate()
-		if unit.legs ~= nil and inView then
-			turnLegs(unit)
-		end
-		if sound ~= nil then
-			UnitSteps.loops(sound, unit)
-			weaponLoops(sound, unit)
-		end
-		return false
-	end)
+		units.indexField += 1
+	end
 	Time.delta = delta
 	selected = nil
 	UnitSteps.finish()

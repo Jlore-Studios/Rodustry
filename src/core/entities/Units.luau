@@ -1,7 +1,7 @@
 --!strict
 --!native
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/Units.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: overloads by their arguments.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: overloads by their arguments, and a client may look through a list (TeamData.look).
 
 -- Utility class for unit and team interactions.
 --
@@ -621,9 +621,11 @@ function Units.nearbyEnemies(team: any, a: any, b: any, c: number?, d: any?, e: 
 		-- only the trees of those that may have a unit there
 		if other.team ~= team and (seen[other.team.id] or 0) >= look then
 			-- nearby(other.team, a, b, c, d, e)
-			local tree = other.unitTree or other:tree()
-			if tree.totalObjects > 0 then
-				tree:intersect(a, b, c, d, e)
+			if not other:look(a, b, c, d, e) then
+				local tree = other.unitTree or other:tree()
+				if tree.totalObjects > 0 then
+					tree:intersect(a, b, c, d, e)
+				end
 			end
 		end
 		i += 1

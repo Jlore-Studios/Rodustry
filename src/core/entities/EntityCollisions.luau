@@ -1,7 +1,7 @@
 --!strict
 --!native
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/EntityCollisions.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: floats rounded per step; collide(EntityGroup) is collideEntityGroup.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: floats rounded per step; collide(EntityGroup) is collideEntityGroup, and a client may give its edges.
 
 -- Moves entities against solid tiles, and finds the entities that hit each other.
 --
@@ -458,9 +458,18 @@ end
 -- collide(EntityGroup).
 -- With `long`, for a client's bullets that made the way of several ticks at once (src/view/Shots), each meets all that are in its box.
 -- Without it, as upstream has it, checkCollide leaves the box of the first one it asked, and only what overlaps that is asked after it.
-function EntityCollisions.collideEntityGroup(self: EntityCollisions, groupa: any, long: boolean?)
+-- The edges are those of a box that all of them are in, if a client gives them (UnitSquares.begin).
+function EntityCollisions.collideEntityGroup(
+	self: EntityCollisions,
+	groupa: any,
+	long: boolean?,
+	left: number?,
+	bottom: number?,
+	right: number?,
+	top: number?
+)
 	whole = long == true
-	UnitSquares.begin(vars().state.teams.present)
+	UnitSquares.begin(vars().state.teams.present, left, bottom, right, top)
 	groupa:each(self.hitCons)
 	UnitSquares.finish()
 	whole = false
@@ -478,7 +487,7 @@ local function listed(solid: any, box: Rect.Rect, out: Seq.Seq): boolean
 	local right, top = f32(x + box.width), f32(y + box.height)
 	local others, look = Squares.anyUnit(teams.number, team, x, y, right, top)
 	if look == 0 then
-		return false
+		return UnitSquares.among(x, y, box.width, box.height, team.id, out)
 	elseif others then
 		local seen = Squares.units.seen
 		for _, other in teams.present.items do

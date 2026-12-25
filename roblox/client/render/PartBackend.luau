@@ -56,6 +56,9 @@ type PartSprite = {
 	-- The same, if it repeats, and what it shows: u, v, u2 and v2.
 	texture: Texture?,
 	shows: { number },
+	-- How large a part of its sheet setPart last showed, or 0. All cells of a sheet are as large.
+	wide: number,
+	tall: number,
 	label: ImageLabel?,
 	asset: Assets.Asset?,
 	-- A character, and what it, an icon or a scene is on.
@@ -144,6 +147,7 @@ local function place(sprite: PartSprite)
 		end
 		decal.UVScale = Vector2.new(width / wide, height / tall)
 		decal.UVOffset = Vector2.new(x / wide, y / tall)
+		sprite.wide, sprite.tall = 0, 0
 	end
 end
 
@@ -257,6 +261,8 @@ function PartBackend.create(self: PartBackend, look: Backend.Look): PartSprite
 		decal = nil,
 		texture = nil,
 		shows = { 0, 0, 1, 1 },
+		wide = 0,
+		tall = 0,
 		label = nil,
 		asset = if look.object ~= nil
 			then { image = "", width = look.object.Size.X, height = look.object.Size.Y } :: Assets.Asset
@@ -341,7 +347,12 @@ function PartBackend.setPart(_self: PartBackend, sprite: PartSprite, u: number, 
 	elseif sprite.form == DECAL then
 		-- A cell of a sheet, which is an image of its own.
 		local decal = sprite.decal :: Decal
-		decal.UVOffset, decal.UVScale = Vector2.new(u, v), Vector2.new(u2 - u, v2 - v)
+		local wide, tall = u2 - u, v2 - v
+		decal.UVOffset = Vector2.new(u, v)
+		if wide ~= sprite.wide or tall ~= sprite.tall then
+			sprite.wide, sprite.tall = wide, tall
+			decal.UVScale = Vector2.new(wide, tall)
+		end
 		return
 	end
 	shows[1], shows[2], shows[3], shows[4] = u, v, u2, v2
@@ -508,6 +519,8 @@ local function blank(self: PartBackend): PartSprite
 		decal = decal,
 		texture = nil,
 		shows = { 0, 0, 1, 1 },
+		wide = 0,
+		tall = 0,
 		label = nil,
 		asset = nil,
 		letter = nil,
