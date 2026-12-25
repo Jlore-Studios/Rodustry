@@ -5,7 +5,7 @@
 --
 --   lune run tools/arrive/server [serpulo-27|serpulo-170|towerDefense|hexPvp|files] [--from build/before]
 --
--- A server's code, native where a file says so. The world's hash says whether two checkouts still make the same.
+-- A server's code, native where a file says so, and none of it with AS=none. The world's hash says whether two checkouts still make the same.
 local fs = require("@lune/fs")
 local process = require("@lune/process")
 local loader = require("../../bench/loader")
@@ -27,7 +27,7 @@ end
 -- BY=function says where a player's coming goes.
 local profiler = if process.env.BY == "function" then Profiler.new() else nil
 local own = loader.new(
-	"server",
+	(process.env.AS or "server") :: any,
 	if profiler ~= nil
 		then function(file, value)
 			profiler:watch(file, value, nil)

@@ -23,7 +23,7 @@ do
 		i += 1
 	end
 end
-local own = loader.new("server")
+local own = loader.new((process.env.AS or "server") :: any)
 local function load(path: string): any
 	return own(from .. path)
 end
