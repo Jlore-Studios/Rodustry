@@ -25,6 +25,8 @@ export type Settings = {
 	as: string,
 	ignore: { [string]: boolean },
 	say: (text: string) -> (),
+	-- Called before each update of the quick side with its modules, by a spec that sees to it that what goes wrong is found.
+	meddle: ((update: number, load: (path: string) -> any) -> ())?,
 }
 
 export type Result = {
@@ -111,6 +113,9 @@ function run.play(scene: any, settings: Settings): Result
 				if a ~= b then
 					settings.say(`  update {update}: {what["do"]} at {what.x}, {what.y}: plain "{a}", quick "{b}"`)
 				end
+			end
+			if settings.meddle ~= nil then
+				settings.meddle(update, quick.load)
 			end
 			local length = lengths(update)
 			local before = states.updateId
