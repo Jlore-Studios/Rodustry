@@ -90,8 +90,7 @@ export type Stage = typeof(setmetatable(
 			cost: number?,
 			typical: number?,
 			apart: number?,
-			-- How far apart they may be, and how much time each may hold.
-			limit: number?,
+			-- How much time each may hold.
 			longest: number?,
 			forget: ((self: any) -> ())?,
 		}?,
@@ -350,9 +349,9 @@ function Stage.between(self: Stage, seconds: number, at: number)
 			Slow.cost(not self.rests, pace.cost)
 		end
 		Slow.frame(seconds, typical, apart)
-		Longer.frame(seconds, typical, apart)
-		if pace ~= nil and pace.limit ~= nil then
-			pace.limit, pace.longest = Longer.limit(), Longer.longest()
+		Longer.frame(apart)
+		if pace ~= nil and pace.longest ~= nil then
+			pace.longest = Longer.longest()
 		end
 	end
 	local view, glides = self.view, self.glides

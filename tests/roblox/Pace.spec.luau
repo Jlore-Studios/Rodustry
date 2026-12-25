@@ -235,41 +235,37 @@ local tests: { [string]: () -> () } = {
 		assert.near(sum(it.runs), time, 0.1)
 	end,
 
-	["with a longer limit a slow client's frames are shorter, its clock keeps up, and a press is as quick as without"] = function()
+	["with more time in each a slow client's game loses none, and its frames and a press come as soon"] = function()
 		-- 110 ms of work, and 8 of Roblox's own in each frame.
-		local function run(limit: number?, presses: boolean?): (number, number, number)
+		local function run(longest: number?): (number, number, number)
 			local it = played()
 			it.run = pieces(it, 220, 0.0005)
-			if limit ~= nil then
-				it.pace.limit, it.pace.longest = limit, 16 / 60
-			end
-			local seconds, time, waited, heard, took = FRAME, 0, 0, 0, 0
+			it.pace.longest = longest or it.pace.longest
+			local seconds, time, waited, heard = FRAME, 0, 0, 0
 			for i = 1, 1200 do
-				if presses and i % 40 == 0 then
+				if i % 40 == 0 then
 					it.pace:hurry()
+					heard += 1
 				end
 				if it.pace.hurries ~= nil then
 					waited += seconds
-					heard += if i % 40 == 0 then 1 else 0
 				end
 				it.step(seconds)
 				seconds = it.frames[i] + 0.008
 				time += seconds
-				took = math.max(took, if i > 100 then it.frames[i] else 0)
 			end
 			local lost = 0
 			for _, one in it.runs do
 				lost += math.max(0, one - it.pace.longest)
 			end
-			return time / 1200, lost / time, if heard > 0 then waited / heard else took
+			return time / 1200, lost / time, waited / heard
 		end
-		local short, lostShort = run()
-		local long, lostLong, most = run(0.17)
-		assert.truthy(short > 0.1 and lostShort > 0.3, `{short}, {lostShort}`)
-		assert.truthy(long < 0.05 and lostLong < 0.01, `{long}, {lostLong}`)
-		assert.truthy(most < 0.12, tostring(most))
-		local _, _, pressed = run(0.17, true)
-		assert.truthy(pressed < 0.3, tostring(pressed))
+		local short, lostShort, pressShort = run()
+		local long, lostLong, pressLong = run(16 / 60)
+		assert.truthy(lostShort > 0.3, tostring(lostShort))
+		assert.truthy(lostLong < 0.01, tostring(lostLong))
+		assert.near(long, short, 0.002)
+		assert.near(pressLong, pressShort, 0.01)
 	end,
 
 	["a frame that is late has the next one make up for it, and a long halt is one long frame"] = function()
