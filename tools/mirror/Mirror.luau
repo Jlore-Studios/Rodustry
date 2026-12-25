@@ -17,19 +17,19 @@ local Soak = require("../soak/Soak")
 
 -- A module that is first asked for as a floor is drawn ahead (FloorRenderer.cacheAhead) is read in a coroutine, and Lune's files let
 -- others run meanwhile, with the floor's batch in place. Roblox's require doesn't. So all files are read before.
-local texts: { [string]: string } = {}
+local files: { [string]: string } = {}
 local function gather(folder: string)
 	for _, name in fs.readDir(folder) do
 		local path = `{folder}/{name}`
 		if string.sub(name, -5) == ".luau" then
-			texts[path] = fs.readFile(path)
+			files[path] = fs.readFile(path)
 		elseif fs.isDir(path) then
 			gather(path)
 		end
 	end
 end
 local function readAll()
-	if next(texts) ~= nil then
+	if next(files) ~= nil then
 		return
 	end
 	for _, folder in { "src", "roblox" } do
@@ -37,10 +37,10 @@ local function readAll()
 	end
 	loader.fs = {
 		isFile = function(path: string): boolean
-			return texts[path] ~= nil or fs.isFile(path)
+			return files[path] ~= nil or fs.isFile(path)
 		end,
 		readFile = function(path: string): string
-			return texts[path] or fs.readFile(path)
+			return files[path] or fs.readFile(path)
 		end,
 	}
 end
