@@ -29,10 +29,8 @@ local BuildingComp: any = require("../../../entities/comp/BuildingComp")
 local Idle = require("../../../entities/Idle")
 local Time = require("../../../arc/util/Time")
 
-local scratch = buffer.create(4)
 local function f32(x: number): number
-	buffer.writef32(scratch, 0, x)
-	return buffer.readf32(scratch, 0)
+	return vector.create(x, 0).x
 end
 
 local BeltRest = {}

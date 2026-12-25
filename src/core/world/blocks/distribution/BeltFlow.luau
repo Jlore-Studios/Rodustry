@@ -106,10 +106,8 @@ local KEPT = Idle.KEPT
 local FOREVER, SOON = 1e9, 1e-9
 local ZERO = vector.zero
 
-local scratch = buffer.create(4)
 local function f32(x: number): number
-	buffer.writef32(scratch, 0, x)
-	return buffer.readf32(scratch, 0)
+	return vector.create(x, 0).x
 end
 
 local SPACE = f32(0.4)

@@ -40,10 +40,8 @@ local Time = require("../../../arc/util/Time")
 local Vars = require("../../../Vars")
 
 -- Num.f32, in this module so that the compiler inlines it: a tick rounds here thousands of times.
-local scratch = buffer.create(4)
 local function f32(x: number): number
-	buffer.writef32(scratch, 0, x)
-	return buffer.readf32(scratch, 0)
+	return vector.create(x, 0).x
 end
 
 local Conveyor = setmetatable({}, Block)

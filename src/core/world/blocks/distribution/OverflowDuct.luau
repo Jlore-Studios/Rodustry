@@ -19,11 +19,9 @@ local StatUnit = require("../../meta/StatUnit")
 local TargetPriority = require("../../../entities/TargetPriority")
 local Time = require("../../../arc/util/Time")
 
-local scratch = buffer.create(4)
 -- Num.f32, here so that the compiler puts it in place of its calls.
 local function f32(x: number): number
-	buffer.writef32(scratch, 0, x)
-	return buffer.readf32(scratch, 0)
+	return vector.create(x, 0).x
 end
 
 local OverflowDuct = setmetatable({}, Block)
