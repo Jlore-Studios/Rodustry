@@ -242,9 +242,9 @@ Four processes at once make that a quarter. Beside upstream's own scene (`interf
 | Size | Lists |
 | --- | --- |
 | `window` | `game`, `full`, `menu`, `editor`, `players`, `categories`, `hints`, `blocks` (parts 1 and 2 of 8), `campaign`, `hands`; at a scale of 150 % `menu` (half), `editor` (a third), `game`; at 70 % `menu` (a sixth), `campaign` |
-| `phone` | `menu`, `full`, `editor`, `game`, `players`, `campaign`, `hints` (a quarter), `hands`; at 150 % `blocks` (an eighth); at 70 % `game` |
-| `upright` | `menu`, `full` (half), `editor` (a third), `game`, `blocks` (an eighth), `hands` |
-| `low` | `game`, `full` (half), `editor` (a third), `campaign`; at 150 % `hands` |
+| `phone` | `menu`, `full`, `editor`, `game`, `players`, `campaign`, `hints` (a quarter), `categories` (half), `hands`; at 150 % `blocks` (an eighth), `game` (half); at 70 % `game` |
+| `upright` | `menu`, `full` (half), `editor` (a third), `game`, `players` (half), `blocks` (an eighth), `hands` |
+| `low` | `game`, `full` (half), `editor` (a third), `campaign`, `hints` (a quarter); at 150 % `hands` |
 
 It found the faults 10 to 12, and since they are mended nothing that a player sees. What isn't in the table wasn't run.
 
