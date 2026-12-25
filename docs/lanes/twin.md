@@ -36,7 +36,7 @@ nothing faster.
 | two of each theme | 1001, 1002 | 92 of 92 | 92 of 92 | 92 of 92 |
 | two of each theme | 1003, 1004 | 91 of 92 (fault 2) | 91 of 92 (2) | 92 of 92 |
 | each theme, eight times as long | 1101 | 46 of 46 | 46 of 46 | 46 of 46 |
-| fights, four of each theme | 1 to 4 | 48 of 48 | to run again | to run again |
+| fights, four of each theme | 1 to 4 | 48 of 48 | 48 of 48 | 48 of 48 |
 | fights, six of each theme | 5 to 10 | 71 of 72 (fault 5) | 71 of 72 (5) | 71 of 72 (5) |
 | fights, six of each theme | 11 to 16 | 71 of 72 (fault 3) | 72 of 72 | 72 of 72 |
 | fights, six of each theme | 17 to 22 | 70 of 72 (faults 4, 5) | 70 of 72 | 71 of 72 (5) |
@@ -48,20 +48,36 @@ nothing faster.
 | fights `worlds` | 101 to 140 | 40 of 40 | 40 of 40 | 40 of 40 |
 | fights, three of each theme | 3001 to 3003 | 36 of 36 | 36 of 36 | 36 of 36 |
 | programs | 1 to 150, 1001 to 1150, 2001 to 2300 | 598 of 599 (a last place) | 299 of 299 | 299 of 299 |
+| belts, pipes and factories that processors read and stop (`watched…`) | 11 to 20 | 160 of 160 | 160 of 160 | 160 of 160 |
+| programs and four themes of fights | 3001 to 3100, 101 and 301 on | 147 of 147 | 147 of 147 | 147 of 147 |
+| each of upstream's 114 maps, with waves (`maps waves`) | | 114 of 114 | 114 of 114 | 114 of 114 |
+| 68 of those maps, both sides raising armies | | 68 of 68 | 68 of 68 | 68 of 68 |
+| bases that the enemy builds for a minute | 24 | 24 of 24 | 24 of 24 | 24 of 24 |
+| fights in fog | 5001 to 5003 | 30 of 31 (fault 6) | 31 of 31 | 31 of 31 |
+| fights and bases in fog | 6001 on | 128 of 128 | 128 of 128 | 128 of 128 |
+| fights, six times as long | 5101 | 12 of 12 | 12 of 12 | 12 of 12 |
+| `cases`, `twice` and `each` | 1 to 135, 81 to 140, 81 to 120 | 235 of 235 | 235 of 235 | 235 of 235 |
+| two of each theme, with the `watched…` ones | 7001, 7002 | 124 of 124 | 124 of 124 | 124 of 124 |
+| fights, six of each theme | 7001 to 7006 | 72 of 72 | 72 of 72 | 72 of 72 |
+| fights and `watched…`, four and five times as long | 7101 on | 48 of 48 | 48 of 48 | 48 of 48 |
+| everything mirrored, for two teams or five | 420 | 420 of 420 | 420 of 420 | 420 of 420 |
 | worlds of 1001 and 1002, saved and loaded in the middle | | 50 of 50 | | |
 | the same from Java's saves | | 50 of 50 | | |
 | fights, saved and loaded in the middle | | 51 of 51 | | |
 | the same from Java's saves | | 51 of 51 | | |
+| the last two, for programs, fights and `watched…` | 216 | 216 of 216 | | |
 | all committed scenarios | 315 | 315 | 315 | 315 |
 
 The numbers are from the run that found the fault. With all of them fixed, each world that differed agrees.
+
+In fog some worlds throw in Java, when a unit dies before there is any fog. They are left out.
 
 The one program that differs unpacked a color from the bits of an arctangent, whose last bit `LogicOp.luau` says may differ. The maker leaves that out now.
 Until 3001 the fights' world processors had no code: without `allowEditWorldProcessors` both games refuse it. What was run before says nothing about them.
 
 ## Found
 
-The first five are fixed in pull request #681, the sixth in the one of `lane/twin-03-fog`.
+The first five are fixed in pull request #681, the sixth in #695.
 
 | | What | What a player would have seen | Scenario |
 | --- | --- | --- | --- |
@@ -73,6 +89,14 @@ The first five are fixed in pull request #681, the sixth in the one of `lane/twi
 | 6 | A turret that rested right after a shot that used up a kind of its ammunition told the fog of its new range only when it looked for a target again | In fog, what such a turret lets its team see grew or shrank up to a third of a second late | `fog-new-range` |
 
 Pull request #668 (lane agree) fixed another that two of these worlds showed as well: what a titan does with the last drops of its hydrogen.
+
+## What is left
+
+After fault 6 some 1,100 more worlds were played three ways each, and none differed. Of the 2,153 places that came with the work on speed, all worlds
+together miss about 180 of the simulation's. Nearly all are guards that give a building or a unit back to its ordinary update, limits (a pathfinder's frontier that is full, more
+than so many ways kept, positions that are no numbers), and what only a client or a menu does, which Java can't be asked about here. The lanes agree, mirror and sight look at those.
+
+A new way to make a building rest, or to look for a target, is best tried on `watched…`, `turrets` in fog, and `mirrored`: these three found or reached what the rest missed.
 
 ## Looked at and found right
 
