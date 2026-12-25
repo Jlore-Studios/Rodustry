@@ -173,23 +173,50 @@ What it was:
    are 4. Now the first sprite that isn't known has all of the chunk's read (`Sources.prepare`): each page once, up to 6 side by side.
 2. **Nothing was read before the camera was there.** `Foresight` goes over the world's tiles once its first picture is whole, reads the sprites of all kinds of floors and walls that it
    has, a page after the other beside the game, and has Roblox load the pages of all its other blocks (`ContentProvider:PreloadAsync`): 17 in sector 27.
-3. **One chunk a frame.** Where the chunk in the camera's middle isn't there, `FloorRenderer.cacheAhead` caches all that are seen (`jumps`), and `Floors` begins to bake them, for 30 ms
-   at most (`jump`). In a flight the middle is always there, so it stays one a frame.
-4. **Six canvases** for four chunks that take two each. With `WorldView.jumps` there are eight, 28 MB of the 80.
+3. **One chunk a frame.** Where the chunk in the camera's middle isn't there, `FloorRenderer.cacheAhead` caches all that are seen, the nearest first (`jumps`), and tells each to
+   `Floors.early` as soon as it is there (`cached`): its image begins then, and not when the game's frame is over, which takes several of the screen's. In a flight the
+   middle is always there, so it stays one a frame.
+4. **Canvases.** With `WorldView.jumps` there are eight instead of six, 28 MB of the 80: four chunks take two each. A layer with nothing on it takes none and has no image (8 of 9 walls
+   at 60, 60, zoomed out). A canvas stays 10 frames under what takes its place, or 1/6 s and at least 3 frames where frames are long: ten of 50 ms held it for half a second.
 
-ms until the floor is whole, 911x416, four chunks in view:
+**Here**, ms until the floor is whole, 911x416, main at 6e9138fbe, one run each:
 
-| | main at feb2164d | now | pages read |
+| | main | now | pages read |
 |---|---|---|---|
-| 275, 184 | 1789 | 97 | 16 to 1 |
-| 365, 154 | 613 | 95 | 4 to 0 |
-| 125, 484 | 1154 | 84 | 9 to 0 |
-| 335, 274 | 338 | 127 | 1 to 0 |
-| 335, 544 | 410 | 110 | 2 to 0 |
-| 125, 184 | 156 | 123 | 0 to 0 |
-| back at the core, whose images had gone | 100 | 55 | 0 to 0 |
+| 275, 184 | 1744 | 84 | 16 to 1 |
+| 365, 154 | 582 | 85 | 4 to 0 |
+| 125, 484 | 1129 | 74 | 9 to 0 |
+| 335, 274 | 351 | 102 | 1 to 0 |
+| 335, 544 | 374 | 81 | 2 to 0 |
+| 125, 184 | 185 | 110 | 0 to 0 |
+| back at the core, whose images had gone | 100 | 57 | 0 to 0 |
+| zoomed out (76 by 35 tiles), 365, 400 | 850 | 56 | 2 to 0 |
+| 335, 544 | 228 | 233 | 0 to 0 |
+| 125, 184 | 577 | 219 | 0 to 0 |
+| 500, 300 | 677 | 188 | 3 to 1 |
+| 200, 350 | 675 | 67 | 3 to 0 |
 
-The first frame has 40 to 60 ms of script here, before and now: the blocks of four chunks. A respawn at a core whose images are kept is whole in its first frame, before and now.
+The first frame has 20 to 60 ms of script here, before and now, once 81. A respawn at a core whose images are kept is whole in its first frame, before and now. The tool plays whole
+frames, so it can't show what `early` gains.
+
+**Studio**, ms until the floor is whole, one run each, by the coordinator, on 07f96c387, which had neither `early` nor what 4 says of empty layers and long frames:
+
+| | main | then |
+|---|---|---|
+| 275, 184 | 631 | 325 |
+| 430, 90 | 392 | 346 |
+| 335, 274 | 587 | 544 |
+| 430, 50 | 185 | 163 |
+| 125, 484 | 571 | 374 |
+| zoomed out, 365, 400 | 1745 | 1198 |
+| 335, 544 | 1697 | 1182 |
+| 125, 184 | 1759 | 1058 |
+| 500, 300 | 1687 | 1273 |
+| 200, 350 | 1477 | 920 |
+
+**The long frame of a jump stays.** Zoomed out one is 118 to 190 ms in Studio, main's 97 to 153, with 6 to 12 of our script. It is the parts: up to 2,800 made and 5,000 moved in one frame. A limit of
+800 a frame for what stands in chunks was built, tried and taken out: the fullest frame still made 2,771 parts for 2,872, since some 2,000 of them, and 2,700 of 3,539 moved, are drawn anew in each frame (conveyors, turrets,
+lasers). To spread those the core would have to draw the buildings themselves by and by.
 
 **Chunks of blocks drawn before they are in view gained nothing, and are out** (`BlockRenderer.ahead`, commit 2034b83bd has it): 12 tiles ahead, one list a frame. Three
 rounds in turns on top of slice 2. A lap: new parts 99 in 100 within 30 to 28, the most 63 to **78**; moved 286 to 296, 518 to 518. Another lap, a flight and back: the same to a part or
