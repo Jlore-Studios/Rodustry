@@ -46,7 +46,7 @@ for _ = 1, 10 do
 		x = long(i * 0.1)
 		x = long(i * 0.1)
 	end
-	first = math.min(first, os.clock() - began)
+	first = math.min(first, os.clock() - began + x * 0)
 	began = os.clock()
 	for i = 1, 200000 do
 		x = short(i * 0.1)
