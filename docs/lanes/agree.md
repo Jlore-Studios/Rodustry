@@ -40,6 +40,11 @@ unit, without having it settled first. It takes away what the rest has left old 
 finds the reader even if nothing came of it. `scenario=parity/scenarios` goes over the committed scenarios. It needs no
 second game to compare with, so it is the first thing to run after a change to who rests.
 
+Until #679's follow-up every player in a crowd was gone after the first update: the server takes whoever has no
+connection for gone. So no run before that one says anything of what players do by hand (shooting, building, mining,
+taking over a turret, carrying blocks), but for what they hold down from the start. They have a connection that sends
+nothing now, and a spec counts them.
+
 What the tool can't see: something done wrong on both sides. `idleFor` runs on the quick side alone, so a side effect in
 it shows here, where `tools/bases --check` can't see it. A mistake in the port that both sides share takes Java
 (`tools/parity/fuzz`).
