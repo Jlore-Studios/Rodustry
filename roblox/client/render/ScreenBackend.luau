@@ -10,10 +10,10 @@
 --
 -- Only Roblox Studio can show whether these hold (docs/lanes/ui.md lists them): that an ImageLabel with an ImageRectSize
 -- below 0 is mirrored, and that a character stands in the middle of its line.
-local AssetService = game:GetService("AssetService")
 
 local Assets = require("./Assets")
 local Backend = require("./Backend")
+local Editable = require("./Editable")
 local Breaks = require("../Breaks")
 local Letters = require("./Letters")
 
@@ -172,7 +172,7 @@ local function triangle(self: ScreenBackend): Content?
 		end
 		local ok, made = pcall(function(): Content
 			local size = Vector2.new(TRIANGLE, TRIANGLE)
-			local image = AssetService:CreateEditableImage({ Size = size })
+			local image = assert(Editable.new(TRIANGLE, TRIANGLE), "there is no image for them")
 			image:WritePixelsBuffer(Vector2.zero, size, pixels)
 			return Content.fromObject(image)
 		end)
