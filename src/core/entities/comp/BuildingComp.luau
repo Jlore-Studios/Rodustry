@@ -261,10 +261,6 @@ local function proximityChanged(entity: any)
 	if entity.near then
 		entity.near = false
 	end
-	if entity.pours then
-		-- it gives its liquid by what it knew of them
-		Idle.wake(entity)
-	end
 end
 BuildingComp.proximityChanged = proximityChanged
 

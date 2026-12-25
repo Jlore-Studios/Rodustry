@@ -450,6 +450,9 @@ function ItemBridgeBuild.checkIncoming(self: any)
 			local from = other ~= nil and other.build
 			if from and from.linksAt ~= nil then
 				from.linksAt = -1
+				if from.pours then
+					Idle.wake(from)
+				end
 			end
 		end
 		idx += 1
@@ -475,6 +478,9 @@ local function checkLinks(self: any): any
 			inc:add(pos)
 			-- it asks in its own next update
 			build.linksAt = -1
+			if build.pours then
+				Idle.wake(build)
+			end
 		end
 	end
 	if again or build ~= before or self.incoming.size ~= count then

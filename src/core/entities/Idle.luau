@@ -244,16 +244,14 @@ function Idle.flowing(module: any)
 	beltFlow = module
 end
 
--- Those that rest but for their liquid (LiquidFlow.luau, which requires this): what does a turn of one, and what puts its fields back.
+-- Those that rest but for their liquid (LiquidFlow.luau, which requires this): what puts the fields of one back, and what tells it of a boost.
 type Pouring = {
-	run: (idle: any, flow: any, place: number) -> (boolean, boolean),
 	back: (flow: any) -> (),
 	scaled: (flow: any, scale: number, ends: number) -> (),
 }
 local pouring: Pouring? = nil
-Idle.pour = nil :: ((idle: Idle, flow: any, place: number) -> (boolean, boolean))?
 function Idle.pouring(does: Pouring)
-	pouring, Idle.pour = does, does.run
+	pouring = does
 end
 -- Where in a Flow the building is, and how often it was still when it was asked.
 local BUILD, STILL = 9, 10
@@ -1483,7 +1481,7 @@ end
 -- liquids move now and then isn't woken each time: a turn of a Flow costs less than that.
 function comesToPour(idle: Idle, build: any, place: number): boolean
 	local flowFor = build.flowFor
-	if flowFor == nil or Idle.check ~= nil or Idle.pour == nil then
+	if flowFor == nil or Idle.check ~= nil or pouring == nil then
 		return false
 	end
 	local flow = flowFor(build)
