@@ -14,8 +14,8 @@
 -- With `--client 1` the updates that are timed are a client's, whose view is at its core: of the buildings (src/view/Turrets.luau) and
 -- of the power graphs. It hears nothing of a server, and each side goes its own way, so the hashes may differ.
 --
--- With `--fight 100` so many units fight in it (scene.luau) from the end of `settle` on, and the first second of that isn't timed. The long
--- updates are printed too: turrets that were placed together look for a target in the same one.
+-- With `--fight 100` so many units fight in it (scene.luau) from the end of `settle` on, and the first second of that isn't timed. Turrets
+-- that were placed together look for a target in the same update, so look at the long ones too, which are printed.
 local fs = require("@lune/fs")
 local process = require("@lune/process")
 local landing = require("./landing")
@@ -194,23 +194,21 @@ both(function(before, now)
 		)
 	end
 	print(string.format("now takes %.3f of the time", stats.percentile(ratios, 0.5)))
-	if options.fight > 0 then
-		local function of(measure: ({ number }) -> number): number
-			return measure(now.times) / measure(before.times)
-		end
-		print(
-			string.format(
-				"%.3f of the mean, %.3f of the tick that 95 in 100 are within, %.3f of the longest",
-				of(stats.mean),
-				of(function(times)
-					return stats.percentile(times, 0.95)
-				end),
-				of(function(times)
-					return stats.percentile(times, 1)
-				end)
-			)
-		)
+	local function of(measure: ({ number }) -> number): number
+		return measure(now.times) / measure(before.times)
 	end
+	print(
+		string.format(
+			"%.3f of the mean, %.3f of the tick that 95 in 100 are within, %.3f of the longest",
+			of(stats.mean),
+			of(function(times)
+				return stats.percentile(times, 0.95)
+			end),
+			of(function(times)
+				return stats.percentile(times, 1)
+			end)
+		)
+	)
 	local was, is, kinds = before.resting(), now.resting(), {}
 	for _, by in { was, is } do
 		for kind in by do
