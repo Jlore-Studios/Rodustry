@@ -112,7 +112,7 @@ result: the scenes had none of the settings on (no effects, no lights, no lasers
 Both are mended, `Eye` fails if its settings are gone, and all scenes were run again since.
 
 `lune run tools/sight/faces LIST SIZE` does the same for the interface: it opens each screen of a list (menu, full, game, categories, players,
-blocks, editor) at a size of `tests/roblox/screens.luau`, changes the world behind it twice (items, health, waves, units, a wall, a line of
+blocks, editor, hints, campaign) at a size of `tests/roblox/screens.luau`, changes the world behind it twice (items, health, waves, units, a wall, a line of
 chat), and compares what the interface shows with what it shows when all of it is drawn anew (`Panes.KEEPS`), each time and after it closed.
 `PART=2/4` does a quarter of a list.
 
@@ -128,7 +128,30 @@ sees one that is two units off. It fails without the fix of #677.
 3. #683: a client that is short of image memory had the menu's background and the editor's buildings go blank every five seconds, each time that
    `Sheets` tried to make their images again, until they were made.
 
-@RUNS@
+### The world
+
+The last run of every scene with the finished tool is under way; its numbers go here.
+
+### The interface
+
+Each screen as it opened, after each of two rounds of changes behind it, and after it closed. `window` is a computer's, `phone` a phone's.
+
+| List | Looks at `window` | Looks at `phone` | Time of one size |
+| --- | --- | --- | --- |
+| `blocks` (what is shown of each block, placed) | 768 | 768 | 6 min |
+| `menu` (every dialog of the menu) | 188 | 188 | 5 to 6 min |
+| `editor` | 84 | 84 | 38 min |
+| `hints` | 104 | 84 | 1 min |
+| `game` | 76 | 76 | 1 min |
+| `full` (a base with all there is to say) | 56 | 56 | 2 min |
+| `categories` | 40 | 40 | 20 s |
+| `campaign` (the planets, sectors, a launch) | 20 | 20, at `small` | 40 s |
+| `players` | 16 | 16 | 15 s |
+
+Four processes at once make that a quarter. What is told, and is none:
+
+- `over`: a letter more of the text that types itself, since the second picture is two frames later.
+- `campaign: the planets`: an orbit moves a pixel a frame, and one of its pieces leaves the screen between the two pictures.
 
 ### Seen, and not a fault
 
@@ -150,4 +173,5 @@ sees one that is two units off. It fails without the fix of #677.
 ### Not looked at
 
 What only Roblox does: real parts, their order and their filtering, which `docs/lanes/view.md` and `sheets.md` have. The planets' own globes
-(`Globe`), sounds, and the screens of a campaign (`ScreensCampaign`).
+(`Globe`), sounds, and a campaign's launch as it goes from one sector to
+another.
