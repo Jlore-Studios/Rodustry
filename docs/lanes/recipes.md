@@ -74,6 +74,53 @@ On the phone of [phones.md](phones.md), 800 by 360, `PACE=6 SETTLE=300`, three r
 (95 and 99 are each the middle one of the three, by itself.) In the fight every run now is better than every run before. **In the crowd the three runs overlap**, so there this measure shows no gain for sure: a phone that slow simulates most of its frame, and
 one run is only good to 15 in 100.
 
+## Between two pictures, and showing one
+
+`lane/recipes-03-glide`. In Studio's crowd, with a clock around each stage, `WorldView.glide` was 4.9 ms and `WorldView.show` 3.9 of a frame of 20.1. Of what glides in `tools/crowds/wave.txt`, 402 sprites of 635 are cells of files, and a new
+picture moves nearly all of its 522 cells.
+
+- **Sliding.** `showFile` keeps what it shows apart (`filedSprites`, `filedBy`), and `SpriteFrame.glide` has the backend slide those: `PartBackend.slide` adds the owner's step to the `CFrame` that the part had, in one loop, where `move` makes one of a turn, a level
+  and a place. The slots hear of it once, before the next picture (`settle`). `SpriteFrame.SLIDES = false` turns it off.
+- **Masks.** What darkens or flashes lies right on its unit's cell. It has sprites of its own now (`masksOf`), so a unit that is hurt doesn't have all those after it show another unit's cell, and it gets its level with the cell under it.
+- **`UVScale`** is only set if it is another. All cells of a sheet have the same.
+
+What is kept, and which spec fails if it is stale: the slots' places ("a backend that slides..." in `view/Crowds`, which was seen to fail without `settle`), `UVScale` ("a cell of a sheet shows its part of it..." in `roblox/PartBackend`).
+
+**Here it gains next to nothing**: `pair.sh` against the crowds alone, three runs, the crowd 0.96, 1.00, 1.01 and the fight 0.99, 1.01, 1.00 by the middle ratio. The picture by itself (`tools/frame/picture`, where two in five are hurt or hit) is shown in 0.82 of the time,
+with 276 properties set for 624. But what it saves are `CFrame`s and properties, which cost nothing much in Lune, so this doesn't say what it is worth in Roblox. Studio has to.
+
+**Measured in Studio by the coordinator and closed (#655)**: the crowd of 401, by turns of 3 s with both switches, two runs.
+
+| | on | off |
+|---|---|---|
+| frames a second | 32.0, 39.1 | 33.0, 37.1 |
+| script, ms | 12.98, 9.84 | 12.41, 10.60 |
+| `WorldView.glide`, ms | 2.72, 1.92 | 2.68, 2.19 |
+| `WorldView.show`, ms | 12.37, 8.90 | 11.08, 9.26 |
+
+Once better and once worse, so nothing that can be told from chance. None of it is in `main`: the code is in the history of `lane/recipes-03-glide`.
+
+## What a client's 400 units cost (counted, nothing built)
+
+What came out of Studio on the way: over the crowd the game has 15 to 17 of its frames a second, and the world is drawn anew only 5 to 6 times a second (`Slow`). So **count new pictures of the world a second there, not only frames a second**. Of 20 ms of script `Logic` has 10.1
+(`updateUnits` 6.7, `updateBuildings` 2.7), `Stage` 4.9, `Screen` 2.7, `Renderer` 2.0, the interface 0.5.
+
+`lane/thin-03-crowds` changes `FarUnits` and `UnitSteps` for the same end, so this lane changed neither. It measured on copies, with `tools/frame/units --count 400`, interpreted, three runs in turns:
+
+1. **Units are updated twice for each picture there, and once is seen.** `FarUnits` lets a unit wait only in the frame that draws the world, and never twice in a row. That is every other frame as long as every other one draws. When `Slow` has every third one draw, two of
+   three update all units in view. Updated only in the last frame before a picture, with frames of 4 ticks, `updateUnits` takes 0.64, 0.71 and 0.69 of the time. The same code against itself has 1.02, 0.93, 0.99. By Studio's 6.7 of 20 ms that would be some 2 ms of the script, which is reckoned and not measured.
+   To settle first: a unit then has 12 ticks at once (16 with `Slow`'s second step), so legs, footfalls and a weapon's shots need a look, and all units fall into one frame unless they are spread over those between.
+2. **`thin-03-crowds` (d186de653) gains only where frames are short.** It has a unit in view updated once in 6 ticks, whether or not that is less often than now:
+
+   | a frame, in ticks | updates of a unit in 60 ticks, `main` | with it |
+   |---|---|---|
+   | 1 | 29.6 | 12.2 |
+   | 2 | 14.7 | 10.3 |
+   | 3 | 9.9 | 9.8 |
+   | 4 | 7.4 | 9.5 |
+
+   With frames of 2 ticks its `updateUnits` takes as long as `main`'s (0.94, 1.01). With 4 ticks, which the crowd has in Studio, it takes 1.09, 1.11 and 1.05 while every other frame draws, and 1.06, 1.09, 1.03 while every third does.
+
 ## Tried and left out
 
 | What | What it gave |
