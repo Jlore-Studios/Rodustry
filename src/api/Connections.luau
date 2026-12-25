@@ -550,13 +550,13 @@ function Provider.take(self: Provider, id: string, enough: (() -> boolean)?): { 
 		return {}
 	end
 	local con = self:find(id)
-	local isIn = con ~= nil and rawequal(con.sent, sent)
+	local stays = con ~= nil and rawequal(con.sent, sent)
 	local i = 1
 	while i <= #sent do
 		local one: any = sent[i]
 		if table.isfrozen(one) then
 			i += 1
-		elseif enough ~= nil and not isIn then
+		elseif enough ~= nil and not stays then
 			-- They are out, and never see it.
 			self.worlds:drop(one)
 			table.remove(sent, i)
@@ -574,7 +574,7 @@ function Provider.take(self: Provider, id: string, enough: (() -> boolean)?): { 
 			return before
 		end
 	end
-	if isIn then
+	if stays then
 		con.sent, con.snapshots = {}, {}
 		self.waiting[id] = con.sent
 	else

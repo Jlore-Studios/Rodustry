@@ -368,9 +368,10 @@ end
 -- play, or without any. Then they are the sooner in.
 local function packing(self: Game, took: number): () -> boolean
 	local clock = self.options.clock
-	local ends: number? = nil
+	-- From when it is first asked.
+	local ends = -1
 	return function(): boolean
-		if ends == nil then
+		if ends < 0 then
 			local plays = #self.world:players() + #self.world:watchers() > 0
 			ends = clock() + if plays then math.max(took / 2, Game.PACK_SECONDS) else Game.PACK_SECONDS_ALONE
 		end

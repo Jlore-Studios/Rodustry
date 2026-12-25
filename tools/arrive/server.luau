@@ -106,10 +106,14 @@ host.closing(function()
 				end
 			end
 		end
-		local bytes = 0
-		for _, packet in world:packets(id) do
-			bytes += buffer.len(packet.data)
-		end
+		-- A host spreads this over several updates (`enough`). Here it is all at once.
+		local bytes = timed("and their world is packed", function()
+			local sum = 0
+			for _, packet in world:packets(id) do
+				sum += buffer.len(packet.data)
+			end
+			return sum
+		end)
 		print(string.format("%8.1f kB  that they are sent", bytes / 1000))
 		timed("and their client is ready", function()
 			return world:apply(id, { type = "connectConfirm" })
