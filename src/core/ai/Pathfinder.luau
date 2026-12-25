@@ -1016,10 +1016,12 @@ function Pathfinder.new(): Pathfinder
 		end
 	end)
 
-	-- Upstream's clock moves by itself: whoever asks in an update finds it as it is in that update's pass.
-	Events.run(EventType.Trigger.beforeGameUpdate, PathClock.advance)
+	Events.run(EventType.Trigger.beforeGameUpdate, PathClock.begin)
 
 	Events.run(EventType.Trigger.afterGameUpdate, function()
+		-- Upstream's clock moves by itself.
+		PathClock.advance()
+
 		if not self.needsRefresh then
 			return
 		end
@@ -1421,7 +1423,7 @@ function Pathfinder.getTargetTile(
 		and PathClock.millisSince(path.lastUpdateTime) > path.refreshRate
 		and path.frontier.size == 0
 	then
-		path.lastUpdateTime = PathClock.ticks
+		path.lastUpdateTime = PathClock.now()
 
 		self.tmpArray:clear()
 		path:getPositions(self.tmpArray)
