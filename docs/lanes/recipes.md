@@ -74,6 +74,23 @@ On the phone of [phones.md](phones.md), 800 by 360, `PACE=6 SETTLE=300`, three r
 (95 and 99 are each the middle one of the three, by itself.) In the fight every run now is better than every run before. **In the crowd the three runs overlap**, so there this measure shows no gain for sure: a phone that slow simulates most of its frame, and
 one run is only good to 15 in 100.
 
+In Studio, by the coordinator, on `main` with batch 33, 401 units, by turns of `Stage.FILES` in one game: 42.0 frames a second for 39.5, script 9.8 ms for 10.8, 95 in 100 within 36.8 ms for 40.9.
+
+## Between two pictures, and showing one
+
+`lane/recipes-03-glide`. In Studio's crowd, with a clock around each stage, `WorldView.glide` was 4.9 ms and `WorldView.show` 3.9 of a frame of 20.1. Of what glides in `tools/crowds/wave.txt`, 402 sprites of 635 are cells of files, and a new
+picture moves nearly all of its 522 cells.
+
+- **Sliding.** `showFile` keeps what it shows apart (`filedSprites`, `filedBy`), and `SpriteFrame.glide` has the backend slide those: `PartBackend.slide` adds the owner's step to the `CFrame` that the part had, in one loop, where `move` makes one of a turn, a level
+  and a place. The slots hear of it once, before the next picture (`settle`). `SpriteFrame.SLIDES = false` turns it off.
+- **Masks.** What darkens or flashes lies right on its unit's cell. It has sprites of its own now (`masksOf`), so a unit that is hurt doesn't have all those after it show another unit's cell, and it gets its level with the cell under it.
+- **`UVScale`** is only set if it is another. All cells of a sheet have the same.
+
+What is kept, and which spec fails if it is stale: the slots' places ("a backend that slides..." in `view/Crowds`, which was seen to fail without `settle`), `UVScale` ("a cell of a sheet shows its part of it..." in `roblox/PartBackend`).
+
+**Here it gains next to nothing**: `pair.sh` against the crowds alone, three runs, the crowd 0.96, 1.00, 1.01 and the fight 0.99, 1.01, 1.00 by the middle ratio. The picture by itself (`tools/frame/picture`, where two in five are hurt or hit) is shown in 0.82 of the time,
+with 276 properties set for 624. But what it saves are `CFrame`s and properties, which cost nothing much in Lune, so this doesn't say what it is worth in Roblox. Studio has to.
+
 ## Tried and left out
 
 | What | What it gave |
