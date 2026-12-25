@@ -174,6 +174,8 @@ BlockRenderer.joins, BlockRenderer.later = true, true
 OverlayRenderer.apart = 2
 -- A turret or two in a frame look for a target. In a server's game a list tells them without a tree of all units being made for it.
 Teams.LOOKS = 10
+-- A unit that comes, goes or changes sides is in the statistics at once. That one became a boss, or carries another, is some 0.4 s later.
+Teams.COUNT = 25
 -- Repair fields that can't mend all who are hurt choose by an order that is asked every eight ticks.
 UnitSteps.RANKS = 8
 -- A world is there before all of its floor and of its small map are, and the game before the planets.

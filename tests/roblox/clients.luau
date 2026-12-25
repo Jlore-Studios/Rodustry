@@ -278,7 +278,7 @@ function clients.playing(phone: boolean, test: (shown: Shown) -> (), ready: ((pl
 		Threads.setBeside(nil)
 		FloorRenderer.jumps = false
 		BlockRenderer.joins, BlockRenderer.later, OverlayRenderer.apart = false, false, nil
-		Teams.LOOKS, UnitSteps.RANKS = 0, 0
+		Teams.LOOKS, Teams.COUNT, UnitSteps.RANKS = 0, 10, 0
 		SettingsMenuDialog.once, MenuFragment.black = false, nil
 		Logic.updateUnits, Logic.updateBuildings, Logic.updateTeamStats, Effect.spares = nil, nil, nil, nil
 		Logic.updateGraphs, Logic.updateBullets, Logic.updateEffects, Logic.updateAll = nil, nil, nil, nil
