@@ -80,6 +80,25 @@ return {
 		assert.truthy(rounds > 1000, `it came round {rounds} times`)
 	end,
 
+	["a timer goes pass by pass where the ticks only add up alike, or it came by a hair more than a whole one"] = function()
+		-- the ticks, how long it takes, when it came last
+		for i, case in
+			{
+				-- 2 and 2 would come to the same clock as 1 and 3
+				{ deltas = { 2, 2, 1, 3 }, ticks = 4, came = 1, want = 5 },
+				-- a float says that 5 less this is 5
+				{ deltas = { 1, 1, 1, 1, 1 }, ticks = 5, came = f32(1e-9), want = 5 },
+			}
+		do
+			local idle = passed(#case.deltas, 0, function(pass: number): number
+				return case.deltas[pass]
+			end)
+			local times = { case.came }
+			Idle.timer(idle, { timerField = { times = times } }, 0, case.ticks, 1, #case.deltas)
+			assert.equal(times[1], case.want, `case {i}`)
+		end
+	end,
+
 	["a warmup is what each pass makes of it"] = function()
 		for _ = 1, 3000 do
 			local count = 1 + math.floor(random() * 300)
