@@ -25,6 +25,7 @@ end
 local Predict = {}
 
 local vresult = Vec2.new()
+local NAN = 0 / 0
 
 -- EntityProcess.is(x, "HitboxComp"), in place: every weapon that aims asks it twice a tick
 local function hasHitbox(x: any): boolean
@@ -52,6 +53,11 @@ end
 
 -- Calculates the intercept of a stationary and moving target: the source, the target, the target's velocity (with the
 -- source's subtracted if needed) and the bullet's speed. The result is reused by the next call.
+-- A unit's two weapons ask for the same as each other, and so does the unit that turns to its target. What the last one asked with and
+-- what came of it are numbers alone, so they can't be out of date.
+local lastSrcx, lastSrcy, lastDstx, lastDsty, lastDstvx, lastDstvy, lastV, lastDelta = NAN, 0, 0, 0, 0, 0, 0, 0
+local lastX, lastY = 0, 0
+
 local function solve(
 	srcx: number,
 	srcy: number,
@@ -61,8 +67,24 @@ local function solve(
 	dstvy: number,
 	v: number
 ): Vec2.Vec2
-	dstvx = f32(dstvx / Time.delta)
-	dstvy = f32(dstvy / Time.delta)
+	local delta = Time.delta
+	if
+		srcx == lastSrcx
+		and srcy == lastSrcy
+		and dstx == lastDstx
+		and dsty == lastDsty
+		and dstvx == lastDstvx
+		and dstvy == lastDstvy
+		and v == lastV
+		and delta == lastDelta
+	then
+		vresult.x, vresult.y = lastX, lastY
+		return vresult
+	end
+	lastSrcx, lastSrcy, lastDstx, lastDsty, lastDstvx, lastDstvy, lastV, lastDelta =
+		srcx, srcy, dstx, dsty, dstvx, dstvy, v, delta
+	dstvx = f32(dstvx / delta)
+	dstvy = f32(dstvy / delta)
 	local tx, ty = f32(dstx - srcx), f32(dsty - srcy)
 
 	-- Get quadratic equation components
@@ -85,6 +107,7 @@ local function solve(
 		end
 	end
 
+	lastX, lastY = sol.x, sol.y
 	return sol
 end
 
