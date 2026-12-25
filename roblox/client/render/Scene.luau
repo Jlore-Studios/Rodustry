@@ -23,6 +23,7 @@ local AssetService = game:GetService("AssetService")
 
 local Air = require("./Air")
 local Assets = require("./Assets")
+local Editable = require("./Editable")
 local Eye = require("./Eye")
 local Fills = require("./Fills")
 local Flat = require("./Flat")
@@ -456,11 +457,8 @@ local function drawAir(self: Scene, step: any, view: Flat.View, budget: number):
 		if picture ~= nil and picture.image ~= nil then
 			picture.image:Destroy()
 		end
-		local ok, image = pcall(function()
-			return AssetService:CreateEditableImage({ Size = Vector2.new(size, size) })
-		end)
 		picture = {
-			image = if ok then image else nil,
+			image = Editable.new(size, size),
 			size = size,
 			pixels = buffer.create(size * size * 4),
 			row = 0,
