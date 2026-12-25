@@ -815,6 +815,9 @@ end
 local composed: { [any]: boolean } = {}
 local function hasComponents(controller: any): boolean
 	local class = getmetatable(controller)
+	if class == nil then
+		return controller.components ~= nil
+	end
 	local has = composed[class]
 	if has == nil then
 		has = controller.components ~= nil
@@ -930,9 +933,10 @@ function Pictures.join(self: Pictures, list: any, unit: any): boolean
 	if
 		(x < its.left - beyond or x > its.right + beyond or y < its.bottom - beyond or y > its.top + beyond)
 		and unit.mineTile == nil
+		and not its.lit
 		and not (its.plans and unit.plans.size > 0)
 	then
-		-- Nothing of it is seen, whatever it has to show. One that builds or mines has a beam that reaches further.
+		-- Nothing of it is seen, whatever it has to show. One that builds or mines has a beam that reaches further, and so may a light.
 		return true
 	end
 	local controller = unit.controller
