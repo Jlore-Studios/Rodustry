@@ -593,6 +593,71 @@ local tests = {
 		end)
 	end,
 
+	["a core far up is as large on the screen as ever, and nothing is larger than Roblox can show"] = function()
+		with(false, nil, function(shown)
+			local wide, high = 1920, 1080
+			local camera: any = { ViewportSize = roblox.Vector2.new(wide, high) }
+			local folder = roblox.Instance.new("Folder")
+			local atlas, seen, assets = Core.atlas, Core.camera, Core.assets
+			local stage = shown.host.load("roblox/client/Stage").new(camera, folder)
+			Core.atlas, Core.camera = atlas, seen
+			local clouds = Texture.new("clouds.png", 256, 256)
+			clouds:setWrap(Texture.TextureWrap["repeat"])
+			local renderer, rules = Vars.renderer, Vars.state.rules
+			local core = Vars.player.team:core()
+			local ok, why = pcall(function()
+				stage.assets.assets = setmetatable({}, {
+					__index = function(_all: any, name: any): any
+						return { image = `rbxassetid://{name}`, width = 32, height = 32 }
+					end,
+				})
+				Core.assets = setmetatable({
+					get = function(): any
+						return clouds
+					end,
+				}, { __index = assets })
+				rules.cloudColor:set(0.5, 0.3, 0.8, 0.5)
+				core.cloudSeed = 0.3
+				renderer.launchAnimator, renderer.launching = core, false
+				renderer.update = function()
+					renderer.camerascale = core:zoomLaunch()
+					Core.camera.position:set(core)
+					Core.camera.width, Core.camera.height = wide / renderer.camerascale, high / renderer.camerascale
+					renderer:draw()
+				end
+				for _, part in { 1, 0.95, 0.9, 0.85, 0.7, 0.2 } do
+					renderer.landTime = core:launchDuration() * part
+					stage:game()
+					-- Roblox takes no more than these, and makes what is given it as large as that.
+					assert.truthy(camera.FieldOfView <= 120, `{part}: {camera.FieldOfView} degrees`)
+					local across = high / (2 * camera.CFrame.Y * math.tan(math.rad(camera.FieldOfView) / 2))
+					local cores, largest = 0, 0
+					for _, object in folder:GetDescendants() do
+						if not object:IsA("BasePart") or object.CFrame.Y < -2 then
+							continue
+						end
+						largest = math.max(largest, object.Size.X, object.Size.Z)
+						if textureOf(object) == `rbxassetid://{core.block.name}` then
+							-- Four pixels to a world unit, however far away.
+							local size = core.block.region.width * core.block.region:scl()
+							cores += if math.abs(object.Size.X * across - size * 4) < 0.5 then 1 else 0
+						elseif object.Name == "Ground" then
+							assert.truthy(object.Size.X * across >= wide, `{part}: black for {object.Size.X * across}`)
+						end
+					end
+					assert.truthy(largest <= 2048, `{part}: {largest} studs`)
+					assert.truthy(cores > 0, `{part}: no core of its size`)
+				end
+			end)
+			renderer.update, renderer.launchAnimator, renderer.landTime = nil, nil, 0
+			rules.cloudColor:set(0, 0, 0, 0)
+			Core.assets = assets
+			if not ok then
+				error(why, 0)
+			end
+		end)
+	end,
+
 	["the world rests in every other frame, if nothing calls for it"] = function()
 		with(false, nil, function(shown)
 			local camera: any = { ViewportSize = roblox.Vector2.new(WIDTH, HEIGHT) }
