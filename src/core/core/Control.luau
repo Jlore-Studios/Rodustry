@@ -827,6 +827,9 @@ function Control.dispose(self: Control)
 		if not ok then
 			Log.errThrowable(Throwable.of(err))
 		end
+	elseif self.saves ~= nil and self.saves:getCurrent() ~= nil then
+		-- An autosave from a moment ago may still wait to be deflated.
+		self.saves:getCurrent():settle()
 	end
 
 	for _, music in Core.assets:getAll(Music, Seq.new()) do

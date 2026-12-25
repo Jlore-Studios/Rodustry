@@ -15,6 +15,7 @@ local EventType = require("../../src/core/game/EventType") :: any
 local Events = require("../../src/core/arc/Events")
 local Fi = require("../../src/core/arc/files/Fi")
 local FileSystem = require("../../src/core/java/FileSystem")
+local GameState = require("../../src/core/core/GameState") :: any
 local Groups = require("../../src/core/gen/Groups") :: any
 local Host = require("../../src/api/Host")
 local Items = require("../../src/core/content/Items") :: any
@@ -30,6 +31,7 @@ local Sounds = require("../../src/core/gen/Sounds") :: any
 local Team = require("../../src/core/game/Team") :: any
 local Texture = require("../../src/core/arc/graphics/Texture") :: any
 local TextureAtlas = require("../../src/core/arc/graphics/g2d/TextureAtlas") :: any
+local Threads = require("../../src/core/arc/util/Threads")
 local Vars = require("../../src/core/Vars") :: any
 
 -- Something that shows or plays: any field of it is another, and any call does nothing.
@@ -330,6 +332,116 @@ return keep({ Core, Vars, Sounds }, {
 			local duo = Vars.world:build(core().tile.x + 5, core().tile.y)
 			assert.equal(duo.block, Blocks.duo)
 			assert.equal(duo.rotation, 1)
+		end)
+	end,
+
+	["an autosave is what the world was then, however late a host is done with it"] = function()
+		play(disk(), function(game)
+			local jobs: { () -> () } = {}
+			local ground = sectors()
+			game.control:playSector(ground)
+			frames(game, 5)
+			local slot = game.control.saves:getCurrent()
+			-- Of the core that is there now: a load makes another.
+			local function set(amount: number)
+				core().items:set(Items.copper, amount)
+			end
+			local function file(): string
+				return buffer.tostring(slot.file:readBytes())
+			end
+			-- What a file has in the core.
+			local function has(): number
+				slot:load()
+				return core().items:get(Items.copper)
+			end
+			local function job()
+				assert.equal(#jobs > 0, true)
+				local first = table.remove(jobs, 1) :: () -> ()
+				first()
+			end
+			Threads.setBeside(function(run: () -> ())
+				table.insert(jobs, run)
+			end)
+			local ok, err = pcall(function()
+				-- The autosave itself.
+				set(111)
+				local before = file()
+				game.control.saves.time = 60 * 60 + 1
+				frames(game, 1)
+				assert.equal({ slot.raw ~= nil, file() == before }, { true, true })
+				local wave = slot:getWave()
+				set(555)
+				while #jobs > 0 do
+					job()
+				end
+				assert.equal({ slot.raw, slot:getWave() }, { nil, wave } :: { any })
+				assert.equal(file() ~= before, true)
+				assert.equal(has(), 111)
+
+				-- Whoever loads it before it is done has it too.
+				set(222)
+				slot:saveBeside()
+				set(555)
+				assert.equal(has(), 222)
+				before = file()
+				while #jobs > 0 do
+					job()
+				end
+				assert.equal(file() == before, true)
+
+				-- So does who takes a copy.
+				set(333)
+				slot:saveBeside()
+				local copy = Fi.new("/tmp/copy.msav")
+				slot:exportFile(copy)
+				assert.equal(buffer.tostring(copy:readBytes()) == file(), true)
+				assert.equal(has(), 333)
+				table.clear(jobs)
+
+				-- One that is saved again meanwhile isn't set back.
+				set(444)
+				slot:saveBeside()
+				slot:saveBeside()
+				set(445)
+				slot:save()
+				before = file()
+				while #jobs > 0 do
+					job()
+				end
+				assert.equal(file() == before, true)
+				assert.equal(has(), 445)
+
+				-- Nor by the save as the game closes.
+				Vars.state:set(GameState.State.playing)
+				slot:saveBeside()
+				set(446)
+				game.control:dispose()
+				before = file()
+				while #jobs > 0 do
+					job()
+				end
+				assert.equal(file() == before, true)
+				assert.equal(has(), 446)
+
+				-- In the menu nothing is saved as it closes, but what was is there.
+				slot:saveBeside()
+				set(447)
+				assert.truthy(Vars.state:isMenu())
+				before = file()
+				game.control:dispose()
+				assert.equal({ slot.raw, file() ~= before }, { nil, true } :: { any })
+				assert.equal(has(), 446)
+
+				-- One that is gone stays gone.
+				slot:saveBeside()
+				slot:delete()
+				while #jobs > 0 do
+					job()
+				end
+				assert.equal(slot.file:exists(), false)
+			end)
+			Threads.setBeside(nil)
+			assert.equal({ ok, err }, { true } :: { any })
 		end)
 	end,
 })
