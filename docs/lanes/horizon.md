@@ -89,7 +89,7 @@ stood still since it was last live: a belt with items on it still, in line with 
 | What was set from afar is forgotten | nothing to do: `Horizon.spec` |
 | Fires, units that a factory or a core makes, a core's items, statistics | nothing to do: they are entities or a server's packets, and no building's update has a part in them on a client. Cores are always live |
 | The minimap | nothing to do: it has what stands where, not what it does |
-| Pumps, extractors, drills and landing pads hold other amounts for a few seconds after a jump, a third less at most on average | stays: some 40 of 3,700 in the widest view |
+| Pumps, extractors, drills and landing pads hold other amounts for a few seconds after a jump, a third less at most on average | stays for those on no pipe. Those that have water from one or give it to one are asked for since `lane/mirror-03-drinks`, for they stayed behind for a minute |
 
 ## Slices
 

@@ -344,7 +344,6 @@ function sight.frame()
 			error(fault, 0)
 		end
 		Core.camera:update()
-		renderer.fog:rest()
 		-- What a rest draws goes into the next frame's list.
 	end
 	Turns.draws = rests and (not Turns.draws or (options.waits > 0 and ticks + Time.delta >= options.waits))

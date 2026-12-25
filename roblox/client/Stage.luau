@@ -235,7 +235,6 @@ local function draw(self: Stage, renderer: any)
 		self.rests = true
 		self.x, self.y, self.width = x, y, camera.width
 		camera:update()
-		renderer.fog:rest()
 		return
 	end
 	self.rests = false

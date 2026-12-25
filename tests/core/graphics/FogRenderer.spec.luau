@@ -169,7 +169,6 @@ return keep({ Core, Vars, Fill }, {
 			fog:handleEvent(FogControl.FogEvent.get(5, 5, 3, Team.sharded.id))
 			assert.equal(draw(), { 5.5 })
 			fog:handleEvent(FogControl.FogEvent.get(6, 5, 3, Team.sharded.id))
-			fog:rest()
 			Vars.player.team = Team.crux
 			fog:handleEvent(FogControl.FogEvent.get(7, 5, 3, Team.crux.id))
 			assert.equal(draw(), { 7.5 })
