@@ -19,7 +19,10 @@ nothing faster.
 5. **Java isn't always the same as itself.** Before a difference counts, ask Java for that world alone. Two things made it differ: an earlier
    scenario in the same JVM that had thrown, and the pathfinder's sets that go by identity hash, which ParityRun now puts in order.
 6. **What is reached** is counted as blockcheck.md says: a copy of `src/core` with a mark at each place where a block begins, 51,834 of them.
-   2,117 of them are on lines that came after 2026-12-24 14:52, blockcheck's last commit.
+   2,117 of them are on lines that came after 2026-12-24 14:52, blockcheck's last commit. Fights reach what is new about units
+   (77 of 85 places of `ControlPathfinder`, 101 of 113 of `Ranks`), and the themes `watched…`, where processors read and stop belts, pipes and
+   factories at work, reach what `BeltFlow` does when it is read in the middle of a step. What none reaches is drawing, menus, maps
+   and generators, a client's part, and limits (a frontier of the pathfinder that is full, positions that are no numbers).
 
 ## What was run
 
@@ -37,12 +40,28 @@ nothing faster.
 | fights, six of each theme | 5 to 10 | 71 of 72 (fault 5) | 71 of 72 (5) | 71 of 72 (5) |
 | fights, six of each theme | 11 to 16 | 71 of 72 (fault 3) | 72 of 72 | 72 of 72 |
 | fights, six of each theme | 17 to 22 | 70 of 72 (faults 4, 5) | 70 of 72 | 71 of 72 (5) |
+| `ruled` | 1001 to 1040 | 40 of 40 | 40 of 40 | 40 of 40 |
+| fights, twelve of each theme, with the five faults fixed | 23 to 34 | 143 of 143 | 143 of 143 | 143 of 143 |
+| fights, two of each theme, three times as long | 101, 102 | 24 of 24 | 24 of 24 | 24 of 24 |
+| two of each theme | 2001, 2002 | 92 of 92 | 92 of 92 | 92 of 92 |
+| fights `waves`, with countdowns and sector damage | 200 to 213 | 14 of 14 | 14 of 14 | 14 of 14 |
+| fights `worlds` | 101 to 140 | 40 of 40 | 40 of 40 | 40 of 40 |
+| fights, three of each theme | 3001 to 3003 | 36 of 36 | 36 of 36 | 36 of 36 |
+| programs | 1 to 150, 1001 to 1150, 2001 to 2300 | 598 of 599 (a last place) | 299 of 299 | 299 of 299 |
 | worlds of 1001 and 1002, saved and loaded in the middle | | 50 of 50 | | |
 | the same from Java's saves | | 50 of 50 | | |
+| fights, saved and loaded in the middle | | 51 of 51 | | |
+| the same from Java's saves | | 51 of 51 | | |
+| all committed scenarios | 315 | 315 | 315 | 315 |
 
 The numbers are from the run that found the fault. With all of them fixed, each world that differed agrees.
 
+The one program that differs unpacked a color from the bits of an arctangent, whose last bit `LogicOp.luau` says may differ. The maker leaves that out now.
+Until 3001 the fights' world processors had no code: without `allowEditWorldProcessors` both games refuse it. What was run before says nothing about them.
+
 ## Found
+
+All five are fixed in pull request #681.
 
 | | What | What a player would have seen | Scenario |
 | --- | --- | --- | --- |

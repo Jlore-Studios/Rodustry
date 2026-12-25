@@ -101,6 +101,8 @@ export type Theme = {
 	cases: boolean?,
 	-- rules that change while the game runs
 	ruled: boolean?,
+	-- processors that read, stop and set all that is there while it runs
+	watched: boolean?,
 }
 
 -- One kind of such a line: what comes (blocks or units), what may make it, and what takes it.
@@ -598,7 +600,36 @@ do
 	THEMES.ruled.ruled = true
 	THEMES.ruledmix = table.clone(THEMES.mix)
 	THEMES.ruledmix.ruled = true
+	for _, name in
+		words("lines lines2 stacks stacks2 flows flows2 items ducts liquids pipes power beams crafters heat drills mix")
+	do
+		local theme = table.clone(THEMES[name])
+		theme.watched = true
+		THEMES[`watched{name}`] = theme
+	end
 end
+
+-- What reads a block that works, now and then or all the time, and what takes from it or turns it off.
+local WATCHES = {
+	"sensor a l @totalItems\nsensor b l @firstItem\nop add s s a",
+	"sensor a l @copper\nsensor b l @lead\nsensor c l @sand\nop add s a b",
+	"sensor a l @totalLiquids\nsensor b l @water\nsensor c l @oil\nsensor d l @slag\nsensor f l @cryofluid",
+	"sensor a l @progress\nsensor b l @efficiency\nop add s s a",
+	"sensor a l @heat\nsensor b l @timescale\nsensor c l @enabled",
+	"sensor a l @powerNetStored\nsensor b l @powerNetIn\nsensor c l @powerNetOut\nsensor d l @totalPower",
+	"sensor a l @itemCapacity\nsensor b l @liquidCapacity\nsensor c l @health\nsensor d l @rotation",
+	"sensor a l @config\nsensor b l @type\nsensor c l @team",
+	-- off while it holds much, as people do
+	"sensor a l @totalItems\nop lessThan b a 3\ncontrol enabled l b 0 0 0",
+	"sensor a l @totalLiquids\nop lessThan b a 5\ncontrol enabled l b 0 0 0",
+	"sensor a l @copper\nop greaterThan b a 1\ncontrol enabled l b 0 0 0",
+	"op rand r 2 0\nop floor r r 0\ncontrol enabled l r 0 0 0",
+	"sensor a l @firstItem\ncontrol config l a 0 0 0",
+	"op rand r 16 0\nlookup item v r\ncontrol config l v 0 0 0",
+	"ubind @mega\nucontrol approach lx ly 1 0 0\nucontrol itemTake l @copper 5 0 0\nucontrol itemDrop l 5 0 0 0",
+	"ubind @quad\nsensor lx l @x\nsensor ly l @y\nucontrol approach lx ly 1 0 0\nucontrol itemTake l @sand 5 0 0",
+}
+local PAUSES = { "", "", "wait 0.02", "wait 0.05", "wait 0.3", "wait 0.8" }
 
 -- What can happen to a block, or to a site where one is built, and leaves it there.
 local STAYS = words("off hurt slow fast team burn health off slow fast turn set clear cut choked")
@@ -2165,6 +2196,56 @@ local function make(themeName: string, seed: number, times: number): Object
 	if chance(0.1) and not theme.carries then
 		-- all at once: drones, those of a dummy, and who carries something
 		table.insert(actions, { tick = math.random(20, ticks - 10), ["do"] = "killUnits", team = "sharded" })
+	end
+	if theme.watched then
+		local kinds = words("micro-processor micro-processor logic-processor hyper-processor")
+		for _ = 1, math.random(2, 6) do
+			local name = pick(kinds)
+			local record: Object? = nil
+			for _ = 1, 40 do
+				record = record or put(name, math.random(1, size - 4), math.random(1, size - 4))
+			end
+			if record == nil then
+				continue
+			end
+			local code = {}
+			if chance(0.6) then
+				-- one after another
+				table.insert(code, "getlink l i\nop add i i 1\nop mod i i @links")
+			else
+				table.insert(code, `getlink l {math.random(0, 5)}`)
+			end
+			for _ = 1, math.random(1, 3) do
+				table.insert(code, pick(WATCHES))
+			end
+			local pause = pick(PAUSES)
+			if pause ~= "" then
+				table.insert(code, pause)
+			end
+			record.config = { code = table.concat(code, "\n") }
+			record.power = nil
+			record.health = nil
+			if name == "hyper-processor" then
+				record.liquids = { cryofluid = 60 }
+			end
+			local near = {}
+			for _, other in list do
+				if other ~= record and math.max(math.abs(other.x - record.x), math.abs(other.y - record.y)) <= 8 then
+					table.insert(near, other)
+				end
+			end
+			for i = 1, math.min(#near, math.random(1, 16)) do
+				local other = table.remove(near, math.random(#near)) :: Object
+				table.insert(actions, {
+					tick = i // 4 + (if chance(0.8) then 1 else math.random(1, ticks - 10)),
+					["do"] = "config",
+					x = record.x,
+					y = record.y,
+					config = { pos = { other.x, other.y } },
+					ifThere = true,
+				})
+			end
+		end
 	end
 	if theme.ruled then
 		-- What world processors, objectives and the owner of a place change.
