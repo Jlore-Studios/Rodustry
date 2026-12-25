@@ -7,6 +7,7 @@
 --   service.images                  the images made that are not destroyed
 --   service.locked[uri] = true      an image that can't be read
 --   service.memory = 3              how many more images there is memory for: any number, if nil
+--   service.holds = 80              how many megabytes the images may take together, those that nobody uses too: more are nil. Any number, if nil
 --   service.used()                  the megabytes that the images take, of the 80 that a client has for what it can edit
 --   service.stays                   whether content that can't be edited can be made of one, whose Uri is "opaque:<n>"
 --   service.frees = true            the pixels of an image go with it, which a spec that looks at them later doesn't want
@@ -118,6 +119,9 @@ function pixels.service(): any
 				return nil
 			end
 			service.memory -= 1
+		end
+		if service.holds ~= nil and service.used() + options.Size.X * options.Size.Y * 4 / 1048576 > service.holds then
+			return nil
 		end
 		assert.truthy(options.Size.X <= 1024 and options.Size.Y <= 1024, "an image has 1024 pixels a side at most")
 		return newImage(service, options.Size)

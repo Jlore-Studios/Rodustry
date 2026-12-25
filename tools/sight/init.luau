@@ -49,6 +49,8 @@ for _, name in names do
 		rules = scene.rules,
 		settings = scene.settings,
 		units = scene.units,
+		seconds = scene.seconds,
+		blank = scene.blank,
 	}
 	local began = os.clock()
 	local eye = Eye.new(options)

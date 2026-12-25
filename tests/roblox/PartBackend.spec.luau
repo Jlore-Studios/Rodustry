@@ -886,6 +886,74 @@ return {
 		assert.equal({ pages["rbxassetid://20"].destroyed, pages["rbxassetid://21"].destroyed }, { true, false })
 	end,
 
+	["many chunks that begin at once share the canvases, and leave memory for small images"] = function()
+		local world = host.new()
+		local service = pixels.service()
+		world.services.AssetService = service
+		service.holds = 80
+		local waiting: { thread } = {}
+		local function wait()
+			table.insert(waiting, coroutine.running())
+			coroutine.yield()
+		end
+		world.task.wait, service.slow = wait, wait
+		local FloorBaker = world.load("roblox/client/render/FloorBaker")
+		-- A square has more sprites than are drawn in one frame.
+		local paint = FloorBaker.paint
+		function FloorBaker.paint(...: any): boolean
+			wait()
+			return paint(...)
+		end
+		local parent = roblox.Instance.new("Folder")
+		local ground = FloorBaker.new(Assets.new(), parent, nil, FloorBaker.canvases(8))
+		local list: any = { count = 0 }
+		local results: { boolean } = {}
+		local most, canvases = 0, 0
+		-- All in one frame, as where the camera jumped to.
+		local function begin(sharp: number, count: number)
+			table.clear(results)
+			for i = 1, count do
+				world.task.spawn(function()
+					table.insert(results, (ground:bake({ x = i, y = 0 }, { list }, wait, sharp)))
+				end)
+			end
+			for _ = 1, 200 do
+				most, canvases = math.max(most, service.used()), math.max(canvases, ground.canvases.count)
+				local now = waiting
+				waiting = {}
+				for _, thread in now do
+					assert.truthy(coroutine.resume(thread))
+				end
+			end
+			assert.equal(#results, count)
+			assert.equal(table.find(results, false), nil)
+		end
+		for _, sharp in { 4, 2, 1 } do
+			begin(sharp, 40)
+			assert.equal(canvases, 8)
+			assert.truthy(most < 60, `{most} MB`)
+			local kept = ground.canvases
+			assert.equal({ #kept.free, kept.coming, kept.small }, { 8, 0, 0 })
+		end
+		-- Others have the rest of the memory: a canvas that is free makes room for a small one.
+		local others = {}
+		while true do
+			local other = service:CreateEditableImage({ Size = roblox.Vector2.new(200, 200) })
+			if other == nil then
+				break
+			end
+			table.insert(others, other)
+		end
+		begin(2, 1)
+		assert.equal(ground.canvases.count, 7)
+		-- And what fails gives its canvas back.
+		function FloorBaker.paint(): boolean
+			error("broken")
+		end
+		assert.equal((pcall(ground.bake, ground, { x = 1, y = 0 }, { list }, wait)), false)
+		assert.equal({ #ground.canvases.free, ground.canvases.coming }, { 7, 0 })
+	end,
+
 	["chunks share a few canvases: each shows what stays as soon as that is made"] = function()
 		local world = host.new()
 		local service = pixels.service()

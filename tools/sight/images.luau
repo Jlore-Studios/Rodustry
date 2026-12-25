@@ -149,8 +149,10 @@ local function halve(into: any, source: any)
 end
 
 function Images.new(world: any, real: boolean): Images
-	local self: any = { assets = {} }
+	local self: any = { assets = {}, blank = false }
 	local service = meshes.service(world.contents)
+	-- What a client has for all that can be edited.
+	service.holds = 80
 	self.service = service
 	world.services.AssetService = service
 
@@ -239,7 +241,9 @@ function Images.new(world: any, real: boolean): Images
 		local image = make(own, options)
 		if image ~= nil then
 			image.DrawImageTransformed = function(_image: any, at: any, scale: any, turn: number, source: any, how: any)
-				if how.SamplingMode.Name == "Default" and scale.X == 0.5 and source.Size == image.Size * 2 then
+				if self.blank then
+					return
+				elseif how.SamplingMode.Name == "Default" and scale.X == 0.5 and source.Size == image.Size * 2 then
 					halve(image, source)
 				else
 					stamp(image, at, scale, turn, source)
@@ -255,6 +259,9 @@ function Images.new(world: any, real: boolean): Images
 		return image
 	end
 	function service.CreateEditableImageAsync(own: any, content: any): any
+		if service.slow ~= nil then
+			service.slow()
+		end
 		local pixels = spriteOf(content.Uri)
 		if pixels == nil then
 			error(`no image {content.Uri}`)

@@ -17,6 +17,9 @@ export type Scene = {
 	height: number?,
 	-- Those that fight in busyworld's own map.
 	units: number?,
+	-- How long a frame takes, and whether what is drawn into images is left out (Eye). Then only counts are told.
+	seconds: number?,
+	blank: boolean?,
 	run: (eye: any, check: Check) -> (),
 }
 
@@ -1577,13 +1580,86 @@ scenes["whole"] = {
 		eye:look(118 * 8, 73 * 8, 0.5)
 		eye:step(60)
 		local floors = eye.stage.view.floors
-		local shown = 0
+		local held = 0
 		for _, floor in floors.ground.floors do
-			shown += 1
+			held += 1
 			assert(floor.image == nil or floor.image.Size.X < 960, "a square of the floor is as sharp as near")
 		end
-		assert(shown == 40, `{shown} of 40 squares of the floor have an image`)
+		assert(held == 40, `{held} of 40 squares of the floor have an image`)
 		check("all of it", 2)
+	end,
+}
+
+-- The same of a map as large as Hex PvP's, on a computer with three frames a second, where the camera goes up in some seconds: each square of the
+-- floor keeps an image, with the 80 MB that Roblox has for those that can be edited.
+scenes["whole-slow"] = {
+	map = (function(): any
+		local map = plain(325, 325, "stone")
+		for i = 0, 120 do
+			local x, y = i % 11 * 30 + 12, i // 11 * 30 + 12
+			-- A wall of the map's own, which takes an image of its own.
+			table.insert(map.blocks, { block = "stone-wall", x = x, y = y, team = "derelict" })
+			if i % 4 == 0 then
+				table.insert(map.blocks, { block = "core-shard", x = x + 5, y = y + 5 })
+			end
+		end
+		return map
+	end)(),
+	rules = QUIET,
+	width = 1920,
+	height = 1080,
+	seconds = 1 / 3,
+	blank = true,
+	run = function(eye: any)
+		-- As far as a player can go, where some 25 squares are new at once, and then as the camera of a film.
+		eye:look(162 * 8, 162 * 8, 1.5)
+		eye:step(1)
+		local floors, service = eye.stage.view.floors, eye.images.service
+		local canvases, most = floors.ground.canvases, 0
+		local function tell(frame: number, scale: number, whole: boolean)
+			local held, failed, all = 0, 0, 0
+			for chunk, record in floors.records do
+				all += 1
+				held += if floors.ground.floors[chunk] ~= nil then 1 else 0
+				failed += if record.failed then 1 else 0
+			end
+			most = math.max(most, service.used())
+			local text = string.format(
+				"frame %d at %.2f: %d of %d squares have an image, and %d are sprites; %d canvases, %d of them free; %.0f MB, %.0f at most",
+				frame,
+				scale,
+				held,
+				all,
+				failed,
+				canvases.count,
+				#canvases.free,
+				service.used(),
+				most
+			)
+			-- With all as sprites this takes minutes: it ends at the first.
+			assert(failed == 0 and canvases.count <= canvases.most, text)
+			assert(not whole or held == all, text)
+			return text, all
+		end
+		tell(1, 1.5, false)
+		local frame = 1
+		local function go(scale: number, frames: number)
+			eye:look(162 * 8, 162 * 8, scale)
+			for _ = 1, frames do
+				eye:step(1)
+				frame += 1
+				tell(frame, scale, false)
+			end
+		end
+		go(1.5, 30)
+		print((tell(frame, 1.5, true)))
+		for step = 1, 12 do
+			go(1.5 * (0.415 / 1.5) ^ (step / 12), 1)
+		end
+		go(0.415, 120)
+		local text, all = tell(frame, 0.415, true)
+		print(text)
+		assert(all == 121, `{all} of 121 squares were seen`)
 	end,
 }
 

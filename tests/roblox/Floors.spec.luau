@@ -231,6 +231,43 @@ return {
 		end
 	end,
 
+	["without memory for another sharpness a chunk keeps its image, and goes only when it shows what isn't there"] = function()
+		local floors, ground, walls = setup()
+		local chunk = newChunk(0, 0, { [1] = "sand", [3] = "rock" })
+		-- Whether the chunk is shown by images.
+		local function look(sharp: number, frames: number): boolean
+			local all = true
+			for _ = 1, frames do
+				all = floors:see(chunk[1], 10, sharp) and floors:see(chunk[3], 30, sharp)
+				floors:finish(1, 1, 230, 200)
+			end
+			return all
+		end
+		look(4, 2)
+		assert.equal({ ground.sharp["0 0"], walls.sharp["0 0"] }, { 4, 4 })
+		ground.ok = false
+		local baked = ground.baked
+		assert.equal(look(2, 100), true)
+		assert.equal({ ground.lists["0 0"], walls.lists["0 0"] }, { { "sand" }, { "rock" } })
+		assert.equal({ ground.dropped, walls.dropped }, { 0, 0 })
+		assert.equal({ ground.baked, ground.sharp["0 0"] }, { baked + 1, 4 })
+		-- It is tried again, and comes once there is memory. The walls may have none by themselves.
+		ground.ok, walls.ok = true, false
+		assert.equal(look(2, 300), true)
+		assert.equal({ ground.sharp["0 0"], walls.sharp["0 0"] }, { 2, 4 })
+		walls.ok = true
+		look(2, 302)
+		assert.equal({ ground.sharp["0 0"], walls.sharp["0 0"] }, { 2, 2 })
+		-- The floor is another now: its old image is wrong.
+		ground.ok = false
+		chunk[1] = { name = "list", list = "ice", chunk = chunk, x = 0, y = 0, layer = LAYERS[1] }
+		assert.equal(look(2, 3), false)
+		assert.equal({ ground.lists, walls.lists }, { {}, {} } :: any)
+		ground.ok = true
+		assert.equal(look(2, 303), true)
+		assert.equal({ ground.lists["0 0"], walls.lists["0 0"] }, { { "ice" }, { "rock" } })
+	end,
+
 	["a chunk that isn't drawn yet takes no other's turn"] = function()
 		local floors, ground = setup()
 		floors.options.size = function(): (number, number)
