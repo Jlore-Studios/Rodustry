@@ -453,6 +453,11 @@ function Game.planets(self: Game): { string }?
 	return self.allowed
 end
 
+-- Whether the round's world has content of its own: its packs', or what a save or a map's file brought.
+function Game.hasOwnContent(_self: Game): boolean
+	return not Vars.state.data:getContent():isEmpty()
+end
+
 -- What upstream's server answers who asks what it is: its name, the map, the wave, the mode and who plays.
 function Game.about(self: Game): buffer
 	local admins = Vars.netServer.admins

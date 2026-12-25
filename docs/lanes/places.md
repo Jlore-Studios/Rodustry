@@ -91,6 +91,9 @@ most of that, and this one adds to it.
    a first script of three lines, which `Places.spec` runs. Two readers who had only the page went over it, before and after.
    - Cut on purpose: what a campaign's player sees in the first minute, and half the numbers of what a campaign weighs (`tools/weight` has them).
    - The part of the API by itself was only put in order. Whoever builds a place doesn't need it.
+13. `lane/places-13-pictures`: the content of a round's packs had no pictures once the world went on from a save, and the place had no way
+   to give them: sprites named `dp-…` in its option `packs` were sent, but no machine put them in its atlas. They go with the world's
+   own now, in every world that has content of its own.
 
 ## Decisions
 
@@ -136,6 +139,8 @@ most of that, and this one adds to it.
   how many, how long) against the server's constants.
 - In a content pack: a color of any letters is some color, and a block without a `type` is a plain one, as in upstream (`Color.valueOf`). A wrong
   type of a value, an unknown item or class, JSON that isn't, and a sprite with `left` were refused with the pack and the part already.
+- A round with content packs saved and gone on with, by `save`, by `rounds` and by `nextRound`: the content, its blocks, the patches and the
+  map's name are there.
 
 ## Next
 
