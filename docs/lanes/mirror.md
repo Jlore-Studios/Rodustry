@@ -70,6 +70,7 @@ the interface.
 | In PvP with fog the round ends for everyone, and a new one begins: a player had left while the server waited for the other team | In a pause a team still has who was in it as the pause began, so the server wrote a snapshot for one who was gone, into a list that the host had taken already | #674 |
 | Once a payload conveyor has been in view for about half a minute, no unit flashes white or green any more until they rejoin, and the client gets slower the longer such a conveyor is seen | Its top is cut elsewhere in each frame, and each cut got a pool, a part and a white image of its own. The white images reached their 8 MB, and the pools were never let go of. All cuts of an image from the sixteenth on now share one pool, whose sprites are told their part | #690 |
 | On Erekir a bore, a crusher or a furnace stands still and dark, with its beams faded, though it runs on the server, if it is supplied over beam nodes that were built or changed beyond the screen, or in a sector that has just begun. The same of whatever a diode out of view feeds | A beam node ties itself to those it reaches in its own update, and a diode moves power in its own, and out of view they had none. Nodes out of view look around once a tile has changed, eight a frame, and diodes are always live | #702 |
+| A belt from a drill that they come to fills up to its end, up to ten items more than there are, though on the server it is all but empty | The drill's belt was blocked when they last saw it, so it stood still out of view with ten items, which it then put onto the belt. The server's had long been rid of them. Only drills on a pipe were asked for | `lane/mirror-10-looks` |
 
 ## Looked at and found right, or known
 
@@ -104,6 +105,12 @@ the interface.
 - Single tiles at the edge of what is discovered that stay black (seed 75: 12 on a map of 90,000 tiles, 3 beside each other at most). The fog is painted as
   polygons of 20 sides and known by tiles as a circle, "not reflected on the CPU" in upstream's words. The tool goes by the largest patch now.
 - Units in the fog were counted by the tool as missing (an evoke, a merui). It leaves them out now.
+- A building healed by a quad's bomb has up to 15% more health on a client than on the server, or the bomb's edge reaches one there that it misses here, until its health changes
+  again (the survival game of seed 32: two for 20 seconds, one at the edge for more than a minute). Each side drops the bombs of its own quad and heals by them (`BulletType.createSplashDamage`),
+  and the server says what a building has as its own bomb falls. A client's falls some ticks later and heals once more. Upstream too, and the client without shortcuts had the same two.
+- One item more on a belt that is blocked, once a client has been told what it holds (the same game, 27, 37). Items go as bytes, cut toward zero (`(byte)(ys * 255 - 128)`), so the first
+  of the next belt is at 0.102 there and not at 0.1. The one behind it then goes on to 0.702, and from 0.7 on a belt takes one more from its side. Upstream too, in the world that
+  a client gets as it joins.
 - A liquid source that still holds some of what it was set to before: nothing shows it, and it gives only what it is set to.
 - Which item comes next on a belt or router, one item more or less on it, and how full a pipe between two fillings is: each side's own, in
   upstream as well.
