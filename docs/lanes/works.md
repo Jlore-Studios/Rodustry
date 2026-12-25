@@ -31,3 +31,62 @@ What did it, by what each took off late:
 Kept from one tick for the next, and the test in `UnloadFlow.spec` that fails without what renews it: who is beside it, what those take (`note`), a storage's items and core, what passes a gate
 (`OverflowGate.passes`), the end of a boost, the item it is set to. Each was broken once to see that.
 
+
+### Which part of it gains, and how to switch lists off
+
+In Studio, `flowFor` of unloaders switched off and on within one game gave 0.999 of the time: nothing. Here is what that switch measures. A building is asked `flowFor` only after an update of its
+own. One that is in a list has none, so it stays there for as long as nobody wakes it: with `flowFor` off, 170 of 222 unloaders still had their list after some seconds, and on/off compares nearly the same
+thing twice. To have them out, wake those that have one (`build.pours`, or `Idle`'s `pauses`) as `flowFor` goes. `tools/bases/switch.luau` does both, and with `--keep 1` only the first.
+
+| what | on takes of the time |
+| --- | --- |
+| `switch unloader --keep 1`: `flowFor` alone | 1.028, 1.042 |
+| `switch unloader`: with the wakes, 201 to 219 in lists, then none | 0.96, 0.97, 0.95 |
+| `pair` with a copy whose unloaders have no lists, at 4 ticks an update | 0.940, 0.947, 0.948 |
+| the same at 2 ticks and at 1 | 0.945, 0.948 |
+| `pair` with main before #645: all of it | 0.922, 0.932, 0.919 |
+
+So some 5 of the 7 in 100 are the lists, and 2 the rest. `switch` is the coarse tool: its rounds are up to 15 in 100 apart and its sums 5, since each half has other ticks. Studio hasn't repeated it with the
+wakes yet, so that the lists gain as much there is not shown.
+
+## 2. Drills, crafters, generators and landing pads (lane/works-02-steady)
+
+What has an update in each tick because it takes or makes a liquid, or gives away all the time: blast drills 19 to 24 µs, cryofluid mixers 20, differential generators 11, landing pads 19.
+`src/core/world/blocks/production/WorkFlow.luau` has a list and a step for each of the four, which share the first half of the update (`gets`: power, items and liquids are there, and the liquids go). A mixer took
+4.4 µs a turn then, a generator 2.5, a blast drill 13.5: that one makes an item every few ticks, and giving it away is most of its work. A step does only the usual case. Anything else, an item done
+or something missing, has an update of its own. Silicon smelters and all that take no liquid rested between two items already.
+
+Against main with #645 in it, interpreted, three runs each, 60 pairs:
+
+| before -> after | middle | mean | 95 in 100 are within | longest |
+| --- | --- | --- | --- | --- |
+| landing, `--length 2 --settle 100` | 0.939, 0.950, 0.930 | 0.939, 0.941, 0.936 | 1.000, 0.888, 0.924 | 0.938, 0.897, 0.971 |
+| landing in a fight, `--fight 100` | 0.957, 0.959, 0.969 | 0.967, 0.973, 0.970 | 0.935, 0.996, 0.983 | 0.967, 1.015, 1.018 |
+| late, `--from build/late.campaign --length 3 --settle 60` | 0.973, 0.982, 0.967 | 0.970, 0.977, 0.966 | 0.982, 0.959, 0.971 | 0.975, 0.956, 0.998 |
+
+What else is in it:
+
+- **A pad's water woke it.** One with nobody to take its items watched its own water, which rises all the time, so it never rested. Once it has enough for a landing, only less matters:
+  `Idle.watchLess`. 98 to 129 rested, now 111 to 152.
+- **An item is offered to those that could take it.** `give` (offload, put) asked every neighbor, and goes by the same kept list as `dump` now.
+- **Two updates before one rests after its list** (`twice`). The first may have used up the last water or given away what kept it from working, which shows in its efficiency only in the next.
+- **The power graph asks one in a list in each update.** What it keeps of one that rests is a tick late when that fills up or has room again (`Idle.unwatch`).
+
+`WorkFlow.spec` has a test for each thing that is kept, and each check was taken out once to see one fail. Three don't show there: that a pad in a list goes on keeping the time for all (`updateTimers`), which only
+a campaign has; that others who watch its liquids are told (`stirOthers`), which is LiquidFlow's rule; and a turn whose building somebody sees (`wasVisible`), which no server has.
+Besides, 63 more random works than the spec has were the same.
+
+### Tried or measured, and left out
+
+- Impact reactors (48 of them, 7 µs each) and cultivators (15): 0.3 in 100 each at most.
+- Multi-presses: most of their updates find them full or short of something. A list does nothing for those.
+- A calm drill that rests straight from its list: `Idle.calm` doesn't write the draw that a resting drill owes. It ends its list instead, and rests by the usual way.
+
+### Found on the way, and not mended
+
+A belt that BeltFlow has and whose items are cleared or set from outside (`InputHandler.clearItems`, an admin's) shows `items.totalField` 3 for 0. It does on main before #645, too. No game does it by itself.
+
+## Next
+
+By `build/probe`'s clocks, late, of some 50 ms: mend projectors 2.0 ms (210 updates a tick and 159 questions whether they can rest), overdrive domes 2.0 (8 updates of 260 µs, some 100 buildings each),
+bridge conveyors 1.3, overdrive and force projectors 0.9 each. Menders and domes together are what is left that may reach 4 in 100.
