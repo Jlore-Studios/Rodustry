@@ -148,6 +148,7 @@ function LogicDisplay.init(self: LogicDisplay)
 	self.clipSize = Num.max(self.clipSize, f32(f32(self.scaleFactor * Draw.sclField) * self.displaySize))
 end
 
+@native
 function LogicDisplay.unpackSign(value: number): number
 	return Integer.band(value, 511) * (if Integer.band(value, 512) ~= 0 then -1 else 1)
 end

@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: original file (GPL-3.0).
 -- A group's quad tree, filled when it is asked. Java fills the trees of all units and of all bullets in each update (EntityGroup.updatePhysics),
 -- and most of them are thrown away unasked: what a turret or a bullet looks for is in its enemies' own trees (TeamData).

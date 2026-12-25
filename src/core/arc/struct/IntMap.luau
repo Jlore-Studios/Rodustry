@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: derived from Arc arc-core/src/arc/struct/IntMap.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-10. Changes: translated to Luau.
 
@@ -192,6 +191,7 @@ function IntMap.place(self: IntMap, item: number): number
 end
 
 -- The key's index (from 0) if it is in the table, or -(index + 1) of the empty slot its search ended at.
+@native
 local function locateKey(self: IntMap, key: number): number
 	local keyTable, mask = self.keyTable, self.mask
 	local i = fibonacci(key, self.shift)
@@ -289,6 +289,7 @@ local function putResize(self: IntMap, key: number, value: any)
 end
 
 -- get(key): key's value, or nil if the map has no such key. get(key, defaultValue): defaultValue in its place.
+@native
 function IntMap.get(self: IntMap, key: number, ...: any): any
 	local defaultValue = if select("#", ...) > 0 then ... else nil
 	if key == 0 then

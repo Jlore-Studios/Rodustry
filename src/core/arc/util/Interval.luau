@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: derived from Arc arc-core/src/arc/util/Interval.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-10. Changes: get(time) and get(id, time) are one method; time is ticks; times is a Luau array.
 
@@ -35,6 +34,7 @@ function Interval.new(capacity: number?): Interval
 end
 
 -- get(ticks) is get(0, ticks).
+@native
 function Interval.get(self: Interval, id: number, ticks: number?): boolean
 	if ticks == nil then
 		return self:get(0, id)
@@ -49,6 +49,7 @@ function Interval.get(self: Interval, id: number, ticks: number?): boolean
 	return got
 end
 
+@native
 function Interval.check(self: Interval, id: number, ticks: number): boolean
 	local last = self.times[slot(self, id)]
 	return f32(Time.time - last) >= ticks or Time.time < last

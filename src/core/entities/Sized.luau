@@ -7,6 +7,7 @@
 -- x.hitSize() is Sized.hitSize(x).
 local Sized = {}
 
+@native
 function Sized.hitSize(x: any): number
 	local size = x.hitSize
 	if type(size) == "number" then

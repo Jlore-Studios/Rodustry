@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/storage/Unloader.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-20. Changes: none but the language; a nulloader passes over items that nobody beside it has, for speed.
 
@@ -212,6 +211,7 @@ local function tradesOf(self: any): { any }
 	return BuildingComp.keepNear(self, "trades", trades)
 end
 
+@native
 function UnloaderBuild.isPossibleItem(self: any, item: any): boolean
 	local providers, receivers = 0, 0
 	local provider: any, receiver: any = nil, nil
@@ -251,6 +251,7 @@ local stocks: { { number } | false }, givers: { number } = {}, {}
 
 -- The item to move next, or nil, and the last that upstream's search asks isPossibleItem of. Goes by what isPossibleItem would say,
 -- without the stats, and so with no more questions than that takes.
+@native
 local function nextItem(self: any): (any, any)
 	local trades, sortItem = tradesOf(self), self.sortItem
 	local first, last = trades[1] * GIVER + 3, #trades
@@ -375,6 +376,7 @@ local function loadFactor(other: any, item: any): number
 	return if maxAccepted == 0 or other.items == nil then 0 else f32(other.items:get(item) / f32(maxAccepted))
 end
 
+@native
 function UnloaderBuild.updateTile(self: any)
 	local speed, possibleBlocks = self.block.speed, self.possibleBlocks
 	self.unloadTimer = f32(self.unloadTimer + f32(Time.delta * self.timeScale))

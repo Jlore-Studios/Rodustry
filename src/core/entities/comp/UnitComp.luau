@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/comp/UnitComp.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-23. Changes: overloads by their arguments, listed below.
 
@@ -264,10 +263,12 @@ end
 -- 0.001f and 0.09f
 local GROUNDED, FLYING = f32(0.001), f32(0.09)
 
+@native
 function UnitComp.isGrounded(entity: any): boolean
 	return entity.elevation < GROUNDED
 end
 
+@native
 function UnitComp.isFlying(entity: any): boolean
 	return entity.elevation >= FLYING
 end
@@ -280,6 +281,7 @@ function UnitComp.drownFloor(entity: any): any
 	return entity:floorOn()
 end
 
+@native
 function UnitComp.wobble(entity: any)
 	local at = f32(Time.time + Num.imod(entity.id, 10) * 12)
 	local delta, elevation = Time.delta, entity.elevation
@@ -287,6 +289,7 @@ function UnitComp.wobble(entity: any)
 	entity.y = f32(entity.y + f32(f32(Mathf.cos(at, 25, f32(0.05)) * delta) * elevation))
 end
 
+@native
 function UnitComp.moveAt(entity: any, vector: any, acceleration: number?)
 	local accel = if acceleration == nil then entity.type.accel else acceleration
 	-- t.set(vector); tmp2.set(t).sub(vel).limit(accel * vector.len() * Time.delta); vel.add(tmp2), in numbers: every unit that goes somewhere
@@ -302,6 +305,7 @@ function UnitComp.moveAt(entity: any, vector: any, acceleration: number?)
 	vel.x, vel.y = f32(vel.x + dx), f32(vel.y + dy)
 end
 
+@native
 function UnitComp.floorSpeedMultiplier(entity: any): number
 	local type = entity.type
 	local on = if entity:isFlying() or type.hovering then air():asFloor() else entity:floorOn()
@@ -394,6 +398,7 @@ function UnitComp.hasWeapons(entity: any): boolean
 end
 
 -- @return speed with boost & floor multipliers factored in.
+@native
 function UnitComp.speed(entity: any): number
 	local type = entity.type
 	local strafePenalty = if entity:isGrounded() or not entity:isPlayer()
@@ -463,6 +468,7 @@ function UnitComp.inFogTo(entity: any, viewer: any): boolean
 	return true
 end
 
+@native
 function UnitComp.range(entity: any): number
 	return entity.type.maxRange
 end
@@ -800,11 +806,13 @@ function UnitComp.setPropContent(entity: any, content: any, value: number)
 	end
 end
 
+@native
 function UnitComp.canShoot(entity: any): boolean
 	--cannot shoot while boosting
 	return not entity.disarmed and not (entity.type.canBoost and entity:isFlying())
 end
 
+@native
 function UnitComp.isEnemy(entity: any): boolean
 	return entity.type.isEnemy
 end
@@ -852,6 +860,7 @@ end
 
 -- @return the collision layer to use for unit physics. Returning anything outside of PhysicsProcess contents will crash
 -- the game.
+@native
 function UnitComp.collisionLayer(entity: any): number
 	local type = entity.type
 	if type.allowLegStep and type.legPhysicsLayer then
@@ -861,6 +870,7 @@ function UnitComp.collisionLayer(entity: any): number
 end
 
 -- lookAt(angle), lookAt(position) or lookAt(x, y).
+@native
 function UnitComp.lookAt(entity: any, x: any, y: number?)
 	local angle: number = if y ~= nil or type(x) ~= "number" then entity:angleTo(x, y) else x
 	entity.rotation = Angles.moveToward(
@@ -949,6 +959,7 @@ function UnitComp.playerControllable(entity: any): boolean
 	return not (isLogicAI(ai) and ai.controller ~= nil and ai.controller.block.privileged)
 end
 
+@native
 function UnitComp.targetable(entity: any, targeter: any): boolean
 	return entity.type:isTargetable(entity, targeter)
 end
@@ -1058,6 +1069,7 @@ function UnitComp.updateDrowning(entity: any)
 end
 
 -- update()'s bounds: a unit past the edge is pushed back, a grounded one is held in, and one far outside dies.
+@native
 local function updateBounds(entity: any, Vars: any)
 	local world, rules = Vars.world, Vars.state.rules
 	local bot, left, top, right = 0, 0, world:unitHeight(), world:unitWidth()
@@ -1161,6 +1173,7 @@ local function updateFalling(entity: any)
 	end
 end
 
+@native
 function UnitComp.update(entity: any)
 	local Vars = vars()
 	local net, state = Vars.net, Vars.state
@@ -1344,6 +1357,7 @@ function UnitComp.update(entity: any)
 	end
 end
 
+@native
 function UnitComp.shouldUpdateController(_entity: any): boolean
 	return true
 end
@@ -1471,6 +1485,7 @@ function UnitComp.draw(entity: any)
 	entity.type:draw(entity)
 end
 
+@native
 function UnitComp.isPlayer(entity: any): boolean
 	return isPlayer(entity.controller)
 end

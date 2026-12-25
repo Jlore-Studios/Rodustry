@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/comp/SyncComp.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the generated methods are empty here, and EntityProcess fills them in.
 
@@ -65,6 +64,7 @@ end
 
 function SyncComp.handleSyncHidden(_entity: any) end
 
+@native
 function SyncComp.update(entity: any)
 	-- interpolate the player if:
 	-- - this is a client and the entity is everything except the local player

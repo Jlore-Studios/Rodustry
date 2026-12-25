@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: derived from Arc arc-core/src/arc/util/io/Writes.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-10. Changes: b's forms are one method; errors aren't wrapped; see below.
 --
@@ -35,11 +34,13 @@ function Writes.l(self: Writes, hi: number, lo: number)
 end
 
 -- Writes an int.
+@native
 function Writes.i(self: Writes, i: number)
 	self.output:writeInt(i)
 end
 
 -- b(i) writes a byte; b(array) writes the bytes of a buffer, and b(array, offset, length) length of them from offset.
+@native
 function Writes.b(self: Writes, i: number | buffer, offset: number?, length: number?)
 	if type(i) == "number" then
 		self.output:writeByte(i)
@@ -49,16 +50,19 @@ function Writes.b(self: Writes, i: number | buffer, offset: number?, length: num
 end
 
 -- Writes a boolean, as a byte.
+@native
 function Writes.bool(self: Writes, b: boolean)
 	self:b(if b then 1 else 0)
 end
 
 -- Writes a short.
+@native
 function Writes.s(self: Writes, i: number)
 	self.output:writeShort(i)
 end
 
 -- Writes a float.
+@native
 function Writes.f(self: Writes, f: number)
 	self.output:writeFloat(f)
 end

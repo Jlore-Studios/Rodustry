@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/comp/MechComp.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none.
 
@@ -53,6 +52,7 @@ local vars = lazy(function(): any
 	return (require :: any)("../../Vars")
 end)
 
+@native
 function MechComp.update(entity: any)
 	local Vars = vars()
 	local type = entity.type
@@ -117,6 +117,7 @@ function MechComp.drownFloor(entity: any): any
 	return entity:floorOn()
 end
 
+@native
 function MechComp.walkExtend(entity: any, scaled: boolean): number
 	local stride = entity.type.mechStride
 	--now ranges from -maxExtension to maxExtension*3
@@ -146,6 +147,7 @@ function MechComp.rotateMove(entity: any, vec: any)
 	end
 end
 
+@native
 function MechComp.moveAt(entity: any, vector: any, _acceleration: number?)
 	--mark walking state when moving in a controlled manner
 	if not vector:isZero() then

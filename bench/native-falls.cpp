@@ -1,11 +1,14 @@
 // Rodustry: original file (GPL-3.0).
 // Runs bench/native-falls.luau with Luau's own counters in the native code, or with a look every so often at what runs (native-falls.sh).
+// `gain` as the first word runs bench/native-gain.luau instead (native-choose.luau).
 #include "Luau/CodeGen.h"
 #include "Luau/CodeGenOptions.h"
 #include "Luau/Common.h"
+#include "Luau/NativeProtoExecData.h"
 #include "lua.h"
 #include "lualib.h"
 #include "luacode.h"
+#include "lapi.h"
 #include "lstate.h"
 
 #include <cstdio>
@@ -18,9 +21,9 @@
 #include <csignal>
 #include <sstream>
 #include <string>
-#include <sys/time.h>
-#include <ucontext.h>
 #include <sys/stat.h>
+#include <time.h>
+#include <ucontext.h>
 #include <tuple>
 #include <vector>
 
@@ -44,6 +47,13 @@ static int readFile(lua_State* L)
     return 1;
 }
 
+// env(name): a variable of the environment, or nothing.
+static int env(lua_State* L)
+{
+    lua_pushstring(L, getenv(luaL_checkstring(L, 1)));
+    return 1;
+}
+
 static int isKind(lua_State* L, bool folder)
 {
     struct stat found;
@@ -60,6 +70,59 @@ static int isFile(lua_State* L)
 static int isDir(lua_State* L)
 {
     return isKind(L, true);
+}
+
+struct Module
+{
+    std::string name;
+    size_t code, data;
+};
+
+struct Size
+{
+    std::string file, function;
+    int defined;
+    size_t bytes;
+    unsigned instructions;
+};
+
+static std::vector<Module> modules;
+static std::vector<Size> functionSizes;
+
+// The native code of each function in a chunk. One that is made in two places, as where it was inlined, is there once.
+static void addSizes(const std::string& file, Proto* p)
+{
+    if (p->execdata)
+    {
+        const auto& header = Luau::CodeGen::getNativeProtoExecDataHeader(static_cast<const uint32_t*>(p->execdata));
+        functionSizes.push_back({file, p->debugname ? getstr(p->debugname) : "?", p->linedefined, header.nativeCodeSize, header.bytecodeInstructionCount});
+    }
+    for (int i = 0; i < p->sizep; i++)
+        addSizes(file, p->p[i]);
+}
+
+// sizes(module, function): module(file, code, data) for each that has native code, and function(file, name, line, bytes, instructions of bytecode).
+static int sizes(lua_State* L)
+{
+    for (const Module& module : modules)
+    {
+        lua_pushvalue(L, 1);
+        lua_pushstring(L, module.name.c_str());
+        lua_pushnumber(L, double(module.code));
+        lua_pushnumber(L, double(module.data));
+        lua_call(L, 3, 0);
+    }
+    for (const Size& size : functionSizes)
+    {
+        lua_pushvalue(L, 2);
+        lua_pushstring(L, size.file.c_str());
+        lua_pushstring(L, size.function.c_str());
+        lua_pushinteger(L, size.defined);
+        lua_pushnumber(L, double(size.bytes));
+        lua_pushinteger(L, int(size.instructions));
+        lua_call(L, 5, 0);
+    }
+    return 0;
 }
 
 // load(source, name, native, counted): the chunk's function, compiled as a Roblox server does, with counters in it if asked.
@@ -82,7 +145,10 @@ static int load(lua_State* L)
     {
         Luau::CodeGen::CompilationOptions how;
         how.recordCounters = lua_toboolean(L, 4);
-        auto result = Luau::CodeGen::compile(L, -1, how);
+        Luau::CodeGen::CompilationStats stats;
+        auto result = Luau::CodeGen::compile(L, -1, how, &stats);
+        modules.push_back({name, stats.nativeCodeSizeBytes, stats.nativeDataSizeBytes});
+        addSizes(name, clvalue(luaA_toobject(L, -1))->l.p);
         for (auto& failure : result.protoFailures)
             printf("not native: %s:%d %s\n", name.c_str(), failure.line, failure.debugname.c_str());
         lua_pushvalue(L, -1);
@@ -143,6 +209,49 @@ static int counts(lua_State* L)
     return 0;
 }
 
+static std::map<std::pair<Proto*, Proto*>, uint64_t> calls;
+
+// Before each instruction of the interpreter: whether a function begins, and which one called it. One that C calls is nobody's.
+static void onStep(lua_State* L, lua_Debug*)
+{
+    CallInfo* ci = L->ci;
+    if (ci == L->base_ci || !ci->p || ci->savedpc != ci->p->code + 1)
+        return;
+    if (Proto* from = (ci - 1)->p)
+        calls[{from, ci->p}]++;
+}
+
+// step(run): runs it and notes each call from one function to another, in what is interpreted.
+static int step(lua_State* L)
+{
+    luaL_checktype(L, 1, LUA_TFUNCTION);
+    lua_callbacks(L)->debugstep = onStep;
+    lua_singlestep(L, 1);
+    lua_pushvalue(L, 1);
+    lua_call(L, 0, 0);
+    lua_singlestep(L, 0);
+    lua_callbacks(L)->debugstep = nullptr;
+    return 0;
+}
+
+// calls(each): each(file, name, line, file, name, line, how often), the caller first.
+static int eachCall(lua_State* L)
+{
+    for (auto& [pair, count] : calls)
+    {
+        lua_pushvalue(L, 1);
+        for (Proto* p : {pair.first, pair.second})
+        {
+            lua_pushstring(L, getstr(p->source));
+            lua_pushstring(L, p->debugname ? getstr(p->debugname) : "?");
+            lua_pushinteger(L, p->linedefined);
+        }
+        lua_pushnumber(L, double(count));
+        lua_call(L, 7, 0);
+    }
+    return 0;
+}
+
 struct Sample
 {
     Proto* p;
@@ -150,7 +259,8 @@ struct Sample
 };
 
 static lua_State* running;
-static Sample samples[200000];
+static const int kSamples = 2000000;
+static Sample samples[kSamples];
 static volatile int taken;
 static char* low;
 static char* high;
@@ -162,7 +272,7 @@ static bool ours(void* pc)
 
 static void onTime(int, siginfo_t*, void* context)
 {
-    if (taken >= 200000)
+    if (taken >= kSamples)
         return;
     auto& registers = static_cast<ucontext_t*>(context)->uc_mcontext.gregs;
     Sample& sample = samples[taken];
@@ -185,20 +295,32 @@ static void onTime(int, siginfo_t*, void* context)
     taken = taken + 1;
 }
 
-// sample(on)
+// sample(on, us): looks each `us` microseconds, or each 1000. By the clock and not by the processor's time, which the kernel only counts
+// in its own ticks of some milliseconds.
 static int sample(lua_State* L)
 {
-    itimerval every = {};
+    static timer_t timer;
+    static bool made;
+    itimerspec every = {};
     if (lua_toboolean(L, 1))
     {
         running = L;
-        struct sigaction action = {};
-        action.sa_sigaction = onTime;
-        action.sa_flags = SA_SIGINFO | SA_RESTART;
-        sigaction(SIGPROF, &action, nullptr);
-        every.it_interval.tv_usec = every.it_value.tv_usec = 1000;
+        if (!made)
+        {
+            struct sigaction action = {};
+            action.sa_sigaction = onTime;
+            action.sa_flags = SA_SIGINFO | SA_RESTART;
+            sigaction(SIGPROF, &action, nullptr);
+            sigevent event = {};
+            event.sigev_notify = SIGEV_SIGNAL;
+            event.sigev_signo = SIGPROF;
+            if (timer_create(CLOCK_MONOTONIC, &event, &timer) != 0)
+                luaL_error(L, "no timer");
+            made = true;
+        }
+        every.it_interval.tv_nsec = every.it_value.tv_nsec = luaL_optinteger(L, 2, 1000) * 1000;
     }
-    setitimer(ITIMER_PROF, &every, nullptr);
+    timer_settime(timer, 0, &every, nullptr);
     return 0;
 }
 
@@ -242,10 +364,11 @@ int main(int argc, char** argv)
     Luau::CodeGen::create(L);
     luaL_openlibs(L);
     static const luaL_Reg host[] = {
-        {"readFile", readFile}, {"isFile", isFile}, {"isDir", isDir}, {"load", load}, {"counts", counts}, {"sample", sample}, {"samples", eachSample}, {nullptr, nullptr}};
+        {"readFile", readFile}, {"isFile", isFile}, {"isDir", isDir}, {"load", load}, {"counts", counts}, {"sample", sample}, {"samples", eachSample}, {"sizes", sizes}, {"step", step}, {"calls", eachCall}, {"env", env}, {nullptr, nullptr}};
     // As Roblox does. Without it no function may take a library's functions for what they are, and each leaves at its first.
     luaL_sandbox(L);
-    std::ifstream file("bench/native-falls.luau");
+    bool gain = argc > 1 && strcmp(argv[1], "gain") == 0;
+    std::ifstream file(gain ? "bench/native-gain.luau" : "bench/native-falls.luau");
     std::stringstream text;
     text << file.rdbuf();
     std::string source = text.str();
@@ -253,16 +376,16 @@ int main(int argc, char** argv)
     char* bytecode = luau_compile(source.data(), source.size(), nullptr, &size);
     lua_State* thread = lua_newthread(L);
     luaL_sandboxthread(thread);
-    int failed = luau_load(thread, "=bench/native-falls.luau", bytecode, size, 0);
+    int failed = luau_load(thread, gain ? "=bench/native-gain.luau" : "=bench/native-falls.luau", bytecode, size, 0);
     free(bytecode);
     // What the script gets: these functions, and the words after its name.
     lua_newtable(thread);
     luaL_register(thread, nullptr, host);
     lua_newtable(thread);
-    for (int i = 1; i < argc; i++)
+    for (int i = gain ? 2 : 1; i < argc; i++)
     {
         lua_pushstring(thread, argv[i]);
-        lua_rawseti(thread, -2, i);
+        lua_rawseti(thread, -2, gain ? i - 1 : i);
     }
     if (failed || lua_resume(thread, nullptr, 2) != 0)
     {

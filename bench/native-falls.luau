@@ -89,7 +89,7 @@ local function printTimes()
 		local kind = if helper == "" then "native code" elseif helper == "main" then "the interpreter" else helper
 		kinds[kind] = (kinds[kind] or 0) + 1
 		modules[module] = (modules[module] or 0) + 1
-		local key = `{module}:{line} {name}`
+		local key = `{module}:{line - 1} {name}`
 		functions[key] = (functions[key] or 0) + 1
 		if kind == "the interpreter" then
 			interpreted[module] = (interpreted[module] or 0) + 1
@@ -134,7 +134,9 @@ local function printFalls()
 	local rows: { [string]: Row } = {}
 	local function count(sign: number)
 		host.counts(function(kind: number, file: string, name: string, defined: number, line: number, hits: number)
-			local key = `{short(file)}:{defined} {name}`
+			-- The loader puts a line of its own before a module's first.
+			line -= 1
+			local key = `{short(file)}:{defined - 1} {name}`
 			local row: Row = rows[key]
 			if row == nil then
 				row = { name = key, exits = 0, falls = 0, blocks = 0, lines = {} }

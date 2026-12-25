@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/comp/BuildingComp.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-12. Changes: the renames listed below; repeatProximity is added.
 
@@ -619,6 +618,7 @@ function BuildingComp.addPlan(entity: any, checkPrevious: boolean, ignoreConditi
 	data.plans:addFirst(BlockPlan.new(tile.x, tile.y, Num.int16(entity.rotation), toAdd, config))
 end
 
+@native
 function BuildingComp.findClosestEdge(entity: any, to: any, solid: (any) -> boolean): any
 	if to == nil then
 		return nil
@@ -726,6 +726,7 @@ function BuildingComp.calculateHeat(entity: any, sideHeat: { number }, cameFrom:
 end
 
 -- Sets the time scale of the building to the given intensity, unless it's above that value
+@native
 function BuildingComp.applyBoost(entity: any, intensity: number, duration: number)
 	if not entity.block.canOverdrive then
 		return
@@ -759,6 +760,7 @@ function BuildingComp.applyHealSuppression(entity: any, amount: number, suppress
 	entity.suppressColor = if suppressColor == nil then Pal.sapBullet else suppressColor
 end
 
+@native
 function BuildingComp.isHealSuppressed(entity: any): boolean
 	return entity.block.suppressable and Time.time <= entity.healSuppressionTime
 end
@@ -829,10 +831,12 @@ function BuildingComp.relativeTo(entity: any, a: any, b: number?): number
 	return -1
 end
 
+@native
 function BuildingComp.relativeToEdge(entity: any, other: any): number
 	return entity:relativeTo(Edges().getFacingEdge(other, entity.tile))
 end
 
+@native
 local function side(entity: any, turn: number): any
 	local trns = entity.block.size // 2 + 1
 	local d = Geometry.d4(entity.rotation + turn)
@@ -840,6 +844,7 @@ local function side(entity: any, turn: number): any
 end
 
 -- Multiblock front.
+@native
 function BuildingComp.front(entity: any): any
 	return side(entity, 0)
 end
@@ -949,6 +954,7 @@ function BuildingComp.sleep(entity: any)
 end
 
 -- Call when this entity is updating. This wakes it up.
+@native
 function BuildingComp.noSleep(entity: any)
 	-- a building that never slept has no sleepTime of its own (Building.luau)
 	if entity.sleepTime ~= 0 then
@@ -962,6 +968,7 @@ function BuildingComp.noSleep(entity: any)
 end
 
 -- Returns the version of this Building IO code.
+@native
 function BuildingComp.version(_entity: any): number
 	return 0
 end
@@ -1048,6 +1055,7 @@ function BuildingComp.shouldConsume(entity: any): boolean
 	return entity.enabled
 end
 
+@native
 function BuildingComp.productionValid(_entity: any): boolean
 	return true
 end
@@ -1209,6 +1217,7 @@ function BuildingComp.itemsWanted(other: any): (any, any)
 end
 
 -- other:acceptItem(entity, item), by what itemsWanted said of it.
+@native
 local function takesItem(entity: any, other: any, filter: any, most: any, item: any, slot: number): boolean
 	if filter and not filter[slot] then
 		return false
@@ -1287,6 +1296,7 @@ BuildingComp.takersOf = takersOf
 -- scaling is 2 when left out. outputDir is the output liquid direction relative to rotation, or -1 to use any
 -- direction.
 -- Not in upstream: returns whether any went anywhere, which it will again (idleFor).
+@native
 function BuildingComp.dumpLiquid(entity: any, liquid: any, scaling: number?, outputDir: number?): boolean
 	local liquids, slot = entity.liquids, liquid.id + 1
 	local held = liquids.liquids[slot]
@@ -1632,6 +1642,7 @@ function BuildingComp.dumpBlocked(entity: any, only: any?): boolean
 end
 
 -- Try dumping a specific item near the building, or, with nil, any item.
+@native
 function BuildingComp.dump(entity: any, todump: any?): boolean
 	local items, size = entity.items, entity.proximity.size
 	if
@@ -1702,6 +1713,7 @@ function BuildingComp.dump(entity: any, todump: any?): boolean
 	return false
 end
 
+@native
 function BuildingComp.incrementDump(entity: any, prox: number)
 	-- this is possible if transferring an item changed a block
 	if prox ~= 0 then
@@ -1733,6 +1745,7 @@ end
 
 -- Called after this building is created in the world. May be called multiple times, or when adjacent buildings change.
 --TODO ??? this is just onProximityUpdate ?
+@native
 function BuildingComp.onProximityAdded(entity: any)
 	if entity.power ~= nil then
 		entity:updatePowerGraph()
@@ -1740,6 +1753,7 @@ function BuildingComp.onProximityAdded(entity: any)
 end
 
 -- Called when anything adjacent to this building is placed/removed, including itself.
+@native
 function BuildingComp.onProximityUpdate(entity: any)
 	Idle.changed(entity)
 	entity:noSleep()
@@ -1774,6 +1788,7 @@ function BuildingComp.conductsTo(entity: any, _other: any): boolean
 end
 
 -- Whether power goes from a building to this neighbor, whatever their teams and lasers are.
+@native
 local function conducts(entity: any, block: any, other: any): boolean
 	return other ~= nil
 		and other.power ~= nil
@@ -2326,6 +2341,7 @@ function BuildingComp.shouldHideConfigure(_entity: any, _player: any): boolean
 	return false
 end
 
+@native
 function BuildingComp.checkSolid(_entity: any): boolean
 	return false
 end
@@ -2496,6 +2512,7 @@ function BuildingComp.removeFromProximity(entity: any)
 end
 
 -- What updateProximity does once it knows the neighbors.
+@native
 local function proximityUpdated(entity: any)
 	Idle.changed(entity)
 	entity:onProximityAdded()
@@ -2529,6 +2546,7 @@ local function proximityUpdated(entity: any)
 end
 
 -- Upstream gathers the neighbors in a set, to prevent duplicates. A building has few: a look through the list is quicker.
+@native
 function BuildingComp.updateProximity(entity: any)
 	local proximity = entity.proximity
 	proximity:clear()
@@ -2576,6 +2594,7 @@ function BuildingComp.canConsume(entity: any): boolean
 end
 
 -- Scaled delta.
+@native
 function BuildingComp.delta(entity: any): number
 	return f32(Time.delta * entity.timeScale)
 end
@@ -2664,6 +2683,7 @@ local LEAST_EDELTA = f32(0.00000001)
 -- Every building runs this every tick, so it takes each method from the class: a building is a large table, and looking
 -- there first for what it never holds costs more than the call. For the same reason upstream's steps go by locals here, and each
 -- field is written once, but for a consumer that is asked: it may go by them.
+@native
 function BuildingComp.updateConsumption(entity: any)
 	local block = entity.block
 	local class = getmetatable(entity)
@@ -3133,6 +3153,7 @@ function BuildingComp.checkAllowUpdate(entity: any)
 end
 
 -- @Final: a block's building overrides updateTile.
+@native
 function BuildingComp.update(entity: any)
 	--TODO refactor to separate loop?
 	local left = f32(entity.timeScaleDuration - Time.delta)

@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: original file (GPL-3.0).
 -- Conveyors that are passed over. In a base that works, nearly every update of a conveyor moves each of its items by a whole
 -- step and does nothing else, or, where a line has backed up, nothing at all. Groups.build passes over such a conveyor
@@ -134,6 +133,7 @@ local function waits(self: any): boolean
 end
 
 -- After an update: has it passed over if it can be. `still` says that the update changed nothing but clogHeat.
+@native
 function BeltRest.after(self: any, len: number, still: boolean)
 	if not Idle.turn(self) then
 		return
@@ -234,6 +234,7 @@ function BeltRest.catchUp(self: any, idle: Idle.Idle, from: number, to: number)
 end
 
 -- Has it hold what it would if it had all its updates.
+@native
 function BeltRest.settle(self: any)
 	if self.belt ~= MOVING then
 		Idle.settled(self)

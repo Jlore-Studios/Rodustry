@@ -57,22 +57,30 @@ machine's. That finds changes of a tenth, and with `--runs 6` one of a few perce
 
 The bench calls the API's `settleClasses`, as a server should once it has a world.
 
-Lune compiles every module to native code. A Roblox server interprets each one that doesn't say `--!native`. So the
-bench has its own loader (`loader.luau`), which does as Roblox does. `--as native` shows what native code everywhere would
-give, which is also what `lune run` does with the port, and `--as none` what no native code would.
+Lune compiles every module to native code. A Roblox server interprets all but what says `--!native` before a module or `@native` before a
+function. So the bench has its own loader (`loader.luau`), which does as Roblox does. `--as native` shows what native code everywhere would
+give, and `--as none` what no native code would. (`lune run` by itself does with a module that has `@native` as Roblox does, too.)
 
-### Which modules say `--!native`
+### Which functions say `@native`
 
-Those that take most of a server's tick, and no others: native code is about 20 times the size of a module's bytecode, and
-Roblox stops compiling at a limit on memory that it doesn't publish. (`debug.dumpcodesize()` on a server says how much is in use.)
-All of the modules of `src` would be 69 MB or more. The 136 that say it are about 13.3 MB, and native code everywhere would give
-next to nothing more. To compile them takes a server a second.
+Those that are worth most for each byte, and no others. Roblox stops compiling at a limit on memory that it doesn't publish, and interprets
+the rest without a word. (`debug.dumpcodesize()` in a server's command bar says how much is in use.) All of `src` would be 77 MB. The 410 functions
+that say it are 2.2 MB in 99 modules, and a tick takes 1.00 to 1.05 of what it took with `--!native` before 145 whole modules, 14.5 MB.
 
-A module joins them when `sh bench/native-falls.sh <name> 200 time` has it high in the interpreter's part, and it takes clearly less for each 100
-of all the others with the directive than without (`native-falls.luau` says how to ask). What counts numbers in loops takes half or less.
-What mostly calls methods and reads fields takes as long as before, however hot it is, and isn't worth its memory. The small helpers
-that everything calls matter most: `java/Num` alone, at 38 KB, gave a tenth or more. The profiler can't see them, since their
-tables are frozen. `sh bench/native-size.sh` prints what a module costs.
+```sh
+lune run bench/native-choose measure          # what each function gains and costs, in twelve scenes. x64 Linux, g++, four minutes
+lune run bench/native-choose                  # the functions by what they are worth, and what 0.5 to 8 MB give in each scene
+lune run bench/native-choose mark --mb 2.25   # writes @native before those that fit, and takes every other one away
+```
+
+**Don't write one by hand**: the next `mark` takes it away. For a function that no scene runs, add a scene to `SCENES`. **The most that all may take** is
+`LIMIT` in `nativesize.luau`, and `tests/NativeSize.spec.luau` holds it. To lower it, change it there and `mark` with a little less.
+
+- **A call over the border costs**: from native code to native code it takes some 13 ns, to an interpreted function 21 to 24, and from the interpreter into
+  native code 30 to 33, more than the 25 between two that are both interpreted. So a small function that is called often is worth it with its
+  callers and not alone, and the choice counts the calls. Chosen without them, 2 MB were 7 to 13 in 100 slower than everything, and with them 0 to 5.
+- What counts numbers in loops takes half or less. What mostly calls methods and reads fields gains little, however hot it is.
+- `sh bench/native-size.sh` prints what a module costs. `sh bench/native-falls.sh <name> 200 time` says where the time goes.
 
 ### Whether it really runs natively
 

@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: derived from Mindustry core/src/mindustry/ai/types/CommandAI.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-23. Changes: overloads are optional arguments; command's and commandQueue's fields take Field.
 
@@ -110,6 +109,7 @@ function CommandAI.command(self: CommandAI, command: any)
 	end
 end
 
+@native
 function CommandAI.hasStance(self: CommandAI, stance: any?): boolean
 	return stance ~= nil and self.stances:get(stance.id)
 end
@@ -250,6 +250,7 @@ function CommandAI.updateUnit(self: CommandAI)
 	end
 end
 
+@native
 function CommandAI.shouldBoost(self: CommandAI): boolean
 	return self:hasStance(UnitStance.boost) or self.commandField == UnitCommand.enterPayloadCommand
 end
@@ -729,6 +730,7 @@ function CommandAI.afterRead(self: CommandAI, _unit: any)
 	end
 end
 
+@native
 function CommandAI.shouldFire(self: CommandAI): boolean
 	return not self:hasStance(UnitStance.holdFire)
 end
@@ -766,6 +768,7 @@ function CommandAI.nearAttackTarget(self: CommandAI, x: number, y: number, range
 	return target ~= nil and target:within(x, y, f32(f32(range + 3) + AIController.sizeOf(target) / 2))
 end
 
+@native
 function CommandAI.retarget(self: CommandAI): boolean
 	-- retarget faster when there is an explicit target
 	return self.timer:get(timerTarget, if self.attackTarget ~= nil then 10 else 20)

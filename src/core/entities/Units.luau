@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/Units.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-23. Changes: overloads by their arguments.
 
@@ -217,6 +216,7 @@ end
 
 -- Validates a target, for something of a team at a position: whether the target is invalid. range is the maximum
 -- distance from the target the targeter can be for it to be valid.
+@native
 function Units.invalidateTarget(target: any?, a: any, b: number, c: number?, d: number?): boolean
 	if c == nil then
 		return Units.invalidateTarget(target, a.team, a.x, a.y, b)
@@ -410,6 +410,7 @@ function Units.closestEnemy(team: any, x: number, y: number, range: number, pred
 	cpriority = -99999
 
 	local size, range2 = f32(range * 2), f32(range * range)
+	@native
 	local function consider(e: any)
 		-- Upstream asks this last. None of the questions changes anything, and most units aren't nearer than one that was found.
 		local dx, dy = f32(e.x - x), f32(e.y - y)
@@ -448,6 +449,7 @@ function Units.bestEnemy(team: any, x: number, y: number, range: number, predica
 	cpriority = -99999
 
 	local size, plain = f32(range * 2), sort == UnitSorts.closest
+	@native
 	local function consider(e: any)
 		-- Upstream asks this with the rest of it. How far a unit is comes first, as in closestEnemy.
 		local dx, dy = f32(x - e.x), f32(y - e.y)
@@ -573,7 +575,7 @@ function Units.nearby(a: any, b: any, c: number?, d: any, e: any, f: Cons?)
 	elseif f == nil then
 		local x, y, radius, cons = b, c :: number, d :: number, e :: Cons
 		local size = f32(radius * 2)
-		Units.nearby(a, f32(x - radius), f32(y - radius), size, size, function(unit: any)
+		Units.nearby(a, f32(x - radius), f32(y - radius), size, size, @native function(unit: any)
 			if unit:within(x, y, f32(radius + f32(unit.hitSize / 2))) then
 				cons(unit)
 			end

@@ -490,6 +490,7 @@ local function checkLinks(self: any): any
 	return build
 end
 
+@native
 function ItemBridgeBuild.updateTile(self: any)
 	local block = self.block
 	if self:timer(block.timerCheckMoved, 30) then
@@ -703,6 +704,7 @@ end
 -- checkAccept(source, Vars.world:tile(self.link)), which a building beside it asks in nearly each of its updates. The answers are
 -- kept with what BuildingComp keeps of the neighbors, until some bridge changes: ItemBridge.changes at the time, and then
 -- for each source the building, where it stood and the answer.
+@native
 local function accepts(self: any, source: any): boolean
 	local near = self.near
 	local known: { any } = near and near.accepts
@@ -725,6 +727,7 @@ local function accepts(self: any, source: any): boolean
 end
 ItemBridge.accepts = accepts
 
+@native
 function ItemBridgeBuild.acceptItem(self: any, source: any, _item: any): boolean
 	local block = self.block
 	return block.hasItems
@@ -767,6 +770,7 @@ function ItemBridgeBuild.canDumpLiquid(self: any, to: any, _liquid: any): boolea
 	return self:checkDump(to)
 end
 
+@native
 function ItemBridgeBuild.acceptLiquid(self: any, source: any, liquid: any): boolean
 	local block, liquids = self.block, self.liquids
 	return block.hasLiquids
@@ -832,6 +836,7 @@ function ItemBridgeBuild.checkDump(self: any, to: any): boolean
 	return rel ~= rel2
 end
 
+@native
 function ItemBridgeBuild.shouldConsume(self: any): boolean
 	return self.hadValidLink and self.enabled
 end

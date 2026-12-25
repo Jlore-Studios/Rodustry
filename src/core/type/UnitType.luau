@@ -815,6 +815,7 @@ function UnitType.hasWeapons(self: UnitType): boolean
 	return self.weapons.size > 0
 end
 
+@native
 function UnitType.isTargetable(self: UnitType, unit: any, _targeter: any): boolean
 	return self.targetable or (self.vulnerableWithPayloads and is(unit, "PayloadComp") and unit:hasPayload())
 end
@@ -878,6 +879,7 @@ function UnitType.allowCommand(self: UnitType, _unit: any, command: any): boolea
 	return self.commands:contains(command)
 end
 
+@native
 function UnitType.update(_self: UnitType, _unit: any) end
 
 function UnitType.updatePayload(_self: UnitType, _unit: any, _unitHolder: any, _buildingHolder: any) end
@@ -981,6 +983,7 @@ function UnitType.display(self: UnitType, unit: any, table_: any)
 end
 
 -- @return whether this block supports a specific environment.
+@native
 function UnitType.supportsEnv(self: UnitType, env: number): boolean
 	return bit32.band(self.envEnabled, env) ~= 0
 		and bit32.band(self.envDisabled, env) == 0

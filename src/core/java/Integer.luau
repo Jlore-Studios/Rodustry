@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: original file (GPL-3.0).
 -- java.lang.Integer's statics that upstream calls, and Java's int operators that bit32 doesn't give as Java does
 -- (CLAUDE.md, rule 3). bit32 works on unsigned 32-bit numbers and takes a shift count as it is; Java's ints are signed,
@@ -25,6 +24,7 @@ Integer.MAX_VALUE = 2147483647
 Integer.SIZE = 32
 
 -- a << n: n mod 32, as Java takes it.
+@native
 function Integer.shl(a: number, n: number): number
 	return int32(lshift(a, band(n, 31)))
 end
@@ -39,10 +39,12 @@ function Integer.ushr(a: number, n: number): number
 	return int32(rshift(a, band(n, 31)))
 end
 
+@native
 function Integer.band(a: number, b: number): number
 	return int32(band(a, b))
 end
 
+@native
 function Integer.bor(a: number, b: number): number
 	return int32(bor(a, b))
 end

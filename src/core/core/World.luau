@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: derived from Mindustry core/src/mindustry/core/World.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-12. Changes: the inner contexts are tables of functions; a host may rest at each row of a map; a load finds a building's neighbors once.
 
@@ -73,6 +72,7 @@ local function darkRadius(): number
 end
 
 -- Java's Math.round(float): the closest int, ties rounding up. Used for world-to-tile coordinates.
+@native
 local function roundFloat(value: number): number
 	return Num.toInt(math.floor(f32(value) + 0.5))
 end
@@ -230,6 +230,7 @@ function World.isAccessible(self: World, x: number, y: number): boolean
 		or not self:wallSolid(x + 1, y)
 end
 
+@native
 function World.width(self: World): number
 	return self.tiles.width
 end
@@ -238,10 +239,12 @@ function World.height(self: World): number
 	return self.tiles.height
 end
 
+@native
 function World.unitWidth(self: World): number
 	return self:width() * tilesize()
 end
 
+@native
 function World.unitHeight(self: World): number
 	return self:height() * tilesize()
 end
@@ -263,6 +266,7 @@ function World.floorWorld(self: World, x: number, y: number): any
 end
 
 -- tile(x, y) reads the grid; tile(pos) unpacks a packed position first.
+@native
 function World.tile(self: World, a: any, b: number?): any
 	if b ~= nil then
 		return self.tiles:get(a, b)
@@ -294,11 +298,13 @@ function World.rawTile(self: World, x: number, y: number): any
 	return self.tiles:getn(x, y)
 end
 
+@native
 function World.tileWorld(self: World, x: number, y: number): any
 	return self:tile(roundFloat(x / tilesize()), roundFloat(y / tilesize()))
 end
 
 -- buildWorld(x, y) reads the grid; buildWorld(position) reads the position's world coordinates first.
+@native
 function World.buildWorld(self: World, a: any, b: number?): any
 	if type(a) == "table" then
 		return self:buildWorld(a:getX(), a:getY())
@@ -316,6 +322,7 @@ function World.unconv(coord: number): number
 	return coord * tilesize()
 end
 
+@native
 function World.toTile(coord: number): number
 	return roundFloat(coord / tilesize())
 end

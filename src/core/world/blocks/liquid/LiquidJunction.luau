@@ -57,6 +57,7 @@ end
 
 -- Who stands behind it, seen from a source. Kept with what BuildingComp keeps of the neighbors: for each source the building, where it
 -- stood and who that is. Only one of its own team is kept: when another team builds there, or nobody does, this isn't told.
+@native
 local function behind(self: any, source: any): any
 	local near = self.near
 	local known: { any } = near and near.behind
@@ -98,6 +99,7 @@ function LiquidJunctionBuild.getLiquidDestination(self: any, source: any, liquid
 end
 
 -- Whether x is a LiquidJunction: its class, or a superclass of its class, is LiquidJunction.
+@native
 function LiquidJunction.instanceOf(x: any): boolean
 	local mt = getmetatable(x)
 	while mt ~= nil do

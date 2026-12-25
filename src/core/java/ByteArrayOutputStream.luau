@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: original file (GPL-3.0).
 -- java.io.ByteArrayOutputStream: an OutputStream into a buffer that grows (a byte[]; InputStream's header says how the
 -- stream modules translate Java). Its protected fields buf and count are fields here too, which subclasses (Arc's
@@ -41,6 +40,7 @@ local function ensureCapacity(self: ByteArrayOutputStream, minCapacity: number)
 end
 
 -- Not Java's: makes room for `size` bytes more and returns where in buf they are to be written.
+@native
 function ByteArrayOutputStream.room(self: ByteArrayOutputStream, size: number): number
 	local at = self.count
 	if at + size > buffer.len(self.buf) then
@@ -51,6 +51,7 @@ function ByteArrayOutputStream.room(self: ByteArrayOutputStream, size: number): 
 end
 
 -- write(b) of a number writes its low 8 bits; of a buffer, all of it; write(b, off, len) writes b[off, off + len).
+@native
 function ByteArrayOutputStream.write(self: ByteArrayOutputStream, b: number | buffer, off: number?, len: number?)
 	if type(b) == "number" then
 		local count = self.count

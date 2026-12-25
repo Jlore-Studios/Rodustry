@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: original file (GPL-3.0).
 -- What drives a Tower Defense enemy: it walks the path to its end and pays no attention to anything else. It neither
 -- targets nor shoots. What it does on reaching the core is the mode's to say.
@@ -48,6 +47,7 @@ function PathAI.instanceOf(x: any): boolean
 	return AIController.isA(x, PathAI)
 end
 
+@native
 function PathAI.updateTargeting(_self: any) end
 
 -- By class: whether its units move and turn as UnitComp and VelComp have it.
@@ -65,6 +65,7 @@ local function isPlain(class: any): boolean
 	return known
 end
 
+@native
 function PathAI.updateMovement(self: any)
 	local unit, path, config = self.unit, self.path, self.config
 	local x, y = unit.x, unit.y

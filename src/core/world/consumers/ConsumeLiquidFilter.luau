@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: derived from Mindustry core/src/mindustry/world/consumers/ConsumeLiquidFilter.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-23. Changes: update(build) is updateBuilding.
 
@@ -88,6 +87,7 @@ function ConsumeLiquidFilter.efficiencyMultiplier(self: ConsumeLiquidFilter, bui
 	return if liq == nil then 0 else self:liquidEfficiencyMultiplier(liq)
 end
 
+@native
 function ConsumeLiquidFilter.getConsumed(self: ConsumeLiquidFilter, build: any): any?
 	-- The amounts first, straight from the module: most are 0, and asking the filter costs far more. A filter only
 	-- answers, so the order can't be seen.

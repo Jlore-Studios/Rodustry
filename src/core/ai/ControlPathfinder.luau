@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: derived from Mindustry core/src/mindustry/ai/ControlPathfinder.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the thread's loop runs in the game update, on PathClock.
 
@@ -114,6 +113,7 @@ local function enemySolid(team: number, tile: number): number
 	return if teamOf(tile) ~= team and teamOf(tile) ~= 0 and solidTile(tile) then wallImpassableCap else 0
 end
 
+@native
 function ControlPathfinder.costGround(team: number, tile: number): number
 	-- deep is impassable
 	if allDeep(tile) or ownSolid(team, tile) then
@@ -221,6 +221,7 @@ local nextOffsets = {
 local FieldIndex = {}
 ControlPathfinder.FieldIndex = FieldIndex
 
+@native
 function FieldIndex.get(pos: number, costId: number, team: number): (number, number)
 	return bor(band(costId, 0xFF), lshift(band(team, 0xFF), 8)), band(pos, 0xFFFFFFFF)
 end
@@ -698,6 +699,7 @@ end
 -- Upstream asks nearPassable of each tile on the way and, in overlap, of the four around it. This asks it in place, and
 -- not again of a tile that holds the same as the last one it passed: a unit does this up to 30 times when it looks for
 -- its next target.
+@native
 local function raycastRect(
 	initialCost: number,
 	startX: number,
@@ -894,6 +896,7 @@ local function loop(self: ControlPathfinder)
 end
 
 -- An update's share of the thread's work.
+@native
 local function resume(self: ControlPathfinder)
 	local thread = self.thread or coroutine.create(loop)
 	self.thread = thread
@@ -2537,6 +2540,7 @@ local function recalculatePath(self: ControlPathfinder, request: PathRequest)
 	)
 end
 
+@native
 local function getCost(self: ControlPathfinder, cache: FieldCache, x: number, y: number, requeue: boolean): number
 	local field = cache.fields:get(x // clusterSize + (y // clusterSize) * self.cwidth)
 	if field == nil then

@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: derived from Mindustry core/src/mindustry/world/modules/LiquidModule.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-18. Changes: data and storage; the current field is currentField.
 
@@ -175,6 +174,7 @@ function LiquidModule.clear(self: LiquidModule)
 	end
 end
 
+@native
 function LiquidModule.add(self: LiquidModule, liquid: any, amount: number)
 	local liquids, slot = self.liquids, liquid.id + 1
 	local held = liquids[slot]
@@ -201,6 +201,7 @@ function LiquidModule.handleFlow(self: LiquidModule, liquid: any, amount: number
 	end
 end
 
+@native
 function LiquidModule.remove(self: LiquidModule, liquid: any, amount: number)
 	-- cap to prevent negative removal
 	local taken, least = -f32(amount), -self.liquids[liquid.id + 1]

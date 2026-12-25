@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: derived from Mindustry core/src/mindustry/world/Tile.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-12. Changes: the differences listed below, and setTeams lets a host rest (Threads.rest).
 
@@ -363,6 +362,7 @@ end
 -- relativeTo(Tile) and relativeTo(int, int) on the tile; the static relativeTo(int, int, int, int) and
 -- relativeTo(float, float, float, float) when the receiver is the class. Return relative rotation to a coordinate.
 -- Returns -1 if the coordinate is not near this tile.
+@native
 function Tile.relativeTo(self: any, a: any, b: number?, c: number?): number
 	if type(self) == "number" then
 		-- The static forms, called with numbers: (x, y, cx, cy) sits in (self, a, b, c).
@@ -390,6 +390,7 @@ function Tile.relativeTo(self: any, a: any, b: number?, c: number?): number
 	return Tile.relativeToInt(self.x, self.y, a, b :: number)
 end
 
+@native
 function Tile.relativeToInt(x: number, y: number, cx: number, cy: number): number
 	if x == cx and y == cy - 1 then
 		return 1
@@ -406,6 +407,7 @@ function Tile.relativeToInt(x: number, y: number, cx: number, cy: number): numbe
 	return -1
 end
 
+@native
 function Tile.absoluteRelativeTo(self: Tile, cx: number, cy: number): number
 	-- Very straightforward for odd sizes.
 	if self.blockField.size % 2 == 1 then
@@ -475,15 +477,18 @@ function Tile.inMapArea(self: Tile): boolean
 	return world():isInMapArea(self.x, self.y)
 end
 
+@native
 function Tile.worldx(self: Tile): number
 	return self.x * tilesize()
 end
 
+@native
 function Tile.worldy(self: Tile): number
 	return self.y * tilesize()
 end
 
 -- TODO: this method is misleading and buggy for non-center tiles.
+@native
 function Tile.drawx(self: Tile): number
 	return self:block().offset + self:worldx()
 end
@@ -496,10 +501,12 @@ function Tile.isDarkened(self: Tile): boolean
 	return self.blockField:isDarkened(self)
 end
 
+@native
 function Tile.floor(self: Tile): any
 	return self.floorField
 end
 
+@native
 function Tile.block(self: Tile): any
 	return self.blockField
 end
@@ -517,6 +524,7 @@ function Tile.cblock(self: Tile): any
 	return self.blockField
 end
 
+@native
 function Tile.team(self: Tile): any
 	return self.build == nil and Team.derelict or self.build.team
 end
@@ -536,6 +544,7 @@ function Tile.setTeam(self: any, a: any)
 	end
 end
 
+@native
 function Tile.isCenter(self: Tile): boolean
 	return self.build == nil or self.build.tile == self
 end
@@ -548,6 +557,7 @@ function Tile.centerY(self: Tile): number
 	return self.build == nil and self.y or self.build.tile.y
 end
 
+@native
 function Tile.getTeamID(self: Tile): number
 	return self:team().id
 end
@@ -800,6 +810,7 @@ function Tile.synthetic(self: Tile): boolean
 	return self.blockField:synthetic()
 end
 
+@native
 function Tile.solid(self: Tile): boolean
 	return self.blockField.solid or self.floorField.solid or (self.build ~= nil and self.build:checkSolid())
 end
@@ -809,6 +820,7 @@ function Tile.breakable(self: Tile): boolean
 end
 
 -- Whether the floor on this tile deals damage or can be drowned on.
+@native
 function Tile.dangerous(self: Tile): boolean
 	return not self.blockField.solid and (self.floorField:isDeep() or self.floorField:damages())
 end
@@ -911,6 +923,7 @@ function Tile.wallDrop(self: Tile): any
 	return nil
 end
 
+@native
 function Tile.shouldSaveData(self: Tile): boolean
 	return self.floorField.saveData or self.overlayField.saveData or self.blockField.saveData
 end
@@ -923,6 +936,7 @@ function Tile.staticDarkness(self: Tile): number
 end
 
 -- Whether this tile is solid for legged units.
+@native
 function Tile.legSolid(self: Tile): boolean
 	return self:staticDarkness() >= 2 or (self.floorField.solid and self.blockField == air())
 end
@@ -1068,6 +1082,7 @@ function Tile.displayable(self: Tile): boolean
 		or (self.floorField.liquidDrop ~= nil and self.blockField == air())
 end
 
+@native
 function Tile.getX(self: Tile): number
 	return self:drawx()
 end

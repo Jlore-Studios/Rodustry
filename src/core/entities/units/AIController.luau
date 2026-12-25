@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/units/AIController.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-23. Changes: overloads are optional arguments; target's and fallback's fields take Field.
 
@@ -69,6 +68,7 @@ local function commandAI(): any
 end
 
 -- Whether x's class is class, or extends it.
+@native
 function AIController.isA(x: any, class: any): boolean
 	if type(x) ~= "table" then
 		return false
@@ -88,6 +88,7 @@ function AIController.instanceOf(x: any): boolean
 end
 
 -- `x instanceof Sized s ? s.hitSize() : 0`, whichever of a unit, a bullet or a building x is.
+@native
 function AIController.sizeOf(x: any): number
 	return if x.hitSize ~= nil then Sized.hitSize(x) else 0
 end
@@ -181,10 +182,12 @@ function AIController.fallback(_self: AIController): any?
 	return nil
 end
 
+@native
 function AIController.useFallback(_self: AIController): boolean
 	return false
 end
 
+@native
 function AIController.updateVisuals(self: AIController)
 	local unit = self.unit
 	if unit:isFlying() then
@@ -205,6 +208,7 @@ function AIController.updateTargeting(self: AIController)
 end
 
 -- For ground units: Looks at the target, or the movement position. Does not apply to non-omni units.
+@native
 function AIController.faceTarget(self: AIController)
 	local unit, target = self.unit, self.targetField
 	if unit.type.omniMovement or is(unit, "MechComp") then
@@ -227,6 +231,7 @@ function AIController.faceMovement(self: AIController)
 	end
 end
 
+@native
 function AIController.invalid(self: AIController, target: any?): boolean
 	local unit = self.unit
 	return Units.invalidateTarget(target, unit.team, unit.x, unit.y)
@@ -261,6 +266,7 @@ function AIController.targetInvalidated(self: AIController)
 	self.timer:reset(timerTarget, -1)
 end
 
+@native
 function AIController.updateWeapons(self: AIController)
 	local unit = self.unit
 	-- of its turn, which only a mount that aims or looks asks for
@@ -396,6 +402,7 @@ function AIController.shouldFire(_self: AIController): boolean
 	return true
 end
 
+@native
 function AIController.shouldShoot(_self: AIController): boolean
 	return true
 end
@@ -439,6 +446,7 @@ function AIController.target(
 	end)
 end
 
+@native
 function AIController.retarget(self: AIController): boolean
 	return self.timer:get(timerTarget, if self.targetField == nil then 40 else 90)
 end

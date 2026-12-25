@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: original file (GPL-3.0).
 -- A quadtree of what doesn't move: BlockRenderer's trees of tiles, whose hitbox stays as it is while they are in one. It finds just what
 -- a QuadTree does, in the same order.

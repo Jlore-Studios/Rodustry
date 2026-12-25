@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/distribution/Conveyor.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-18. Changes: updateTile written out, for speed; conveyors rest (BeltRest.luau).
 
@@ -471,6 +470,7 @@ end
 -- Upstream's, with its small calls written out, since a large map runs it thousands of times a tick: edelta(), noSleep(),
 -- Mathf.clamp and Mathf.approach. len, minitem and mid are locals, and the fields are right whenever another building can
 -- read them, which is in pass.
+@native
 function ConveyorBuild.updateTile(self: any)
 	local len = self.len
 
@@ -648,6 +648,7 @@ end
 
 -- From where a source gives: what acceptItem and handleItem ask Edges, which stays the same until a neighbor comes or goes
 -- (onProximityUpdate). It is the x of the item, or NEVER if none is taken from there.
+@native
 local function sideOf(self: any, source: any): number
 	local facing = Edges.getFacingEdge(source.tile, self.tile)
 	local side = NEVER

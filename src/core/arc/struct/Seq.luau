@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: derived from Arc arc-core/src/arc/struct/Seq.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-10. Changes: translated to Luau.
 
@@ -243,6 +242,7 @@ function Seq.sumf(self: Seq, summer: (any) -> number): number
 end
 
 -- The int sum of summer(item) over the items, wrapped as Java's int sum is.
+@native
 function Seq.sum(self: Seq, summer: (any) -> number): number
 	local sum = 0
 	local i = 1
@@ -481,6 +481,7 @@ function Seq.withCons(self: Seq, cons: (Seq) -> ()): Seq
 end
 
 -- Adds value unless the Seq contains it, and returns whether it did.
+@native
 function Seq.addUnique(self: Seq, value: any): boolean
 	if not self:contains(value) then
 		self:add(value)
@@ -491,6 +492,7 @@ end
 
 -- Adds one to four values, nil among them if passed: Java's add(T), add(T, T), add(T, T, T) and add(T, T, T, T),
 -- each growing the array when its own test says to.
+@native
 function Seq.add(self: Seq, ...: any): Seq
 	local n = select("#", ...)
 	local size = self.size
@@ -587,6 +589,7 @@ function Seq.getFrac(self: Seq, index: number): any
 	return self:get(Mathf.clampInt(Num.toInt(f32(index * self.size)), 0, self.size - 1))
 end
 
+@native
 function Seq.get(self: Seq, index: number): any
 	if index >= self.size or index < 0 then
 		outOfBounds(`index can't be >= size: {index} >= {self.size}`)
@@ -639,6 +642,7 @@ function Seq.containsAll(self: Seq, seq: Seq, identity: boolean?): boolean
 end
 
 -- Whether the Seq contains value, compared with equals unless identity is true or value is nil.
+@native
 function Seq.contains(self: Seq, value: any, identity: boolean?): boolean
 	local items = self.items
 	local i = self.size
@@ -834,6 +838,7 @@ function Seq.pop(self: Seq, constructor: (() -> any)?): any
 end
 
 -- The last item.
+@native
 function Seq.peek(self: Seq): any
 	if self.size == 0 then
 		error("IllegalStateException: Array is empty.", 0)
@@ -857,6 +862,7 @@ function Seq.firstOpt(self: Seq): any
 	return self.items[1]
 end
 
+@native
 function Seq.isEmpty(self: Seq): boolean
 	return self.size == 0
 end
@@ -865,6 +871,7 @@ function Seq.any(self: Seq): boolean
 	return self.size > 0
 end
 
+@native
 function Seq.clear(self: Seq): Seq
 	local items = self.items
 	for i = 1, self.size do
@@ -979,6 +986,7 @@ function Seq.retainAll(self: Seq, predicate: (any) -> boolean): Seq
 end
 
 -- How many items pass predicate.
+@native
 function Seq.count(self: Seq, predicate: (any) -> boolean): number
 	local count = 0
 	local i = 1
@@ -1192,7 +1200,7 @@ end
 -- for i, item in seq: i from 0, reading size and items as it goes, as Java's iterator does.
 Seq.__iter = function(self: Seq): () -> (number?, any)
 	local index = 0
-	return function()
+	return @native function()
 		if index >= self.size then
 			return nil, nil
 		end

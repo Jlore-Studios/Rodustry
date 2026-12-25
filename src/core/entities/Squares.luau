@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: original file (GPL-3.0).
 -- Which teams have anybody in which part of the world. Whoever looks for an enemy asks here first, and then only the trees of
 -- those teams that can have one in reach: in a round with 16 teams, most looks go through 15 trees and find nobody.
@@ -186,6 +185,7 @@ end
 -- Whether anybody who isn't of this team may be in the rectangle with these edges, and the number of this look: a team may have somebody
 -- there if `seen` has that number for it, or a higher one, since another look may begin before the first is done. The number is 0, below
 -- all others, if this can't say: then all may.
+@native
 function Squares.look(
 	self: Squares,
 	team: number,
@@ -290,6 +290,7 @@ function Squares.note(unit: any, team: number)
 end
 
 -- An entity was moved, or grew. One that isn't in a team's tree isn't looked for either.
+@native
 function Squares.moved(entity: any)
 	local id = entity.id
 	local team = teamOf[id]

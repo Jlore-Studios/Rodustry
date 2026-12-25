@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: derived from Arc arc-core/src/arc/math/geom/Position.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-10. Changes: an interface's default methods, for classes to copy.
 
@@ -22,6 +21,7 @@ export type Position = {
 }
 
 -- getX() and getY(). A class whose are its fields x and y may say so with hasPlace: a unit asks how far something is ten times a tick.
+@native
 local function placeOf(position: any): (number, number)
 	if position.hasPlace then
 		return position.x, position.y
@@ -33,6 +33,7 @@ end
 local Angles: any
 
 -- angleTo(other): the angle in degrees to another Position. angleTo(x, y): to the point (x, y).
+@native
 function Position.angleTo(self: any, a: any, b: number?): number
 	Angles = Angles or (require :: any)("../Angles")
 	local x, y = placeOf(self)
@@ -43,6 +44,7 @@ function Position.angleTo(self: any, a: any, b: number?): number
 end
 
 -- dst2(other): the squared distance to another Position. dst2(x, y): to the point (x, y).
+@native
 function Position.dst2(self: any, a: any, b: number?): number
 	if b == nil then
 		a, b = placeOf(a)
@@ -65,6 +67,7 @@ function Position.dst(self: any, a: any, b: number?): number
 end
 
 -- within(other, dst): whether another Position is within dst. within(x, y, dst): whether the point (x, y) is.
+@native
 function Position.within(self: any, a: any, b: number, c: number?): boolean
 	if c == nil then
 		c = b

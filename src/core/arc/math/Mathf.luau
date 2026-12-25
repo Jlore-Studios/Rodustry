@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: derived from Arc arc-core/src/arc/math/Mathf.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-10. Changes: floats rounded per step; overloads by type renamed.
 --
@@ -141,6 +140,7 @@ end
 
 -- sin(radians): the sine in radians from a lookup table. sin(scl, mag): sin(Time.time / scl) * mag.
 -- sin(radians, scl, mag): sin(radians / scl) * mag.
+@native
 function Mathf.sin(a: number, b: number?, c: number?): number
 	if c ~= nil then
 		return f32(sinRad(f32(a / b :: number)) * c)
@@ -151,6 +151,7 @@ function Mathf.sin(a: number, b: number?, c: number?): number
 end
 
 -- cos(radians): the cosine in radians from a lookup table. cos(radians, scl, mag): cos(radians / scl) * mag.
+@native
 function Mathf.cos(radians: number, scl: number?, mag: number?): number
 	if scl ~= nil then
 		return f32(cosRad(f32(radians / scl)) * mag :: number)
@@ -159,11 +160,13 @@ function Mathf.cos(radians: number, scl: number?, mag: number?): number
 end
 
 -- Returns the sine in degrees from a lookup table.
+@native
 function Mathf.sinDeg(degrees: number): number
 	return readf32(sinTable, band(toInt(f32(degrees * degToIndex)), sinMask) * 4)
 end
 
 -- Returns the cosine in degrees from a lookup table.
+@native
 function Mathf.cosDeg(degrees: number): number
 	return readf32(sinTable, band(toInt(f32(f32(degrees + 90) * degToIndex)), sinMask) * 4)
 end
@@ -180,6 +183,7 @@ function Mathf.tan(radians: number, scl: number, mag: number): number
 	return f32(f32(sinRad(f32(radians / scl)) / cosRad(f32(radians / scl))) * mag)
 end
 
+@native
 function Mathf.angle(x: number, y: number): number
 	local result = f32(Mathf.atan2(x, y) * Mathf.radDeg)
 	if result < 0 then
@@ -221,6 +225,7 @@ end
 
 -- A variant on atan that does not tolerate infinite inputs for speed reasons, and because infinite inputs only
 -- should ever be an option for the atan2 function. The input is a double and the arithmetic is Java's, in doubles.
+@native
 local function atn(i: number): number
 	local n = abs(i)
 	local c = (n - 1.0) / (n + 1.0)
@@ -249,6 +254,7 @@ end
 -- Close approximation of the frequently-used trigonometric method atan2, with higher precision than libGDX's atan2
 -- approximation. Average error is 1.057E-6 radians; maximum error is 1.922E-6. Takes x and y (in that unusual order)
 -- as floats, and returns the angle from the origin to that point in radians. Note the order: x first, then y.
+@native
 function Mathf.atan2(x: number, y: number): number
 	local n = f32(y / x)
 	if n ~= n then
@@ -287,6 +293,7 @@ function Mathf.digitsLong(hi: number, lo: number): number
 	return toInt(math.log10(Long.toNumber(hi, lo)) + 1)
 end
 
+@native
 function Mathf.sqrt(x: number): number
 	return f32(sqrt(x))
 end
@@ -320,6 +327,7 @@ function Mathf.num(b: boolean): number
 	return if b then 1 else 0
 end
 
+@native
 function Mathf.pow(a: number, b: number): number
 	return f32(a ^ b)
 end
@@ -344,6 +352,7 @@ function Mathf.rangeInt(range: number): number
 	return Mathf.randomInt(-range, range)
 end
 
+@native
 function Mathf.chanceDelta(d: number): boolean
 	return Mathf.rand:nextFloat() < d * Time.delta
 end
@@ -470,6 +479,7 @@ function Mathf.isPowerOfTwo(value: number): boolean
 	return value ~= 0 and band(value, value - 1) == 0
 end
 
+@native
 function Mathf.clampInt(value: number, min: number, max: number): number
 	return math.max(math.min(value, max), min)
 end
@@ -493,6 +503,7 @@ function Mathf.clampLong(
 end
 
 -- clamp(value): clamps to [0, 1]. clamp(value, min, max): clamps to [min, max].
+@native
 function Mathf.clamp(value: number, min: number?, max: number?): number
 	return jmax(jmin(value, max or 1), min or 0)
 end
@@ -502,22 +513,26 @@ function Mathf.maxZero(val: number): number
 end
 
 -- Approaches a value at linear speed.
+@native
 function Mathf.approach(from: number, to: number, speed: number): number
 	return f32(from + clampTo(f32(to - from), -speed, speed))
 end
 
 -- Approaches a value at linear speed, multiplied by the delta.
+@native
 function Mathf.approachDelta(from: number, to: number, speed: number): number
 	local step = f32(Time.delta * speed)
 	return f32(from + clampTo(f32(to - from), -step, step))
 end
 
 -- Linearly interpolates between fromValue to toValue on progress position.
+@native
 function Mathf.lerp(fromValue: number, toValue: number, progress: number): number
 	return lerpTo(fromValue, toValue, progress)
 end
 
 -- Linearly interpolates between two values, with the progress multiplied by the delta.
+@native
 function Mathf.lerpDelta(fromValue: number, toValue: number, progress: number): number
 	return lerpTo(fromValue, toValue, clampTo(f32(progress * Time.delta), 0, 1))
 end
@@ -531,6 +546,7 @@ end
 
 -- Linearly interpolates between two angles in degrees. Takes into account that angles wrap at 360 degrees and
 -- always takes the direction with the smallest delta angle.
+@native
 function Mathf.slerp(fromDegrees: number, toDegrees: number, progress: number): number
 	local delta = f32(fmod(f32(f32(f32(toDegrees - fromDegrees) + 360) + 180), 360) - 180)
 	return fmod(f32(f32(fromDegrees + f32(delta * progress)) + 360), 360)
@@ -554,6 +570,7 @@ end
 
 -- Returns the smallest integer greater than or equal to the specified float. This method will only properly ceil
 -- floats from -(2^14) to (Float.MAX_VALUE - 2^14).
+@native
 function Mathf.ceil(value: number): number
 	return int32(BIG_ENOUGH_INT - toInt(BIG_ENOUGH_FLOOR - value))
 end
@@ -566,6 +583,7 @@ end
 
 -- round(value): the closest integer to the specified float. This method will only properly round floats from
 -- -(2^14) to (Float.MAX_VALUE - 2^14). round(value, step): value rounded toward zero to a multiple of step, a float.
+@native
 function Mathf.round(value: number, step: number?): number
 	if step ~= nil then
 		return f32(toInt(f32(value / step)) * step)
@@ -591,12 +609,14 @@ end
 
 -- zero(value): true if the value is zero, within FLOAT_ROUNDING_ERROR. zero(value, tolerance): within tolerance,
 -- which is always positive.
+@native
 function Mathf.zero(value: number, tolerance: number?): boolean
 	return abs(value) <= (tolerance or FLOAT_ROUNDING_ERROR)
 end
 
 -- equal(a, b): true if a is nearly equal to b, within FLOAT_ROUNDING_ERROR. equal(a, b, tolerance): within
 -- tolerance, which is always positive.
+@native
 function Mathf.equal(a: number, b: number, tolerance: number?): boolean
 	return abs(f32(a - b)) <= (tolerance or FLOAT_ROUNDING_ERROR)
 end
@@ -617,10 +637,12 @@ function Mathf.log2Int(value: number): number
 end
 
 -- Mod function that works properly for negative numbers.
+@native
 function Mathf.mod(f: number, n: number): number
 	return fmod(f32(fmod(f, n) + n), n)
 end
 
+@native
 function Mathf.modInt(x: number, n: number): number
 	-- Luau's % floors, which is what the rest comes to while x % n + n is an int.
 	if n > 0 and n <= 0x40000000 then
@@ -678,6 +700,7 @@ function Mathf.curveMargin(f: number, marginLeft: number, marginRight: number?):
 	return 0.5
 end
 
+@native
 function Mathf.len(x: number, y: number): number
 	return f32(sqrt(f32(f32(x * x) + f32(y * y))))
 end
@@ -691,6 +714,7 @@ function Mathf.dot(x1: number, y1: number, x2: number, y2: number): number
 end
 
 -- dst(x1, y1): the length of (x1, y1). dst(x1, y1, x2, y2): the distance between two points.
+@native
 function Mathf.dst(x1: number, y1: number, x2: number?, y2: number?): number
 	if x2 == nil then
 		return f32(sqrt(f32(f32(x1 * x1) + f32(y1 * y1))))
@@ -701,6 +725,7 @@ function Mathf.dst(x1: number, y1: number, x2: number?, y2: number?): number
 end
 
 -- dst2(x1, y1): the squared length of (x1, y1). dst2(x1, y1, x2, y2): the squared distance between two points.
+@native
 function Mathf.dst2(x1: number, y1: number, x2: number?, y2: number?): number
 	if x2 == nil then
 		return f32(f32(x1 * x1) + f32(y1 * y1))

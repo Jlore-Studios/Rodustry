@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/PowerGraph.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-18. Changes: the two constructors are new(noEntity?); float steps round with Num.f32, what a building needs or makes that rests or stands still is kept, and so are the sums, a graph that nothing feeds passes over its updates, and a host may rest after a walk (Threads.rest).
 
@@ -51,6 +50,7 @@ local function put(self: Sum, i: number, value: number)
 	end
 end
 
+@native
 local function add(self: Sum, size: number): number
 	if self.from > size then
 		return self.sum
@@ -382,6 +382,7 @@ local function makePlaces(self: PowerGraph, size: number)
 	end
 end
 
+@native
 function PowerGraph.getPowerNeeded(self: PowerGraph): number
 	local size, delta = self.consumers.size, Time.delta
 	if self.places < size then
@@ -497,6 +498,7 @@ function PowerGraph.getTotalBatteryCapacity(self: PowerGraph): number
 end
 
 -- What getTotalBatteryCapacity, getBatteryStored and getBatteryCapacity say, in one pass over the batteries.
+@native
 local function survey(self: PowerGraph): (number, number, number)
 	local total, stored, missing = 0, 0, 0
 	local items = self.batteries.items
@@ -589,6 +591,7 @@ local function give(self: PowerGraph, i: number, needed: number, produced: numbe
 	end
 end
 
+@native
 function PowerGraph.distributePower(self: PowerGraph, needed: number, produced: number, charged: boolean)
 	needed = f32(needed)
 	produced = f32(produced)
@@ -656,6 +659,7 @@ local function settles(self: PowerGraph): boolean
 	return #self.open == 0
 end
 
+@native
 function PowerGraph.update(self: PowerGraph)
 	if self.consumers.size > 0 and self.consumers.items[1]:cheating() then
 		if next(self.given) ~= nil then

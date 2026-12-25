@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: derived from Arc arc-core/src/arc/struct/ObjectSet.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-10. Changes: translated to Luau; Java's long hash multiply in halves.
 
@@ -86,6 +85,7 @@ export type ObjectSetIterator = typeof(setmetatable({} :: IteratorFields, Object
 -- the long product, shifted. The product's low word never reaches the result, so this sums the high word's parts: what
 -- hash * 0x7F4A7C15 carries into it, and hash * 0x9E3779B9. The hash is split in 16-bit halves, the upper one signed, so
 -- no partial product passes 2^53. The maps with int keys have a copy, which the compiler inlines there.
+@native
 function ObjectSet.fibonacci(hash: number, shift: number): number
 	local a1, a0 = hash // 65536, hash % 65536
 	local carry = (a1 * 0x7F4A7C15 + a0 * 0x7F4A7C15 // 65536) // 65536
@@ -547,6 +547,7 @@ function ObjectSetIterator.reset(self: ObjectSetIterator)
 	self:findNextIndex()
 end
 
+@native
 function ObjectSetIterator.findNextIndex(self: ObjectSetIterator)
 	local keyTable = self.set.keyTable
 	local n = self.set.mask + 1
@@ -609,7 +610,7 @@ function ObjectSetIterator.toSeq(self: ObjectSetIterator, array: any?): any
 end
 
 -- for _, key in iterator: what is left of it. The first value is the key's slot.
-ObjectSetIterator.__iter = function(self: ObjectSetIterator): () -> (number?, any)
+ObjectSetIterator.__iter = @native function(self: ObjectSetIterator): () -> (number?, any)
 	return function()
 		if not self:hasNext() then
 			return nil, nil

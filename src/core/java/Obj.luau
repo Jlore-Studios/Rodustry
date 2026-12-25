@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: original file (GPL-3.0).
 -- Java's Object methods on Luau values: equals, hashCode, toString and Comparable's compareTo, as upstream's
 -- collections call them on whatever they hold (CLAUDE.md, rule 3).
@@ -68,6 +67,7 @@ Obj.utf16 = utf16
 Obj.isAscii = isAscii
 
 -- System.identityHashCode: the order in which x was first hashed, from 1.
+@native
 function Obj.identityHashCode(x: any): number
 	local id = identities[x]
 	if id == nil then
@@ -106,6 +106,7 @@ function Obj.restoreIdentities(state: any, last: number)
 end
 
 -- String.hashCode: s[0]*31^(n-1) + ... + s[n-1], over UTF-16 code units, wrapped to an int.
+@native
 function Obj.stringHashCode(s: string): number
 	local h = 0
 	if isAscii(s) then
@@ -121,6 +122,7 @@ function Obj.stringHashCode(s: string): number
 end
 
 -- Object.hashCode, by the rules in the header. Objects.hashCode(null) is 0.
+@native
 function Obj.hashCode(x: any): number
 	local t = type(x)
 	if x == nil then
@@ -150,6 +152,7 @@ end
 
 -- a.equals(b) for a non-null a, by the rules in the header: Float's equals for numbers (NaN equals NaN, and 0 is not
 -- -0), String's for strings, and the class's own or identity for anything else.
+@native
 function Obj.equals(a: any, b: any): boolean
 	if type(a) == "number" then
 		-- Before rawequal, which finds 0 and -0 equal.

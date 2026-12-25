@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/comp/ItemsComp.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the comp as a mixin.
 
@@ -41,6 +40,7 @@ function ItemsComp.itemCapacity(_entity: any): number
 	error("ItemsComp.itemCapacity is abstract", 2)
 end
 
+@native
 function ItemsComp.update(entity: any)
 	local stack = entity.stack
 	if stack.amount == 0 and entity.itemTime == 0 then

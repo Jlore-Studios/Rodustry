@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: original file (GPL-3.0).
 -- Who is about in which part of the world, for the buildings that look for a target, and rest while there is none
 -- (Idle.luau). The world is cut into squares. A building may rest if nobody that it could aim at is in any square that its range
@@ -77,6 +76,7 @@ local function squaresOf(kind: number, team: number): Squares
 end
 
 -- Somebody of `kind` is at x, y and reaches `far` from there.
+@native
 local function see(kind: number, squares: Squares, team: number, x: number, y: number, far: number)
 	for row = (y - far) // SIZE + OFF, (y + far) // SIZE + OFF do
 		for column = (x - far) // SIZE + OFF, (x + far) // SIZE + OFF do
@@ -92,6 +92,7 @@ local function see(kind: number, squares: Squares, team: number, x: number, y: n
 	end
 end
 
+@native
 local function lookFor(kind: number, group: any)
 	known[kind] = true
 	local teams = about[kind]

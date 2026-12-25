@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: original file (GPL-3.0).
 -- java.io.FilterOutputStream: an OutputStream that hands every call to the one it wraps, the field out (InputStream's
 -- header says how the stream modules translate Java). write(b, off, len) writes byte by byte through this stream's

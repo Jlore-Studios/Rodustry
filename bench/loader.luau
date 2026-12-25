@@ -3,9 +3,9 @@
 -- Loads the port's modules as a Roblox server runs them, so that a bench under Lune says something about one.
 --
 -- `lune run` compiles every module to native code, and one with --!native at optimization level 2 on top. A Roblox server
--- compiles all of them at level 2, and only one that says --!native to native code: the rest is interpreted. So this
--- has a require of its own, which reads a module's file, compiles it at level 2 and asks for native code where the file
--- does. `kind` says otherwise: "native" compiles every module so, and "none" no module, as on a player's computer.
+-- compiles all of them at level 2, and only one that says --!native to native code, or in one that doesn't the functions with @native
+-- before them: the rest is interpreted. So this has a require of its own, which reads a module's file, compiles it at level 2 and asks
+-- for native code where the file does. `kind` says otherwise: "native" compiles every module so, and "none" no module, as on a player's computer.
 --
 -- A module gets its require as the chunk's argument, on the first line, so that line numbers stay the file's own.
 local fs = require("@lune/fs")
@@ -58,6 +58,11 @@ local function asksForNative(text: string): boolean
 	return false
 end
 
+-- Whether some of its functions have @native before them.
+local function hasNativeFunctions(text: string): boolean
+	return string.find(text, "\n%s*@native\n") ~= nil or string.find(text, "@native function(", 1, true) ~= nil
+end
+
 -- What was compiled, by file, for who loads the same modules more than once (tools/soak).
 local compiled: { [string]: { source: string, bytecode: string } } = {}
 -- Who measures memory sets this to false: they are some 30 MB, which the game doesn't have.
@@ -69,7 +74,15 @@ loader.outside = function(run: (...any) -> ...any, ...: any): ...any
 end
 
 -- Runs a module's source as Roblox does, with these names in front of its own, and returns what it does.
-function loader.run(file: string, text: string, native: boolean, names: { string }, values: { any }): any
+-- `native` is for the whole module. Without it the functions that say @native are, as long as `marked`.
+function loader.run(
+	file: string,
+	text: string,
+	native: boolean,
+	names: { string },
+	values: { any },
+	marked: boolean?
+): any
 	local source = `{if native then "--!native\n" else "--!strict\n"}local {table.concat(names, ", ")} = ...; {text}`
 	local known = compiled[file]
 	if known == nil or known.source ~= source then
@@ -81,7 +94,8 @@ function loader.run(file: string, text: string, native: boolean, names: { string
 			compiled[file] = known
 		end
 	end
-	local chunk: any = loader.outside(luau.load, known.bytecode, { debugName = file, codegenEnabled = native })
+	local chunk: any =
+		loader.outside(luau.load, known.bytecode, { debugName = file, codegenEnabled = native or marked == true })
 	return chunk(table.unpack(values, 1, #names))
 end
 
@@ -133,7 +147,9 @@ function loader.new(
 			return found.value
 		end
 
-		local value = loader.run(file, text, native, { "require" }, { requireFrom })
+		-- With one marked, Luau compiles those alone.
+		local marked = kind == "server" and not native and hasNativeFunctions(text)
+		local value = loader.run(file, text, native, { "require" }, { requireFrom }, marked)
 		if watch ~= nil then
 			loader.outside(watch, file, value)
 		end

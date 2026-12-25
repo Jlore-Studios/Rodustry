@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: original file (GPL-3.0).
 -- java.io.DataInputStream: Java's primitives and modified UTF-8 strings, big-endian, from the InputStream it wraps
 -- (InputStream's header says how the stream modules translate Java). Mindustry reads its saves, maps, schematics and
@@ -117,10 +116,12 @@ function DataInputStream.readBoolean(self: DataInputStream): boolean
 	return self:readUnsignedByte() ~= 0
 end
 
+@native
 function DataInputStream.readByte(self: DataInputStream): number
 	return Num.int8(self:readUnsignedByte())
 end
 
+@native
 function DataInputStream.readUnsignedByte(self: DataInputStream): number
 	local ch = self.in_:read()
 	if ch < 0 then
@@ -129,10 +130,12 @@ function DataInputStream.readUnsignedByte(self: DataInputStream): number
 	return ch
 end
 
+@native
 function DataInputStream.readShort(self: DataInputStream): number
 	return Num.int16(self:readUnsignedShort())
 end
 
+@native
 function DataInputStream.readUnsignedShort(self: DataInputStream): number
 	local b, at = take(self, 2)
 	return readu8(b, at) * 256 + readu8(b, at + 1)

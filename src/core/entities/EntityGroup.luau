@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/EntityGroup.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-23. Changes: overloads by their arguments, listed below.
 
@@ -66,6 +65,7 @@ local f32 = Num.f32
 -- Private in Java. A field, so that a spec can start from a known ID.
 EntityGroup.lastId = 0
 
+@native
 function EntityGroup.nextId(): number
 	if EntityGroup.lastId >= INT_MAX - 2 then
 		EntityGroup.lastId = 0
@@ -141,6 +141,7 @@ type After = (item: any, pause: number) -> number
 type Filter = (item: any, roused: boolean?, owed: number?) -> (boolean, number?, After?)
 
 -- update() of a group in which some rest: the same loop, but for those.
+@native
 local function updateAwake(self: EntityGroup, idle: Idle.Idle, filter: Filter?)
 	local state = vars().state
 	if state ~= nil and Idle.cheating(idle, state.teams:getActive(), state.rules) then
@@ -296,6 +297,7 @@ end
 
 -- update() and update(filter). In Groups.build a filter may say as well for how many ticks more it will say no: then one that is awake
 -- isn't asked for until that is over, or until Idle.release.
+@native
 function EntityGroup.update(self: EntityGroup, filter: Filter?)
 	local idle = self.idle
 	if idle ~= nil then
@@ -381,6 +383,7 @@ function EntityGroup.copy(self: EntityGroup, arr: Seq.Seq?): Seq.Seq
 end
 
 -- each(cons) and each(filter, cons).
+@native
 function EntityGroup.each(self: EntityGroup, a: (any) -> ...any, b: ((any) -> ())?)
 	local array = self.array
 	self.indexField = 0

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Rodustry: original file (GPL-3.0).
 # How much native code each module makes, on x64, by Luau's own compiler at the level Roblox's servers use:
-#   sh bench/native-size.sh                 the 40 largest that say --!native, and their sum
+#   sh bench/native-size.sh                 the 40 largest with native code, by --!native or @native, and their sum
 #   sh bench/native-size.sh <file ...>      these files
 # Builds Luau from its source on crates.io into build/luau, once: g++, and a minute.
 set -eu
@@ -32,7 +32,7 @@ fi
 if [ $# -gt 0 ]; then
 	"$DIR/native-size" "$@"
 else
-	grep -rlx -e '--!native' src | xargs "$DIR/native-size" | sort -k1 -nr > "$DIR/sizes.txt"
+	grep -rlE -e '^--!native$|^\s*@native$|@native function\(' src | xargs "$DIR/native-size" | sort -k1 -nr > "$DIR/sizes.txt"
 	head -40 "$DIR/sizes.txt"
-	awk '{ sum += $1 } END { printf "%d modules, %.1f MB\n", NR, sum / 1e6 }' "$DIR/sizes.txt"
+	awk '{ sum += $1; functions += $2 } END { printf "%d functions in %d modules, %.2f MB\n", functions, NR, sum / 1e6 }' "$DIR/sizes.txt"
 fi

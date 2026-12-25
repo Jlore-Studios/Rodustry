@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: derived from Arc arc-core/src/arc/math/geom/Point2.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-10. Changes: int math wraps at 32 bits; overloads dispatch on arguments.
 
@@ -43,6 +42,7 @@ function Point2.unpack(pos: number): Point2
 end
 
 -- pack(x, y): x and y as shorts, x in the high 16 bits of an int and y in the low. point:pack(): the point's.
+@native
 function Point2.pack(a: any, b: number?): number
 	if type(a) == "table" then
 		return Point2.pack(a.x, a.y)
@@ -51,11 +51,13 @@ function Point2.pack(a: any, b: number?): number
 end
 
 -- The x of a packed position.
+@native
 function Point2.x(pos: number): number
 	return int16((pos % 4294967296) // 65536)
 end
 
 -- The y of a packed position.
+@native
 function Point2.y(pos: number): number
 	return int16(pos % 65536)
 end

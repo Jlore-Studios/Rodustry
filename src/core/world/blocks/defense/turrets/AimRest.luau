@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: original file (GPL-3.0).
 -- Turrets that are passed over while they aim. In a fight most updates of a turret find the target that it had, reload a little and turn
 -- after it. Nothing comes of that until it has reloaded, or its timer has it look for a target again: how long that takes is known. So on a
@@ -75,6 +74,7 @@ local past: any = { components = { HitboxComp = true }, x = 0, y = 0, deltaX = 0
 function past.getX(self: any): number
 	return self.x
 end
+@native
 function past.getY(self: any): number
 	return self.y
 end
@@ -142,6 +142,7 @@ function AimRest.after(self: any, turret: any)
 end
 
 -- Mathf.approachDelta(from, to, speed) in each of those passes.
+@native
 local function approaches(idle: Idle.Idle, from: number, to: number, speed: number, first: number, last: number): number
 	local deltas = idle.deltas
 	for pass = first + 1, last do

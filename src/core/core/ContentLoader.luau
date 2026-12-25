@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: derived from Mindustry core/src/mindustry/core/ContentLoader.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-11. Changes: the base content is made from data.
 
@@ -329,6 +328,7 @@ function ContentLoader.getByName(self: ContentLoader, type: any, name: string?):
 	return self.contentNameMap[type.ordinal + 1]:get(name)
 end
 
+@native
 function ContentLoader.getByID(self: ContentLoader, type: any, id: number): any?
 	local list = self.contentMap[type.ordinal + 1]
 	local mapped = if self.temporaryMapper ~= nil then self.temporaryMapper[type.ordinal + 1] else nil
@@ -375,6 +375,7 @@ function ContentLoader.remove(self: ContentLoader, content: any?)
 	(content :: any):removeContent()
 end
 
+@native
 function ContentLoader.items(self: ContentLoader): any
 	return self:getBy(ContentType.item)
 end

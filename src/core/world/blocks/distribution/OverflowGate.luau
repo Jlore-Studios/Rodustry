@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/distribution/OverflowGate.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-18. Changes: none.
 
@@ -95,6 +94,7 @@ local function sidesOf(self: any): { any }
 	return BuildingComp.keepNear(self, "sides", sides)
 end
 
+@native
 function OverflowGateBuild.acceptItem(self: any, source: any, item: any): boolean
 	-- What getTileTarget leads to always takes the item, and is its team's. It finds nobody if neither ahead nor a side does.
 	local from = facing(self, source)

@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: original file (GPL-3.0).
 -- Java's number semantics on Luau's doubles (CLAUDE.md, rule 3). Luau has one number type, a 64-bit double; Java has
 -- 32-bit floats and 32- and 64-bit integers that wrap. Upstream's arithmetic is translated with these wherever the
@@ -14,11 +13,13 @@ local scratch = buffer.create(4)
 
 -- The nearest 32-bit float to x, as Java's (float) cast gives it. A Luau vector holds 32-bit floats, and making one takes
 -- less time than a buffer's write and read.
+@native
 function Num.f32(x: number): number
 	return vector.create(x, 0, 0).x
 end
 
 -- Java's int / int: truncates toward zero, where Luau's // floors.
+@native
 function Num.idiv(a: number, b: number): number
 	if b == 0 then
 		error("/ by zero", 2)
@@ -37,18 +38,21 @@ function Num.imod(a: number, b: number): number
 end
 
 -- x wrapped to a signed 32-bit int, as Java's int arithmetic leaves it. x must be an integer.
+@native
 function Num.int32(x: number): number
 	local u = x % 4294967296
 	return if u >= 2147483648 then u - 4294967296 else u
 end
 
 -- Java's (short) cast of an int: x wrapped to a signed 16-bit short. x must be an integer.
+@native
 function Num.int16(x: number): number
 	local u = x % 65536
 	return if u >= 32768 then u - 65536 else u
 end
 
 -- Java's (byte) cast of an int: x wrapped to a signed 8-bit byte. x must be an integer.
+@native
 function Num.int8(x: number): number
 	local u = x % 256
 	return if u >= 128 then u - 256 else u
@@ -65,6 +69,7 @@ function Num.imul(a: number, b: number): number
 end
 
 -- Java's (int) cast of a float or double: truncates toward zero, saturates at the int range, and takes NaN to 0.
+@native
 function Num.toInt(x: number): number
 	if x ~= x then
 		return 0
@@ -79,6 +84,7 @@ end
 
 -- Java's Math.min of two floats or doubles: NaN if either is NaN, and -0 below 0. Luau's math.min keeps its first
 -- argument when the second is NaN, and returns whichever zero comes first. Ints can use math.min.
+@native
 function Num.min(a: number, b: number): number
 	if a ~= a then
 		return a
@@ -89,6 +95,7 @@ function Num.min(a: number, b: number): number
 end
 
 -- Java's Math.max of two floats or doubles: NaN if either is NaN, and 0 above -0.
+@native
 function Num.max(a: number, b: number): number
 	if a ~= a then
 		return a

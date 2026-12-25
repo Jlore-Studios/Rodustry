@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/comp/PosComp.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the comp as a mixin; floats rounded per step.
 
@@ -61,6 +60,7 @@ local function world(): any
 	return vars().world
 end
 
+@native
 local function toTile(coord: number): number
 	return worldClass().toTile(coord)
 end
@@ -76,6 +76,7 @@ local function tileOf(coord: number): number
 	return if whole > -2147483648 and whole < 2147483647 then whole else toTile(coord)
 end
 
+@native
 function PosComp.set(entity: any, x: any, y: number?)
 	if y ~= nil then
 		entity.x = x
@@ -94,15 +95,18 @@ function PosComp.trns(entity: any, x: any, y: number?)
 	end
 end
 
+@native
 function PosComp.tileX(entity: any): number
 	return toTile(entity.x)
 end
 
+@native
 function PosComp.tileY(entity: any): number
 	return toTile(entity.y)
 end
 
 -- Returns air if this unit is on a non-air top block.
+@native
 function PosComp.floorOn(entity: any): any
 	local tile = entity:tileOn()
 	local none = air()
@@ -118,6 +122,7 @@ function PosComp.buildOn(entity: any): any
 	return world():buildWorld(entity.x, entity.y)
 end
 
+@native
 function PosComp.tileOn(entity: any): any
 	-- world.tileWorld(x, y), in place: every unit asks for its tile several times a tick
 	return world().tiles:get(tileOf(entity.x), tileOf(entity.y))

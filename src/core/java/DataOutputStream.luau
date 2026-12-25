@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: original file (GPL-3.0).
 -- java.io.DataOutputStream: Java's primitives and modified UTF-8 strings, big-endian, into the OutputStream it wraps
 -- (InputStream's header says how the stream modules translate Java). Mindustry writes its saves, maps, schematics and
@@ -106,6 +105,7 @@ function DataOutputStream.writeBoolean(self: DataOutputStream, v: boolean)
 	incCount(self, 1)
 end
 
+@native
 function DataOutputStream.writeByte(self: DataOutputStream, v: number)
 	self.out:write(v)
 	incCount(self, 1)
@@ -119,6 +119,7 @@ local function writeTwo(self: DataOutputStream, v: number)
 end
 
 -- The low 16 bits of v.
+@native
 function DataOutputStream.writeShort(self: DataOutputStream, v: number)
 	writeTwo(self, v)
 end
@@ -128,6 +129,7 @@ function DataOutputStream.writeChar(self: DataOutputStream, v: number)
 	writeTwo(self, v)
 end
 
+@native
 function DataOutputStream.writeInt(self: DataOutputStream, v: number)
 	local b, at = take(self, 4)
 	writeu32(b, at, byteswap(v))
@@ -142,6 +144,7 @@ function DataOutputStream.writeLong(self: DataOutputStream, hi: number, lo: numb
 	put(self, b, 8)
 end
 
+@native
 function DataOutputStream.writeFloat(self: DataOutputStream, v: number)
 	local bits = 0x7fc00000
 	if v == v then

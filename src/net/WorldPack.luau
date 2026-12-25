@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: original file (GPL-3.0).
 -- The world that a player gets on joining, in half as many bytes as upstream's stream of it, and that stream again, to the byte.
 -- So the server writes it by NetworkIO as ever and the client reads it by NetworkIO as ever: a save has nothing to do with this.

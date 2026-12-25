@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: original file (GPL-3.0).
 -- Snapshots as what has changed since one that the client is known to have. Upstream sends each entity whole in
 -- every snapshot, and most of its bytes are those of the last one. Here the client says which packets it got, and each

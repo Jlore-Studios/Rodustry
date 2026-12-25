@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: derived from Mindustry core/src/mindustry/logic/LExecutor.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-23. Changes: an instruction whose variables are known is made ready once (LRuns).
 
@@ -309,6 +308,7 @@ end
 
 -- Runs one instruction after the other, as runOnce does, for as long as `accumulator` has one left or until one yields. What is left of it
 -- then, of which each instruction that didn't yield takes 1: that is exact for any float from 1 up.
+@native
 function LExecutor.runWhile(self: LExecutor, accumulator: number): number
 	local instructions, runs = self.instructions, self.runs
 	local count = #instructions

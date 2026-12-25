@@ -1,5 +1,4 @@
 --!strict
---!native
 -- Rodustry: original file (GPL-3.0).
 -- Groups.bullet:update() for all bullets at once. In Java each bullet goes through BulletComp.update, five methods of its type's
 -- (BulletType.update), a raycast over the tiles it crossed and TimedComp.update. Nearly all of them have a type that neither
@@ -57,6 +56,7 @@ local function tileOf(coord: number): number
 end
 
 -- Whether BulletType.update changes nothing for this type, whatever its bullet.
+@native
 local function idle(type_: any): boolean
 	local BulletType = bulletTypeClass()
 	-- updateTrail
@@ -89,6 +89,7 @@ end
 
 -- Whether no tile from one to another, as BulletComp.tileRaycast goes, has a building that the ray would do anything about. `team` is
 -- one whose buildings are passed over, if there is one.
+@native
 local function open(tiles: any, x: number, y: number, x2: number, y2: number, team: any): boolean
 	local array, width, height = tiles.array, tiles.width, tiles.height
 	local dx, sx = math.abs(x2 - x), if x < x2 then 1 else -1
@@ -123,6 +124,7 @@ local function forget()
 end
 
 -- Groups.bullet's `fly`: EntityGroup.update calls it in place of its own loop. An entity whose update isn't Bullet's has that.
+@native
 function Flight.update(group: any)
 	local usual = bulletClass().update
 	local world = vars().world
