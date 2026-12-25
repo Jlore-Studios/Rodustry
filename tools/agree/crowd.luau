@@ -165,17 +165,14 @@ function crowd.trickle(seed: number): Object
 		local at = rand:randomInt(1, 60)
 		while #line > 0 and at < 4000 do
 			local where = line[rand:randomInt(math.max(#line // 2, 1) - 1) + 1]
-			table.insert(
-				actions,
-				{
-					tick = at,
-					["do"] = "given",
-					x = where[1],
-					y = where[2],
-					item = pick(ITEMS),
-					amount = rand:randomInt(1, 4),
-				}
-			)
+			table.insert(actions, {
+				tick = at,
+				["do"] = "given",
+				x = where[1],
+				y = where[2],
+				item = pick(ITEMS),
+				amount = rand:randomInt(1, 4),
+			})
 			at += rand:randomInt(5, 160)
 		end
 	end
