@@ -907,6 +907,13 @@ function TurretBuild.catchUp(self: any, idle: any, from: number, to: number)
 	if self:hasAmmo() then
 		Idle.timer(idle, self, block.timerTarget, block.targetInterval, from, to)
 	end
+	if self.liquids ~= nil and not self:coolOnly() then
+		-- what is in its tank may be enough for a short tick, and not for a long one
+		local now = Time.delta
+		Time.delta = idle.deltas[to % Idle.KEPT + 1]
+		self:updateConsumption()
+		Time.delta = now
+	end
 end
 
 function TurretBuild.handleLiquid(self: any, source: any, liquid: any, amount: number)
