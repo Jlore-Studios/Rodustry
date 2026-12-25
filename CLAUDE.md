@@ -14,8 +14,8 @@ stands: read it first, and keep it current.
    An original file: `-- Rodustry: original file (GPL-3.0).` `tests/Headers.spec.luau` enforces all of this.
    If the upstream file carries its own copyright notice (some Arc files do: libGDX's, TimSort's), copy that notice
    verbatim under these two lines. Never commit upstream source. It lives in `upstream/`, fetched by
-   `tools/fetch-upstream.sh`. [LICENSES.md](LICENSES.md) says which upstream assets may be used. Sounds and music
-   may not, until a person settles their terms.
+   `tools/fetch-upstream.sh`. [LICENSES.md](LICENSES.md) says which upstream assets may be used. Of the
+   sounds and the music only the files whose entry in `data/sounds/terms.json` says yes, and no audio file is ever committed.
 2. **Purity.** `src/core`, `src/view`, `src/net` and `src/api` never touch Roblox, the clock or an unseeded random
    source. That means no `game`, `workspace`, `script`, `Instance`, `Enum`, `task`, `tick`, `time`, `delay`, `os.time`,
    `os.clock`, `DateTime`, `wait`, `math.random` or `Random`. Randomness goes through the ported `Rand`, seeded from

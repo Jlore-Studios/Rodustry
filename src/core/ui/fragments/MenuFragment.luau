@@ -9,6 +9,8 @@
 --   effect as the menu is built, and desktopButtons is nil then.
 -- - black: a host's own, for a player who goes straight into a world and may never see the menu. As long as it says so MenuRenderer isn't made,
 --   which takes a sixth of the loading screen, and what is behind the menu is black.
+-- - nameplate: a host's own: the region of the game's name as an image, in place of upstream's logo. nil: it's written. by: whose game it is, which
+--   is said before the version, or nil. It takes effect as the menu is built.
 -- - Vars.becontrol checks for bleeding edge builds, which the port has none of (port/status.json): nil, it is inactive.
 local Actions = require("../../arc/scene/actions/Actions") :: any
 local Align = require("../../arc/util/Align")
@@ -74,11 +76,15 @@ end
 
 -- What Rodustry has of upstream's logo: room for its own name.
 local NAMEPLATE = table.freeze({ width = 400, height = 72, scale = 1 })
+-- What the image of a host's name needs besides its own height, for the version below it.
+local NAMEPLATE_BELOW = 36
 
 local MenuFragment = {}
 MenuFragment.__index = MenuFragment
 MenuFragment.MenuButton = MenuButton
 MenuFragment.black = nil :: (() -> boolean)?
+MenuFragment.nameplate = nil :: any?
+MenuFragment.by = nil :: string?
 -- The names of upstream's entries.
 MenuFragment.ENTRIES = table.freeze({
 	"campaign",
@@ -268,18 +274,33 @@ function MenuFragment.build(self: MenuFragment, parent: any)
 		end)
 	end
 
-	local versionText = (if Version.build == -1 then "[#fc8140aa]" else "[#ffffffba]") .. Version.combined()
+	local versionText = (if Version.build == -1 then "[#fc8140aa]" else "[#ffffffba]")
+		.. (if MenuFragment.by ~= nil then `by {MenuFragment.by} - ` else "")
+		.. Version.combined()
 	parent:fillDrawRect(function()
 		local graphics = Core.graphics
 		-- Upstream's logo isn't Rodustry's to use (LICENSES.md), so a host's atlas has none, and the name stands in its place.
 		local named = Core.atlas.has ~= nil and not Core.atlas:has("logo")
-		local logo = if named then NAMEPLATE else Core.atlas:find("logo")
+		local plate = if named then MenuFragment.nameplate else nil
+		local logo = if not named then Core.atlas:find("logo") else plate or NAMEPLATE
 		local width, height = graphics:getWidth(), f32(graphics:getHeight() - Core.scene.marginTop)
 		local logoscl = f32(Scl.scl(1) * logo.scale)
 		local logow = Num.min(f32(logo.width * logoscl), f32(graphics:getWidth() - Scl.scl(20)))
 		local logoh = f32(f32(logow * logo.height) / logo.width)
 
 		local fx = toInt(f32(width / 2))
+		local buttons = if plate ~= nil and not Vars.mobile then self.buttonsTable else nil
+		if buttons ~= nil and not buttons:getChildren():isEmpty() then
+			local first = buttons:getChildren():first()
+			local top = first:localToStageCoordinates(Tmp.v1:set(0, first:getHeight())).y
+			local right = buttons:localToStageCoordinates(Tmp.v1:set(buttons:getWidth(), 0)).x
+			-- A low window has no room for it above the buttons, so it stands beside them.
+			if top > height - logoh - Scl.scl(NAMEPLATE_BELOW) and right > fx - logow / 2 then
+				local shown = Num.min(logow, f32(width - right - Scl.scl(20)))
+				logow, logoh = shown, f32(f32(shown * logo.height) / logo.width)
+				fx = toInt(f32((right + width) / 2))
+			end
+		end
 		local fy = f32(
 			f32(toInt(f32(f32(height - 6) - logoh)) + f32(logoh / 2))
 				- (if graphics:isPortrait() then Scl.scl(30) else 0)
@@ -289,7 +310,7 @@ function MenuFragment.build(self: MenuFragment, parent: any)
 		end
 
 		Draw.color()
-		if named then
+		if named and plate == nil then
 			local font = Fonts.outline
 			local scaleX, scaleY = font:getScaleX(), font:getScaleY()
 			font:getData():setScale(f32(logoh / font:getCapHeight() * scaleY * 0.6))
@@ -501,6 +522,7 @@ function buildDesktop(self: any)
 	container:add():width(f32(Core.graphics:getWidth() / 10))
 	container
 		:table(background, function(t: any)
+			self.buttonsTable = t
 			t:defaults():width(width):height(70)
 			t.name = "buttons"
 

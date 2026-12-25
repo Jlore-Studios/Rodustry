@@ -189,9 +189,13 @@ above all. What shows that Part 1 is complete:
 
 - Tower Defense: may the path end at the core's edge, so that three of the core's sides are free to build at (`TowerConfig.coreSides`,
   off; `docs/lanes/modes.md` has rounds played with it)? In Hex PvP it is decided: a player's first core is open to attack from the start.
-- Sounds and music: 15 of Mindustry's 16 tracks and one of its 205 sounds may be used by what is written down, 3 may never, and
-  the terms of 202 files are unknown, so they stay out ([LICENSES.md](LICENSES.md), `data/sounds/terms.json`). Say whether you
-  accept that, and ask Anuke about the rest, or use Rodustry's own (`tools/sounds/made`), which nobody has listened to yet.
+- Sounds and music: decided on 2026-12-25. The owner took 15 of Mindustry's 16 tracks, the one sound that may be used, and
+  Rodustry's own effects for the rest ([LICENSES.md](LICENSES.md), `data/sounds/terms.json`), and has put the 23 files on Roblox. Its
+  moderators passed them all. The ids are in no repository: `build/sounds.json`, which has them, has to be kept. Still open: what people think
+  of the effects, which nobody has listened to yet, and whether to ask Anuke about the other sounds.
+- The name: decided on 2026-12-25. The game says Rodustry wherever upstream's texts say Mindustry (`src/view/OwnName.luau`), and
+  "by Jlore Studios". Its credits say that it is built on Mindustry, by Anuke and contributors. The main menu shows the name in letters of our own
+  drawing (`tools/upload/wordmark.luau`), if the place's images are packed after this.
 - Who may kick, ban and skip waves on a server: `ServerStorage`'s attribute `RodustryAdmins` takes user ids, and names
   nobody until they are filled in.
 - The sprites have to be uploaded to Roblox before the demo place shows any (`tools/upload`).

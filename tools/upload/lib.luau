@@ -7,6 +7,8 @@
 -- them and for every player who loads them. What the game shows whole, a cursor or a picture that repeats, is an image of
 -- its own.
 local icons = require("./icons")
+local wordmark = require("./wordmark")
+local OwnName = require("../../src/view/OwnName")
 local json = require("../json")
 local Pixmap = require("../../src/core/arc/graphics/Pixmap")
 local PixmapIO = require("../../src/core/arc/graphics/PixmapIO")
@@ -176,6 +178,9 @@ function lib.images(host: Host, rows: { any }, pictures: { [string]: { number } 
 		drawn[name] = image
 		table.insert(interface, { name, "", image.width, image.height } :: { any })
 	end
+	local name = wordmark.image()
+	drawn[OwnName.SPRITE] = name
+	table.insert(interface, { OwnName.SPRITE, "", name.width, name.height } :: { any })
 	pack(host, "environment", floor, out)
 	pack(host, "ui", interface, out, drawn)
 	pack(host, "sprites", rest, out)
