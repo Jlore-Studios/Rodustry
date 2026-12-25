@@ -85,7 +85,7 @@ it, subnormal ones, the ends. It fails too when a module of `src/` rounds with a
 - **`vector.dot`** wasn't tried: whether it rounds between its products and sums is up to the machine that Roblox was compiled for. Not for what a server works out.
 - Sums whose rounding is done once: a float's sum depends on each step's rounding, so `f32(f32(a + b) + c)` can't be `f32(a + b + c)`.
 
-## To try in Roblox
+## In Roblox itself
 
-Whether its interpreter gives the same: put `tools/rounding/studio.luau` into a Script in ServerScriptService of an empty place, and play. The first line should
-say that 0 differ, the second that the way without a third number takes about half.
+`tools/rounding/studio.luau`, in a Script in ServerScriptService of an empty place, asks Roblox. In Studio 0.751, two runs (2026-12-25, by the coordinator): 0 of 500,000 doubles
+differ, and one takes 16.4 and 17.7 ns with a third number, 9.9 and 10.8 without: 0.6 of the time. What a whole update there gains wasn't measured yet.
