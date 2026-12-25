@@ -119,18 +119,50 @@ chat), and compares what the interface shows with what it shows when all of it i
 `tests/roblox/Sight.spec.luau` is the quick part, with made-up sprites: a crowd that stands, is hit and shrinks, and effects, and that the tool
 sees one that is two units off. It fails without the fix of #677.
 
+### The planets and the launch
+
+`lune run tools/sight/globe [moment ...]` has moments of the campaign's planets (`tools/sight/planets.luau`): both planets by day, from the side
+and at night, near and far, sectors that are locked, attacked, chosen, under the mouse and launched to, the way between two planets, the sun and
+the others. The client's own painter (`Scene`, `Flat`, `Globe`, `Air`, `Fills`) and upstream's OpenGL are given the same draw list. Upstream's is
+`tools/sight/space.luau`: its shaders for planets, clouds, atmospheres and lines, with a depth test, in software. The client's gui is painted by
+`tools/sight/glass.luau`. `build/sight/globe-<moment>.png` has the client's, upstream's, and how far they are apart. `SIZE=1280x720` makes them
+larger, `AIR=1` puts the atmosphere on in all. A quarter of a minute for all, in one process.
+
+So many pixels of a moment are known to differ (`KNOWN` in `planets.luau`, at 640 by 360), and more is a fault:
+
+| What | Why |
+|---|---|
+| Where a line or a ring goes behind a planet | It is hidden a piece at a time, by the piece's middle, and not by the pixel |
+| The lowest part of a chosen sector's sides | It goes into the ground, which hides it upstream |
+| The far half of a way that is seen from its very end | Upstream's depth test hides it. It is a pixel wide |
+| The rim of the atmosphere at night | Its image has 128 pixels |
+| Seams in a ring, a pixel wide, and the edges of what is turned | Each piece is a frame of its own |
+
+`lune run tools/sight/launch [block planet]` has a core that lands and starts, a large one, Erekir's, and the accelerator that goes to
+another planet (`flights.luau`), beside upstream's sprite batch over the same list (`batch.luau`). 56 looks, none with a difference. That is
+what it draws, on black. The world with it is the scene `core`, and pods from launch pads and to landing pads are the scene `pods`.
+
+`tests/roblox/SightPlanets.spec.luau` and `SightLaunch.spec.luau` are the quick parts, 10 and 5 seconds. To see that the first isn't too kind,
+each of the fixes 4 to 7 below was taken out: every one was told of.
+
 ## What was run, and what it found
 
-**Three faults**, each with a spec that failed before:
+**Nine faults**, each with a spec that failed before:
 
 1. #677: a unit that is hit or healed in a crowd (four of a type or more) flashed white or green all over, with its team's color gone.
 2. #678: a vent or a tree on the border of two squares of the floor was cut off at it.
 3. #683: a client that is short of image memory had the menu's background and the editor's buildings go blank every five seconds, each time that
    `Sheets` tried to make their images again, until they were made.
+4. #691: no sector had its icon on a planet, nor the padlock or the warning.
+5. #692: the way from a sector to another (a launch, an attack, exports, to another planet) didn't show.
+6. #693: the dark of locked sectors lay over the atmosphere's light, so a new campaign's planet was dull with a black rim.
+7. #694: the sides of a sector that is chosen or under the mouse showed through the ground, and a locked one lit up.
+8. #696: a core that lands or starts pulsed, and its clouds ended short of the screen, whenever the game's frame took several of the screen's.
+9. #697: in the first and last third of a second of that, it swelled to twice its size, with Roblox's sky beside the clouds.
 
 ### The world
 
-52 scenes with upstream's sprites, 753 looks, no difference that stays. 12 looks had a patch that was gone some frames later: squares of the
+53 scenes with upstream's sprites, 771 looks, no difference that stays. 12 looks had a patch that was gone some frames later: squares of the
 floor after a jump, a walk, a zoom or a changed tile. A quarter of an hour for all, four processes at once (`play-1` runs `play-10` to `12` as well).
 
 | Scenes | Looks | What they show |
@@ -142,6 +174,7 @@ floor after a jump, a walk, a zoom or a changed tile. A quarter of an hour for a
 | `doing` | 25 | Units that build, take down, mine, carry, rise, fall and die |
 | `bullets`, `effects-1` to `3` | 27 | Every bullet and effect |
 | `weather`, `fog`, `light`, `around`, `ground`, `vents`, `core` | 80 | Weathers, fog and what was seen before, dusk and night, what is around each planet's ground, every floor, cores that land and start |
+| `pods` | 18 | Pods that leave launch pads and come down on landing pads, in view and from out of it |
 | `fight-1`, `-2`, `far` | 32 | Fights, 54 bodies and up to 157 effects from sheets at once, and from as far as a player can zoom out |
 | `glide-1`, `-2` | 44 | The camera glides over a world that isn't drawn in each frame (`Stage.RESTS`) |
 | `play-1` to `12` | 288 | Three changes at random between two looks: tiles, teams, units, floors, the camera walks, jumps and zooms |
@@ -189,12 +222,16 @@ Four processes at once make that a quarter. What is told, and is none:
 
 ### Not looked at
 
-What only Roblox does: real parts, their order and their filtering, which `docs/lanes/view.md` and `sheets.md` have. The planets' own globes
-(`Globe`), sounds, and a campaign's launch as it goes from one sector to
-another.
+What only Roblox does: real parts, their order and their filtering, which `docs/lanes/view.md` and `sheets.md` have. What it does at its lowest
+quality with one part that is larger than the 450 studs that it draws there (the clouds of a landing). Sounds. A planet behind a map has
+its picture from the same painter, and wasn't held to upstream's by itself.
+
+The whole way from one sector to another was run once with the whole client, frame by frame: up, white, the loading screen, the other sector,
+down, and the player's unit after it. The camera saw what was drawn in each.
 
 ### To go on from here
 
 Nothing is open. The next to run it: after a lane adds a short way, put it in the lists above and in `Eye`'s `short`, and run the scenes it
-touches, or all of them (a quarter of an hour), and `faces game window` for the interface (half a minute). Read the counts of sheets at each
+touches, or all of them (a quarter of an hour), and `faces game window` for the interface (half a minute). After a change to `Scene`, `Flat`, `Globe`, `Air` or `Fills` run `tools/sight/globe`,
+and after one to `SpriteFrame` or `Stage`'s camera `tools/sight/launch`. Read the counts of sheets at each
 scene's end before a zero is believed. A new difference is a fault unless it has a name and a reason in `allowed.luau`.
