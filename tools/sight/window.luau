@@ -18,6 +18,7 @@ local screens = require("../../tests/roblox/screens")
 local Core = require("../../src/core/arc/Core") :: any
 local Draw = require("../../src/core/arc/graphics/g2d/Draw") :: any
 local DrawList = require("../../src/view/DrawList") :: any
+local MenuRenderer = require("../../src/core/graphics/MenuRenderer") :: any
 local Panes = require("../../src/view/Panes") :: any
 local Scl = require("../../src/core/arc/scene/ui/layout/Scl") :: any
 local Time = require("../../src/core/arc/util/Time") :: any
@@ -91,7 +92,11 @@ function Window.playing(
 		local images: Images.Images = nil :: any
 		-- What the client has drawn into buffers.
 		local drawn: any = nil
-		local before = screens.dress
+		local before, menu = screens.dress, MenuRenderer.render
+		if which ~= "window" or given.scale ~= nil then
+			-- The menu's background is one image, which is held to upstream's at the window's size, where its tiles are on whole pixels.
+			MenuRenderer.render = function() end
+		end
 		local loadSettings = Vars.loadSettings
 		if given.scale ~= nil then
 			-- As if the player had chosen it before they started the game.
@@ -225,7 +230,7 @@ function Window.playing(
 				})
 			end, given.fingers)()
 		end)
-		screens.dress, Vars.loadSettings = before, loadSettings
+		screens.dress, Vars.loadSettings, MenuRenderer.render = before, loadSettings, menu
 		if not ok then
 			error(fault, 0)
 		end

@@ -29,6 +29,9 @@ export type Images = {
 	nameOf: (uri: string, u: number, v: number) -> string,
 }
 
+-- How large an icon is that is made up.
+local ICON = 48
+
 -- Whether upstream's packer has been run here.
 function Images.packed(): boolean
 	return fs.isDir(lib.SPRITES) or fs.isFile(lib.SPRITES)
@@ -161,6 +164,15 @@ function Images.new(world: any, real: boolean): Images
 		self.assets = setmetatable({}, {
 			__index = function(all: any, name: any): any
 				local uri = `rbxasset://{name}`
+				if string.sub(name, 1, 10) == "icon-font/" then
+					-- An icon of the font, which the packer draws as large as it is.
+					loaders[uri] = function(): paint.Pixels
+						return { width = ICON, height = ICON, data = madeUp(name, ICON, ICON, 0, 0, ICON, ICON) }
+					end
+					local asset = { image = uri, width = ICON, height = ICON }
+					rawset(all, name, asset)
+					return asset
+				end
 				local size = files[`sprites/{name}`]
 				if size ~= nil then
 					local wide, high = size[1], size[2]
