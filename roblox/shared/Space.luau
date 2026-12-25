@@ -20,6 +20,17 @@ Space.LEVEL_HEIGHT = 0.03
 Space.HIGHEST = 400
 Space.NARROWEST = 1
 
+-- Roblox's widest field of view, in degrees, and nearly its largest part, in studs: more of the world than that can't be seen, and what
+-- covers a wider view has to end short of its sides.
+Space.WIDEST = 120
+Space.LARGEST = 2040
+
+-- How many times as much of the world as can be seen a view has, in world units. 1 or less: all of it can be.
+function Space.exceeds(viewWidth: number, viewHeight: number): number
+	local tall = 2 * Space.HIGHEST * math.tan(math.rad(Space.WIDEST) / 2)
+	return math.max(viewWidth / Space.LARGEST, viewHeight / math.min(tall, Space.LARGEST)) * Space.STUDS_PER_UNIT
+end
+
 -- World units to studs: X and Z.
 function Space.toStuds(x: number, y: number): (number, number)
 	return x * Space.STUDS_PER_UNIT, -y * Space.STUDS_PER_UNIT
