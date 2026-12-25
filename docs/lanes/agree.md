@@ -129,7 +129,7 @@ says otherwise, and no difference left but those above.
 | crateredBattleground, stainedMountains, tarFields, overgrowth, biomassFacility, onset, aegis, lake, 400 orders, uneven and at 1 to 4 ticks | 3000 updates each: the same, but only overgrowth and lake had many buildings that work |
 | `crowd=1500..1540 processors=1`, with saves on the way | 41 worlds: the same |
 | `tools/parity/fuzz all 9101 1 3` against Java, each world three times as long, resting and awake | 62 worlds: the same |
-| 30 sectors of both planets, 500 orders, 1 to 4 ticks or uneven, a look at every 100th update | 1500 updates each: saltFlats and perilousHarbor differed (the two faults of belts). With their fixes both are the same, and so are the others |
+| 32 sectors of both planets, 500 orders, 1 to 4 ticks or uneven, a look at every 100th update | 1500 updates each: saltFlats and perilousHarbor differed (the two faults of belts). With their fixes both are the same, and so are the others |
 | the same sectors and nine more with `revive=1`, 350 orders, 1 to 4 ticks or uneven | 39 sectors of 1000 updates: the same. Of their buildings 38 to 94 in 100 rested, but for taintedWoods, which has nothing but its core |
 | `crowd=2001..2060 themes=trickle`, `crowd=2101..2200` of all themes, `crowd=2201..2240 processors=1`, 800 orders with `bursts=1`, `net=0` | 200 worlds of 700 to 900 updates: the same |
 
