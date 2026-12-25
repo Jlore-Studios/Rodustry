@@ -43,8 +43,9 @@ FarUnits.ONCE = true
 -- How far from what the player points at a unit still counts, as PlacementFragment.hovered has it.
 local POINTED = 5
 
--- far: whether it was out of view when it last went without. calm: UnitSteps.calm, after its last step.
-type Owed = { ticks: number, x: number, y: number, far: boolean, calm: boolean }
+-- far: whether it was out of view when it last went without. calm: UnitSteps.calm, after its last step. off: whether that was in a frame in
+-- which those that aren't calm had none.
+type Owed = { ticks: number, x: number, y: number, far: boolean, calm: boolean, off: boolean }
 
 -- What the far units haven't had yet, and the tables of those that have.
 local owes: { [any]: Owed } = setmetatable({}, { __mode = "k" }) :: any
@@ -125,7 +126,7 @@ end
 local function owedOf(unit: any): Owed
 	local owed = owes[unit]
 	if owed == nil then
-		owed = { ticks = 0, x = 0, y = 0, far = false, calm = false }
+		owed = { ticks = 0, x = 0, y = 0, far = false, calm = false, off = false }
 		owes[unit] = owed
 	end
 	return owed :: Owed
@@ -176,8 +177,8 @@ local function steps(unit: any, kind: any, due: boolean, waits: boolean?, rests:
 	local indebted = owed ~= nil and owed.ticks > 0
 	local ticks = if owed ~= nil then owed.ticks + delta else delta
 	local now
-	if inView and owed ~= nil and owed.calm and not owed.far then
-		if rests ~= nil and idles(unit, ticks) then
+	if inView and owed ~= nil and (owed.calm or owed.off) and not owed.far then
+		if rests ~= nil and owed.calm and idles(unit, ticks) then
 			now = not rests
 		else
 			-- From here on it is as if it had never waited: in the same frames as the others, and with as much time as they have. So a flash, a
@@ -203,9 +204,9 @@ local function steps(unit: any, kind: any, due: boolean, waits: boolean?, rests:
 		UnitSteps.step(unit, kind)
 		if rests ~= nil and inView and kind.calm then
 			local own = owedOf(unit)
-			own.calm, own.far = UnitSteps.calm(unit, kind), false
+			own.calm, own.far, own.off = UnitSteps.calm(unit, kind), false, not turn
 		elseif owed ~= nil then
-			owed.calm = false
+			owed.calm, owed.off = false, false
 		end
 		Time.delta = delta
 		-- Others go by its way in this frame.

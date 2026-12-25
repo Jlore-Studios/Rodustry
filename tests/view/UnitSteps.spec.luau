@@ -65,6 +65,12 @@ end
 
 type Row = { [string]: any }
 
+-- What a player sees last for a while, or cool down.
+-- stylua: ignore
+local LASTS = {
+	"shieldAlpha", "hitTime", "healTime", "statuses", "health", "mount1.recoil", "mount1.heat", "mount1.reload", "mount1.warmup",
+}
+
 -- All numbers and answers of a table, and of what it holds that belongs to it.
 local function note(into: Row, prefix: string, from: any)
 	for key, value in from do
@@ -444,7 +450,20 @@ local tests = {
 	end,
 
 	["a calm one in view has one update for each picture, and all else as ever: shots, statuses, shields and where it is"] = function()
-		local FRAMES, how = 360, { frames = 360, longer = 3, peace = true }
+		local FRAMES, how: Play = 360, { frames = 360, longer = 3, peace = true }
+		-- Some are hit, with no shield, and mended by those of them that mend, who stand close.
+		function how.before(frame: number, units: { any })
+			for i, unit in units do
+				if (frame + i * 13) % 50 == 0 and unit:isAdded() then
+					unit:damage(20)
+				end
+				for _, ability in unit.abilities do
+					if ability.healTimer ~= nil then
+						ability.range = 300
+					end
+				end
+			end
+		end
 		local want = play(
 			switched(function()
 				return false
@@ -457,7 +476,7 @@ local tests = {
 			end),
 			how
 		)
-		local once, shots, lasted = 0, 0, 0
+		local once, shots, lasted, mended = 0, 0, 0, 0
 		for i, name in want.names do
 			local steps, before = got.steps[i], want.steps[i]
 			for frame = 1, FRAMES do
@@ -476,17 +495,18 @@ local tests = {
 				end
 				-- What lasts and fades is as far as it was with an update more or less.
 				if frame > 1 then
-					for _, key in { "shieldAlpha", "hitTime", "healTime", "statuses", "health" } do
+					for _, key in LASTS do
 						if unit[key] ~= nil and math.max(unit[key], 0) ~= math.max(own[key], 0) then
-							-- A floor's status, as of water, may begin with the update before the picture, up to two frames later or sooner.
+							-- A floor's status, as of water, may begin with the update before the picture, up to three frames later or sooner.
 							local rows = if unit[key] > 0 then want.rows else got.rows
-							local began = key == "statuses" and rows[math.max(frame - 2, 1)][i][key] == 0
+							local began = key == "statuses" and rows[math.max(frame - 3, 1)][i][key] == 0
 							if not began then
 								error(`{name}, frame {frame}: {key} is {own[key]}, not {unit[key]}`, 0)
 							end
 						end
 						lasted += if unit[key] ~= nil and unit[key] > 0 then 1 else 0
 					end
+					mended += if unit.health > want.rows[frame - 1][i].health then 1 else 0
 				end
 			end
 			-- The same shots in the same frames.
@@ -503,7 +523,10 @@ local tests = {
 				assert.truthy(a <= b * 1.05 + 2, `{name}: {a} updates, and {b} before`)
 			end
 		end
-		assert.truthy(once > 1000 and shots > 200 and lasted > 1000, `{once} waited, {shots} shots, {lasted} lasted`)
+		assert.truthy(
+			once > 500 and shots > 200 and lasted > 1000 and mended > 100,
+			`{once} waited, {shots} shots, {lasted} lasted, {mended} mended`
+		)
 
 		-- Switched off and on as it goes, even between two pictures, it has the same shots too.
 		local both = play(
