@@ -7,6 +7,7 @@ local Flight = require("../entities/Flight")
 local GroupDefs = require("../entities/GroupDefs")
 local Idle = require("../entities/Idle")
 local Pools = require("../arc/util/pooling/Pools")
+local Ranks = require("../entities/Ranks")
 local Seq = require("../arc/struct/Seq")
 
 local Groups = {}
@@ -36,6 +37,8 @@ function Groups.init()
 			group.idle = Idle.new()
 		elseif def.name == "bullet" then
 			group.fly = Flight.update
+		elseif def.name == "unit" then
+			group.fly = Ranks.update
 		end
 		(Groups :: any)[def.name] = group
 	end

@@ -326,6 +326,13 @@ export type Flowfield = {
 	lastUpdateTime: number,
 	-- whether this flow field is ready to be used
 	initialized: boolean,
+	-- How often the complete weights have changed.
+	completed: number,
+	-- The port's: by tile, the next one on the way, or -1 if there is none, as long as neither the weights nor the tiles change
+	-- (getTargetTile), and how often each had when the first was put down.
+	nexts: { [number]: number },
+	nextsCompleted: number,
+	nextsChanged: number,
 }
 
 function Flowfield.construct(self: any, resolution: number?)
@@ -346,6 +353,8 @@ function Flowfield.construct(self: any, resolution: number?)
 	self.search = 1
 	self.lastUpdateTime = 0
 	self.initialized = false
+	self.completed = 0
+	self.nexts, self.nextsCompleted, self.nextsChanged = {}, -1, -1
 end
 
 function Flowfield.setup(self: any)
@@ -520,6 +529,8 @@ type Fields = {
 	queue: { () -> () },
 	-- whether the loop is running
 	running: boolean,
+	-- How often anything in tiles has changed.
+	changed: number,
 	tmpArray: IntSeq.IntSeq,
 	needsRefresh: boolean,
 	-- Last time flowfields were refreshed, for timestamp-based refresh interval.
@@ -757,6 +768,7 @@ local function updateFrontier(self: Pathfinder, path: Flowfield, stepsToRun: num
 	-- there WERE some things in the frontier, but now they are gone, so the path is done; copy over latest data
 	if size == 0 then
 		buffer.copy(path.completeWeights, 0, weights)
+		path.completed += 1
 		path.hasComplete = true
 	end
 end
@@ -874,6 +886,7 @@ local function finishSearch(self: Pathfinder, path: Flowfield)
 	end
 
 	buffer.copy(path.completeWeights, 0, weights)
+	path.completed += 1
 	path.hasComplete = true
 end
 
@@ -895,6 +908,7 @@ function Pathfinder.new(): Pathfinder
 			mainList = Seq.new(),
 			queue = {},
 			running = false,
+			changed = 0,
 			tmpArray = IntSeq.new(),
 			needsRefresh = false,
 			-- Upstream's 0 is long before any time the clock gives.
@@ -912,6 +926,7 @@ function Pathfinder.new(): Pathfinder
 		-- reset and update internal tile array
 		self.tileCount = world:width() * world:height()
 		self.tiles = buffer.create(self.tileCount * 4)
+		self.changed += 1
 		Pathfinder.wwidth = world:width()
 		Pathfinder.wheight = world:height()
 		self.threadList = Seq.new()
@@ -979,6 +994,7 @@ function Pathfinder.new(): Pathfinder
 						local arr = other:array()
 						-- the other tile is no longer near solid, remove the solid bit
 						if not otherNearSolid and self.tileCount > arr then
+							self.changed += 1
 							writei32(
 								self.tiles,
 								arr * 4,
@@ -1068,6 +1084,7 @@ function Pathfinder.packTile(self: Pathfinder, tile: any): number
 			-- other tile is now near solid
 			if isSolid and not tile:block().teamPassable and other:array() < self.tileCount then
 				local arr = other:array() * 4
+				self.changed += 1
 				writei32(self.tiles, arr, bor(readi32(self.tiles, arr), PathTile.bitMaskNearSolid))
 			end
 		end
@@ -1298,6 +1315,7 @@ function Pathfinder.updateTile(self: Pathfinder, tile: any)
 		local pos = t:array()
 		if pos < self.tileCount then
 			writei32(self.tiles, pos * 4, self:packTile(t))
+			self.changed += 1
 		end
 	end)
 
@@ -1361,6 +1379,8 @@ function Pathfinder.getField(self: Pathfinder, team: any, costType: number, fiel
 	return found
 end
 
+local NOWHERE: { any } = {}
+
 -- Gets next tile to travel to. diagonals is true unless given.
 function Pathfinder.getTargetTile(
 	self: Pathfinder,
@@ -1415,6 +1435,21 @@ function Pathfinder.getTargetTile(
 
 	local current = nil
 	local tl = 0
+	-- A unit asks in every tick, and is on a tile for ten or more. So does the next one that comes by.
+	local keeps = avoid == nil and diagonals ~= false and path.hasComplete and res == 1
+	if keeps then
+		if path.nextsCompleted ~= path.completed or path.nextsChanged ~= self.changed then
+			path.nexts, path.nextsCompleted, path.nextsChanged = {}, path.completed, self.changed
+		end
+		local known = path.nexts[apos]
+		if known ~= nil then
+			if known < 0 then
+				return tile
+			end
+			current = world.tiles.array[known + 1]
+			points = NOWHERE
+		end
+	end
 	for _, point in points do
 		local dx, dy = tile.x + point.x * res, tile.y + point.y * res
 
@@ -1444,6 +1479,9 @@ function Pathfinder.getTargetTile(
 			current = other
 			tl = cost
 		end
+	end
+	if keeps and points ~= NOWHERE then
+		path.nexts[apos] = if current == nil or tl == impassable then -1 else current.x + current.y * ww
 	end
 
 	if

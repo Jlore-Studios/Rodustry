@@ -10,11 +10,14 @@
 local AsyncProcess = require("./AsyncProcess")
 local IntSeq = require("../arc/struct/IntSeq")
 local Mathf = require("../arc/math/Mathf")
-local Num = require("../java/Num")
 local PhysicsProcess = require("./PhysicsProcess")
 local Point2 = require("../arc/math/geom/Point2")
 
-local f32 = Num.f32
+-- Num.f32, here so that the compiler puts it in place of each call.
+local function f32(x: number): number
+	return vector.create(x, 0).x
+end
+
 local MAX_VALUE = 2147483647
 -- Vars.tilesize
 local tilesize = 8
@@ -128,6 +131,25 @@ function AvoidanceProcess.begin(self: AvoidanceProcess)
 	end
 end
 
+-- By a unit's radius in tiles: the tiles around it, dx and dy after each other. Units have some thirty sizes.
+local discs: { [number]: { number } } = {}
+
+local function discOf(rad: number): { number }
+	local disc = {}
+	local rad2 = f32(rad * rad)
+	local r = Mathf.clampInt(1, Mathf.ceil(rad), 20)
+	for dx = -r, r do
+		for dy = -r, r do
+			if dx * dx + dy * dy <= rad2 then
+				table.insert(disc, dx)
+				table.insert(disc, dy)
+			end
+		end
+	end
+	discs[rad] = disc
+	return disc
+end
+
 function AvoidanceProcess.process(self: AvoidanceProcess)
 	-- double buffering; one buffer is always valid (not being updated)
 	local target = if self.swap then self.buffer1 else self.buffer2
@@ -152,17 +174,14 @@ function AvoidanceProcess.process(self: AvoidanceProcess)
 		local point, id = items[i + 1], items[i + 3]
 		local rx, ry = Point2.x(point), Point2.y(point)
 		local rad = fromBits(items[i + 2])
-		local rad2 = f32(rad * rad)
 		local mark = MAX_VALUE - id
-		local r = Mathf.clampInt(1, Mathf.ceil(rad), 20)
-		for dx = -r, r do
-			for dy = -r, r do
-				local x, y = dx + rx, dy + ry
-				if x >= 0 and y >= 0 and x < wwidth and y < wheight and dx * dx + dy * dy <= rad2 then
-					local at = (x + y * wwidth) * 4
-					if mark > buffer.readi32(target, at) then
-						buffer.writei32(target, at, mark)
-					end
+		local disc = discs[rad] or discOf(rad)
+		for k = 1, #disc, 2 do
+			local x, y = disc[k] + rx, disc[k + 1] + ry
+			if x >= 0 and y >= 0 and x < wwidth and y < wheight then
+				local at = (x + y * wwidth) * 4
+				if mark > buffer.readi32(target, at) then
+					buffer.writei32(target, at, mark)
 				end
 			end
 		end
