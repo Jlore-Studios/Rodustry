@@ -431,6 +431,10 @@ function Eye.plain(self: any): Shown
 	local unburst: (() -> ())? = nil
 	local drop: (() -> ())? = nil
 	local delta = Time.delta
+	-- A client has no such view: its images take none of the client's memory.
+	local service = self.images.service
+	local holds, clients = service.holds, table.clone(service.images)
+	service.holds = nil
 	local ok, fault = xpcall(function()
 		Idle.wake = function() end
 		short(false)
@@ -488,6 +492,12 @@ function Eye.plain(self: any): Shown
 			list:begin()
 		end
 	end, debug.traceback)
+	service.holds = holds
+	for image in service.images do
+		if clients[image] == nil then
+			image.apart = true
+		end
+	end
 	Time.delta = delta
 	Core.batch = batch
 	Idle.wake = wake

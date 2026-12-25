@@ -136,7 +136,8 @@ function pixels.service(): any
 	function service.used(): number
 		local sum = 0
 		for image in service.images do
-			sum += image.Size.X * image.Size.Y * 4 / 1048576
+			-- One that a tool made for itself is no client's.
+			sum += if image.apart then 0 else image.Size.X * image.Size.Y * 4 / 1048576
 		end
 		return sum
 	end

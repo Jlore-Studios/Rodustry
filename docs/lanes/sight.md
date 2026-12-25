@@ -214,7 +214,8 @@ each of the fixes 4 to 7 below was taken out: every one was told of.
     new image fails gave up its old one. Now a square waits for one of the 8 canvases, a free one goes when there is no room for a small image,
     those on their way are bounded as well, and a square keeps an image that only isn't as sharp as it should be. At most 47 MB.
     This tool had missed it: nothing waited in it, so each canvas was back before the next square began. `whole-slow` has frames of a third of a
-    second, in which Roblox's work takes frames, and `images.luau` the 80 MB, free canvases counted, with nil and no error beyond them.
+    second, in which Roblox's work takes frames, and `images.luau` the 80 MB, free canvases counted, with nil and no error beyond them. What the plain view of a
+    look makes isn't counted (`apart`): no client has one, and with it `play-2` ran out of memory after 18 looks.
 15. In the same view things grew and shrank by up to 1 in 100, 8 pixels at the screen's edge. The camera is even, also with frames of uneven
     length. But where a square of the floor has no image, its sprites take over a hundred levels, all that is above them goes up by as many, and
     the camera sees what is nearer larger. That came and went with each square that found room or lost it. With 14 mended it is 0.4 pixels.
