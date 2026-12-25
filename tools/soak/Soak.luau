@@ -339,7 +339,8 @@ local function hear(self: Soak)
 			self.rounds += 1
 			self.overAt = nil
 			for _, seat in self.seats do
-				seat.waits = self.ticks
+				-- Who is away waits for none.
+				seat.waits = if seat.back == nil then self.ticks else nil
 			end
 		elseif event.type == "roundOver" or event.type == "hexRoundOver" or event.type == "towerRoundOver" then
 			self.overAt = self.ticks

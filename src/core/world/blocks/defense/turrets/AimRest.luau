@@ -129,6 +129,8 @@ function AimRest.after(self: any, turret: any)
 		-- hasAmmo would put another kind first, which upstream does no sooner than in the next update: what comes until then goes by the order
 		or (ammo.size >= 2 and ammo.items[ammo.size].amount < block.ammoPerShot)
 		or not self:hasAmmo()
+		-- another kind than before the shot, with another range: its next update tells the fog
+		or (Vars.state.rules.fog and self:peekAmmo().rangeChange ~= self.lastRangeChange)
 		-- the last of it may have gone in this update
 		or (block.coolant ~= nil and (self.optionalEfficiency > 0 or block.coolant:efficiency(self) > 0))
 	then

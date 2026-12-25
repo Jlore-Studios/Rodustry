@@ -67,6 +67,25 @@ local function madeUp(
 	return data
 end
 
+-- What stands for an image that isn't of the atlas (roblox/client/Pictures). Most repeat: it goes on over its edges, nearly white, as
+-- clouds are, and nowhere the same as at its other side.
+local function endless(name: string, wide: number, high: number): buffer
+	local data = buffer.create(wide * high * 4)
+	local turn = math.pi * 2
+	for y = 0, high - 1 do
+		for x = 0, wide - 1 do
+			local a, b = x / wide * turn, y / high * turn
+			local at = (y * wide + x) * 4
+			local much = 0.5 + (math.sin(a + #name) + math.cos(b * 2 + a) + math.sin(b)) / 6
+			buffer.writeu8(data, at, 215 + math.floor(40 * much))
+			buffer.writeu8(data, at + 1, 215 + math.floor(40 * much))
+			buffer.writeu8(data, at + 2, 215 + math.floor(40 * much))
+			buffer.writeu8(data, at + 3, math.floor(255 * much))
+		end
+	end
+	return data
+end
+
 -- Draws an image into another, its middle at a pixel, turned clockwise, over what is there (BlendSourceOver).
 local function stamp(into: any, at: any, scale: any, turn: number, source: any)
 	local cos, sin = math.cos(math.rad(turn)), math.sin(math.rad(turn))
@@ -135,14 +154,25 @@ function Images.new(world: any, real: boolean): Images
 	else
 		local SpriteData = require("../../src/view/Sprites") :: any
 		local atlas = SpriteData.atlas()
+		local files = world.load("roblox/client/Pictures")
 		self.assets = setmetatable({}, {
 			__index = function(all: any, name: any): any
+				local uri = `rbxasset://{name}`
+				local size = files[`sprites/{name}`]
+				if size ~= nil then
+					local wide, high = size[1], size[2]
+					loaders[uri] = function(): paint.Pixels
+						return { width = wide, height = high, data = endless(name, wide, high) }
+					end
+					local asset = { image = uri, width = wide, height = high }
+					rawset(all, name, asset)
+					return asset
+				end
 				local region = atlas:find(name)
 				if region == nil or region.texture.name ~= name then
 					return nil
 				end
 				local width, height = region.texture.width, region.texture.height
-				local uri = `rbxasset://{name}`
 				loaders[uri] = function(): paint.Pixels
 					local left, top = math.round(region.u * width), math.round(region.v * height)
 					local right, bottom = math.round(region.u2 * width), math.round(region.v2 * height)

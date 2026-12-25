@@ -61,7 +61,7 @@ Until 3001 the fights' world processors had no code: without `allowEditWorldProc
 
 ## Found
 
-All five are fixed in pull request #681.
+The first five are fixed in pull request #681, the sixth in the one of `lane/twin-03-fog`.
 
 | | What | What a player would have seen | Scenario |
 | --- | --- | --- | --- |
@@ -70,6 +70,7 @@ All five are fixed in pull request #681.
 | 3 | The aim of a turret that rests stood still until somebody settled it, and missiles in the air follow it | A scathe's missile flew behind a target that walked | `scathe-moving-target` |
 | 4 | Upstream's loop goes back a place for each building that another's update removes; those that rest missed the update that gives them | After a shot that destroyed several buildings, drills and turrets were a tick behind | `shot-steps-back` |
 | 5 | The pathfinders' clock left out the update under way. Not from a lane that made it fast: it was always so | Where ticks differ in length, who followed a unit asked for its new way an update early or late | `way-clock` |
+| 6 | A turret that rested right after a shot that used up a kind of its ammunition told the fog of its new range only when it looked for a target again | In fog, what such a turret lets its team see grew or shrank up to a third of a second late | `fog-new-range` |
 
 Pull request #668 (lane agree) fixed another that two of these worlds showed as well: what a titan does with the last drops of its hydrogen.
 

@@ -149,12 +149,18 @@ end
 local function newFrames(to: any): any
 	local made: any
 	made = SpriteFrame.new(to, {
+		-- A place bakes the floor's chunks into images. As sprites they are a thousand each, and more than it lets go of in time.
+		floors = {
+			see = function(): boolean
+				return true
+			end,
+		},
 		boards = function(resolve: any): any
 			return BoardParts.new(to, resolve)
 		end,
 		still = 0.05,
-		waiting = 6000,
-		ahead = 200,
+		waiting = 1024,
+		ahead = 30,
 	})
 	return made
 end

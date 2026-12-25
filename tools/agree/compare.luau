@@ -49,12 +49,10 @@ local KEEPS = {
 
 -- What differs and does no harm, each with why.
 local HARMLESS: { [string]: boolean } = {
-	-- One that rests while it is boosted keeps the number from before. Only its turning reads it, which wakes it first, and the estimate of its damage,
-	-- which is 0 for a liquid.
-	["wave.potentialEfficiency"] = true,
-	["tsunami.potentialEfficiency"] = true,
 	-- Only its shield goes by that, in its own update, and a processor's sensor settles it.
 	["force-projector method.range"] = true,
+	-- What an unloader last asked and got no use of. It is written anew before it is read, and what makes it true wakes one that rests.
+	["unloader.possibleBlocks[].canLoad"] = true,
 }
 
 local MOST = 60
@@ -129,16 +127,26 @@ export type Compared = {
 	count: number,
 	-- By kind and field: how many differ there.
 	kinds: { [string]: number },
+	-- How many that do no harm are in a save all the same, and so in the hash.
+	saved: number,
 }
 
 function compare.sides(plain: Side, quick: Side, ignore: { [string]: boolean }?, both: boolean?): Compared
-	local out: Compared = { differences = {}, count = 0, kinds = {} }
+	local out: Compared = { differences = {}, count = 0, kinds = {}, saved = 0 }
 	local of, kind = "", ""
 	-- Whether both of a building stand still.
 	local still = false
+	-- Whether they are boosted.
+	local boosted = false
 
 	local function differs(path: string, a: any, b: any)
 		local field = `{kind}{(string.gsub(path, "%[%d+%]", "[]"))}`
+		-- With less coolant than an update takes, this goes by how long its last update was. It asks its coolant itself, and the next update writes
+		-- this anew before anyone reads it, also after a load.
+		if field == "force-projector.optionalEfficiency" and a > 0 and b > 0 then
+			out.saved += 1
+			return
+		end
 		if
 			HARMLESS[field]
 			-- Two versions of the game don't have all the same fields.
@@ -146,6 +154,9 @@ function compare.sides(plain: Side, quick: Side, ignore: { [string]: boolean }?,
 			-- What it could do with less of a liquid than an update takes, which goes by how long the update is. What it is matters only to one that turns
 			-- or builds by it, and that doesn't rest then. The others ask whether there is any.
 			or (still and path == ".potentialEfficiency" and a > 0 and b > 0)
+			-- An empty belt doesn't count towards its sleep while it is boosted. One that was in BeltFlow's lists as the boost came has its count from
+			-- before until its rest is over, which is before the boost is.
+			or (boosted and path == ".sleepTime" and a == 0)
 			or ignore ~= nil and (ignore[field] or ignore[`*{(string.gsub(path, "%[%d+%]", "[]"))}`])
 		then
 			return
@@ -292,8 +303,9 @@ function compare.sides(plain: Side, quick: Side, ignore: { [string]: boolean }?,
 		-- one whose items are elsewhere has them again (BeltFlow.luau)
 		local _, _ = a.len, b.len
 		still = a.efficiency == 0 and b.efficiency == 0
+		boosted = a.timeScale > 1 and a.timeScale == b.timeScale
 		start(a.block.name, `{a.block.name} at {a.tile.x}, {a.tile.y}`, a, b)
-		still = false
+		still, boosted = false, false
 	end
 	for i = 0, tilesA.width * tilesA.height - 1 do
 		local a, b = tilesA:geti(i), tilesB:geti(i)

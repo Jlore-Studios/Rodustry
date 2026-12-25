@@ -1,0 +1,17 @@
+{
+  "about": "A breach shoots the last of its tungsten and has beryllium left, which doesn't reach as far: in the next update the fog hears it.",
+  "map": {"width": 50, "height": 20, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false, "fog": true, "staticFog": true},
+  "blocks": [
+    {"block": "core-shard", "x": 4, "y": 4},
+    {"block": "core-shard", "team": "crux", "x": 45, "y": 4},
+    {"block": "breach", "x": 10, "y": 10, "rotation": 0, "ammo": [["beryllium", 20], ["tungsten", 2]], "set": {"reloadCounter": 38}}
+  ],
+  "units": [
+    {"type": "fortress", "team": "crux", "x": 24, "y": 16, "rotation": 90}
+  ],
+  "ticks": 104,
+  "sample": 104,
+  "metrics": ["builds", "unitList", "rand"],
+  "probe": {"breach": ["lastRangeChange", "totalAmmo", "reloadCounter"]}
+}
