@@ -11,10 +11,14 @@
 -- its reload, so it fires as often as before while an update is shorter than a reload. So are all turrets of a server or of a
 -- world of one's own. Buildings that aren't turrets are src/view/FarBuildings' to say, and so are turrets that reach nothing in view.
 -- Which buildings are updated at all is src/view/Horizon's.
+--
+-- In a frame of more than PART ticks (src/view/LongFrames) belts and the like have passes of their own before that, so that they pass on as
+-- much as ever, and the last one is everybody's.
 local FarBuildings = require("./FarBuildings")
 local Groups = require("../core/gen/Groups") :: any
 local Horizon = require("./Horizon")
 local Idle = require("../core/entities/Idle") :: any
+local LongFrames = require("./LongFrames")
 local Threads = require("../core/arc/util/Threads") :: any
 local Time = require("../core/arc/util/Time") :: any
 local Turret = require("../core/world/blocks/defense/turrets/Turret") :: any
@@ -37,6 +41,17 @@ local function mayWait(build: any): boolean
 		and build.updateTile == Turret.TurretBuild.updateTile
 end
 
+-- What the passes before a frame's last one are for.
+local function carries(build: any, roused: boolean?, owed: number?): (boolean, number?, any)
+	Threads.slice()
+	-- One whose rest is over by its own clock does at once what it does now.
+	if not roused and not FarBuildings.passesOne(build) then
+		return false
+	end
+	Time.delta += owed or 0
+	return true
+end
+
 -- Logic.updateBuildings: Groups.build:update(), but for the turrets of a client. waits: whether they wait for the next frame.
 -- None does twice in a row.
 function Turrets.update(waits: boolean?)
@@ -47,13 +62,19 @@ function Turrets.update(waits: boolean?)
 		builds:update()
 		return
 	end
-	local rests = waits == true and not rested
-	rested = rests
 	local delta = Time.delta
-	local moved = FarBuildings.begin(delta)
+	-- Two frames that are longer than a reload would swallow shots.
+	local rests = waits == true and not rested and delta * 2 <= Turrets.LEAST_RELOAD
+	rested = rests
+	local count, part = LongFrames.parts(delta)
+	local moved = FarBuildings.begin(delta, part)
 	Horizon.begin(moved)
 	if moved then
 		Idle.release()
+	end
+	Time.delta = part
+	for _ = 2, count do
+		builds:update(carries)
 	end
 	builds:update(function(build: any, roused: boolean?, owed: number?): (boolean, number?, any)
 		-- No building is half updated here.
@@ -80,7 +101,7 @@ function Turrets.update(waits: boolean?)
 				return false
 			end
 		end
-		Time.delta = delta + (owed or 0)
+		Time.delta = part + (owed or 0)
 		return true, pause
 	end)
 	Time.delta = delta

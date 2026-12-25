@@ -14,6 +14,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Faces = require("./Faces")
+local Longer = require("./Longer")
 
 local GameFiles = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitForChild("GameFiles")) :: any
 
@@ -99,9 +100,13 @@ end
 
 -- What comes before the fonts, and all that asks the server for a file. Core.assets is empty.
 function Interface.prepare()
-	-- A frame's length in ticks, as upstream's client has it.
+	-- A frame's length in ticks, as upstream's client has it, or a late one's in a server's game.
 	Time.setDeltaProvider(function(): number
-		return math.clamp(Core.graphics:getDeltaTime() * 60, 0.0001, Vars.maxDeltaClient)
+		return math.clamp(
+			Core.graphics:getDeltaTime() * 60,
+			0.0001,
+			math.max(Vars.maxDeltaClient, Longer.longest() * 60)
+		)
 	end)
 	UI.loadColors()
 	Vars.mobile = Core.app:isMobile()

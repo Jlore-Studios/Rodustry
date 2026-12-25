@@ -19,9 +19,12 @@
 -- there is time for: if the game's frames then are more than LIMIT seconds apart on average, it is one less, until a client so slow
 -- that its own frames are longer than that has the game's whole, one in each. Now and then more are tried again.
 --
+-- In a server's game a late client's may be further apart, and hold more time each: pace.limit and pace.longest, which the host sets (Longer).
+--
 -- And no client is late for more of the game's frames than it needs: if Roblox's come late, the game has less of each (Share).
 --
---   pace:hurry()              the player pressed something: the game has all of its budget until the frame that hears it is over
+--   pace:hurry()              the player pressed something: the game has all of its budget until the frame that hears it is over, and its frames
+--                             take no more of Roblox's than with LIMIT
 --   pace.eager                whether it has that now anyway. The host sets it
 local Breaks = require("./Breaks")
 local Share = require("./Share")
@@ -53,6 +56,8 @@ export type Pace = typeof(setmetatable(
 		between: (seconds: number, at: number) -> (),
 		-- The frame that is under way, and how much of the real time has gone by, and went by since it began.
 		thread: thread?,
+		limit: number,
+		longest: number,
 		time: number,
 		owed: number,
 		-- How long this one of Roblox's is.
@@ -99,6 +104,8 @@ function Pace.new(run: (seconds: number) -> (), between: (seconds: number, at: n
 		run = run,
 		between = between,
 		thread = nil :: thread?,
+		limit = Pace.LIMIT,
+		longest = Pace.LONGEST,
 		time = 0,
 		owed = 0,
 		seconds = 0,
@@ -141,7 +148,12 @@ function Pace.budget(self: Pace): number
 	if left <= 1 then
 		return math.huge
 	end
-	return math.max(has(self), (math.max(self.cost, self.costBefore) - self.spent) / left)
+	local cost, least = math.max(self.cost, self.costBefore), has(self)
+	if self.full and self.limit > Pace.LIMIT then
+		-- As much in each as if they were no further apart than others'.
+		least = math.max(least, cost / math.ceil(self.most * Pace.LIMIT / self.limit))
+	end
+	return math.max(least, (cost - self.spent) / left)
 end
 
 -- A frame of the game's begins, so many seconds after the last one did, which took `slices` of Roblox's.
@@ -155,9 +167,9 @@ local function learn(self: Pace, seconds: number)
 		return
 	end
 	self.excused = false
-	self.apart += (math.min(seconds, Pace.LIMIT * 2) - self.apart) / MEAN
-	if self.apart > Pace.LIMIT and self.slices > 1 then
-		self.apart = Pace.LIMIT / 2
+	self.apart += (math.min(seconds, self.limit * 2) - self.apart) / MEAN
+	if self.apart > self.limit and self.slices > 1 then
+		self.apart = self.limit / 2
 		self.dear = self.typical
 		self.most = math.max(1, math.min(self.most, self.slices) - 1)
 		self.waits = if self.time < self.tries + self.waits then math.min(self.waits * 2, LATE) else SOON
@@ -240,7 +252,7 @@ function Pace.slice(self: Pace)
 		local took = os.clock() - since
 		self.spent += took
 		self.used += took
-		self.hung = self.hung or (took > Pace.LIMIT and room < Pace.LIMIT)
+		self.hung = self.hung or (took > self.limit and room < self.limit)
 		left -= took
 		whole = false
 		if self.thread ~= nil then
@@ -259,8 +271,8 @@ end
 
 function Pace.frame(self: Pace)
 	local seconds, left = self.owed, 0
-	if self.most > 1 and self.sliced and seconds < Pace.LONGEST * 2 then
-		left = math.max(0, seconds - Pace.LONGEST)
+	if self.most > 1 and self.sliced and seconds < self.longest * 2 then
+		left = math.max(0, seconds - self.longest)
 	end
 	self.owed, self.began, self.clock = left, self.time, self.time - left
 	if self.hurries == "asked" then

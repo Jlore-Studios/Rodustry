@@ -12,10 +12,12 @@
 --
 -- One that shoots may wait for one frame, as a turret does (src/view/Turrets), but is never far: its shot comes in the next, and
 -- it shoots as often. Always updated: what builds, mines or falls, a player's own unit, all units of a server or of a world of
--- one's own, and in view also what draws a trail, holds a beam, or reloads so fast that a long frame would swallow shots.
+-- one's own, and in view also what draws a trail, holds a beam, or reloads so fast that a long frame would swallow shots. The player's own
+-- unit has a long frame in parts (src/view/LongFrames).
 local Angles = require("../core/arc/math/Angles")
 local Core = require("../core/arc/Core") :: any
 local Groups = require("../core/gen/Groups") :: any
+local LongFrames = require("./LongFrames")
 local Mathf = require("../core/arc/math/Mathf")
 local Rect = require("../core/arc/math/geom/Rect") :: any
 local Sounds = require("../core/gen/Sounds") :: any
@@ -187,6 +189,10 @@ function FarUnits.update(waits: boolean?)
 		local owed = owes[unit]
 		local indebted = owed ~= nil and owed.ticks > 0
 		local inView = near(unit)
+		if delta > LongFrames.PART and unit:isLocal() then
+			LongFrames.own(unit, delta)
+			return false
+		end
 		if busy(unit) or (if inView then indebted or not waits or eager(unit) else due) then
 			if owed ~= nil and indebted then
 				Time.delta = delta + owed.ticks
