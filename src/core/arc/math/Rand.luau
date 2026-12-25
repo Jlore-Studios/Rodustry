@@ -149,6 +149,23 @@ function Rand.nextFloat(self: Rand): number
 	return rshift(hi, 8) * NORM_FLOAT
 end
 
+-- Whether nextFloat() would be less than limit. If so it isn't taken, and else it is. nextLong and nextFloat in place: what rests in a base
+-- asks this hundreds of times a tick (Idle.drawn).
+function Rand.nextFloatBelow(self: Rand, limit: number): boolean
+	local s1hi, s1lo = self.seed0hi, self.seed0lo
+	local s0hi, s0lo = self.seed1hi, self.seed1lo
+	s1hi = bxor(s1hi, bor(lshift(s1hi, 23), rshift(s1lo, 9)))
+	s1lo = bxor(s1lo, lshift(s1lo, 23))
+	local hi = bxor(s1hi, s0hi, rshift(s1hi, 17), rshift(s0hi, 26))
+	local lo = bxor(s1lo, s0lo, bor(rshift(s1lo, 17), lshift(s1hi, 15)), bor(rshift(s0lo, 26), lshift(s0hi, 6)))
+	local top = if lo + s0lo >= TWO32 then hi + s0hi + 1 else hi + s0hi
+	if rshift(top % TWO32, 8) * NORM_FLOAT < limit then
+		return true
+	end
+	self.seed0hi, self.seed0lo, self.seed1hi, self.seed1lo = s0hi, s0lo, hi, lo
+	return false
+end
+
 -- Returns a pseudo-random, uniformly distributed boolean value from this random number generator's sequence.
 function Rand.nextBoolean(self: Rand): boolean
 	local _, lo = self:nextLong()

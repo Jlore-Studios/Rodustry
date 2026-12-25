@@ -1495,13 +1495,7 @@ end
 -- Takes from the random source what the update of one that rests would, Mathf.chanceDelta(chance). True if that comes up: then
 -- the number is back, and the update has to be done.
 function Idle.drawn(chance: number): boolean
-	local rand = Mathf.rand
-	local hi0, lo0, hi1, lo1 = rand.seed0hi, rand.seed0lo, rand.seed1hi, rand.seed1lo
-	if not Mathf.chanceDelta(chance) then
-		return false
-	end
-	rand.seed0hi, rand.seed0lo, rand.seed1hi, rand.seed1lo = hi0, lo0, hi1, lo1
-	return true
+	return Mathf.rand:nextFloatBelow(chance * Time.delta)
 end
 
 -- Has the graph keep what a consumer needs for as long as it rests or stands still, or what a producer makes, whose place is below 0. False if

@@ -140,4 +140,26 @@ return {
 		local copy = Rand.fromState(s0hi, s0lo, s1hi, s1lo)
 		assert.equal(Long.toHex(copy:nextLong()), Long.toHex(r:nextLong()))
 	end,
+
+	["nextFloatBelow says what nextFloat would be, and takes it only if it isn't below"] = function()
+		local plain, short, below = Rand.new(7), Rand.new(7), 0
+		for i = 1, 20000 do
+			local limit = if i % 3 == 0 then 0.5 else i % 100 / 1000
+			local before = state(plain)
+			if plain:nextFloat() < limit then
+				below += 1
+				assert.equal(short:nextFloatBelow(limit), true)
+				assert.equal(state(short), before)
+				short:nextFloat()
+			else
+				assert.equal(short:nextFloatBelow(limit), false)
+			end
+			assert.equal(state(short), state(plain))
+		end
+		assert.truthy(below > 3000, `{below}`)
+		-- at the very number
+		local value = Rand.new(9):nextFloat()
+		assert.equal(Rand.new(9):nextFloatBelow(value), false)
+		assert.equal(Rand.new(9):nextFloatBelow(value + 1e-9), true)
+	end,
 }
