@@ -1,5 +1,6 @@
 --!strict
--- Rodustry: original file (GPL-3.0).
+-- Rodustry: derived from Mindustry core/assets/shaders/planet.vert at v160.8 (GPL-3.0, Anuke and contributors).
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: functions for one corner, clouds.vert and unlit.vert too, which the client's tiles are held to.
 -- A planet's tiles and their light, against upstream's planet.vert, clouds.vert and unlit.vert, said again here line by
 -- line for each corner.
 local assert = require("../assert")

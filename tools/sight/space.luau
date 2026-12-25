@@ -1,5 +1,6 @@
 --!strict
--- Rodustry: original file (GPL-3.0).
+-- Rodustry: derived from Mindustry core/assets/shaders at v160.8 (GPL-3.0, Anuke and contributors).
+-- Translated to Luau by Jlore Studios, 2026-12-25. Changes: the planets' shaders as functions for one corner or pixel, and a program that draws triangles with them.
 -- The planets as upstream's OpenGL shows them: the steps that PlanetRenderer leaves in a draw list (arc/graphics/Gl and Mesh), drawn by a
 -- program with a color and a depth for each pixel, and upstream's shaders (core/assets/shaders) said again line by line.
 --
