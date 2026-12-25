@@ -59,6 +59,7 @@ local Team = require("../../game/Team")
 local TeamComp = require("./TeamComp")
 local Time = require("../../arc/util/Time")
 local Tmp = require("../../arc/util/Tmp")
+local Vec2 = require("../../arc/math/geom/Vec2")
 local WeaponsComp = require("./WeaponsComp")
 local lazy = require("../../java/lazy")
 
@@ -305,7 +306,8 @@ end
 function UnitComp.floorSpeedMultiplier(entity: any): number
 	local type = entity.type
 	local on = if entity:isFlying() or type.hovering then air():asFloor() else entity:floorOn()
-	return f32(f32(on.speedMultiplier ^ type.floorMultiplier) * entity.speedMultiplier)
+	local by = on.speedMultiplier
+	return if by == 1 then entity.speedMultiplier else f32(f32(by ^ type.floorMultiplier) * entity.speedMultiplier)
 end
 
 -- Called when this unit was unloaded from a factory or spawn point.
@@ -399,7 +401,7 @@ function UnitComp.speed(entity: any): number
 	local strafePenalty = if entity:isGrounded() or not entity:isPlayer()
 		then 1
 		else Mathf.lerp(1, type.strafePenalty, f32(Angles.angleDist(entity.vel:angle(), entity.rotation) / 180))
-	local boost = Mathf.lerp(1, if type.canBoost then type.boostMultiplier else 1, entity.elevation)
+	local boost = if type.canBoost then Mathf.lerp(1, type.boostMultiplier, entity.elevation) else 1
 	return f32(f32(f32(type.speed * strafePenalty) * boost) * entity:floorSpeedMultiplier())
 end
 
@@ -862,7 +864,16 @@ end
 
 -- lookAt(angle), lookAt(position) or lookAt(x, y).
 function UnitComp.lookAt(entity: any, x: any, y: number?)
-	local angle: number = if y ~= nil or type(x) ~= "number" then entity:angleTo(x, y) else x
+	local angle: number
+	if y ~= nil then
+		angle = Angles.angle(entity.x, entity.y, x, y)
+	elseif type(x) == "number" then
+		angle = x
+	elseif x.hasPlace or getmetatable(x) == Vec2 then
+		angle = Angles.angle(entity.x, entity.y, x.x, x.y)
+	else
+		angle = entity:angleTo(x)
+	end
 	entity.rotation = Angles.moveToward(
 		entity.rotation,
 		angle,
