@@ -57,3 +57,56 @@ lune run bench/pair build/before tools/bases/late --ticks 100     # a change, up
 
 Out for good, since they change the game, show on the screen or were wrong: fewer steps of a way in a tick, AI in every second tick, a field that isn't worked out while nobody walks by it, 20 above, a dump's answer for a
 building that takes a liquid each time ([dispatch.md](dispatch.md)), menders asked right after a pulse (1.00).
+
+## What is in it
+
+One commit each. "Alone" is against `main` with nothing else changed, the middle of the ratios in five runs in turns, on the scene named. "Count" is how many interpreted instructions an update of that scene
+takes (`bench/instructions.sh`), which has no noise: a timing here is off by 1 or 2 in 100 from one run to the next.
+
+| | what | scene | alone | count |
+|---|---|---|---|---|
+| 1 | **Ruins rest**: conveyors, drills, turrets and generators of nobody's team are turned off for good, and each had its update in every tick. A round of Hex PvP has some hundred of them | hex5 | see the bundle | 990,177 → 790,381 |
+| | | hex15 | see the bundle | 1,037,806 → 766,702 |
+| | | hex30 | see the bundle | 1,039,314 → 733,827 |
+| 2 | `Building.findClosestEdge` measures in place | hex15 | 0.966, 0.953, 0.975, 0.958, 0.971 | |
+| 3 | Belts and ducts round by a vector, as the rest of the game does | factory | 0.998, 0.974, 0.978, 0.980, 0.980 | |
+| | | ducts | 0.995, 0.940, 0.937 | |
+| 4 | `ControlPathfinder.getPathPosition` works out its ray only where it casts one | hex | 0.999, 0.976, 0.992, 0.987, 0.977 | |
+| 5 | `ObjectMap.get` remembers where a key is | hex | 0.955, 0.974, 0.970, 0.990, 0.990 | |
+| 6 | Units and rays find their tile in place | hex | 0.991, 0.986 | |
+| | | crowd | 0.998, 0.974, 0.992 | |
+| 7 | `TypeIO.writeController` asks for stances only where there are any | hex | in the noise | 1.6 in 100 fewer |
+| 8 | What rests asks the random source in one step (`Idle.drawn`) | hex15 | in the noise | 0.9 in 100 fewer |
+| 9 | `Pathfinder`'s fields are searched in a table (row 30 above) | late | 0.998, 0.962, 0.988, 0.970, 0.979 | 6.4 in 100 fewer |
+| 10 | A boost's end, a timer and a warmup are worked out for all the passes that one rested, and not pass by pass (`Idle`'s `settle`, `timer`, `lerps`) | late | 0.994, 0.993, 0.976, 0.971, 1.007 | 3.3 in 100 fewer |
+
+What is kept from one tick for the next, and the test that fails when it goes stale: that ruins are off (`IdleRuins.spec`), and the slot of a key (`ObjectMap.spec`, and `get` looks whether the key is still
+there). All else keeps nothing.
+
+### Tried or measured, and left out
+
+| what | why |
+|---|---|
+| The walk over all places reads one list (row 1) | It passes over runs of 3 on average between two that are awake. By count it saves 0.5 in 100 of late, and a dozen places in `Idle` and `BeltFlow` would have to keep that list |
+| Menders and domes rest while their light is on its way, and right after a pulse (the rest of row 2) | 70 fewer updates of menders in each update of late, and as many more questions, wakes and changes in their power graphs: 3,844,000 → 3,861,000 instructions. Only right after a pulse: 0.1 in 100 fewer |
+| A dome's boost of one that rests as one step (half of row 2) | 0.6 in 100 fewer instructions of late, and no time: 0.979, 0.985, 1.005, 1.004, 1.011 |
+| The trees of units take a box as two vectors and add in place (rows 16 and 18) | 1.4 in 100 fewer instructions in the crowd and 0.5 in late, and no time: 1.019, 0.994, 0.996, 0.975, 1.030 |
+| Teams that never had anybody (row 23) | 0.05 ms of 7.7 in hex15 |
+| `raycastRect` looks at all four neighbors at once | 0.5 in 100 of hex |
+| `ConsumeLiquidFilter.getConsumed` kept | 0.7 at most, and nobody tells when it changes |
+| `UnitSquares.still` (row 17) | 0.41 ms of 26 in the crowd, 20 looks a tick. What a hit runs writes positions in too many places to know that nobody moved |
+| Repair fields that find nobody hurt look again in every tick (35 of late's units), as upstream's do | 0.7 of late. A list of who is hurt would have to be told of every write to a health |
+| Force projectors go by the list of bullets, as a force field does | The tree is filled for point defenses all the same. 0.5 at most with both |
+| A gate keeps whom it asks by side | 0.4 of late, reckoned |
+| What is left of `UnloadFlow`, `LiquidFlow`, `updateConsumption`, `PowerGraph` | gone over line by line with the count: nothing of 0.7 |
+| `Ranks`, `AIController`, `Predict` in the crowd | the same. The largest is `Ranks.update` with 2.3 of 26 ms, over some 60 lines |
+
+## How to measure
+
+```sh
+sh bench/instructions.sh tools/bases/late 12              # by function and line, any scene by its path now
+sh tools/before.sh origin/main build/before               # then ln -s the kept game into build/before/build, too
+lune run bench/pair build/before hex15 --ticks 150 --swap 1    # in turns: --swap 0 and 1
+```
+
+`WARM=20` is too short for late: the menders only come to rest after some 40 updates.
