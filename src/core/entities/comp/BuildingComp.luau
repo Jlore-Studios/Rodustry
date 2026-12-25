@@ -563,13 +563,13 @@ function BuildingComp.writeAllTo(entity: any, write: any, out: any)
 			+ (if timeScale ~= 1 then 16 else 0)
 	)
 	if items ~= nil then
-		items:write(write)
+		items:writeTo(out)
 	end
 	if power ~= nil then
-		power:write(write)
+		power:writeTo(out)
 	end
 	if liquids ~= nil then
-		liquids:write(write)
+		liquids:writeTo(out)
 	end
 	if timeScale ~= 1 then
 		write:f(timeScale)

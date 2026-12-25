@@ -10,9 +10,12 @@
 -- Every module is born in its own new PowerGraph, updater entity included, as upstream's field initializer
 -- makes it.
 local BlockModule = require("./BlockModule")
+local ByteArrayOutputStream = require("../../java/ByteArrayOutputStream")
 local Idle = require("../../entities/Idle")
 local IntSeq = require("../../arc/struct/IntSeq")
 local PowerGraph = require("../blocks/power/PowerGraph")
+
+local room = ByteArrayOutputStream.room
 
 local PowerModule = setmetatable({}, BlockModule)
 PowerModule.__index = PowerModule
@@ -50,6 +53,23 @@ function PowerModule.write(self: PowerModule, write: any)
 		write:i(self.links:get(i))
 	end
 	write:f(self.status)
+end
+
+-- Not upstream's: what write writes, straight into a ByteArrayOutputStream (BuildingComp.writeAllTo).
+function PowerModule.writeTo(self: PowerModule, out: any)
+	local links, status = self.links, self.status
+	local size, items = links.size, links.items
+	local at = room(out, 6 + 4 * size)
+	local buf = out.buf
+	buffer.writeu16(buf, at, bit32.byteswap(size) // 65536)
+	at += 2
+	for i = 1, size do
+		buffer.writeu32(buf, at, bit32.byteswap(items[i]))
+		at += 4
+	end
+	buffer.writef32(buf, at, status)
+	-- as writeFloat, which has one NaN
+	buffer.writeu32(buf, at, if status == status then bit32.byteswap(buffer.readu32(buf, at)) else 0xc07f)
 end
 
 function PowerModule.read(self: PowerModule, read: any, _legacy: boolean?)
