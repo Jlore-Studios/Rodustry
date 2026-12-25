@@ -207,6 +207,9 @@ local function updateAwake(self: EntityGroup, idle: Idle.Idle, filter: Filter?)
 					idle.at = place
 					-- its step is the first in it (LiquidFlow.luau)
 					local done, still = flow[1](idle, flow, delta)
+					if not done then
+						done, still = Idle.boostEnds(idle, item, place, delta)
+					end
 					if done then
 						if (pass + place) % every < 1 and pours[place] then
 							Idle.calm(idle, item, place, still)
