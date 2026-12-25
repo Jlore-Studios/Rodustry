@@ -1,0 +1,27 @@
+{
+	"name": "RodustryCores",
+	"globIgnorePaths": ["**/*.md"],
+	"tree": {
+		"$className": "DataModel",
+		"ReplicatedStorage": {
+			"CoresProbe": {
+				"$className": "Folder",
+				"Probe": { "$path": "Probe.luau" },
+				"Hand": { "$path": "Hand.luau" },
+				"Work": { "$path": "Work.luau" },
+				"Unread": { "$path": "Unread.luau" },
+				"Fired": { "$className": "BindableEvent" },
+				"ServerHand": { "$className": "Actor", "Run": { "$path": "Hand.server.luau" } },
+				"ClientHand": { "$className": "Actor", "Run": { "$path": "Hand.client.luau" } }
+			}
+		},
+		"ServerScriptService": {
+			"Cores": { "$className": "Actor", "Run": { "$path": "Run.server.luau" } }
+		},
+		"StarterPlayer": {
+			"StarterPlayerScripts": {
+				"Cores": { "$className": "Actor", "Run": { "$path": "Run.client.luau" } }
+			}
+		}
+	}
+}
