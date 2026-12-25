@@ -123,6 +123,7 @@ return function(scene: Scene, options: Options): Side
 			table.clear(control.rays)
 		end
 	end
+	local lib, updates = load("tools/parity/lib"), 0
 	local self: Side
 	local does = order(load, function(): any
 		return self.world
@@ -134,6 +135,11 @@ return function(scene: Scene, options: Options): Side
 			if options.without.kept then
 				forget()
 			end
+			-- What the players hold down, as their games send it every few ticks.
+			if updates % 4 == 0 then
+				lib.hold()
+			end
+			updates += 1
 			self.world:step(length, length)
 		end,
 		order = does,
