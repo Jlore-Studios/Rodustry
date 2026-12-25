@@ -12,6 +12,7 @@ local Core: any = require("../../src/core/arc/Core")
 local Team: any = require("../../src/core/game/Team")
 local Time: any = require("../../src/core/arc/util/Time")
 local UnitSteps = require("../../src/view/UnitSteps")
+local Units: any = require("../../src/core/entities/Units")
 local Vars: any = require("../../src/core/Vars")
 local assert = require("../assert")
 local busyworld = require("../roblox/busyworld")
@@ -28,7 +29,7 @@ local function played(short: boolean, hurts: boolean): Played
 	EntityGroup.lastId = 100000
 	Mathf.rand:setSeed(0, 3)
 	local busy = busyworld.new(0, 900, 400)
-	local net, delta, update, nearby = Vars.net, Time.delta, RepairFieldAbility.update, Needs.Units.nearby
+	local net, delta, update, nearby = Vars.net, Time.delta, RepairFieldAbility.update, Units.nearby
 	local clientOf = rawget(net, "client")
 	local ok, why = pcall(function()
 		busyworld.look(360, 260, 1)
