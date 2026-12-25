@@ -1058,12 +1058,9 @@ function TypeIO.writeController(write: any, control: any)
 		end
 
 		local held = {}
-		-- most have none, and there are some thirty to ask for
-		if not control.stances:isEmpty() then
-			for _, stance in Vars.content:unitStances() do
-				if control:hasStance(stance) then
-					table.insert(held, stance)
-				end
+		for _, stance in Vars.content:unitStances() do
+			if control:hasStance(stance) then
+				table.insert(held, stance)
 			end
 		end
 		write:b(#held)
