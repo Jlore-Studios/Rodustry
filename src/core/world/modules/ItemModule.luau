@@ -72,7 +72,7 @@ ItemModule.watchKinds = false
 
 local function stirAll(self: any)
 	if self.watch then
-		Idle.stir(self)
+		Idle.stir(self, true)
 	end
 	if self.watchKinds then
 		Idle.stirKinds(self)
@@ -82,7 +82,7 @@ end
 -- This many of an item come (or go, less than 0) next. By the item's id, from 1.
 local function stirBy(self: any, slot: number, amount: number)
 	if self.watch then
-		Idle.stir(self)
+		Idle.stir(self, true)
 	end
 	if self.watchKinds then
 		local held = self.items[slot]

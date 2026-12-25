@@ -67,8 +67,6 @@ local LEAST = 4
 local AGAIN = 4
 -- What one that rested, and was sure of it, has in `untils` once it is woken: it is asked as soon. If it isn't sure then, it has to say it twice.
 local WOKEN = -3
--- One that only passes liquid on rests wholly once nothing flowed at so many of its turns to be asked in a row.
-local CALM = 8
 
 export type Idle = {
 	-- By a building's place in the group, from 1: the clock's time until which it rests, 0 if it doesn't, or -1 if it could
@@ -107,6 +105,8 @@ export type Idle = {
 	flow: any,
 	-- By place: the Flow of one that only passes its liquid on (LiquidFlow.luau), or false. To all else it rests.
 	pours: { any },
+	-- By place, while one rests wholly that had a Flow before: that one, for when items that it waits for come or go. Or false.
+	pauses: { any },
 	-- BeltFlow.step, once there is one.
 	step: (idle: any, slot: number) -> boolean,
 	-- The units that turrets follow (Marks.luau).
@@ -162,6 +162,7 @@ function Idle.new(): Idle
 		flows = {},
 		flow = nil,
 		pours = {},
+		pauses = {},
 		step = nil :: any,
 		marked = {},
 		pass = 0,
@@ -246,14 +247,24 @@ function Idle.flowing(module: any)
 	beltFlow = module
 end
 
--- Those that rest but for their liquid (LiquidFlow.luau, which requires this): what puts the fields of one back, and what tells it of a boost.
+-- Those that rest but for what a Flow does in their turn (LiquidFlow.luau and its like, which require this), by its step, the first in it: what
+-- puts the fields of one back, and what tells it of a boost.
 type Pouring = {
 	back: (flow: any) -> (),
 	scaled: (flow: any, scale: number, ends: number) -> (),
+	-- At how many of its turns to be asked nothing flowed, in a row, until it rests wholly.
+	calm: number,
+	-- Whether its step finds out by itself what items came or went, so that one that rested because of them goes on with the Flow it had.
+	-- Then its class's idleFor is asked as right after an update, too: its step was one.
+	resumes: boolean?,
+	-- Where in the Flow the clock's time is at which its boost may be over, if its step goes by that.
+	ends: number?,
 }
-local pouring: Pouring? = nil
-function Idle.pouring(does: Pouring)
-	pouring = does
+local pouring: { [any]: Pouring } = {}
+function Idle.pouring(steps: { any }, does: Pouring)
+	for _, step in steps do
+		pouring[step] = does
+	end
 end
 -- Where in a Flow the building is, and how often it was still when it was asked.
 local BUILD, STILL = 9, 10
@@ -283,7 +294,7 @@ local function settle(idle: Idle, build: any, place: number)
 	local pours = idle.pours[place]
 	if pours then
 		-- all but its boost is done in its turns
-		(pouring :: Pouring).back(pours)
+		pouring[pours[1]].back(pours)
 		if to > from then
 			idle.since[place] = to
 		end
@@ -352,6 +363,7 @@ local function stand(idle: Idle, place: number, soon: boolean?)
 	if pours then
 		idle.pours[place], pours[BUILD].pours = false, false
 	end
+	idle.pauses[place] = false
 	idle.untils[place] = if soon then -2 elseif idle.untils[place] > 0 and idle.sure[place] then WOKEN else 0
 	if next(untouched) ~= nil then
 		local build = builds().array.items[place]
@@ -405,12 +417,41 @@ Zones.wake, Marks.wake = wake, wake
 -- Lists that nobody uses now.
 local spare: { { any } } = {}
 
--- Something changed that these wait for.
-local function wakeList(list: { any })
+-- The clock after the last pass that its timeScaleDuration has counted, which is this one or the one before.
+local function countedTo(idle: Idle, place: number): number
+	return if idle.boosts[place] < idle.pass then idle.clock - idle.deltas[idle.pass % KEPT + 1] else idle.clock
+end
+
+-- Has one that rests go on with the Flow it had before, if it isn't at it. False if it had none.
+local function resume(build: any): boolean
+	local group = builds()
+	local idle = if group ~= nil then group.idle else nil
+	local place = (build.index__build or -1) + 1
+	local flow = if idle ~= nil then idle.pauses[place] else false
+	if not flow then
+		local pours = build.pours
+		return pours and pouring[pours[1]].resumes
+	elseif flow[BUILD] ~= build then
+		return false
+	end
+	settle(idle, build, place)
+	idle.pauses[place], idle.pours[place], build.pours = false, flow, flow
+	idle.untils[place], idle.forever[place], idle.owns[place] = SOON, true, 0
+	flow[STILL] = 0
+	pouring[flow[1]].scaled(
+		flow,
+		build.timeScale,
+		if build.timeScale ~= 1 then countedTo(idle, place) + build.timeScaleDuration - 0.5 else math.huge
+	)
+	return true
+end
+
+-- Something changed that these wait for, and only what items there are if they may `resume`.
+local function wakeList(list: { any }, items: boolean?)
 	for _, build in list do
 		if build.flow and beltFlow.within(build) then
 			beltFlow.rouse(build)
-		else
+		elseif not items or not resume(build) then
 			wake(build)
 		end
 	end
@@ -545,7 +586,7 @@ function Idle.faster(build: any, scale: number)
 		settle(idle, build, place)
 		if idle.pours[place] then
 			-- how long it lasts comes next (Idle.lasts)
-			(pouring :: Pouring).scaled(idle.pours[place], scale, 0)
+			pouring[idle.pours[place][1]].scaled(idle.pours[place], scale, 0)
 		elseif not idle.forever[place] and scale > idle.paces[place] then
 			idle.owns[place], idle.untils[place] = 0, SOON
 		end
@@ -570,11 +611,6 @@ local function ends(build: any, now: number): number
 	return now + math.max(build.timeScaleDuration - 0.5, 0.001)
 end
 
--- The clock after the last pass that its timeScaleDuration has counted, which is this one or the one before.
-local function countedTo(idle: Idle, place: number): number
-	return if idle.boosts[place] < idle.pass then idle.clock - idle.deltas[idle.pass % KEPT + 1] else idle.clock
-end
-
 -- It has got that boost, or the one that it has lasts longer. A rest that this one's end would have ended goes on until then.
 function Idle.lasts(build: any)
 	local group = builds()
@@ -584,7 +620,7 @@ function Idle.lasts(build: any)
 		if build.timeScale ~= 1 then
 			-- half a tick before is early enough for any rounding
 			local over = countedTo(idle, place) + build.timeScaleDuration - 0.5
-			(pouring :: Pouring).scaled(idle.pours[place], build.timeScale, over)
+			pouring[idle.pours[place][1]].scaled(idle.pours[place], build.timeScale, over)
 		end
 	elseif
 		idle ~= nil
@@ -720,7 +756,7 @@ end
 
 -- One has come, in the last place. It is live until somebody says otherwise.
 function Idle.came(idle: Idle, build: any, place: number)
-	idle.flows[place], idle.pours[place] = false, false
+	idle.flows[place], idle.pours[place], idle.pauses[place] = false, false, false
 	local only, live = idle.only, idle.live
 	if only ~= nil and live ~= nil then
 		live[place] = true
@@ -732,7 +768,7 @@ end
 -- The one in this place is about to leave, and the last one to take it.
 function Idle.gone(idle: Idle, build: any, place: number, last: number)
 	idle.grown = true
-	idle.flows[last], idle.pours[last] = nil :: any, nil :: any
+	idle.flows[last], idle.pours[last], idle.pauses[last] = nil :: any, nil :: any, nil :: any
 	if build.flow then
 		beltFlow.gone(build)
 	end
@@ -820,7 +856,7 @@ function Idle.stirKinds(items: any)
 	end
 	local list = items.watchKinds
 	items.watchKinds = false
-	wakeList(list)
+	wakeList(list, true)
 end
 
 -- One is about to change in any way.
@@ -833,14 +869,14 @@ function Idle.stirAll(items: any)
 	end
 end
 
--- A module that somebody watches is about to change.
-function Idle.stir(module: any)
+-- A module that somebody watches is about to change. `items` says that it is one of items, and that nothing else of its building changes.
+function Idle.stir(module: any, items: boolean?)
 	if hushed then
 		return
 	end
 	local list = module.watch
 	module.watch = false
-	wakeList(list)
+	wakeList(list, items)
 end
 
 -- The same for a change that a building of its own makes, which goes on waiting if it did.
@@ -1487,20 +1523,20 @@ end
 -- liquids move now and then isn't woken each time: a turn of a Flow costs less than that.
 function comesToPour(idle: Idle, build: any, place: number): boolean
 	local flowFor = build.flowFor
-	if flowFor == nil or Idle.check ~= nil or pouring == nil then
+	if flowFor == nil or Idle.check ~= nil then
 		return false
 	end
 	local flow = flowFor(build)
 	if flow == nil then
 		return false
 	end
-	idle.pours[place], build.pours = flow, flow
+	idle.pours[place], build.pours, idle.pauses[place] = flow, flow, false
 	idle.untils[place], idle.since[place], idle.boosts[place] = SOON, idle.pass, idle.pass
 	idle.draws[place], idle.forever[place], idle.sure[place] = false, true, false
 	idle.owns[place], idle.paces[place] = 0, 0
 	if build.timeScale ~= 1 then
 		-- half a tick before is early enough for any rounding
-		(pouring :: Pouring).scaled(flow, build.timeScale, idle.clock + build.timeScaleDuration - 0.5)
+		pouring[flow[1]].scaled(flow, build.timeScale, idle.clock + build.timeScaleDuration - 0.5)
 	end
 	return true
 end
@@ -1529,19 +1565,54 @@ function Idle.ask(idle: Idle, build: any, place: number)
 	end
 end
 
+-- In its turn, of one whose Flow didn't do it: if that was only since its boost may be over, it does now. An overdrive dome boosts all around it
+-- again just as the last time is over, or a tick later. Returns what the step does.
+function Idle.boostEnds(idle: Idle, build: any, place: number, delta: number): (boolean, boolean)
+	local flow = idle.pours[place]
+	local step = flow[1]
+	local at = pouring[step].ends
+	if not at or idle.clock < flow[at] then
+		return false, false
+	end
+	if idle.boosts[place] < idle.pass - 1 then
+		countBoost(idle, build, place, idle.pass - 1)
+	end
+	-- as BuildingComp.update begins
+	local before, scale = build.timeScaleDuration, build.timeScale
+	local left = f32(before - Time.delta)
+	build.timeScaleDuration, idle.boosts[place] = left, idle.pass
+	if left > 0 then
+		flow[at] = idle.clock + math.max(left - 0.5, 0.001)
+	else
+		build.timeScale = 1
+		pouring[step].scaled(flow, 1, math.huge)
+	end
+	local done, still = step(idle, flow, delta)
+	if not done then
+		-- it has an update of its own after all, which counts that itself
+		build.timeScaleDuration, build.timeScale, idle.boosts[place] = before, scale, idle.pass - 1
+	elseif left <= 0 and build.timeScale == 1 then
+		untouched[build] = nil
+		rescale(idle, place, 1)
+	end
+	return done, still
+end
+
 -- It is the turn to be asked of one that rests but for its liquid, and nothing flowed if it is `still`: whether it can rest wholly. One yes is
 -- enough, as nothing that it goes by has changed since the turn before.
 function Idle.calm(idle: Idle, build: any, place: number, still: boolean)
 	local flow = idle.pours[place]
 	flow[STILL] = if still then flow[STILL] + 1 else 0
-	if flow[STILL] < CALM then
+	local does = pouring[flow[1]]
+	if flow[STILL] < does.calm then
 		return
 	end
 	flow[STILL] = 0
 	settle(idle, build, place)
-	local ticks = build:idleFor()
+	local ticks = build:idleFor(does.resumes)
 	if ticks >= LEAST and idle.pours[place] then
 		idle.pours[place], build.pours = false, false
+		idle.pauses[place] = does.resumes and flow
 		idle.owns[place], idle.paces[place] = idle.clock + ticks, build.timeScale
 		idle.untils[place] = math.min(idle.owns[place], ends(build, idle.clock))
 		idle.forever[place] = ticks >= FOREVER
