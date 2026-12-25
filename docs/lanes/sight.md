@@ -1,0 +1,200 @@
+# The sight lane: what a player sees
+
+The client has many short ways of drawing: pictures that are kept, crowds in sheets, a world that is drawn in every other frame, a floor that is
+baked, an interface in pieces. Each was shown right in the scene of the lane that made it. This lane looks at all of them together: the same
+instant drawn with every short way and with none, and what differs. It finds faults, and makes nothing faster.
+
+## Every short way, and what turns it off
+
+Where a line names a field that is set in every frame, it has to be off before the frame draws. "Default" says that `src` alone, as the tests and
+the server have it, doesn't do it: `roblox/client/init.client.luau` turns it on for a client.
+
+### The world's draw list (`src/view`, set by `roblox/client/Stage.luau`)
+
+| Short way | Turn it off with |
+|---|---|
+| The world is drawn in every other frame, and glides in between | `Stage.RESTS = false` |
+| It waits longer under a dialog | `Behind.waits` returning 0 |
+| It waits longer on a slow client (`Slow.STEPS`) | `Slow.waits` returning 0 |
+| Cells of sheets go to the backend as one file (`DrawList.File`) | `Stage.FILES = false` |
+| All of it below but `sees`, `rests` and `drawGroup` at once | the setting `pixelate`, which has upstream's own way through a buffer: `Stage.game` then takes the board, pictures, bursts, lasers and files away |
+| Belts stand as parts, one for each picture (`Board`, `render/BoardParts`) | `list.board = nil` as `Stage`'s `draw` has made it |
+| A unit's body is kept while it stays as it is (`Pictures`) | `list.pictures = nil`, there too |
+| A crowd's legs are cells of a sheet (`Strides`) | `view.strides = nil`, or `Strides`'s `MANY` above any count |
+| A crowd's bodies are cells of a sheet (`Bodies`) | `view.bodies = nil`, or `Bodies`'s `MANY` |
+| Effects are cells of a sheet, by kind and age (`Bursts`) | `view.bursts = nil` |
+| The lasers between power nodes are kept (`Lasers`) | `list.lasers = nil`, as `list.board` |
+| Entities out of view aren't asked to draw (`Reach`) | `DrawList.sees = nil` (default) |
+| The groups of units draw by kind, for the pictures (`Pictures.group`) | `Renderer.drawGroup = nil` (default) |
+| Things glide between two of the game's frames, the player's own ahead of them (`Glides`) | `Stage.pace = nil`: then all is where the game has it |
+
+### The game's renderers (`src/core/graphics`)
+
+| Short way | Turn it off with |
+|---|---|
+| Blocks that don't change are drawn into lists by chunk, and a building that is drawn alike says so once | `BlockRenderer.joins = false`; a new `BlockRenderer` has nothing kept |
+| A chunk of those is worked out in a later frame | `BlockRenderer.later = false` (default) |
+| The floor's chunks are worked out as they come into view | `FloorRenderer.dynamic = false`, `FloorRenderer.jumps = false` (default) |
+| Enemy indicators nearer than 2 degrees are one | `OverlayRenderer.apart = nil` (default) |
+| The small map is made over several frames | `MinimapRenderer.later = false` (default) |
+| Planets are made over several frames | `Planet.later = false` (default) |
+| The dialog of a sector's effects fills later | `EffectsDialog.later = false` (default) |
+| The settings are built once | `SettingsMenuDialog.once = false` (default) |
+| Small effects are left out while frames come late (`Detail`) | `Effect.spares = nil` (default) |
+
+### What shows the list (`roblox/client/render`)
+
+| Short way | Turn it off with |
+|---|---|
+| The floor and the walls are baked into images (`Floors`, `FloorBaker`) | no `floors` for `SpriteFrame.new` in `WorldView.new`: then each tile is a sprite |
+| Baked images of lists that are kept (`Sheets`, `Charts`) | no `sheets`, no `charts` there |
+| Blocks' chunks stand in the world and stay there (`Standing`) | no `ahead` there |
+| Lights are worked out in every other frame | `LIGHTS_EVERY = 1` in `WorldView` |
+| What the fog lets through is worked out every sixth frame | `FOG_EVERY = 0` in `WorldView` |
+| A sprite nearer than an eighth of a pixel to its place stays | `STILL = 0` in `WorldView` |
+| After a jump only some of the sprites come in each frame | `WorldView.comes = nil` (default) |
+| The floor that a jump shows is baked first | `WorldView.jumps = false` (default) |
+| A unit's body is one part (`Groups`) | `PartBackend.createGroup = nil` |
+| A disc of light or of a shield is one image (`Discs`), a ring that is a dot is one (`circle`) | no `discs`, no `circle` for `SpriteFrame.new` |
+| A leg that is as good as white isn't turned white (`NEAR`) | `NEAR = -1` in `SpriteFrame` |
+| Overlapping sprites keep the height of the last frame (`Levels`' steady ones) | no `ahead`: `Levels.new`'s third argument |
+
+### The game's own turns (what is worked out late, so seen late)
+
+| Short way | Turn it off with |
+|---|---|
+| A frame of the game's takes several of the screen's (`Pace`) | `Pace.BUDGET = math.huge` |
+| Units far off are moved less often (`FarUnits`, `UnitSteps`), turrets and bullets too (`Turrets`, `Shots`), and buildings (`FarBuildings`, `Horizon`) | `Logic.updateUnits`, `updateBuildings`, `updateTeamStats`, `updateBullets`, `updateEffects`, `updateAll = nil` (default) |
+| Graphs of power are counted in turns (`PowerGraphs`) | `Logic.updateGraphs = nil` (default) |
+| A long frame's movement goes in short parts (`LongFrames`) | leave `DesktopInput.updateMovement` and `MobileInput.updateMovement` as they are (default) |
+| A late client's frames hold more time (`Longer`) | `Longer.LONGEST = 4 / 60` |
+
+### The interface
+
+| Short way | Turn it off with |
+|---|---|
+| Each fragment and dialog is acted and drawn when it is due (`Panes`) | `Panes.KEEPS = false` |
+| The small map's picture stands for a while (`Screen`: `MAP_STANDS`, `MAP_MOVES`), and a pane's sprites settle (`STANDS`, `SETTLES`) | those constants at 0 |
+
+## The tool
+
+`lune run tools/sight [scene ...]` (scenes by how their names begin). A scene is a world and a camera (`tools/sight/scenes.luau`). The client
+draws it as it does, with all that it has kept, and then once from nothing with every short way of the lists above turned off. Both are read
+back from the parts and images that Roblox would have, painted, and compared: what is more than a shade (30 of 255) or a pixel off is told,
+with what lies there on either side, and lands in `build/sight/<scene>-<check>.png`, the client's on the left, and as `-near.png` six times as
+large. The moving scenes (`fight`, `play`) are looked at on the very next frame, and again some frames later: "gone" was a delay, "THERE FOR
+GOOD" is a fault.
+
+What may differ has a name and a reason in `tools/sight/allowed.luau`, and the plain picture does the same, so that all else is still seen.
+`ALL=1` allows nothing, `ALL=steps,legs` all but those:
+
+| Name | What a player could see of it |
+|---|---|
+| `order` | In a crowd, who lies over whom goes by type and team |
+| `legs` | A mech of a crowd that is hit flashes, its legs don't |
+| `steps` | A mech's step has 32 places, a recoil in a crowd up to four |
+| `shades` | The slit between two mechs that overlap is up to 34 of 255 lighter: the legs of one lie over the shadow of the other |
+| `still` | A sprite is up to an eighth of a pixel off its place |
+| `insects` | Four insects of a type or more have the legs of one that walks straight on |
+| `bursts` | An effect that has a sheet is another burst of the same kind: one of its three or four random looks, turned by quarters, at one of up to 24 ages, with soft edges. A sheet has four pixels to a unit, but `plasticExplosionFlak` and `massiveExplosion` have 1.7 and `flakExplosionBig` 2.25 |
+
+With these, a crowd that stands has no pixel that is more than 30 of 255 off, and 41 that are more than 15. An effect is held to what
+upstream's renderer draws of the same look, at the same age, turned the same. To see that this is not too kind, the effects were broken on
+purpose, and the scene `bullets` told of all: 1.5 units off its place 98 patches, a third of its life older 87, red 30, turned by 25 degrees 4,
+gone 100, and as it is none.
+
+A frame or more late, and meant so: the floor is baked one square a frame, so a tile that changes shows a frame after what stands on it, and
+after a jump or a fast pan the edge of the view is black for a frame. The tool tells these as "only late" and doesn't fail for them.
+
+**Look at what a scene showed.** Each ends with how many bodies, legs, crowds and effects came from sheets: a type gets its sheet only once
+some 60 of it were drawn (`WORTH`), so a scene that looks before that is clean and says nothing. Twice this lane took such a zero for a
+result: the scenes had none of the settings on (no effects, no lights, no lasers, no weather, no status), and most crowds had no sheet yet.
+Both are mended, `Eye` fails if its settings are gone, and all scenes were run again since.
+
+`lune run tools/sight/faces LIST SIZE` does the same for the interface: it opens each screen of a list (menu, full, game, categories, players,
+blocks, editor, hints, campaign) at a size of `tests/roblox/screens.luau`, changes the world behind it twice (items, health, waves, units, a wall, a line of
+chat), and compares what the interface shows with what it shows when all of it is drawn anew (`Panes.KEEPS`), each time and after it closed.
+`PART=2/4` does a quarter of a list.
+
+`tests/roblox/Sight.spec.luau` is the quick part, with made-up sprites: a crowd that stands, is hit and shrinks, and effects, and that the tool
+sees one that is two units off. It fails without the fix of #677.
+
+## What was run, and what it found
+
+**Three faults**, each with a spec that failed before:
+
+1. #677: a unit that is hit or healed in a crowd (four of a type or more) flashed white or green all over, with its team's color gone.
+2. #678: a vent or a tree on the border of two squares of the floor was cut off at it.
+3. #683: a client that is short of image memory had the menu's background and the editor's buildings go blank every five seconds, each time that
+   `Sheets` tried to make their images again, until they were made.
+
+### The world
+
+52 scenes with upstream's sprites, 753 looks, no difference that stays. 12 looks had a patch that was gone some frames later: squares of the
+floor after a jump, a walk, a zoom or a changed tile. A quarter of an hour for all, four processes at once (`play-1` runs `play-10` to `12` as well).
+
+| Scenes | Looks | What they show |
+| --- | --- | --- |
+| `blocks-serpulo`, `-erekir`, `-crux` | 35 | Every building of both planets, new, damaged, full, switched off and whole again, turned each way, of the player's team and another |
+| `built`, `belts`, `power`, `fires` | 33 | Every block half built and half taken away, items on belts, power that is there and that isn't, fires |
+| `units-alone-1` to `4`, `units-crowd-1` to `4`, `-all` | 173 | Every unit in each state, one of each and in crowds: up to 49 bodies and 42 legs from sheets |
+| `crowds` | 16 | Crowds of seven that come down to one while the camera walks |
+| `doing` | 25 | Units that build, take down, mine, carry, rise, fall and die |
+| `bullets`, `effects-1` to `3` | 27 | Every bullet and effect |
+| `weather`, `fog`, `light`, `around`, `ground`, `vents`, `core` | 80 | Weathers, fog and what was seen before, dusk and night, what is around each planet's ground, every floor, cores that land and start |
+| `fight-1`, `-2`, `far` | 32 | Fights, 54 bodies and up to 157 effects from sheets at once, and from as far as a player can zoom out |
+| `glide-1`, `-2` | 44 | The camera glides over a world that isn't drawn in each frame (`Stage.RESTS`) |
+| `play-1` to `12` | 288 | Three changes at random between two looks: tiles, teams, units, floors, the camera walks, jumps and zooms |
+
+At a phone's size, `SIZE=640x360`: `play`, `fight`, `far`, `weather`, `bullets`, `fog`, `light`, `crowds`, `doing`, `glide` and `core`, 463 looks,
+no difference that stays, and 11 with squares of the floor that were late. No short way of drawing the world asks what device it is on.
+
+### The interface
+
+Each screen as it opened, after each of two rounds of changes behind it, and after it closed. `window` is a computer's, `phone` a phone's.
+
+| List | Looks at `window` | Looks at `phone` | Time of one size |
+| --- | --- | --- | --- |
+| `blocks` (what is shown of each block, placed) | 768 | 768 | 6 min |
+| `menu` (every dialog of the menu) | 188 | 188 | 5 to 6 min |
+| `editor` | 84 | 84 | 38 min |
+| `hints` | 104 | 84 | 1 min |
+| `game` | 76 | 76 | 1 min |
+| `full` (a base with all there is to say) | 56 | 56 | 2 min |
+| `categories` | 40 | 40 | 20 s |
+| `campaign` (the planets, sectors, a launch) | 20 | 20, at `small` | 40 s |
+| `players` | 16 | 16 | 15 s |
+
+Four processes at once make that a quarter. What is told, and is none:
+
+- `over`: a letter more of the text that types itself, since the second picture is two frames later.
+- `campaign: the planets`: an orbit moves a pixel a frame, and one of its pieces leaves the screen between the two pictures.
+
+### Seen, and not a fault
+
+- A status diamond stays on a block that changed teams until the camera is a tile further. Upstream's list of those (`tileWithConsumerView`) is
+  filled anew only then as well.
+- Vents that overlap, which only a painted map has, may lie in another order at a square's border.
+- A pack of assets that comes makes `Sheets` forget all sheets once, while things load anyway.
+- In a crowd there is one arrow to an enemy for each two degrees; the small map may be a seventh of a second old.
+- A lifted foot has no shadow of its own on a sheet.
+
+### Read, and found to be right
+
+- `SpriteFrame.showFile` doesn't turn back a slot that was mirrored: cells of sheets are only ever drawn with widths above 0, so none is.
+- A list that is flushed in the middle of a frame would have the cells of its layer lie too low. What flushes does so while the blocks are
+  drawn, before the first unit, or inside a run, where it does nothing.
+- `Pictures.remix` changes every record that has the old mix color, and so what isn't tinted along with the unit. The parades of hit and healed
+  units, alone and in crowds, show no difference.
+
+### Not looked at
+
+What only Roblox does: real parts, their order and their filtering, which `docs/lanes/view.md` and `sheets.md` have. The planets' own globes
+(`Globe`), sounds, and a campaign's launch as it goes from one sector to
+another.
+
+### To go on from here
+
+Nothing is open. The next to run it: after a lane adds a short way, put it in the lists above and in `Eye`'s `short`, and run the scenes it
+touches, or all of them (a quarter of an hour), and `faces game window` for the interface (half a minute). Read the counts of sheets at each
+scene's end before a zero is believed. A new difference is a fault unless it has a name and a reason in `allowed.luau`.
