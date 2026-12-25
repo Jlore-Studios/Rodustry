@@ -61,10 +61,10 @@ It is a rough table: another run of the same is half a pulse apart.
 bridge conduits 2.4, overdrive domes 2.4, blast drills 1.8, impulse pumps 1.7, mend projectors 1.5, landing pads 1.5, all that builds units 2.3. No other is above 1.5.
 
 **The units and what they cause**, by function (the profiler's clocks make an update 77 ms): `UnitComp.update` 5.7 for 113 units, of which their AI 3.4 (targets 1.1, weapons 1.0), `Pathfinder.run` 3.8 while a field is searched, `Flight` for the
-bullets 1.6, the turrets that look for them 1.5, the snapshots 1.1, `updateTeamStats` 1.1. That is some 15 of 77 ms, as in Studio, and no piece of it is 5 in 100 but the search. By type, in another run: 36 octs 2.4 ms (66 us each), 14 spirocts 1.5
+bullets 1.6, the turrets that look for them 1.5, the snapshots 1.1, `updateTeamStats` 1.1. That is some 15 of 77 ms, as in Studio, and no piece of it reaches 5 in 100. The search comes closest. By type, in another run: 36 octs 2.4 ms (66 us each), 14 spirocts 1.5
 (107), 8 atraxes 0.8 (105), 16 flares 0.8 (49), 14 zeniths 0.7 (49), 8 horizons 0.7 (85), and all others 1.4. The octs are the largest, and if they cost nothing at all that would be 3 in 100.
 
-**Garbage** is nothing to go after: 0.4 to 1.9 MB a second here, 30 to 50 MB in half a minute, and at some 1 ms a MB that is 0.15 in 100 of the time. Its most is what a unit, a bullet and a path leave.
+**Garbage** is nothing to go after: 0.4 to 1.9 MB a second here, 30 to 50 MB in half a minute, and at some 1 ms a MB that is 0.15 in 100 of the time.
 
 ## Why unloaders and mend projectors are awake
 
