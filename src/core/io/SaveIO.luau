@@ -11,6 +11,7 @@
 -- - `versions` is keyed by the version's number.
 local CounterInputStream = require("../arc/util/io/CounterInputStream")
 local DataInputStream = require("../java/DataInputStream")
+local ByteArrayOutputStream = require("../java/ByteArrayOutputStream")
 local DataOutputStream = require("../java/DataOutputStream")
 local EventType = require("../game/EventType")
 local Events = require("../arc/Events")
@@ -99,18 +100,39 @@ function SaveIO.getSaveWriter(version: number?): any?
 	return if version == nil then SaveIO.versionArray:peek() else SaveIO.versions:get(version)
 end
 
-function SaveIO.save(file: Fi.Fi, options: SaveOptions.SaveOptions?)
+-- Has write() make the file anew, whose backup is the one before.
+local function replace(file: Fi.Fi, write: () -> ())
 	local exists = file:exists()
 	if exists then
 		file:moveTo(SaveIO.backupFileFor(file))
 	end
-	local ok, err = pcall(SaveIO.write :: any, file, options)
+	local ok, err = (pcall :: any)(write)
 	if not ok then
 		if exists then
 			SaveIO.backupFileFor(file):moveTo(file)
 		end
 		error(runtimeException(err), 0)
 	end
+end
+
+function SaveIO.save(file: Fi.Fi, options: SaveOptions.SaveOptions?)
+	replace(file, function()
+		SaveIO.write(file, options)
+	end)
+end
+
+-- Not upstream's: save() in two halves. capture() is what the world is now, as write() has it before it is deflated, which takes longer than all
+-- else together. saveBytes() is for that, once it is deflated.
+function SaveIO.capture(options: SaveOptions.SaveOptions?): buffer
+	local bytes = ByteArrayOutputStream.new()
+	SaveIO.write(bytes, options)
+	return bytes:toByteArray()
+end
+
+function SaveIO.saveBytes(file: Fi.Fi, deflated: buffer)
+	replace(file, function()
+		file:writeBytes(deflated, false)
+	end)
 end
 
 function SaveIO.getStream(file: Fi.Fi): any
