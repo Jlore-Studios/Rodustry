@@ -105,6 +105,21 @@ local CHANGES: { { name: string, change: () -> () } } = {
 		end,
 	},
 	{
+		-- Its center is the 3060th tile and the row above it begins with the 3160th: sections are of 1024. The wall is the 3072nd, so the
+		-- next section begins there with and without it.
+		name = "a big one whose upper row is another section's",
+		change = function()
+			Vars.world:tile(42, 30):setBlock(block("copper-wall"), Team.sharded, 0)
+			Vars.world:tile(30, 30):setBlock(block("thorium-reactor"), Team.sharded, 0)
+		end,
+	},
+	{
+		name = "and that one gone",
+		change = function()
+			Vars.world:tile(30, 30):setAir()
+		end,
+	},
+	{
 		name = "one of its other tiles taken",
 		change = function()
 			Vars.world:tile(50, 50):setBlock(block("thorium-reactor"), Team.sharded, 0)
