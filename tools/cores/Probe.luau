@@ -134,11 +134,10 @@ return function(where: string, main: Actor, template: Actor)
 	end)
 
 	say(
-		"### %s, %s, %s players at most, SignalBehavior %s",
+		"### %s, %s, %s players at most",
 		where,
 		if RunService:IsStudio() then "Studio" else `Roblox {game.PlaceVersion}`,
-		tostring(Players.MaxPlayers),
-		tostring((workspace :: any).SignalBehavior)
+		tostring(Players.MaxPlayers)
 	)
 
 	-- The Actors.

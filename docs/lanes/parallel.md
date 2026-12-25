@@ -21,7 +21,15 @@ update out of turn too, beside them. The documentation doesn't say it outright, 
 ```
 
 It runs by itself in an otherwise empty place, first on the server and then on the client, and prints one text for each. They stay in the attributes `Server` and `Client` of `ReplicatedStorage.CoresProbe`. `Probe.luau` says what it asks.
-It was run in Lune against a stand-in for Actors, which shows that it gets through, and nothing about Roblox. **No numbers yet.**
+
+**Studio, 2026-12-25** (0.751, 8 cores and 16 threads, twice; the whole text is a comment on the pull request #637). Roblox's own server is still to come: until then, count on 2 to 4 cores there.
+
+- **A frame waits for its Actors.** While one worked for 60 ms, no ordinary event came. So one Actor beside ordinary code saves nothing, and neither does work that nobody waits for: it has to be cut in slices either way.
+- Several Actors do run at once: 4 did 50 ms of work in 13.4, 8 did 123 in 16.7, 16 ran at once at most. Code that is out of turn itself (`task.desynchronize`) has them beside it.
+- An Actor begins 0.1 to 0.2 ms after the code that sent the message has ended. On the server its answer reaches ordinary code with the next Heartbeat, 14 to 16 ms later, never sooner. On the client it was there after 0.5 ms, but not before the next Heartbeat in a round trip either.
+- 1 MB costs 0.3 ms to send and 0.25 to answer with. A buffer in a `SharedTable` costs as much.
+- 32 Actors with a small module take 20 MB. `require` can't be used out of turn, for a module that is loaded either.
+- So an Actor's answer is one tick late, or the game itself has to run out of turn. Only work that can be split over several and used a tick later can gain.
 
 ## What there is to gain, at most
 

@@ -43,13 +43,13 @@ return function(actor: Actor, id: number)
 		end
 	end)
 
-	-- Whether modules can be required while others run: one that was, and one that wasn't.
+	-- Whether modules can be required while others run: one that was, and one that wasn't. WaitForChild can't be called then.
 	actor:BindToMessageParallel("require", function(round: number)
 		local known, knownWhy = pcall(function()
-			return require(folder:WaitForChild("Work") :: any) :: any
+			return require(folder:FindFirstChild("Work") :: any) :: any
 		end)
 		local new, newWhy = pcall(function()
-			return require(folder:WaitForChild("Unread") :: any) :: any
+			return require(folder:FindFirstChild("Unread") :: any) :: any
 		end)
 		main:SendMessage(
 			"required",
