@@ -47,8 +47,10 @@ local WatchPad = require("@self/WatchPad")
 local KeptFiles = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitForChild("KeptFiles")) :: any
 local core = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core")
 local BlockRenderer = require(core:WaitForChild("graphics"):WaitForChild("BlockRenderer")) :: any
+local DesktopInput = require(core:WaitForChild("input"):WaitForChild("DesktopInput")) :: any
 local EffectsDialog = require(core:WaitForChild("ui"):WaitForChild("dialogs"):WaitForChild("EffectsDialog")) :: any
 local FloorRenderer = require(core:WaitForChild("graphics"):WaitForChild("FloorRenderer")) :: any
+local MobileInput = require(core:WaitForChild("input"):WaitForChild("MobileInput")) :: any
 local MinimapRenderer = require(core:WaitForChild("graphics"):WaitForChild("MinimapRenderer")) :: any
 local Events = require(core:WaitForChild("arc"):WaitForChild("Events")) :: any
 local EventType = require(core:WaitForChild("game"):WaitForChild("EventType")) :: any
@@ -69,6 +71,7 @@ local Vars = require(core:WaitForChild("Vars")) :: any
 local view = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("view")
 local Asks = require(view:WaitForChild("Asks")) :: any
 local Horizon = require(view:WaitForChild("Horizon")) :: any
+local LongFrames = require(view:WaitForChild("LongFrames")) :: any
 local Pictures = require(view:WaitForChild("Pictures")) :: any
 local PowerGraphs = require(view:WaitForChild("PowerGraphs")) :: any
 local DrawList = require(view:WaitForChild("DrawList")) :: any
@@ -188,6 +191,8 @@ Logic.updateUnits, Logic.updateBuildings, Logic.updateTeamStats =
 	Turns.updateUnits, Turns.updateBuildings, Turns.updateTeamStats
 Logic.updateBullets, Logic.updateEffects, Logic.updateAll = Turns.updateBullets, Turns.updateEffects, Turns.updateAll
 Logic.updateGraphs = PowerGraphs.update
+DesktopInput.updateMovement = LongFrames.moves(DesktopInput.updateMovement)
+MobileInput.updateMovement = LongFrames.moves(MobileInput.updateMovement)
 Horizon.ask = function(places: { number })
 	Vars.net:send({ call = Asks.INTENT, intent = { type = Asks.INTENT, places = places } }, true)
 end

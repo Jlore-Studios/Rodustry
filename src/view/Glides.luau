@@ -39,8 +39,14 @@ local SPARE = 0.008
 local SAME = 1e-6
 -- How soon a wrong guess is put right, in seconds: by then a third of it is left.
 local RIGHTS = 0.06
--- What is further off than this, in world units, didn't go there: it was put there.
+-- What is further off than this, in world units, didn't go there: it was put there. In a frame of the game's that holds more time than
+-- LONG seconds things go further, up to one of LONGEST: after more, nothing was shown for a while.
 Ahead.FAR = 48
+local LONG, LONGEST = 4 / 60, 17 / 60
+
+function Glides.far(seconds: number): number
+	return if seconds > LONGEST then Ahead.FAR else Ahead.FAR * math.max(1, seconds / LONG)
+end
 
 export type Ahead = typeof(setmetatable(
 	{} :: {
@@ -81,9 +87,9 @@ function Ahead.set(self: Ahead, x: number, y: number, vx: number, vy: number, at
 	local offX, offY = 0, 0
 	if guessed then
 		local wasX, wasY = self:where(now)
-		local since = now - at
+		local since, far = now - at, Glides.far(at - self.at)
 		offX, offY = wasX - (x + vx * since), wasY - (y + vy * since)
-		if offX * offX + offY * offY > Ahead.FAR * Ahead.FAR or (offX + offY) * 0 ~= 0 then
+		if offX * offX + offY * offY > far * far or (offX + offY) * 0 ~= 0 then
 			offX, offY = 0, 0
 		else
 			-- It is what is left of it now.
@@ -201,11 +207,12 @@ function Glides.aim(self: Glides, at: number, now: number, x: number, y: number,
 	if self.looked >= LOOKS then
 		self.late, self.spare, self.looked = math.max(self.spare - SPARE, 0), math.huge, 0
 	end
+	local FAR = Glides.far(at - self.till)
 	self.till = math.max(at, self.shown)
 	if self.till - self.shown > LATEST then
 		self.shown = self.till - LATEST
 	end
-	local entities, xs, ys, toX, toY, FAR = self.entities, self.x, self.y, self.toX, self.toY, Ahead.FAR
+	local entities, xs, ys, toX, toY = self.entities, self.x, self.y, self.toX, self.toY
 	for n = 1, self.count do
 		local entity = entities[n]
 		local goX, goY = entity.x, entity.y

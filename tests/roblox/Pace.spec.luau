@@ -235,6 +235,39 @@ local tests: { [string]: () -> () } = {
 		assert.near(sum(it.runs), time, 0.1)
 	end,
 
+	["with more time in each a slow client's game loses none, and its frames and a press come as soon"] = function()
+		-- 110 ms of work, and 8 of Roblox's own in each frame.
+		local function run(longest: number?): (number, number, number)
+			local it = played()
+			it.run = pieces(it, 220, 0.0005)
+			it.pace.longest = longest or it.pace.longest
+			local seconds, time, waited, heard = FRAME, 0, 0, 0
+			for i = 1, 1200 do
+				if i % 40 == 0 then
+					it.pace:hurry()
+					heard += 1
+				end
+				if it.pace.hurries ~= nil then
+					waited += seconds
+				end
+				it.step(seconds)
+				seconds = it.frames[i] + 0.008
+				time += seconds
+			end
+			local lost = 0
+			for _, one in it.runs do
+				lost += math.max(0, one - it.pace.longest)
+			end
+			return time / 1200, lost / time, waited / heard
+		end
+		local short, lostShort, pressShort = run()
+		local long, lostLong, pressLong = run(16 / 60)
+		assert.truthy(lostShort > 0.3, tostring(lostShort))
+		assert.truthy(lostLong < 0.01, tostring(lostLong))
+		assert.near(long, short, 0.002)
+		assert.near(pressLong, pressShort, 0.01)
+	end,
+
 	["a frame that is late has the next one make up for it, and a long halt is one long frame"] = function()
 		local it = played()
 		it.run = pieces(it, 60, 0.0003)
