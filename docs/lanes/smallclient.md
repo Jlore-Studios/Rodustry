@@ -102,6 +102,9 @@ the same crowd with five ticks a frame: `FPS=12 MODE=towerDefense PHONE=800x360 
 | `UnitSteps`: the order for repair fields is asked every half second, and once in a frame | 2.0 | `UnitSteps.RANKS = 8` |
 | `Teams.COUNT = 25` | 1.4 | `Teams.COUNT = 10` |
 | `Sound.at`: a step as loud as one of the same frame isn't worked out | 0.9 | none, it does the same |
+| `LightMap`: a cell's light is a vector and an alpha, not four floats of a buffer | sector 27's fight in the dark: 1.9 at 12 frames a second, 3.2 at 60 | none: of 921,600 bytes 6 were another, by one step of 255 |
+
+Whole frame of the crowd, five runs in turns: 0.876, 0.890, **0.891**, 0.891 and 0.897 of bundle 1's time, so 10.9 in 100 less. The usual fight at that frame: 0.926, 0.929, **0.933**, 0.935 and 0.936.
 
 The first two were found by replaying what the server sent in that scene, 354 packets, to the old code and the new, whose bytes and units were the same after each: 3.7 us an entity for
 putting its bytes together are 2.1, and 9.9 for reading them 6.7.
@@ -117,8 +120,15 @@ putting its bytes together are 2.1, and 9.9 for reading them 6.7.
 | Bullets asked the list of units, as turrets do | Dearer than the squares, which know already |
 | `EntityIO.quick` with its questions in another order | 10 in 100 of a snapshot's reading. `UnitSync` has 33 |
 | `MinimapRenderer.update` in sector 27's fight, 1.2 ms a frame | Nothing to win: it is the small map being made row by row in the first seconds after a load. Later it takes 0.01 ms |
+| `Whites.get` in sector 27, up to 8 ms a frame | Nothing: Lune's stand-in reads the PNG files there, which Roblox does by itself |
+| `setColor` tells Roblox only the color or only the clearness | Two of three calls change only one of the two. That is 355 of 1,060 writes a frame in the first seconds of sector 27's fight, but 25 in the crowd, and some 0.3 in 100 of the script. It needs two more methods in each backend |
+| New parts in sector 27's fight, 105 a frame | Only while the pools grow, in the first seconds. Later 0.2 a frame |
+| `QuadTree.intersect` in sector 27, 2.7 ms | The server's code too, so the lane smallserver's |
 | An insect's own legs worked out by formula when they are asked for | Joints were a third of a leg off, since upstream's trail behind. It walks its last round now |
 
 ## Where it stands
 
-Bundle 1 is built, measured and pushed. Next are its checks and its pull request, then what moves sprites (`SpriteFrame`, `Pictures.group`, 44 in 100 of the crowd's script).
+Bundle 1 is pull request #707. Bundle 2 is built and measured on `lane/smallclient-03-passes`, on top of bundle 1, and its checks run. There is no third bundle: with both in, a profile by function of the crowd
+has nothing left above 0.7 in 100 that a small change could take, and of sector 27 only what the table above says.
+
+`tools/bases/flight.txt` is the flight over sector 27 for `tools/frame/pair.sh`. No unit is in it, so neither bundle does much there.
