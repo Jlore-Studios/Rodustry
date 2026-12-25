@@ -350,7 +350,7 @@ return keep({ Core, Vars, Time }, {
 		local renderer = Vars.renderer.planets
 		local dark = Color.new(0, 0, 0, 0.7)
 		local hovered = false
-		set.params.renderer = {
+		local fills = {
 			renderSectors = function(_self: any, planet: any)
 				for _, sector in planet.sectors do
 					renderer:fill(sector, dark, -0.001)
@@ -364,10 +364,22 @@ return keep({ Core, Vars, Time }, {
 			end,
 			renderProjections = function() end,
 		}
+		set.params.renderer = fills
 		local shown = set.frame()
-		-- Over the atmosphere, and no shape of its own is left on the screen.
-		local filled = shown.airs[#shown.airs]
-		assert.truthy(filled.image ~= shown.airs[1].image)
+		assert.truthy(#shown.airs > 1)
+		-- Under the atmosphere, whose light upstream adds to them, and no shape of its own is left on the screen.
+		local filled, airs = shown.airs[1], {}
+		set.params.renderer = nil
+		for _, air in set.frame().airs do
+			airs[air.image] = true
+		end
+		set.params.renderer = fills
+		assert.equal(airs[filled.image], nil)
+		for n = 2, #shown.airs do
+			assert.equal(airs[shown.airs[n].image], true)
+		end
+		shown = set.frame()
+		filled = shown.airs[1]
 		local function left(list: any): number
 			local count_ = 0
 			for i = 0, list.count - 1 do
@@ -400,7 +412,7 @@ return keep({ Core, Vars, Time }, {
 		hovered = true
 		shown = set.frame()
 		assert.equal(left(shown.list), 0)
-		filled = shown.airs[#shown.airs]
+		filled = shown.airs[1]
 		local red = 0
 		for i = 0, buffer.len(filled.image.data) - 4, 4 do
 			red += if buffer.readu8(filled.image.data, i) > 0 then 1 else 0
