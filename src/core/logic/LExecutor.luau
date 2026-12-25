@@ -1887,8 +1887,9 @@ local setters: { [any]: RuleSetter } = {
 			if rules.bannedBlocks:add(cont) and not Vars.headless then
 				Vars.ui.hudfrag.blockfrag:rebuild()
 			end
-		elseif isUnitType(cont) then
-			rules.bannedUnits:add(cont)
+		elseif isUnitType(cont) and rules.bannedUnits:add(cont) then
+			-- factories whose turn is still to come in this tick go by it
+			Idle.wakeAll()
 		end
 	end,
 	[LogicRule.unban] = function(rules, value)
@@ -1897,8 +1898,8 @@ local setters: { [any]: RuleSetter } = {
 			if rules.bannedBlocks:remove(cont) and not Vars.headless then
 				Vars.ui.hudfrag.blockfrag:rebuild()
 			end
-		elseif isUnitType(cont) then
-			rules.bannedUnits:remove(cont)
+		elseif isUnitType(cont) and rules.bannedUnits:remove(cont) then
+			Idle.wakeAll()
 		end
 	end,
 }
@@ -1920,7 +1921,12 @@ local teamSetters: { [any]: (rules: any, num: number) -> () } = {
 		rules.unitMineSpeedMultiplier = Num.max(num, 0)
 	end,
 	[LogicRule.unitCost] = function(rules, num)
-		rules.unitCostMultiplier = Num.max(num, 0)
+		local cost = Num.max(num, 0)
+		if cost ~= rules.unitCostMultiplier then
+			rules.unitCostMultiplier = cost
+			-- as with a ban
+			Idle.wakeAll()
+		end
 	end,
 	[LogicRule.unitDamage] = function(rules, num)
 		rules.unitDamageMultiplier = Num.max(num, 0)
