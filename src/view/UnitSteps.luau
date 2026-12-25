@@ -27,6 +27,7 @@ local StatusComp = require("../core/entities/comp/StatusComp") :: any
 local StatusEffects = require("../core/content/StatusEffects") :: any
 local TankComp = require("../core/entities/comp/TankComp") :: any
 local Time = require("../core/arc/util/Time") :: any
+local Treads = require("./Treads")
 local UnitComp = require("../core/entities/comp/UnitComp") :: any
 local UnitType = require("../core/type/UnitType") :: any
 local Vars = require("../core/Vars") :: any
@@ -574,7 +575,9 @@ function UnitSteps.step(unit: any, kind: Kind): boolean
 	end
 	unit.hitTime = f32(unit.hitTime - f32(Time.delta / HIT_DURATION))
 	if kind.legs then
-		LegsComp.update(unit)
+		if not unit.sheeted or not Treads.step(unit) then
+			LegsComp.update(unit)
+		end
 	elseif kind.mech then
 		walk(unit)
 	end

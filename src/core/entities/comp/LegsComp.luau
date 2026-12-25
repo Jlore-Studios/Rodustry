@@ -1,7 +1,7 @@
 --!strict
 --!native
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/comp/LegsComp.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: resetLegs' two are one method, and update() has Luau's vectors for places.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: resetLegs' two are one method, update() has Luau's vectors for places, and lands() is a part of it.
 
 -- A unit on many legs: each foot stays where it stands while the body moves, until its group steps.
 --
@@ -138,6 +138,10 @@ function LegsComp.destroy(entity: any)
 	local type = entity.type
 	local legExplodeRad = f32(f32(type.legRegion.height / 4) / f32(1.45))
 
+	if entity.asksLegs then
+		entity.asksLegs(entity)
+	end
+
 	--create effects for legs being destroyed
 	for i, l in entity.legs do
 		local base = entity:legOffset(Tmp.v1, i - 1):add(entity.x, entity.y)
@@ -194,6 +198,46 @@ function LegsComp.resetLegs(entity: any, length: number?)
 		l.base:trns(dstRot, legLength):add(baseOffset)
 	end
 	entity.totalLength = Mathf.random(100)
+end
+
+-- A foot comes down where it is: the first branch of update()'s loop. A client whose sheets show an insect's legs has the rest of that
+-- shorter (src/view/Treads).
+function LegsComp.lands(entity: any, l: Leg.Leg)
+	local Vars = vars()
+	local type = entity.type
+	local tile = Vars.world:tileWorld(l.base.x, l.base.y)
+	if not Vars.headless and Vars.player ~= nil and not entity:inFogTo(Vars.player.team) then
+		local floor = if tile == nil then blocks().air:asFloor() else tile:floor()
+		local floorColor = if tile == nil then Color.clear else tile:getFloorColor()
+		if floor.isLiquid and tile ~= nil and tile:block() == blocks().air then
+			floor.walkEffect:at(l.base.x, l.base.y, type.rippleScale, floorColor)
+			floor.walkSound:at(entity.x, entity.y, 1, floor.walkSoundVolume)
+		else
+			Fx.unitLandSmall:at(l.base.x, l.base.y, type.rippleScale, floorColor)
+			type.stepSound:at(
+				l.base.x,
+				l.base.y,
+				f32(type.stepSoundPitch + Mathf.range(type.stepSoundPitchRange)),
+				type.stepSoundVolume
+			)
+		end
+
+		--shake when legs contact ground
+		if type.stepShake > 0 then
+			Effect.shake(type.stepShake, type.stepShake, l.base)
+		end
+	end
+
+	if type.legSplashDamage > 0 and not entity.disarmed then
+		local Damage = damage()
+		local splash = f32(type.legSplashDamage * Rules.unitDamage(Vars.state.rules, entity.team))
+		Damage.damage(entity.team, l.base.x, l.base.y, type.legSplashRange, splash, false, true)
+
+		if tile ~= nil and tile:block().unitMoveBreakable then
+			local ConstructBlock = constructBlock()
+			ConstructBlock.deconstructFinish(tile, tile:block(), entity)
+		end
+	end
 end
 
 function LegsComp.update(entity: any)
@@ -302,39 +346,7 @@ function LegsComp.update(entity: any)
 		if l.group ~= group then
 			--create effect when transitioning to a group it can't move in
 			if not move and (moving or not type.legContinuousMove) and i % div == l.group then
-				local tile = Vars.world:tileWorld(foot.x, foot.y)
-				if not Vars.headless and Vars.player ~= nil and not entity:inFogTo(Vars.player.team) then
-					local floor = if tile == nil then blocks().air:asFloor() else tile:floor()
-					local floorColor = if tile == nil then Color.clear else tile:getFloorColor()
-					if floor.isLiquid and tile ~= nil and tile:block() == blocks().air then
-						floor.walkEffect:at(l.base.x, l.base.y, type.rippleScale, floorColor)
-						floor.walkSound:at(entity.x, entity.y, 1, floor.walkSoundVolume)
-					else
-						Fx.unitLandSmall:at(l.base.x, l.base.y, type.rippleScale, floorColor)
-						type.stepSound:at(
-							l.base.x,
-							l.base.y,
-							f32(type.stepSoundPitch + Mathf.range(type.stepSoundPitchRange)),
-							type.stepSoundVolume
-						)
-					end
-
-					--shake when legs contact ground
-					if type.stepShake > 0 then
-						Effect.shake(type.stepShake, type.stepShake, l.base)
-					end
-				end
-
-				if type.legSplashDamage > 0 and not entity.disarmed then
-					local Damage = damage()
-					local splash = f32(type.legSplashDamage * Rules.unitDamage(Vars.state.rules, entity.team))
-					Damage.damage(entity.team, l.base.x, l.base.y, type.legSplashRange, splash, false, true)
-
-					if tile ~= nil and tile:block().unitMoveBreakable then
-						local ConstructBlock = constructBlock()
-						ConstructBlock.deconstructFinish(tile, tile:block(), entity)
-					end
-				end
+				LegsComp.lands(entity, l)
 			end
 
 			l.group = group

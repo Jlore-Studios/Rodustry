@@ -40,6 +40,7 @@ local Rect = require("../core/arc/math/geom/Rect") :: any
 local StatusEffect = require("../core/type/StatusEffect") :: any
 local Strides = require("./Strides")
 local Time = require("../core/arc/util/Time") :: any
+local Treads = require("./Treads")
 local UnitType = require("../core/type/UnitType") :: any
 local Vars = require("../core/Vars") :: any
 local Vec2 = require("../core/arc/math/geom/Vec2") :: any
@@ -1061,6 +1062,9 @@ local function drawCrowd(list: any, crowd: Crowd)
 		local unit, owner = units[i], owners[i]
 		local x, y, base = unit.x, unit.y, unit.baseRotation
 		local walked = if mech then unit.walkTime else unit.totalLength
+		if not mech then
+			Treads.sheeted(unit)
+		end
 		n += 1
 		underCells[n] = steps[min(floor(walked % period / period * STEPS), STEPS - 1) + 1]
 		underX[n], underY[n], underTurns[n], underColors[n], underOwners[n] = x, y, base - 90, plain, owner

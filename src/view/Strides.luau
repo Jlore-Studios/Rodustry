@@ -26,6 +26,7 @@ local Num = require("../core/java/Num")
 local Sheets = require("./Sheets")
 local Threads = require("../core/arc/util/Threads") :: any
 local Time = require("../core/arc/util/Time") :: any
+local Treads = require("./Treads")
 local UnitType = require("../core/type/UnitType") :: any
 local Vec2 = require("../core/arc/math/geom/Vec2") :: any
 
@@ -365,6 +366,9 @@ function Strides.again(self: Strides, list: any, unit: any): boolean
 			end, Sheets.SHARE)
 		end
 		return false
+	end
+	if insect then
+		Treads.sheeted(unit)
 	end
 	local period = its.period
 	local step = floor((if insect then unit.totalLength else unit.walkTime) % period / period * STEPS)
