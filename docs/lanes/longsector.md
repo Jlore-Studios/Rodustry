@@ -60,6 +60,10 @@ It is a rough table: another run of the same is half a pulse apart.
 **Where a late update goes** (58 ms, 111 units): `Groups.build` 41.3, `Groups.unit` 6.4, the power graphs 3.3, `Pathfinder` 2.4, `updateTeamStats` 1.1, `Groups.bullet` 1.1. Within the buildings, by kind: unloaders 7 to 8, water extractors 2.6,
 bridge conduits 2.4, overdrive domes 2.4, blast drills 1.8, impulse pumps 1.7, mend projectors 1.5, landing pads 1.5, all that builds units 2.3. No other is above 1.5.
 
+**The units and what they cause**, by function (the profiler's clocks make an update 77 ms): `UnitComp.update` 5.7 for 113 units, of which their AI 3.4 (targets 1.1, weapons 1.0), `Pathfinder.run` 3.8 while a field is searched, `Flight` for the
+bullets 1.6, the turrets that look for them 1.5, the snapshots 1.1, `updateTeamStats` 1.1. That is some 15 of 77 ms, as in Studio, and no piece of it is 5 in 100 but the search. By type, in another run: 36 octs 2.4 ms (66 us each), 14 spirocts 1.5
+(107), 8 atraxes 0.8 (105), 16 flares 0.8 (49), 14 zeniths 0.7 (49), 8 horizons 0.7 (85), and all others 1.4. The octs are the largest, and if they cost nothing at all that would be 3 in 100.
+
 **Garbage** is nothing to go after: 0.4 to 1.9 MB a second here, 30 to 50 MB in half a minute, and at some 1 ms a MB that is 0.15 in 100 of the time. Its most is what a unit, a bullet and a path leave.
 
 ## Why unloaders and mend projectors are awake
@@ -91,16 +95,26 @@ Each is a bound or an estimate from the late game's profile, not a measurement o
 
 - **The questions whether one can rest** (`Idle.ask`, `Idle.more`): 1,268 in an update, 5.0 of 58.7 ms. The dearest are unloaders that do come to rest, 0.9 ms. The answers "no" are 0.6 ms together, so asking less often gains 1 in 100 at most.
 - **The walk over all 14,833 places** in `EntityGroup.updateAwake`: 0.5 ms. A list of those awake would save less than 1 in 100.
-- **Ways for units** (`Pathfinder`): 2.4 to 3 ms while a field is searched. Each search in the late game that was looked at came after a building was lost, so it is needed.
+- **Ways for units** (`Pathfinder`): 2.4 to 3.8 ms while a field is searched. Each search in the late game that was looked at came after a building was lost. A search whose field turns out as it was can't be left out either: units walk by
+  it while it runs, and a tile's first weight is often not its last.
 - **Unloaders beside gates** take 48 to 64 us a move in place of 21 to 26. There are 16 such moves in an update: 1 to 2 in 100.
 - **Mend projectors that skip a charge** when nobody in reach is hurt: under 2 in 100.
 - **Factories that wait for the unit cap** and don't rest: 3 to 4 in 100 is all that those kinds take.
+
+- **`updateConsumption`** of all that are awake: 5.3 of 77 ms for 1,893 calls, 3 us each. It is the base's cost from the start, not the growth.
 
 ## What does help the late game
 
 - The liquids that flow on ([update27.md](update27.md), #633) take 7 in 100 off the late update as well: main took 1.075, 1.062 and 1.091 of its time, by `pair` on the kept campaign.
 - Beyond that, a late update is 2,400 buildings at some 15 us each that all do something. What is left to gain is what each of those costs, by whole families, as update27 does it.
 
+- In Studio, turned on and off in one game 7 to 11 minutes in: 56.6 to 51.9 ms an update.
+
+## In Studio
+
+With one idle player and main without #633: 44 ms an update at 20 s, 58 at 1 minute, 72 at 2.5, 80 at 4 and 70 at 5.5, with 45, 69, 90, 108 and 114 units and 1,750, 2,070, 2,380, 2,400 and 2,430 buildings awake. So there, too, it
+stops growing after four or five minutes, and as many are awake as here.
+
 ## Open
 
-Nothing is in the works. Not known: why Studio had 356 mend projectors awake late in the game and 700 to 900 more buildings than early, where there are 162 and 450 more here. A player who builds, or a base that lost other parts, would be a reason. `long` at that moment's save would tell.
+Nothing is in the works. An earlier look in Studio had 356 mend projectors awake late in the game, where there are 162 here. If that comes back: keep that campaign, and ask it with `battle --from`.
