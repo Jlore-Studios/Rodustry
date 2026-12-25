@@ -414,7 +414,11 @@ function EntityIO.define(class: any, entity: Fields)
 			then
 				value = self[name]
 				at += 2
-			elseif code == TEAM and self[name] ~= nil and readu8(buf, at) == self[name].id then
+			elseif
+				code == TEAM and self[name] ~= nil and readu8(buf, at) == self[name].id
+				-- the AI it has goes on
+				or code == CONTROLLER and readu8(buf, at) == 2 and staysAI(self[name])
+			then
 				value = self[name]
 				at += 1
 			elseif code == DOUBLE and readu32(buf, at) == 0 and readu32(buf, at + 4) == 0 then
@@ -457,9 +461,6 @@ function EntityIO.define(class: any, entity: Fields)
 				value = self[name]
 				value.amount = Num.int32(byteswap(readu32(buf, at + 2)))
 				at += 6
-			elseif code == CONTROLLER and readu8(buf, at) == 2 and staysAI(self[name]) then
-				value = self[name]
-				at += 1
 			else
 				bytes.pos = at
 				value = step.kind.read(read, if target[name] ~= nil then nil else self[name])
