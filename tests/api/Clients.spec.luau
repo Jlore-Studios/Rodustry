@@ -908,6 +908,35 @@ return keep({ Core, Vars }, {
 		assert.equal({ #sent, packet.kind.name, packet.inflated } :: { any }, { 1, "WorldStream", false } :: { any })
 	end),
 
+	["a world that can't be packed later goes as upstream sends it"] = closing(function()
+		local world = create()
+		local jobs: { () -> () } = {}
+		world:packLater(function(job: () -> ())
+			table.insert(jobs, job)
+		end)
+		-- One mark more: nothing else makes a map that can't be packed.
+		local NetworkIO = require("../../src/core/net/NetworkIO") :: any
+		local written = NetworkIO.writeWorld
+		function NetworkIO.writeWorld(player: any, os: any, mark: any)
+			local marks = 0
+			written(player, os, function()
+				marks += 1
+				for _ = 1, if marks == 2 then 2 elseif marks == 3 then 0 else 1 do
+					mark()
+				end
+			end)
+		end
+		local ok, err = pcall(function()
+			assert.equal({ world:join({ id = "a", name = "a", client = true, deltas = true }) }, { true })
+		end)
+		NetworkIO.writeWorld = written
+		assert.equal({ ok, err }, { true } :: { any })
+		jobs[1]()
+		local sent = world:packets("a")
+		local packet = Api.packetReader():read(sent[1].data)
+		assert.equal({ #sent, packet.kind.name, packet.inflated } :: { any }, { 1, "WorldStream", false } :: { any })
+	end),
+
 	["a player without a client is in at once, and nothing is kept for them"] = closing(function()
 		local world = create()
 		world:join({ id = "a", name = "Ana" })
