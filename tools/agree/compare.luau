@@ -55,6 +55,8 @@ local HARMLESS: { [string]: boolean } = {
 	["tsunami.potentialEfficiency"] = true,
 	-- Only its shield goes by that, in its own update, and a processor's sensor settles it.
 	["force-projector method.range"] = true,
+	-- What an unloader last asked and got no use of. It is written anew before it is read, and what makes it true wakes one that rests.
+	["unloader.possibleBlocks[].canLoad"] = true,
 }
 
 local MOST = 60
