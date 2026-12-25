@@ -3,16 +3,21 @@
 -- The worlds that tools/sight looks at. Each has a map (src/api/World's), what is changed in the rules and the settings, and what happens in it:
 -- run(eye, check), which calls check(what) wherever it is to be looked at.
 local Vars = require("../../src/core/Vars") :: any
+local ContentType = require("../../src/core/ctype/ContentType") :: any
 local Planets = require("../../src/core/content/Planets") :: any
 local Team = require("../../src/core/game/Team") :: any
 
+-- settles: how many frames the client has to show all, as many as it may need if not said. 1 is the next one.
+export type Check = (what: string, settles: number?) -> ()
 export type Scene = {
-	map: any,
+	map: any?,
 	rules: { [string]: any }?,
 	settings: { [string]: any }?,
 	width: number?,
 	height: number?,
-	run: (eye: any, check: (what: string) -> ()) -> (),
+	-- Those that fight in busyworld's own map.
+	units: number?,
+	run: (eye: any, check: Check) -> (),
 }
 
 local scenes: { [string]: Scene } = {}
@@ -75,8 +80,8 @@ end
 local WIDE, HIGH = 48, 26
 
 -- Blocks by what they are, in one row of pages.
-local function gallery(wants: (block: any) -> boolean, team: any): (eye: any, check: (what: string) -> ()) -> ()
-	return function(eye: any, check: (what: string) -> ())
+local function gallery(wants: (block: any) -> boolean, team: any): (eye: any, check: Check) -> ()
+	return function(eye: any, check: Check)
 		local blocks = {}
 		for _, block in Vars.content:blocks() do
 			if wants(block) then
@@ -277,7 +282,7 @@ for _, name in EFFECTS do
 	table.insert(STATES, {
 		name = name,
 		set = function(unit)
-			unit:apply(Vars.content:getByName(require("../../src/core/ctype/ContentType").status, name), 600)
+			unit:apply(Vars.content:getByName(ContentType.status, name), 600)
 		end,
 		undo = function(unit)
 			unit:clearStatuses()
@@ -286,12 +291,8 @@ for _, name in EFFECTS do
 end
 
 -- Every kind of unit, so many of each in a heap, which stand still, in each state.
-local function parade(
-	wants: (kind: any) -> boolean,
-	many: number,
-	states: { State }
-): (eye: any, check: (what: string) -> ()) -> ()
-	return function(eye: any, check: (what: string) -> ())
+local function parade(wants: (kind: any) -> boolean, many: number, states: { State }): (eye: any, check: Check) -> ()
+	return function(eye: any, check: Check)
 		local units, pages = {}, 1
 		local x, y, row = 0, 0, 0
 		local wide, high = eye.options.width / 4, eye.options.height / 4
@@ -394,7 +395,7 @@ scenes["blocks-crux"] = {
 scenes["ground"] = {
 	map = plain(500, 60),
 	rules = QUIET,
-	run = function(eye: any, check: (what: string) -> ())
+	run = function(eye: any, check: Check)
 		local floors, walls, tall, boulders, overlays = {}, {}, {}, {}, {}
 		for _, block in Vars.content:blocks() do
 			if block:isAir() or block.name == "spawn" or block.name == "empty" then
@@ -459,7 +460,7 @@ local function building(from: number, to: number): Scene
 	return {
 		map = plain(700, 60),
 		rules = QUIET,
-		run = function(eye: any, check: (what: string) -> ())
+		run = function(eye: any, check: Check)
 			local ConstructBlock = require("../../src/core/world/blocks/ConstructBlock") :: any
 			local pages, x, y, row, n = 1, 0, 0, 0, 0
 			local builds = {}
@@ -515,7 +516,7 @@ scenes["built-1"], scenes["built-2"] = building(1, 160), building(160, 1000)
 scenes["belts"] = {
 	map = plain(120, 60),
 	rules = QUIET,
-	run = function(eye: any, check: (what: string) -> ())
+	run = function(eye: any, check: Check)
 		local kinds = {
 			"conveyor",
 			"titanium-conveyor",
@@ -610,7 +611,7 @@ scenes["belts"] = {
 scenes["power"] = {
 	map = plain(120, 60),
 	rules = QUIET,
-	run = function(eye: any, check: (what: string) -> ())
+	run = function(eye: any, check: Check)
 		local nodes = {}
 		for i, name in { "power-node", "power-node-large", "surge-tower", "beam-node", "beam-tower", "beam-link" } do
 			for n = 0, 3 do
@@ -675,7 +676,7 @@ scenes["power"] = {
 scenes["vents"] = {
 	map = plain(96, 60),
 	rules = QUIET,
-	run = function(eye: any, check: (what: string) -> ())
+	run = function(eye: any, check: Check)
 		local names = { "rhyolite-vent", "carbon-vent", "arkyic-vent", "yellow-stone-vent", "red-stone-vent" }
 		for i, name in names do
 			local vent = Vars.content:block(name)
@@ -707,7 +708,7 @@ scenes["vents"] = {
 scenes["bullets"] = {
 	map = plain(300, 60),
 	rules = QUIET,
-	run = function(eye: any, check: (what: string) -> ())
+	run = function(eye: any, check: Check)
 		local types, seen = {}, {}
 		local function add(bullet: any)
 			while bullet ~= nil and not seen[bullet] do
@@ -763,7 +764,7 @@ local function effects(part: number, parts: number): Scene
 	return {
 		map = plain(120, 60),
 		rules = QUIET,
-		run = function(eye: any, check: (what: string) -> ())
+		run = function(eye: any, check: Check)
 			local Effect = require("../../src/core/entities/Effect") :: any
 			local Color = require("../../src/core/arc/graphics/Color") :: any
 			local Core = require("../../src/core/arc/Core") :: any
@@ -854,12 +855,12 @@ end
 scenes["weather"] = {
 	map = base(),
 	rules = QUIET,
-	run = function(eye: any, check: (what: string) -> ())
+	run = function(eye: any, check: Check)
 		troops()
 		eye:look(45 * 8, 26 * 8, 4)
 		eye:step(5)
 		check("none")
-		for _, weather in Vars.content:getBy(require("../../src/core/ctype/ContentType").weather) do
+		for _, weather in Vars.content:getBy(ContentType.weather) do
 			local entity = weather:create(1, 6000)
 			for _, opacity in { 0.3, 1 } do
 				entity.opacity = opacity
@@ -881,7 +882,7 @@ for name, ambient in { dusk = { 0.1, 0.1, 0.2, 0.5 }, night = { 0.01, 0.01, 0.04
 	scenes[`light-{name}`] = {
 		map = base(),
 		rules = { waveTimer = false, canGameOver = false, lighting = true },
-		run = function(eye: any, check: (what: string) -> ())
+		run = function(eye: any, check: Check)
 			Vars.state.rules.ambientLight:set(ambient[1], ambient[2], ambient[3], ambient[4])
 			local units = troops()
 			eye:look(45 * 8, 26 * 8, 4)
@@ -910,7 +911,7 @@ for _, static in { true, false } do
 	scenes[if static then "fog-static" else "fog"] = {
 		map = base(),
 		rules = { waveTimer = false, canGameOver = false, fog = true, staticFog = static },
-		run = function(eye: any, check: (what: string) -> ())
+		run = function(eye: any, check: Check)
 			local units = troops()
 			eye:look(45 * 8, 26 * 8, 4)
 			eye:step(40)
@@ -932,7 +933,7 @@ end
 scenes["fires"] = {
 	map = base(),
 	rules = QUIET,
-	run = function(eye: any, check: (what: string) -> ())
+	run = function(eye: any, check: Check)
 		local Fires = require("../../src/core/entities/Fires") :: any
 		local Puddles = require("../../src/core/entities/Puddles") :: any
 		for i = 0, 9 do
@@ -952,5 +953,226 @@ scenes["fires"] = {
 		end
 	end,
 }
+
+-- A fight in front of a base, each moment as the next frame has it.
+for part, at in { { 62, 38, 4 }, { 48, 40, 2.2 } } do
+	scenes[`fight-{part}`] = {
+		units = 40,
+		rules = { waveTimer = false, canGameOver = false },
+		run = function(eye: any, check: Check)
+			for n = 1, 12 do
+				-- The camera goes along a little.
+				eye:look((at[1] + n * 0.7) * 8, (at[2] + n * 0.3) * 8, at[3])
+				eye:step(if n % 3 == 0 then 1 else 23)
+				check(`moment {n}`, 1)
+			end
+		end,
+	}
+end
+
+-- Whatever can happen to a base and its units, by chance, each moment as the next frame has it.
+local function play(seed: number): Scene
+	return {
+		map = base(),
+		rules = QUIET,
+		width = 1000,
+		height = 600,
+		run = function(eye: any, check: Check)
+			local Rand = require("../../src/core/arc/math/Rand") :: any
+			local rand = Rand.new(seed)
+			local function int(from: number, to: number): number
+				return rand:randomInt(from, to)
+			end
+			local blocks = {}
+			for _, block in Vars.content:blocks() do
+				if isBuilding(block) and block.size <= 4 and block:canBeBuilt() then
+					table.insert(blocks, block)
+				end
+			end
+			local air = Vars.content:block("air")
+			local builds, units = {}, troops()
+			local x, y, scale = 40, 28, 4
+			local did = {}
+			local acts: { { name: string, run: () -> () } } = {
+				{
+					name = "build",
+					run = function()
+						for _ = 1, int(1, 8) do
+							local block = blocks[int(1, #blocks)]
+							local atX, atY = int(20, 70), int(18, 45)
+							table.insert(
+								builds,
+								put(block, atX, atY, int(0, 3), if int(0, 3) == 0 then Team.crux else Team.sharded)
+							)
+						end
+					end,
+				},
+				{
+					name = "belts",
+					run = function()
+						local name = ({ "conveyor", "titanium-conveyor", "conduit", "duct", "plastanium-conveyor" })[int(
+							1,
+							5
+						)]
+						local atX, atY, rotation = int(20, 60), int(18, 45), int(0, 3)
+						for i = 0, int(2, 9) do
+							table.insert(
+								builds,
+								put(
+									name,
+									atX + (if rotation % 2 == 0 then i else 0),
+									atY + (if rotation % 2 == 1 then i else 0),
+									rotation
+								)
+							)
+						end
+					end,
+				},
+				{
+					name = "break",
+					run = function()
+						for _ = 1, int(1, 5) do
+							local build = builds[int(1, math.max(1, #builds))]
+							if build ~= nil and build:isValid() then
+								if int(0, 1) == 0 then
+									build:kill()
+								else
+									build.tile:setBlock(air)
+								end
+							end
+						end
+					end,
+				},
+				{
+					name = "change",
+					run = function()
+						for _, build in builds do
+							if not build:isValid() then
+								continue
+							end
+							local what = int(0, 9)
+							if what == 0 then
+								build.health = build.maxHealth * rand:random(0.1, 1)
+							elseif what == 1 then
+								build.enabled = not build.enabled
+							elseif what == 2 and build.power ~= nil then
+								build.power.status = rand:random(0, 1)
+							elseif what == 3 and build.items ~= nil then
+								build.items:add(Vars.content:item("copper"), 1)
+							elseif what == 4 and build.liquids ~= nil then
+								build.liquids:add(Vars.content:liquid("water"), 2)
+							elseif what == 5 and build.block.rotate then
+								build.rotation = int(0, 3)
+								build:updateProximity()
+							elseif what == 6 then
+								build:changeTeam(if int(0, 1) == 0 then Team.crux else Team.sharded)
+							end
+						end
+					end,
+				},
+				{
+					name = "units come",
+					run = function()
+						local kind = Vars.content:unit(
+							({ "dagger", "atrax", "nova", "flare", "zenith", "mace", "mono" })[int(1, 7)]
+						)
+						local team = if int(0, 1) == 0 then Team.crux else Team.sharded
+						for _ = 1, int(1, 9) do
+							local unit = kind:create(team)
+							unit:set(rand:random(22, 60) * 8, rand:random(18, 44) * 8)
+							unit.rotation = rand:random(0, 360)
+							unit:add()
+							table.insert(units, unit)
+						end
+					end,
+				},
+				{
+					name = "units change",
+					run = function()
+						for _, unit in units do
+							if not unit.added then
+								continue
+							end
+							local what = int(0, 11)
+							if what == 0 then
+								unit:kill()
+							elseif what == 1 then
+								unit:remove()
+							elseif what == 2 then
+								unit.hitTime = 1
+							elseif what == 3 then
+								unit.health = unit.maxHealth * rand:random(0.1, 1)
+							elseif what == 4 then
+								unit.shield, unit.shieldAlpha = 20, 1
+							elseif what == 5 then
+								unit:apply(Vars.content:getByName(ContentType.status, EFFECTS[int(1, #EFFECTS)]), 60)
+							elseif what == 6 then
+								unit.stack.item, unit.stack.amount = Vars.content:item("lead"), int(0, 9)
+							elseif what == 7 then
+								unit.elevation = rand:random(0, 1)
+							elseif what == 8 then
+								unit.team = if int(0, 1) == 0 then Team.crux else Team.sharded
+							elseif what == 9 then
+								unit:set(unit.x + rand:random(-60, 60), unit.y + rand:random(-60, 60))
+							end
+						end
+					end,
+				},
+				{
+					name = "ground",
+					run = function()
+						local floor =
+							Vars.content:block(({ "sand-floor", "deep-water", "grass", "ice", "rhyolite" })[int(1, 5)])
+						local wall = Vars.content:block("stone-wall")
+						local atX, atY = int(20, 60), int(18, 45)
+						for dx = 0, int(0, 5) do
+							for dy = 0, int(0, 5) do
+								local tile = Vars.world:tile(atX + dx, atY + dy)
+								tile:setFloor(floor)
+								if tile.build == nil and int(0, 5) == 0 then
+									tile:setBlock(wall)
+								end
+							end
+						end
+					end,
+				},
+				{
+					name = "the camera walks",
+					run = function()
+						x, y = x + rand:random(-6, 6), y + rand:random(-4, 4)
+					end,
+				},
+				{
+					name = "it jumps",
+					run = function()
+						x, y = rand:random(22, 75), rand:random(18, 42)
+					end,
+				},
+				{
+					name = "it zooms",
+					run = function()
+						scale = ({ 1.5, 2, 3, 4, 5 })[int(1, 5)]
+					end,
+				},
+			}
+			eye:look(x * 8, y * 8, scale)
+			eye:step(12)
+			for n = 1, 24 do
+				table.clear(did)
+				for _ = 1, int(1, 3) do
+					local act = acts[int(1, #acts)]
+					act.run()
+					table.insert(did, act.name)
+				end
+				eye:look(x * 8, y * 8, scale)
+				eye:step(int(0, 3))
+				check(`{n} ({table.concat(did, ", ")})`, 1)
+			end
+		end,
+	}
+end
+for seed = 1, 12 do
+	scenes[`play-{seed}`] = play(seed)
+end
 
 return scenes

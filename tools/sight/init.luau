@@ -45,16 +45,36 @@ for _, name in names do
 		map = scene.map,
 		rules = scene.rules,
 		settings = scene.settings,
+		units = scene.units,
 	}
 	local began = os.clock()
 	local eye = Eye.new(options)
-	local function check(what: string)
-		local patches, kept, plain = eye:patches(MOST)
+	local function check(what: string, settles: number?)
+		local patches, kept, plain = eye:patches(MOST, settles)
 		looks += 1
 		if #patches > 0 then
 			wrong += 1
 			print(`{name}, {what}: {#patches} patches differ`)
 			print(compare.text(patches, MOST))
+			if settles ~= nil then
+				local later = eye:patches(MOST)
+				if #later == 0 then
+					print("  gone some frames later")
+				else
+					print(`  THERE FOR GOOD, {#later} patches some frames later:`)
+					print(compare.text(later, MOST))
+				end
+			end
+		end
+		if #patches > 0 then
+			-- The first of them, larger.
+			local first = patches[1]
+			local x = math.floor((first.x - eye.x) * eye.scale + options.width / 2)
+			local y = math.floor((eye.y - first.y) * eye.scale + options.height / 2)
+			fs.writeFile(
+				`{FOLDER}/{name}-{string.gsub(what, "[^%w]+", "-")}-near.png`,
+				paint.png(paint.crop(kept.picture, x, y, 100, 6), paint.crop(plain.picture, x, y, 100, 6))
+			)
 		end
 		if #patches > 0 or process.env.PICTURES ~= nil then
 			fs.writeFile(

@@ -378,4 +378,24 @@ function paint.png(...: Picture): buffer
 	return PixmapIO.writePngBytes(out)
 end
 
+-- A part of a picture, each of its pixels so many times as large. x and y are its middle, in pixels.
+function paint.crop(picture: Picture, x: number, y: number, side: number, times: number): Picture
+	local out = buffer.create(side * side * times * times * 12)
+	for row = 0, side * times - 1 do
+		for column = 0, side * times - 1 do
+			local fromX, fromY = x - side // 2 + column // times, y - side // 2 + row // times
+			if fromX >= 0 and fromY >= 0 and fromX < picture.width and fromY < picture.height then
+				buffer.copy(
+					out,
+					(row * side * times + column) * 12,
+					picture.data,
+					(fromY * picture.width + fromX) * 12,
+					12
+				)
+			end
+		end
+	end
+	return { width = side * times, height = side * times, data = out }
+end
+
 return paint

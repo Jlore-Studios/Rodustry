@@ -55,7 +55,7 @@ export type Options = {
 	height: number,
 	-- Whether with upstream's sprites, which its packer has to have made here, or with made up ones.
 	real: boolean,
-	map: any,
+	map: any?,
 	rules: { [string]: any }?,
 	units: number?,
 	settings: { [string]: any }?,
@@ -296,19 +296,21 @@ end
 -- How many frames more it has: the fog is drawn every sixth, and a jump's sprites come 400 in each.
 local SETTLES = 16
 
-function Eye.kept(self: any): Shown
+function Eye.kept(self: any, settles: number?): Shown
 	local rests, random = self.stage.RESTS, Mathf.rand
 	local Stage = getmetatable(self.stage)
 	Stage.RESTS = false
 	-- A parade of all that there is has more white images than a client has room for, and then what flashes is only tinted (Whites).
 	self.stage.view.whites.pixels = 0
 	local pictures = self.stage.list.pictures
-	self.joined = allowed.watch(pictures)
-	for _ = 1, SETTLES do
+	local view = self.stage.view
+	self.joined, self.legged, self.bodied = allowed.watch(pictures, view)
+	for _ = 1, settles or SETTLES do
 		lucky()
 		self:frame(0)
 	end
 	Stage.RESTS, Mathf.rand, pictures.join = rests, random, nil
+	view.strides.again, view.bodies.draw = nil, nil
 	return self:see(self.folder)
 end
 
@@ -332,14 +334,15 @@ function Eye.plain(self: any): Shown
 	local folder = roblox.Instance.new("Folder")
 	local list = DrawList.new()
 	local view: any = nil
-	local unlegs = nil :: (() -> ())?
+	local unlegs, unstep = nil :: (() -> ())?, nil :: (() -> ())?
 	local drop: (() -> ())? = nil
 	local delta = Time.delta
 	local ok, fault = xpcall(function()
 		Idle.wake = function() end
 		short(false)
 		Renderer.drawGroup = allowed.ordered(self.joined)
-		unlegs = allowed.legs(self.stage.view)
+		unlegs = allowed.legs(self.legged)
+		unstep = allowed.steps(self.stage.view, self.bodied, self.legged)
 		WorldView.jumps, WorldView.comes = false, nil
 		view = WorldView.new(self.stage.assets, folder)
 		local options = view.sprites.options
@@ -398,6 +401,9 @@ function Eye.plain(self: any): Shown
 	if unlegs ~= nil then
 		unlegs()
 	end
+	if unstep ~= nil then
+		unstep()
+	end
 	if drop ~= nil then
 		drop()
 	end
@@ -420,8 +426,8 @@ function Eye.plain(self: any): Shown
 end
 
 -- What differs between the two now, the largest patch first.
-function Eye.patches(self: any, most: number?): ({ compare.Patch }, Shown, Shown)
-	local kept = self:kept()
+function Eye.patches(self: any, most: number?, settles: number?): ({ compare.Patch }, Shown, Shown)
+	local kept = self:kept(settles)
 	local plain = self:plain()
 	local options = self.options
 	local view = { x = self.x, y = self.y, width = options.width, height = options.height, scale = self.scale }
