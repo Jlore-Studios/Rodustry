@@ -45,7 +45,7 @@ chance isn't chosen. Real ticks of several choices are below.
    | `hex15` | 1.034, 1.037, 1.041 | 1.03, 1.04, 1.06 | 1.15, 1.05, 1.13 | 1.18, 1.13, 1.29 | 1.54, 1.53, 1.51 |
    | sector 27, 3 ticks an update | 1.030, 0.996, 0.975 | 1.05, 1.01, 0.98 | 1.04, 1.02, 0.93 | 1.29, 1.15, 0.98 | 1.44, 1.38, 1.33 |
 
-   One run each: `serpulo` 1.02, `logic` 1.11, `ducts` 1.02, `works` 1.06, `factory` 1.06, a late join 1.01 (interpreted 2.2).
+   One run each: `serpulo` 1.02, `logic` 1.11, `ducts` 1.02, `works` 1.06, `factory` 1.06, a late join 1.01 (interpreted 2.2). A landing in sector 27, two in each of two runs: 0.97 and 1.00 by the means.
    **So it is worth it only where Roblox's limit is below 14.5 MB.** Where all of that is compiled, a server loses 0 to 5 in 100 by it, and somewhat more of its longest ticks, which are of what seldom runs.
    Then `mark --mb 3` or 4 and a higher `LIMIT` is right: 3 MB took 0.95 to 1.03 of main's time.
 
