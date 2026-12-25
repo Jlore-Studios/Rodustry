@@ -226,6 +226,7 @@ return keep({ Idle, Time, Vars }, {
 			assert.equal(rested[i], line, `after update {i + 121}`)
 		end
 	end,
+<<<<<<< HEAD
 
 	-- As with the last of a conduit that brings less than it needs: each update uses up what there is, and there is none after it.
 	["what used up its last liquid doesn't go on without"] = function()
@@ -279,4 +280,6 @@ return keep({ Idle, Time, Vars }, {
 			assert.equal(rested[i], line, `after update {i}`)
 		end
 	end,
+=======
+>>>>>>> origin/main
 })

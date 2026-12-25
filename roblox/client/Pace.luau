@@ -19,6 +19,8 @@
 -- there is time for: if the game's frames then are more than LIMIT seconds apart on average, it is one less, until a client so slow
 -- that its own frames are longer than that has the game's whole, one in each. Now and then more are tried again.
 --
+-- In a server's game a late client's may hold more time each: pace.longest, which the host sets (Longer).
+--
 -- And no client is late for more of the game's frames than it needs: if Roblox's come late, the game has less of each (Share).
 --
 --   pace:hurry()              the player pressed something: the game has all of its budget until the frame that hears it is over
@@ -53,6 +55,7 @@ export type Pace = typeof(setmetatable(
 		between: (seconds: number, at: number) -> (),
 		-- The frame that is under way, and how much of the real time has gone by, and went by since it began.
 		thread: thread?,
+		longest: number,
 		time: number,
 		owed: number,
 		-- How long this one of Roblox's is.
@@ -99,6 +102,7 @@ function Pace.new(run: (seconds: number) -> (), between: (seconds: number, at: n
 		run = run,
 		between = between,
 		thread = nil :: thread?,
+		longest = Pace.LONGEST,
 		time = 0,
 		owed = 0,
 		seconds = 0,
@@ -259,8 +263,8 @@ end
 
 function Pace.frame(self: Pace)
 	local seconds, left = self.owed, 0
-	if self.most > 1 and self.sliced and seconds < Pace.LONGEST * 2 then
-		left = math.max(0, seconds - Pace.LONGEST)
+	if self.most > 1 and self.sliced and seconds < self.longest * 2 then
+		left = math.max(0, seconds - self.longest)
 	end
 	self.owed, self.began, self.clock = left, self.time, self.time - left
 	if self.hurries == "asked" then

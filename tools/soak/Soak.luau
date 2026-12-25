@@ -55,6 +55,8 @@ export type Options = {
 	-- Every how many ticks somebody leaves, or comes back.
 	turnover: number?,
 	as: string?,
+	-- What a player has for a screen, by their number: what tools/mirror/sight.luau is told, or nil for none.
+	sight: ((number) -> { [string]: any }?)?,
 	-- What the loader keeps apart for each: given where the caller has made some already.
 	loads: { (path: string) -> any }?,
 }
@@ -68,6 +70,7 @@ type Seat = {
 	client: any,
 	acts: any,
 	look: () -> any,
+	sight: any?,
 	-- When they come back, if they are away.
 	back: number?,
 	-- Since when they have been on their way into a world.
@@ -235,7 +238,16 @@ function Soak.new(options: Options): Soak
 				return if seat.machine ~= nil then seat.machine.link[name](seat.machine.link, ...) else nil
 			end
 		end
-		seat.client = parts.client.new(NAMES[i], seed * 10 + i, link)
+		local options_ = if options.sight ~= nil then options.sight(i) else nil
+		if options_ ~= nil then
+			seat.sight = own("tools/mirror/sight")
+		end
+		seat.client = parts.client.new(
+			NAMES[i],
+			seed * 10 + i,
+			link,
+			if options_ ~= nil then { module = seat.sight, options = options_ } else nil
+		)
 		seat.acts = parts.acts.new(seed * 100 + i)
 		self.seats[i] = seat
 		self:watch(seat.name, own)
@@ -738,8 +750,6 @@ local function hold(self: Soak, seat: Seat, server: any, client: any, before: an
 				build[field] ~= other[field]
 				and build[field] == earlier[field]
 				and not (field == "config" and waiting[pos])
-				-- rotateBlock is unreliable, as upstream's.
-				and not (field == "rotation" and (self.options.loss or 0) > 0)
 			then
 				differ(
 					self,

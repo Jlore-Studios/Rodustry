@@ -174,6 +174,19 @@ return {
 		assert.equal(asked, { [pos(121, 26)] = 1 })
 	end,
 
+	["a force projector that comes to the view is asked for, whose shield may have broken or be back"] = function()
+		local asked: { [number]: number } = {}
+		client({ { "force-projector", 120, 30 }, { "mender", 118, 26 } }, 200, function(frame): number
+			return if frame <= 100 then 20 else 120
+		end, function(frame, places)
+			assert.equal(frame, 101)
+			for place in places do
+				asked[place] = (asked[place] or 0) + 1
+			end
+		end)
+		assert.equal(asked, { [pos(120, 30)] = 1 })
+	end,
+
 	["a belt that is live already isn't asked for again as the view goes along it"] = function()
 		local blocks: { any } = {}
 		-- one that flows, as an empty one sleeps, and is asked for again: whatever comes on it can't be seen to jump
