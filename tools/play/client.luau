@@ -1656,7 +1656,7 @@ local function measureJump(name: string, go: () -> ())
 			play(1)
 			return lastFrame
 		end,
-		stage.view.floors,
+		stage.view,
 		world.load("roblox/client/render/ChunkGrid"),
 		function(): { number }
 			local camera = Core.camera

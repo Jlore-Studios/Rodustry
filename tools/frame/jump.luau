@@ -18,6 +18,9 @@ local READ = (tonumber(process.env.READ) or 100) / 1000
 local CONTENT = (tonumber(process.env.CONTENT) or 50) / 1000
 local FRAME = 1 / 60
 
+-- What Roblox was told (standins.told, which sets it).
+jump.told = {} :: { [string]: number }
+
 local now = 0
 local reads, fixes = 0, 0
 type Sleeper = { thread: thread, till: number }
@@ -126,7 +129,13 @@ local function floor(floors: any, chunks: any, box: { number }): (number, number
 		for y = math.max(0, (box[2] + TILE / 2) // SIZE), math.min(floors.grid.height - 1, (box[4] + TILE / 2) // SIZE) do
 			all += 1
 			local chunk = floors.grid:at(x, y)
-			if floors.ground.floors[chunk] ~= nil or floors.walls.floors[chunk] ~= nil then
+			-- One with nothing on it has no image.
+			local record = floors.records[chunk]
+			if
+				floors.ground.floors[chunk] ~= nil
+				or floors.walls.floors[chunk] ~= nil
+				or (record ~= nil and record.begun and not record.baking)
+			then
 				there += 1
 			end
 		end
@@ -135,22 +144,27 @@ local function floor(floors: any, chunks: any, box: { number }): (number, number
 end
 
 -- What a jump took: go puts the camera somewhere, frame plays one frame and returns the seconds of its script, and box is what the camera sees.
-function jump.measure(name: string, go: () -> (), frame: () -> number, floors: any, chunks: any, box: () -> { number })
+function jump.measure(name: string, go: () -> (), frame: () -> number, view: any, chunks: any, box: () -> { number })
 	local longest, first = 0, 0
 	local whole, half = nil :: number?, nil :: number?
 	local all, there, after = 0, 0, 0
+	-- How many parts were made and moved in the frame with the most.
+	local made, moved = 0, 0
 	go()
 	reads, fixes, fresh = 0, 0, 0
 	local began = now
 	for i = 1, 240 do
+		local making, moving = jump.told["new Part"] or 0, jump.told["parts moved"] or 0
 		local took = frame()
+		made = math.max(made, (jump.told["new Part"] or 0) - making)
+		moved = math.max(moved, (jump.told["parts moved"] or 0) - moving)
 		if i <= 2 then
 			first = math.max(first, took)
 		end
 		if whole == nil then
 			longest = math.max(longest, took)
 		end
-		all, there = floor(floors, chunks, box())
+		all, there = floor(view.floors, chunks, box())
 		if i == 1 then
 			after = there
 		end
@@ -163,7 +177,7 @@ function jump.measure(name: string, go: () -> (), frame: () -> number, floors: a
 	end
 	print(
 		string.format(
-			"%-34s floor whole after %s ms, half of it after %s; %d of %d chunks in the first frame; script: the first %.1f ms, the longest %.1f; %d pictures read, %d fixed, %d new pages shown",
+			"%-34s floor whole after %s ms, half of it after %s; %d of %d chunks in the first frame; script: the first %.1f ms, the longest %.1f; %d pictures read, %d fixed, %d new pages shown; in one frame %d parts made and %d moved at most",
 			name,
 			if whole == nil then "over 4000" else string.format("%4.0f", whole * 1000),
 			if half == nil then "-" else string.format("%4.0f", half * 1000),
@@ -173,7 +187,9 @@ function jump.measure(name: string, go: () -> (), frame: () -> number, floors: a
 			longest * 1000,
 			reads,
 			fixes,
-			fresh
+			fresh,
+			made,
+			moved
 		)
 	)
 end

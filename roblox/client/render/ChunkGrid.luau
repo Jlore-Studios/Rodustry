@@ -64,6 +64,15 @@ function ChunkGrid.mark(self: ChunkGrid, x: number, y: number)
 	self:at(x, y).dirty = true
 end
 
+-- Notes that a chunk is being baked, though no frame asked for it (update).
+function ChunkGrid.take(self: ChunkGrid, chunk: Chunk)
+	chunk.dirty, chunk.seen = false, self.frame
+	if not chunk.baked then
+		chunk.baked = true
+		table.insert(self.baked, chunk)
+	end
+end
+
 -- Marks the chunks whose image shows a tile: its own, and a neighbor when the tile is on the edge between them, since
 -- floors blend over their edges.
 function ChunkGrid.markTile(self: ChunkGrid, tileX: number, tileY: number)

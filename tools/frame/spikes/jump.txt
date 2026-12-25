@@ -47,6 +47,16 @@ jump("back at the core", function()
 	Core.camera.position:set(core.x, core.y)
 end)
 
+-- Zoomed out, to 76 by 35 tiles, with eight and more chunks in view.
+Vars.renderer:setScale(1.5)
+Vars.renderer.camerascale = Vars.renderer.targetscale
+play(120)
+for _, place in { { 365, 400 }, { 335, 544 }, { 125, 184 }, { 500, 300 }, { 200, 350 } } do
+	jump(`zoomed out, to {place[1]}, {place[2]}`, function()
+		Core.camera.position:set(place[1] * tile, place[2] * tile)
+	end)
+end
+
 -- The player's unit is far from the core when it dies, where the camera went with it. Then they come back at the core.
 look()
 local far = places[1]

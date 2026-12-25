@@ -35,6 +35,7 @@ local rodustry = ReplicatedStorage:WaitForChild("Rodustry")
 local core = rodustry:WaitForChild("core")
 local CacheLayer = require(core:WaitForChild("graphics"):WaitForChild("CacheLayer")) :: any
 local Core = require(core:WaitForChild("arc"):WaitForChild("Core")) :: any
+local FloorRenderer = require(core:WaitForChild("graphics"):WaitForChild("FloorRenderer")) :: any
 local HostFonts = require(rodustry:WaitForChild("view"):WaitForChild("HostFonts")) :: any
 local Shaders = require(core:WaitForChild("graphics"):WaitForChild("Shaders")) :: any
 local Texture = require(core:WaitForChild("arc"):WaitForChild("graphics"):WaitForChild("Texture")) :: any
@@ -260,6 +261,13 @@ function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ()
 		waiting = WAITING,
 		ahead = AHEAD,
 	})
+	if WorldView.jumps then
+		FloorRenderer.cached = function(chunk: { any })
+			if not self.hidden then
+				self.floors:early(chunk)
+			end
+		end
+	end
 	return setmetatable(self, WorldView) :: any
 end
 

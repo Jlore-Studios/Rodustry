@@ -15,6 +15,7 @@ local recorder = require("./recorder")
 local standins = {}
 
 standins.told = {} :: { [string]: number }
+jump.told = standins.told
 local told = standins.told
 
 local function tell(name: string, count: number)

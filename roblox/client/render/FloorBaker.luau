@@ -31,8 +31,9 @@ local AT_ONCE = 500
 
 -- How many canvases there are at most, while each can be given back.
 local CANVASES = 6
--- How many frames a chunk's canvas stays under what takes its place, which Roblox may need some to load.
-local OVERLAP = 10
+-- How many frames a chunk's canvas stays under what takes its place, which Roblox may need some to load. After as many seconds
+-- so few are enough: where frames are long, others wait for the canvas.
+local OVERLAP, OVERLAP_SECONDS, OVERLAP_LEAST = 10, 1 / 6, 3
 
 type Floor = {
 	-- The canvas it shows, if it still does. While settling, that isn't the floor's to give back.
@@ -226,8 +227,12 @@ local function settle(self: FloorBaker, floor: Floor, image: EditableImage)
 	if made and floor.image == image and not floor.gone then
 		local before = floor.decal
 		floor.decal = decalOf(floor.part, content)
-		for _ = 1, OVERLAP do
+		local since = os.clock()
+		for i = 1, OVERLAP do
 			task.wait()
+			if i >= OVERLAP_LEAST and os.clock() - since >= OVERLAP_SECONDS then
+				break
+			end
 		end
 		before:Destroy()
 	end

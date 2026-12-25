@@ -82,6 +82,8 @@ export type Floors = typeof(setmetatable(
 		-- The level of the lowest layer of floor in a frame, and which frame's.
 		lowest: number,
 		lowestAt: number,
+		-- The level of the last walls.
+		highest: number,
 		-- Whether chunks are being baked, which can take frames, and how many.
 		busy: boolean,
 		bakes: number,
@@ -103,6 +105,7 @@ function Floors.new(ground: Baker, walls: Baker, options: Options): Floors
 		frame = 0,
 		lowest = 0,
 		lowestAt = -1,
+		highest = 0,
 		busy = false,
 		bakes = 0,
 		jumped = false,
@@ -137,6 +140,22 @@ function Floors.forget(self: Floors)
 	self.grid = ChunkGrid.new(self.wide, self.high, self.options.limit)
 end
 
+local function newRecord(steps: { any }, ground: number, walls: number, sharp: number?): Record
+	return {
+		steps = steps,
+		baked = {},
+		begun = false,
+		baking = false,
+		failed = false,
+		again = nil,
+		sharp = sharp,
+		bakedSharp = sharp,
+		ground = ground,
+		walls = walls,
+		seen = -1,
+	}
+end
+
 -- A step of the frame's list draws a chunk's layer, at a level. False if it isn't shown by an image. sharp is for a baker
 -- whose images aren't always as sharp: another one than before has the chunk baked again.
 function Floors.see(self: Floors, step: any, level: number, sharp: number?): boolean
@@ -144,19 +163,7 @@ function Floors.see(self: Floors, step: any, level: number, sharp: number?): boo
 	local chunk = self.grid:at(step.x, step.y)
 	local record = self.records[chunk]
 	if record == nil then
-		record = {
-			steps = step.chunk,
-			baked = {},
-			begun = false,
-			baking = false,
-			failed = false,
-			again = nil,
-			sharp = sharp,
-			bakedSharp = sharp,
-			ground = level,
-			walls = level,
-			seen = -1,
-		}
+		record = newRecord(step.chunk, level, level, sharp)
 		self.records[chunk] = record
 	end
 	record.steps, record.sharp = step.chunk, sharp
@@ -165,7 +172,7 @@ function Floors.see(self: Floors, step: any, level: number, sharp: number?): boo
 		self.grid:mark(step.x, step.y)
 	end
 	if step.layer == self.options.walls then
-		record.walls = level
+		record.walls, self.highest = level, level
 		self.walls:place(chunk, level)
 	elseif record.seen ~= self.frame then
 		-- The layers come from the lowest up, each with all of its chunks.
@@ -187,7 +194,7 @@ local function bake(self: Floors, chunk: ChunkGrid.Chunk, record: Record)
 	record.baked, record.bakedSharp = steps, sharp
 	local ground = {}
 	for i, step in steps do
-		if step and i ~= walls then
+		if step and i ~= walls and step.list.count ~= 0 then
 			table.insert(ground, step.list)
 		end
 	end
@@ -199,7 +206,7 @@ local function bake(self: Floors, chunk: ChunkGrid.Chunk, record: Record)
 		self.ground:drop(chunk)
 	end
 	if ok and not lost then
-		if steps[walls] then
+		if steps[walls] and steps[walls].list.count ~= 0 then
 			ok, lost = self.walls:bake(chunk, { steps[walls].list }, pause, sharp)
 		else
 			self.walls:drop(chunk)
@@ -252,6 +259,24 @@ local function start(self: Floors, chunk: ChunkGrid.Chunk, record: Record)
 			error(why, 0)
 		end
 	end)()
+end
+
+-- A chunk's steps are there, though the frame that is to show them isn't over: its images are baked from now on, as if that frame was. They lie
+-- where the last frame had others, until one shows them.
+function Floors.early(self: Floors, steps: { any })
+	resize(self)
+	for _, step in steps do
+		if step then
+			local chunk = self.grid:at(step.x, step.y)
+			if self.records[chunk] == nil then
+				local record = newRecord(steps, self.lowest, self.highest, nil)
+				self.records[chunk] = record
+				self.grid:take(chunk)
+				start(self, chunk, record)
+			end
+			return
+		end
+	end
 end
 
 -- Ends a frame that showed the box from (left, bottom) to (right, top), in world units: bakes a chunk, if one is due, or all
