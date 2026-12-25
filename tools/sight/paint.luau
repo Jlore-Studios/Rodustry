@@ -48,12 +48,14 @@ local BELOW = -5000
 local UNIT = Space.STUDS_PER_UNIT
 
 local function uriOf(object: any, property: string): string
-	-- Lune can refuse to give the property, when what it was given last is a content.
-	local ok, uri: any = pcall(function(): string
-		return object[property]
-	end)
-	if not ok or uri == "" then
-		uri = object[`{property}Content`].Uri
+	-- Lune keeps the uri and the content apart. The content is there if one was given last (Eye).
+	local content = object[`{property}Content`]
+	local uri = if content ~= nil then content.Uri else nil
+	if uri == nil or uri == "" then
+		local ok, own = pcall(function(): string
+			return object[property]
+		end)
+		uri = if ok then own else ""
 	end
 	return uri or ""
 end

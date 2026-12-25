@@ -39,6 +39,7 @@ local TextureRegionDrawable = require("../../src/core/arc/scene/style/TextureReg
 local Threads = require("../../src/core/arc/util/Threads") :: any
 local Time = require("../../src/core/arc/util/Time") :: any
 local Vars = require("../../src/core/Vars") :: any
+local allowed = require("./allowed")
 local busyworld = require("../../tests/roblox/busyworld") :: any
 local compare = require("./compare")
 local gamefonts = require("../../tests/gamefonts") :: any
@@ -104,6 +105,18 @@ local function short(on: boolean)
 	Renderer.drawGroup = if on then Pictures.group else nil
 end
 
+-- For Roblox an image and a content are one property, and what is set last holds. Lune keeps both.
+local run = hosts.run
+local function asRoblox(path: string, source: string, environment: { [string]: any }): any
+	if string.find(path, "render/Groups", 1, true) ~= nil then
+		local count
+		source, count =
+			string.gsub(source, "\n\t\tlabel%.Image = ", "\n\t\tlabel.ImageContent = Content.none label.Image = ")
+		assert(count == 1, "sight: Groups sets its images otherwise")
+	end
+	return run(path, source, environment)
+end
+
 function Eye.new(options: Options): any
 	local self: any = setmetatable({ options = options, scale = 4, x = 0, y = 0 }, Eye)
 	self.settings = Core.settings
@@ -120,6 +133,7 @@ function Eye.new(options: Options): any
 		work()
 	end)
 
+	hosts.run = asRoblox
 	local world = hosts.new()
 	self.host = world
 	world.workspace.BulkMoveTo = function(_self: any, parts: { any }, frames: { any })
@@ -223,6 +237,7 @@ function Eye.frame(self: any, delta: number)
 	Time.delta = delta
 	Core.camera.position:set(self.x, self.y)
 	Core.graphics.incrementFrameId()
+	allowed.insects(self.stage.view)
 	local ok, fault = xpcall(self.stage.game, debug.traceback, self.stage)
 	Time.delta = before
 	if not ok then
@@ -259,11 +274,15 @@ function Eye.kept(self: any): Shown
 	local rests, random = self.stage.RESTS, Mathf.rand
 	local Stage = getmetatable(self.stage)
 	Stage.RESTS = false
+	-- A parade of all that there is has more white images than a client has room for, and then what flashes is only tinted (Whites).
+	self.stage.view.whites.pixels = 0
+	local pictures = self.stage.list.pictures
+	self.joined = allowed.watch(pictures)
 	for _ = 1, SETTLES do
 		lucky()
 		self:frame(0)
 	end
-	Stage.RESTS, Mathf.rand = rests, random
+	Stage.RESTS, Mathf.rand, pictures.join = rests, random, nil
 	return self:see(self.folder)
 end
 
@@ -286,15 +305,18 @@ function Eye.plain(self: any): Shown
 	local jumps, comes = WorldView.jumps, WorldView.comes
 	local folder = roblox.Instance.new("Folder")
 	local list = DrawList.new()
+	local view: any = nil
 	local drop: (() -> ())? = nil
 	local delta = Time.delta
 	local ok, fault = xpcall(function()
 		Idle.wake = function() end
 		short(false)
+		Renderer.drawGroup = allowed.ordered(self.joined)
 		WorldView.jumps, WorldView.comes = false, nil
-		local view = WorldView.new(self.stage.assets, folder)
+		view = WorldView.new(self.stage.assets, folder)
 		local options = view.sprites.options
-		options.floors, options.discs, options.circle, options.ahead, options.still = nil, nil, nil, nil, 0
+		-- The discs stay: without them a disc has the mean of its middle's color and its edge's, where upstream goes from one to the other.
+		options.floors, options.circle, options.ahead, options.still = nil, nil, nil, 0
 		view.slow = true
 		-- What a logic display shows was drawn into its buffer once, as its processor said so. There is no other.
 		local images, others = view.images, self.stage.images
@@ -346,7 +368,11 @@ function Eye.plain(self: any): Shown
 	if not ok then
 		error(fault, 0)
 	end
-	return self:see(folder)
+	local seen = self:see(folder)
+	view.sprites:destroy()
+	view.backend:clear()
+	folder:Destroy()
+	return seen
 end
 
 -- What differs between the two now, the largest patch first.
@@ -363,6 +389,7 @@ function Eye.close(self: any)
 	FloorRenderer.dynamic = false
 	Mathf.rand, Draw.sclField, Effect.spares, Fonts.outline = self.random, self.sclField, self.spares, self.outline
 	Threads.setBeside(nil)
+	hosts.run = run
 	self.busy.close()
 	Core.settings, Core.scene = self.settings, self.scene
 end

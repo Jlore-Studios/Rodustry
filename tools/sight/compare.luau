@@ -23,7 +23,7 @@ export type Patch = {
 }
 
 -- What differs less than this, of 255, isn't seen; nor what is a pixel off its place.
-compare.SEEN = 20
+compare.SEEN = 30
 -- A patch has at least so many pixels in one square of CELL.
 compare.LEAST = 4
 local CELL = 8
