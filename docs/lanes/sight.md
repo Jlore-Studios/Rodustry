@@ -128,6 +128,10 @@ the others. The client's own painter (`Scene`, `Flat`, `Globe`, `Air`, `Fills`) 
 `tools/sight/glass.luau`. `build/sight/globe-<moment>.png` has the client's, upstream's, and how far they are apart. `SIZE=1280x720` makes them
 larger, `AIR=1` puts the atmosphere on in all. A quarter of a minute for all, in one process.
 
+The ground's colors are those that upstream's packer makes (`sh tools/sprites/run.sh`, `block_colors.png`). GitHub's machines don't run it, and
+there the planets were black, with nothing on them to compare: `launch` had 3,666 lit pixels where the spec wants 10,000. Without the
+packer's, `planets.luau` makes some up now. So try a new spec of what is drawn without that file too: a copy of `upstream/` that lacks what the packer made.
+
 So many pixels of a moment are known to differ (`KNOWN` in `planets.luau`, at 640 by 360), and more is a fault:
 
 | What | Why |
@@ -161,6 +165,8 @@ each of the fixes 4 to 7 below was taken out: every one was told of.
 9. #697: in the first and last third of a second of that, it swelled to twice its size, with Roblox's sky beside the clouds.
 10. Units on the small and the large map were their own dark icons, tinted, where upstream fills their shape with their team's color. The interface
    had no white images (`Whites`), which the world shows such a color with.
+11. The bars beside a player's health had dark hairlines through them: Roblox rounds each turned triangle to whole pixels by itself, so two
+   that touch leave gaps. A strip covers what they have in common (`ScreenBackend.joins`), if the shape is opaque.
 
 ### The world
 
