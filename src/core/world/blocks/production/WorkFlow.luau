@@ -39,7 +39,7 @@ local WHOLE, MAKES, PUTS = 16, 17, 18
 -- A generator's: itemDuration with its multiplier, and whether it burns items.
 local LASTS, ITEMED = 16, 17
 -- A drill's: its item, how much ore is under it, the ticks that an item takes, the speed at which it works, whether it did in its last turn,
--- lastDrillSpeed, and the slot of what would speed it up and isn't there, or false.
+-- lastDrillSpeed, and the slot of what would speed it up and isn't there, or false. Even so an update has that be the current liquid.
 local ITEM, ORES, DELAY, SPEED, RUNS, SHOWN, DRY = 16, 17, 18, 19, 20, 21, 22
 
 -- A landing pad's: 0 or 1, by whether there is the water for a landing, and then the slot and the amount of that. How long it cools down.
@@ -185,7 +185,11 @@ local function drills(idle: any, flow: { any }, delta: number): (boolean, boolea
 	local scaled, block, dry = f32(delta * scale), build.block, flow[DRY]
 	local capacity = block.itemCapacity
 	local runs = items.totalField < capacity
-	if idle.clock >= flow[ENDS] or build.wasVisible or (dry and flow[LIQUIDS][dry] ~= 0) then
+	if
+		idle.clock >= flow[ENDS]
+		or build.wasVisible
+		or (dry and (flow[LIQUIDS][dry] ~= 0 or flow[MODULE].currentField.id ~= dry - 1))
+	then
 		return false, false
 	elseif runs then
 		if not gets(flow, scaled) then
@@ -457,6 +461,6 @@ local function scaled(flow: { any }, scale: number, ends: number)
 	flow[SCALE], flow[ENDS] = scale, ends
 end
 
-Idle.pouring({ crafts, burns, drills, lands }, { back = back, scaled = scaled, calm = 1, ends = ENDS })
+Idle.pouring({ crafts, burns, drills, lands }, { back = back, scaled = scaled, calm = 1, ends = ENDS, twice = true })
 
 return WorkFlow

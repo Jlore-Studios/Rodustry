@@ -257,6 +257,9 @@ type Pouring = {
 	resumes: boolean?,
 	-- Where in the Flow the clock's time is at which its boost may be over, if its step goes by that.
 	ends: number?,
+	-- Whether one that ends has to have two updates before it rests, as one that never had a Flow: its class's idleFor goes by an efficiency that is of
+	-- before the update, and what that used up or gave away shows in the next.
+	twice: boolean?,
 }
 local pouring: { [any]: Pouring } = {}
 function Idle.pouring(steps: { any }, does: Pouring)
@@ -360,6 +363,7 @@ local function stand(idle: Idle, place: number, soon: boolean?)
 	local pours = idle.pours[place]
 	if pours then
 		idle.pours[place], pours[BUILD].pours = false, false
+		soon = soon and not pouring[pours[1]].twice
 	end
 	idle.pauses[place] = false
 	idle.untils[place] = if soon then -2 elseif idle.untils[place] > 0 and idle.sure[place] then WOKEN else 0

@@ -330,9 +330,6 @@ function GenericCrafterBuild.idleFor(self: any): (number, number?, boolean?)
 		)
 	then
 		return 0
-	elseif self.potentialEfficiency > 0 and runs ~= self:shouldConsume() then
-		-- it has just made something or given it away: that shows in its efficiency only in the next update
-		return 0
 	end
 	if block.outputItems ~= nil then
 		for _, output in block.outputItems do
