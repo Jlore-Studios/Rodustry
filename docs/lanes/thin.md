@@ -105,6 +105,9 @@ than in Studio. If the share there stays what it is, it could be some 1.4 ms of 
 
 What bounds it from above: with no rest of the update at all, for any unit, the frame took 0.77 in the wave while all 401 stood, and 0.90 in a crowd of 401 that melts away.
 
+`FarUnits` and `UnitSteps` are the lane recipes' from here on. What the branch changed there: in `FarUnits` `owe`, `steps` and `update` (with `MANY`, `EVERY`, and how far a unit went since it last walked, `walkX` and
+`walkY`), in `UnitSteps` `walk` (now `UnitSteps.walk`, with the way as arguments), `step`, `begin`, `finish` and a new `hurtNear`. In `src/core` it is `RepairFieldAbility.update`, which asks `RepairFieldAbility.nearby`, if set.
+
 ### Parts left out by hand
 
 In the crowd, in steps of 15 ticks, each left out for four rounds between two measures of the whole. The whole differs from one to the next by 6 in 100, so less than that says nothing. The frame then took, of what it took before:
