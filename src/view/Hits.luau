@@ -22,8 +22,11 @@ end
 -- Whether the player's own unit is another team's than this and within so much of a place.
 local function own(team: any, x: number, y: number, reach: number): boolean
 	local player = Vars.player
-	local unit = if player ~= nil then player:unit() else nil
-	if unit == nil or unit.team == team then
+	if player == nil or player:dead() then
+		return false
+	end
+	local unit = player.unit
+	if unit.team == team then
 		return false
 	end
 	local dx, dy, far = unit.x - x, unit.y - y, reach + unit.hitSize + 8

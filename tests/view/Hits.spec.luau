@@ -9,6 +9,7 @@ local EntityGroup: any = require("../../src/core/entities/EntityGroup")
 local Groups: any = require("../../src/core/gen/Groups")
 local Hits = require("../../src/view/Hits")
 local Mathf: any = require("../../src/core/arc/math/Mathf")
+local Player: any = require("../../src/core/entities/Player")
 local Team: any = require("../../src/core/game/Team")
 local Time: any = require("../../src/core/arc/util/Time")
 local Vars: any = require("../../src/core/Vars")
@@ -25,7 +26,7 @@ local function played(how: How): Played
 	EntityGroup.lastId = 100000
 	Mathf.rand:setSeed(0, 4)
 	local busy = busyworld.new(0, 900, 400)
-	local net, delta, player = Vars.net, Time.delta, Vars.player
+	local net, delta = Vars.net, Time.delta
 	local clientOf = rawget(net, "client")
 	if not how.without then
 		Hits.install()
@@ -40,18 +41,16 @@ local function played(how: How): Played
 			out.full = units[i].maxHealth
 		end
 		local mine = if how.own ~= nil then units[how.own] else nil
-		Vars.player = {
-			unit = function(): any
-				return mine
-			end,
-		}
+		local own = Player.create()
+		Vars.player = own
+		Vars.netClient = { addRemovedEntity = function() end }
+		own:add()
+		if mine ~= nil then
+			own.team = mine.team
+			own:setUnit(mine)
+		end
 		function net.client(): boolean
 			return how.alone ~= true
-		end
-		for _, unit in units do
-			unit.isLocal = function(): boolean
-				return unit == mine
-			end
 		end
 		local bolt = Vars.content:unit("dagger").weapons:first().bullet
 		local shell = Vars.content:unit("fortress").weapons:first().bullet
@@ -80,7 +79,7 @@ local function played(how: How): Played
 		end
 	end)
 	Hits.late = false
-	net.client, Time.delta, Vars.player = clientOf, delta, player
+	net.client, Time.delta = clientOf, delta
 	busy.close()
 	if not ok then
 		error(why, 0)
