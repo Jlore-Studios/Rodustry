@@ -290,6 +290,8 @@ type Pool = {
 	-- Of an image that is one of an animation's, all of them that were shown, by their numbers, and its own.
 	turns: { [number]: Pool }?,
 	turn: number,
+	-- Of a sheet: another of the same look, for its cells that lie on others (showFile).
+	masks: Pool?,
 }
 
 -- What a picture has at one place in its order: as show was asked for it, with x and y from the picture's place.
@@ -2726,6 +2728,28 @@ local function showShot(
 	self.moves = moves + #shot.slots
 end
 
+-- Where the cells of a sheet that lie right on another of the same unit's have their sprites: what darkens a hurt one or flashes on one that is hit.
+-- There are more or fewer in each picture, and among the others they would have each of those after them show another unit's cell.
+local function masksOf(self: SpriteFrame, pool: Pool): Pool
+	local masks = pool.masks
+	if masks == nil then
+		masks = {
+			look = pool.look,
+			slots = {},
+			used = 0,
+			last = 0,
+			idle = 0,
+			object = nil,
+			out = 0,
+			turns = nil,
+			turn = 0,
+		} :: Pool
+		pool.masks = masks
+		table.insert(self.order, masks :: Pool)
+	end
+	return masks :: Pool
+end
+
 -- Shows a file (DrawList.File), all of whose cells are plain sprites: what `run` and `show` do for one, without asking what it could be.
 local function showFile(self: SpriteFrame, file: any, left: number, bottom: number, right: number, top: number)
 	local regions, xs, ys, turns = file.regions, file.xs, file.ys, file.turns
@@ -2746,41 +2770,62 @@ local function showFile(self: SpriteFrame, file: any, left: number, bottom: numb
 		local quick: Quick? = self.quick[first.texture]
 			or newQuick(self, first.texture, first.u, first.v, first.u2, first.v2)
 		-- A sheet has one always.
-		local pool = (quick :: Quick).pool
-		local slots, used = pool.slots, pool.used
+		local bodies = (quick :: Quick).pool
+		local masks = masksOf(self, bodies)
+		-- How many of the next cells lie right on the last one, whose levels it has got with its own, and the last level given.
+		local covered, level = 0, 0
 		-- How much of a turn shows.
 		local turnStill = math.max(STILL_TURN, stillTurn / (width + height))
 		for i = from, to do
-			local x, y, packed = xs[i], ys[i], colors[i]
-			-- One that is nowhere is in no box.
-			if not (x >= least and x <= most and y >= lowest and y <= highest) or packed < 0x1000000 then
-				continue
+			local x, y, packed, owner = xs[i], ys[i], colors[i], owners[i]
+			local pool = bodies
+			if covered > 0 then
+				pool = masks
+				covered -= 1
+				level += 1
+				if packed < 0x1000000 then
+					continue
+				end
+			else
+				-- One that is nowhere is in no box.
+				if not (x >= least and x <= most and y >= lowest and y <= highest) or packed < 0x1000000 then
+					continue
+				end
+				local over = i + 1
+				while over <= to and owners[over] == owner and xs[over] == x and ys[over] == y do
+					over += 1
+				end
+				covered = over - i - 1
+				level = put(levels, x, y, reach, reach, covered + 1)
 			end
 			local color, alpha = 0xffffff, 1
 			if packed ~= 0xfeffffff then
 				color, alpha = bit32.band(packed, 0xffffff), bit32.rshift(packed, 24) / 254
 			end
-			local region = regions[i]
-			local level, turn = put(levels, x, y, reach, reach), turns[i] % 360
-			used += 1
+			local region, turn = regions[i], turns[i] % 360
+			local slots, used = pool.slots, pool.used + 1
 			local slot = slots[used]
 			if slot == nil or slot.isCut then
 				-- Another sprite.
 				local part = self.part
 				part[1], part[2], part[3], part[4] = region.u, region.v, region.u2, region.v2
-				pool.used = used - 1
-				self.moves, self.owner = moves, owners[i]
+				self.moves, self.owner = moves, owner
 				if not slides then
 					self.ownedCount = owned
 				end
 				show(self, pool, x, y, level, turn, width, height, false, false, color, alpha)
-				moves, used = self.moves, pool.used
+				moves = self.moves
+				slot = slots[used]
+				if slot ~= nil then
+					-- It has heard so.
+					slot.cell = region
+				end
 				if not slides then
 					owned = self.ownedCount
 				end
 				continue
 			end
-			local owner = owners[i]
+			pool.used = used
 			if owner ~= 0 then
 				owned += 1
 				ownedSlots[owned], ownedBy[owned] = slot, owner
@@ -2819,7 +2864,6 @@ local function showFile(self: SpriteFrame, file: any, left: number, bottom: numb
 				placements[at - 3], placements[at - 2], placements[at - 1], placements[at] = x, y, level, turn
 			end
 		end
-		pool.used = used
 	end
 	self.moves = moves
 	if slides then

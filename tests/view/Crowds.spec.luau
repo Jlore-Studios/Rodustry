@@ -761,6 +761,52 @@ return keep({ Core, Vars, DrawList, Draw, Reach }, {
 		end)
 	end,
 
+	["a unit that is hurt or hit gives no other one another sprite, and what no picture shows any more goes"] = function()
+		world(function(rigs)
+			local units = spawn(Vars.content:unit("dagger"), 8)
+			local one = rigs.crowd
+			for _ = 1, 40 do
+				draw(one, units)
+			end
+			assert.equal(filed(one), 16)
+			local calls = one.backend.calls
+			local parts = calls.part
+			-- The masks are new: each hears once what it shows.
+			units[1].health = units[1].maxHealth / 2
+			units[2].hitTime = 1
+			draw(one, units)
+			assert.equal(filed(one), 18)
+			assert.equal(calls.part - parts, 2)
+			-- Another is hurt, and shows what the first one's did.
+			units[1].health, units[2].hitTime = units[1].maxHealth, 0
+			units[7].health = units[7].maxHealth / 2
+			parts = calls.part
+			draw(one, units)
+			assert.equal(calls.part - parts, 0)
+
+			local pools, sprites = 0, one.sprites
+			for _, pool in sprites.order do
+				pools += if pool.look.cells then 1 else 0
+			end
+			-- The legs' and the bodies', and the masks' of both.
+			assert.equal(pools, 4)
+			for _ = 1, sprites.keep * 3 do
+				draw(one, {})
+			end
+			for _, sprite in one.backend.sprites do
+				assert.truthy(not (sprite.look.cells and sprite.alive))
+			end
+			for _ = 1, 3 do
+				draw(one, units)
+			end
+			local shown = 0
+			for _, sprite in one.backend.visible() do
+				shown += if sprite.look.cells then 1 else 0
+			end
+			assert.equal(shown, 17)
+		end)
+	end,
+
 	["nobody is held once a picture is drawn, and the next world has none of the last one's"] = function()
 		world(function(rigs)
 			local units = spawn(Vars.content:unit("dagger"), 6)

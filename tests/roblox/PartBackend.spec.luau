@@ -237,6 +237,30 @@ return {
 		assert.truthy(c.part.CFrame.Y < -1000, "only as many as asked")
 	end,
 
+	["a cell of a sheet shows its part of it, also after one of another size"] = function()
+		local backend, world = setup()
+		world.services.AssetService = pixels.service()
+		local object: any = nil
+		world.load("roblox/client/render/Cells").make(8, 8, buffer.create(256), function(made: any)
+			object = made
+		end)
+		local sprite = backend:create({ kind = "image", object = object, cells = true, u = 0, v = 0, u2 = 1, v2 = 1 })
+		for _, part in
+			{
+				{ 0, 0, 0.25, 0.5 },
+				{ 0.25, 0.5, 0.5, 1 },
+				{ 0.5, 0, 0.625, 0.5 },
+				{ 0.5, 0.5, 0.625, 0.75 },
+				{ 0, 0, 0.25, 0.5 },
+			}
+		do
+			backend:setPart(sprite, table.unpack(part))
+			local offset, scale = sprite.decal.UVOffset, sprite.decal.UVScale
+			assert.equal({ offset.X, offset.Y }, { part[1], part[2] })
+			assert.equal({ scale.X, scale.Y }, { part[3] - part[1], part[4] - part[2] })
+		end
+	end,
+
 	["what is slid is where it would be moved to, with its turn and its level, and what has no step stays"] = function()
 		local backend, world = setup()
 		local sprites, others = {}, {}

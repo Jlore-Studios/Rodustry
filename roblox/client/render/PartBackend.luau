@@ -33,6 +33,8 @@ local THICKNESS = 0.001
 local OFFSET = 1
 -- Texture coordinates that span less than this, in images, span this: a Texture's images can't be without end.
 local NARROWEST = 1 / 1024
+-- And those that differ by less are one: a hundredth of a pixel of the largest image.
+local ALIKE_UV = 1e-5
 -- Where hidden parts wait: far below, out of the camera's sight. Moving one is cheaper than taking it out of the world.
 local AWAY = CFrame.new(0, -10000, 0)
 local STUDS, LEVEL_HEIGHT = Space.STUDS_PER_UNIT, Space.LEVEL_HEIGHT
@@ -66,6 +68,9 @@ type PartSprite = {
 	-- What it is, which the calls of each frame go by, and how far it is turned for what is on it to have its top up.
 	form: number,
 	turn: number,
+	-- How much of its image a decal shows (its UVScale), as setPart had it, or 0 if something else did.
+	wide: number,
+	high: number,
 	-- Where it was moved to last (move, slide), or nil if never.
 	frame: CFrame?,
 }
@@ -134,6 +139,7 @@ local function place(sprite: PartSprite)
 		label.ImageRectOffset = Vector2.new(x, y)
 		label.ImageRectSize = Vector2.new(width, height)
 	elseif decal ~= nil then
+		sprite.wide, sprite.high = 0, 0
 		-- In images: a page is larger than its sprites.
 		local wide, tall = asset.width, asset.height
 		if asset.left ~= nil then
@@ -254,6 +260,8 @@ function PartBackend.create(self: PartBackend, look: Backend.Look): PartSprite
 		decal = nil,
 		texture = nil,
 		shows = { 0, 0, 1, 1 },
+		wide = 0,
+		high = 0,
 		label = nil,
 		asset = if look.object ~= nil
 			then { image = "", width = look.object.Size.X, height = look.object.Size.Y } :: Assets.Asset
@@ -332,8 +340,13 @@ end
 function PartBackend.setPart(_self: PartBackend, sprite: PartSprite, u: number, v: number, u2: number, v2: number)
 	if sprite.form == DECAL then
 		-- A cell of a sheet, which is an image of its own.
-		local decal = sprite.decal :: Decal
-		decal.UVOffset, decal.UVScale = Vector2.new(u, v), Vector2.new(u2 - u, v2 - v)
+		local decal, wide, high = sprite.decal :: Decal, u2 - u, v2 - v
+		decal.UVOffset = Vector2.new(u, v)
+		-- All cells of a sheet are as large, but for what a float rounds.
+		if math.abs(wide - sprite.wide) > ALIKE_UV or math.abs(high - sprite.high) > ALIKE_UV then
+			sprite.wide, sprite.high = wide, high
+			decal.UVScale = Vector2.new(wide, high)
+		end
 		return
 	end
 	local shows = sprite.shows
@@ -533,6 +546,8 @@ local function blank(self: PartBackend): PartSprite
 		decal = decal,
 		texture = nil,
 		shows = { 0, 0, 1, 1 },
+		wide = 0,
+		high = 0,
 		label = nil,
 		asset = nil,
 		letter = nil,
