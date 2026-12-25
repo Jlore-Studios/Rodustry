@@ -125,7 +125,7 @@ local function scene(run: (ahead: any, whole: any) -> ())
 		run(ahead, whole)
 		list:finish()
 	end, debug.traceback)
-	FloorRenderer.dynamic, FloorRenderer.jumps, FloorRenderer.cached = false, false, nil
+	FloorRenderer.dynamic, FloorRenderer.jumps = false, false
 	FloorRenderer.growSprites = true
 	Threads.setSlice(nil)
 	Draw.sclField = scl
@@ -203,20 +203,7 @@ return keep({ Core, Vars, FloorRenderer, Lod }, {
 			FloorRenderer.jumps = true
 			local before = there(ahead)
 			look(1.5, 1.5)
-			-- Each is told as soon as it is there, the nearest first.
-			local told = {}
-			FloorRenderer.cached = function(chunk: { any })
-				table.insert(told, there(ahead) - before)
-				if #told == 1 then
-					assert.equal(chunk == ahead.cache[2][2], true)
-				end
-			end
 			frame(ahead, whole)
-			FloorRenderer.cached = nil
-			assert.equal(#told, there(ahead) - before)
-			for i, count in told do
-				assert.equal(count, i)
-			end
 			-- One and a half wide and one high, about the middle of a chunk.
 			local now = there(ahead)
 			assert.truthy(now - before >= 3, tostring(now - before))

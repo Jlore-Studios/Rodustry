@@ -173,9 +173,8 @@ What it was:
    are 4. Now the first sprite that isn't known has all of the chunk's read (`Sources.prepare`): each page once, up to 6 side by side.
 2. **Nothing was read before the camera was there.** `Foresight` goes over the world's tiles once its first picture is whole, reads the sprites of all kinds of floors and walls that it
    has, a page after the other beside the game, and has Roblox load the pages of all its other blocks (`ContentProvider:PreloadAsync`): 17 in sector 27.
-3. **One chunk a frame.** Where the chunk in the camera's middle isn't there, `FloorRenderer.cacheAhead` caches all that are seen, the nearest first (`jumps`), and tells each to
-   `Floors.early` as soon as it is there (`cached`): its image begins then, and not when the game's frame is over, which takes several of the screen's. In a flight the
-   middle is always there, so it stays one a frame.
+3. **One chunk a frame.** Where the chunk in the camera's middle isn't there, `FloorRenderer.cacheAhead` caches all that are seen in that frame (`jumps`), and `Floors.finish` begins
+   to bake them all. In a flight the middle is always there, so it stays one a frame.
 4. **Canvases.** With `WorldView.jumps` there are eight instead of six, 28 MB of the 80: four chunks take two each. A layer with nothing on it takes none and has no image (8 of 9 walls
    at 60, 60, zoomed out). A canvas stays 10 frames under what takes its place, or 1/6 s and at least 3 frames where frames are long: ten of 50 ms held it for half a second.
 
@@ -197,9 +196,9 @@ What it was:
 | 200, 350 | 675 | 67 | 3 to 0 |
 
 The first frame has 20 to 60 ms of script here, before and now, once 81. A respawn at a core whose images are kept is whole in its first frame, before and now. The tool plays whole
-frames, so it can't show what `early` gains.
+frames, and this was measured with `early` in it (below).
 
-**Studio**, ms until the floor is whole, one run each, by the coordinator, on 07f96c387, which had neither `early` nor what 4 says of empty layers and long frames:
+**Studio**, ms until the floor is whole, one run each, by the coordinator, on 07f96c387, which hadn't yet what 4 says of empty layers and long frames:
 
 | | main | then |
 |---|---|---|
@@ -220,6 +219,17 @@ was whole. It asks `Turns.draws` now which frame draws the world, and passes wit
 **The long frame of a jump stays.** Zoomed out one is 118 to 190 ms in Studio, main's 97 to 153, with 6 to 12 of our script. Most likely it is the parts, up to 2,800 made and 5,000 moved in one frame; that wasn't tried in Studio. A limit of
 800 a frame for what stands in chunks was built, tried and taken out: the fullest frame still made 2,771 parts for 2,872, since some 2,000 of them, and 2,700 of 3,539 moved, are drawn anew in each frame (conveyors, turrets,
 lasers). To spread those the core would have to draw the buildings themselves by and by.
+
+**Baking a chunk as soon as it is cached gained nothing, and is out** (`FloorRenderer.cached`, `Floors.early`, commit 8c00e4057 has them). By the coordinator in Studio, zoomed out, 18 places that
+were not seen before, the three ways in turns within one run, means:
+
+| | floor whole, ms | the longest frame, ms | our script in it, ms | frames over 50 ms |
+|---|---|---|---|---|
+| with `early` | 1040 | 189 | 59 | 8.8 |
+| without it, as it is now | 910 | 147 | 8 | 7.3 |
+| without `jumps` too, six canvases | 1057 | 127 | 8 | 6.8 |
+
+Each bake that `cached` began ran up to its first pause inside `cacheAhead`, all chunks in one frame: 152 and 167 ms of script in two of its six places.
 
 **Chunks of blocks drawn before they are in view gained nothing, and are out** (`BlockRenderer.ahead`, commit 2034b83bd has it): 12 tiles ahead, one list a frame. Three
 rounds in turns on top of slice 2. A lap: new parts 99 in 100 within 30 to 28, the most 63 to **78**; moved 286 to 296, 518 to 518. Another lap, a flight and back: the same to a part or

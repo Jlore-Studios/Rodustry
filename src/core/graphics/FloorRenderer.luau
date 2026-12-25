@@ -24,7 +24,7 @@
 --     draws what the camera sees, and from then on cacheAhead has one chunk a frame of those in view, or a part of one just
 --     outside. What the map editor asks for (drawFloor and reload with arguments) is there at once, as upstream's.
 --   - jumps is a host's to set too: where the camera was put to a place whose middle isn't there yet, cacheAhead has all of those in
---     view in one frame, the nearest first, and tells each to cached, if a host set that, as soon as it is there.
+--     view in one frame.
 local Batch = require("../arc/graphics/g2d/Batch")
 local Blending = require("../arc/graphics/Blending")
 local CacheLayer = require("./CacheLayer")
@@ -69,7 +69,6 @@ FloorRenderer.__index = FloorRenderer
 -- if true, chunks are rendered on-demand; this causes small lag spikes and is generally not needed for most maps
 FloorRenderer.dynamic = false
 FloorRenderer.jumps = false
-FloorRenderer.cached = nil :: ((chunk: { any }) -> ())?
 
 FloorRenderer.growSprites = true
 
@@ -419,29 +418,11 @@ function FloorRenderer.cacheAhead(self: FloorRenderer)
 			and cx == math.floor((position.x + pad) / chunkunits)
 			and cy == math.floor((position.y + pad) / chunkunits)
 		then
-			local others: { { x: number, y: number, away: number } } = {}
 			for x = minx, maxx do
 				for y = miny, maxy do
 					if inBounds(x, y, cache) and #cache[x + 1][y + 1] == 0 then
-						table.insert(others, { x = x, y = y, away = (x - middlex) ^ 2 + (y - middley) ^ 2 })
-					end
-				end
-			end
-			table.sort(others, function(a, b): boolean
-				return if a.away ~= b.away then a.away < b.away elseif a.x ~= b.x then a.x < b.x else a.y < b.y
-			end)
-			local tell = FloorRenderer.cached
-			if tell ~= nil then
-				tell(cache[cx + 1][cy + 1])
-			end
-			for _, one in others do
-				local x, y = one.x, one.y
-				-- The frame can have waited, and somebody else made it.
-				if #cache[x + 1][y + 1] == 0 then
-					self.dirty[x + 1][y + 1] = false
-					cacheChunk(self, x, y, false, Threads.slice)
-					if tell ~= nil then
-						tell(cache[x + 1][y + 1])
+						self.dirty[x + 1][y + 1] = false
+						cacheChunk(self, x, y, false, Threads.slice)
 					end
 				end
 			end

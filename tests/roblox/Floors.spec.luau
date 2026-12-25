@@ -184,37 +184,6 @@ return {
 		end
 	end,
 
-	["a chunk that is told before its frame is over is baked at once, and only once"] = function()
-		local floors, ground, walls = setup()
-		floors.options.jump = 10
-		floors.options.size = function(): (number, number)
-			return 90, 30
-		end
-		local first = newChunk(0, 0, { [1] = "floor 0", [3] = "wall 0" })
-		see(floors, { first }, 0, 0)
-		local chunk = newChunk(2, 0, { [1] = "floor 2", [3] = "wall 2" })
-		floors:early(chunk)
-		assert.equal({ ground.lists["2 0"], walls.lists["2 0"] }, { { "floor 2" }, { "wall 2" } })
-		-- Where those of the last frame lie.
-		assert.equal({ ground.levels["2 0"], walls.levels["2 0"] }, { 10, 30 })
-		floors:early(chunk)
-		see(floors, { chunk }, 2, 2)
-		see(floors, { chunk }, 2, 2)
-		assert.equal(ground.baked, 2)
-		-- It counts among those that go when there are too many (2).
-		for _ = 1, 2 do
-			see(floors, { newChunk(1, 0, { "floor 1" }) }, 1, 1)
-		end
-		assert.equal(ground.lists["0 0"], nil)
-		-- One that is another by the time a frame shows it is baked again.
-		floors:forget()
-		floors:early(chunk)
-		see(floors, { newChunk(2, 0, { "other 2" }) }, 2, 2)
-		assert.equal({ ground.lists["2 0"], walls.lists["2 0"] }, { { "other 2" } })
-		-- One without a layer is nothing.
-		floors:early({ false, false, false })
-	end,
-
 	["a layer with nothing on it has no image"] = function()
 		local floors, ground, walls = setup()
 		local chunk = newChunk(0, 0, { [1] = "sand", [2] = "water", [3] = "rock" })
