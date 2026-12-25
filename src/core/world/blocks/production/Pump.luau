@@ -256,14 +256,17 @@ function PumpBuild.flowFor(self: any): LiquidFlow.Flow?
 end
 
 function PumpBuild.warmup(self: any): number
+	Idle.settled(self)
 	return self.warmupField
 end
 
 function PumpBuild.progress(self: any): number
+	Idle.settled(self)
 	return Mathf.clamp(f32(self.consTimer / self.block.consumeTime))
 end
 
 function PumpBuild.totalProgress(self: any): number
+	Idle.settled(self)
 	return self.totalProgressField
 end
 

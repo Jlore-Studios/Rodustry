@@ -51,7 +51,7 @@ local THERE, OVER, MOST, ACCEPTS, PRESSURE = 16, 17, 18, 19, 20
 
 -- A pump's: the clock's time up to which its time scale lasts, that scale, the most power that it can have (0 to 1) and whether it is to have any.
 local ENDS, SCALE, STATUS, SHOULD = 11, 12, 13, 14
--- Fields of the building: efficiency, warmupField, totalProgressField or pumpTime, and consTimer or lastPump.
+-- Fields of the building: efficiency (which is up to date there too), warmupField, totalProgressField or pumpTime, and consTimer or lastPump.
 local EFFICIENCY, WARMUP, TURNED, LAST = 15, 16, 17, 18
 -- What it pumps in a tick, or for one on solid ground from so many tiles. Then the block's warmupSpeed and consumeTime, or its
 -- updateEffectChance and pumpAmount.
@@ -238,6 +238,12 @@ local function leads(_idle: any, flow: Flow, delta: number): (boolean, boolean)
 	return true, false
 end
 
+-- Whoever asks for a building's efficiency reads the field, and settles nobody for it.
+local function works(flow: Flow, efficiency: number)
+	local build = flow[BUILD]
+	flow[EFFICIENCY], build.efficiency, build.optionalEfficiency = efficiency, efficiency, efficiency
+end
+
 -- What a pump's updateConsumption finds, by how much it holds: whether it is to have power. Its graph is told when that is another.
 local function wants(idle: any, flow: Flow, held: number)
 	local should = held < f32(flow[CAPACITY] - f32(0.01))
@@ -277,7 +283,9 @@ local function pump(idle: any, flow: Flow, delta: number): (boolean, boolean)
 		warmup = Mathf.approachDelta(warmup, target, flow[FIRST_OF_BLOCK])
 		flow[WARMUP] = warmup
 	end
-	flow[EFFICIENCY] = efficiency
+	if efficiency ~= flow[EFFICIENCY] then
+		works(flow, efficiency)
+	end
 	flow[TURNED] = f32(flow[TURNED] + f32(warmup * delta))
 	local flows = pour(flow)
 	wants(idle, flow, flow[LIQUIDS][slot])
@@ -319,7 +327,10 @@ local function solid(idle: any, flow: Flow, delta: number): (boolean, boolean)
 		end
 		flow[LAST] = 0
 	end
-	flow[WARMUP], flow[EFFICIENCY] = warmup, efficiency
+	flow[WARMUP] = warmup
+	if efficiency ~= flow[EFFICIENCY] then
+		works(flow, efficiency)
+	end
 	flow[TURNED] = f32(flow[TURNED] + f32(warmup * f32(efficiency * scaled)))
 	local flows = pour(flow)
 	wants(idle, flow, flow[LIQUIDS][slot])
@@ -336,7 +347,7 @@ local function back(flow: Flow)
 		build.moved, build.wasMoved, build.timeSpeed, build.time = flow[MOVED], flow[WAS], flow[SPEED], flow[TIME]
 		return
 	end
-	build.efficiency, build.optionalEfficiency, build.warmupField = flow[EFFICIENCY], flow[EFFICIENCY], flow[WARMUP]
+	build.warmupField = flow[WARMUP]
 	if step == pump then
 		build.totalProgressField, build.consTimer = flow[TURNED], flow[LAST]
 	else

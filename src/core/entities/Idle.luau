@@ -577,8 +577,8 @@ function Idle.lasts(build: any)
 	if idle ~= nil and place > 0 and idle.pours[place] and group.array.items[place] == build then
 		if build.timeScale ~= 1 then
 			-- half a tick before is early enough for any rounding
-			local ends = countedTo(idle, place) + build.timeScaleDuration - 0.5
-			(pouring :: Pouring).scaled(idle.pours[place], build.timeScale, ends)
+			local over = countedTo(idle, place) + build.timeScaleDuration - 0.5
+			(pouring :: Pouring).scaled(idle.pours[place], build.timeScale, over)
 		end
 	elseif
 		idle ~= nil

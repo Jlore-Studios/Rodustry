@@ -89,6 +89,8 @@ type Placed = { any }
 type Played = {
 	-- After each tick a line of each building, and the world's hash after the last one.
 	lines: { { string } },
+	-- After each tick what those who settle nobody read.
+	raw: { string },
 	hash: string,
 	-- By kind: how often a building had a Flow after a tick.
 	flows: { [string]: number },
@@ -126,7 +128,7 @@ local function play(
 		mode = "sandbox",
 		seed = 7,
 	})
-	local out: Played = { lines = {}, hash = "", flows = {} }
+	local out: Played = { lines = {}, raw = {}, hash = "", flows = {} }
 	local ok, err = pcall(function()
 		for tick = 1, ticks do
 			local delta = if does ~= nil then does(tick) else nil
@@ -135,10 +137,16 @@ local function play(
 			else
 				world:step()
 			end
-			local line = {}
+			local line, raw = {}, {}
 			for _, build in Groups.build do
 				if build.pours then
 					out.flows[build.block.name] = (out.flows[build.block.name] or 0) + 1
+				end
+				if build.tile.x < ALONE then
+					table.insert(
+						raw,
+						`{build.block.name} {build.tile.x}, {build.tile.y}: {build.efficiency} {build.optionalEfficiency} {build:status().name}`
+					)
 				end
 				if (not quiet or tick == ticks) and build.tile.x < ALONE then
 					table.insert(line, `{build.block.name} {build.tile.x}, {build.tile.y}: {numbers(build)}`)
@@ -148,7 +156,7 @@ local function play(
 				line,
 				`random {Mathf.rand.seed0hi} {Mathf.rand.seed0lo} {Mathf.rand.seed1hi} {Mathf.rand.seed1lo}`
 			)
-			out.lines[tick] = line
+			out.lines[tick], out.raw[tick] = line, table.concat(raw, "\n")
 		end
 		out.hash = world:hash()
 	end)
@@ -175,6 +183,9 @@ local function same(placed: { Placed }, ticks: number, does: (() -> (tick: numbe
 				error(`{name or ""} tick {tick}, {string.split(line, ":")[1]}: {table.concat(wrong, ", ")}`)
 			end
 		end
+	end
+	for tick, raw in plain.raw do
+		assert.equal(unread.raw[tick], raw, `{name or ""} tick {tick}, efficiency`)
 	end
 	assert.equal(flows.hash, plain.hash, name)
 	assert.equal(unread.hash, plain.hash, `{name or ""} with nobody reading`)
