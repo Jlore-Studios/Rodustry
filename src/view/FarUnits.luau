@@ -13,7 +13,7 @@
 -- Where the world is drawn less often than in every other frame (roblox/client/Slow, Behind), a unit in view that does nothing but go
 -- has the rest once for each picture, in the last frame before it: nobody sees the others. One that anything else happens to has it as ever: it
 -- shoots, was hit, healed or shielded, has a status, or its repair field is due (UnitSteps.calm, stirred). So has one that the player points at
--- or has selected.
+-- or has selected, one with an insect's legs, and any weapon that doesn't rest.
 --
 -- One that shoots may wait for one frame, as a turret does (src/view/Turrets), but is never far: its shot comes in the next, and
 -- it shoots as often. Always updated: what builds, mines or falls, a player's own unit, all units of a server or of a world of

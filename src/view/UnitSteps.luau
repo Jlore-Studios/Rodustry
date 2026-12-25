@@ -244,6 +244,9 @@ end
 -- Before a frame's units: what is the same for all. once: whether who is hurt is asked once for all repair fields.
 function UnitSteps.begin(once: boolean?)
 	RepairFieldAbility.nearby = if once then hurtNear else nil
+	-- An update that broke off has left its own.
+	table.clear(hurt)
+	table.clear(ordered)
 	local state, map = Vars.state, Vars.world
 	tiles = map.tiles
 	if world.tiles ~= tiles then

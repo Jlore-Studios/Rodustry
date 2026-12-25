@@ -100,26 +100,46 @@ with 276 properties set for 624. But what it saves are `CFrame`s and properties,
 
 Once better and once worse, so nothing that can be told from chance. None of it is in `main`: the code is in the history of `lane/recipes-03-glide`.
 
-## What a client's 400 units cost (counted, nothing built)
+## What a client's 400 units cost: one update for each picture
 
 What came out of Studio on the way: over the crowd the game has 15 to 17 of its frames a second, and the world is drawn anew only 5 to 6 times a second (`Slow`). So **count new pictures of the world a second there, not only frames a second**. Of 20 ms of script `Logic` has 10.1
 (`updateUnits` 6.7, `updateBuildings` 2.7), `Stage` 4.9, `Screen` 2.7, `Renderer` 2.0, the interface 0.5.
 
-`lane/thin-03-crowds` changes `FarUnits` and `UnitSteps` for the same end, so this lane changed neither. It measured on copies, with `tools/frame/units --count 400`, interpreted, three runs in turns:
+`FarUnits` let a unit in view wait only in a frame that draws the world, and never twice in a row. When `Slow` has every third frame draw, two of three updated all units in view, and one of the two was seen.
 
-1. **Units are updated twice for each picture there, and once is seen.** `FarUnits` lets a unit wait only in the frame that draws the world, and never twice in a row. That is every other frame as long as every other one draws. When `Slow` has every third one draw, two of
-   three update all units in view. Updated only in the last frame before a picture, with frames of 4 ticks, `updateUnits` takes 0.64, 0.71 and 0.69 of the time. The same code against itself has 1.02, 0.93, 0.99. By Studio's 6.7 of 20 ms that would be some 2 ms of the script, which is reckoned and not measured.
-   To settle first: a unit then has 12 ticks at once (16 with `Slow`'s second step), so legs, footfalls and a weapon's shots need a look, and all units fall into one frame unless they are spread over those between.
-2. **`thin-03-crowds` (d186de653) gains only where frames are short.** It has a unit in view updated once in 6 ticks, whether or not that is less often than now:
+**What is built** (`lane/recipes-04-units`), all of it on a client in a server's game:
 
-   | a frame, in ticks | updates of a unit in 60 ticks, `main` | with it |
-   |---|---|---|
-   | 1 | 29.6 | 12.2 |
-   | 2 | 14.7 | 10.3 |
-   | 3 | 9.9 | 9.8 |
-   | 4 | 7.4 | 9.5 |
+1. **A calm unit in view has its update once for each picture, in the last frame before it** (`FarUnits`, `Turns.rests`, `Turns.next`). Calm is one that does nothing but go (`UnitSteps.calm`, `stirred`). One that shoots, was hit, healed or shielded, has a status or a weapon that doesn't rest, or whose repair field is due and
+   has somebody to mend, has it in the frames of before, with the `Time.delta` of before. So has one that the player points at or has selected, one with an insect's legs, and all that never waited. Where a unit is still comes from the server in every frame.
+2. **All repair fields of a frame ask once who is hurt** (`UnitSteps.hurtNear`; the idea is `lane/thin-03-crowds`'). Each of 62 novas went through some hundred others for the same few. `RepairFieldAbility.nearby` is the hook, and nil but for this call: a server never has it.
 
-   With frames of 2 ticks its `updateUnits` takes as long as `main`'s (0.94, 1.01). With 4 ticks, which the crowd has in Studio, it takes 1.09, 1.11 and 1.05 while every other frame draws, and 1.06, 1.09, 1.03 while every third does.
+**The switch**: `FarUnits.ONCE = false`, while the game runs, turns off both.
+
+**What it gains.** By turns in one game, 8 rounds of both ways, the wave of 401 units with 218 in view, frames of 4 ticks, interpreted, on this container. Middle ratio of the rounds:
+
+| a picture | the frame | `updateUnits` |
+|---|---|---|
+| in every third frame, as in Studio's crowd | 0.943, 0.940, 0.929 | 0.792, 0.777, 0.771 |
+| in every fourth | 0.961 | 0.780 |
+| in every other (only 2. works) | 0.951 | 0.835 |
+| the usual fight with 116 units, every third | 0.980, 1.024 | 0.906, 0.967 |
+
+A frame of 21.1 ms has 19.6. The usual fight gains nothing that can be told from chance. With novas left out there is less to gain, since 2. is a good part of it. Not measured here: Roblox itself, and new pictures a second, which `Slow` settles by what a frame costs.
+
+An earlier state had 0.89 and 0.905 of the frame. It was wrong: fields that mend at most so many took others than before, and insects' legs went another way.
+
+**What may differ, and only for a calm unit in view:**
+
+- A status from the floor (water, tar) may begin up to 3 frames later or sooner, before the same picture. It ends when it did.
+- A mech's stride is the same to within 1 world unit, its footfalls as many (505 and 506 in 360 frames of 24 kinds) and up to two frames later.
+- Insects' legs would have been off by 1 to 7 world units on average, and by 72 for a collaris at worst, with a third fewer steps heard. So they are left as they were.
+
+**What proves it:** `view/UnitSteps.spec` plays every kind of unit both ways and compares shots, shields, flashes, heals, statuses, health and weapons in every frame, also with the switch flipped every 7 frames. `view/FarUnits.spec`, `roblox/Turns.spec` and `roblox/WorldView.spec` hold the frames in which it happens. Each condition was taken out once, and a
+spec failed each time.
+
+**Tried and left out:** a repair field that mends while its unit waits, without the unit's update: 0.971 of the frame, no better than with it, and it mended otherwise. `thin-03-crowds` (d186de653), a unit in view updated once in 6 ticks: gains only with short frames, and with frames of 4 ticks takes 1.03 to 1.11.
+
+**Perhaps next:** `Turns.updateBuildings` (2.7 ms in Studio) also runs in two of three frames when `Slow` has every third draw, by the same rule as units did. Not looked into.
 
 ## Tried and left out
 

@@ -6,6 +6,7 @@ local Core: any = require("../../src/core/arc/Core")
 local FarUnits = require("../../src/view/FarUnits")
 local Groups: any = require("../../src/core/gen/Groups")
 local Sounds: any = require("../../src/core/gen/Sounds")
+local StatusEffects: any = require("../../src/core/content/StatusEffects")
 local Team: any = require("../../src/core/game/Team")
 local Threads = require("../../src/core/arc/util/Threads")
 local Time: any = require("../../src/core/arc/util/Time")
@@ -269,6 +270,50 @@ local tests = {
 			assert.equal(steps[at], if at % 10 == 9 then #KINDS else always, `frame {at}`)
 		end
 		assert.equal(steps[30], #KINDS)
+	end,
+
+	["one whose weapon still cools down, reloads or charges isn't calm, nor is one that something fades on"] = function()
+		local asked = 0
+		walk(4, 100, 200, function()
+			busyworld.look(100, 200, 3)
+			FarUnits.update()
+		end, function(units: { any })
+			local unit = units[1]
+			assert.equal(unit.type.name, "dagger")
+			unit.update = nil
+			unit:apply(StatusEffects.none, 0)
+			unit.statuses:clear()
+			unit.applied:clear()
+			unit.healTime, unit.drownTime, unit.healthMultiplier = 0, 0, 1
+			local kind: any = UnitSteps.of(unit)
+			local function calm(): boolean
+				return UnitSteps.calm(unit, kind)
+			end
+			local function without(owner: any, field: string, value: any)
+				local had = owner[field]
+				owner[field] = value
+				assert.equal(calm(), false, field)
+				owner[field] = had
+				assert.equal(calm(), true, field)
+				asked += 1
+			end
+			for _, mount in unit.mounts do
+				mount.reload, mount.recoil, mount.heat, mount.warmup, mount.smoothReload = 0, 0, 0, 0, 0
+			end
+			assert.equal(calm(), true)
+			for _, mount in unit.mounts do
+				for _, field in { "reload", "recoil", "heat", "warmup", "smoothReload" } do
+					without(mount, field, 0.5)
+				end
+				without(mount, "charging", true)
+				without(mount, "bullet", {})
+				without(mount, "sound", {})
+			end
+			without(unit, "healTime", 0.5)
+			without(unit, "drownTime", 0.5)
+			without(unit, "healthMultiplier", 2)
+		end)
+		assert.equal(asked, 2 * 8 + 3)
 	end,
 
 	["a frame that waits between any two units has them as one that doesn't"] = function()

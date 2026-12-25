@@ -452,7 +452,7 @@ local tests = {
 	end,
 
 	["a calm one in view has one update for each picture, and all else as ever: shots, statuses, shields and where it is"] = function()
-		local FRAMES, how: Play = 360, { frames = 360, longer = 3, peace = true }
+		local LONG, how: Play = 360, { frames = 360, longer = 3, peace = true }
 		-- Some are hit, with no shield, and mended by those of them that mend, who stand close.
 		function how.before(frame: number, units: { any })
 			for i, unit in units do
@@ -482,7 +482,7 @@ local tests = {
 		local once, shots, lasted, mended = 0, 0, 0, 0
 		for i, name in want.names do
 			local steps, before = got.steps[i], want.steps[i]
-			for frame = 1, FRAMES do
+			for frame = 1, LONG do
 				local own, unit = got.rows[frame][i], want.rows[frame][i]
 				assert.equal(
 					{ own.x, own.y, own.rotation, own.deltaX, own.deltaY },
@@ -551,7 +551,7 @@ local tests = {
 		)
 		for i, name in want.names do
 			assert.equal(both.shots[i], want.shots[i], `{name}'s shots, switched`)
-			for frame = 1, FRAMES do
+			for frame = 1, LONG do
 				local own, unit = both.rows[frame][i], want.rows[frame][i]
 				assert.equal({ own.x, own.y, own.health }, { unit.x, unit.y, unit.health }, `{name}, frame {frame}`)
 			end
@@ -559,7 +559,7 @@ local tests = {
 	end,
 
 	["a repair field that waits mends the same units in the same frames, and one that has nobody to mend waits on"] = function()
-		local FRAMES, how: Play = 420, { frames = 420, longer = 3, peace = true, quiet = true }
+		local LONG, how: Play = 420, { frames = 420, longer = 3, peace = true, quiet = true }
 		function how.before(frame: number, units: { any })
 			for i, unit in units do
 				local mends = false
@@ -587,7 +587,7 @@ local tests = {
 		local want, got = run(false), run(true)
 		local mended, waited, menders = 0, 0, 0
 		for i, name in want.names do
-			for frame = 2, FRAMES do
+			for frame = 2, LONG do
 				local own, unit = got.rows[frame][i], want.rows[frame][i]
 				assert.equal(own.health, unit.health, `{name}, frame {frame}`)
 				mended += if unit.health > want.rows[frame - 1][i].health then 1 else 0
