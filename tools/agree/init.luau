@@ -15,6 +15,7 @@
 -- save: both are saved after so many updates and go on from what was saved, again and again. without: what the plain one goes without, "rest,units,bullets,kept".
 -- fresh=1: whom units and turrets find, and where moves end, is held to asking afresh as well.
 -- from=build/old: the plain one is another checkout (tools/before.sh). as: how both are compiled, "native" if not said, as the game is the same.
+-- small=<file>: plays what shrink wrote.
 -- shrink=<file>: makes the first that differs smaller, for `seconds` at most, and writes it there as JSON.
 -- ignore: fields that may differ, as they are printed. quick=1 for both sides with everything, which finds what isn't the same game twice.
 local fs = require("@lune/fs")
@@ -28,6 +29,7 @@ local options: { [string]: string } = {
 	sector = "",
 	crowd = "",
 	fuzz = "",
+	small = "",
 	themes = "",
 	across = "2",
 	more = "0",
@@ -104,7 +106,16 @@ end
 local wrong = 0
 for _, seed in seeds do
 	local scene: any
-	if options.fuzz ~= "" then
+	if options.small ~= "" then
+		scene = (require("./json") :: any).decode(fs.readFile(options.small), { null = crowd.NULL })
+		local orders = {}
+		for _, one in scene.orders do
+			orders[one.at] = orders[one.at] or {}
+			table.insert(orders[one.at], one.what)
+		end
+		scene.orders = orders
+		print(options.small)
+	elseif options.fuzz ~= "" then
 		local theme, own = string.match(options.fuzz, "^(.+)-(%d+)$")
 		scene = crowd.make(tonumber(own) :: number, 1, nil, number("more"), updates, theme)
 		print(options.fuzz)

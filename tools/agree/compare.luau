@@ -57,6 +57,18 @@ local HARMLESS: { [string]: boolean } = {
 local MOST = 60
 local DEPTH = 7
 
+-- Methods without an argument by which others read a building on a server. How warm it is, only what is drawn goes by.
+local READ = {
+	"progress",
+	"getPowerProduction",
+	"fraction",
+	"status",
+	"isShooting",
+	"range",
+	"shouldConsume",
+}
+local turn = 0
+
 local compare = {}
 
 -- And what an unloader keeps of a building beside it (Unloader.luau).
@@ -226,6 +238,33 @@ function compare.sides(plain: Side, quick: Side, ignore: { [string]: boolean }?)
 		"lastId",
 		1
 	)
+
+	-- What a processor reads of each building, and others by its methods, before anything is settled: whoever is asked has to see to that. The first
+	-- one asked may settle it for the others, so it is another each time.
+	turn += 1
+	local sensorsA = plain.load("src/core/logic/LAccess").senseable
+	local sensorsB = quick.load("src/core/logic/LAccess").senseable
+	local buildsA, buildsB = A.build.array, B.build.array
+	for i = 1, math.min(buildsA.size, buildsB.size) do
+		local a, b = buildsA.items[i], buildsB.items[i]
+		if a.block.name ~= b.block.name then
+			break
+		end
+		of, kind = `{a.block.name} at {a.tile.x}, {a.tile.y}`, a.block.name
+		for j = 1, #sensorsA + #READ do
+			local at = (j + turn * 7 + i * 3) % (#sensorsA + #READ) + 1
+			if at <= #sensorsA then
+				local sensor = sensorsA[at]
+				one(a:sense(sensor), b:sense(sensorsB[at]), " sense", sensor.name, 1)
+				one(a:senseObject(sensor), b:senseObject(sensorsB[at]), " senseObject", sensor.name, 1)
+			else
+				local method = READ[at - #sensorsA]
+				if type(a[method]) == "function" then
+					one(a[method](a), b[method](b), " method", method, 1)
+				end
+			end
+		end
+	end
 
 	-- The ground, and the buildings by it: one that sleeps is in no group.
 	local tilesA, tilesB = VarsA.world.tiles, VarsB.world.tiles
