@@ -29,6 +29,7 @@ local Junction = require("./Junction")
 local LAccess = require("../../../logic/LAccess")
 local Layer = require("../../../graphics/Layer")
 local Mathf = require("../../../arc/math/Mathf")
+local Neighbors = require("../../../entities/Neighbors")
 local Num = require("../../../java/Num")
 local Placement = require("../../../input/Placement")
 local Sounds = require("../../../gen/Sounds")
@@ -430,6 +431,7 @@ function ConveyorBuild.onProximityUpdate(self: any)
 	self.nextc = if Building.instanceOf(next, ConveyorBuild) and next.team == self.team then next else nil
 	self.aligned = self.nextc ~= nil and self.rotation == next.rotation
 end
+Neighbors.own(ConveyorBuild.onProximityUpdate)
 
 function ConveyorBuild.unitOn(self: any, unit: any)
 	settle(self)

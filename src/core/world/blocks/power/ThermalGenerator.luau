@@ -12,6 +12,7 @@ local Core = require("../../../arc/Core")
 local Drawf = require("../../../graphics/Drawf")
 local Fx = require("../../../content/Fx")
 local Mathf = require("../../../arc/math/Mathf")
+local Neighbors = require("../../../entities/Neighbors")
 local Num = require("../../../java/Num")
 local PowerGenerator = require("./PowerGenerator")
 local Stat = require("../../meta/Stat")
@@ -175,6 +176,7 @@ function ThermalGeneratorBuild.onProximityAdded(self: any)
 
 	self.sum = self.block:sumAttribute(self.block.attribute, self.tile.x, self.tile.y)
 end
+Neighbors.again(ThermalGeneratorBuild.onProximityAdded)
 
 -- Whether x is a ThermalGenerator: its class, or a superclass of its class, is ThermalGenerator.
 function ThermalGenerator.instanceOf(x: any): boolean

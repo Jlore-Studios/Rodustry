@@ -328,6 +328,56 @@ return pathworlds.tests({
 		end
 	end,
 
+	["a client packs the tiles it is asked for, and each world anew"] = function()
+		local rand = Rand.new(5)
+		local client = Vars.net.client
+		local pathfinder = load(worlds[1])
+		local ok, err = pcall(function()
+			for round = 1, 4 do
+				-- The last is a host's again, which has them all at once.
+				local isClient = round < 4
+				Vars.net.client = function()
+					return isClient
+				end
+				local size = 20 + round
+				-- One pathfinder goes from world to world.
+				Vars.world:loadGenerator(size, size, function(tiles: any)
+					tiles:fill()
+					for i = 0, size * size - 1 do
+						local tile = tiles:geti(i)
+						tile:setFloor(Vars.content:block(if rand:chance(0.2) then "stone" else "deep-water"))
+						if rand:chance(0.2) then
+							tile:setBlock(Vars.content:block("stone-wall"))
+						end
+					end
+					tiles:get(6, 6):setBlock(Vars.content:block("copper-wall-large"), Team.sharded, 0)
+					tiles:get(12, 12):setBlock(Vars.content:block("battery"), Team.crux, 0)
+				end)
+				local none = true
+				for i = 0, size * size - 1 do
+					none = none and buffer.readi32(pathfinder.tiles, i * 4) == 0
+				end
+				assert.equal(none, isClient, `round {round}: which are packed`)
+				local got = {}
+				for _ = 1, size * size * 4 do
+					local x, y = rand:randomInt(size - 1), rand:randomInt(size - 1)
+					local value = pathfinder:get(x, y)
+					local before = got[x + y * size]
+					assert.truthy(before == nil or before == value, `round {round}: {x}, {y} twice`)
+					got[x + y * size] = value
+				end
+				-- What each is by itself, on a host, too.
+				isClient = false
+				for at, value in got do
+					local tile = Vars.world.tiles:geti(at)
+					assert.equal(value, pathfinder:packTile(tile), `round {round}: tile {at}`)
+				end
+			end
+		end)
+		Vars.net.client = client
+		assert.equal(ok, true, tostring(err))
+	end,
+
 	["the wave team goes for one kind of building beside the cores, if the rules say so"] = function()
 		local builds = {
 			{ "core-shard", 4, 4, 1 },

@@ -15,6 +15,7 @@ local Env = require("../../meta/Env")
 local Fill = require("../../../arc/graphics/g2d/Fill")
 local Geometry = require("../../../arc/math/geom/Geometry")
 local Mathf = require("../../../arc/math/Mathf")
+local Neighbors = require("../../../entities/Neighbors")
 local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
 local Sounds = require("../../../gen/Sounds")
@@ -169,6 +170,7 @@ function WallBuild.onProximityUpdate(self: any)
 		self:updateAutotileBits()
 	end
 end
+Neighbors.own(WallBuild.onProximityUpdate)
 
 function WallBuild.onProximityRemoved(self: any)
 	Building.onProximityRemoved(self)
@@ -185,6 +187,8 @@ function WallBuild.onProximityAdded(self: any)
 		self:updateOtherBits()
 	end
 end
+-- A world that is loaded is generating until all is there.
+Neighbors.again(WallBuild.onProximityAdded)
 
 function WallBuild.drawCached(self: any)
 	if self.block.autotile then

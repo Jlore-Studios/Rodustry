@@ -27,6 +27,7 @@ local Layer = require("../../../graphics/Layer")
 local Lines = require("../../../arc/graphics/g2d/Lines")
 local Lod = require("../../../graphics/Lod")
 local Mathf = require("../../../arc/math/Mathf")
+local Neighbors = require("../../../entities/Neighbors")
 local Num = require("../../../java/Num")
 local ObjectFloatMap = require("../../../arc/struct/ObjectFloatMap")
 local Pal = require("../../../graphics/Pal")
@@ -504,6 +505,7 @@ function BeamDrillBuild.onProximityUpdate(self: any)
 	self:updateLasers()
 	self:updateFacing()
 end
+Neighbors.own(BeamDrillBuild.onProximityUpdate)
 
 function BeamDrillBuild.updateLasers(self: any)
 	for i = 1, self.block.size do
