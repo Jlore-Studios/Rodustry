@@ -9,7 +9,10 @@ code at the moment, so every number here is interpreted (`AS=none`), in a contai
 AS=none lune run tools/arrive/server serpulo-27          # what a server stands still for as one joins, as it saves, as a world is made. BY=function too
 AS=none lune run tools/hexserver/moments full-5          # the same in a round of Hex PvP
 MODE=campaign SECTOR=serpulo-27 sh tools/arrive/run.sh   # a client, from its first line of code. arrive.md says more
+STRAIGHT=1 MODE=campaign SECTOR=serpulo-170 sh tools/arrive/run.sh tools/arrive/straight.txt   # a place that goes straight into its world
 ```
+
+The client's clock stands while its server answers. So what goes on in both at once isn't in the client's numbers: a world that is asked for earlier.
 
 `WorldView.show`'s time in the step "until the player is there" is mostly `PngReader`, which stands for Roblox's own reading of images: it isn't ours.
 
@@ -70,6 +73,39 @@ In turns with `origin/main`, three runs each, ms of script:
 A server's landing in sector 27 takes 4.5 to 5.1 s for 5.2 to 5.6. The first seconds' longest frames are as they were. groundZero gains nothing: its world is small.
 
 What is left is flat: 45,000 buildings at 25 µs to make, 8 to read and 13 for their neighbors, 600 ms for `WorldPack.unpack`.
+
+### 3. Who goes straight into a world asks for it before the game is up (`lane/entry-03-start`)
+
+A place for one mode or one sector (`straight`) takes its player into the world without a menu. Until now it loaded all of the game, showed the menu under a black picture for a few
+frames, and asked for the world then. Five changes, of which the last two are for every client:
+
+- **It asks once its content is there** (`Launcher`, `Place.ahead`, `HostNet.ahead`), while the interface is still being made. The server asks its place who this is, loads what it has of them,
+  and writes and packs the world in that time. What comes before the client connects waits in `HostNet`'s `early`. It has to come after `Vars.content:init()`: a client says which
+  names of the content it has (`WorldPack.id`), and the init adds one more. And it ends its frame: Roblox sends a message at a frame's end, and the interface takes the next.
+  A player without a name isn't taken in, and asks as before.
+- **The menu's world isn't made** while the picture over it is black (`MenuFragment.black`). A player who comes to the menu later gets it then.
+- **Loading goes on for four times as long as its picture took.** A picture of the loading screen takes 0.2 s on a computer four times slower, and one was due each 0.1 s: a third of the
+  loading was pictures.
+- **The game's texts are read by lines** (`PropertiesUtils.load`), and only those with an escape other than `\n` char by char: 100 → 36 ms. The spec has Java's answers for 1500 texts, and
+  reads the whole of `bundle.properties` both ways.
+- **`Noise` makes its tables at the first noise**, as Java's class does at its first use, and not as its module loads: 95 ms, on servers too.
+
+groundZero, from the client's first line until the player is there, in turns, three runs each, ms on the screen:
+
+| | before | after |
+|---|---|---|
+| at full speed | 3954 4027 3882 | 3504 3535 3165 |
+| of it until the game is up | 1553 1648 1494 | 1341 1373 1266 |
+| 4 times slower | 14794 15256 15509 | 13341 13240 12569 |
+
+Not in it: that the server's part is done beside the client's (the request goes out some 0.6 s earlier, at a quarter of the speed 2 s), and `Noise`: the tool's own stand-ins load
+some 300 of the modules before its clock starts.
+
+**What the modules cost.** To require all 626 that a client has before it plays takes 230 ms interpreted, now 135, and 25 to 35 for Luau to unpack them. After `Noise` the largest are
+`Edges` 14, `Fx` 4, `Team` 3 and `data/block` 3: none is worth leaving for later. What Studio spends beyond that is its compiling of the sources, which a published place has behind it.
+
+What the loading screen still has, at full speed: the content 280 (`ContentData.finish` 168), its pictures 250 (now fewer on a slow computer), the interface 170, sounds 53, `ContentLoader.load` and `init` 97, and before it the
+543 modules 220. None of it is done twice.
 
 ## Tried, and left out
 

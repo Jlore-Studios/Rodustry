@@ -1,12 +1,14 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/fragments/MenuFragment.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the dialogs its buttons show are looked up on the click, and a host may leave entries out.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the dialogs its buttons show are looked up on the click, and a host may leave entries out, or the background until it's seen.
 
 -- The translation:
 -- - MenuButton.new(text, icon, runnable, submenu?): Java's varargs submenu is an array. The one that makes a button of a
 --   submenu alone is MenuButton.ofSubmenu(text, icon, submenu).
 -- - entries: a host's own. By name, which of upstream's entries there are (ENTRIES), and all of them if nil. It takes
 --   effect as the menu is built, and desktopButtons is nil then.
+-- - black: a host's own, for a player who goes straight into a world and may never see the menu. As long as it says so MenuRenderer isn't made,
+--   which takes a sixth of the loading screen, and what is behind the menu is black.
 -- - Vars.becontrol checks for bleeding edge builds, which the port has none of (port/status.json): nil, it is inactive.
 local Actions = require("../../arc/scene/actions/Actions") :: any
 local Align = require("../../arc/util/Align")
@@ -15,6 +17,7 @@ local Core = require("../../arc/Core") :: any
 local Draw = require("../../arc/graphics/g2d/Draw")
 local EventType = require("../../game/EventType") :: any
 local Events = require("../../arc/Events")
+local Fill = require("../../arc/graphics/g2d/Fill")
 local Fonts = require("../Fonts") :: any
 local Icon = require("../../gen/Icon") :: any
 local ImageButton = require("../../arc/scene/ui/ImageButton") :: any
@@ -75,6 +78,7 @@ local NAMEPLATE = table.freeze({ width = 400, height = 72, scale = 1 })
 local MenuFragment = {}
 MenuFragment.__index = MenuFragment
 MenuFragment.MenuButton = MenuButton
+MenuFragment.black = nil :: (() -> boolean)?
 -- The names of upstream's entries.
 MenuFragment.ENTRIES = table.freeze({
 	"campaign",
@@ -117,9 +121,20 @@ local buildMobile: (self: any) -> ()
 
 function MenuFragment.build(self: MenuFragment, parent: any)
 	local ui = Vars.ui
-	self.renderer = MenuRenderer.new()
+	local function black(): boolean
+		return MenuFragment.black ~= nil and MenuFragment.black()
+	end
+	if not black() then
+		self.renderer = MenuRenderer.new()
+	end
 
 	local group = WidgetGroup.new()
+	group:update(function()
+		-- It takes Vars.world's tiles, so not while there is a game.
+		if self.renderer == nil and Vars.state:isMenu() and not black() then
+			self.renderer = MenuRenderer.new()
+		end
+	end)
 	group:setFillParent(true)
 	group:visible(function(): boolean
 		return not Vars.ui.editor:isShown()
@@ -129,6 +144,12 @@ function MenuFragment.build(self: MenuFragment, parent: any)
 	parent = group
 
 	parent:fillDrawRect(function()
+		if self.renderer == nil then
+			Draw.color(Color.black)
+			Fill.crect(0, 0, Core.graphics:getWidth(), Core.graphics:getHeight())
+			Draw.color()
+			return
+		end
 		self.renderer:render()
 	end)
 
