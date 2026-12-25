@@ -52,7 +52,8 @@ An hour (64 minutes) of `survival players=2 every=10 round=10 seed=57 plots=10 p
 open pipes below.
 
 Erekir's campaign (`mode=campaign planets=erekir sector=erekir-10 plots=20 delay=6 loss=5 turnover=3600`), seed 71 with 2 players for 12 minutes and seed 73
-with 3 for 8, showed the beam nodes. After that only what is explained below. `mode=sandbox zoo=1 seed=72 delay=6 loss=5 waits=9`: 42 looks, nothing.
+with 3 for 8, showed the beam nodes. After that only what is explained below. Then seed 75, 3 players, `minutes=24 every=4 round=8 waits=0,13`:
+72 looks in three sectors, nothing. A client holds a fifth more from the second sector on, whose map is 300 by 300 for 256 by 256, and then stays there. `mode=sandbox zoo=1 seed=72 delay=6 loss=5 waits=9`: 42 looks, nothing.
 
 What it doesn't look at: `WorldView`'s own sheets for crowds (`Strides`, `Bodies`, `Bursts`), `Glides`, the floor's baked images, and
 the interface.
@@ -100,6 +101,8 @@ the interface.
   written before the change, and the server tells everyone of a change but the one who made it (`forward = true`): upstream too.
 - A black tile where a world processor stood in the dark (seed 73, 300, 127). It has `forceDark` and isn't static, and only static blocks have the
   darkness drawn anew as they go (`Tile.setBlock`): upstream too.
+- Single tiles at the edge of what is discovered that stay black (seed 75: 12 on a map of 90,000 tiles, 3 beside each other at most). The fog is painted as
+  polygons of 20 sides and known by tiles as a circle, "not reflected on the CPU" in upstream's words. The tool goes by the largest patch now.
 - Units in the fog were counted by the tool as missing (an evoke, a merui). It leaves them out now.
 - A liquid source that still holds some of what it was set to before: nothing shows it, and it gives only what it is set to.
 - Which item comes next on a belt or router, one item more or less on it, and how full a pipe between two fillings is: each side's own, in
