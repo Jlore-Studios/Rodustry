@@ -39,6 +39,8 @@ type Fields = {
 	-- Java's long[] tmp states, 8 bytes an entry, or nil until first set.
 	tmpFloorState: buffer?,
 	tmpBlockState: buffer?,
+	-- Not Java's: what the map's writing says of the tiles, from when it is kept (MapBytes), or nil.
+	kept: any,
 }
 
 export type Tiles = typeof(setmetatable({} :: Fields, Tiles))
@@ -57,6 +59,7 @@ function Tiles.new(width: number, height: number): Tiles
 			burns = {},
 			tmpFloorState = nil,
 			tmpBlockState = nil,
+			kept = nil,
 		} :: Fields,
 		Tiles
 	)
@@ -154,11 +157,17 @@ end
 -- Sets a tile at a position; does not range-check. Use with caution.
 function Tiles.set(self: Tiles, x: number, y: number, tile: any)
 	self.array[y * self.width + x + 1] = tile
+	if self.kept ~= nil then
+		self.kept:touch(x, y)
+	end
 end
 
 -- Sets a tile at a raw array position; used for fast iteration / 1-D for-loops.
 function Tiles.seti(self: Tiles, i: number, tile: any)
 	self.array[i + 1] = tile
+	if self.kept ~= nil then
+		self.kept:touch(i % self.width, i // self.width)
+	end
 end
 
 -- Whether these coordinates are in bounds: in(x, y), which Luau keeps as a keyword, takes its parameters'
