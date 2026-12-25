@@ -105,10 +105,13 @@ function crowd.dim(seed: number): Object
 	return { map = { floor = "stone", tiles = tiles }, blocks = blocks, actions = actions }
 end
 
--- One world of fuzz's, as it would have written it to its file.
+-- One world of fuzz's, as it would have written it to its file, or a parity scenario from its own.
 function crowd.one(theme: string, seed: number): Object
 	local text: string? = nil
 	local fs = require("@lune/fs")
+	if string.find(theme, "%.json$") then
+		return json.decode(fs.readFile(theme), { null = crowd.NULL }) :: any
+	end
 	loader.new("native", nil, {
 		["@lune/process"] = { args = { theme, tostring(seed), "1" }, exit = function() end },
 		["@lune/fs"] = {
@@ -510,8 +513,17 @@ function crowd.make(
 		end
 		table.insert(names, name)
 		if theme ~= nil then
+			-- a scenario of parity has rules that no world begins with
+			local later: Object = {}
 			for rule, value in one.rules or {} do
-				rules[rule] = value
+				if type(value) == "table" or rule == "planet" then
+					later[rule] = value
+				else
+					rules[rule] = value
+				end
+			end
+			if next(later) ~= nil then
+				table.insert(first, { ["do"] = "rules", rules = later })
 			end
 		end
 		local own = if many then TEAMS[i % #TEAMS + 1] else "sharded"

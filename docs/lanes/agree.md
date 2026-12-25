@@ -35,6 +35,11 @@ change nothing, `eager=1` ends every rest by the clock after a few ticks (after 
 once that it can rest, which shows when one says so too soon), `fresh=1` holds whom units and turrets find to asking afresh, and `from=build/before` has
 the plain side be another checkout (`tools/before.sh`), which shows a change that both sides share.
 
+`lune run tools/agree/stale 1..20` looks for one kind of fault by itself: whoever reads a building at rest, or a turret's
+unit, without having it settled first. It takes away what the rest has left old and writes down who asks for it, so it
+finds the reader even if nothing came of it. `scenario=parity/scenarios` goes over the committed scenarios. It needs no
+second game to compare with, so it is the first thing to run after a change to who rests.
+
 What the tool can't see: something done wrong on both sides. `idleFor` runs on the quick side alone, so a side effect in
 it shows here, where `tools/bases --check` can't see it. A mistake in the port that both sides share takes Java
 (`tools/parity/fuzz`).
@@ -84,6 +89,9 @@ says otherwise, and no difference left but those above.
 | `themes=ruled,ruledmix` | 13 worlds of 300 updates: the same |
 | `processors=1` | 13 worlds: one differed (the sixth fault). With its fix 92 worlds of 300 to 400 updates: the same |
 | `sector=frozenForest pads=1`, seeds 1 to 9, some saved and some with `eager=1` | 900 to 1200 updates each: the same |
+| `tools/agree/stale` over the parity scenarios but for 18 on maps, and 30 crowds | one reader: missiles, by their turret's aim (mended in #681) |
+| #681 with this tool, `processors=1` and turrets | 24 worlds: the same, and two of them differed before |
+| `processors=1` with blasts, floors, ores and new units | 109 worlds: two differed, by the second turn that #681 mends |
 | serpulo-27 with 300 orders | twice 400 updates |
 | fungalPass, frozenForest, onset, atolls | 240 to 600 updates |
 

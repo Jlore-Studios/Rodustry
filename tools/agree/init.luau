@@ -11,6 +11,7 @@
 --
 -- processors=1: world processors in each, which look at buildings, change them and set rules in the middle of an update.
 -- pads=1: a sector gets landing pads around its core, and what other sectors send there.
+-- scenario=<file>: the world and the actions of a parity scenario.
 -- length: ticks in an update, 1 to 4, or "uneven": another from one to the next, as on a server that is late now and then. minutes or updates: how long.
 -- look: updates between two looks at everything (60). Between them the hash of both is taken every `hash` (10). after, until: looks after every update
 -- from one to the other, to find the first that differs. more: orders at random, also to a map's own buildings. waves=1: waves come by the clock.
@@ -37,6 +38,7 @@ local options: { [string]: string } = {
 	themes = "",
 	processors = "",
 	pads = "",
+	scenario = "",
 	across = "2",
 	more = "0",
 	mode = "survival",
@@ -129,6 +131,9 @@ for _, seed in seeds do
 		local theme, own = string.match(options.fuzz, "^(.+)-(%d+)$")
 		scene = crowd.make(tonumber(own) :: number, 1, nil, number("more"), updates, theme)
 		print(options.fuzz)
+	elseif options.scenario ~= "" then
+		scene = crowd.make(seed, 1, nil, number("more"), updates, options.scenario)
+		print(options.scenario)
 	elseif options.crowd ~= "" then
 		local themes = if options.themes == "" then nil else string.split(options.themes, ",")
 		scene = crowd.make(seed, number("across"), themes, number("more"), updates, nil, options.processors ~= "")
