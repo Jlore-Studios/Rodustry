@@ -60,6 +60,10 @@ export type Options = {
 	rules: { [string]: any }?,
 	units: number?,
 	settings: { [string]: any }?,
+	-- How many seconds a frame of the screen's takes, where that matters: what waits for one waits then, as for the images Roblox makes, and
+	-- the clock goes by them. Without it nothing waits. And whether the images made are left empty, which nobody looks at then.
+	seconds: number?,
+	blank: boolean?,
 }
 
 export type Shown = { things: { paint.Thing }, picture: paint.Picture }
@@ -128,6 +132,38 @@ local function asRoblox(path: string, source: string, environment: { [string]: a
 	return run(path, source, environment)
 end
 
+-- Frames that take so long, with Roblox's own work between them.
+local function slow(self: any, world: any, seconds: number)
+	local clock = 0
+	self.waiting = {}
+	local function wait(): number
+		if coroutine.isyieldable() then
+			table.insert(self.waiting, coroutine.running())
+			coroutine.yield()
+		end
+		return seconds
+	end
+	world.task.wait, self.images.service.slow = wait, wait
+	world.os = setmetatable({
+		clock = function(): number
+			-- What is asked for the time does some work in between.
+			clock += 0.001
+			return clock
+		end,
+	}, { __index = os })
+	function self.pass()
+		clock += seconds
+		local now = self.waiting
+		self.waiting = {}
+		for _, thread in now do
+			local ok, fault = coroutine.resume(thread)
+			if not ok then
+				error(fault, 0)
+			end
+		end
+	end
+end
+
 function Eye.new(options: Options): any
 	local self: any = setmetatable({ options = options, scale = 4, x = 0, y = 0 }, Eye)
 	-- What sheets showed in the last look (allowed.watch).
@@ -150,6 +186,10 @@ function Eye.new(options: Options): any
 		end
 	end
 	self.images = Images.new(world, options.real)
+	self.images.blank = options.blank == true
+	if options.seconds ~= nil then
+		slow(self, world, options.seconds)
+	end
 	-- Floors cut their edges by it as they load.
 	Draw.sclField = 0.25
 	-- Upstream draws what units discover as polygons, and only on loading a world the tiles that are known. So the plain picture has to have
@@ -309,6 +349,9 @@ function Eye.frame(self: any, delta: number)
 	if not ok then
 		error(fault, 0)
 	end
+	if self.pass ~= nil then
+		self.pass()
+	end
 end
 
 function Eye.step(self: any, ticks: number)
@@ -388,6 +431,10 @@ function Eye.plain(self: any): Shown
 	local unburst: (() -> ())? = nil
 	local drop: (() -> ())? = nil
 	local delta = Time.delta
+	-- A client has no such view: its images take none of the client's memory.
+	local service = self.images.service
+	local holds, clients = service.holds, table.clone(service.images)
+	service.holds = nil
 	local ok, fault = xpcall(function()
 		Idle.wake = function() end
 		short(false)
@@ -445,6 +492,12 @@ function Eye.plain(self: any): Shown
 			list:begin()
 		end
 	end, debug.traceback)
+	service.holds = holds
+	for image in service.images do
+		if clients[image] == nil then
+			image.apart = true
+		end
+	end
 	Time.delta = delta
 	Core.batch = batch
 	Idle.wake = wake
