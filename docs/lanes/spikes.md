@@ -179,7 +179,7 @@ What it was:
 4. **Canvases.** With `WorldView.jumps` there are eight instead of six, 28 MB of the 80: four chunks take two each. A layer with nothing on it takes none and has no image (8 of 9 walls
    at 60, 60, zoomed out). A canvas stays 10 frames under what takes its place, or 1/6 s and at least 3 frames where frames are long: ten of 50 ms held it for half a second.
 
-**Here**, ms until the floor is whole, 911x416, main at 6e9138fbe, one run each:
+**Here**, ms until the floor is whole, 911x416, main at 6e9138fbe, one run each. Roblox's part is assumed: 100 ms to read a page, 50 to fix an image.
 
 | | main | now | pages read |
 |---|---|---|---|
@@ -217,7 +217,7 @@ frames, so it can't show what `early` gains.
 `tests/roblox/Beginning.spec` looked at one frame and expected a marker's text in it, but the world is drawn in every other frame there (`Stage`), and which those are depends on when the floor
 was whole. It asks `Turns.draws` now which frame draws the world, and passes with main's client too. What it expects is what it was.
 
-**The long frame of a jump stays.** Zoomed out one is 118 to 190 ms in Studio, main's 97 to 153, with 6 to 12 of our script. It is the parts: up to 2,800 made and 5,000 moved in one frame. A limit of
+**The long frame of a jump stays.** Zoomed out one is 118 to 190 ms in Studio, main's 97 to 153, with 6 to 12 of our script. Most likely it is the parts, up to 2,800 made and 5,000 moved in one frame; that wasn't tried in Studio. A limit of
 800 a frame for what stands in chunks was built, tried and taken out: the fullest frame still made 2,771 parts for 2,872, since some 2,000 of them, and 2,700 of 3,539 moved, are drawn anew in each frame (conveyors, turrets,
 lasers). To spread those the core would have to draw the buildings themselves by and by.
 
