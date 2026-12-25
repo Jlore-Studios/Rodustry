@@ -45,8 +45,8 @@ the interface.
 | --- | --- | --- |
 | A belt or pipe that they turn within some seconds of coming to it turns twice on their client, and stays that way | The server's answer to `showBuildings` has it turned already and is reliable. The forwarded `rotateBlock` says "a quarter further", was unreliable, and came after it | #656 |
 | A force projector's shield is up that is down on the server, or the other way round, for up to half a minute after they come to it | Out of view it stands still, upstream doesn't sync it, and nobody asked for it | #656 |
-| What a water extractor, or a drill with water, fills stays half empty for a minute after they come to it: 13 of water in the extractor where the server has 25, and the pipes behind it a third full where they are full there | Out of view it stands still, upstream doesn't sync it, and only the pipes themselves were asked for. It then drank what the pipes had, or filled up from where it once stood | `lane/mirror-03-drinks` |
-| After they change teams, patches that only the other team has explored are open on their map, for good | A client doesn't draw the world in every frame. What was explored in a frame without a drawing waited, and went onto the new team's map | `lane/mirror-03-drinks` |
+| What a water extractor, or a drill with water, fills stays half empty for a minute after they come to it: 13 of water in the extractor where the server has 25, and the pipes behind it a third full where they are full there | Out of view it stands still, upstream doesn't sync it, and only the pipes themselves were asked for. It then drank what the pipes had, or filled up from where it once stood | #667 |
+| After they change teams, patches that only the other team has explored are open on their map, for good | A client doesn't draw the world in every frame. What was explored in a frame without a drawing waited, and went onto the new team's map | #667 |
 
 ## Looked at and found right, or known
 
