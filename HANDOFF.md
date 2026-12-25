@@ -104,7 +104,9 @@ day before, and has two grave faults that v0.1.2 fixes. What shows that Part 1 i
    and one of 100 on average: 400 new sprites come in a frame at most (#628). What is left of it is Roblox's.
    **A server in sector 27 is the largest thing left** (Studio, interpreted, one player who does nothing, 2026-12-25 UTC): an update takes 32 to 46 ms in the first minute and 50 to 78 after four to six,
    so there are 25 updates a second and later 12 to 18, each of them for as many ticks as passed. The buildings have 82 in 100 of it at first, 1,750 of 14,833 awake; later 2,300 to 2,700 are, and
-   the enemy's factories have made 60 units. `longgame` has that.
+   the enemy's factories have made 60 units. After the fifth minute it grows no more. **No single thing is behind it** (#635, `docs/lanes/longsector.md`): more of the base has work to do, and more units fight. Nothing that was found
+   takes 5 in 100 off it, so with interpreted code such a server stays at 12 to 40 updates a second, each for as many ticks as passed. Two things would change that: native code on Roblox again, or cheaper updates for whole families of
+   buildings, as #633 has them for liquids (crafters and drills next, 4 to 5 in 100 by estimate). `tools/bases/long` plays such a game, and `pair --from` goes on from any minute of it.
    **Liquids there cost less now** (#633): some 1,000 routers, bridges, pumps and extractors that only pass liquid on do just their flow, from a flat list. The new way was turned on and off in one game in Studio, seven to
    eleven minutes in, 14 rounds of 4 turns: 56.6 to 51.9 ms an update (0.87 to 0.97 of it in each round), and the buildings' part 41.7 to 37.5. In the first six minutes the same by turns of 10 s, 70 to 66 with more noise.
    Lune's measurement from the start of the game has 0.85. `docs/lanes/update27.md` says why nothing else there is worth 5 in 100.
