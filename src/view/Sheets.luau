@@ -46,9 +46,9 @@ export type Piece = {
 	color: number,
 	mix: number,
 }
--- What a sheet is once it can be shown: the region of each cell, in their order, how far a cell goes to each side of its middle, and how many
--- pixels it has of ALL (free).
-export type Sheet = { regions: { any }, reach: number, pixels: number }
+-- What a sheet is once it can be shown: the region of each cell, in their order, how far a cell goes to each side of its middle, how far from
+-- there anything is that was painted, however a cell is turned, and how many pixels it has of ALL (free).
+export type Sheet = { regions: { any }, reach: number, radius: number, pixels: number }
 
 export type Sheets = typeof(setmetatable({} :: { read: Read, make: Make, pixels: number, list: any }, Sheets))
 
@@ -199,6 +199,31 @@ local function unmask(pixels: buffer, wide: number, x: number, y: number, side: 
 	end
 end
 
+-- How far from the middle of a cell whose top left pixel is at x, y anything is that isn't clear, in pixels.
+local function radiusOf(pixels: buffer, wide: number, x: number, y: number, side: number): number
+	local half, far = side / 2, 0
+	for row = 0, side - 1 do
+		local down = max(half - row, row + 1 - half)
+		local at = ((y + row) * wide + x) * 4 + 3
+		-- From each side to the first that has something, or to where nothing is further out than what was found.
+		local least = floor(half - math.sqrt(max(0, far - down * down)))
+		for column = 0, min(least, side) - 1 do
+			if readu8(pixels, at + column * 4) > 0 then
+				far = max(far, (half - column) ^ 2 + down * down)
+				break
+			end
+		end
+		least = floor(half - math.sqrt(max(0, far - down * down)))
+		for column = side - 1, side - min(least, side), -1 do
+			if readu8(pixels, at + column * 4) > 0 then
+				far = max(far, (column + 1 - half) ^ 2 + down * down)
+				break
+			end
+		end
+	end
+	return math.sqrt(far)
+end
+
 -- A name for the pixels of a region.
 local function keyOf(region: Region): string
 	return `{region.texture.name}\0{region.u}\0{region.v}\0{region.u2}\0{region.v2}`
@@ -277,7 +302,7 @@ function Sheets.bake(
 	local function all()
 		local pixels = buffer.create(count * 4)
 		local texture = { name = name, width = wide, height = high, object = nil :: any }
-		local regions = {}
+		local regions, radius = {}, 0
 		for n, pieces in cells do
 			local x, y = (n - 1) % columns * side, (n - 1) // columns * side
 			for i = #pieces, 1, -1 do
@@ -295,6 +320,8 @@ function Sheets.bake(
 			end
 			if masks ~= nil and masks[n] then
 				unmask(pixels, wide, x, y, side)
+			else
+				radius = max(radius, radiusOf(pixels, wide, x, y, side))
 			end
 			regions[n] = {
 				texture = texture,
@@ -306,7 +333,7 @@ function Sheets.bake(
 		end
 		self.make(wide, high, pixels, function(object: any)
 			texture.object = object
-			ready({ regions = regions, reach = side / 2 / sharp, pixels = count })
+			ready({ regions = regions, reach = side / 2 / sharp, radius = radius / sharp, pixels = count })
 		end)
 	end
 	for _, one in list do

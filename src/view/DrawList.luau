@@ -49,6 +49,8 @@
 --
 --   PICTURE  what a unit drew on one layer, kept from an earlier frame (Pictures.luau), if the list has pictures: source(i) is a
 --            sealed list of sprites and quads, and set(i) where to put it.
+--   CELLS    many cells of sheets (Sheets, Bursts) on one layer, if the list has files: source(i) is a File. Most of what moves in a crowd is
+--            these, and there is nothing more to ask of one, so they have no records: a renderer shows all of them in one loop.
 --
 -- A buffer keeps what is in it from frame to frame, and some are drawn into as a world loads, between two frames. So
 -- a host reads every frame's list, and calls begin() for the next as soon as it has read one.
@@ -88,9 +90,12 @@ DrawList.STENCIL = 5
 DrawList.BLIT = 6
 DrawList.CALL = 7
 DrawList.PICTURE = 8
+DrawList.CELLS = 9
 
 -- Whether an entity that is to draw can be seen, or nil: then it is drawn (Reach.sees, which a client sets).
 DrawList.sees = nil :: ((entity: any) -> boolean)?
+-- What a client does between two units that are drawn together, or two crowds (Pictures.group): it may let a frame end.
+DrawList.rests = nil :: (() -> ())?
 -- The look of what draws now, or nil.
 DrawList.who = nil :: { skin: string?, nameStyle: string? }?
 
@@ -113,6 +118,31 @@ local function keyOf(z: number): number
 	return readi32(bits, 0)
 end
 DrawList.keyOf = keyOf
+
+-- The cells of sheets that a frame draws on one layer, in the order they were drawn. They lie where the first of them was drawn among what
+-- else is on that layer.
+export type File = {
+	z: number,
+	count: number,
+	-- By cell, from 1: which, and its texture's part, where its middle is, and its turn in degrees.
+	regions: { any },
+	xs: { number },
+	ys: { number },
+	turns: { number },
+	-- Its color as 32 bits, its red in the lowest 8.
+	colors: { number },
+	-- What owns it, as a record.
+	owners: { number },
+	-- Those after each other that are of one texture and one size are a run: the first cell of each, the cells' size, and how far one goes
+	-- from its middle at most, however it is turned.
+	runs: number,
+	starts: { number },
+	widths: { number },
+	heights: { number },
+	reaches: { number },
+	-- The texture of the last run.
+	texture: any,
+}
 
 -- room: for how many records it has room at first, 256 without it. One that is full takes twice as much.
 function DrawList.new(room: number?): DrawList
@@ -161,6 +191,14 @@ function DrawList.new(room: number?): DrawList
 	self.bursts = nil :: any
 	-- The same for the lasers of power nodes (Lasers.new).
 	self.lasers = nil :: any
+	-- Whether the renderer shows files (File). Without that a cell is drawn as any sprite. Those of this frame by their layer, all there ever
+	-- were, and how many of these are in use.
+	self.filed = false
+	-- Who was asked already whether it is one of a crowd, and isn't (Pictures.group).
+	self.asked = nil :: any
+	self.fileOf = {} :: { [number]: File }
+	self.files = {} :: { File }
+	self.fileCount = 0
 	return self
 end
 
@@ -175,6 +213,14 @@ function DrawList.begin(self: DrawList)
 	if self.looked then
 		self.looked = false
 		table.clear(self.looks)
+	end
+	if self.fileCount > 0 then
+		for n = 1, self.fileCount do
+			local file = self.files[n]
+			file.count, file.runs, file.texture = 0, 0, nil
+		end
+		self.fileCount = 0
+		table.clear(self.fileOf)
 	end
 	if self.board ~= nil then
 		self.board:next()
@@ -304,6 +350,141 @@ function DrawList.draw(
 	else
 		emit(self, r)
 	end
+end
+
+-- White, as a file has it.
+local PLAIN = 0xfeffffff
+DrawList.PLAIN = PLAIN
+
+-- The file of a layer in this frame. One is only drawn into while the list sorts.
+function DrawList.file(self: DrawList, z: number): File
+	local file = self.fileOf[z]
+	if file ~= nil then
+		return file
+	end
+	local count = self.fileCount + 1
+	self.fileCount = count
+	file = self.files[count]
+	if file == nil then
+		file = {
+			z = z,
+			count = 0,
+			regions = {},
+			xs = {},
+			ys = {},
+			turns = {},
+			colors = {},
+			owners = {},
+			runs = 0,
+			starts = {},
+			widths = {},
+			heights = {},
+			reaches = {},
+			texture = nil,
+		}
+		self.files[count] = file
+	end
+	file.z = z
+	self.fileOf[z] = file
+	local before, key, owner = self.zField, self.intZ, self.owner
+	self.zField, self.intZ, self.owner = z, keyOf(z), 0
+	submit(self, record(self, DrawList.CELLS, file))
+	self.zField, self.intZ, self.owner = before, key, owner
+	return file
+end
+
+-- Has the file's next cells be of a texture, a size and a reach.
+function DrawList.run(file: File, texture: any, width: number, height: number, reach: number)
+	local n = file.runs
+	if
+		n > 0
+		and file.texture == texture
+		and file.widths[n] == width
+		and file.heights[n] == height
+		and file.reaches[n] == reach
+	then
+		return
+	end
+	n += 1
+	file.runs, file.texture = n, texture
+	file.starts[n], file.widths[n], file.heights[n], file.reaches[n] = file.count + 1, width, height, reach
+end
+
+-- Draws a cell of a sheet in a color, as draw does with that and no mix color.
+function DrawList.cell(
+	self: DrawList,
+	region: any,
+	x: number,
+	y: number,
+	originX: number,
+	originY: number,
+	width: number,
+	height: number,
+	rotation: number,
+	packed: number
+)
+	if not self.filed or not self.sort or self.flushing or DrawList.who ~= nil then
+		local color, mix = self.colorPacked, self.mixColorPacked
+		self.colorPacked, self.mixColorPacked = packed, CLEAR
+		self:draw(region, x, y, originX, originY, width, height, rotation)
+		self.colorPacked, self.mixColorPacked = color, mix
+		return
+	end
+	local file = self:file(self.zField)
+	local halfX, halfY = width / 2, height / 2
+	local dx, dy = halfX - originX, halfY - originY
+	x += originX
+	y += originY
+	if dx ~= 0 or dy ~= 0 then
+		local angle = math.rad(rotation)
+		local cos, sin = math.cos(angle), math.sin(angle)
+		x += cos * dx - sin * dy
+		y += sin * dx + cos * dy
+	end
+	DrawList.run(
+		file,
+		region.texture,
+		width,
+		height,
+		if rotation % 90 == 0 and halfX == halfY then halfX else math.sqrt(halfX * halfX + halfY * halfY)
+	)
+	local n = file.count + 1
+	file.count = n
+	file.regions[n], file.xs[n], file.ys[n], file.turns[n], file.owners[n] = region, x, y, rotation, self.owner
+	if packed == WHITE then
+		file.colors[n] = PLAIN
+	else
+		writef32(bits, 0, packed)
+		file.colors[n] = readu32(bits, 0)
+	end
+end
+
+-- A file as a list of sprites, for a renderer that can't show it as it is.
+function DrawList.unfile(self: DrawList, i: number): DrawList
+	local file: File = self:source(i)
+	local out = DrawList.new(math.max(file.count, 1))
+	out.zField = file.z
+	for run = 1, file.runs do
+		local width, height = file.widths[run], file.heights[run]
+		for n = file.starts[run], (if run < file.runs then file.starts[run + 1] - 1 else file.count) do
+			out.owner = file.owners[n]
+			writeu32(bits, 0, file.colors[n])
+			out.colorPacked = readf32(bits, 0)
+			out:draw(
+				file.regions[n],
+				file.xs[n] - width / 2,
+				file.ys[n] - height / 2,
+				width / 2,
+				height / 2,
+				width,
+				height,
+				file.turns[n]
+			)
+		end
+	end
+	-- So that who shows it asks for the owners.
+	out.owned = self.owned
+	return out
 end
 
 -- What z(z) and draw(region, x, y, 0, 0, width, height, 0) do together, for the many small ones that have a layer each. z is a float.
@@ -461,6 +642,16 @@ function DrawList.own(self: DrawList, entity: any?): boolean
 		end
 		self.owner = 0
 		return true
+	elseif
+		self.filed
+		and pictures ~= nil
+		and entity.mounts ~= nil
+		and entity ~= self.asked
+		and self.sort
+		and not self.flushing
+		and pictures:join(self, entity)
+	then
+		return false
 	elseif DrawList.sees ~= nil and not DrawList.sees(entity) then
 		return false
 	end
@@ -514,6 +705,18 @@ function DrawList.shift(self: DrawList, xs: { number }, ys: { number })
 			end
 		end
 	end
+	for n = 1, self.fileCount do
+		local file = self.files[n]
+		local fileX, fileY = file.xs, file.ys
+		for i, owner in file.owners do
+			if i > file.count then
+				break
+			elseif owner ~= 0 then
+				fileX[i] += xs[owner] - fromX[owner]
+				fileY[i] += ys[owner] - fromY[owner]
+			end
+		end
+	end
 	for n = 1, self.owned do
 		fromX[n], fromY[n] = xs[n], ys[n]
 	end
@@ -553,7 +756,12 @@ function DrawList.abandon(self: DrawList)
 end
 
 function DrawList.flush(self: DrawList)
-	if self.flushing or self.numRequests == 0 then
+	if self.flushing then
+		return
+	elseif self.filed and self.sort and self.pictures ~= nil then
+		self.pictures:spread(self)
+	end
+	if self.numRequests == 0 then
 		return
 	end
 	self.flushing = true

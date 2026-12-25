@@ -43,7 +43,7 @@ local MECH, INSECT = 21, 42
 -- How often a type is drawn before it has a sheet.
 local WORTH = 60
 -- How many insects of a type a picture has for them to have the sheet's legs, and how few for them to have their own again.
-local MANY, FEW = 8, 5
+local MANY, FEW = 4, 3
 Strides.MANY, Strides.FEW = MANY, FEW
 -- How many rounds one walks before its legs do the same in each.
 local ROUNDS = 4
@@ -330,6 +330,16 @@ local function kindOf(self: Strides, kind: any, insect: boolean): Kind
 	return its
 end
 
+-- What a crowd's legs are drawn from in this picture (Pictures.join): what is known of a type, if all of its units on dry ground have their
+-- legs from its sheet.
+function Strides.crowd(self: Strides, kind: any, insect: boolean): Kind?
+	local its = self.kinds[kind]
+	if its == nil or its.picture ~= self.picture then
+		its = kindOf(self, kind, insect)
+	end
+	return if its.insect == insect and its.able and its.many and its.sheet ~= nil then its else nil
+end
+
 -- Draws what is under a unit's body, its soft shadow too, as one sprite on the list's layer. False if it has to draw that itself.
 function Strides.again(self: Strides, list: any, unit: any): boolean
 	local kind = unit.type
@@ -360,7 +370,7 @@ function Strides.again(self: Strides, list: any, unit: any): boolean
 	local step = floor((if insect then unit.totalLength else unit.walkTime) % period / period * STEPS)
 	local reach = sheet.reach
 	list.colorPacked, list.mixColorPacked = WHITE, CLEAR
-	list:draw(
+	list:cell(
 		sheet.regions[min(step, STEPS - 1) + 1],
 		unit.x - reach,
 		unit.y - reach,
@@ -368,7 +378,8 @@ function Strides.again(self: Strides, list: any, unit: any): boolean
 		reach,
 		reach * 2,
 		reach * 2,
-		unit.baseRotation - 90
+		unit.baseRotation - 90,
+		WHITE
 	)
 	return true
 end

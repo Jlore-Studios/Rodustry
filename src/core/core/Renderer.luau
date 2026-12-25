@@ -75,6 +75,8 @@ Renderer.__index = Renderer
 export type Renderer = any
 
 -- These are global variables, for headless access. Cached.
+-- The port's: what draws the entities in place of Groups.draw:draw(). A client sets it (src/view/Pictures).
+Renderer.drawGroup = nil :: ((group: any, draw: (any) -> ()) -> ())?
 Renderer.laserOpacity = 0.5
 Renderer.unitLaserOpacity = 1
 Renderer.bridgeOpacity = f32(0.75)
@@ -576,7 +578,11 @@ function Renderer.draw(self: Renderer)
 	Threads.slice()
 	self.blocks:drawBlocks()
 
-	classes.Groups.draw:draw(drawEntity)
+	if Renderer.drawGroup ~= nil then
+		Renderer.drawGroup(classes.Groups.draw, drawEntity)
+	else
+		classes.Groups.draw:draw(drawEntity)
+	end
 
 	if Core.settings:getBool("drawhitboxes") then
 		classes.DebugCollisionRenderer.draw()

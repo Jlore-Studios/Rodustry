@@ -31,7 +31,7 @@ local FURTHEST = 20
 -- How often a type is drawn in a crowd before it has a sheet.
 local WORTH = 60
 -- How many of a type and team a picture has for them to be cells, and how few for them to be pictures again.
-local MANY, FEW = 8, 5
+local MANY, FEW = 4, 3
 Bodies.MANY, Bodies.FEW = MANY, FEW
 -- How far a weapon goes from one of its places to the next at most, in units, and how many places it has at most.
 local APART, LEVELS = 1, 4
@@ -39,6 +39,7 @@ local APART, LEVELS = 1, 4
 local MOST = 16
 -- What each has: the body, its cells' shape and all of its shape.
 local KINDS = 3
+Bodies.KINDS = KINDS
 
 local WHITE, CLEAR = Color.whiteFloatBits, Color.clearFloatBits
 -- As a piece has it: white, mixed all over.
@@ -256,6 +257,16 @@ local function itsOf(self: Bodies, kind: any, team: any): Its
 	return its
 end
 
+-- What a crowd's bodies are drawn from in this picture (Pictures.join): what is known of a type in a team, if its units are cells of its sheet.
+function Bodies.crowd(self: Bodies, kind: any, team: any): Its?
+	local ofTeams = self.kinds[kind]
+	local its: Its? = if ofTeams ~= nil then ofTeams[team] else nil
+	if its == nil or its.picture ~= self.picture then
+		its = itsOf(self, kind, team)
+	end
+	return if (its :: Its).many and (its :: Its).sheet ~= nil then its else nil
+end
+
 -- The sheet of a unit's body, if it is to be one of its cells in this picture. `cells` are the textures of its type's cells.
 function Bodies.of(self: Bodies, unit: any, cells: { [any]: boolean }): Sheets.Sheet?
 	local kind, team = unit.type, unit.team
@@ -296,22 +307,20 @@ function Bodies.draw(self: Bodies, list: any, unit: any, sheet: Sheets.Sheet, x:
 	end
 	local reach, first, turn = sheet.reach, state * KINDS + 1, unit.rotation - 90
 	local size = reach * 2
-	list.colorPacked, list.mixColorPacked = WHITE, CLEAR
-	list:draw(sheet.regions[first], x - reach, y - reach, reach, reach, size, size, turn)
+	list:cell(sheet.regions[first], x - reach, y - reach, reach, reach, size, size, turn, WHITE)
 	local health = Mathf.clamp(unit:healthf())
 	if health < 1 then
 		-- As UnitType.cellColor.
 		local bright = f32(health + Mathf.absin(Time.time, Num.max(f32(health * 5), 1), f32(1 - health)))
 		if bright < 1 then
-			list.colorPacked = Color.toFloatBits(0, 0, 0, 1 - bright)
-			list:draw(sheet.regions[first + 1], x - reach, y - reach, reach, reach, size, size, turn)
+			local dark = Color.toFloatBits(0, 0, 0, 1 - bright)
+			list:cell(sheet.regions[first + 1], x - reach, y - reach, reach, reach, size, size, turn, dark)
 		end
 	end
 	if unit.hitTime > 0 or unit.healTime > 0 then
 		kind:applyColor(unit)
-		list.colorPacked = Core.batch.mixColorPacked
-		list.mixColorPacked = CLEAR
-		list:draw(sheet.regions[first + 2], x - reach, y - reach, reach, reach, size, size, turn)
+		local flash = Core.batch.mixColorPacked
+		list:cell(sheet.regions[first + 2], x - reach, y - reach, reach, reach, size, size, turn, flash)
 	end
 	list.colorPacked, list.mixColorPacked = WHITE, CLEAR
 end
