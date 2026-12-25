@@ -361,6 +361,8 @@ screens.playing(size, function(it)
 				stir(i * 2 + round)
 				check(it, `{screen.name}, changed {round}`)
 			end
+			-- The game counts the enemies itself again, which moves what is below their line, and not under a finger.
+			it.settle()
 			leave(it, screen)
 			check(it, `after {screen.name}`)
 		end, debug.traceback)
