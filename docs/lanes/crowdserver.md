@@ -109,8 +109,22 @@ thin ray means a free wide one. Both conditions were taken out once to see it fa
 - `Pathfinder:getTargetTile` straight from `AIController.pathfind`, and no `updateBoosting` for a unit that can't: `ControllerVectors` counts these calls, as Java makes them.
 - Passing over the 250 teams that never had a unit in `Teams.count`: what has to be asked to know it is as much as what it saves.
 - `UnitSquares.still`, which looks at every unit again after a hit (0.4 ms of a crowd's 33): a hit may run anything, and what moves a unit needn't tell `Squares`.
+- **More of the AI in place**: a unit's speed with its floor, `moveAt` within `movePref`, whether a target is alive and may be shot at, a weapon's range, a mech's update without a
+  single call, and the last points of a commanded way. All of it together, on top of section 2: 0.998 and 0.985 by the middle ratio, 0.996 and 0.997 by the means. Calls that
+  are made once for a unit and tick no longer add up to anything.
+- **One look at the enemies for all weapons of a unit** that seek a target in the same tick (not built). All looks for targets are 1.2 ms of 33.5. A tree gives whom it finds by the node he was
+  put in, and he may have moved since, so a wider look finds others than two narrow ones, and the answers would differ now and then.
+- **The octs' repair field** (not built): it is a third to a half of an oct's cost among units that are hurt, but the 36 octs of sector 27 are 3 in 100 of its update
+  if they cost nothing at all ([longsector.md](longsector.md)).
 
 ## What is left
 
-Of 33.5 ms of a crowd's tick by the sampler, before the last pieces of section 2: `Ranks` itself 3.1, `updateWeapons` 1.5, `QuadTree.walk` 1.3, `arms` 1.0, `Flight` 0.8, and then 150 functions below 0.7. No
-one thing is large, so what comes next has to leave out whole questions, not ask them faster.
+**The lane is done, and the crowd didn't become twice as fast.** By this container's ratios it takes 0.80 of what it did (0.84 with section 1, 0.95 of that with section 2), and somewhat less in Studio, which
+saw 0.77 for section 1 alone. In sector 27 units are some 6 of 58 ms late in the game, so there it can't be seen much.
+
+Of 33.5 ms of a crowd's tick by the sampler, before the last pieces of section 2: `Ranks` itself 3.1, `updateWeapons` 1.5, `QuadTree.walk` 1.3, `arms` 1.0, `Flight` 0.8, and then
+150 functions below 0.7. Of the 12 ms of AI nearly all is what a unit has to work out anew in each tick because it, its target or both have moved: the angle, the lead, the way it turns.
+
+What could still take a large part away changes the game, or where it runs, and so isn't this lane's: a server that asks some units' AI in every second tick only (another
+game than Java's, to be decided by a person), units on other processor cores (the lane `parallel`), and what `Num.f32` costs (`rounding`: some 0.5 ms of the crowd's tick are calls of the one in
+`Num`, from modules without one of their own).
