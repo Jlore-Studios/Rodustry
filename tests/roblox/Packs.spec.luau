@@ -6,6 +6,7 @@
 local assert = require("../assert")
 local fs = require("@lune/fs")
 local host = require("./host")
+local hosted = require("./hosted")
 local json = require("../../tools/json")
 local keep = require("../keep")
 local roblox: any = require("@lune/roblox")
@@ -354,6 +355,78 @@ return keep({ Core, Vars }, {
 			error(err, 0)
 		end
 	end),
+
+	["what a save brought has no sprites, and the place can have them among its own packs"] = function()
+		local PACK = [[{
+			"name": "tin",
+			"content": [{ "type": "item", "name": "tin", "data": { "color": "aabbcc" } }],
+			"sprites": { "tin": { "image": "rbxassetid://1", "width": 32, "height": 32 } }
+		}]]
+		local function round(packs: { string }?): any
+			local blocks = { { block = "core-shard", x = 10, y = 10 } }
+			return { mode = "survival", map = { width = 30, height = 30, blocks = blocks }, packs = packs }
+		end
+		-- The place's: one for the content that is new, one for the game's own, and one of another planet's.
+		local mine = {
+			{
+				name = "mine",
+				sprites = { ["dp-tin"] = image("2"), ["dp-more"] = image("3"), duo = image("4") },
+			},
+			{ name = "far", planets = { "erekir" }, sprites = { ["dp-far"] = image("5") } },
+		}
+		-- What a player is sent: by the pack's name, the sprites' images.
+		local function sent(it: any): { [string]: { [string]: string } }
+			local remote = it.place.functions.RodustryPacks
+			local player: any = {
+				UserId = 7,
+				FindFirstChild = function(): any
+					return nil
+				end,
+			}
+			local out = {}
+			for _, one in remote.OnServerInvoke(player) do
+				local images = {}
+				for name, sprite in remote.OnServerInvoke(player, one.name).sprites do
+					images[name] = sprite.image
+				end
+				out[one.name] = images
+			end
+			return out
+		end
+		local own = { duo = "rbxassetid://4" }
+		local save: buffer?
+		hosted.setup(function(it)
+			it.start({
+				rounds = function(number: number): any
+					local made = round(if number == 1 then { PACK } else nil)
+					made.planets = { "serpulo" }
+					return made
+				end,
+				packs = mine,
+			})
+			-- The world's own comes before the place's.
+			assert.equal(sent(it), {
+				mine = own,
+				[""] = { ["dp-tin"] = "rbxassetid://1", ["dp-more"] = "rbxassetid://3" },
+			})
+			save = it.server:save()
+			-- A world without such content has none of it.
+			assert.equal(it.server:nextRound(), true)
+			assert.equal(sent(it), { mine = own })
+		end)
+		hosted.setup(function(it)
+			it.start({
+				rounds = function(): any
+					return { save = save, planets = { "serpulo" } }
+				end,
+				packs = mine,
+			})
+			assert.equal(sent(it), {
+				mine = own,
+				[""] = { ["dp-tin"] = "rbxassetid://2", ["dp-more"] = "rbxassetid://3" },
+			})
+		end)
+	end,
 
 	["a client asks until it has them, and only for the last world that began"] = withContent(function()
 		local it = setup({ { name = "base", sprites = SPRITES } })
