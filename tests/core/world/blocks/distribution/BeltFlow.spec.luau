@@ -427,6 +427,53 @@ local tests: { [string]: () -> () } = {
 		end
 	end,
 
+	-- The same with one that is derelict and empty. It doesn't count the one behind it to those beside it any more.
+	["one behind a conveyor that is derelict now keeps its items, and gives none to who has its place now"] = function()
+		local function feed(rests: boolean): string
+			local blocks: { any } = {
+				{ block = "core-shard", x = 37, y = 17, team = "sharded" },
+				{ block = "item-source", x = 2, y = 2, team = "sharded" },
+				{ block = "item-void", x = 13, y = 2, team = "sharded" },
+			}
+			for x = 3, 12 do
+				table.insert(blocks, { block = "conveyor", x = x, y = 2, rotation = 0, team = "sharded" })
+				table.insert(blocks, { block = "conveyor", x = x, y = 9, rotation = 0, team = "sharded" })
+			end
+			-- these rest, so that Idle's tidy doesn't come to the one behind it for a while
+			for x = 0, 35 do
+				for y = 12, 14 do
+					table.insert(blocks, { block = "mender", x = x, y = y, team = "sharded" })
+				end
+			end
+			Idle.on = rests
+			local world = open(blocks)
+			world:step(200)
+			local ahead = Vars.world:build(8, 2)
+			assert.equal(BeltFlow.within(ahead), rests)
+			ahead:changeTeam(Team.derelict)
+			ahead:removeStack(ahead.items:first(), 3)
+			local given = false
+			for _ = 1, 150 do
+				if ahead.sleeping and not given then
+					-- far from there, and it takes the place that is free now
+					given = true
+					Vars.world:build(3, 9):handleStack(Vars.content:item("sand"), 1, nil)
+				end
+				world:step()
+			end
+			assert.truthy(given, "it never slept")
+			local held = {}
+			for x = 3, 12 do
+				table.insert(held, `{Vars.world:build(x, 2).items:total()} {Vars.world:build(x, 9).items:total()}`)
+			end
+			world:close()
+			Idle.on = true
+			return table.concat(held, ", ")
+		end
+		local all = feed(false)
+		assert.equal(feed(true), all)
+	end,
+
 	["a world that is closed holds none"] = function()
 		local probe: { [any]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 		local world = open()
