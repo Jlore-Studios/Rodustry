@@ -65,9 +65,10 @@ return function(scene: Scene, options: Options): Side
 		Idle.on = false
 	end
 	if options.eager and fresh then
+		local BaseTurret = load("src/core/world/blocks/defense/turrets/BaseTurret")
 		local ask = Idle.ask
 		Idle.ask = function(idle: any, build: any, place: number)
-			if build.reloadCounter == nil then
+			if not BaseTurret.instanceOf(build.block) then
 				idle.untils[place] = -2
 			end
 			ask(idle, build, place)
