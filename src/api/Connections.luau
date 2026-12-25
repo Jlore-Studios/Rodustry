@@ -113,12 +113,14 @@ function Connection.send(self: Connection, packet: any, reliable: boolean)
 	else
 		-- What this player asked for (Intents) is sent once, and nothing else would tell their client. So it arrives. So does that a unit
 		-- came: what may be lost goes out after the rest, and one that is gone again in the same update would come once it went, for good.
-		local certain = reliable or packet.call == self.asked or packet.call == "unitSpawn"
-		if GONE[packet.call] then
+		-- And that a building was turned, by a quarter from where it was: after a snapshot that has it turned (Shown) it would turn twice.
+		local call = packet.call
+		local certain = reliable or call == self.asked or call == "unitSpawn" or call == "rotateBlock"
+		if GONE[call] then
 			dropSnapshots(self)
 		end
 		local one = table.freeze({ data = self.provider:encode(packet), reliable = certain })
-		if packet.call == "entitySnapshot" then
+		if call == "entitySnapshot" then
 			self.snapshots[one] = true
 		end
 		table.insert(self.sent, one)
