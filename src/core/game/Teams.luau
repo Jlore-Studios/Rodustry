@@ -422,8 +422,6 @@ local function count(self: Teams, trees: boolean)
 				Squares.note(unit, data.team.id)
 			end
 			noteUnit(data, unit)
-		elseif trees then
-			data:tree():insert(unit)
 		end
 		data.presentFlag = true
 
@@ -462,6 +460,15 @@ local function count(self: Teams, trees: boolean)
 		local payloads = unit.payloads
 		if payloads ~= nil and payloads.size ~= 0 then
 			self:countPayloads(unit)
+		end
+	end
+
+	if trees and not late then
+		-- data:tree():insert(unit) for each, where upstream counts it
+		for _, data in datas do
+			if data.units.size > 0 then
+				QuadTree.sized.insertAll(data:tree(), data.units)
+			end
 		end
 	end
 
@@ -784,10 +791,7 @@ end
 local function insertNoted(self: TeamData, tree: any)
 	tree:clear()
 	swap(self)
-	local items = self.units.items
-	for i = 1, self.units.size do
-		tree:insert(items[i])
-	end
+	QuadTree.sized.insertAll(tree, self.units)
 	swap(self)
 end
 
