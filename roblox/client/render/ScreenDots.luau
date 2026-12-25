@@ -7,6 +7,9 @@
 -- (docs/lanes/interface.md). Here a unit keeps the label it has, and its height: each has to be above the ones before it alone, so
 -- Roblox is told of another height only when one comes between.
 --
+-- A unit is its team's color all over (Draw.mixcol), so its label has its icon's white image (Whites), and the icon itself, tinted, until
+-- that is there.
+--
 --   dots:begin()          before a pane is shown
 --   sprites.onStep        hands it the step
 --   dots:finish()         after: takes them off the screen if there was none
@@ -47,6 +50,8 @@ export type ScreenDots = typeof(setmetatable(
 		-- Those that no unit has, by their look.
 		free: { [any]: { Dot } },
 		looks: { [any]: any },
+		-- How many white images there were when the looks were found.
+		made: number,
 		showing: number,
 		-- How many units have a label, or more, and whether there was a step in this showing.
 		held: number,
@@ -65,6 +70,7 @@ function ScreenDots.new(layer: ScreenBackend.ScreenBackend, sprites: SpriteFrame
 		of = {},
 		free = {},
 		looks = {},
+		made = 0,
 		showing = 0,
 		held = 0,
 		stepped = false,
@@ -108,7 +114,7 @@ end
 local function lookOf(self: ScreenDots, region: any): any
 	local look = self.looks[region]
 	if look == nil then
-		look = (self.sprites:resolve(region, 0, 0, 1, 1, 0))
+		look = self.sprites:whitened(region) or (self.sprites:resolve(region, 0, 0, 1, 1, 0))
 		self.looks[region] = look
 	end
 	return look
@@ -123,6 +129,14 @@ function ScreenDots.show(self: ScreenDots, dots: any)
 	local sprites, backend, of = self.sprites :: any, self.backend, self.of
 	backend:lift(sprites.levels:over(nil, "dots"))
 	backend:stack(true, backend.order)
+	local whites = sprites.options.whites
+	if whites ~= nil and whites.made ~= self.made then
+		self.made = whites.made
+		table.clear(self.looks)
+		for _, dot in of do
+			dot.region = nil
+		end
+	end
 	local showing = self.showing + 1
 	self.showing = showing
 	-- The map's place and its scale, and what it is cut to.
