@@ -1485,6 +1485,72 @@ scenes["core"] = {
 	end,
 }
 
+-- The same over a large map with a base of thousands of buildings, some of them the enemy's, water, walls, ores and trees, which is seen whole
+-- at first: the client has a picture of it there (src/view/Overview).
+local function wide(): any
+	local map = plain(300, 300)
+	map.ground = {
+		{ x = 0, y = 0, x2 = 299, y2 = 39, floor = "deep-water" },
+		{ x = 0, y = 40, x2 = 299, y2 = 49, floor = "shallow-water" },
+		{ x = 0, y = 200, x2 = 140, y2 = 299, floor = "grass" },
+		{ x = 200, y = 200, x2 = 299, y2 = 299, floor = "darksand" },
+		{ x = 60, y = 60, x2 = 90, y2 = 80, overlay = "ore-copper" },
+		{ x = 200, y = 120, x2 = 260, y2 = 150, overlay = "ore-titanium" },
+	}
+	map.blocks[1] = { block = "core-shard", x = 150, y = 150 }
+	for y = 220, 259 do
+		for x = 20, 69 do
+			table.insert(map.blocks, { block = "stone-wall", x = x, y = y })
+		end
+	end
+	for x = 80, 130, 7 do
+		for y = 210, 290, 7 do
+			table.insert(map.blocks, { block = "boulder", x = x, y = y })
+		end
+	end
+	local kinds = { "copper-wall", "duo", "conveyor", "graphite-press", "titanium-wall-large", "lancer" }
+	for row = 0, 24 do
+		for column = 0, 40 do
+			local x, y = 94 + column * 3, 100 + row * 4
+			if math.abs(x - 150) > 5 or math.abs(y - 150) > 5 then
+				table.insert(map.blocks, {
+					block = kinds[(row + column // 8) % #kinds + 1],
+					x = x,
+					y = y,
+					team = if column > 28 then "crux" else nil,
+				})
+			end
+		end
+	end
+	return map
+end
+scenes["core-wide"] = {
+	map = wide(),
+	rules = QUIET,
+	width = 1000,
+	height = 600,
+	run = function(eye: any, check: Check)
+		local core = Vars.world:tile(150, 150).build
+		Vars.state.rules.cloudColor = Vars.content:planet("serpulo").landCloudColor
+		eye:look(core.x, core.y, 3)
+		eye:step(3)
+		for _, way in { "lands", "starts" } do
+			local renderer = Vars.renderer
+			renderer.launchAnimator, renderer.launching = core, way == "starts"
+			renderer.landTime = core:launchDuration()
+			core:beginLaunch(way == "starts")
+			for n = 1, 7 do
+				eye:step(if n == 1 then 12 else 20)
+				check(`it {way} {n}`, 1)
+			end
+			renderer.landTime = 0
+			core:endLaunch()
+			eye:step(12)
+		end
+		check("it stands")
+	end,
+}
+
 -- Pods that leave launch pads and come down on landing pads, in view and from pads that are out of it.
 local function pods(): any
 	local map = plain(120, 60)
