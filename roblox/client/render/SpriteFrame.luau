@@ -11,7 +11,8 @@
 --     do (shaded). They need the white images too.
 --   - Additive blending draws as normal blending.
 --   - A quad's four colors become their average, but quads that make a disc, one color in the middle and another at the
---     edge (Fill.light), are one (discs). A quad of a texture that isn't quite a rectangle, as a tree that sways, shows
+--     edge (Fill.light), are one (discs), and on the screen a rectangle's color runs from one side to the other where
+--     that's what the four say. A quad of a texture that isn't quite a rectangle, as a tree that sways, shows
 --     it on the nearest one, and any other shows no texture.
 --   - A turned image at a scissor's edge isn't cut: it shows if its middle is inside.
 --   - Without lights (Options), lights don't light: the dark is one rectangle in lightEnd's ambient color.
@@ -474,6 +475,9 @@ local readu8, readu32, readf32 = buffer.readu8, buffer.readu32, buffer.readf32
 local JOIN = 2
 -- How far apart two corners of a disc's quads may be that are the same one, in the list's units.
 local AROUND = 0.01
+-- How far apart, of 255, the ends of a rectangle's color are that is shown to run from one to the other, and not as their average. A line's
+-- color often changes a little from piece to piece.
+local RUNS = 24
 -- A ring has at least this many sides, and at this alpha it is solid.
 local LEAST_SIDES, SOLID = 8, 0.99
 -- A mix color this faint, of 255, is only a tint: it isn't worth a sprite.
@@ -1038,7 +1042,7 @@ local function show(
 			flipY,
 			color,
 			alpha,
-			if look.repeats or look.cells or look.cuts then self.part else nil
+			if look.repeats or look.cells or look.cuts or look.runs then self.part else nil
 		)
 		return
 	end
@@ -1094,7 +1098,7 @@ local function show(
 		end
 	end
 	local look = pool.look
-	if look.repeats or look.cells or look.cuts then
+	if look.repeats or look.cells or look.cuts or look.runs then
 		local part, told = self.part, slot.part
 		if told == nil or told[1] ~= part[1] or told[2] ~= part[2] or told[3] ~= part[3] or told[4] ~= part[4] then
 			slot.part, slot.cell = table.move(part, 1, 4, 1, told or {}), nil
@@ -3333,6 +3337,74 @@ function SpriteFrame.object(
 	end
 end
 
+-- The color some of the way from one to another.
+local function between(from: number, to: number, way: number): number
+	local color = 0
+	for shift = 0, 16, 8 do
+		local a, b = bit32.extract(from, shift, 8), bit32.extract(to, shift, 8)
+		color = bit32.bor(color, bit32.lshift(math.round(a + (b - a) * way), shift))
+	end
+	return color
+end
+
+-- Whether two colors, alpha and all, are so far apart that one between them would be seen to be another.
+local function apart(a: number, b: number): boolean
+	for shift = 0, 24, 8 do
+		if math.abs(bit32.extract(a, shift, 8) - bit32.extract(b, shift, 8)) > RUNS then
+			return true
+		end
+	end
+	return false
+end
+
+-- Shows a rectangle whose color goes evenly from its first two corners' to its last two's. False if it isn't one.
+local function ramp(
+	self: SpriteFrame,
+	list: any,
+	x1: number,
+	y1: number,
+	x2: number,
+	y2: number,
+	x3: number,
+	y3: number,
+	x4: number,
+	y4: number,
+	from: number,
+	to: number,
+	mix: number
+): boolean
+	local x, y, width, height, turned = Shapes.box(x1, y1, x2, y2, x3, y3, x4, y4)
+	if x == nil then
+		return false
+	end
+	local rotation = turned % 360
+	local left, newX, newY, newWidth, newHeight = clipped(self, "rect", x, y, width, height, rotation)
+	if not left then
+		return true
+	end
+	local color, alpha = tint(list, from, mix)
+	local color2, alpha2 = tint(list, to, mix)
+	if newWidth < width then
+		-- A scissor leaves only some of the way.
+		local angle = math.rad(rotation)
+		local middle = ((newX - x) * math.cos(angle) + (newY - y) * math.sin(angle)) / width + 0.5
+		local half = newWidth / width / 2
+		local first, last = color, alpha
+		color, alpha = between(first, color2, middle - half), last + (alpha2 - last) * (middle - half)
+		color2, alpha2 = between(first, color2, middle + half), last + (alpha2 - last) * (middle + half)
+	end
+	if alpha <= 0 and alpha2 <= 0 then
+		return true
+	end
+	local pool = poolOf(self, "\0run", "rect", nil, 0, 0, 1, 1)
+	pool.look.runs = true
+	local part = self.part
+	part[1], part[2], part[3], part[4] = color2, alpha2 * self.fade, 0, 0
+	local level = self.levels:place(newX, newY, newWidth, newHeight, rotation)
+	show(self, pool, newX, newY, level, rotation, newWidth, newHeight, false, false, color, alpha * self.fade)
+	return true
+end
+
 function SpriteFrame.quad(self: SpriteFrame, list: any, i: number, outside: (number, number, number, number) -> boolean)
 	local data, r = list.data, list.order[i + 1]
 	local at = r * STRIDE
@@ -3403,6 +3475,23 @@ function SpriteFrame.quad(self: SpriteFrame, list: any, i: number, outside: (num
 	if plain and self.edge > 0 then
 		self.shields:add(x1, y1, x2, y2, x3, y3, x4, y4, color)
 		return
+	end
+	if
+		plain
+		and (c2 ~= c1 or c4 ~= c1)
+		and self.into == nil
+		and (self.backend :: any).runs
+		and apart(c1, if c2 ~= c1 then c2 else c4)
+	then
+		local done = false
+		if c1 == c4 and c2 == c3 then
+			done = ramp(self, list, x1, y1, x4, y4, x3, y3, x2, y2, c1, c2, mix)
+		elseif c1 == c2 and c3 == c4 then
+			done = ramp(self, list, x1, y1, x2, y2, x3, y3, x4, y4, c1, c4, mix)
+		end
+		if done then
+			return
+		end
 	end
 	alpha *= self.fade
 	if plain then

@@ -167,6 +167,8 @@ each of the fixes 4 to 7 below was taken out: every one was told of.
    had no white images (`Whites`), which the world shows such a color with.
 11. The bars beside a player's health had dark hairlines through them: Roblox rounds each turned triangle to whole pixels by itself, so two
    that touch leave gaps. A strip covers what they have in common (`ScreenBackend.joins`), if the shape is opaque.
+12. The color picker's bars for saturation, brightness and alpha were one flat color, a quad's average, where upstream's run from one color to the
+   other. A rectangle's color may run now, on the screen (`Backend.Look.runs`, a UIGradient).
 
 ### The world
 

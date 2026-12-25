@@ -28,6 +28,8 @@ export type Look = {
 	cells: boolean?,
 	-- Whether each sprite is told which part of the image it shows (setPart), since that changes from frame to frame. Only of a backend with setLook.
 	cuts: boolean?,
+	-- Whether a plain rectangle's color runs evenly to another at its right edge, which each sprite is told (setPart). Only of a backend with runs.
+	runs: boolean?,
 	-- A glyph's: its character, and what its font's page notes (HostFonts): the face the host gave and how it's drawn.
 	code: number?,
 	font: any?,
@@ -42,11 +44,14 @@ export type Backend = {
 	setSize: (self: any, sprite: Sprite, width: number, height: number) -> (),
 	setFlip: (self: any, sprite: Sprite, flipX: boolean, flipY: boolean) -> (),
 	-- Of a look that repeats, or that has cells or cuts: what it shows between its left and right edge and its top and bottom one, in images, from the
-	-- top left of one. The left and the top are from 0 to 1.
+	-- top left of one. The left and the top are from 0 to 1. Of a look that runs: the color at the right edge, red in the lowest 8 bits, then green
+	-- and blue, its alpha, and nothing more.
 	setPart: (self: any, sprite: Sprite, u: number, v: number, u2: number, v2: number) -> (),
 	setColor: (self: any, sprite: Sprite, red: number, green: number, blue: number, alpha: number) -> (),
 	-- Has a sprite of an image show another, where it is and as large and as colored as it is. False if it can't.
 	setLook: ((self: any, sprite: Sprite, look: Look) -> boolean)?,
+	-- Whether it can show a look that runs.
+	runs: boolean?,
 	-- Moves count sprites at once. placements holds x, y, level and rotation for each in turn.
 	move: (self: any, sprites: { Sprite }, placements: { number }, count: number) -> (),
 	-- Takes a sprite off the screen. Moving it brings it back.

@@ -15,7 +15,9 @@ local Draw = require("../../src/core/arc/graphics/g2d/Draw") :: any
 local Fill = require("../../src/core/arc/graphics/g2d/Fill") :: any
 local HostFonts = require("../../src/view/HostFonts") :: any
 local Label = require("../../src/core/arc/scene/ui/Label") :: any
+local Rect = require("../../src/core/arc/math/geom/Rect") :: any
 local Scene = require("../../src/core/arc/scene/Scene") :: any
+local ScissorStack = require("../../src/core/arc/graphics/g2d/ScissorStack") :: any
 local ScrollPane = require("../../src/core/arc/scene/ui/ScrollPane") :: any
 local Texture = require("../../src/core/arc/graphics/Texture") :: any
 local TextureAtlas = require("../../src/core/arc/graphics/g2d/TextureAtlas") :: any
@@ -289,6 +291,83 @@ local tests = {
 		assert.equal(alpha(side - 1, side - 1), 255)
 		assert.equal(alpha(0, side - 1), 255)
 		assert.equal(alpha(0, side - 2), 0)
+	end,
+
+	["a rectangle's color runs from one side to the other, as the color picker's bars do"] = function()
+		scenes.hosted(function()
+			local _, made = setup()
+			local world, screen = made.world, scenes.screen
+			screen.width, screen.height = 200, 100
+			Core.atlas = TextureAtlas.blankAtlas()
+			local shown = world.load("roblox/client/Screen").new(made.assets, made.parent)
+			local black, red = Color.valueOf("000000"):toFloatBits(), Color.valueOf("ff0000"):toFloatBits()
+			local clear = Color.valueOf("ff000000"):toFloatBits()
+			local function seen(draw: () -> ()): string
+				shown:frame(draw)
+				local out = {}
+				for _, object in shown.backend.gui:GetChildren() do
+					if not object.Visible then
+						continue
+					end
+					local gradient = object:FindFirstChildOfClass("UIGradient")
+					if gradient == nil then
+						table.insert(out, `{box(object)} {string.lower(object.BackgroundColor3:ToHex())}`)
+						continue
+					end
+					local ends = {}
+					for i, point in gradient.Color.Keypoints do
+						ends[i] = `{string.lower(point.Value:ToHex())} {string.format(
+							"%.2f",
+							gradient.Transparency.Keypoints[i].Value
+						)}`
+					end
+					table.insert(out, `{box(object)} turned {object.Rotation}: {table.concat(ends, " to ")}`)
+				end
+				table.sort(out)
+				return table.concat(out, "; ")
+			end
+			-- As ColorPicker draws one: the first and the last corner have one color. It lies on its side, so it is turned.
+			local function bar(first: number, second: number)
+				Fill.quad(20, 10, first, 120, 10, second, 120, 30, second, 20, 30, first)
+			end
+			assert.equal(
+				seen(function()
+					bar(black, red)
+				end),
+				"20 10 100 20 turned 0: 000000 0.00 to ff0000 0.00"
+			)
+			-- The same one hears its new colors.
+			assert.equal(
+				seen(function()
+					bar(clear, red)
+				end),
+				"20 10 100 20 turned 0: ff0000 1.00 to ff0000 0.00"
+			)
+			-- Up and down, and the other way around.
+			assert.equal(
+				seen(function()
+					Fill.quad(20, 10, red, 60, 10, red, 60, 50, black, 20, 50, black)
+				end),
+				"20 10 40 40 turned -90: ff0000 0.00 to 000000 0.00"
+			)
+			-- A pane shows a quarter of the way.
+			assert.equal(
+				seen(function()
+					ScissorStack.push(Rect.new(45, 0, 25, 100))
+					bar(black, red)
+					Draw.flush()
+					ScissorStack.pop()
+				end),
+				"45 10 25 20 turned 0: 400000 0.00 to 800000 0.00"
+			)
+			-- One color is a plain one.
+			assert.equal(
+				seen(function()
+					Fill.quad(20, 10, red, 20, 30, red, 120, 30, red, 120, 10, red)
+				end),
+				"20 10 100 20 ff0000"
+			)
+		end)
 	end,
 
 	["where Roblox makes no images, triangles aren't seen, and it says so once"] = function()
