@@ -259,7 +259,7 @@ local function draw(self: Stage, renderer: any)
 		self.overview:frame(renderer)
 	elseif self.overview ~= nil then
 		-- One that starts leaves the camera far up, for as long as the next sector takes to begin.
-		if self.overview:far() and self.overview.tiles == Vars.world.tiles then
+		if self.overview:left(renderer) then
 			self.overview:frame(renderer)
 		else
 			self.overview:finish(renderer)

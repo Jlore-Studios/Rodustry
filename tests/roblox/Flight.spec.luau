@@ -11,6 +11,13 @@ local assert = require("../assert")
 
 local SIDE = 180
 
+-- As far up as a player can go. The eye's own look can go farther.
+local function look(eye: any, core: any)
+	eye:look(core.x, core.y, 1.5)
+	Vars.renderer.minZoom = 1.5
+	eye:step(2)
+end
+
 -- A base of walls and turrets all over a map, and how many turrets each frame drew: walls are kept as lists.
 local function world(run: (eye: any, drawn: () -> number, core: any) -> ())
 	local blocks: { any } = { { block = "core-shard", x = 90, y = 90 } }
@@ -41,9 +48,7 @@ local function world(run: (eye: any, drawn: () -> number, core: any) -> ())
 			drawBlocks(self)
 		end
 		local core = Vars.world:tile(90, 90).build
-		eye:look(core.x, core.y, 1.5)
-		renderer.minZoom = 1.5
-		eye:step(2)
+		look(eye, core)
 		run(eye, function(): number
 			return count
 		end, core)
@@ -80,13 +85,17 @@ return {
 					eye:frame(4)
 					most, least = math.max(most, drawn()), math.min(least, drawn())
 				end
-				-- The box has whole squares of the floor: up to 960 by 960 units for 667 by 445.
-				assert.truthy(most <= usual * 4, `{most} in a frame, {usual} else`)
+				-- The box has whole squares of the floor: up to 960 by 720 units for 667 by 445.
+				assert.truthy(most <= usual * 3, `{most} in a frame, {usual} else`)
 				-- From where the whole map is seen, none.
 				assert.truthy(least <= 1, tostring(least))
 				core:endLaunch()
-				eye:look(core.x, core.y, 1.5)
-				eye:step(2)
+				if launching then
+					-- The next sector takes its time.
+					eye:frame(1)
+					assert.truthy(drawn() <= 1 and Vars.renderer.overview ~= nil)
+				end
+				look(eye, core)
 				assert.equal({ Core.camera.detail, Vars.renderer.overview } :: any, {})
 				assert.equal(drawn(), usual)
 			end

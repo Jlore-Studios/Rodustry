@@ -360,6 +360,11 @@ function Overview.far(_self: Overview): boolean
 	return Core.camera.width > widest()
 end
 
+-- Whether what started has left the camera where no player's can be, over the same world.
+function Overview.left(self: Overview, renderer: any): boolean
+	return self.tiles == Vars.world.tiles and renderer.camerascale < renderer:minScale() * 0.99
+end
+
 function Overview.frame(self: Overview, renderer: any)
 	local camera, tiles = Core.camera, Vars.world.tiles
 	if self.region == nil or self.tiles ~= tiles then
