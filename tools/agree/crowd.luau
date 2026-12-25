@@ -105,10 +105,13 @@ function crowd.dim(seed: number): Object
 	return { map = { floor = "stone", tiles = tiles }, blocks = blocks, actions = actions }
 end
 
--- One world of fuzz's, as it would have written it to its file.
+-- One world of fuzz's, as it would have written it to its file, or a parity scenario from its own.
 function crowd.one(theme: string, seed: number): Object
 	local text: string? = nil
 	local fs = require("@lune/fs")
+	if string.find(theme, "%.json$") then
+		return json.decode(fs.readFile(theme), { null = crowd.NULL }) :: any
+	end
 	loader.new("native", nil, {
 		["@lune/process"] = { args = { theme, tostring(seed), "1" }, env = {}, exit = function() end },
 		["@lune/fs"] = {
@@ -197,7 +200,7 @@ local function ruling(one: Object, seed: number)
 			local r = pick(records)
 			table.insert(lines, `getblock building b <{r.x} {r.y}>`)
 			for _ = 1, rand:randomInt(1, 3) do
-				local what = rand:randomInt(13)
+				local what = rand:randomInt(17)
 				if what <= 2 then
 					table.insert(lines, `sensor r b @{pick(SENSED)}`)
 					table.insert(lines, `op add sum sum r`)
@@ -225,6 +228,20 @@ local function ruling(one: Object, seed: number)
 					local rule = SET[of]
 					local to = rule[rand:randomInt(#rule - 2) + 2]
 					table.insert(lines, `setrule {rule[1]} {to} {if of >= OWN then "@sharded" else 0} 0 0 0`)
+				elseif what == 13 then
+					local floor = pick({ "sand-floor", "stone", "hotrock", "shallow-water", "grass", "tar", "ice" })
+					table.insert(lines, `setblock floor @{floor} <{r.x} {r.y}> @derelict 0`)
+				elseif what == 14 then
+					local ore = pick({ "ore-copper", "ore-lead", "ore-coal", "air" })
+					table.insert(lines, `setblock ore @{ore} <{r.x} {r.y}> @derelict 0`)
+				elseif what == 15 then
+					local unit, team = pick({ "dagger", "flare", "poly", "nova" }), pick({ "sharded", "crux" })
+					table.insert(lines, `spawn @{unit} <{r.x} {r.y}> 90 @{team} u`)
+					table.insert(lines, `status false {pick({ "burning", "freezing", "overdrive" })} u 5`)
+					table.insert(lines, `setprop @health u {pick({ 10, 200 })}`)
+				elseif what == 16 then
+					local team = pick({ "sharded", "crux", "derelict" })
+					table.insert(lines, `explosion @{team} <{r.x} {r.y}> 3 {pick({ 5, 60 })} true true false`)
 				elseif rand:randomInt(2) == 0 then
 					local team = pick({ "sharded", "sharded", "crux" })
 					table.insert(lines, `setblock block @{r.block} <{r.x} {r.y}> @{team} {rand:randomInt(3)}`)
@@ -496,8 +513,17 @@ function crowd.make(
 		end
 		table.insert(names, name)
 		if theme ~= nil then
+			-- a scenario of parity has rules that no world begins with
+			local later: Object = {}
 			for rule, value in one.rules or {} do
-				rules[rule] = value
+				if type(value) == "table" or rule == "planet" then
+					later[rule] = value
+				else
+					rules[rule] = value
+				end
+			end
+			if next(later) ~= nil then
+				table.insert(first, { ["do"] = "rules", rules = later })
 			end
 		end
 		local own = if many then TEAMS[i % #TEAMS + 1] else "sharded"
@@ -580,6 +606,77 @@ function crowd.make(
 		first = first,
 		orders = orders,
 	}
+end
+
+-- Landing pads around the core of a sector, with water and belts or without, and what other sectors send there, which changes: orders for the
+-- first update and those after it.
+function crowd.pads(seed: number, updates: number): ({ Object }, { [number]: { Object } })
+	local rand = Rand.new(seed * 13 + 5)
+	local first: { Object }, orders: { [number]: { Object } } = {}, {}
+	local ITEMS = { "copper", "lead", "sand", "coal" }
+	local function item(): string
+		return ITEMS[rand:randomInt(#ITEMS - 1) + 1]
+	end
+	local function put(block: string, x: number, y: number, rotation: number?, config: any?)
+		table.insert(first, { ["do"] = "put", near = true, block = block, x = x, y = y, rotation = rotation or 0 })
+		if config ~= nil then
+			local record = { block = block, x = x, y = y, config = config }
+			table.insert(first, { ["do"] = "fill", near = true, record = record })
+		end
+	end
+	local function imports(): Object
+		local rates: Object = {}
+		for _, name in ITEMS do
+			rates[name] = ({ 0, 5, 40, 200 })[rand:randomInt(3) + 1]
+		end
+		return { ["do"] = "imported", rates = rates }
+	end
+	table.insert(first, imports())
+	local spots: { { number } } = {}
+	for _, y in { -14, -8, 8, 14 } do
+		for _, x in { -14, 0, 14 } do
+			table.insert(spots, { x, y })
+			put("landing-pad", x, y, 0, { item = item() })
+			if rand:randomInt(4) > 0 then
+				put("liquid-source", x - 2, y, 0, { liquid = "water" })
+			end
+			local to = rand:randomInt(3)
+			if to > 0 then
+				for i = 3, 5 do
+					put(if to == 1 then "conveyor" else "titanium-conveyor", x + i, y)
+				end
+				put(if to == 3 then "container" else "item-void", x + 6, y)
+			end
+		end
+	end
+	for _ = 1, updates // 12 do
+		local at = spots[rand:randomInt(#spots - 1) + 1]
+		local what: Object = { near = true, x = at[1], y = at[2] }
+		local kind = rand:randomInt(9)
+		if kind <= 1 then
+			what = imports()
+		elseif kind == 2 then
+			what["do"], what.record =
+				"fill", { block = "landing-pad", x = at[1], y = at[2], config = { item = item() } }
+		elseif kind == 3 then
+			what["do"] = "switched"
+		elseif kind == 4 then
+			what["do"] = "emptied"
+		elseif kind == 5 then
+			what["do"] = "away"
+		elseif kind <= 7 then
+			what["do"], what.block, what.rotation, what.team = "put", "landing-pad", 0, "sharded"
+		elseif kind == 8 then
+			what["do"], what.by, what.ticks = "slowed", 0.5, rand:randomInt(10, 200)
+		else
+			-- where its belt began
+			what["do"], what.x = "away", at[1] + 3
+		end
+		local update = rand:randomInt(1, updates)
+		orders[update] = orders[update] or {}
+		table.insert(orders[update], what)
+	end
+	return first, orders
 end
 
 return crowd

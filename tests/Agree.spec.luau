@@ -50,6 +50,31 @@ return {
 	["world processors that meddle in the middle of an update do it alike to those that rest"] = function()
 		same(5, { "units" }, 100, 0, true)
 	end,
+	["a player who joins is still there to do what they are told"] = function()
+		local scene, joined = nil, 0
+		for seed = 1, 20 do
+			-- a player is in about half of the worlds
+			scene, joined = crowd.make(seed, 1, { "items" }, 0, 10), 0
+			for _, orders in scene.orders do
+				for _, what in orders do
+					joined += if what["do"] == "player" and what.player == nil then 1 else 0
+				end
+			end
+			if joined > 0 then
+				break
+			end
+		end
+		assert.truthy(joined > 0)
+		local there = -1
+		local played = settings(10, 0)
+		played.meddle = function(update: number, load: (path: string) -> any)
+			if update == 10 then
+				there = load("src/core/gen/Groups").player:size()
+			end
+		end
+		run.play(scene, played)
+		assert.equal(there, joined)
+	end,
 	["what differs is found, and where"] = function()
 		local played = settings(40, 0)
 		played.meddle = function(update: number, load: (path: string) -> any)
