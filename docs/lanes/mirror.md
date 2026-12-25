@@ -47,7 +47,7 @@ the interface.
 | A force projector's shield is up that is down on the server, or the other way round, for up to half a minute after they come to it | Out of view it stands still, upstream doesn't sync it, and nobody asked for it | #656 |
 | What a water extractor, or a drill with water, fills stays half empty for a minute after they come to it: 13 of water in the extractor where the server has 25, and the pipes behind it a third full where they are full there | Out of view it stands still, upstream doesn't sync it, and only the pipes themselves were asked for. It then drank what the pipes had, or filled up from where it once stood | #667 |
 | After they change teams, patches that only the other team has explored are open on their map, for good | A client doesn't draw the world in every frame. What was explored in a frame without a drawing waited, and went onto the new team's map | #667 |
-| In PvP with fog the round ends for everyone, and a new one begins: a player had left while the server waited for the other team | In a pause a team still has who was in it as the pause began, so the server wrote a snapshot for one who was gone, into a list that the host had taken already | `lane/mirror-04-left` |
+| In PvP with fog the round ends for everyone, and a new one begins: a player had left while the server waited for the other team | In a pause a team still has who was in it as the pause began, so the server wrote a snapshot for one who was gone, into a list that the host had taken already | #674 |
 
 ## Looked at and found right, or known
 
