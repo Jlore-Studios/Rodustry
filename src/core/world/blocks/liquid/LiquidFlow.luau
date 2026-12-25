@@ -25,7 +25,7 @@ local Vars = require("../../../Vars")
 
 -- Num.f32, here so that the compiler puts it in place of each call.
 local function f32(x: number): number
-	return vector.create(x, 0, 0).x
+	return vector.create(x, 0).x
 end
 
 local LiquidFlow = {}
@@ -626,6 +626,7 @@ local function scaled(flow: Flow, scale: number, ends: number)
 	end
 end
 
-Idle.pouring({ back = back, scaled = scaled })
+Idle.pouring({ router, dumps, leads }, { back = back, scaled = scaled, calm = 8 })
+Idle.pouring({ pump, solid }, { back = back, scaled = scaled, calm = 8, ends = ENDS })
 
 return LiquidFlow

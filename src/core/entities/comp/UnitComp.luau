@@ -59,6 +59,7 @@ local Team = require("../../game/Team")
 local TeamComp = require("./TeamComp")
 local Time = require("../../arc/util/Time")
 local Tmp = require("../../arc/util/Tmp")
+local Vec2 = require("../../arc/math/geom/Vec2")
 local WeaponsComp = require("./WeaponsComp")
 local lazy = require("../../java/lazy")
 
@@ -92,7 +93,7 @@ end)
 
 -- Num.f32, which the compiler inlines only from its own module.
 local function f32(x: number): number
-	return vector.create(x, 0, 0).x
+	return vector.create(x, 0).x
 end
 
 local NAN = 0 / 0
@@ -304,8 +305,9 @@ end
 
 function UnitComp.floorSpeedMultiplier(entity: any): number
 	local type = entity.type
-	local on = if entity:isFlying() or type.hovering then air():asFloor() else entity:floorOn()
-	return f32(f32(on.speedMultiplier ^ type.floorMultiplier) * entity.speedMultiplier)
+	local on = if entity.elevation >= FLYING or type.hovering then air() else entity:floorOn()
+	local by = on.speedMultiplier
+	return if by == 1 then entity.speedMultiplier else f32(f32(by ^ type.floorMultiplier) * entity.speedMultiplier)
 end
 
 -- Called when this unit was unloaded from a factory or spawn point.
@@ -396,10 +398,10 @@ end
 -- @return speed with boost & floor multipliers factored in.
 function UnitComp.speed(entity: any): number
 	local type = entity.type
-	local strafePenalty = if entity:isGrounded() or not entity:isPlayer()
+	local strafePenalty = if entity.elevation < GROUNDED or not entity:isPlayer()
 		then 1
 		else Mathf.lerp(1, type.strafePenalty, f32(Angles.angleDist(entity.vel:angle(), entity.rotation) / 180))
-	local boost = Mathf.lerp(1, if type.canBoost then type.boostMultiplier else 1, entity.elevation)
+	local boost = if type.canBoost then Mathf.lerp(1, type.boostMultiplier, entity.elevation) else 1
 	return f32(f32(f32(type.speed * strafePenalty) * boost) * entity:floorSpeedMultiplier())
 end
 
@@ -862,7 +864,16 @@ end
 
 -- lookAt(angle), lookAt(position) or lookAt(x, y).
 function UnitComp.lookAt(entity: any, x: any, y: number?)
-	local angle: number = if y ~= nil or type(x) ~= "number" then entity:angleTo(x, y) else x
+	local angle: number
+	if y ~= nil then
+		angle = Angles.angle(entity.x, entity.y, x, y)
+	elseif type(x) == "number" then
+		angle = x
+	elseif x.hasPlace or getmetatable(x) == Vec2 then
+		angle = Angles.angle(entity.x, entity.y, x.x, x.y)
+	else
+		angle = entity:angleTo(x)
+	end
 	entity.rotation = Angles.moveToward(
 		entity.rotation,
 		angle,
@@ -1130,8 +1141,32 @@ local function updateBounds(entity: any, Vars: any)
 	end
 end
 
+-- Two parts of update() that Ranks runs, too.
+local parts = {}
+UnitComp.updateParts = parts
+
+-- update()'s knockback: what flies or walks into the place where the enemy comes from is pushed out.
+function parts.shoved(entity: any)
+	if not entity:hittable() then
+		return
+	end
+	local Vars = vars()
+	if Vars.spawner == nil then
+		missing("Vars.spawner")
+	end
+	local relativeSize = f32(f32(Vars.state.rules.dropZoneRadius + f32(entity.hitSize / 2)) + 1)
+	for _, ground in Vars.spawner:getSpawns() do
+		local sx, sy = ground:worldx(), ground:worldy()
+		if entity:within(sx, sy, relativeSize) then
+			local away = Tmp.v1:set(entity):sub(sx, sy)
+			away:setLength(f32(f32(1.1) - f32(entity:dst(ground) / relativeSize)))
+			entity:velAddNet(away:scl(f32(f32(0.45) * Time.delta)))
+		end
+	end
+end
+
 -- update()'s wreck: it smokes and falls until it hits the ground.
-local function updateFalling(entity: any)
+function parts.falls(entity: any)
 	local type = entity.type
 	--less drag when dead
 	entity.drag = f32(0.01)
@@ -1276,29 +1311,13 @@ function UnitComp.update(entity: any)
 	entity.drag = f32(f32(f32(type.drag * floorDrag) * entity.dragMultiplier) * rules.dragMultiplier)
 
 	--apply knockback based on spawns
-	if
-		entity.team ~= rules.waveTeam
-		and state:hasSpawns()
-		and (not net:client() or entity:isLocal())
-		and entity:hittable()
-	then
-		if Vars.spawner == nil then
-			missing("Vars.spawner")
-		end
-		local relativeSize = f32(f32(rules.dropZoneRadius + f32(entity.hitSize / 2)) + 1)
-		for _, ground in Vars.spawner:getSpawns() do
-			local sx, sy = ground:worldx(), ground:worldy()
-			if entity:within(sx, sy, relativeSize) then
-				local away = Tmp.v1:set(entity):sub(sx, sy)
-				away:setLength(f32(f32(1.1) - f32(entity:dst(ground) / relativeSize)))
-				entity:velAddNet(away:scl(f32(f32(0.45) * Time.delta)))
-			end
-		end
+	if entity.team ~= rules.waveTeam and state:hasSpawns() and (not net:client() or entity:isLocal()) then
+		parts.shoved(entity)
 	end
 
 	--simulate falling down
 	if entity.dead or entity.health <= 0 then
-		updateFalling(entity)
+		parts.falls(entity)
 	end
 
 	if tile ~= nil and tile.build ~= nil then

@@ -16,6 +16,8 @@
 --     which endCache() then sets to what is used.
 --   - A quadtree's items are tiles, and its hitbox is the subclass's, as upstream's. newQuadtree makes the four.
 --   - blockDrawCountDebug, which counts the SpriteBatch's draws, is left out.
+--   - With BlockRenderer.later, the trees get what is near the camera, and the rest as it comes near (Waiting). What reaches further than FAR
+--     is in them at once, wherever it is, so that a query finds what upstream's does.
 --   - removeFloorIndex and its kin, invalidateTile and recordIndex take a tile. processShadows' arguments are optional.
 local BuildingCacheLayer = require("./BuildingCacheLayer")
 local CacheBatch = require("../arc/graphics/g2d/CacheBatch")
@@ -47,6 +49,7 @@ local Threads = require("../arc/util/Threads")
 local Time = require("../arc/util/Time")
 local TileTree = require("./TileTree")
 local Tmp = require("../arc/util/Tmp")
+local Waiting = require("./Waiting")
 
 local f32, idiv, toInt = Num.f32, Num.idiv, Num.toInt
 
@@ -55,6 +58,10 @@ local tilesize = 8
 local REST = 2048
 -- How many blocks to draw between two places to wait for the screen's next frame.
 local SLICE = 16
+-- A block whose hitbox in a tree is wider than this many tiles is there wherever the camera is.
+local FAR = 16
+-- How many tiles around what the camera sees are made ready ahead, a square a frame.
+local AHEAD = 16
 
 local BlockRenderer = {}
 BlockRenderer.__index = BlockRenderer
@@ -69,6 +76,9 @@ BlockRenderer.drawQuadtreeDebug = false
 -- Not upstream's: whether the shadows and the darkness of a world just loaded are drawn with fewer rectangles, for a host
 -- to say. The pixels are the same.
 BlockRenderer.joins = false
+-- Nor this: whether the trees of a world just loaded get only what is near the camera, and the rest as the camera comes near it. The same
+-- is drawn, but what lies in one layer comes in another order.
+BlockRenderer.later = false
 
 BlockRenderer.shadowColor = Color.new(0, 0, 0, f32(0.71))
 BlockRenderer.blendShadowColor = Color.white:cpy():lerp(Color.black, BlockRenderer.shadowColor.a)
@@ -172,6 +182,49 @@ local function setVisible(build: any, visible: boolean)
 	end
 end
 
+-- Whether a block's hitbox reaches further than what waits near the camera is looked for.
+local function isFar(block: any): boolean
+	return math.max(block.clipSize, block.lightClipSize) > FAR * tilesize
+end
+
+-- How far from the camera's bounds a tile can be that reaches into them, and isn't far: in tiles, and one more for a block's offset.
+local function reach(): number
+	local widest = FAR * tilesize
+	for _, block in Vars().content:blocks() do
+		if block.emitLight and Floor().instanceOf(block) then
+			widest = math.max(widest, block.lightClipSize)
+		end
+	end
+	return Mathf.ceil(widest / 2 / tilesize) + 1
+end
+
+-- Whether the tile comes to the trees with its square, as it is then. Until then nothing of it is in one.
+local function waits(self: BlockRenderer, tile: any): boolean
+	return self.waiting.count > 0 and self.waiting:has(tile.x, tile.y) and not isFar(tile:block())
+end
+
+-- Has all in the trees that reaches into these tiles, or, of what is there, `most` squares. Returns how many it put there.
+local function fetch(self: BlockRenderer, x1: number, y1: number, x2: number, y2: number, most: number): number
+	local waiting = self.waiting
+	if waiting.count == 0 then
+		return 0
+	end
+	local reaches = self.reach
+	return waiting:take(
+		Vars().world.tiles,
+		x1 - reaches,
+		y1 - reaches,
+		x2 + reaches,
+		y2 + reaches,
+		most,
+		function(tile: any)
+			if not isFar(tile:block()) then
+				self:recordIndex(tile)
+			end
+		end
+	)
+end
+
 function BlockRenderer.new(): BlockRenderer
 	local self: any = setmetatable({}, BlockRenderer)
 
@@ -207,6 +260,8 @@ function BlockRenderer.new(): BlockRenderer
 	self.blockLightTree = BlockLightQuadtree.new(Rect.new(0, 0, 1, 1))
 	self.overlayTree = OverlayQuadtree.new(Rect.new(0, 0, 1, 1))
 	self.floorTree = FloorQuadtree.new(Rect.new(0, 0, 1, 1))
+	-- What isn't in the trees yet, how many tiles from where it is looked for it can be, and whether some may be ahead of the camera.
+	self.waiting, self.reach, self.ahead = Waiting.new(1, 1), 0, false
 
 	-- By chunk x and y, from 1: a CacheChunk or false.
 	self.cacheChunks = nil
@@ -293,7 +348,9 @@ function BlockRenderer.new(): BlockRenderer
 		end
 
 		self:invalidateTile(tile)
-		self:recordIndex(tile)
+		if not waits(self, tile) then
+			self:recordIndex(tile)
+		end
 	end)
 
 	return self
@@ -346,6 +403,7 @@ function BlockRenderer.cacheChunk(self: BlockRenderer, layer: number, cx: number
 		local x1, y1 = cx * chunkSize, cy * chunkSize
 		local x2, y2 = x1 + chunkSize, y1 + chunkSize
 		local size = chunkSize * tilesize
+		fetch(self, x1, y1, x2, y2, math.huge)
 
 		self.blockCachedTree:intersect(x1 * tilesize, y1 * tilesize, size, size, function(tile: any)
 			local block, build = tile:block(), tile.build
@@ -464,6 +522,8 @@ function BlockRenderer.reload(self: BlockRenderer)
 	self.blockLightTree = BlockLightQuadtree.new(Rect.new(0, 0, width, height))
 	self.overlayTree = OverlayQuadtree.new(Rect.new(0, 0, width, height))
 	self.floorTree = FloorQuadtree.new(Rect.new(0, 0, width, height))
+	local waiting = Waiting.new(world:width(), world:height())
+	self.waiting, self.reach, self.ahead = waiting, reach(), true
 
 	if self.cacheChunks ~= nil then
 		for _, column in self.cacheChunks do
@@ -519,7 +579,11 @@ function BlockRenderer.reload(self: BlockRenderer)
 			inOverlays = indexesFloor(floors, overlay)
 		end
 		if inBlocks or inFloors or inOverlays then
-			self:recordIndex(tile)
+			if not BlockRenderer.later or isFar(block) then
+				self:recordIndex(tile)
+			else
+				waiting:add(tile.x, tile.y)
+			end
 
 			if floor:updateRender(tile) then
 				self.updateFloors:add(UpdateRenderState.new(tile, floor))
@@ -666,7 +730,7 @@ function BlockRenderer.removeFloorIndex(self: BlockRenderer, tile: any)
 end
 
 function BlockRenderer.addFloorIndex(self: BlockRenderer, tile: any)
-	if self:indexFloor(tile) then
+	if not waits(self, tile) and self:indexFloor(tile) then
 		self.floorTree:insert(tile)
 	end
 end
@@ -678,7 +742,7 @@ function BlockRenderer.removeOverlayIndex(self: BlockRenderer, tile: any)
 end
 
 function BlockRenderer.addOverlayIndex(self: BlockRenderer, tile: any)
-	if self:indexOverlay(tile) then
+	if not waits(self, tile) and self:indexOverlay(tile) then
 		self.overlayTree:insert(tile)
 	end
 end
@@ -903,6 +967,14 @@ function BlockRenderer.processBlocks(self: BlockRenderer)
 		end
 	end
 
+	-- A square a frame, before the camera is there. A chunk that comes into sight is cached whole.
+	if self.ahead then
+		local x, y, chunk = rangex + AHEAD, rangey + AHEAD, BlockRenderer.chunkSize
+		local left, bottom = (avgx - x) // chunk * chunk, (avgy - y) // chunk * chunk
+		local right, top = (avgx + x) // chunk * chunk + chunk, (avgy + y) // chunk * chunk + chunk
+		self.ahead = fetch(self, left, bottom, right, top, 1) > 0
+	end
+
 	local pteam = playerTeam()
 	if
 		avgx == self.lastCamX
@@ -929,6 +1001,10 @@ function BlockRenderer.processBlocks(self: BlockRenderer)
 	self.dirtyChunks:clear()
 
 	local bounds = camera:bounds(Tmp.r3):grow(tilesize * 2)
+	local left, bottom = bounds.x // tilesize, bounds.y // tilesize
+	local right, top = (bounds.x + bounds.width) // tilesize + 1, (bounds.y + bounds.height) // tilesize + 1
+	fetch(self, left, bottom, right, top, math.huge)
+	self.ahead = true
 
 	-- draw floor lights
 	local function light(tile: any)

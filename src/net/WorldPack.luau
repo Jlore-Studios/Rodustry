@@ -47,6 +47,8 @@ local RUN = 255
 -- How far a link reaches at most to go as a distance, in tiles: nearly all do, and in a small world with more, numbers that are
 -- none would count as links. NEAR stands for no distance, in x and in y. No tile is that far out.
 local REACH, NEAR = 30, 0x7e80
+-- After how many tiles, or bytes of buildings, a host may rest.
+local REST = 2048
 -- With fewer buildings alike, links stay as they are.
 local ALIKE = 4
 
@@ -126,15 +128,11 @@ local function take(input: In, size: number): number
 	return at
 end
 
--- `rows` of `size` bytes each as columns.
-local function columns(from: buffer, fromAt: number, to: buffer, toAt: number, rows: number, size: number)
-	for k = 0, size - 1 do
-		local at = fromAt + k
-		for _ = 1, rows do
-			buffer.writeu8(to, toAt, buffer.readu8(from, at))
-			toAt += 1
-			at += size
-		end
+-- One column of `rows` of `size` bytes each, whose first is at `at`.
+local function column(from: buffer, at: number, to: buffer, toAt: number, rows: number, size: number)
+	for other = toAt, toAt + rows - 1 do
+		buffer.writeu8(to, other, buffer.readu8(from, at))
+		at += size
 	end
 end
 
@@ -323,7 +321,12 @@ local function mapOf(raw: buffer, from: number, to: number, sizeOf: (block: numb
 	local floors, overlays = buffer.create(count * 2), buffer.create(count * 2)
 	local floorKinds: Kinds, overlayKinds: Kinds = { of = {}, list = {} }, { of = {}, list = {} }
 	local i, last, lastRun = 0, -1, RUN
+	local rests = 0
 	while i < count do
+		if i >= rests then
+			rests = i + REST
+			Threads.rest()
+		end
 		local both, run = buffer.readu32(raw, at), buffer.readu8(raw, at + 4)
 		if both == last and lastRun < RUN then
 			return nil
@@ -341,7 +344,12 @@ local function mapOf(raw: buffer, from: number, to: number, sizeOf: (block: numb
 	local groups: { [number]: Group } = {}
 	local data: { number } = {}
 	i, last, lastRun = 0, -1, RUN
+	rests = 0
 	while i < count do
+		if i >= rests then
+			rests = i + REST
+			Threads.rest()
+		end
 		local id, kind = u16(raw, at), buffer.readu8(raw, at + 2)
 		at += 3
 		if kind >= DATA then
@@ -393,6 +401,9 @@ local function mapOf(raw: buffer, from: number, to: number, sizeOf: (block: numb
 	local blockKinds: Kinds = { of = {}, list = {} }
 	local widths: { number } = {}
 	for cell = 0, count - 1 do
+		if cell % REST == 0 then
+			Threads.rest()
+		end
 		if buffer.readu16(blocks, cell * 2) ~= 0 then
 			continue
 		end
@@ -461,6 +472,7 @@ local function mapOf(raw: buffer, from: number, to: number, sizeOf: (block: numb
 	end
 	for _, group in order do
 		for _, alike in bySize(group) do
+			Threads.rest()
 			local size, number = alike.size, #alike.which
 			local rows = buffer.create(size * number)
 			for k, which in alike.which do
@@ -484,7 +496,12 @@ local function mapOf(raw: buffer, from: number, to: number, sizeOf: (block: numb
 				putVarint(out, k)
 			end
 			local to4 = room(out, size * number)
-			columns(rows, 0, out.data, to4, number, size)
+			for from2 = 0, size - 1 do
+				if from2 * number % REST < number then
+					Threads.rest()
+				end
+				column(rows, from2, out.data, to4 + from2 * number, number, size)
+			end
 		end
 	end
 	for k = 0, DATA_BYTES - 1 do

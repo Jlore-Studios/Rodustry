@@ -96,10 +96,7 @@ local function run(
 	end
 
 	for y = 0, height - 1 do
-		-- (A server writes a world at once: what is in it must not change meanwhile.)
-		if not encoding then
-			Threads.rest()
-		end
+		Threads.rest()
 		-- The cells to the left, one and two, and in the row before: at the left, above and at the right. 0 for none.
 		local left, left2, before = 0, 0, 0
 		local up = if y > 0 then buffer.readu16(cells, (y - 1) * row) else 0

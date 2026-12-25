@@ -51,6 +51,19 @@ The first try also had the game's frames come further apart (up to 0.13 s), so t
 
 It is the time in a frame that gives the clock. Frames further apart gave nothing more to it, and took 40 to 80 ms from the player's hands, so that went out again.
 
+With both of this section and the next, medians of three runs in turns, before and after. Work is the script's seconds for each second of the game's time: where a phone has no time to spare, it can't have more pictures, but it
+does more of the game in the same time.
+
+| scene | fps | script, ms | a press shows after, ms | the clock | work |
+|---|---|---|---|---|---|
+| the fight, 6 times slower | 27.8 to 26.5 | 20.5 to 22.4 | 95 to 101 | 0.89 to 1.00 | 0.68 to 0.59 |
+| the first level, 6 | 42.5 to 46.0 | 9.9 to 9.3 | 87 to 91 | 0.97 to 1.00 | 0.43 to 0.43 |
+| sector 27's core, 6 | 25.5 to 24.5 | 23.6 to 25.9 | 90 to 100 | 0.92 to 1.01 | 0.67 to 0.63 |
+| the crowd, 3 | 13.0 to 12.7 | 63.6 to 68.2 | 156 to 188 | 0.62 to 0.94 | 1.33 to 0.92 |
+| the wave, 6 | 8.0 to 8.5 | 109 to 103 | 205 to 203 | 0.48 to 0.95 | 1.82 to 0.92 |
+
+It begins when the game's frames are more than 45 ms apart on average, and ends under 35 ms.
+
 ### A unit's snapshot is read where it lies (`EntityIO`'s `quick`)
 
 With the wave of 400 units a client hears of 335 in each long frame. Three pairs in turns, in thousandths of a yardstick for a tick of the game: `NetClient.entitySnapshot` 1849, 1526 and 1816 to 588, 719 and 646, and

@@ -13,7 +13,6 @@ local BuildingComp: any = require("../../../entities/comp/BuildingComp")
 local DirectionalItemBuffer = require("../../DirectionalItemBuffer")
 local Idle = require("../../../entities/Idle")
 local Integer = require("../../../java/Integer")
-local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 
 local f32 = Num.f32
@@ -95,6 +94,45 @@ local function sidesOf(self: any): { any }
 	return BuildingComp.keepNear(self, "sides", sides)
 end
 
+-- Not in upstream, for one that offers it many items (UnloadFlow): by the item's slot, which of them it could ever take from `source`, or false
+-- if any. It holds until whoever follows the gate is told (Idle.follow).
+function OverflowGateBuild.passes(self: any, source: any): { boolean } | false
+	local from, near = facing(self, source), self.near
+	local sides: { any } = near and near.sides or sidesOf(self)
+	local instant = source.block.instantTransfer
+	local key = `passes {from} {instant}`
+	local known = self.near[key]
+	if known ~= nil then
+		return known[1]
+	end
+	local passes: { boolean } | false = {}
+	for turn = 1, 3 do
+		local at = (from + turn) % 4 * 3 + 1
+		local to, filter = sides[at], sides[at + 1]
+		if from == -1 or not to or (instant and to.block.instantTransfer) then
+			continue
+		elseif not filter then
+			passes = false
+			break
+		end
+		for slot, takes in filter do
+			(passes :: { boolean })[slot] = takes or (passes :: { boolean })[slot] or false
+		end
+	end
+	return BuildingComp.keepNear(self, key, { passes })[1]
+end
+
+-- The one in that direction, if it takes the item, or nil.
+local function open(self: any, sides: { any }, turn: number, instant: boolean, item: any, slot: number): any
+	local at = turn % 4 * 3 + 1
+	local to, filter = sides[at], sides[at + 1]
+	return if to
+			and not (instant and to.block.instantTransfer)
+			and takesItem(self, to, filter, sides[at + 2], item, slot)
+		then to
+		else nil
+end
+
 function OverflowGateBuild.acceptItem(self: any, source: any, item: any): boolean
 	-- What getTileTarget leads to always takes the item, and is its team's. It finds nobody if neither ahead nor a side does.
 	local from = facing(self, source)
@@ -153,25 +191,17 @@ function OverflowGateBuild.getTileTarget(self: any, item: any, src: any, flip: b
 	if from == -1 then
 		return nil
 	end
-	local to = self:nearby((from + 2) % 4)
-	local fromInst = src.block.instantTransfer
+	local near = self.near
+	local sides: { any } = near and near.sides or sidesOf(self)
+	local slot, fromInst = item.id + 1, src.block.instantTransfer
+	local to = open(self, sides, from + 2, fromInst, item, slot)
 	local canForward = to ~= nil
-		and to.team == self.team
-		and not (fromInst and to.block.instantTransfer)
-		and to:acceptItem(self, item)
 	local inv = self.block.invert == self.enabled
 
 	if not canForward or inv then
-		local a = self:nearby(Mathf.modInt(from - 1, 4))
-		local b = self:nearby(Mathf.modInt(from + 1, 4))
-		local ac = a ~= nil
-			and not (fromInst and a.block.instantTransfer)
-			and a.team == self.team
-			and a:acceptItem(self, item)
-		local bc = b ~= nil
-			and not (fromInst and b.block.instantTransfer)
-			and b.team == self.team
-			and b:acceptItem(self, item)
+		local a, b =
+			open(self, sides, from + 3, fromInst, item, slot), open(self, sides, from + 1, fromInst, item, slot)
+		local ac, bc = a ~= nil, b ~= nil
 
 		if not ac and not bc then
 			return if inv and canForward then to else nil

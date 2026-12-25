@@ -165,7 +165,7 @@ end
 local screen = Screen.new(stage.assets, playerGui, stage.images)
 TextSize.follow(playerGui, workspace)
 Interface.prepare()
-BlockRenderer.joins = true
+BlockRenderer.joins, BlockRenderer.later = true, true
 -- An indicator is four degrees wide where it stands.
 OverlayRenderer.apart = 2
 -- A world is there before all of its floor and of its small map are, and the game before the planets.
