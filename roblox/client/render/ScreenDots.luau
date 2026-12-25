@@ -3,7 +3,7 @@
 -- Shows the units on the small map (src/view/Dots), which are a step of its pane's list. They lie in a frame of their own at the step's
 -- place in the list, over what came before it and under what comes after.
 --
--- The way that a sprite takes through a SpriteFrame costs four times as much, since that has to ask of each what it is and what it lies on
+-- The way that a sprite takes through a SpriteFrame costs three times as much, since that has to ask of each what it is and what it lies on
 -- (docs/lanes/interface.md). Here a unit keeps the label it has, and its height: each has to be above the ones before it alone, so
 -- Roblox is told of another height only when one comes between.
 --

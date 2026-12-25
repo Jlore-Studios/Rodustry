@@ -607,7 +607,7 @@ function ScreenBackend.move(self: ScreenBackend, sprites: { ScreenSprite }, plac
 	end
 end
 
--- What setSize, move and finish do of an image that is turned, at once: by itself it costs a third of the three. False if it isn't on the
+-- What setSize, move and finish do of an image that is turned, in one pass over them in place of three. False if it isn't on the
 -- screen yet or repeats: then they are to do it. finish comes after it all the same, for one that is cut anew.
 function ScreenBackend.turn(
 	_self: ScreenBackend,
