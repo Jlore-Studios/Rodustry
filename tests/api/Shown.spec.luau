@@ -242,6 +242,86 @@ return keep({ Core, Vars }, {
 		assert.equal(again(turn), 0)
 	end),
 
+	["a client has the shield down that broke since it joined"] = closing(function()
+		local world = create()
+		Vars.world:tile(20, 20):setNet(Vars.content:block("force-projector"), Team.sharded, 0)
+		world:step(1)
+		world:packets("a")
+		-- One more who joins, as it is up.
+		assert.truthy(world:join({ id = "b", name = "Bo", client = true, deltas = true }))
+		assert.equal({ world:apply("b", { type = "connectConfirm" }) }, { true })
+		local joined = world:packets("b")
+		local shield = Vars.world:build(20, 20)
+		shield.broken, shield.buildup = true, shield.block.shieldHealth
+		world:step(1)
+		world:packets("b")
+		assert.equal({ world:apply("b", { type = "showBuildings", places = { pos(20, 20) } }) }, { true })
+		local sent = world:packets("b")
+		local buildup = shield.buildup
+		world:close()
+		table.clear(open)
+		local reader = Api.packetReader()
+		gameclient.play({
+			{
+				sent = joined,
+				look = function()
+					assert.equal(Vars.world:build(20, 20).broken, false)
+				end,
+			},
+			{
+				sent = sent,
+				look = function()
+					assert.equal(Vars.world:build(20, 20).broken, true)
+					assert.near(Vars.world:build(20, 20).buildup, buildup, 1)
+				end,
+			},
+		}, function(loads)
+			assert.equal(loads, 1)
+		end, function(data)
+			return reader:read(data)
+		end)
+	end),
+
+	["a belt that is turned after it was shown points where the server's does"] = closing(function()
+		local world = create()
+		assert.truthy(world:join({ id = "b", name = "Bo", client = true, deltas = true }))
+		assert.equal({ world:apply("b", { type = "connectConfirm" }) }, { true })
+		local joined = world:packets("a")
+		local show = { type = "showBuildings", places = { pos(20, 30), pos(25, 30) } }
+		-- Their own turn, and another's in the update in which they ask.
+		assert.equal({ world:apply("a", show) }, { true })
+		local turns = { type = "rotateBlock", build = { x = 20, y = 30 }, direction = true }
+		assert.equal({ world:apply("a", turns) }, { true })
+		assert.equal(
+			{ world:apply("b", { type = "rotateBlock", build = { x = 25, y = 30 }, direction = false }) },
+			{ true }
+		)
+		assert.equal({ world:apply("a", show) }, { true })
+		-- What may be lost goes its own way, which is behind here (roblox/server/Link).
+		local sent: { any }, loose: { any } = {}, {}
+		for _, one in world:packets("a") do
+			table.insert(if one.reliable then sent else loose, one)
+		end
+		table.move(loose, 1, #loose, #sent + 1, sent)
+		assert.equal({ Vars.world:build(20, 30).rotation, Vars.world:build(25, 30).rotation }, { 1, 3 })
+		world:close()
+		table.clear(open)
+		local reader = Api.packetReader()
+		gameclient.play({
+			{ sent = joined },
+			{
+				sent = sent,
+				look = function()
+					assert.equal({ Vars.world:build(20, 30).rotation, Vars.world:build(25, 30).rotation }, { 1, 3 })
+				end,
+			},
+		}, function(loads)
+			assert.equal(loads, 1)
+		end, function(data)
+			return reader:read(data)
+		end)
+	end),
+
 	["what a client asks is checked"] = closing(function()
 		local world = create()
 		assert.truthy(world:join({ id = "b", name = "Bo" }))

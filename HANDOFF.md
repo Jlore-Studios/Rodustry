@@ -135,6 +135,12 @@ above all. What shows that Part 1 is complete:
    Both and #640 together, in Studio in turns with the main before them, two runs each, in ms an update of the server: the fight 5.48 and 5.61 before, 5.27 and 4.83 after; the crowd 14.2 and 18.1 before, 13.6 and 13.6 after.
    **Who joins stops the server for what is written, and the packing goes on beside the game** (#640, `src/net/WorldJobs`, `world:packets(id, enough)`). In Studio with two players the longest update as one is sent sector 27 is
    515 to 621 ms where it was 1,292 to 1,721, and the updates of the five seconds after it take some 20 ms more. In a new round of Hex PvP it is 62 to 67 ms. `docs/lanes/entry.md` has what is left of it.
+   **A slow client keeps up with the server's clock** (#654, `Longer`, `LongFrames`; `Longer.LONGEST = 4 / 60` turns it off). A frame that comes late holds all the time that went by, up to 16 ticks, and the player's own unit and the belts have it in parts of four.
+   In Studio, over the crowd of 401, a client held to 8 to 11 frames a second has its clock at 0.89 and 0.91 of the server's where it was 0.49 and 0.64. The player's own ship flies 305 and 357 units in two seconds, as on a fast client (314 and 353), where it flew 164 and 135.
+   Nobody has walked along a wall with it yet, nor played it on a phone.
+   **A belt that is turned as it comes to the view turns once, and a force projector shows whether its shield is up** (#656).
+   **Sliding a crowd's sprites gave nothing** (#655, not merged): by turns 32.0 and 39.1 frames a second with it, 33.0 and 37.1 without. A crowd's world is drawn anew only 5 to 6 times a second in Studio (`Slow`), so new pictures a second are what to raise there, and the
+   units' own update is the largest part of the script: 6.7 of 20 ms.
    **The units of a crowd are drawn in one loop** (#652, `Pictures.join` and `spread`, `DrawList.File`; `Stage.FILES = false` turns it off). In Studio a crowd of 401 has 42.0 frames a second and 9.8 ms of script where main has 37.5 and 38.8,
    and 12.0 and 11.5 ms; the usual fight gains next to nothing there. What is left of the crowd's script, by shares: the units' own simulation 30 in 100, moving sprites 44, the interface 13.
    **Who goes straight into a world asks for it before the interface is made** (#651, `HostNet.ahead`). In Studio, where server and client share a core, the first level comes 0.2 s sooner on average of two runs each, which is within
