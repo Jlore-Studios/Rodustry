@@ -117,7 +117,8 @@ end
 
 function Breaks.beside(run: () -> (), seconds: number?)
 	table.insert(works, { run = run, share = seconds or Breaks.SHARE })
-	if worker ~= nil then
+	if worker ~= nil and coroutine.status(worker) ~= "dead" then
+		-- Roblox can have ended it, for a piece of work of many seconds.
 		return
 	end
 	task.spawn(function()

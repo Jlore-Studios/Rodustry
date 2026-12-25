@@ -25,6 +25,8 @@
 --
 --   pace:hurry()              the player pressed something: the game has all of its budget until the frame that hears it is over
 --   pace.eager                whether it has that now anyway. The host sets it
+--   pace.died                 what is to be done after Roblox ended a frame's thread, as it does with one that runs for many seconds
+--                             ("Script timeout"): nothing in the thread can catch that. The next one begins all the same. The host sets it
 local Breaks = require("./Breaks")
 local Share = require("./Share")
 
@@ -91,6 +93,7 @@ export type Pace = typeof(setmetatable(
 		-- Whether a press waits to be heard, or its frame is under way.
 		hurries: "asked" | "heard" | nil,
 		eager: (() -> boolean)?,
+		died: (() -> ())?,
 		-- Whether this one of Roblox's frames gives the game all of its budget for one of the two.
 		full: boolean,
 	},
@@ -126,6 +129,7 @@ function Pace.new(run: (seconds: number) -> (), between: (seconds: number, at: n
 		ended = 0,
 		hurries = nil :: any,
 		eager = nil :: any,
+		died = nil :: any,
 		full = false,
 	}, Pace)
 end
@@ -188,6 +192,13 @@ function Pace.step(self: Pace, seconds: number)
 	self.time += seconds
 	self.seconds = seconds
 	self.sliced = Pace.BUDGET ~= math.huge
+	if self.thread ~= nil and coroutine.status(self.thread) == "dead" then
+		-- A frame that is over has said so (frame). This one can't have.
+		self.thread, self.hurries = nil, nil
+		if self.died ~= nil then
+			self.died()
+		end
+	end
 	local thread = self.thread
 	if thread == nil or Breaks.waits(thread) then
 		self.owed += seconds

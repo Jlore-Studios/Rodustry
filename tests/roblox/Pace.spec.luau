@@ -25,6 +25,8 @@ type Played = {
 	-- So much time goes by in the script.
 	work: (seconds: number) -> (),
 	run: () -> (),
+	-- From here on no fault is caught.
+	uncaught: () -> (),
 }
 
 -- A pace whose game does what `run` does, by a clock that goes on by work() alone.
@@ -36,9 +38,19 @@ local function played(): Played
 			return clock
 		end,
 	}
+	local catches = true
+	world.xpcall = function(run: (...any) -> ...any, handler: any, ...: any): (boolean, ...any)
+		if catches then
+			return xpcall(run, handler, ...)
+		end
+		return true, run(...)
+	end
 	local Pace, Breaks = world.load("roblox/client/Pace"), world.load("roblox/client/Breaks")
 	local self: any = { Pace = Pace, Breaks = Breaks, runs = {}, frames = {}, said = {} }
 	self.run = function() end
+	function self.uncaught()
+		catches = false
+	end
 	function self.work(seconds: number)
 		clock += seconds
 	end
@@ -379,6 +391,74 @@ local tests: { [string]: () -> () } = {
 			assert.equal(faults, 1)
 			assert.truthy(#it.runs >= 5, tostring(#it.runs))
 		end
+	end,
+
+	["a frame that Roblox ended, as one of many seconds, is followed by the next one, in slices and whole"] = function()
+		for _, budget in { 0.006, math.huge } do
+			local it = played()
+			it.Pace.BUDGET = budget
+			local ended = 0
+			it.pace.died = function()
+				ended += 1
+			end
+			it.run = function()
+				it.Breaks.slice()
+				it.work(0.007)
+				it.Breaks.slice()
+				if #it.runs == 1 then
+					it.work(27.8)
+					error("Script timeout: exhausted allowed execution time")
+				end
+			end
+			-- Nothing in the thread catches that one: it goes on until the thread is over.
+			it.uncaught()
+			local faults = 0
+			for _ = 1, 10 do
+				-- As RenderStepped does it: each time in a thread.
+				if not coroutine.resume(coroutine.create(it.step)) then
+					faults += 1
+				end
+			end
+			assert.equal({ faults, ended }, { 1, 1 })
+			assert.truthy(#it.runs >= 5, tostring(#it.runs))
+		end
+	end,
+
+	["work beside the frames that Roblox ended is followed by the next"] = function()
+		local world = host.new()
+		local waits: { thread } = {}
+		world.task = {
+			wait = function()
+				table.insert(waits, coroutine.running())
+				coroutine.yield()
+			end,
+			spawn = function(run: () -> ())
+				coroutine.resume(coroutine.create(run))
+			end,
+		}
+		world.xpcall = function(run: (...any) -> ...any, _: any, ...: any): (boolean, ...any)
+			return true, run(...)
+		end
+		local Breaks = world.load("roblox/client/Breaks")
+		local done = 0
+		local function goOn()
+			for _ = 1, 5 do
+				local all = waits
+				waits = {}
+				for _, thread in all do
+					coroutine.resume(thread)
+				end
+			end
+		end
+		Breaks.beside(function()
+			error("Script timeout: exhausted allowed execution time")
+		end)
+		goOn()
+		Breaks.beside(function()
+			done += 1
+		end)
+		goOn()
+		assert.equal(done, 1)
 	end,
 
 	["if each frame has a piece that no slice has room for, it is whole in the end"] = function()
