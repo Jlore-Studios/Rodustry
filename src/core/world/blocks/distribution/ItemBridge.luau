@@ -717,6 +717,7 @@ local function accepts(self: any, source: any): boolean
 	end
 	return answer
 end
+ItemBridge.accepts = accepts
 
 function ItemBridgeBuild.acceptItem(self: any, source: any, _item: any): boolean
 	local block = self.block

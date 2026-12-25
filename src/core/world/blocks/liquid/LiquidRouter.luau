@@ -7,6 +7,7 @@
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Idle = require("../../../entities/Idle")
 local LiquidBlock = require("./LiquidBlock")
+local LiquidFlow = require("./LiquidFlow")
 local Num = require("../../../java/Num")
 
 local f32 = Num.f32
@@ -61,6 +62,11 @@ function LiquidRouterBuild.idleFor(self: any, updated: boolean?): number
 	return if self.enabled and Idle.still(self, self.liquids:current(), 2) then Idle.steady(self) else 0
 end
 
+-- Its update as LiquidFlow does it, while it only passes liquid on.
+function LiquidRouterBuild.flowFor(self: any): LiquidFlow.Flow?
+	return if self.updateTile == LiquidRouterBuild.updateTile then LiquidFlow.ofRouter(self) else nil
+end
+
 function LiquidRouterBuild.draw(self: any)
 	local block, liquids = self.block, self.liquids
 	Draw.rect(block.bottomRegion, self.x, self.y)
@@ -83,6 +89,7 @@ function LiquidRouterBuild.acceptLiquid(self: any, _source: any, liquid: any): b
 	return self.liquids:current() == liquid or self.liquids:currentAmount() < f32(0.2)
 end
 Idle.acceptingLiquid(LiquidRouterBuild.acceptLiquid)
+LiquidFlow.accepting(LiquidRouterBuild.acceptLiquid)
 
 -- Whether x is a LiquidRouter: its class, or a superclass of its class, is LiquidRouter.
 function LiquidRouter.instanceOf(x: any): boolean

@@ -148,7 +148,7 @@ local function updateAwake(self: EntityGroup, idle: Idle.Idle, filter: Filter?)
 	end
 	Idle.begin(idle)
 	local array, untils, clock, pass = self.array, idle.untils, idle.clock, idle.pass
-	local check, draws = Idle.check, idle.draws
+	local check, draws, pour = Idle.check, idle.draws, Idle.pour :: any
 	-- only a filter has anyone wait
 	local holds, froms = if filter ~= nil then idle.holds else nil, idle.froms
 	-- a client goes over those that are live, and turn is where it is among them
@@ -199,6 +199,24 @@ local function updateAwake(self: EntityGroup, idle: Idle.Idle, filter: Filter?)
 					continue
 				end
 				-- it isn't there any more, and has an update of its own
+				till = 0
+			end
+			local flow = idle.pours[place]
+			if flow then
+				if check == nil and filter == nil then
+					idle.at = place
+					local done, still = pour(idle, flow, place)
+					if done then
+						if still and (pass + place) % every < 1 and untils[place] > 0 then
+							Idle.calm(idle, item, place)
+						end
+						self.indexField += 1
+						continue
+					end
+				end
+				idle.at = place - 1
+				Idle.settle(idle, item, place)
+				Idle.stand(idle, place, true)
 				till = 0
 			end
 		end

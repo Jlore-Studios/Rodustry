@@ -8,6 +8,7 @@ local BlockGroup = require("../../meta/BlockGroup")
 local Env = require("../../meta/Env")
 local Idle = require("../../../entities/Idle")
 local ItemBridge = require("../distribution/ItemBridge")
+local LiquidFlow = require("./LiquidFlow")
 local Num = require("../../../java/Num")
 
 local f32 = Num.f32
@@ -75,6 +76,19 @@ function LiquidBridgeBuild.catchUpDump() end
 function LiquidBridgeBuild.doDump(self: any)
 	flowed = if self:dumpLiquid(self.liquids.currentField, 1) then self.id else -1
 end
+
+-- Its update as LiquidFlow does it, while it only passes liquid on. It has ItemBridgeBuild's acceptLiquid.
+function LiquidBridgeBuild.flowFor(self: any): LiquidFlow.Flow?
+	return if self.updateTile == LiquidBridgeBuild.updateTile then LiquidFlow.ofBridge(self) else nil
+end
+LiquidFlow.accepting(LiquidBridgeBuild.acceptLiquid, function(self: any, source: any): boolean
+	-- one that is turned off, or on again, tells whoever goes by its links (Idle.changed)
+	local block = self.block
+	return block.hasLiquids
+		and self.team == source.team
+		and (not block.noAcceptDisabled or self.enabled)
+		and ItemBridge.accepts(self, source)
+end)
 
 -- Whether x is a LiquidBridge: its class, or a superclass of its class, is LiquidBridge.
 function LiquidBridge.instanceOf(x: any): boolean

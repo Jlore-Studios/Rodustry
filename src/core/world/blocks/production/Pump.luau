@@ -21,6 +21,7 @@ local Env = require("../../meta/Env")
 local Idle = require("../../../entities/Idle")
 local LAccess = require("../../../logic/LAccess")
 local LiquidBlock = require("../liquid/LiquidBlock")
+local LiquidFlow = require("../liquid/LiquidFlow")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Stat = require("../../meta/Stat")
@@ -247,6 +248,11 @@ function PumpBuild.idleFor(self: any): number
 		return 0
 	end
 	return Idle.steady(self)
+end
+
+-- Its update as LiquidFlow does it, while it only pumps.
+function PumpBuild.flowFor(self: any): LiquidFlow.Flow?
+	return if self.updateTile == PumpBuild.updateTile then LiquidFlow.ofPump(self) else nil
 end
 
 function PumpBuild.warmup(self: any): number

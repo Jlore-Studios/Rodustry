@@ -19,6 +19,7 @@ local Fx = require("../../../content/Fx")
 local Idle = require("../../../entities/Idle")
 local LAccess = require("../../../logic/LAccess")
 local Layer = require("../../../graphics/Layer")
+local LiquidFlow = require("../liquid/LiquidFlow")
 local Liquids = require("../../../content/Liquids")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
@@ -227,6 +228,10 @@ function SolidPumpBuild.idleFor(self: any): number
 		return 0
 	end
 	return Idle.steady(self)
+end
+
+function SolidPumpBuild.flowFor(self: any): LiquidFlow.Flow?
+	return if self.updateTile == SolidPumpBuild.updateTile then LiquidFlow.ofSolidPump(self) else nil
 end
 
 function SolidPumpBuild.catchUp(self: any, idle: any, from: number, to: number)

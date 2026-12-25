@@ -155,6 +155,8 @@ BuildingComp.fields = {
 	lastDamageTime = -300,
 	timeScale = 1,
 	timeScaleDuration = 0,
+	-- Not in upstream: its Flow while it only passes its liquid on (LiquidFlow.luau), or false.
+	pours = false,
 	dumpAccum = 0,
 	sleeping = false,
 	sleepTime = 0,
@@ -258,6 +260,10 @@ end
 local function proximityChanged(entity: any)
 	if entity.near then
 		entity.near = false
+	end
+	if entity.pours then
+		-- it gives its liquid by what it knew of them
+		Idle.wake(entity)
 	end
 end
 BuildingComp.proximityChanged = proximityChanged

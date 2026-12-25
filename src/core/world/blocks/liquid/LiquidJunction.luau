@@ -79,6 +79,12 @@ local function behind(self: any, source: any): any
 	return next
 end
 
+-- Who gets what `source` gives it, if whoever follows it and that one is told of any change, or nil.
+function LiquidJunctionBuild.leadsTo(self: any, source: any): any
+	local next = if self.enabled then behind(self, source) else nil
+	return if next ~= nil and self.proximity:contains(next) then next else nil
+end
+
 function LiquidJunctionBuild.getLiquidDestination(self: any, source: any, liquid: any): any
 	if not self.enabled then
 		return self
