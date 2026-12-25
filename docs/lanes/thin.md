@@ -76,6 +76,17 @@ real phone.
 With the wave of 400 units a client hears of 335 in each long frame. Three pairs in turns, in thousandths of a yardstick for a tick of the game: `NetClient.entitySnapshot` 1849, 1526 and 1816 to 588, 719 and 646, and
 the whole frame 8527, 7394 and 8591 to 5721, 6621 and 6513. `SnapshotReads.spec` holds it to the fields' own readers for every kind of unit.
 
+### A late client's turrets look less often for a better target (`src/view/Turrets`)
+
+A turret looks through all enemies in its range every 20 ticks, though it has a good target. In the wave of 400 all of them have one, and at a late client's pace that search is 60 in 100 of `updateBuildings`. While the client
+is late one with a target looks once in 60 ticks (`Turrets.LOOK`): `newTargetInterval`, which is upstream's own word for it, is raised for the blocks that are seen, and set back after. One without a target looks as ever.
+
+On and off in one game, in frames of some 8 ticks, 12 rounds in three runs: the whole frame took 0.89 (0.92 0.79 0.85 0.86, 1.01 0.95 0.98 0.88, 0.89 0.85 0.89 0.89). In the first two runs `updateBuildings` took 0.66 of what it
+did, which is 4.5 in 100 of the script, and there were 2.7 searches in a frame, not 5.9. In sector 27's crowd it gains nothing (1.02, 1.09, 1.02): the search is 0.4 of 17 there. With 60 frames a second the frame
+would take 0.97, so a fast client doesn't do it. It begins and ends with the longer frames, at 45 and 35 ms.
+
+`Turrets.seldom` switches it for a measure in one running game: true, false, or nil for as the client is late.
+
 ## Tried, and left out
 
 A pull request has to gain 4 in 100 of its scene. Nothing below did.
@@ -116,14 +127,15 @@ In the crowd, in steps of 15 ticks, each left out for four rounds between two me
 |---|---|---|
 | what bullets and their splashes do to whom they hit | 0.95 | 1.02 0.91 1.00 0.89 |
 | what beams do to whom they hit (`Damage.collideLine`) | 1.04 | 1.05 1.04 0.95 1.03 |
-| turrets' shots | 1.02 | 1.03 0.99 1.01 1.16 |
 | bullets and units that meet (`collideEntityGroup`) | 1.00 | 1.01 0.89 1.11 0.98 |
 | three of four of the minimap's pictures | 1.04 | 1.03 1.15 1.05 0.98 |
 | buildings in view wait as those out of view do (`FarBuildings`) | 1.00 | 0.98 1.00 1.05 |
-| all of these and flak's looking about, turrets' searches | 0.83 | 0.98 0.83 0.83 |
+| all of these and flak's looking about | 0.83 | 0.98 0.83 0.83 |
 
 In the wave of 400 units, while there are 400 (it is beaten after some 2,500 ticks, and what is measured after that says nothing):
 
 - **A repair field that has nobody to repair doesn't search.** `RepairFieldAbility.update` is an eighth of the wave's frame by the profile. A list of who is hurt, made once a frame, spared the search where nobody near is,
   and left every number as upstream's does. The old way back in its place took 1.02 (1.02 1.01 0.94 1.07 1.08): 2 in 100. Mostly somebody near **is** hurt, and a nova then looks again every 20 ticks.
-- **A turret that has a target doesn't look for a better one**: 1.00 and 1.23 of the frame, in the two rounds that count.
+
+Two rows that stood here, on turrets' shots and on a turret that keeps its target, were void: a turret's class has its own copy of what it inherits, so a method that was replaced in `TurretBuild` was never called. The second
+turned out to be worth it (above). Turrets' shots haven't been measured.
