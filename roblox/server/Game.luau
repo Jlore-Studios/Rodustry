@@ -249,7 +249,8 @@ export type Game = typeof(setmetatable(
 		dated: number,
 		-- Who was kicked, by their id: how long they stay out, in the clock's seconds. For ever, if they were banned.
 		out: { [string]: number },
-		-- The worlds that are still to be packed for who joined, in their order, and the thread that is at the first of them.
+		-- What is still to run a bit after each update, in its order: packing the world for who joined, and a campaign's save. And the thread that
+		-- is at the first of it.
 		packs: { () -> () },
 		packing: thread?,
 		-- In the order they came.
@@ -698,7 +699,7 @@ local function callVote(self: Game, id: string, intent: any): (boolean, string?)
 	return called, why
 end
 
--- Packs the worlds that wait for it (World.packLater) for so many seconds.
+-- Goes on with what waits (World.packLater, Game.later) for so many seconds.
 local function pack(self: Game, seconds: number)
 	local clock = self.options.clock
 	local till = clock() + seconds
@@ -720,6 +721,12 @@ local function pack(self: Game, seconds: number)
 		end
 	until #self.packs == 0 or clock() >= till
 	Api.setRest(nil)
+end
+
+-- Runs this after the updates, some ms after each. It reads nothing of the game, and calls Api's rests. If the world ends first, it never runs, or
+-- not to its end.
+function Game.later(self: Game, run: () -> ())
+	table.insert(self.packs, run)
 end
 
 -- What waited to be packed was of a world that is gone.

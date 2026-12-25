@@ -817,7 +817,10 @@ function Control.dispose(self: Control)
 		and not state.gameOver
 	then
 		local ok, err = pcall(function()
-			SaveIO.save(Vars.control.saves:getCurrent().file)
+			local current = Vars.control.saves:getCurrent()
+			-- What waits to be deflated is older.
+			current.raw = nil
+			SaveIO.save(current.file)
 			Core.settings:forceSave()
 			Log.info("Saved on exit.")
 		end)

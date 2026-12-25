@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/game/Saves.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a save's date is in UTC unless the host says how to write one; a headless game draws no pictures of its saves.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a save's date is in UTC unless the host says how to write one; a headless game draws no pictures of its saves; an autosave is deflated beside a host's frames (saveBeside).
 
 -- A client's saves: the list of them, the one that is played, autosaving, and which save is which sector's.
 --
@@ -11,7 +11,9 @@
 --     Core.executor, which does what it is given there and then.
 --   - Java's DateFormats know the device's language and time zone. Here dateFormat, and nameFormat for Control, are
 --     functions of a time for a host to replace, and without one a date is as Java writes it in English and UTC.
+local ByteArrayInputStream = require("../java/ByteArrayInputStream")
 local Core = require("../arc/Core")
+local DataInputStream = require("../java/DataInputStream")
 local Events = require("../arc/Events")
 local EventType = require("./EventType")
 local Fi = require("../arc/files/Fi")
@@ -29,9 +31,11 @@ local SectorInfo = require("./SectorInfo")
 local Seq = require("../arc/struct/Seq")
 local Strings = require("../arc/util/Strings")
 local Texture = require("../arc/graphics/Texture")
+local Threads = require("../arc/util/Threads")
 local Throwable = require("../java/Throwable")
 local Time = require("../arc/util/Time")
 local Vars = require("../Vars") :: any
+local Zlib = require("../java/Zlib")
 
 local State = GameState.State
 
@@ -49,6 +53,8 @@ export type SaveSlot = typeof(setmetatable(
 		-- A SaveMeta, once the save is read or written.
 		meta: any,
 		outer: any,
+		-- What the file is to have, not deflated yet (capture), or nil if it has the last that was saved. Not upstream's.
+		raw: buffer?,
 	},
 	SaveSlot
 ))
@@ -181,6 +187,10 @@ type Remap = {
 
 function Saves.load(self: Saves)
 	local saves = self.saves
+	for _, slot: SaveSlot in saves do
+		-- The files may be others now.
+		slot.raw = nil
+	end
 	saves:clear()
 
 	Vars.saveDirectory:walk(function(file: Fi.Fi)
@@ -335,7 +345,7 @@ function Saves.update(self: Saves)
 		if self.time > Core.settings:getInt("saveinterval") * 60 and not Vars.disableSave then
 			self.saving = true
 
-			local ok, err = pcall(current.save, current)
+			local ok, err = pcall(current.saveBeside, current)
 			if not ok then
 				Log.errThrowable(Throwable.of(err))
 			end
@@ -421,7 +431,10 @@ function Saves.deleteAll(self: Saves)
 end
 
 function SaveSlot.new(outer: any, file: Fi.Fi): SaveSlot
-	return setmetatable({ file = file, requestedPreview = false, meta = nil :: any, outer = outer }, SaveSlot)
+	return setmetatable(
+		{ file = file, requestedPreview = false, meta = nil :: any, outer = outer, raw = nil :: buffer? },
+		SaveSlot
+	)
 end
 
 local function index(self: SaveSlot): string
@@ -437,7 +450,8 @@ local function loadPreviewFile(self: SaveSlot): Fi.Fi
 	return file:sibling(file:name() .. ".spreview")
 end
 
-local function savePreview(self: SaveSlot)
+-- beside: a bit in each of the host's frames, if it can.
+local function savePreview(self: SaveSlot, beside: boolean?)
 	-- Upstream's server keeps no slots. Ours does, a campaign's, and has no minimap to take a picture of.
 	if Vars.headless then
 		return
@@ -445,20 +459,32 @@ local function savePreview(self: SaveSlot)
 	if Core.assets:isLoaded(loadPreviewFile(self):path()) then
 		Core.assets:unload(loadPreviewFile(self):path())
 	end
-	Core.executor:submit(function(): any
+	local function write(pixmap: any?): any
 		local ok, err = pcall(function()
-			previewFile(self):writePng(Vars.renderer.minimap:getPixmap())
+			previewFile(self):writePng(pixmap or Vars.renderer.minimap:getPixmap())
 			self.requestedPreview = false
 		end)
 		if not ok then
 			Log.errThrowable(Throwable.of(err))
 		end
 		return nil
-	end)
+	end
+	if beside then
+		-- As it is now: the world may be another by then.
+		local ok, pixmap = pcall(function(): any
+			return Vars.renderer.minimap:getPixmap():copy()
+		end)
+		Threads.beside(function()
+			write(if ok then pixmap else nil)
+		end)
+	else
+		Core.executor:submit(write)
+	end
 end
 
 -- Loads the save, into the world unless another context is given.
 function SaveSlot.load(self: SaveSlot, context: any?)
+	self:settle()
 	local ok, err = pcall(function()
 		SaveIO.load(self.file, context)
 		self.meta = SaveIO.getMeta(self.file)
@@ -474,6 +500,7 @@ end
 function SaveSlot.save(self: SaveSlot)
 	local prev = self.outer.totalPlaytime
 
+	self.raw = nil
 	SaveIO.save(self.file)
 	self.meta = SaveIO.getMeta(self.file)
 	if Vars.state:isGame() then
@@ -482,6 +509,54 @@ function SaveSlot.save(self: SaveSlot)
 
 	self.outer.totalPlaytime = prev
 	savePreview(self)
+end
+
+-- Not upstream's: takes the world as it is now, so that the slot is what save() makes it, and returns it for the file, which stays as it was. Whoever
+-- calls it hands what it returns to store(), deflated, or settle() does.
+function SaveSlot.capture(self: SaveSlot): buffer
+	local prev = self.outer.totalPlaytime
+
+	local raw = SaveIO.capture()
+	self.meta = SaveIO.getMeta(DataInputStream.new(ByteArrayInputStream.new(raw)))
+	if Vars.state:isGame() then
+		self.outer.current = self
+	end
+
+	self.outer.totalPlaytime = prev
+	self.raw = raw
+	return raw
+end
+
+-- Not upstream's: the file has what capture() returned, unless something newer came since.
+function SaveSlot.store(self: SaveSlot, raw: buffer, deflated: buffer)
+	if self.raw == raw then
+		self.raw = nil
+		SaveIO.saveBytes(self.file, deflated)
+	end
+end
+
+-- Not upstream's: the file is the last that was saved. Whoever reads it calls this first.
+function SaveSlot.settle(self: SaveSlot)
+	if self.raw ~= nil then
+		self:store(self.raw, Zlib.deflate(self.raw))
+	end
+end
+
+-- Not upstream's: save(), whose longest part a host has beside its frames (Threads.beside). Without such a host it is done at once.
+function SaveSlot.saveBeside(self: SaveSlot)
+	local raw = self:capture()
+	Threads.beside(function()
+		if self.raw ~= raw then
+			return
+		end
+		local ok, err = pcall(function()
+			self:store(raw, Zlib.deflate(raw))
+		end)
+		if not ok then
+			Log.errThrowable(Throwable.of(err))
+		end
+	end)
+	savePreview(self, true)
 end
 
 function SaveSlot.previewTexture(self: SaveSlot): any
@@ -578,6 +653,7 @@ function SaveSlot.hasExternalAssets(self: SaveSlot): boolean
 end
 
 function SaveSlot.importFile(self: SaveSlot, from: Fi.Fi)
+	self.raw = nil
 	local ok, err = pcall(function()
 		from:copyTo(self.file)
 		if previewFile(self):exists() then
@@ -597,6 +673,7 @@ function SaveSlot.exportFile(self: SaveSlot, to: Fi.Fi)
 			options.embedAssets = true
 			SaveIO.write(to, options)
 		else
+			self:settle()
 			self.file:copyTo(to)
 		end
 	end)
@@ -606,6 +683,7 @@ function SaveSlot.exportFile(self: SaveSlot, to: Fi.Fi)
 end
 
 function SaveSlot.delete(self: SaveSlot)
+	self.raw = nil
 	local backup = SaveIO.backupFileFor(self.file)
 	if backup:exists() then
 		backup:delete()
