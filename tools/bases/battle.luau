@@ -9,6 +9,8 @@
 -- The scene is that of tools/bases/fight.txt: `units` of them at the most crowded place, two of five the player's, among turrets that shoot
 -- at them. None dies and nothing is destroyed, unless --mortal is 1. The world is the same in every run, and its hash is printed.
 --
+-- With --units 0 nobody comes and no rule is changed: the sector as it is by itself after `settle` ticks (tools/bases/long.luau).
+--
 -- With --late 1 every third update is two ticks long, as a server's are that has 45 a second.
 --
 -- seconds: ms a tick in each second, the long ones too, and how many rest. It has no clock but the one around a tick, and interprets everything.
@@ -185,7 +187,9 @@ host.closing(function()
 	end
 
 	second("before")
-	scene(load, number("units"), number("mortal") ~= 0)
+	if number("units") > 0 then
+		scene(load, number("units"), number("mortal") ~= 0)
+	end
 	local seconds = number("seconds")
 	-- The first one says what comes at once, the others what stays. Whoever needs clocks has them after that.
 	if by == "seconds" then
