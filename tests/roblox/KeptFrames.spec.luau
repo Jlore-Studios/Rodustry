@@ -428,7 +428,7 @@ local tests = {
 		-- As many sprites on top of each other under each cover as counts says, and the last ones above them all.
 		local x = 0
 		local function fill(levels: any, counts: { number }): (number, { number })
-			local at = {}
+			local covers = {}
 			levels:within(x - 100, -100, x + 100, 100)
 			levels:clear()
 			for i, count in counts do
@@ -436,10 +436,10 @@ local tests = {
 					levels:place(0, 0, 4, 2 + i / 4, 0)
 				end
 				if i < #counts then
-					table.insert(at, levels:over(nil, i))
+					table.insert(covers, levels:over(nil, i))
 				end
 			end
-			return levels.top, at
+			return levels.top, covers
 		end
 		local rand = require("../../src/core/arc/math/Rand").new(7) :: any
 		local steady = Levels.new(8, 4, true)
@@ -450,7 +450,7 @@ local tests = {
 		local countsBefore, topBefore = table.clone(counts), 0
 		-- How far the camera goes in a frame.
 		local moving = 9
-		local function step()
+		local function advance()
 			x += moving
 			local tight, more = 0, 0
 			for i, count in counts do
@@ -458,18 +458,18 @@ local tests = {
 				more += math.max(0, count - countsBefore[i])
 			end
 			countsBefore = table.clone(counts)
-			local top, at = fill(steady, counts)
+			local top, covers = fill(steady, counts)
 			local _, tightAt = fill(Levels.new(8, 4), counts)
 			-- What is more above a cover than in the last frame isn't known as that is placed, and the frame that first goes above the
 			-- ceiling may have all its room and its sprites' too: only until the next one.
 			local first = if topBefore <= 160 then 24 else 0
 			topBefore = top
 			assert.truthy(top <= math.max(160 + more + first, tight + 64), `{top} for {tight}, {more} more`)
-			for i, level in at do
+			for i, level in covers do
 				moves += if before[i] ~= nil and before[i] ~= level then 1 else 0
 				tightMoves += if tightBefore[i] ~= nil and tightBefore[i] ~= tightAt[i] then 1 else 0
 			end
-			before, tightBefore = at, tightAt
+			before, tightBefore = covers, tightAt
 			highest = math.max(highest, top)
 			return top, tight
 		end
@@ -480,7 +480,7 @@ local tests = {
 						counts[i] = math.clamp(counts[i] + rand:randomInt(-6, 6), least, most)
 					end
 				end
-				step()
+				advance()
 			end
 		end
 		walk(3000, 0, 45)
@@ -494,13 +494,13 @@ local tests = {
 		local calm = { 1, 1, 1, 6, 1, 1, 35, 28 }
 		local function peak(least: number)
 			counts = { 1, 1, 1, 10, 1, 1, 160, 20 }
-			step()
+			advance()
 			counts = table.clone(calm)
 			moving = 0
 			local last = math.huge
 			for frame = 1, 1000 do
 				moves = 0
-				local top, tight = step()
+				local top, tight = advance()
 				assert.equal(tight, 81)
 				assert.truthy(top <= last, "it only comes down")
 				last = top
