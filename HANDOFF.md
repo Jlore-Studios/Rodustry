@@ -104,7 +104,11 @@ day before, and has two grave faults that v0.1.2 fixes. What shows that Part 1 i
    and one of 100 on average: 400 new sprites come in a frame at most (#628). What is left of it is Roblox's.
    **A server in sector 27 is the largest thing left** (Studio, interpreted, one player who does nothing, 2026-12-25 UTC): an update takes 32 to 46 ms in the first minute and 50 to 78 after four to six,
    so there are 25 updates a second and later 12 to 18, each of them for as many ticks as passed. The buildings have 82 in 100 of it at first, 1,750 of 14,833 awake; later 2,300 to 2,700 are, and
-   the enemy's factories have made 60 units. `longsector` and `update27` have that.
+   the enemy's factories have made 60 units. `longgame` has that.
+   **Liquids there cost less now** (#633): some 1,000 routers, bridges, pumps and extractors that only pass liquid on do just their flow, from a flat list. The new way was turned on and off in one game in Studio, seven to
+   eleven minutes in, 14 rounds of 4 turns: 56.6 to 51.9 ms an update (0.87 to 0.97 of it in each round), and the buildings' part 41.7 to 37.5. In the first six minutes the same by turns of 10 s, 70 to 66 with more noise.
+   Lune's measurement from the start of the game has 0.85. `docs/lanes/update27.md` says why nothing else there is worth 5 in 100.
+   **Open, and small:** a secret name of upstream's (Serpulo's sector 27) is in Canadian syllabics, which its font has and Roblox's doesn't: a player sees ten Roblox logos in "Sector ... lost!".
    **A long fight in sector 27** (#612, 600 units in six waves, five minutes, the camera going round): the client's memory comes back to
    373 to 386 MB each time that Roblox collects, also after the fight. One run with the fix, none without it.
    **Fixed on the way:** eight snapshots failed to be read in #615's run (`IdleSync`, a building whose boost had ended on the server but not yet on
