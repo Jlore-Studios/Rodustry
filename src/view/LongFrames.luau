@@ -1,7 +1,7 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- A late client's game takes few long steps (roblox/client/Slow): each costs hardly more than a short one, so its clock keeps up with the
--- server's. Where a unit of others is, and what a crafter has made, is as well worked out in one step of twelve ticks as in three
+-- A frame of a late client's game holds all the time that went by (roblox/client/Longer). It costs hardly more for it, and the clock keeps up with
+-- the server's. Where a unit of others is, and what a crafter has made, is as well worked out in one step of twelve ticks as in three
 -- of four. But not where the player's own unit goes and what it does, nor how many items a belt passes, which is one in an update at most.
 -- Those have the time of a long frame in parts of PART ticks at most, as long as an upstream client's longest frame.
 --
