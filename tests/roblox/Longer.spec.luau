@@ -8,7 +8,9 @@ local Vars = require("../../src/core/Vars") :: any
 
 -- The module on a client that is in a server's game, or isn't, and what runs it: frames that come so often, of which the game has that
 -- part, for so many seconds. It says each step that it came to meanwhile. apart: how far apart the game's frames are.
-local function setup(alone: boolean?): (any, any, (fps: number, part: number, seconds: number, apart: number?) -> string)
+local function setup(
+	alone: boolean?
+): (any, any, (fps: number, part: number, seconds: number, apart: number?) -> string)
 	local world = host.new()
 	Vars.net = {
 		client = function(): boolean
@@ -36,7 +38,10 @@ return keep({ Vars }, {
 	["late frames make the steps longer, one after another, and time to spare makes them short again"] = function()
 		local Longer, world, run = setup()
 		local Pace = world.load("roblox/client/Pace")
-		assert.equal({ run(60, 0.4, 20, 0.03), Longer.limit(), Longer.longest() }, { "", Pace.LIMIT, Pace.LONGEST } :: any)
+		assert.equal(
+			{ run(60, 0.4, 20, 0.03), Longer.limit(), Longer.longest() },
+			{ "", Pace.LIMIT, Pace.LONGEST } :: any
+		)
 		assert.equal(run(22, 0.6, 1.2), "1")
 		assert.equal(Longer.limit(), Longer.STEPS[1])
 		assert.equal(run(22, 0.6, 10), "23")
