@@ -12,6 +12,7 @@
 --   eye:plain()                 the same moment from nothing
 local roblox: any = require("@lune/roblox")
 
+local Bits = require("../../src/core/arc/struct/Bits") :: any
 local BlockRenderer = require("../../src/core/graphics/BlockRenderer") :: any
 local Core = require("../../src/core/arc/Core") :: any
 local Draw = require("../../src/core/arc/graphics/g2d/Draw") :: any
@@ -144,7 +145,31 @@ function Eye.new(options: Options): any
 	self.images = Images.new(world, options.real)
 	-- Floors cut their edges by it as they load.
 	Draw.sclField = 0.25
-	self.busy = busyworld.new(options.units or 0, options.width, options.height, options.rules, options.map)
+	-- Upstream draws what units discover as polygons, and only on loading a world the tiles that are known. So the plain picture has to have
+	-- the same discoveries.
+	self.discovered = {}
+	self.drop = Events.collect(function()
+		self.busy = busyworld.new(options.units or 0, options.width, options.height, options.rules, options.map)
+	end)
+	local fog, handleEvent = Vars.renderer.fog, FogRenderer.handleEvent
+	function fog.handleEvent(own: any, hi: number, lo: number)
+		table.insert(self.discovered, { hi, lo })
+		handleEvent(own, hi, lo)
+	end
+	function fog.copyFromCpu(own: any)
+		local known = Vars.fogControl:getDiscovered(Vars.player.team)
+		self.known = if known ~= nil then Bits.new(known:length()) else nil
+		for i = 0, if known ~= nil then known:length() - 1 else -1 do
+			if known:get(i) then
+				self.known:set(i)
+			end
+		end
+		table.clear(self.discovered)
+		for i = 0, own.events.size - 1 do
+			table.insert(self.discovered, { own.events:get(i) })
+		end
+		FogRenderer.copyFromCpu(own)
+	end
 	local graphics, frameId = Core.graphics, 1
 	function graphics.getFrameId(): number
 		return frameId
@@ -337,6 +362,19 @@ function Eye.plain(self: any): Shown
 		drop = Events.collect(function()
 			renderer.blocks = BlockRenderer.new()
 			renderer.fog = FogRenderer.new()
+			if self.known ~= nil then
+				function renderer.fog.copyFromCpu(own: any)
+					local control = Vars.fogControl
+					function control.getDiscovered()
+						return self.known
+					end
+					FogRenderer.copyFromCpu(own)
+					control.getDiscovered = nil
+				end
+				for _, event in self.discovered do
+					renderer.fog:handleEvent(event[1], event[2])
+				end
+			end
 			renderer.lights = LightRenderer.new()
 		end)
 		renderer.blocks.cracks, renderer.blocks.brokenFade = before.blocks.cracks, before.blocks.brokenFade
@@ -397,6 +435,7 @@ function Eye.close(self: any)
 	Threads.setBeside(nil)
 	hosts.run = run
 	self.busy.close()
+	self.drop()
 	Core.settings, Core.scene = self.settings, self.scene
 end
 

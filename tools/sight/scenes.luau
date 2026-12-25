@@ -679,7 +679,7 @@ scenes["vents"] = {
 		local names = { "rhyolite-vent", "carbon-vent", "arkyic-vent", "yellow-stone-vent", "red-stone-vent" }
 		for i, name in names do
 			local vent = Vars.content:block(name)
-			for n, at in { { 12 + i * 5, 28 + i % 3 }, { 28 + i % 3, 6 + i * 5 }, { 40 + i * 4, 16 } } do
+			for _, at in { { 12 + i * 5, 28 + i % 3 }, { 28 + i % 3, 6 + i * 5 }, { 40 + i * 4, 16 } } do
 				local x, y = at[1], at[2]
 				for dx = -2, 2 do
 					for dy = -2, 2 do
@@ -687,13 +687,269 @@ scenes["vents"] = {
 						Vars.world:tile(x + dx, y + dy):setFloor(if inside then vent else vent.parent)
 					end
 				end
-				assert(n > 0)
+			end
+		end
+		-- Trees, which are wider than their tile, on the borders and beside each other.
+		for i = 0, 7 do
+			local tree = Vars.content:block(if i % 2 == 0 then "pine" else "spore-pine")
+			for _, at in { { 29 + i % 2, 40 + i }, { 40 + i, 29 + i % 2 }, { 50 + i * 3, 30 }, { 59, 34 + i * 2 } } do
+				Vars.world:tile(at[1], at[2]):setBlock(tree)
 			end
 		end
 		require("../../src/core/arc/Events").fire(require("../../src/core/game/EventType").WorldLoadEvent.new() :: any)
 		eye:look(36 * 8, 24 * 8, 4)
 		eye:step(2)
 		check("across the borders")
+	end,
+}
+
+-- Every bullet that a turret or a unit shoots, as it flies and as it ends.
+scenes["bullets"] = {
+	map = plain(300, 60),
+	rules = QUIET,
+	run = function(eye: any, check: (what: string) -> ())
+		local types, seen = {}, {}
+		local function add(bullet: any)
+			while bullet ~= nil and not seen[bullet] do
+				seen[bullet] = true
+				table.insert(types, bullet)
+				bullet = bullet.fragBullet
+			end
+		end
+		for _, block in Vars.content:blocks() do
+			if block.shootType ~= nil then
+				add(block.shootType)
+			end
+			if type(block.ammoTypes) == "table" then
+				for _, content in Vars.content:items() do
+					if block.ammoTypes.get ~= nil then
+						add(block.ammoTypes:get(content))
+					end
+				end
+				for _, content in Vars.content:liquids() do
+					if block.ammoTypes.get ~= nil then
+						add(block.ammoTypes:get(content))
+					end
+				end
+			end
+		end
+		for _, kind in Vars.content:units() do
+			for _, weapon in kind.weapons do
+				add(weapon.bullet)
+			end
+		end
+		local owner = Vars.content:unit("dagger"):create(Team.sharded)
+		owner:set(40, 40)
+		local PAGE = 60
+		for page = 0, (#types - 1) // PAGE do
+			for i = 1, PAGE do
+				local bullet = types[page * PAGE + i]
+				if bullet ~= nil then
+					local x = 100 + page * 400 + (i - 1) % 10 * 40 + 20
+					bullet:create(owner, Team.sharded, x, 90 + (i - 1) // 10 * 35 + 20, i * 47 % 360, -1, 0.3, 1, nil)
+				end
+			end
+			eye:look(300 + page * 400, 190, 4)
+			for n, ticks in { 1, 6, 20 } do
+				eye:step(ticks)
+				check(`page {page + 1}, {n}`)
+			end
+		end
+	end,
+}
+
+-- Every effect that needs nothing to go with it, at some moments of its life.
+local function effects(part: number, parts: number): Scene
+	return {
+		map = plain(120, 60),
+		rules = QUIET,
+		run = function(eye: any, check: (what: string) -> ())
+			local Effect = require("../../src/core/entities/Effect") :: any
+			local Color = require("../../src/core/arc/graphics/Color") :: any
+			local Core = require("../../src/core/arc/Core") :: any
+			local Groups = require("../../src/core/gen/Groups") :: any
+			local DrawList = require("../../src/view/DrawList") :: any
+			local able = {}
+			local was, try = Core.batch, DrawList.new()
+			Core.batch = try
+			for i, effect in Effect.all do
+				if i % parts == part - 1 then
+					try:begin()
+					local ok = pcall(function()
+						effect:render(1, Color.white, effect.lifetime * 0.4, effect.lifetime, 0, 0, 0, nil)
+					end)
+					if ok and try.count > 0 then
+						table.insert(able, effect)
+					end
+				end
+			end
+			Core.batch = was
+			local PAGE = 60
+			eye:look(300, 190, 4)
+			for page = 0, (#able - 1) // PAGE do
+				for _, moment in { 0.1, 0.45, 0.8 } do
+					Groups.effect:clear()
+					for i = 1, PAGE do
+						local effect = able[page * PAGE + i]
+						if effect ~= nil then
+							effect:add(
+								100 + (i - 1) % 10 * 40 + 20,
+								90 + (i - 1) // 10 * 35 + 20,
+								i * 31,
+								Color.valueOf("ffa166"),
+								nil
+							)
+						end
+					end
+					for _, entity in Groups.effect do
+						entity.time = entity.lifetime * moment
+					end
+					eye:frame(1)
+					check(`page {page + 1} at {moment}`)
+				end
+			end
+			Groups.effect:clear()
+		end,
+	}
+end
+for part = 1, 3 do
+	scenes[`effects-{part}`] = effects(part, 3)
+end
+
+-- A small base with units of two teams, for what lies over all of it.
+local function base(): any
+	local map = plain(120, 60)
+	map.ground = {
+		{ x = 0, y = 0, x2 = 119, y2 = 9, floor = "deep-water" },
+		{ x = 0, y = 10, x2 = 119, y2 = 13, floor = "shallow-water" },
+		{ x = 50, y = 20, x2 = 60, y2 = 30, floor = "tar" },
+		{ x = 62, y = 20, x2 = 70, y2 = 30, floor = "molten-slag" },
+		{ x = 72, y = 20, x2 = 80, y2 = 30, floor = "pooled-cryofluid" },
+	}
+	for x = 20, 44 do
+		table.insert(map.blocks, { block = "conveyor", x = x, y = 24, rotation = 0 })
+	end
+	for i, name in { "duo", "hail", "lancer", "illuminator", "silicon-smelter", "solar-panel", "power-node", "mender" } do
+		table.insert(map.blocks, { block = name, x = 20 + i * 3, y = 28 })
+		table.insert(map.blocks, { block = name, x = 60 + i * 3, y = 40, team = "crux" })
+	end
+	return map
+end
+
+local function troops(): { any }
+	local units = {}
+	for i, name in { "dagger", "flare", "nova", "mono", "atrax", "risso", "zenith", "poly", "mega", "bryde" } do
+		local naval = name == "risso" or name == "bryde"
+		for side, team in { Team.sharded, Team.crux } do
+			local unit = Vars.content:unit(name):create(team)
+			unit:set((22 + i * 4 + side * 2) * 8, if naval then 40 else (30 + side * 5) * 8)
+			unit.rotation = i * 40
+			unit:add()
+			table.insert(units, unit)
+		end
+	end
+	return units
+end
+
+scenes["weather"] = {
+	map = base(),
+	rules = QUIET,
+	run = function(eye: any, check: (what: string) -> ())
+		troops()
+		eye:look(45 * 8, 26 * 8, 4)
+		eye:step(5)
+		check("none")
+		for _, weather in Vars.content:getBy(require("../../src/core/ctype/ContentType").weather) do
+			local entity = weather:create(1, 6000)
+			for _, opacity in { 0.3, 1 } do
+				entity.opacity = opacity
+				eye:frame(1)
+				check(`{weather.name} {opacity}`)
+			end
+			eye:look(47 * 8, 27 * 8, 2)
+			eye:step(2)
+			check(`{weather.name} from afar`)
+			eye:look(45 * 8, 26 * 8, 4)
+			entity:remove()
+		end
+		eye:step(2)
+		check("none again")
+	end,
+}
+
+for name, ambient in { dusk = { 0.1, 0.1, 0.2, 0.5 }, night = { 0.01, 0.01, 0.04, 0.99 } } do
+	scenes[`light-{name}`] = {
+		map = base(),
+		rules = { waveTimer = false, canGameOver = false, lighting = true },
+		run = function(eye: any, check: (what: string) -> ())
+			Vars.state.rules.ambientLight:set(ambient[1], ambient[2], ambient[3], ambient[4])
+			local units = troops()
+			eye:look(45 * 8, 26 * 8, 4)
+			eye:step(5)
+			check("still")
+			for i, unit in units do
+				unit.rotation += 60
+				unit:set(unit.x + i, unit.y)
+			end
+			eye:step(3)
+			check("units went on")
+			eye:look(60 * 8, 34 * 8, 2.3)
+			eye:step(1)
+			check("elsewhere, smaller")
+			Vars.state.rules.lighting = false
+			eye:step(1)
+			check("without light")
+			Vars.state.rules.lighting = true
+			eye:step(1)
+			check("with it again")
+		end,
+	}
+end
+
+for _, static in { true, false } do
+	scenes[if static then "fog-static" else "fog"] = {
+		map = base(),
+		rules = { waveTimer = false, canGameOver = false, fog = true, staticFog = static },
+		run = function(eye: any, check: (what: string) -> ())
+			local units = troops()
+			eye:look(45 * 8, 26 * 8, 4)
+			eye:step(40)
+			check("begun")
+			for _, unit in units do
+				if unit.team == Team.sharded then
+					unit:set(unit.x + 100, unit.y + 30)
+				end
+			end
+			eye:step(60)
+			check("units went on")
+			eye:look(75 * 8, 34 * 8, 2.3)
+			eye:step(8)
+			check("elsewhere, smaller")
+		end,
+	}
+end
+
+scenes["fires"] = {
+	map = base(),
+	rules = QUIET,
+	run = function(eye: any, check: (what: string) -> ())
+		local Fires = require("../../src/core/entities/Fires") :: any
+		local Puddles = require("../../src/core/entities/Puddles") :: any
+		for i = 0, 9 do
+			Fires.create(Vars.world:tile(22 + i * 2, 24 + i % 5))
+			for n, liquid in { "water", "oil", "slag", "cryofluid", "neoplasm" } do
+				Puddles.deposit(
+					Vars.world:tile(20 + i * 3 + n % 2, 30 + n * 2),
+					Vars.content:liquid(liquid),
+					10 + i * 7
+				)
+			end
+		end
+		eye:look(45 * 8, 30 * 8, 4)
+		for _, ticks in { 2, 20, 60 } do
+			eye:step(ticks)
+			check(`after {ticks}`)
+		end
 	end,
 }
 
