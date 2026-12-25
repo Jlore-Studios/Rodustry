@@ -204,6 +204,7 @@ function Eye.new(options: Options): any
 		end
 	end
 	local icon = TextureRegionDrawable.new(Core.atlas:find("warning-icon"))
+	self.icons = { Icon.warning or false, Icon.adminSmall or false }
 	Icon.warning, Icon.adminSmall = icon, icon
 	Fonts.outline = gamefonts.font("outline", gamefonts.world())
 	local input = Vars.control.input
@@ -473,9 +474,12 @@ function Eye.close(self: any)
 	Mathf.rand, Draw.sclField, Effect.spares, Fonts.outline = self.random, self.sclField, self.spares, self.outline
 	Threads.setBeside(nil)
 	hosts.run = run
+	-- As the world had them, and then as it found them.
+	Core.scene, Core.assets = self.scene, self.loaded
+	Icon.warning, Icon.adminSmall = self.icons[1] or nil, self.icons[2] or nil
 	self.busy.close()
 	self.drop()
-	Core.settings, Core.scene, Core.assets = self.settings, self.scene, self.loaded
+	Core.settings = self.settings
 end
 
 return Eye
