@@ -202,9 +202,12 @@ local function takes(cons: any, build: any): boolean
 	end
 	local update = cons.updateBuilding
 	if update == ofLiquid then
-		-- One that isn't there, as the water that would speed up a drill. Its tank is watched.
+		-- One that isn't there, as the water that would speed up a drill. Its tank is watched. But what has efficiency by it has just
+		-- used up the last, and that shows only in the next update.
 		local liquids = build.liquids
-		return liquids:get(cons.liquid) ~= 0 or liquids.currentField ~= cons.liquid
+		return liquids:get(cons.liquid) ~= 0
+			or liquids.currentField ~= cons.liquid
+			or ((not cons.optional or build.optionalEfficiency > 0) and not build:cheating())
 	elseif update == ofExplosive then
 		-- Nothing in it that could explode. Its items are watched.
 		return cons:getConsumed(build) ~= nil
