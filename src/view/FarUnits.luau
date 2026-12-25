@@ -10,6 +10,11 @@
 -- its last. That is what upstream does with fewer frames a second. One that comes near has it at once, and MARGIN before it
 -- is seen. The rest is src/view/UnitSteps' short way, for the kinds that have one, or upstream's update.
 --
+-- Where the world is drawn less often than in every other frame (roblox/client/Slow, Behind), a unit in view that does nothing but go
+-- has the rest once for each picture, in the last frame before it: nobody sees the others. One that anything else happens to has it as ever: it
+-- shoots, was hit, healed or shielded, has a status, or its repair field is due (UnitSteps.calm, stirred). So has one that the player points at
+-- or has selected, one with an insect's legs, and any weapon that doesn't rest.
+--
 -- One that shoots may wait for one frame, as a turret does (src/view/Turrets), but is never far: its shot comes in the next, and
 -- it shoots as often. Always updated: what builds, mines or falls, a player's own unit, all units of a server or of a world of
 -- one's own, and in view also what draws a trail, holds a beam, or reloads so fast that a long frame would swallow shots. The player's own
@@ -33,12 +38,26 @@ FarUnits.SPAN = 24
 -- How far outside the view a unit is still near, in world units. A unit on foot takes a second for it.
 FarUnits.MARGIN = 32
 
-type Owed = { ticks: number, x: number, y: number }
+-- Whether calm units wait for the picture, and all repair fields of a frame ask only once who is hurt. It can change while the game runs.
+FarUnits.ONCE = true
+-- How far from what the player points at a unit still counts, as PlacementFragment.hovered has it.
+local POINTED = 5
+
+-- far: whether it was out of view when it last went without. calm: UnitSteps.calm, after its last step. off: whether that was in a frame in
+-- which those that aren't calm had none.
+type Owed = { ticks: number, x: number, y: number, far: boolean, calm: boolean, off: boolean }
 
 -- What the far units haven't had yet, and the tables of those that have.
 local owes: { [any]: Owed } = setmetatable({}, { __mode = "k" }) :: any
 local view = Rect.new()
 local clock = 0
+-- Where the player points at in this frame, and whom they have selected, or nil.
+local pointX, pointY = 0, 0
+local selected: { [any]: boolean }? = nil
+-- Whether a unit in view that isn't calm has its update in this frame, and how long ago it had its last: as those in view have them without ONCE.
+local turn, turnTicks = true, 0
+-- For how long they have waited after this frame.
+local lagging = 0
 
 local function busy(unit: any): boolean
 	return unit.isShooting
@@ -104,20 +123,49 @@ local function turnLegs(unit: any)
 	end
 end
 
-local function owe(unit: any, delta: number)
+local function owedOf(unit: any): Owed
 	local owed = owes[unit]
 	if owed == nil then
-		owed = { ticks = 0, x = 0, y = 0 }
+		owed = { ticks = 0, x = 0, y = 0, far = false, calm = false, off = false }
 		owes[unit] = owed
 	end
-	local owing = owed :: Owed
+	return owed :: Owed
+end
+
+local function owe(unit: any, delta: number, inView: boolean)
+	local owing = owedOf(unit)
 	owing.ticks += delta
 	owing.x += unit.deltaX
 	owing.y += unit.deltaY
+	owing.far = not inView
+end
+
+-- Where the player points, and whom they have selected.
+local function attend()
+	local control = Vars.control
+	local input = if control ~= nil then control.input else nil
+	pointX, pointY = Core.input:mouseWorldX(), Core.input:mouseWorldY()
+	if input ~= nil and input.selectedUnits ~= nil and input.selectedUnits.size > 0 then
+		local those = {}
+		for _, unit in input.selectedUnits do
+			those[unit] = true
+		end
+		selected = those
+	end
+end
+
+-- Whether a unit in view that was calm at its last step still is, and has the next with the picture.
+local function idles(unit: any, ticks: number): boolean
+	if ticks > FarUnits.SPAN or UnitSteps.stirred(unit, ticks) then
+		return false
+	end
+	local reach = unit.hitSize / 2 + POINTED
+	return (math.abs(unit.x - pointX) > reach or math.abs(unit.y - pointY) > reach)
+		and (selected == nil or not selected[unit])
 end
 
 -- Whether a unit has the short update (src/view/UnitSteps), or only moves, in this frame.
-local function steps(unit: any, kind: any, due: boolean, waits: boolean?, sound: any, delta: number)
+local function steps(unit: any, kind: any, due: boolean, waits: boolean?, rests: boolean?, sound: any, delta: number)
 	local half = kind.half
 	-- As EntityGroup.draw asks.
 	local x, y = unit.x, unit.y
@@ -127,20 +175,45 @@ local function steps(unit: any, kind: any, due: boolean, waits: boolean?, sound:
 		and y - half < view.y + view.height
 	local owed = owes[unit]
 	local indebted = owed ~= nil and owed.ticks > 0
-	if if inView or unit.isShooting then indebted or not waits or kind.eager else due then
+	local ticks = if owed ~= nil then owed.ticks + delta else delta
+	local now
+	if inView and owed ~= nil and (owed.calm or owed.off) and not owed.far then
+		if rests ~= nil and owed.calm and idles(unit, ticks) then
+			now = not rests
+		else
+			-- From here on it is as if it had never waited: in the same frames as the others, and with as much time as they have. So a flash, a
+			-- shield or a status that has just begun ends as ever, and a weapon is as far. Only a repair field counts all the time that went by.
+			now = turn
+			if now and ticks ~= turnTicks then
+				UnitSteps.wake(unit, ticks - turnTicks)
+				ticks = turnTicks
+			end
+		end
+	elseif inView or unit.isShooting then
+		now = indebted or not waits or kind.eager
+	else
+		now = due
+	end
+	if now then
 		local dx, dy = unit.deltaX, unit.deltaY
+		Time.delta = ticks
 		if owed ~= nil and indebted then
-			Time.delta = delta + owed.ticks
 			unit.deltaX, unit.deltaY = dx + owed.x, dy + owed.y
 			owed.ticks, owed.x, owed.y = 0, 0, 0
 		end
 		UnitSteps.step(unit, kind)
+		if rests ~= nil and inView and kind.calm then
+			local own = owedOf(unit)
+			own.calm, own.far, own.off = UnitSteps.calm(unit, kind), false, not turn
+		elseif owed ~= nil then
+			owed.calm, owed.off = false, false
+		end
 		Time.delta = delta
 		-- Others go by its way in this frame.
 		unit.deltaX, unit.deltaY = dx, dy
 		return
 	end
-	owe(unit, delta)
+	owe(unit, delta, inView)
 	UnitSteps.glide(unit, kind)
 	if inView and kind.legs then
 		turnLegs(unit)
@@ -159,8 +232,9 @@ local function steps(unit: any, kind: any, due: boolean, waits: boolean?, sound:
 end
 
 -- Logic.updateUnits: Groups.unit:update(), but for the far ones on a client. waits: whether those in view wait for the next
--- frame too. None does twice in a row.
-function FarUnits.update(waits: boolean?)
+-- frame too. None does twice in a row. rests: whether those of them that are calm go without in this frame, however long they have, or nil
+-- if they are to be updated as the others are.
+function FarUnits.update(waits: boolean?, rests: boolean?)
 	local units = Groups.unit
 	if not Vars.net:client() then
 		units:update()
@@ -174,7 +248,15 @@ function FarUnits.update(waits: boolean?)
 	local before = clock
 	clock += delta
 	local sound = if Vars.control ~= nil then Vars.control.sound else nil
-	UnitSteps.begin()
+	if not FarUnits.ONCE then
+		rests = nil
+	end
+	turn, turnTicks = not waits or lagging > 0, lagging + delta
+	lagging = if turn then 0 else turnTicks
+	if rests ~= nil then
+		attend()
+	end
+	UnitSteps.begin(FarUnits.ONCE)
 	units:update(function(unit: any): boolean
 		-- No unit is half updated here.
 		Threads.slice()
@@ -183,7 +265,7 @@ function FarUnits.update(waits: boolean?)
 		local due = (before + unit.id) // SPAN ~= (clock + unit.id) // SPAN
 		local kind = UnitSteps.of(unit)
 		if kind ~= nil then
-			steps(unit, kind, due, waits, sound, delta)
+			steps(unit, kind, due, waits, rests, sound, delta)
 			return false
 		end
 		local owed = owes[unit]
@@ -202,7 +284,7 @@ function FarUnits.update(waits: boolean?)
 			end
 			return true
 		end
-		owe(unit, delta)
+		owe(unit, delta, inView)
 		unit:interpolate()
 		if unit.legs ~= nil and inView then
 			turnLegs(unit)
@@ -214,6 +296,7 @@ function FarUnits.update(waits: boolean?)
 		return false
 	end)
 	Time.delta = delta
+	selected = nil
 	UnitSteps.finish()
 end
 

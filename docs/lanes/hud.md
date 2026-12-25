@@ -126,6 +126,9 @@ What one time of each costs in a container, in ms, interpreted (`interface.txt`)
 
 ## What is left
 
+On a slow client it is more, since the interface goes by the clock and not by frames: [interface.md](interface.md) has it at 10 frames a second, and the small map's
+units.
+
 In the fight at 60 frames a second the interface takes 0.75 ms of a frame of 11 to 12 (a container, interpreted, on a quiet machine). By pane, drawing
 and acting: the small map 0.09, the blocks to build 0.08, the waves 0.08, the items 0.03, the chat 0.02. Most of the last four is asking again what
 turns out the same, 5 times a second, for bars, colors and what shows or hides. Less often would be seen. The rest is showing what changed, and finding what the
