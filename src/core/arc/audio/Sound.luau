@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Arc arc-core/src/arc/audio/Sound.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: overloads by class are one method; lazy sounds load where they're played.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: overloads by class are one method; lazy sounds load where they're played; `at` works out the volume in place.
 
 -- A Sound is a short audio clip that can be played numerous times in parallel. It's completely loaded into memory, so only
 -- load small audio files.
