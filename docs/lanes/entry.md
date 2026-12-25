@@ -129,6 +129,9 @@ groundZero, from the client's first line until the player is there, in turns, th
 Not in it: that the server's part is done beside the client's (the request goes out some 0.6 s earlier, at a quarter of the speed 2 s), and `Noise`: the tool's own stand-ins load
 some 300 of the modules before its clock starts.
 
+In Studio, where the server and the client share a core, it is within what runs differ by: in turns old, new, new, old, 3.76 and 5.07 s on `main`, 4.19 and 4.13 s with this, from the
+client's code being there to playing. So the gain above is counted, and not seen there.
+
 **What the modules cost.** To require all 626 that a client has before it plays takes 230 ms interpreted, now 135, and 25 to 35 for Luau to unpack them. After `Noise` the largest are
 `Edges` 14, `Fx` 4, `Team` 3 and `data/block` 3: none is worth leaving for later. What Studio spends beyond that is its compiling of the sources, which a published place has behind it.
 
@@ -178,3 +181,12 @@ much as the others gain, and it is over after two seconds.
 - A campaign's autosave: `lane/parallel-04-saves` has it, on top of the first branch here.
 - `Foresight.kinds` looks at each tile of a world for the kinds of blocks there are, 150 ms in sector 27, which `BlockIndexer.blocksPresent` knows already. It runs beside a game that
   is there, so nobody waits for it.
+
+## Where it stands
+
+All four parts are in pull requests: #640, #647 and #651 are merged, #653 is the fourth and the last that this lane was given. What is left, by size:
+
+- `WorldPack.unpack` 600 ms and making 45,000 buildings 1.1 s on a client of sector 27. Both are flat: no single piece of them is large.
+- What resting buildings owe as a world is written (`Idle.settled`), up to 106 ms in sector 27. They could be brought up to now over the updates before a join, once a player is
+  known to be coming. Not tried: a call that owes only ten ticks still costs half of that.
+- The loading screen: the content 280 ms, the interface 170.
