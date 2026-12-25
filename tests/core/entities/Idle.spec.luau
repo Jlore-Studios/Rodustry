@@ -433,4 +433,59 @@ tests["in a base, a rest is what the updates would have been"] = function()
 	end
 end
 
+-- When two that stand before others in the group die in the midst of an update, as of a blast, the loop goes two places back, so whoever stands just
+-- before the one that has it has a second turn in that tick (EntityGroup.removeIndex, as upstream's). One that rests has it as well.
+tests["one that rests has a second turn, too, when two before it die in the midst of an update"] = function()
+	local function run(resting: boolean): string
+		Idle.on = resting
+		-- The menders stand where nothing else is in their reach, for all that goes on there wakes them.
+		local blocks: { any } = {
+			{ block = "router", x = 50, y = 5, team = "sharded" },
+			{ block = "router", x = 50, y = 7, team = "sharded" },
+			{ block = "mender", x = 5, y = 5, team = "sharded" },
+			{ block = "router", x = 50, y = 50, team = "sharded" },
+			{ block = "mender", x = 5, y = 50, team = "sharded" },
+			{ block = "core-shard", x = 30, y = 30, team = "sharded" },
+			{ block = "power-source", x = 6, y = 5, team = "sharded" },
+			{ block = "power-source", x = 6, y = 50, team = "sharded" },
+			{ block = "router", x = 50, y = 25, team = "sharded" },
+			{ block = "router", x = 50, y = 27, team = "sharded" },
+		}
+		local world = Api.createWorld({
+			map = { width = 60, height = 60, floor = "stone", blocks = blocks } :: any,
+			mode = "survival",
+			seed = 3,
+		})
+		local lines = {}
+		local ok, err = pcall(function()
+			local function at(x: number, y: number): any
+				return Vars.world:build(x, y)
+			end
+			local before, blast, after = at(5, 5), at(50, 50), at(5, 50)
+			before.charge, after.charge = 0, 0
+			for tick = 1, 330 do
+				if tick == 300 then
+					Idle.changed(blast)
+					assert.equal(Idle.rests(before), resting, "whether it rests")
+					blast.updateTile = function(self: any)
+						-- its class's from now on
+						self.updateTile = nil
+						at(50, 5):kill()
+						at(50, 7):kill()
+					end
+				end
+				world:step(1, 1)
+				Idle.settled(before)
+				Idle.settled(after)
+				table.insert(lines, `{tick}: {before.charge} {after.charge}`)
+			end
+			assert.truthy(before.charge > after.charge + 0.9, "a turn more")
+		end)
+		world:close()
+		assert.truthy(ok, err)
+		return table.concat(lines, "\n")
+	end
+	assert.equal(run(true), run(false))
+end
+
 return keep({ Idle, Time, Vars }, tests)
