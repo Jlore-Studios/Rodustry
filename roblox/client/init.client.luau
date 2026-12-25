@@ -66,6 +66,7 @@ local SettingsMenuDialog =
 	require(core:WaitForChild("ui"):WaitForChild("dialogs"):WaitForChild("SettingsMenuDialog")) :: any
 local Renderer = require(core:WaitForChild("core"):WaitForChild("Renderer")) :: any
 local Schematics = require(core:WaitForChild("game"):WaitForChild("Schematics")) :: any
+local Teams = require(core:WaitForChild("game"):WaitForChild("Teams")) :: any
 local UI = require(core:WaitForChild("core"):WaitForChild("UI")) :: any
 local Vars = require(core:WaitForChild("Vars")) :: any
 local view = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("view")
@@ -171,6 +172,8 @@ Interface.prepare(stage.assets:get(OwnName.SPRITE))
 BlockRenderer.joins, BlockRenderer.later = true, true
 -- An indicator is four degrees wide where it stands.
 OverlayRenderer.apart = 2
+-- A turret or two in a frame look for a target. In a server's game a list tells them without a tree of all units being made for it.
+Teams.LOOKS = 10
 -- Repair fields that can't mend all who are hurt choose by an order that is asked every eight ticks.
 UnitSteps.RANKS = 8
 -- A world is there before all of its floor and of its small map are, and the game before the planets.

@@ -1,7 +1,7 @@
 --!strict
 --!native
 -- Rodustry: derived from Mindustry core/src/mindustry/game/Teams.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: what needs the world is required on first use.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: what needs the world is required on first use, and a client may look through the units without a tree (look).
 
 -- Class for various team-based utilities: each team's cores, units, buildings and enemies.
 --
@@ -296,6 +296,9 @@ Teams.COUNT = 10
 Teams.MANY = 5
 -- A list of more units than this isn't gone through one by one (TeamData.listed).
 Teams.LISTED = 64
+-- How many looks for a team's units a client in a server's game answers from their list after each updateTeamStats before it fills their tree
+-- (TeamData.look): the tree of 400 costs as much as some ten looks. A client may set it, also while the game runs.
+Teams.LOOKS = 0
 
 -- A team's tree is made anew by the next that asks for it. That may be never, and so it doesn't hold its units until then.
 local function putAside(data: any)
@@ -372,7 +375,7 @@ local function count(self: Teams, trees: boolean)
 			data.unitTree:clear()
 		end
 		if trees then
-			data.treeWaits = false
+			data.treeWaits, data.looks = false, nil
 		end
 
 		if data.typeCounts ~= nil then
@@ -527,7 +530,7 @@ local function countLate(self: Teams, at: number)
 	for i = 1, self.present.size do
 		local data = self.present.items[i]
 		putAside(data)
-		data.treeWaits = true
+		data.treeWaits, data.looks = true, 0
 	end
 end
 
@@ -592,6 +595,8 @@ function TeamData.new(team: any): any
 		unitTree = nil,
 		-- Whether the tree is still to be filled with `units`, and the one that will be. On a server where they were as they were counted.
 		treeWaits = false,
+		-- On a client in a server's game, how often it was looked through in place of that since. Nil elsewhere.
+		looks = nil,
 		spareTree = nil,
 		xs = nil,
 		ys = nil,
@@ -827,6 +832,29 @@ function TeamData.listed(self: TeamData, x: number, y: number, right: number, to
 				else
 					out:add(unit)
 				end
+			end
+		end
+	end
+	return true
+end
+
+-- tree():intersect(x, y, width, height, cons) for a client in a server's game, in no order: from the list of units, as long as few ask. False if
+-- the tree has to tell. Whom a turret there aims at shows no more than what the server decided.
+function TeamData.look(self: TeamData, x: number, y: number, width: number, height: number, cons: (any) -> ()): boolean
+	local looks = self.looks
+	if looks == nil or not self.treeWaits or looks >= Teams.LOOKS then
+		return false
+	end
+	self.looks = looks + 1
+	local units = self.units
+	local items, right, top = units.items, x + width, y + height
+	for i = 1, units.size do
+		local unit = items[i]
+		local at, half = unit.x, unit.hitSize / 2
+		if at - half < right and at + half > x then
+			at = unit.y
+			if at - half < top and at + half > y then
+				cons(unit)
 			end
 		end
 	end
