@@ -358,25 +358,34 @@ function PhysicsProcess.begin(self: PhysicsProcess)
 	end
 	pendingAdds:clear()
 
+	-- Whether one is gone or in another layer. If not, all that the second loop does is done in the first: nobody's move moves another.
+	local changed = false
+	local items = refs.items
 	-- move entities
 	for i = 1, refs.size do
-		local ref = refs.items[i]
+		local ref = items[i]
 		-- move by delta
-		local body = ref.body
-		local dx, dy = f32(body.x - ref.startX), f32(body.y - ref.startY)
+		local body, entity = ref.body, ref.entity
+		local dx, dy = body.x - ref.startX, body.y - ref.startY
 		-- Those that nobody pushed don't move. On a server that would still make a float of a place, and 0 of -0.
 		if dx ~= 0 or dy ~= 0 then
-			ref.entity:move(dx, dy)
+			entity:move(f32(dx), f32(dy))
 		elseif isLocal then
-			local entity = ref.entity
 			local x, y = entity.x, entity.y
 			if x == 0 or y == 0 or f32(x) ~= x or f32(y) ~= y then
 				entity:move(dx, dy)
 			end
 		end
+		if changed or not entity:isAdded() or entity:collisionLayer() ~= ref.lastLayer then
+			changed = true
+		else
+			local x, y = entity.x, entity.y
+			body.x, ref.startX, body.y, ref.startY = x, x, y, y
+			body.local_ = isLocal or entity:isLocal()
+		end
 	end
 
-	local i = 0
+	local i = if changed then 0 else refs.size
 	while i < refs.size do
 		local ref = refs.items[i + 1]
 		local entity, body = ref.entity, ref.body

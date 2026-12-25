@@ -205,6 +205,18 @@ function AIController.updateTargeting(self: AIController)
 	end
 end
 
+-- target.within(x, y, range + size / 2), where a building or what has a hitbox has a size
+local function inReach(target: any, x: number, y: number, range: number): boolean
+	local size = target.hitSize
+	local half = if size == nil then 0 elseif type(size) == "number" then size / 2 else size(target) / 2
+	local reach = f32(range + half)
+	if target.hasPlace then
+		local dx, dy = f32(x - target.x), f32(y - target.y)
+		return f32(f32(dx * dx) + f32(dy * dy)) < f32(reach * reach)
+	end
+	return target:within(x, y, reach)
+end
+
 -- What Units.invalidateTarget asks of a target besides how far it is: whether it is somebody else's, alive, and may be shot at.
 local function fits(target: any, team: any): boolean
 	local has = target.components
@@ -225,7 +237,9 @@ function AIController.faceTarget(self: AIController)
 	if type_.omniMovement or is(unit, "MechComp") then
 		if
 			target ~= nil
-			and not Units.invalidateTarget(target, unit, unit:range())
+			-- Units.invalidateTarget(target, unit, range)
+			and inReach(target, unit.x, unit.y, unit:range())
+			and fits(target, unit.team)
 			and type_.faceTarget
 			and type_:hasWeapons()
 		then
@@ -252,6 +266,21 @@ function AIController.invalid(self: AIController, target: any?): boolean
 	return Units.invalidateTarget(target, unit.team, unit.x, unit.y)
 end
 
+local velCanPass: any, elevationSolidity: any = nil, nil
+
+-- unit.canPass(tile.x, tile.y), for a tile of the world
+local function passes(unit: any, tile: any): boolean
+	if velCanPass == nil then
+		velCanPass = (require :: any)("../comp/VelComp").canPass
+		elevationSolidity = (require :: any)("../comp/ElevationMoveComp").solidity
+	end
+	if unit.solidity == elevationSolidity and unit.canPass == velCanPass then
+		-- it asks EntityCollisions.solid, unless it flies
+		return not tile:solid() or unit:isFlying() or unit:ignoreSolids()
+	end
+	return unit:canPass(tile.x, tile.y)
+end
+
 function AIController.pathfind(self: AIController, pathTarget: number, stopAtTargetTile: boolean?, avoidance: boolean?)
 	local unit = self.unit
 	local costType = unit.type.flowfieldPathType
@@ -265,7 +294,7 @@ function AIController.pathfind(self: AIController, pathTarget: number, stopAtTar
 		if avoidance == true and unit:collisionLayer() == PhysicsProcess.layerGround then unit.id else 0
 	)
 
-	if (tile == targetTile and stopAtTargetTile ~= false) or not unit:canPass(targetTile.x, targetTile.y) then
+	if (tile == targetTile and stopAtTargetTile ~= false) or not passes(unit, targetTile) then
 		return
 	end
 
@@ -378,17 +407,8 @@ function AIController.updateWeapons(self: AIController)
 		local shoot = false
 
 		if target ~= nil then
-			-- target.within(mountX, mountY, wrange + size / 2), which checkTarget asks as well
-			local size = target.hitSize
-			local half = if size == nil then 0 elseif type(size) == "number" then size / 2 else size(target) / 2
-			local reach = f32(wrange + half)
-			local near
-			if target.hasPlace then
-				local dx, dy = f32(mountX - target.x), f32(mountY - target.y)
-				near = f32(f32(dx * dx) + f32(dy * dy)) < f32(reach * reach)
-			else
-				near = target:within(mountX, mountY, reach)
-			end
+			-- which checkTarget asks as well
+			local near = inReach(target, mountX, mountY, wrange)
 			if not near and plain and not single then
 				target = nil
 				mount.target = nil

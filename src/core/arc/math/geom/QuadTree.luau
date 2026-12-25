@@ -114,12 +114,31 @@ function QuadTree.split(self: QuadTree)
 	local objects = self.objects
 	local items = objects.items
 
+	local plain, box = self.hitbox == QuadTree.hitbox, sized.hitbox
+	local verticalMidpoint, horizontalMidpoint = self.middleX, self.middleY
+
 	-- Transfer objects to children if they fit entirely in one
 	local i = 0
 	while i < objects.size do
 		local obj = items[i + 1]
-		self:hitbox(obj)
-		local child = self:getFittingChild(TMP)
+		local child: QuadTree? = nil
+		if plain and obj.hitbox == box then
+			-- the same, in place
+			local size = obj.hitSize
+			local half = f32(size / 2)
+			local x, y = f32(obj.x - half), f32(obj.y - half)
+			local left = x < verticalMidpoint and f32(x + size) < verticalMidpoint
+			if left or x > verticalMidpoint then
+				if y > horizontalMidpoint then
+					child = if left then self.topLeft else self.topRight
+				elseif y < horizontalMidpoint and f32(y + size) < horizontalMidpoint then
+					child = if left then self.botLeft else self.botRight
+				end
+			end
+		else
+			self:hitbox(obj)
+			child = self:getFittingChild(TMP)
+		end
 		if child ~= nil then
 			child:insert(obj)
 			objects.size -= 1
@@ -165,8 +184,7 @@ function QuadTree.insert(self: QuadTree, obj: QuadTreeObject): QuadTree?
 	-- Java's method calls itself for the child that the object fits in. This goes down in a loop.
 	local node = self
 	while true do
-		local bounds = node.bounds
-		if not touches(bounds, x, y, right, top) then
+		if not touches(node.bounds, x, y, right, top) then
 			-- New object not in quad tree, ignoring
 			-- throw an exception?
 			return nil
@@ -183,8 +201,7 @@ function QuadTree.insert(self: QuadTree, obj: QuadTreeObject): QuadTree?
 			break
 		end
 		-- Add to relevant child, or root if can't fit completely in a child
-		local verticalMidpoint = f32(bounds.x + f32(bounds.width / 2))
-		local horizontalMidpoint = f32(bounds.y + f32(bounds.height / 2))
+		local verticalMidpoint, horizontalMidpoint = node.middleX, node.middleY
 		local child: QuadTree? = nil
 		if x < verticalMidpoint and right < verticalMidpoint then
 			if y > horizontalMidpoint then

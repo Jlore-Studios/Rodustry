@@ -327,7 +327,8 @@ function BodyGrid.intersect(self: BodyGrid, body: Body, out: Seq.Seq)
 	local right, top = f32(x + size), f32(y + size)
 	local squares = self.squares
 	-- a little more than two that overlap are apart
-	local reach = radius + self.largest + 1
+	local own = radius + 1
+	local reach = own + self.largest
 	local first, last = (bodyX - reach) // SQUARE, (bodyX + reach) // SQUARE
 	local touched, found = false, 0
 	for row = (bodyY - reach) // SQUARE * ROW, (bodyY + reach) // SQUARE * ROW, ROW do
@@ -339,11 +340,12 @@ function BodyGrid.intersect(self: BodyGrid, body: Body, out: Seq.Seq)
 			for _, other in bodies do
 				-- Most are ruled out by how far they are, or have had their turn.
 				local otherX, otherY = other.x, other.y
+				local apart = own + other.radius
 				if
-					otherX - bodyX >= reach
-					or bodyX - otherX >= reach
-					or otherY - bodyY >= reach
-					or bodyY - otherY >= reach
+					otherX - bodyX >= apart
+					or bodyX - otherX >= apart
+					or otherY - bodyY >= apart
+					or bodyY - otherY >= apart
 					or other.collided
 					or other == body
 				then

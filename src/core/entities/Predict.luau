@@ -51,13 +51,13 @@ local function quad(a: number, b: number, c: number): (number?, number)
 	return nil, 0
 end
 
--- Calculates the intercept of a stationary and moving target: the source, the target, the target's velocity (with the
--- source's subtracted if needed) and the bullet's speed. The result is reused by the next call.
 -- A unit's two weapons ask for the same as each other, and so does the unit that turns to its target. What the last one asked with and
 -- what came of it are numbers alone, so they can't be out of date.
 local lastSrcx, lastSrcy, lastDstx, lastDsty, lastDstvx, lastDstvy, lastV, lastDelta = NAN, 0, 0, 0, 0, 0, 0, 0
 local lastX, lastY = 0, 0
 
+-- Calculates the intercept of a stationary and moving target: the source, the target, the target's velocity (with the
+-- source's subtracted if needed) and the bullet's speed. The result is reused by the next call.
 local function solve(
 	srcx: number,
 	srcy: number,
