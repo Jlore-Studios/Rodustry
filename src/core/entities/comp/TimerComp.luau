@@ -50,7 +50,7 @@ function TimerComp.timer(entity: any, index: number, ticks: number): boolean
 		return timers:get(index, ticks)
 	end
 	local now = Time.time
-	if vector.create(now - last, 0, 0).x >= ticks or now < last then
+	if vector.create(now - last, 0).x >= ticks or now < last then
 		times[index + 1] = now
 		return true
 	end

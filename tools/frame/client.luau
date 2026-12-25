@@ -19,6 +19,7 @@ local checkout = require("./checkout")
 local clock = require("./clock")
 local loader = require("../../bench/loader")
 local Profiler = require("../../bench/Profiler")
+local roundings = require("../rounding/count")
 local side = require("./side")
 local recorder = require("./recorder")
 local STAGES = require("./stages")
@@ -48,6 +49,11 @@ elseif process.env.BY ~= "function" and process.env.BY ~= "memory" then
 	end
 end
 
+-- BY=roundings counts what is rounded to a 32-bit float (tools/rounding), and says nothing of the time.
+if process.env.BY == "roundings" then
+	roundings.install()
+end
+
 local client = side(
 	KIND,
 	FOLDER,
@@ -74,5 +80,8 @@ if spikes.on then
 	if spikes.byFunction then
 		spikes.profiler = profiler
 	end
+end
+if process.env.BY == "roundings" then
+	meter.profiler = roundings.asProfiler(meter) :: any
 end
 client.start()

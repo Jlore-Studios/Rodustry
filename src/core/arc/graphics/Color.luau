@@ -45,8 +45,14 @@ local Num = require("../../java/Num")
 local Obj = require("../../java/Obj")
 local Vec3 = require("../math/geom/Vec3")
 
-local f32, toInt, int32 = Num.f32, Num.toInt, Num.int32
+local toInt, int32 = Num.toInt, Num.int32
 local jmin, jmax = Num.min, Num.max
+
+-- Num.f32, here so that the compiler puts it in place of each call.
+local function f32(x: number): number
+	return vector.create(x, 0).x
+end
+
 local band, bor, lshift, rshift = bit32.band, bit32.bor, bit32.lshift, bit32.rshift
 local abs, floor, fmod = math.abs, math.floor, math.fmod
 local readf32, writeu32 = buffer.readf32, buffer.writeu32

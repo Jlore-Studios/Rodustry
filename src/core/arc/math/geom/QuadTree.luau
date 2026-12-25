@@ -28,7 +28,7 @@ local Seq = require("../../struct/Seq")
 
 -- Num.f32, which the compiler inlines only from its own module.
 local function f32(x: number): number
-	return vector.create(x, 0, 0).x
+	return vector.create(x, 0).x
 end
 
 -- Rect.overlaps, with the far edges of the other rectangle: whether r overlaps it.

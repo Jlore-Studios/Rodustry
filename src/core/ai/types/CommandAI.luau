@@ -38,7 +38,11 @@ local Call = require("../../gen/Call")
 local ControlPathfinder = require("../ControlPathfinder")
 local Units = require("../../entities/Units")
 
-local f32 = Num.f32
+-- Num.f32, here so that the compiler puts it in place of each call.
+local function f32(x: number): number
+	return vector.create(x, 0).x
+end
+
 local is = EntityProcess.is
 local timerTarget, timerTarget3, timerTarget4 =
 	AIController.timerTarget, AIController.timerTarget3, AIController.timerTarget4

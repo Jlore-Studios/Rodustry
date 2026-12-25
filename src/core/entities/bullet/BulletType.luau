@@ -55,7 +55,11 @@ local Vars = require("../../Vars")
 local Vec2 = require("../../arc/math/geom/Vec2")
 local lazy = require("../../java/lazy")
 
-local f32 = Num.f32
+-- Num.f32, here so that the compiler puts it in place of each call.
+local function f32(x: number): number
+	return vector.create(x, 0).x
+end
+
 local is = EntityProcess.is
 
 -- By type, while Groups.bullet has its update: whether BulletType.update does nothing.

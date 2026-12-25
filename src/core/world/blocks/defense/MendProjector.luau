@@ -33,7 +33,10 @@ local Time = require("../../../arc/util/Time")
 local Tmp = require("../../../arc/util/Tmp")
 local Vars = require("../../../Vars")
 
-local f32 = Num.f32
+-- Num.f32, here so that the compiler puts it in place of each call.
+local function f32(x: number): number
+	return vector.create(x, 0).x
+end
 
 -- Closer than this to where it goes, the light a projector gives is drawn the same.
 local NEAR = 0.002

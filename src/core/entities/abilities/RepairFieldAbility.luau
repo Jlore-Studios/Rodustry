@@ -12,14 +12,16 @@ local Core = require("../../arc/Core")
 local Fx = require("../../content/Fx")
 local Mathf = require("../../arc/math/Mathf")
 local Needs = require("../units/Needs")
-local Num = require("../../java/Num")
 local Seq = require("../../arc/struct/Seq")
 local Sounds = require("../../gen/Sounds")
 local Strings = require("../../arc/util/Strings")
 local Time = require("../../arc/util/Time")
 local Vars = require("../../Vars")
 
-local f32 = Num.f32
+-- Num.f32, here so that the compiler puts it in place of each call.
+local function f32(x: number): number
+	return vector.create(x, 0).x
+end
 
 local RepairFieldAbility = setmetatable({}, Ability)
 RepairFieldAbility.__index = RepairFieldAbility

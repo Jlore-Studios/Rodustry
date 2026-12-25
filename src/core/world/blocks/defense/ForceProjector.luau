@@ -48,7 +48,10 @@ local Time = require("../../../arc/util/Time")
 local Vars = require("../../../Vars")
 local Zones = require("../../../entities/Zones")
 
-local f32 = Num.f32
+-- Num.f32, here so that the compiler puts it in place of each call.
+local function f32(x: number): number
+	return vector.create(x, 0).x
+end
 
 -- A shield this close to what it grows or shrinks to may be drawn as if it was that.
 local NEAR = 0.001

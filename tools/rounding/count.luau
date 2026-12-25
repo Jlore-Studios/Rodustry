@@ -1,6 +1,7 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- Counts the roundings of the modules that bench/loader loads after install(): Num.f32's, and those of a module's own f32.
+-- Counts the roundings of the modules that bench/loader loads after install(), Num.f32's and those of a module's own f32, and the calls
+-- of the rest of Num.
 local loader = require("../../bench/loader")
 local luau = require("@lune/luau")
 
@@ -40,17 +41,37 @@ local function noteOwn()
 	end
 end
 
-local ONE = "return vector%.create%((%w+), 0, 0%)%.x"
+-- The rest of Num, by its functions' names and by who asks.
+local others: { [string]: { [string]: number } } = {}
+local function noteOther(name: string)
+	if on then
+		local by = others[name]
+		if by == nil then
+			by = {}
+			others[name] = by
+		end
+		note(by)
+	end
+end
+
+local OTHERS = { "idiv", "imod", "int32", "toInt", "min", "max", "roundLong" }
+local ONE = "return vector%.create%((%w+), 0%)%.x"
 
 function count.install()
 	loader.run = function(file: string, text: string, _native: boolean, names: { string }, values: { any }): any
 		local which = if string.find(file, "java/Num.luau", 1, true) then "ROUNDCALL" else "ROUNDOWN"
-		text = string.gsub(text, ONE, `{which}() return vector.create(%1, 0, 0).x`)
+		text = string.gsub(text, ONE, `{which}() return vector.create(%1, 0).x`)
+		if which == "ROUNDCALL" then
+			for _, name in OTHERS do
+				text = string.gsub(text, `(function Num%.{name}%b(): number)`, `%1 ROUNDOTHER("{name}") `)
+			end
+		end
 		local all = { table.unpack(names) }
 		table.insert(all, "ROUNDCALL")
 		table.insert(all, "ROUNDOWN")
+		table.insert(all, "ROUNDOTHER")
 		local given = { table.unpack(values, 1, #names) }
-		given[#names + 1], given[#names + 2] = noteCall, noteOwn
+		given[#names + 1], given[#names + 2], given[#names + 3] = noteCall, noteOwn, noteOther
 		local source = `--!strict\nlocal {table.concat(all, ", ")} = ...; {text}`
 		-- level 1 puts no function in another's place
 		local chunk: any = luau.load(
@@ -64,6 +85,7 @@ end
 function count.start()
 	table.clear(calls)
 	table.clear(own)
+	table.clear(others)
 	on = true
 end
 
@@ -107,6 +129,41 @@ function count.print(updates: number, rows: number, by: string)
 		local row = all[order[i]]
 		print(string.format("%8.1f %8.1f  %s", row[1] / updates, row[2] / updates, order[i]))
 	end
+	for _, name in OTHERS do
+		local rest: { { place: string, times: number } } = {}
+		local sum = 0
+		for place, times in others[name] or {} do
+			sum += times
+			table.insert(rest, { place = place, times = times })
+		end
+		table.sort(rest, function(a, b)
+			return a.times > b.times or (a.times == b.times and a.place < b.place)
+		end)
+		print(string.format("Num.%s %.0f calls", name, sum / updates))
+		for i = 1, math.min(6, #rest) do
+			print(string.format("%17.1f  %s", rest[i].times / updates, rest[i].place))
+		end
+	end
+end
+
+-- For tools/frame/meter, in place of a profiler: counts the frames that it measures.
+function count.asProfiler(meter: any): any
+	local frames, frame = 0, meter.frame
+	meter.frame = function(seconds: number)
+		frames += 1
+		frame(seconds)
+	end
+	return {
+		rows = {},
+		start = function()
+			frames = 0
+			count.start()
+		end,
+		stop = function()
+			count.stop()
+			count.print(frames, 60, "file")
+		end,
+	}
 end
 
 return count

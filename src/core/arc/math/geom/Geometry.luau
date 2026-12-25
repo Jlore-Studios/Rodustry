@@ -24,7 +24,12 @@ local Point2 = require("./Point2")
 local Seq = require("../../struct/Seq")
 local Vec2 = require("./Vec2")
 
-local f32, int32, idiv, imod = Num.f32, Num.int32, Num.idiv, Num.imod
+local int32, idiv, imod = Num.int32, Num.idiv, Num.imod
+
+-- Num.f32, here so that the compiler puts it in place of each call.
+local function f32(x: number): number
+	return vector.create(x, 0).x
+end
 local abs, sqrt = math.abs, math.sqrt
 local FLOAT_ROUNDING_ERROR = Mathf.FLOAT_ROUNDING_ERROR
 

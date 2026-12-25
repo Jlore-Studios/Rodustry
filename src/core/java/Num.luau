@@ -15,7 +15,7 @@ local scratch = buffer.create(4)
 -- The nearest 32-bit float to x, as Java's (float) cast gives it. A Luau vector holds 32-bit floats, and making one takes
 -- less time than a buffer's write and read.
 function Num.f32(x: number): number
-	return vector.create(x, 0, 0).x
+	return vector.create(x, 0).x
 end
 
 -- Java's int / int: truncates toward zero, where Luau's // floors.

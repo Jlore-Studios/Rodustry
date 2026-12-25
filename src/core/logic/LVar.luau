@@ -15,7 +15,7 @@ local World = require("../core/World")
 
 -- Num.f32, inlined here.
 local function f32(x: number): number
-	return vector.create(x, 0, 0).x
+	return vector.create(x, 0).x
 end
 
 local LVar = {}
