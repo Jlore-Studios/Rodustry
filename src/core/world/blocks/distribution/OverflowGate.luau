@@ -13,7 +13,6 @@ local BuildingComp: any = require("../../../entities/comp/BuildingComp")
 local DirectionalItemBuffer = require("../../DirectionalItemBuffer")
 local Idle = require("../../../entities/Idle")
 local Integer = require("../../../java/Integer")
-local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 
 local f32 = Num.f32
