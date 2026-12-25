@@ -127,9 +127,26 @@ return function(scene: Scene, options: Options): Side
 	end
 	local lib, updates = load("tools/parity/lib"), 0
 	local self: Side
-	local does = order(load, function(): any
+	local give = order(load, function(): any
 		return self.world
 	end)
+	local NetConnection = load("src/core/net/NetConnection")
+	-- Whoever has no connection the server takes for gone (NetServer.sync), so who joins gets one that sends nothing.
+	local function does(what: any): string?
+		local refused = give(what)
+		if what["do"] == "player" then
+			for _, player in Groups.player do
+				if player.con == nil then
+					local con = setmetatable({}, NetConnection)
+					NetConnection.construct(con, "nobody")
+					con.send = function() end
+					con.close = function() end
+					player.con = con
+				end
+			end
+		end
+		return refused
+	end
 	self = {
 		load = load,
 		world = world,

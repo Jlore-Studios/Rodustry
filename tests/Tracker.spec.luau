@@ -114,6 +114,21 @@ return {
 		has("Mindustry:a/Odd.java: listed, but upstream has no such file")
 	end,
 
+	["a header may credit a shader, which the tracker doesn't list, and no other file that it doesn't"] = function()
+		local function found(path: string): number
+			return #lib.check(status({}), {
+				exists = function(): boolean
+					return true
+				end,
+				derived = { { luau = "roblox/client/render/Air.luau", upstream = "Mindustry", path = path } },
+			})
+		end
+		assert.equal(found("core/assets/shaders/atmosphere.frag"), 0)
+		assert.equal(found("core/assets/shaders"), 0)
+		assert.equal(found("core/assets/shadersOfMine.java"), 1)
+		assert.equal(found(TILE), 1)
+	end,
+
 	["an entry covers extra luau files through also"] = function()
 		local function hasThese(paths: { string })
 			return function(path: string): boolean

@@ -38,6 +38,7 @@ local Board = require(rodustry:WaitForChild("view"):WaitForChild("Board")) :: an
 local Turrets = require(rodustry:WaitForChild("view"):WaitForChild("Turrets")) :: any
 local Pictures = require(rodustry:WaitForChild("view"):WaitForChild("Pictures")) :: any
 local Lasers = require(rodustry:WaitForChild("view"):WaitForChild("Lasers")) :: any
+local Space = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitForChild("Space")) :: any
 local DrawList = require(rodustry:WaitForChild("view"):WaitForChild("DrawList")) :: any
 local TextureAtlas = require(graphics:WaitForChild("g2d"):WaitForChild("TextureAtlas")) :: any
 local Time = require(arc:WaitForChild("util"):WaitForChild("Time")) :: any
@@ -201,11 +202,14 @@ function Stage.recover(self: Stage)
 	clean(self.list)
 end
 
--- Whether there is something behind the world that goes with the camera, or slower than the world does. It is right only where
--- it was drawn.
+-- Whether there is something behind the world that goes with the camera, or slower than the world does, or a core lands or starts,
+-- whose size and clouds are the camera's. It is right only where it was drawn.
 local function edged(): boolean
 	local rules = Vars.state.rules
-	return rules.backgroundTexture ~= nil or rules.planetBackground ~= nil or rules.customBackgroundCallback ~= nil
+	return rules.backgroundTexture ~= nil
+		or rules.planetBackground ~= nil
+		or rules.customBackgroundCallback ~= nil
+		or Vars.renderer.landTime > 0
 end
 
 -- Whether this frame can go without drawing the world: the last one drew it, or a dialog is over it (Behind), and the camera, which
@@ -230,6 +234,14 @@ end
 -- What renderer.draw is in Stage.game: it draws the world, or has it rest.
 local function draw(self: Stage, renderer: any)
 	local camera, last = Core.camera, self.last
+	local much = Space.exceeds(camera.width, camera.height)
+	if much > 1 then
+		-- A core that lands comes from farther up than Roblox can show. It is as large on the screen from anywhere, and so are its flames
+		-- and the clouds: only the map, a dot below it then, is larger than it would be.
+		camera.width /= much
+		camera.height /= much
+		renderer.camerascale *= much
+	end
 	local x, y = camera.position.x, camera.position.y
 	self.ticks += Time.delta
 	if canRest(self, renderer) then
