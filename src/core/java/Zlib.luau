@@ -821,7 +821,7 @@ local MAX_DIST = W_SIZE - MIN_LOOKAHEAD
 -- A match of 3 bytes further back than this costs more than its literals.
 local TOO_FAR = 4096
 -- How many bytes to look for matches in between two calls of Threads.rest.
-local REST_BYTES = 8192
+local REST_BYTES = 2048
 local HASH_SIZE, HASH_MASK = 32768, 32767
 -- How many symbols a block holds: zlib's lit_bufsize - 1 at the default memory level.
 local SYM_END = 16383

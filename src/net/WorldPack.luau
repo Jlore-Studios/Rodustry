@@ -48,7 +48,7 @@ local RUN = 255
 -- none would count as links. NEAR stands for no distance, in x and in y. No tile is that far out.
 local REACH, NEAR = 30, 0x7e80
 -- After how many tiles, or bytes of buildings, a host may rest.
-local REST = 4096
+local REST = 2048
 -- With fewer buildings alike, links stay as they are.
 local ALIKE = 4
 

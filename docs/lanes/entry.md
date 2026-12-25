@@ -21,7 +21,7 @@ Of what a join stopped the server for, a third was writing the world, and that h
 bytes. So `Connection.sendWorld` writes, and leaves the packing to `src/net/WorldJobs`: a queue of threads that pause where `Threads.rest()` is called.
 `world:packets(id, enough)` goes on with it until `enough()` says that this update has had its time. Until the world is packed, the list ends before it, and
 what comes after it in the game comes after it in the list. `packets(id)` without `enough` packs all of it, as specs and other hosts count on.
-`roblox/server/Game` gives an update 8 ms, or half of what its step took if that is more, and 250 ms as long as nobody plays.
+`roblox/server/Game` gives an update what its step left of a tick, a quarter of what the step took, or 8 ms, whichever is most, and 250 ms as long as nobody plays.
 
 And the writing itself takes less: `BuildingComp.writeAllTo` writes a building into the stream's buffer, where each used to go through a buffer of its own, and
 `SaveVersion.writeMap` keeps the buffer in its loops. A save has that too.
