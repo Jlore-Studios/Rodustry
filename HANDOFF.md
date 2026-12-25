@@ -135,6 +135,10 @@ above all. What shows that Part 1 is complete:
    Both and #640 together, in Studio in turns with the main before them, two runs each, in ms an update of the server: the fight 5.48 and 5.61 before, 5.27 and 4.83 after; the crowd 14.2 and 18.1 before, 13.6 and 13.6 after.
    **Who joins stops the server for what is written, and the packing goes on beside the game** (#640, `src/net/WorldJobs`, `world:packets(id, enough)`). In Studio with two players the longest update as one is sent sector 27 is
    515 to 621 ms where it was 1,292 to 1,721, and the updates of the five seconds after it take some 20 ms more. In a new round of Hex PvP it is 62 to 67 ms. `docs/lanes/entry.md` has what is left of it.
+   **An autosave stops the game for its writing alone** (#643): in Studio a campaign's save in sector 27 stops its server for 388 to 409 ms where it was 1,739 to 2,227, and the rest, 1.1 to 1.2 s, goes on in slices after the updates.
+   **Unloaders have lists as routers and pumps do** (#645, `UnloadFlow`), and **a building hears of its neighbors once as a world is loaded** (#647, `Neighbors`; a client's trees get what is near its camera, `Waiting`).
+   In Studio, sector 27, updates of one, two and three ticks take a mean of 20.3, 25.5 and 28.5 ms where main has 23.0, 27.0 and 31.5 (two runs each, in turns), and the world is there 8.8 and 9.6 s after the client asked
+   for it where it was 10.4 and 11.1. **How to measure a server that is late**: with `world:step(n, n)` of a fixed n. Its own updates grow until they fill the time, and ms a tick are some 15 whatever the code costs.
    **What a building's update costs around its own work** (#639, `docs/lanes/dispatch.md`): 14 of 48 to 58 ms in sector 27, in seven parts, none of which can give 4 in 100. Three changes were tried and left out.
    **Lanes at work on speed since 2026-12-25**: `works` (crafters, drills, unloaders), `crowdserver`, `rounding`, `parallel` (several cores) and `entry` (joining) for servers, `recipes`
    (drawing) and `thin` (slow phones) for clients. `dispatch` is done.
