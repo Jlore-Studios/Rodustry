@@ -76,10 +76,29 @@ More worlds are a matter of `for seed = 1, 60`.
 - `efficiency` is read by the AI and the sector's records without settling anybody. So a pump writes its own at once. Three maps of the parity scenarios found that, and no test of ours.
 - A bridge that was just unlinked has its old efficiency for one update more.
 
+The bench's other worlds take as long as before: `serpulo` 1.006, `works` 0.989, `factory` 0.996, `tower20` 1.002, `logic` 0.990.
+
 ## Tried or looked at, and left out
 
+A second pull request was to take 5 in 100 at least. Nothing that was found does. By `pair` against the state after the first one, 2 ticks an update, if nothing else is said:
+
+- **Asking at another time whether a building can rest.** Of 512 questions in an update 268 get a yes, so it looks as if half of the 1,300 updates were of buildings that only wait to be asked. But who rests sooner is woken more often:
+  137 come to rest in each update, and as many are woken. All that are woken asked after their next update: 0.990. Unloaders that have just looked at every item rest at the first yes: 0.979. Both: 0.989, and with 1 tick an update 0.989 too.
+  Both, and every 4 ticks in place of 8: 0.991. Every 16: 1.021. All hashes were the same.
+- **Overdrive domes that share one boost** in place of 470 `applyBoost` in an update. The bound above, 0.90, is too kind: without a dome its buildings go slower too. The boosts themselves are 1.5 ms of 40. Those with power need their
+  rest's end told all the same, so 3 or 4 in 100 at most, for a second way to say how long a boost lasts.
+- **Unloaders** (3.7 ms of 40): 139 of 249 updates move something, 19 µs each, half of it the search and half the sort and the move; 90 find nothing, 14 µs each. What an update asks twice is some 2 in 100. The chains of unloaders and mend projectors pass phase
+  fabric round for ever, and mostly without a period that could be skipped.
+- **Crafters and drills with a flat list like the Flow's** (cryofluid mixers, blast drills, landing pads): the bound is 0.92, a list saves about half of that, so 4 to 5 in 100 for three more such modules. That is an estimate, it wasn't built. It is
+  what I would take next if every ms counts.
+- **Passing over those that rest**: the bare walk over 14,833 places is 0.09 ms.
 - **A base that repeats itself**, whose cycle could be skipped: of 1,983 that update, 705 hold the same after each tick, 168 have a period of 2 to 120 ticks and 1,110 none. Too few.
 - **What `NetServer.sync`, the campaign and the snapshots do**: 2 in 100 together, and 1.4 KB an update.
+
+## Next
+
+Nothing: the lane ends with the first pull request. After it an update is 28.5 ms in this container with 1 tick, 32.0 with 2 and 37.8 with 4. So with 1 tick an update a server this large still doesn't keep 60 ticks a second interpreted, and it needs 2 or more. What is left is spread
+over some 1,300 updates of 50 kinds, none of which is more than a tenth.
 
 ## Seen, and not of this lane
 
