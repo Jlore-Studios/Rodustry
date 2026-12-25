@@ -119,8 +119,13 @@ local function place(sprite: PartSprite)
 	if asset == nil or sprite.form == TEXTURE then
 		return
 	end
-	local x, y = look.u * asset.width, look.v * asset.height
-	local width, height = (look.u2 - look.u) * asset.width, (look.v2 - look.v) * asset.height
+	local u, v, u2, v2 = look.u, look.v, look.u2, look.v2
+	if look.cuts then
+		local shows = sprite.shows
+		u, v, u2, v2 = shows[1], shows[2], shows[3], shows[4]
+	end
+	local x, y = u * asset.width, v * asset.height
+	local width, height = (u2 - u) * asset.width, (v2 - v) * asset.height
 	if asset.left ~= nil then
 		x, y = x + asset.left, y + (asset.top or 0)
 	end
@@ -334,7 +339,12 @@ function PartBackend.setLook(self: PartBackend, sprite: PartSprite, look: Backen
 end
 
 function PartBackend.setPart(_self: PartBackend, sprite: PartSprite, u: number, v: number, u2: number, v2: number)
-	if sprite.form == DECAL then
+	local shows = sprite.shows
+	if sprite.look.cuts then
+		shows[1], shows[2], shows[3], shows[4] = u, v, u2, v2
+		place(sprite)
+		return
+	elseif sprite.form == DECAL then
 		-- A cell of a sheet, which is an image of its own.
 		local decal = sprite.decal :: Decal
 		local wide, tall = u2 - u, v2 - v
@@ -345,7 +355,6 @@ function PartBackend.setPart(_self: PartBackend, sprite: PartSprite, u: number, 
 		end
 		return
 	end
-	local shows = sprite.shows
 	shows[1], shows[2], shows[3], shows[4] = u, v, u2, v2
 	tile(sprite)
 end

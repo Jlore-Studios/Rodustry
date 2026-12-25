@@ -1,6 +1,7 @@
 --!strict
 --!native
--- Rodustry: original file (GPL-3.0).
+-- Rodustry: derived from Mindustry core/assets/shaders/planet.vert at v160.8 (GPL-3.0, Anuke and contributors).
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a color for each tile in place of a shader; clouds.vert, unlit.vert and unlitwhite.vert too.
 -- A planet's mesh as tiles, and the color of each: what upstream's planet.vert, clouds.vert, unlit.vert and
 -- unlitwhite.vert make of it. MeshBuilder gives every corner of a tile the same normal and color, and the shaders work by
 -- those, so a tile has one color, but for the glint of the light, which is taken at its middle.

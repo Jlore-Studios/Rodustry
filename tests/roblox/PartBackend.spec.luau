@@ -542,6 +542,32 @@ return {
 		assert.equal(backend:setLook(backend:create(look("rect")), look("image", "ray")), false)
 	end,
 
+	["a sprite that is told which part of its image it shows looks as one that was made of that part"] = function()
+		local backend, _, assets = setup()
+		assets:add({
+			-- On a page with others, and alone.
+			ray = { image = "rbxassetid://8", width = 32, height = 32, left = 100, top = 200 },
+			wave = { image = "rbxassetid://9", width = 48, height = 16 },
+		})
+		for _, name in { "ray", "wave" } do
+			local cut = look("image", name)
+			cut.cuts = true
+			local sprite = backend:create(cut)
+			for _, part in { { 0, 0.5 }, { 0.25, 0.75 }, { 0.5, 1 } } do
+				local new = backend:create(look("image", name, part[1], part[2]))
+				local whole = new.look
+				backend:setPart(sprite, whole.u, whole.v, whole.u2, whole.v2)
+				for _, mirrored in { true, false } do
+					backend:setFlip(sprite, mirrored, false)
+					backend:setFlip(new, mirrored, false)
+					for _, field in { "Texture", "UVScale", "UVOffset" } do
+						assert.equal(sprite.decal[field], new.decal[field], `{name}: {field}`)
+					end
+				end
+			end
+		end
+	end,
+
 	["images' parts that are to be ready are made a few in a frame, and look as new ones do"] = function()
 		local backend, _, assets = setup()
 		assets:add({ ray = { image = "rbxassetid://8", width = 32, height = 32, left = 100, top = 200 } })

@@ -244,7 +244,13 @@ function Eye.new(options: Options): any
 		end,
 		get = function(_self: any, name: string): any
 			local size = assert(sizes[name], name)
-			textures[name] = textures[name] or Texture.new((string.gsub(name, "^sprites/", "")), size[1], size[2])
+			if textures[name] == nil then
+				textures[name] = Texture.new((string.gsub(name, "^sprites/", "")), size[1], size[2])
+				if name == "sprites/clouds.png" then
+					-- As Renderer.init has it.
+					textures[name]:setWrap(Texture.TextureWrap["repeat"])
+				end
+			end
 			return textures[name]
 		end,
 	})

@@ -217,6 +217,8 @@ type Shown = {
 	at: { number }?,
 	-- Its darkest and lightest red, green and blue, once its white image is there and if they are near each other (Whites).
 	range: { number }?,
+	-- Whether it is the one for all further parts of a texture that is cut in many ways (PARTS): then it is told anew for each.
+	sliding: boolean?,
 	-- Another whose key is the same.
 	next: Shown?,
 }
@@ -389,6 +391,9 @@ export type SpriteFrame = typeof(setmetatable(
 		boards: Boards?,
 		-- What each texture showed.
 		shown: { [any]: { [number]: Shown } },
+		-- How many parts of a texture have a pool of their own, and what shows the others.
+		parts: { [any]: number },
+		sliding: { [any]: Shown },
 		quick: { [any]: Quick },
 		printed: { [any]: { [number]: Printed } },
 		-- The pool of plain rectangles.
@@ -457,6 +462,9 @@ local STILL = 0.0025
 local STILL_TURN = 0.01
 -- How many images a fluid has (Liquid.animationFrames), and how many of them a frame may be ahead of the last one.
 local FLUID_FRAMES, BACK = 50, 10
+-- How many parts of a texture have pools, sprites and white images of their own. A region that is cut elsewhere in each frame, as the top of
+-- a payload conveyor, would have new ones in each. From here on all parts share a pool, and each sprite is told its own (Look.cuts).
+local PARTS = 16
 -- A group shows what is in it.
 local GROUP: Backend.Look = table.freeze({ kind = "image", u = 0, v = 0, u2 = 1, v2 = 1 }) :: any
 -- A sprite's bytes in the draw list's data, which DrawList.luau lays out. Reading them here is several calls less for each.
@@ -522,6 +530,8 @@ function SpriteFrame.new(backend: Backend.Backend, options: Options?): SpriteFra
 		pageCount = 0,
 		options = given,
 		shown = (setmetatable({}, { __mode = "k" }) :: any) :: { [any]: { [number]: Shown } },
+		parts = (setmetatable({}, { __mode = "k" }) :: any) :: { [any]: number },
+		sliding = (setmetatable({}, { __mode = "k" }) :: any) :: { [any]: Shown },
 		quick = (setmetatable({}, { __mode = "k" }) :: any) :: { [any]: Quick },
 		printed = (setmetatable({}, { __mode = "k" }) :: any) :: { [any]: { [number]: Printed } },
 		rects = nil :: Pool?,
@@ -670,10 +680,18 @@ local function cellPool(self: SpriteFrame, object: any): Pool
 	return pool
 end
 
+-- The pool of all further parts of an image that is cut in many ways.
+local function slidingPool(self: SpriteFrame, image: string): Pool
+	local pool = poolOf(self, image .. "\0sliding", "image", image, 0, 0, 1, 1)
+	pool.look.cuts = true
+	return pool
+end
+
 local SPACE = 32
 
 -- What a texture shows between texture coordinates, the first time it is asked for.
-local function newShown(self: SpriteFrame, texture: any, u: number, v: number, u2: number, v2: number): Shown
+local function newShown(self: SpriteFrame, given: any, u: number, v: number, u2: number, v2: number): Shown
+	local texture = given
 	local shown: Shown = { u = u, v = v, u2 = u2, v2 = v2, grown = false, moveX = 0, moveY = 0, growX = 1, growY = 1 }
 	if texture ~= nil and texture.object ~= nil then
 		shown.pool = cellPool(self, texture.object)
@@ -703,7 +721,25 @@ local function newShown(self: SpriteFrame, texture: any, u: number, v: number, u
 			u, v, u2, v2 = 0, 0, 1, 1
 		end
 	end
-	shown.pool = imagePool(self, nameOf(texture), u, v, u2, v2)
+	local pool = imagePool(self, nameOf(texture), u, v, u2, v2)
+	shown.pool = pool
+	-- Only the world's backend can: nothing on the screen is cut so.
+	if
+		texture == given
+		and texture ~= nil
+		and self.backend.setLook ~= nil
+		and pool.look.kind == "image"
+		and (u ~= 0 or v ~= 0 or u2 ~= 1 or v2 ~= 1)
+	then
+		local parts = (self.parts[texture] or 0) + 1
+		self.parts[texture] = parts
+		if parts >= PARTS then
+			local sliding = table.clone(shown)
+			sliding.pool, sliding.sliding = slidingPool(self, nameOf(texture)), true
+			sliding.image, sliding.at = nameOf(texture), { u, v, u2, v2 }
+			self.sliding[texture] = sliding
+		end
+	end
 	return shown
 end
 
@@ -734,6 +770,14 @@ local function shownOf(self: SpriteFrame, texture: any, u: number, v: number, u2
 		end
 		shown = shown.next
 	end
+	local sliding = if texture ~= nil then self.sliding[texture] else nil
+	if sliding ~= nil then
+		local at, part = sliding.at :: { number }, self.part
+		sliding.u, sliding.v, sliding.u2, sliding.v2 = minU, minV, maxU, maxV
+		at[1], at[2], at[3], at[4] = minU, minV, maxU, maxV
+		part[1], part[2], part[3], part[4] = minU, minV, maxU, maxV
+		return sliding
+	end
 	local new = newShown(self, texture, minU, minV, maxU, maxV)
 	new.next = first
 	all[key] = new
@@ -748,7 +792,8 @@ local function objectPool(
 	v: number,
 	u2: number,
 	v2: number,
-	repeats: boolean?
+	repeats: boolean?,
+	cuts: boolean?
 ): Pool
 	local number = self.pages[object]
 	if number == nil then
@@ -756,11 +801,14 @@ local function objectPool(
 		self.pageCount = number
 		self.pages[object] = number
 	end
-	local key = if repeats then `\0object{number}\0repeats` else `\0object{number}\0{u}\0{v}\0{u2}\0{v2}`
+	local key = if repeats
+		then `\0object{number}\0repeats`
+		elseif cuts then `\0object{number}\0sliding`
+		else `\0object{number}\0{u}\0{v}\0{u2}\0{v2}`
 	local pool = self.pools[key]
 	if pool == nil then
 		pool = poolOf(self, key, "image", nil, u, v, u2, v2)
-		pool.look.object, pool.look.repeats, pool.object = object, repeats, key
+		pool.look.object, pool.look.repeats, pool.look.cuts, pool.object = object, repeats, cuts, key
 	end
 	return pool
 end
@@ -953,6 +1001,13 @@ local function show(
 	local backend = self.backend
 	local into = self.into
 	if into ~= nil then
+		local look, part = pool.look, self.part
+		if look.cuts then
+			-- It hears no part there.
+			pool = if look.object ~= nil
+				then objectPool(self, look.object, part[1], part[2], part[3], part[4])
+				else imagePool(self, look.image :: string, part[1], part[2], part[3], part[4])
+		end
 		-- What becomes of it is fillShot's to say.
 		local n = into.count + 1
 		into.count = n
@@ -981,7 +1036,7 @@ local function show(
 			flipY,
 			color,
 			alpha,
-			if look.repeats or look.cells then self.part else nil
+			if look.repeats or look.cells or look.cuts then self.part else nil
 		)
 		return
 	end
@@ -1036,7 +1091,8 @@ local function show(
 			setCut(backend, slot.sprite, cut[1], cut[2], cut[3], cut[4])
 		end
 	end
-	if pool.look.repeats or pool.look.cells then
+	local look = pool.look
+	if look.repeats or look.cells or look.cuts then
 		local part, told = self.part, slot.part
 		if told == nil or told[1] ~= part[1] or told[2] ~= part[2] or told[3] ~= part[3] or told[4] ~= part[4] then
 			slot.part, slot.cell = table.move(part, 1, 4, 1, told or {}), nil
@@ -1167,6 +1223,10 @@ local function whiteOf(whites: Whites, texture: any, shown: Shown, color: number
 	elseif bit32.rshift(mix, 24) <= FAINT then
 		return nil, false
 	end
+	if shown.sliding then
+		-- That of the whole image, which is cut as it is.
+		return (whites:get(nameOf(texture), 0, 0, 1, 1)), false
+	end
 	local white, found = whites:get(nameOf(texture), shown.u, shown.v, shown.u2, shown.v2)
 	if range == nil and found ~= nil then
 		shown.range = found
@@ -1181,7 +1241,7 @@ local function newQuick(self: SpriteFrame, texture: any, u: number, v: number, u
 	end
 	local shown = shownOf(self, texture, u, v, u2, v2)
 	local pool = shown.pool
-	if pool == nil then
+	if pool == nil or shown.sliding then
 		return nil
 	end
 	local quick: Quick = {
@@ -2158,6 +2218,10 @@ function SpriteFrame.resolve(
 	local flipX, flipY = (width < 0) ~= (region.u2 < region.u), (height < 0) ~= (region.v2 < region.v)
 	width, height, rotation = math.abs(width), math.abs(height), rotation % 360
 	local look = (shown.pool :: Pool).look
+	if shown.sliding then
+		-- Whoever asks keeps it.
+		look = { kind = "image", image = shown.image, u = shown.u, v = shown.v, u2 = shown.u2, v2 = shown.v2 }
+	end
 	if shown.grown then
 		local moveX = shown.moveX * width * (if flipX then -1 else 1)
 		local moveY = shown.moveY * height * (if flipY then -1 else 1)
@@ -2171,7 +2235,7 @@ function SpriteFrame.resolve(
 	return look, x, y, width, height, rotation, flipX, flipY
 end
 
--- Shows a sprite's white shape, in a color.
+-- Shows a sprite's white shape, in a color. sliding: only the part that was asked for last.
 function SpriteFrame.over(
 	self: SpriteFrame,
 	white: any,
@@ -2183,12 +2247,13 @@ function SpriteFrame.over(
 	flipX: boolean,
 	flipY: boolean,
 	color: number,
-	alpha: number
+	alpha: number,
+	sliding: boolean?
 )
 	width, height = math.abs(width), math.abs(height)
 	if clipped(self, "image", x, y, width, height, rotation) then
 		local level = self.levels:place(x, y, width, height, rotation)
-		local pool = objectPool(self, white, 0, 0, 1, 1)
+		local pool = objectPool(self, white, 0, 0, 1, 1, nil, sliding)
 		show(self, pool, x, y, level, rotation, width, height, flipX, flipY, color, alpha)
 	end
 end
@@ -3085,7 +3150,7 @@ function run(self: SpriteFrame, list: any, left: number, bottom: number, right: 
 					end
 					color, alpha =
 						tint(list, list:color(i), bit32.bor(mix, 0xff000000)), alpha * math.min(1, mixed / MIXED)
-					self:over(white, x, y, width, height, rotation, flipX, flipY, color, alpha)
+					self:over(white, x, y, width, height, rotation, flipX, flipY, color, alpha, shown.sliding)
 					continue
 				end
 			end
@@ -3530,6 +3595,8 @@ function SpriteFrame.destroy(self: SpriteFrame, spares: boolean?)
 	table.clear(self.fluids)
 	table.clear(self.shown)
 	table.clear(self.quick)
+	table.clear(self.parts)
+	table.clear(self.sliding)
 	table.clear(self.printed)
 	-- What was moved last, and what drew it: units of a world that may be gone.
 	table.clear(self.moved)

@@ -23,7 +23,8 @@ old while its building rests is found too.
 empty: what goes on as if it had power shows there first. `themes=ruled,ruledmix` changes the rules between updates.
 `processors=1` puts world processors into each world, which read its buildings, set their items, liquids, power, team and
 switch, change the rules and put blocks: all in the middle of an update, among the other buildings' turns, where no order
-reaches. The last command above makes a parity scenario smaller whose digests differ when its buildings rest.
+reaches. `pads=1` with a `sector=` puts landing pads around its core and has other sectors send there what changes from time
+to time. The last command above makes a parity scenario smaller whose digests differ when its buildings rest.
 `tools/agree/init.luau` lists
 the options. A crowd is made of the themes of `tools/parity/fuzz`, which hold every placeable block, joined; the orders
 (`order.luau`) place, turn, configure, hurt, mend, remove, freeze, boost, fill, empty, cut, pick up and drop, change
@@ -33,6 +34,21 @@ Options worth knowing: `save=150` saves and loads both sides on the way, `glance
 change nothing, `eager=1` ends every rest by the clock after a few ticks (after that a building has to say only
 once that it can rest, which shows when one says so too soon), `fresh=1` holds whom units and turrets find to asking afresh, and `from=build/before` has
 the plain side be another checkout (`tools/before.sh`), which shows a change that both sides share.
+
+`lune run tools/agree/stale 1..20` looks for one kind of fault by itself: whoever reads a building at rest, or a turret's
+unit, without having it settled first. It takes away what the rest has left old and writes down who asks for it, so it
+finds the reader even if nothing came of it. `scenario=parity/scenarios` goes over the committed scenarios. It needs no
+second game to compare with, so it is the first thing to run after a change to who rests.
+
+Until this tool's third pull request every player in a crowd was gone after the first update: the server takes whoever has no
+connection for gone. So no run before that one says anything of what players do by hand (shooting, building, mining,
+taking over a turret, carrying blocks), but for what they hold down from the start. They have a connection that sends
+nothing now, and a spec counts them.
+
+Two of the hidden maps differed in `sleepTime`, how long a belt has been empty: one in BeltFlow's lists keeps its count
+when an overdrive projector reaches it, where upstream's goes back to 0. Its rest ends before the boost does, which puts
+that right, so it falls asleep in the same tick: tried in 144 worlds whose ticks were laid so that the two ends meet. The
+tool passes over that count while the boost lasts, and only then.
 
 What the tool can't see: something done wrong on both sides. `idleFor` runs on the quick side alone, so a side effect in
 it shows here, where `tools/bases --check` can't see it. A mistake in the port that both sides share takes Java
@@ -55,7 +71,8 @@ Each has a spec that failed before.
 
 - Of a weapon that doesn't turn, `targetRotation`: `Ranks.luau` writes it only when the weapon shoots, and nothing else
   reads it.
-- `potentialEfficiency` of a turret for liquids that rests while boosted: only its turning reads it, which wakes it.
+- `optionalEfficiency` of a force projector with less coolant than an update takes: it goes by how long its last update was.
+  Nobody reads it before the next update writes it anew, also after a load. It is a byte of a save, so the hash differs.
 - `warmup()` and `progress()` of a turret at rest, and `range()` of a force projector: only drawing calls them, and a
   processor's sensors settle the building first.
 - `potentialEfficiency` of a crafter that is full and short of a liquid: it goes by how long an update is, and it is only
@@ -82,6 +99,12 @@ says otherwise, and no difference left but those above.
 | `from=build/old`, main as it was at #530, a day of faster code before | 30 worlds of 300 updates: the same but for where legs bend, which a server leaves out |
 | `themes=ruled,ruledmix` | 13 worlds of 300 updates: the same |
 | `processors=1` | 13 worlds: one differed (the sixth fault). With its fix 92 worlds of 300 to 400 updates: the same |
+| `sector=frozenForest pads=1`, seeds 1 to 9, some saved and some with `eager=1` | 900 to 1200 updates each: the same |
+| `tools/agree/stale` over the parity scenarios but for 18 on maps, and 30 crowds | one reader: missiles, by their turret's aim (mended in #681) |
+| #681 with this tool, `processors=1` and turrets | 24 worlds: the same, and two of them differed before |
+| `processors=1` with blasts, floors, ores and new units | 109 worlds: two differed, by the second turn that #681 mends |
+| crowds with a player who stays, 2000..2060 and 2100..2130 | 92 worlds of 500 updates: the same |
+| `tools/agree/stale` with a player who stays: 37 scenarios, 15 crowds | nobody |
 | serpulo-27 with 300 orders | twice 400 updates |
 | fungalPass, frozenForest, onset, atolls | 240 to 600 updates |
 
@@ -91,4 +114,3 @@ says otherwise, and no difference left but those above.
   with orders, and a dozen for several minutes at 1, 2, 3 and 4 ticks.
 - Crowds from seed 300 on with `save`, `eager` and `fresh`.
 - More rounds against Java: the themes `each`, `cases`, `twice`, `ruled`, `ruledmix`.
-- Landings on a player's own pads: no world here has imports from another sector.

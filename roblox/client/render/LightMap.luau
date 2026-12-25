@@ -1,6 +1,7 @@
 --!strict
 --!native
--- Rodustry: original file (GPL-3.0).
+-- Rodustry: derived from Mindustry core/assets/shaders/light.frag at v160.8 (GPL-3.0, Anuke and contributors).
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a pixel for each cell of the world in place of the screen's.
 -- The lights of a frame (LightRenderer), in a small picture that lies over the world: how dark each cell is, and in
 -- which color. It does what upstream's light buffer and light.frag do, at a pixel to a cell of the world, not of the
 -- screen, so nothing flickers as the camera moves. The lights are soft, so a picture that is stretched shows them well.

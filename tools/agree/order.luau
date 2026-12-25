@@ -242,6 +242,18 @@ return function(load: (path: string) -> any, world: () -> any): (what: any) -> s
 		ruled = function(what)
 			Vars.state.rules[what.rule] = what.value
 		end,
+		-- What comes from other sectors, an item a second.
+		imported = function(what)
+			local info, items = Vars.state.rules.sector.info, Vars.content:items()
+			local rates = table.create(items.size, 0)
+			for name, rate in what.rates do
+				local item = Vars.content:item(name)
+				-- a pad takes only what is known
+				item:quietUnlock()
+				rates[item.id + 1] = rate
+			end
+			info.importRateCache = rates
+		end,
 		next = function()
 			load("src/api/Host").current().logic:runWave()
 		end,
@@ -255,6 +267,19 @@ return function(load: (path: string) -> any, world: () -> any): (what: any) -> s
 
 	return function(ordered: any): string?
 		local what = own(ordered)
+		if what.near then
+			-- counted from the core
+			local core = Vars.state.rules.defaultTeam:core()
+			if core == nil then
+				return nil
+			end
+			for _, place in { what, what.record } do
+				if place.x ~= nil then
+					place.x += core.tile.x
+					place.y += core.tile.y
+				end
+			end
+		end
 		local act = ACTS[what["do"]]
 		local ok, problem = pcall(
 			if act ~= nil
