@@ -322,4 +322,20 @@ function allowed.ordered(joined: { [any]: boolean }): ((group: any, draw: (any) 
 	end
 end
 
+-- Around the box that a client draws as ever, a flight's map is a picture with a pixel to a tile (src/view/Overview).
+function allowed.far(soft: { any }, map: { number }, box: any)
+	local left, bottom = math.max(map[1], box.x), math.max(map[2], box.y)
+	local right, top = math.min(map[3], box.x + box.width), math.min(map[4], box.y + box.height)
+	for _, side in
+		{
+			{ map[1], map[2], map[3], bottom },
+			{ map[1], top, map[3], map[4] },
+			{ map[1], bottom, left, top },
+			{ right, bottom, map[3], top },
+		}
+	do
+		table.insert(soft, { left = side[1], bottom = side[2], right = side[3], top = side[4], pixel = 8 })
+	end
+end
+
 return allowed

@@ -99,6 +99,8 @@ local function dimmed(color: number, left: number): number
 	)
 end
 
+type Squares = { left: number, right: number, bottom: number, top: number }
+
 export type Overview = typeof(setmetatable(
 	{} :: {
 		-- The world that the ground's picture is of, its pixels from the top left, and how many rows are made.
@@ -113,7 +115,7 @@ export type Overview = typeof(setmetatable(
 		counts: { number },
 		-- The box, and its squares.
 		box: any,
-		has: { left: number, right: number, bottom: number, top: number }?,
+		has: Squares?,
 		draw: () -> (),
 	},
 	Overview
@@ -317,12 +319,14 @@ function Overview.boxOf(self: Overview, width: number, height: number): any?
 		self.has = nil
 		return box:set(position.x, position.y, 0, 0)
 	end
-	local has = self.has
-	if has == nil or has.left > right or has.right < left or has.bottom > top or has.top < bottom then
-		local x, y = (position.x - START) // UNITS, (position.y - START) // UNITS
-		has = { left = x, right = x, bottom = y, top = y }
-		self.has = has
-	else
+	local before = self.has
+	local x, y = (position.x - START) // UNITS, (position.y - START) // UNITS
+	local has: Squares = before or { left = x, right = x, bottom = y, top = y }
+	self.has = has
+	if has.left > right or has.right < left or has.bottom > top or has.top < bottom then
+		-- The camera is elsewhere.
+		has.left, has.right, has.bottom, has.top = x, x, y, y
+	elseif before ~= nil then
 		has.left, has.right = math.max(has.left, left), math.min(has.right, right)
 		has.bottom, has.top = math.max(has.bottom, bottom), math.min(has.top, top)
 		-- The one that is missing the most.

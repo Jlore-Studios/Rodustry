@@ -566,6 +566,9 @@ function Eye.patches(self: any, most: number?, settles: number?): ({ compare.Pat
 	local world = Vars.world
 	local edge = { -4, -4, world:width() * 8 - 4, world:height() * 8 - 4 }
 	local soft = allowed.soft(self.burst)
+	if Vars.renderer.overview ~= nil and Core.camera.detail ~= nil then
+		allowed.far(soft, edge, Core.camera.detail)
+	end
 	return compare.patches(kept, plain, view, self.images.nameOf, most, edge, soft), kept, plain
 end
 

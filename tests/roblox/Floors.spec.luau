@@ -158,6 +158,24 @@ return {
 		assert.equal(ground.baked, 6)
 	end,
 
+	["what the last frame didn't show is hidden, and back as it is seen again"] = function()
+		local floors, ground, walls = setup()
+		local first, second =
+			newChunk(0, 0, { [1] = "sand", [3] = "rock" }), newChunk(1, 0, { [1] = "ice", [3] = "wall" })
+		see(floors, { first, second }, 0, 1)
+		see(floors, { first, second }, 0, 1)
+		floors:see(first[1], 10)
+		floors:hide()
+		assert.equal({ ground.levels["0 0"], walls.levels["0 0"] }, { 10, 30 })
+		assert.truthy(ground.levels["1 0"] < -10000 and walls.levels["1 0"] < -10000)
+		-- Nothing is seen as ever.
+		floors:hide()
+		assert.truthy(ground.levels["0 0"] < -10000)
+		see(floors, { first, second }, 0, 1)
+		assert.equal({ ground.levels["0 0"], ground.levels["1 0"], walls.levels["1 0"] }, { 10, 10, 30 })
+		assert.equal(ground.baked, 2)
+	end,
+
 	["without the time for all, a jump goes on in the next frames, beside what is on the way"] = function()
 		local waiting: { thread } = {}
 		local floors, ground = setup(function()

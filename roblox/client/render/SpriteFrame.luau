@@ -456,6 +456,8 @@ export type SpriteFrame = typeof(setmetatable(
 		masked: boolean,
 		mask: { number },
 		before: { number }?,
+		-- Whether a mask shows no more than what is asked for of it, where that isn't all that the frame sees. The host sets it.
+		parted: boolean,
 		-- Where on the screen what is drawn goes (Gl.viewport), in the list's units: its left, bottom, width and height.
 		viewport: { number },
 		clip: { number },
@@ -587,6 +589,7 @@ function SpriteFrame.new(backend: Backend.Backend, options: Options?): SpriteFra
 		masked = false,
 		mask = { 0, 0, 0, 0 },
 		before = nil :: { number }?,
+		parted = false,
 		viewport = { 0, 0, 0, 0 },
 		clip = { 0, 0, 0, 0 },
 		cut = { 0, 0, 0, 0 },
@@ -3487,6 +3490,7 @@ function SpriteFrame.object(
 	local box = self.box
 	if
 		map
+		and self.parted
 		and self.backend.setLook ~= nil
 		and self.transform == nil
 		and maxU > minU

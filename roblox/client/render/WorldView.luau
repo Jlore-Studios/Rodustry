@@ -360,6 +360,7 @@ function WorldView.show(self: WorldView, list: any, width: number, margin: numbe
 	local right, top = left + seen.width, bottom + seen.height
 	self.sprites.comes = WorldView.comes
 	self.sprites.sized = WorldView.SIZES
+	self.sprites.parted = Core.camera.detail ~= nil
 	self.sprites:show(list, left, bottom, right, top, width / seen.width, margin)
 	local detail = Core.camera.detail
 	if detail ~= nil then

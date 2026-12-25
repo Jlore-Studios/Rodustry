@@ -279,6 +279,9 @@ end
 app:init()
 -- Another round may allow other planets, whose content has packs of its own, and bring content of its own.
 Events.on(EventType.WorldLoadEvent, getPacks)
+Events.run(EventType.Trigger.newGame, function()
+	stage:begins()
+end)
 local arrives = true
 RunService.RenderStepped:Connect(function(seconds: number)
 	app:step(seconds, Vars.clientLoaded)
