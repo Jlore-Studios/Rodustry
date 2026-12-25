@@ -315,14 +315,32 @@ return keep({ Core, Vars }, {
 		end)
 	end,
 
-	["a new round's world comes in place of one that isn't packed yet"] = function()
+	["a small world is there at once, also while others play"] = function()
 		setup(function(it)
 			it.game.options.deltas = true
 			it.enter("ana")
 			it.tick(5)
 			local ben = it.machine("ben")
 			ben.link:enter({})
+			assert.equal({ #ben.packets, #it.game.packs }, { 1, 0 })
+			assert.equal(ben.read(ben.packets[1]).kind.name, "WorldStream")
+		end)
+	end,
+
+	["a new round's world comes in place of one that isn't packed yet"] = function()
+		setup(function(it)
+			local clock = it.game.options.clock
+			it.game.options.deltas = true
+			it.enter("ana")
+			it.tick(5)
+			it.game.options.clock = function(): number
+				it.place.now += 0.001
+				return it.place.now
+			end
+			local ben = it.machine("ben")
+			ben.link:enter({})
 			assert.equal(#it.game.packs, 1)
+			it.game.options.clock = clock
 			it.game:begin()
 			assert.equal(#it.game.packs, 0)
 			it.tick(2)

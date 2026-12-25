@@ -91,7 +91,8 @@ Game.STANDING_TICKS = 60
 -- longest, in milliseconds.
 Game.SNAPSHOT_BYTES, Game.LONGEST_INTERVAL = 40000, 1000
 -- How many seconds of an update's Heartbeat go to packing the world for who joins while others play: what the update left of a tick, or a
--- share of what it took, but at least so many and at most. A late server would else never be through.
+-- share of what it took, but at least so many, or a late server
+-- would never be through, and at most. The least is also what goes to it as they join.
 Game.PACK_SHARE, Game.PACK_LEAST, Game.PACK_MOST = 0.25, 0.004, 0.012
 -- What a player is told whom the place's mayEnter doesn't let in, if it gives no reason, and if it fails.
 Game.NOT_NOW = "You can't enter this world now."
@@ -697,15 +698,10 @@ local function callVote(self: Game, id: string, intent: any): (boolean, string?)
 	return called, why
 end
 
--- Packs the worlds that wait for it (World.packLater) for some ms, after an update that began then.
-local function pack(self: Game, began: number)
-	if #self.packs == 0 then
-		return
-	end
+-- Packs the worlds that wait for it (World.packLater) for so many seconds.
+local function pack(self: Game, seconds: number)
 	local clock = self.options.clock
-	local now = clock()
-	local took = now - began
-	local till = now + math.clamp(math.max(1 / 60 - took, took * Game.PACK_SHARE), Game.PACK_LEAST, Game.PACK_MOST)
+	local till = clock() + seconds
 	Api.setRest(function()
 		if clock() >= till and coroutine.running() == self.packing then
 			coroutine.yield()
@@ -739,8 +735,12 @@ local function open(self: Game, given: Given, world: any)
 		-- Where nobody plays yet, nobody stands still for it, and whoever comes is in sooner.
 		if #world:players() == 0 and #world:watchers() == 0 then
 			run()
-		else
-			table.insert(self.packs, run)
+			return
+		end
+		table.insert(self.packs, run)
+		-- A small world is through at once.
+		if #self.packs == 1 then
+			pack(self, Game.PACK_LEAST)
 		end
 	end)
 	if self.options.campaign ~= nil then
@@ -1836,8 +1836,9 @@ function Game.tick(self: Game, ticks: number?)
 	local began = self.options.clock()
 	advance(self, ticks or 1)
 	deliver(self)
-	if not busy(self) then
-		pack(self, began)
+	if #self.packs > 0 and not busy(self) then
+		local took = self.options.clock() - began
+		pack(self, math.clamp(math.max(1 / 60 - took, took * Game.PACK_SHARE), Game.PACK_LEAST, Game.PACK_MOST))
 	end
 end
 
