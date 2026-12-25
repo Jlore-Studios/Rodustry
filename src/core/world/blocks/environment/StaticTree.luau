@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/environment/StaticTree.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: none.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: drawOut, for what it draws beyond its tile (FloorRenderer).
 
 -- A tree drawn as a static wall, cropped where it meets other walls.
 local Draw = require("../../../arc/graphics/g2d/Draw")
@@ -55,5 +55,8 @@ function StaticTree.drawBase(self: StaticTree, tile: any)
 	end
 	Draw.rect(r, tile:drawx() + ox * Draw.sclField, tile:drawy() + oy * Draw.sclField)
 end
+
+-- Not upstream's: what it draws beyond its tile (FloorRenderer).
+StaticTree.drawOut = StaticTree.drawBase
 
 return StaticTree
