@@ -457,6 +457,44 @@ local function leftOf(resting: boolean): string
 	return table.concat(names, " ")
 end
 
+-- A shot of a diffuse takes 3. If less is left of the kind it shoots, the next update puts another in its place (Turret.hasAmmo). What the
+-- sources beside it fill in before that goes by the order that the shot left.
+tests["what a turret shoots next goes by the ammo it had left, as if it never rested"] = function()
+	local function shoots(resting: boolean): { string }
+		Idle.on = resting
+		local sources: { Placed } = {
+			{ "item-source", 38, 20, "graphite" },
+			{ "item-source", 42, 20, "oxide" },
+			{ "item-source", 40, 22, "silicon" },
+		}
+		local world = open({ { "diffuse", 40, 20 }, table.unpack(sources) })
+		local out = {}
+		local ok, err = pcall(function()
+			for _, one in sources do
+				at(one[2] :: number, one[3] :: number):configured(nil, Vars.content:item(one[4]))
+			end
+			local unit = enemy("dagger", 40, 30, 1e6)
+			for _ = 1, 120 do
+				unit:set(40 * 8, 30 * 8)
+				world:step(1)
+				local held = {}
+				for i, entry in at(40, 20).ammo do
+					table.insert(held, `{entry.item.name} {entry.amount}`)
+				end
+				table.insert(out, table.concat(held, ", "))
+			end
+		end)
+		world:close()
+		Idle.on = true
+		assert.truthy(ok, err)
+		return out
+	end
+	local plain, rested = shoots(false), shoots(true)
+	for i, held in plain do
+		assert.equal(rested[i], held, `after update {i}`)
+	end
+end
+
 tests["a rest holds nothing of a unit, a turret or a world that is gone"] = function()
 	-- what Damage and Units found last stays with them until they look again, as upstream
 	assert.equal(leftOf(true), leftOf(false))
