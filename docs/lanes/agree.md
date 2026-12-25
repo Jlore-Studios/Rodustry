@@ -23,7 +23,8 @@ old while its building rests is found too.
 empty: what goes on as if it had power shows there first. `themes=ruled,ruledmix` changes the rules between updates.
 `processors=1` puts world processors into each world, which read its buildings, set their items, liquids, power, team and
 switch, change the rules and put blocks: all in the middle of an update, among the other buildings' turns, where no order
-reaches. The last command above makes a parity scenario smaller whose digests differ when its buildings rest.
+reaches. `pads=1` with a `sector=` puts landing pads around its core and has other sectors send there what changes from time
+to time. The last command above makes a parity scenario smaller whose digests differ when its buildings rest.
 `tools/agree/init.luau` lists
 the options. A crowd is made of the themes of `tools/parity/fuzz`, which hold every placeable block, joined; the orders
 (`order.luau`) place, turn, configure, hurt, mend, remove, freeze, boost, fill, empty, cut, pick up and drop, change
@@ -82,6 +83,7 @@ says otherwise, and no difference left but those above.
 | `from=build/old`, main as it was at #530, a day of faster code before | 30 worlds of 300 updates: the same but for where legs bend, which a server leaves out |
 | `themes=ruled,ruledmix` | 13 worlds of 300 updates: the same |
 | `processors=1` | 13 worlds: one differed (the sixth fault). With its fix 92 worlds of 300 to 400 updates: the same |
+| `sector=frozenForest pads=1`, seeds 1 to 9, some saved and some with `eager=1` | 900 to 1200 updates each: the same |
 | serpulo-27 with 300 orders | twice 400 updates |
 | fungalPass, frozenForest, onset, atolls | 240 to 600 updates |
 
@@ -91,4 +93,3 @@ says otherwise, and no difference left but those above.
   with orders, and a dozen for several minutes at 1, 2, 3 and 4 ticks.
 - Crowds from seed 300 on with `save`, `eager` and `fresh`.
 - More rounds against Java: the themes `each`, `cases`, `twice`, `ruled`, `ruledmix`.
-- Landings on a player's own pads: no world here has imports from another sector.

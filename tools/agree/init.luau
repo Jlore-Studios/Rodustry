@@ -10,6 +10,7 @@
 --   lune run tools/agree fuzz=turrets2-7001 updates=300                      one of tools/parity/fuzz's worlds as it is
 --
 -- processors=1: world processors in each, which look at buildings, change them and set rules in the middle of an update.
+-- pads=1: a sector gets landing pads around its core, and what other sectors send there.
 -- length: ticks in an update, 1 to 4, or "uneven": another from one to the next, as on a server that is late now and then. minutes or updates: how long.
 -- look: updates between two looks at everything (60). Between them the hash of both is taken every `hash` (10). after, until: looks after every update
 -- from one to the other, to find the first that differs. more: orders at random, also to a map's own buildings. waves=1: waves come by the clock.
@@ -35,6 +36,7 @@ local options: { [string]: string } = {
 	small = "",
 	themes = "",
 	processors = "",
+	pads = "",
 	across = "2",
 	more = "0",
 	mode = "survival",
@@ -132,14 +134,18 @@ for _, seed in seeds do
 		scene = crowd.make(seed, number("across"), themes, number("more"), updates, nil, options.processors ~= "")
 		print(`crowd {seed}: {scene.about}`)
 	else
+		local first: { any }, orders: any = {}, {}
+		if options.pads ~= "" then
+			first, orders = crowd.pads(seed, updates)
+		end
 		scene = {
 			map = if options.map == "" then nil else options.map,
 			sector = if options.sector == "" then nil else options.sector,
 			mode = options.mode,
 			rules = if options.waves ~= "" then { waveTimer = true } else nil,
 			seed = seed,
-			first = {},
-			orders = {},
+			first = first,
+			orders = orders,
 		}
 		print(`{scene.map or scene.sector}, seed {seed}`)
 	end
