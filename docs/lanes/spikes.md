@@ -216,9 +216,21 @@ frames, and this was measured with `early` in it (below).
 `tests/roblox/Beginning.spec` looked at one frame and expected a marker's text in it, but the world is drawn in every other frame there (`Stage`), and which those are depends on when the floor
 was whole. It asks `Turns.draws` now which frame draws the world, and passes with main's client too. What it expects is what it was.
 
-**The long frame of a jump stays.** Zoomed out one is 118 to 190 ms in Studio, main's 97 to 153, with 6 to 12 of our script. Most likely it is the parts, up to 2,800 made and 5,000 moved in one frame; that wasn't tried in Studio. A limit of
-800 a frame for what stands in chunks was built, tried and taken out: the fullest frame still made 2,771 parts for 2,872, since some 2,000 of them, and 2,700 of 3,539 moved, are drawn anew in each frame (conveyors, turrets,
-lasers). To spread those the core would have to draw the buildings themselves by and by.
+**The long frame of a jump, and a switch to try.** Zoomed out it is 118 to 250 ms in Studio, in each of the three ways below, with 6 to 10 of our script. Most likely it is the parts, which only Studio can show. Nearly
+all that are made come in the first frame: at 365, 400 2,025 for what is drawn anew in each frame and 806 for what stands in chunks. `WorldView.comes`, nil unless a host sets it and read in
+every frame, is how many sprites that aren't there yet come at most in a frame after a jump, the lowest first. The most new parts in one frame here, zoomed out, and after how many ms all stood:
+
+| | nil | 800 | 400 |
+|---|---|---|---|
+| 365, 400 | 2871, 17 ms | 843, 140 ms | 443, 237 ms |
+| 335, 544 | 1607, 55 ms | 704, 65 ms | 377, 113 ms |
+| 500, 300 | 806, 37 ms | 604, 60 ms | 310, 116 ms |
+
+The most parts moved in one frame: 3631, 4515 and 4577 to 1566, 3212 and 3122 at 400. A unit's kept picture comes as a whole, and a force field and whatever covers a 16th of the view never wait: as they
+did, all was bright for three frames and then dark. In a flight and in the first frame of a world nothing waits.
+
+What a player sees with 400 at 365, 400: small blocks and the lower parts of turrets first, holes where walls and large turrets are to be, a boss's lamp without the boss, for two of the world's frames; from
+the third on it is the picture without it. With 800 that is one frame. A limit for what stands in chunks alone had been tried before: 2,771 parts for 2,872.
 
 **Baking a chunk as soon as it is cached gained nothing, and is out** (`FloorRenderer.cached`, `Floors.early`, commit 8c00e4057 has them). By the coordinator in Studio, zoomed out, 18 places that
 were not seen before, the three ways in turns within one run, means:
