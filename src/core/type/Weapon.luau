@@ -623,12 +623,20 @@ function Weapon.update(self: Weapon, unit: any, mount: any)
 	if
 		mount.shoot -- must be shooting
 		and can -- must be able to shoot
-		-- if the bullet kills the shooter, you should only ever be able to shoot once
-		and not (bullet.killShooter and mount.totalShots > 0)
 		and (not self.alternate or wasFlipped == self.flipSprite)
 		and mount.warmup >= self.minWarmup -- must be warmed up
 		-- reload has to be 0, or it has to be an always-continuous weapon
 		and (mount.reload <= f32(0.0001) or (self.alwaysContinuous and mount.bullet == nil))
+	then
+		self:release(unit, mount)
+	end
+end
+
+-- The last of update: a weapon that is ready shoots, if its unit is fast enough and it points where it aims.
+function Weapon.release(self: Weapon, unit: any, mount: any)
+	if
+		-- if the bullet kills the shooter, you should only ever be able to shoot once
+		not (self.bullet.killShooter and mount.totalShots > 0)
 		-- check velocity requirements
 		and fastEnough(self, unit)
 		-- has to be within the cone

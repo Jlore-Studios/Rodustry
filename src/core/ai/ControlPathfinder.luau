@@ -469,6 +469,10 @@ type Fields = {
 	queue: TaskQueue.TaskQueue,
 	-- individual requests based on unit
 	unitRequests: ObjectMap.ObjectMap,
+	-- The port's: by unit without a request, from which tile to which it last saw nothing in its way (getPathPosition), and how often the
+	-- tiles had changed by then.
+	rays: { [any]: number },
+	raysChanged: number,
 	-- how many there have been
 	requestCount: number,
 	threadPathRequests: Seq.Seq,
@@ -1002,6 +1006,8 @@ function ControlPathfinder.new(): ControlPathfinder
 			usedEdges = IntSet.new(),
 			queue = TaskQueue.new(),
 			unitRequests = ObjectMap.new(),
+			rays = setmetatable({}, { __mode = "k" }) :: any,
+			raysChanged = -1,
 			requestCount = 0,
 			threadPathRequests = Seq.new(false),
 			fields = LongMap.new(),
@@ -2645,6 +2651,22 @@ function ControlPathfinder.getPathPosition(
 				actualDestY,
 				tileRectSize
 			)
+		elseif request == nil and tileOn ~= nil and not state.rules.limitMapArea then
+			-- One that can go straight on never has a request, and would ask in every tick. What was seen holds from this tile to that one
+			-- as long as no tile changes. A tile's number takes 20 bits, a team's 8.
+			local rays, changed = self.rays, Vars.pathfinder.changed
+			if self.raysChanged ~= changed then
+				table.clear(rays)
+				self.raysChanged = changed
+			end
+			local asked = (packedPos + actualDestPos * 1048576) * 2048 + team * 8 + costId
+			local known = rays[unit]
+			if known == asked then
+				raycastResult = true
+			else
+				raycastResult = not raycast(team, cost, tileX, tileY, actualDestX, actualDestY)
+				rays[unit] = if raycastResult then asked else nil
+			end
 		else
 			raycastResult = not raycast(team, cost, tileX, tileY, actualDestX, actualDestY)
 		end
