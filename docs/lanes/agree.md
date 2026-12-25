@@ -45,10 +45,21 @@ connection for gone. So no run before that one says anything of what players do 
 taking over a turret, carrying blocks), but for what they hold down from the start. They have a connection that sends
 nothing now, and a spec counts them.
 
-Three of the hidden maps differed in `sleepTime`, how long a belt has been empty: one in BeltFlow's lists keeps its count
-when an overdrive projector reaches it, where upstream's goes back to 0. Its rest ends before the boost does, which puts
-that right, so it falls asleep in the same tick: tried in 144 worlds whose ticks were laid so that the two ends meet. The
-tool passes over that count while the boost lasts, and only then.
+`revive=1` with a `map=` or a `sector=` gives a map's ruins to the player's team, lets them work, gives them a little of what
+they take now and then, and opens the parts of the map that are closed at the start. Most sectors are full of ruins, or of an enemy
+who is switched off until the map area grows, and nothing there works without it. Look at how many in 100 buildings rested: where
+it is next to none, the game didn't try much.
+
+Three more that find what others miss:
+
+- `bursts=1`: orders come a few at a time to the same spot, one shortly after another. What goes wrong when two things happen to
+  neighbors hardly ever does when each happens anywhere at any time.
+- `net=0`: the fast side goes without the net that has every rest looked at again within 1200 ticks (`Idle.net`), so that a wake that
+  somebody forgot shows for good and not for a moment.
+- `themes=trickle`: long belts that get an item now and then, run empty, fall asleep and wake. All others have sources and are full. Of
+  the two faults of #711 none showed in a dozen worlds of the other themes for belts, and one in the eighth of these.
+
+An order that fails on both sides is said once, since it tries nothing.
 
 What the tool can't see: something done wrong on both sides. `idleFor` runs on the quick side alone, so a side effect in
 it shows here, where `tools/bases --check` can't see it. A mistake in the port that both sides share takes Java
@@ -67,6 +78,10 @@ it shows here, where `tools/bases --check` can't see it. A mistake in the port t
 | Turrets behind a tractor beam in the order of their updates aim up to a fortieth of a tile beside a player's unit that it pulls | The beam moves such a unit in its own update (`impulseNet`), and nobody told those that rest while they aim at it | `PhysicsComp.impulseNet` (lane/agree-09-pulled) |
 | A turret lets go of a target dummy that is set to its own team one update late | The dummy gives its unit the team in its own update, and told nobody | `TargetDummy` (lane/agree-09-pulled) |
 | The power bar of a factory without a plan, and a processor that reads it, stay at what it would get without an overdrive that has just reached it | It needs nothing at any speed, so its graph saw no change and didn't work its estimate out again | `PowerGraph.rescale` (lane/agree-10-boosted) |
+| Turrets behind a tractor beam in the order of their updates aim up to a fortieth of a tile beside a player's unit that it pulls | The beam moves such a unit in its own update (`impulseNet`), and nobody told those that rest while they aim at it | `PhysicsComp.impulseNet` (#705) |
+| A turret lets go of a target dummy that is set to its own team one update late | The dummy gives its unit the team in its own update, and told nobody | `TargetDummy` (#705) |
+| Items vanish from a full belt whose next conveyor has become derelict, and turn up on another belt, anywhere on the map | A derelict conveyor counts nobody to those beside it, so who stood behind it wasn't told that its place in BeltFlow's lists is another's by now | `BeltFlow.gone` (#711) |
+| An empty belt that is overdriven for a moment falls asleep up to a second too early, and items meet in another order from then on | It left BeltFlow's lists but rested on with its old count, where upstream begins it again. This lane had taken that for harmless, and the tool passed over it: it does no more | `BeltFlow.faster` (#711) |
 
 Each has a spec that failed before.
 
@@ -120,3 +135,17 @@ says otherwise, and no difference left but those above.
 ## What is next
 
 - A dozen sectors for 3000 updates each with 400 orders, uneven and at 1, 2, 3 or 4 ticks (running). The sector `craters` is called `crateredBattleground` here.
+| groundZero, frozenForest, ruinousShores, 400 orders, uneven and at 1, 2 or 3 ticks | 3000 updates each: the same |
+| crateredBattleground, stainedMountains, tarFields, overgrowth, biomassFacility, onset, aegis, lake, 400 orders, uneven and at 1 to 4 ticks | 3000 updates each: the same, but only overgrowth and lake had many buildings that work |
+| `crowd=1500..1540 processors=1`, with saves on the way | 41 worlds: the same |
+| `tools/parity/fuzz all 9101 1 3` against Java, each world three times as long, resting and awake | 62 worlds: the same |
+| 32 sectors of both planets, 500 orders, 1 to 4 ticks or uneven, a look at every 100th update | 1500 updates each: saltFlats and perilousHarbor differed (the two faults of belts). With their fixes both are the same, and so are the others |
+| the same sectors and nine more with `revive=1`, 350 orders, 1 to 4 ticks or uneven | 39 sectors of 1000 updates: the same. Of their buildings 38 to 94 in 100 rested, but for taintedWoods, which has nothing but its core |
+| `crowd=2001..2060 themes=trickle`, `crowd=2101..2200` of all themes, `crowd=2201..2240 processors=1`, 800 orders with `bursts=1`, `net=0` | 200 worlds of 700 to 900 updates: the same |
+
+## What is next
+
+- A theme like `trickle` for conduits, for payloads and for Erekir's power, if a fault is suspected there: a made-up
+  world shows only what its themes have happen.
+- The sector `craters` is called `crateredBattleground` here, and `caldera` of Erekir `caldera-erekir`.
+- More rounds against Java, from seed 9201 on.

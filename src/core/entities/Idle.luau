@@ -140,6 +140,8 @@ export type Idle = {
 
 -- Turned off, every building is updated in every tick.
 Idle.on = true
+-- Whether there is a net under a wake that somebody forgot (tidy). Only tools/agree takes it away, to find such a wake, for KEPT passes at most.
+Idle.net = true
 Idle.check = nil :: ((build: any, idle: Idle) -> ())?
 
 function Idle.new(): Idle
@@ -1516,7 +1518,9 @@ function Idle.begin(idle: Idle)
 		lengthens(idle)
 	end
 	Marks.look(idle.marked, Time.delta)
-	tidy(idle)
+	if Idle.net then
+		tidy(idle)
+	end
 	idle.pass += 1
 	Marks.note(idle.marked, idle.pass, Time.delta)
 	idle.clock += Time.delta

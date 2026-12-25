@@ -30,6 +30,8 @@ export type Options = {
 	-- Whether each rest is over by the clock after a few ticks. After that a building rests again if it says once that it can, where others have
 	-- to say it twice, so it shows when one says so too soon.
 	eager: boolean?,
+	-- Whether it goes without the net under a wake that somebody forgot (Idle's tidy).
+	bare: boolean?,
 }
 
 export type Side = {
@@ -63,6 +65,7 @@ return function(scene: Scene, options: Options): Side
 	if options.without.rest then
 		Idle.on = false
 	end
+	Idle.net = not options.bare
 	if options.eager and fresh then
 		local ask = Idle.ask
 		Idle.ask = function(idle: any, build: any, place: number)
@@ -181,7 +184,10 @@ return function(scene: Scene, options: Options): Side
 		end,
 	}
 	for _, what in scene.first do
-		does(what)
+		local problem = does(what)
+		if problem ~= nil then
+			print(`  {what["do"]} fails: {problem}`)
+		end
 	end
 	return self
 end
