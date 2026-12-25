@@ -70,15 +70,19 @@ function MechComp.update(entity: any)
 	end
 
 	--update mech effects
-	local extend = entity:walkExtend(false)
 	local base = entity:walkExtend(true)
 	local extendScl = math.fmod(base, 1)
 
+	if Vars.headless then
+		-- nobody sees the step
+		entity.walkExtension = extendScl
+		return
+	end
+	local extend = entity:walkExtend(false)
 	local lastExtend = entity.walkExtension
 
 	if
-		not Vars.headless
-		and extendScl < lastExtend
+		extendScl < lastExtend
 		and math.fmod(base, 2) > 1
 		and not entity:isFlying()
 		and Vars.player ~= nil
