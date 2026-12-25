@@ -99,6 +99,7 @@ function host.new(): World
 	world.replicated = {}
 	local objects = 0
 	world.services = {
+		ContentProvider = { PreloadAsync = function(_self: any, _objects: { any }) end },
 		SoundService = roblox.Instance.new("SoundService"),
 		Lighting = roblox.Instance.new("Lighting"),
 		GuiService = host.preferring(nil, {}),

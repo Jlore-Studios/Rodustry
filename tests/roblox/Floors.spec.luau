@@ -132,6 +132,100 @@ return {
 		assert.equal(ground.lists, { ["0 0"] = { "floor 0" } })
 	end,
 
+	["where the camera jumped to, all that it sees is baked in one frame, and in a flight one chunk a frame"] = function()
+		local floors, ground = setup()
+		floors.options.jump, floors.options.limit = 10, 9
+		floors.options.size = function(): (number, number)
+			return 180, 30
+		end
+		local chunks = {}
+		for x = 0, 5 do
+			chunks[x + 1] = newChunk(x, 0, { `floor {x}` })
+		end
+		see(floors, { chunks[1], chunks[2], chunks[3] }, 0, 2)
+		assert.equal(ground.baked, 3)
+		-- Two come into view at the edge, and the middle is there: no jump.
+		see(floors, { chunks[2], chunks[3], chunks[4], chunks[5] }, 1, 4)
+		assert.equal(ground.baked, 4)
+		see(floors, { chunks[2], chunks[3], chunks[4], chunks[5] }, 1, 4)
+		assert.equal(ground.baked, 5)
+		-- One that is only out of date is no reason to hurry.
+		for x = 1, 3 do
+			chunks[x] = newChunk(x - 1, 0, { `other {x}` })
+		end
+		see(floors, { chunks[1], chunks[2], chunks[3] }, 0, 2)
+		assert.equal(ground.baked, 6)
+	end,
+
+	["without the time for all, a jump goes on in the next frames, beside what is on the way"] = function()
+		local waiting: { thread } = {}
+		local floors, ground = setup(function()
+			table.insert(waiting, coroutine.running())
+			coroutine.yield()
+		end)
+		-- No time at all: one chunk begins in each frame.
+		floors.options.jump = -1
+		floors.options.size = function(): (number, number)
+			return 90, 30
+		end
+		local chunks = {}
+		for x = 0, 2 do
+			chunks[x + 1] = newChunk(x, 0, { `floor {x}` })
+		end
+		for i = 1, 3 do
+			see(floors, chunks, 0, 2)
+			assert.equal({ #waiting, ground.baked, floors.busy }, { i, 0, true })
+		end
+		see(floors, chunks, 0, 2)
+		assert.equal(#waiting, 3)
+		for i, thread in waiting do
+			assert.truthy(coroutine.resume(thread))
+			assert.equal({ ground.baked, floors.busy }, { i, i < 3 })
+		end
+	end,
+
+	["a layer with nothing on it has no image"] = function()
+		local floors, ground, walls = setup()
+		local chunk = newChunk(0, 0, { [1] = "sand", [2] = "water", [3] = "rock" })
+		chunk[2].list, chunk[3].list = { count = 0 }, { count = 0 }
+		assert.equal(see(floors, { chunk }, 0, 0), true)
+		assert.equal({ ground.lists["0 0"], walls.baked }, { { "sand" }, 0 })
+		assert.equal(see(floors, { chunk }, 0, 0), true)
+		assert.equal(ground.baked, 1)
+		-- What was there goes.
+		chunk[1] = { name = "list", list = { count = 0 }, chunk = chunk, x = 0, y = 0, layer = LAYERS[1] }
+		assert.equal(see(floors, { chunk }, 0, 0), true)
+		assert.equal({ ground.lists, ground.baked }, { {} :: any, 1 })
+	end,
+
+	["one that changes while it is baked in a jump is baked again after that, not beside it"] = function()
+		local waiting: { thread } = {}
+		local floors, ground = setup(function()
+			table.insert(waiting, coroutine.running())
+			coroutine.yield()
+		end)
+		floors.options.jump = -1
+		floors.options.size = function(): (number, number)
+			return 90, 30
+		end
+		local chunks = { newChunk(0, 0, { "floor 0" }), newChunk(1, 0, { "floor 1" }), newChunk(2, 0, { "floor 2" }) }
+		-- The middle one begins, and is another while the others do.
+		see(floors, chunks, 0, 2)
+		chunks[2] = newChunk(1, 0, { "other 1" })
+		for _ = 1, 5 do
+			see(floors, chunks, 0, 2)
+		end
+		assert.equal(#waiting, 3)
+		for _, thread in table.clone(waiting) do
+			assert.truthy(coroutine.resume(thread))
+		end
+		assert.equal(ground.lists["1 0"], { "floor 1" })
+		see(floors, chunks, 0, 2)
+		assert.equal(#waiting, 4)
+		assert.truthy(coroutine.resume(waiting[4]))
+		assert.equal(ground.lists, { ["0 0"] = { "floor 0" }, ["1 0"] = { "other 1" }, ["2 0"] = { "floor 2" } })
+	end,
+
 	["a chunk that can't be baked is shown as sprites, until it is another"] = function()
 		local floors, ground, walls = setup()
 		local chunk = newChunk(0, 0, { [1] = "sand", [3] = "rock" })

@@ -125,7 +125,7 @@ local function scene(run: (ahead: any, whole: any) -> ())
 		run(ahead, whole)
 		list:finish()
 	end, debug.traceback)
-	FloorRenderer.dynamic = false
+	FloorRenderer.dynamic, FloorRenderer.jumps = false, false
 	FloorRenderer.growSprites = true
 	Threads.setSlice(nil)
 	Draw.sclField = scl
@@ -194,6 +194,33 @@ return keep({ Core, Vars, FloorRenderer, Lod }, {
 			assert.equal(contents(ahead, 0, 0) ~= nil, true)
 			assert.equal(contents(ahead, 8, 8), nil)
 			same(ahead, whole, "elsewhere")
+		end)
+	end,
+
+	["where the camera jumped to, all that it sees is there in the first frame, and in a flight one a frame"] = function()
+		scene(function(ahead, whole)
+			settle(ahead, whole)
+			FloorRenderer.jumps = true
+			local before = there(ahead)
+			look(1.5, 1.5)
+			frame(ahead, whole)
+			-- One and a half wide and one high, about the middle of a chunk.
+			local now = there(ahead)
+			assert.truthy(now - before >= 3, tostring(now - before))
+			assert.equal(contents(ahead, 1, 1) ~= nil, true)
+			same(ahead, whole, "jumped")
+			-- With the middle there, what is beside it comes one by one.
+			for x = 0, CHUNKS - 1 do
+				for y = 0, CHUNKS - 1 do
+					if x ~= 1 or y ~= 1 then
+						table.clear(ahead.cache[x + 1][y + 1])
+					end
+				end
+			end
+			frame(ahead, whole)
+			assert.equal(there(ahead), 2)
+			settle(ahead, whole)
+			same(ahead, whole, "around")
 		end)
 	end,
 
