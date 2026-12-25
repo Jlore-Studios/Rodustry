@@ -107,10 +107,45 @@ some 300 of the modules before its clock starts.
 What the loading screen still has, at full speed: the content 280 (`ContentData.finish` 168), its pictures 250 (now fewer on a slow computer), the interface 170, sounds 53, `ContentLoader.load` and `init` 97, and before it the
 543 modules 220. None of it is done twice.
 
+### 4. The map's bytes are kept from one join for the next (`lane/entry-04-cells`)
+
+Writing the world is the part of a join that has to be one moment of the game, and most of it is `SaveVersion.writeMap`: 290 ms in sector 27, of which 120 to 140 are what the buildings
+hold. The rest says which floor, overlay and block each tile has, and that hardly changes.
+
+`src/core/io/MapBytes` keeps it, from the first time that a world is written for a player. `writeMap` goes over the map from run to run, and looks at nothing but the tile where it is,
+those of its run and the one behind it. So the map is kept in sections of 1,024 tiles: a section says the same for as long as it begins with the same tile and none that it looked at has
+changed. A run is 256 tiles at most, so whoever changes a tile makes its own section stale, and the one before if the tile is among the first 256. When the world is written, stale
+sections are made again, and so is the next one if it begins elsewhere now. What buildings hold, and a tile's own data (`saveData`), is never kept: it is written into its place each time.
+
+- Who says that a tile changed: `Tile`'s setters (there is no other place outside of the editor that sets a floor, an overlay, a block or a building) and `Tiles.set`. `World.beginMapLoad`
+  and a data patch drop all of it, and nothing is kept while a map is made or in the editor. It hangs on the world's `Tiles`, so it goes with them.
+- `MapBytes.spec` compares it with `writeMap` without it, to the byte, after each kind of change and after 150 turns of random ones around the sections' edges. With any one of the notices
+  taken away it fails, but for the one for a big building's other tiles as it is placed: upstream clears those first, which says it already.
+- The modules of a building write into the stream's buffer too (`ItemModule.writeTo` and its like, held to `write` by `Joining.spec`): 45,000 buildings take 125 ms for 142.
+- A save of a world that somebody joined has all this too.
+
+In turns with the branch before it, three runs each, ms that a join stops the server for:
+
+| | before | after |
+|---|---|---|
+| sector 27, the first to join | 283 304 290 | 273 278 241 |
+| sector 27, the ones after | 269–344, mean 302 | 143–189, mean 176 |
+| sector 27, 20 s after the last one | 380 378 | 257 214 |
+| `full-5` (Hex PvP, 30 players) | 64–72, mean 69 | 34–46, mean 39 |
+| `full-5`, 20 s after the last one | – | 60 49 |
+
+Those 20 s make 2 to 15 of `full-5`'s 104 sections stale. In sector 27 it is the buildings that rest: they are brought up to now as they are written, 56 ms after 10 ticks and 106
+after 10 s, a fifth of it the bridges.
+
+**What is left can't be put off.** Of the 176 ms, 125 are the buildings' own, up to 50 more are those that rest (`Idle.settled`), 10 are the rules' JSON. What a building
+holds changes with every tick, by hundreds of places in the code, and nobody says so: health, items, progress, efficiency. A map written over several ticks would need each of them to tell,
+in the hottest code there is, or it would have a drill of one tick beside a belt of another, an item in both or in neither. So there is no safe way to split it.
+
+The packing beside the game takes a quarter of an update on a server that is over its tick already (`Game.PACK_SHARE`). It stays: with less, one who joins sector 27 waits longer by as
+much as the others gain, and it is over after two seconds.
+
 ## Tried, and left out
 
-- Keeping the floors' bytes from one join for the next: 14 of 78 ms in `full-5`, 40 of 325 in sector 27. Floors are set in some eight places, and one that is missed would
-  be wrong in a save for good.
 - Sharing the packed rest among those of one round's start: 3 ms for each player in Hex PvP. 400 ms in sector 27, where players hardly ever come together.
 - A campaign's autosave: `lane/parallel-04-saves` has it, on top of the first branch here.
 - `Foresight.kinds` looks at each tile of a world for the kinds of blocks there are, 150 ms in sector 27, which `BlockIndexer.blocksPresent` knows already. It runs beside a game that
