@@ -236,6 +236,12 @@ function Eye.new(options: Options): any
 	self.loaded = Core.assets
 	local sizes, textures = world.load("roblox/client/Pictures"), {}
 	Core.assets = silent({
+		isLoaded = function(): boolean
+			return true
+		end,
+		load = function(): any
+			return {}
+		end,
 		get = function(_self: any, name: string): any
 			local size = assert(sizes[name], name)
 			textures[name] = textures[name] or Texture.new((string.gsub(name, "^sprites/", "")), size[1], size[2])
@@ -307,6 +313,9 @@ function Eye.step(self: any, ticks: number)
 end
 
 function Eye.see(self: any, folder: any): Shown
+	-- A core that lands or starts has the camera follow it, and zooms.
+	local camera = Core.camera
+	self.x, self.y, self.scale = camera.position.x, camera.position.y, self.options.width / camera.width
 	local pixelsOf = self.images.pixelsOf
 	local things = paint.read(folder, pixelsOf)
 	return {

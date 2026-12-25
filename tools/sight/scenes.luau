@@ -1416,4 +1416,68 @@ for part, scale in { 4, 2 } do
 	}
 end
 
+-- What a planet has around its ground: water over all of it, spores, heat, and a picture behind the map where there is no floor.
+for name, env in { underwater = "underwater", spores = "spores", scorching = "scorching", behind = "" } do
+	scenes[`around-{name}`] = {
+		map = base(),
+		rules = QUIET,
+		width = 1000,
+		height = 600,
+		run = function(eye: any, check: Check)
+			local Env = require("../../src/core/world/meta/Env") :: any
+			local EnvRenderers = require("../../src/core/graphics/EnvRenderers") :: any
+			local rules = Vars.state.rules
+			if name == "behind" then
+				rules.backgroundTexture = "sprites/space.png"
+				rules.backgroundScl, rules.backgroundSpeed = 1, 100000
+				for x = 40, 60 do
+					for y = 24, 40 do
+						if Vars.world:tile(x, y).build == nil then
+							Vars.world:tile(x, y):setFloor(Vars.content:block("empty"))
+						end
+					end
+				end
+			else
+				EnvRenderers.init()
+				rules.env = bit32.bor(rules.env, Env[env])
+			end
+			eye:look(45 * 8, 30 * 8, 4)
+			eye:step(8)
+			check("begun")
+			for n = 1, 5 do
+				eye:look((45 + n * 2.3) * 8, (30 + n) * 8, 4 - n * 0.4)
+				eye:step(7)
+				check(`further {n}`, 1)
+			end
+		end,
+	}
+end
+
+-- A core that lands and one that starts, as the camera follows it.
+scenes["core"] = {
+	map = base(),
+	rules = QUIET,
+	width = 1000,
+	height = 600,
+	run = function(eye: any, check: Check)
+		local core = Vars.world:tile(3, 3).build
+		eye:look(10 * 8, 10 * 8, 3)
+		eye:step(3)
+		for _, way in { "lands", "starts" } do
+			local renderer = Vars.renderer
+			renderer.launchAnimator, renderer.launching = core, way == "starts"
+			renderer.landTime = core:launchDuration()
+			core:beginLaunch(way == "starts")
+			for n = 1, 6 do
+				eye:step(24)
+				check(`it {way} {n}`, 1)
+			end
+			renderer.landTime = 0
+			core:endLaunch()
+			eye:step(2)
+		end
+		check("it stands")
+	end,
+}
+
 return scenes
