@@ -262,6 +262,9 @@ type Pouring = {
 	resumes: boolean?,
 	-- Where in the Flow the clock's time is at which its boost may be over, if its step goes by that.
 	ends: number?,
+	-- Whether one that ends has to have two updates before it rests, as one that never had a Flow: its class's idleFor goes by an efficiency that is of
+	-- before the update, and what that used up or gave away shows in the next.
+	twice: boolean?,
 }
 local pouring: { [any]: Pouring } = {}
 function Idle.pouring(steps: { any }, does: Pouring)
@@ -365,6 +368,7 @@ local function stand(idle: Idle, place: number, soon: boolean?)
 	local pours = idle.pours[place]
 	if pours then
 		idle.pours[place], pours[BUILD].pours = false, false
+		soon = soon and not pouring[pours[1]].twice
 	end
 	idle.pauses[place] = false
 	idle.untils[place] = if soon then -2 elseif idle.untils[place] > 0 and idle.sure[place] then WOKEN else 0
@@ -840,6 +844,24 @@ function Idle.watch(module: any, build: any)
 	join(list, build)
 end
 
+-- It waits for that no more. Whether anyone else does.
+function Idle.unwatch(module: any, build: any): boolean
+	local list = module.watch
+	if not list then
+		return false
+	end
+	local at = table.find(list, build)
+	if at ~= nil then
+		list[at] = list[#list]
+		list[#list] = nil
+	end
+	if #list == 0 then
+		module.watch = false
+		table.insert(spare, list)
+	end
+	return #list > 0
+end
+
 -- The same for a module of items when it is about to hold a kind that it didn't, or no longer: what most of a storage's
 -- changes aren't.
 function Idle.watchKinds(items: any, build: any)
@@ -862,7 +884,38 @@ function Idle.stirKinds(items: any)
 	wakeList(list, true)
 end
 
+-- The same for a module of liquids when there may be less of one: for a building that has enough and goes by nothing else of them. One that
+-- hands a liquid on (LiquidFlow.luau) or uses it up has no such watch on its own.
+function Idle.watchLess(liquids: any, build: any)
+	local list = liquids.watchLess
+	if not list then
+		list = table.remove(spare) or {}
+		liquids.watchLess = list
+	elseif table.find(list, build) ~= nil then
+		return
+	end
+	join(list, build)
+end
+
+function Idle.stirLess(liquids: any)
+	if hushed then
+		return
+	end
+	local list = liquids.watchLess
+	liquids.watchLess = false
+	wakeList(list)
+end
+
 -- One is about to change in any way.
+function Idle.stirLiquids(liquids: any)
+	if liquids.watch then
+		Idle.stir(liquids)
+	end
+	if liquids.watchLess then
+		Idle.stirLess(liquids)
+	end
+end
+
 function Idle.stirAll(items: any)
 	if items.watch then
 		Idle.stir(items)
