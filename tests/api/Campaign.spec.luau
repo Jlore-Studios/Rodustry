@@ -20,6 +20,8 @@ local Groups = require("../../src/core/gen/Groups") :: any
 local Host = require("../../src/api/Host")
 local Items = require("../../src/core/content/Items") :: any
 local MapIO = require("../../src/core/io/MapIO") :: any
+local Num = require("../../src/core/java/Num")
+local Pixmap = require("../../src/core/arc/graphics/Pixmap") :: any
 local Planets = require("../../src/core/content/Planets") :: any
 local ResearchDialog = require("../../src/core/ui/dialogs/ResearchDialog") :: any
 local Rules = require("../../src/core/game/Rules") :: any
@@ -363,18 +365,29 @@ return keep({ Core, Vars, Sounds }, {
 				table.insert(jobs, run)
 			end)
 			local ok, err = pcall(function()
-				-- The autosave itself.
+				-- The autosave itself, and its picture.
+				local picture = Pixmap.new(3, 2)
+				picture:fill(0xff0000ff)
+				Vars.renderer.minimap = {
+					getPixmap = function(): any
+						return picture
+					end,
+				}
 				set(111)
 				local before = file()
 				game.control.saves.time = 60 * 60 + 1
 				frames(game, 1)
 				assert.equal({ slot.raw ~= nil, file() == before }, { true, true })
 				local wave = slot:getWave()
+				picture:fill(0x00ff00ff)
 				set(555)
 				while #jobs > 0 do
 					job()
 				end
 				assert.equal({ slot.raw, slot:getWave() }, { nil, wave } :: { any })
+				local kept =
+					Pixmap.new(Vars.mapPreviewDirectory:child(`save_slot_{slot.file:nameWithoutExtension()}.png`))
+				assert.equal(kept:get(1, 1), Num.int32(0xff0000ff))
 				assert.equal(file() ~= before, true)
 				assert.equal(has(), 111)
 
@@ -394,8 +407,8 @@ return keep({ Core, Vars, Sounds }, {
 				slot:saveBeside()
 				local copy = Fi.new("/tmp/copy.msav")
 				slot:exportFile(copy)
-				assert.equal(buffer.tostring(copy:readBytes()) == file(), true)
 				assert.equal(has(), 333)
+				assert.equal(buffer.tostring(copy:readBytes()) == file(), true)
 				table.clear(jobs)
 
 				-- One that is saved again meanwhile isn't set back.
@@ -424,13 +437,14 @@ return keep({ Core, Vars, Sounds }, {
 				assert.equal(has(), 446)
 
 				-- In the menu nothing is saved as it closes, but what was is there.
-				slot:saveBeside()
 				set(447)
+				slot:saveBeside()
+				set(448)
 				assert.truthy(Vars.state:isMenu())
 				before = file()
 				game.control:dispose()
 				assert.equal({ slot.raw, file() ~= before }, { nil, true } :: { any })
-				assert.equal(has(), 446)
+				assert.equal(has(), 447)
 
 				-- One that is gone stays gone.
 				slot:saveBeside()

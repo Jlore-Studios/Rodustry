@@ -52,9 +52,12 @@ return keep({ Core, Vars, FileSystem }, {
 			local game = it.server.game
 			local function due()
 				it.place.now += 130
-				while #game.works == 0 do
-					it.beat(1)
+				for _ = 1, 100 do
+					if #game.works == 0 then
+						it.beat(1)
+					end
 				end
+				assert.equal(#game.works, 1)
 			end
 			due()
 			local beats, tick = 0, it.server:status().tick
