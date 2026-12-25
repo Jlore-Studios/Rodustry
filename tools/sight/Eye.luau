@@ -84,6 +84,15 @@ local SETTINGS: { [string]: any } = {
 	bloom = false,
 }
 
+local function set(more: { [string]: any }?)
+	for name, value in SETTINGS do
+		Core.settings:put(name, value)
+	end
+	for name, value in more or {} do
+		Core.settings:put(name, value)
+	end
+end
+
 local function no(): boolean
 	return false
 end
@@ -122,12 +131,7 @@ function Eye.new(options: Options): any
 	local self: any = setmetatable({ options = options, scale = 4, x = 0, y = 0 }, Eye)
 	self.settings = Core.settings
 	Core.settings = Settings.new()
-	for name, value in SETTINGS do
-		Core.settings:put(name, value)
-	end
-	for name, value in options.settings or {} do
-		Core.settings:put(name, value)
-	end
+	set(options.settings)
 	self.random, self.sclField, self.spares = Mathf.rand, Draw.sclField, Effect.spares
 	self.outline = Fonts.outline
 	Threads.setBeside(function(work: () -> ())
@@ -151,6 +155,8 @@ function Eye.new(options: Options): any
 	self.drop = Events.collect(function()
 		self.busy = busyworld.new(options.units or 0, options.width, options.height, options.rules, options.map)
 	end)
+	-- The world has settings of its own, where nothing is on.
+	set(options.settings)
 	local fog, handleEvent = Vars.renderer.fog, FogRenderer.handleEvent
 	function fog.handleEvent(own: any, hi: number, lo: number)
 		table.insert(self.discovered, { hi, lo })
@@ -259,6 +265,8 @@ function Eye.look(self: any, x: number, y: number, scale: number?)
 end
 
 function Eye.frame(self: any, delta: number)
+	-- With them off there is little to see, and nothing differs.
+	assert(Core.settings:getBool("effects") and Core.settings:getInt("unitlaseropacity") > 0, "the settings are gone")
 	local before = Time.delta
 	Time.delta = delta
 	Core.camera.position:set(self.x, self.y)
@@ -297,6 +305,10 @@ end
 local SETTLES = 16
 
 function Eye.kept(self: any, settles: number?): Shown
+	if settles == 0 then
+		-- Just as the last frame left it.
+		return self:see(self.folder)
+	end
 	local rests, random = self.stage.RESTS, Mathf.rand
 	local Stage = getmetatable(self.stage)
 	Stage.RESTS = false

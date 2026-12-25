@@ -1177,4 +1177,229 @@ for seed = 1, 12 do
 	scenes[`play-{seed}`] = play(seed)
 end
 
+-- Units at their work: those that build, mine, carry, come up from the ground and fall, with the tools and lines that go with it. The world
+-- stands from the moment that is looked at.
+scenes["doing"] = {
+	map = base(),
+	rules = QUIET,
+	width = 1200,
+	height = 700,
+	run = function(eye: any, check: Check)
+		local BuildPayload = require("../../src/core/world/blocks/payloads/BuildPayload") :: any
+		local BuildPlan = require("../../src/core/entities/units/BuildPlan") :: any
+		local UnitPayload = require("../../src/core/world/blocks/payloads/UnitPayload") :: any
+		local world = Vars.world
+		local function come(name: string, x: number, y: number, team: any?): any
+			local unit = Vars.content:unit(name):create(team or Team.sharded)
+			unit:set(x * 8, y * 8)
+			unit.rotation = 70
+			unit:add()
+			return unit
+		end
+		-- They do as they are told here.
+		local function idle(unit: any)
+			unit.controller.updateUnit = function() end
+			unit.controller.updateMovement = function() end
+		end
+		eye:look(45 * 8, 38 * 8, 4)
+		eye:step(5)
+
+		local builders = {}
+		for i, name in { "poly", "mega", "nova", "pulsar", "alpha", "evoke", "incite" } do
+			local unit = come(name, 26 + i * 5, 32)
+			idle(unit)
+			local plan = BuildPlan.new(26 + i * 5, 36, 0, Vars.content:block("silicon-smelter"))
+			unit:addBuild(plan)
+			table.insert(builders, unit)
+		end
+		for n = 1, 4 do
+			eye:step(9)
+			check(`builders {n}`, 1)
+		end
+		for _, unit in builders do
+			unit:clearBuilding()
+			unit:addBuild(BuildPlan.new(20 + 3 * (unit.id % 8 + 1), 28))
+		end
+		eye:step(9)
+		check("they take down", 1)
+		for _, unit in builders do
+			unit:remove()
+		end
+
+		local miners = {}
+		for i, name in { "mono", "poly", "mega", "alpha", "beta", "gamma" } do
+			local tile = world:tile(28 + i * 5, 40)
+			tile:setOverlay(Vars.content:block(if i % 2 == 0 then "ore-copper" else "ore-lead"))
+			local unit = come(name, 28 + i * 5, 38)
+			idle(unit)
+			unit.mineTile = tile
+			table.insert(miners, unit)
+		end
+		for n = 1, 3 do
+			eye:step(7)
+			for i, unit in miners do
+				unit.mineTile = unit.mineTile or world:tile(28 + i * 5, 40)
+			end
+			check(`miners {n}`, 1)
+		end
+		for _, unit in miners do
+			unit:remove()
+		end
+
+		local carriers = {}
+		for i, name in { "mega", "quad", "oct" } do
+			local unit = come(name, 20 + i * 12, 38)
+			idle(unit)
+			for n, block in { "duo", "conveyor", "lancer" } do
+				if n <= i then
+					unit:addPayload(BuildPayload.new(Vars.content:block(block), Team.sharded))
+				end
+			end
+			unit:addPayload(
+				UnitPayload.new(Vars.content:unit(if i == 2 then "fortress" else "dagger"):create(Team.sharded))
+			)
+			table.insert(carriers, unit)
+		end
+		for n = 1, 4 do
+			eye:step(5)
+			check(`carriers {n}`, 1)
+			for _, unit in carriers do
+				if unit.payloads.size > 0 then
+					unit.payloads:pop()
+				end
+			end
+		end
+		for _, unit in carriers do
+			unit:remove()
+		end
+
+		-- Those that can hover rise and come down, five of a type, of which two do.
+		local hovers = {}
+		for i = 1, 15 do
+			local unit =
+				come(({ "nova", "pulsar", "quasar" })[(i - 1) // 5 + 1], 28 + (i - 1) % 5 * 5, 33 + (i - 1) // 5 * 4)
+			idle(unit)
+			table.insert(hovers, unit)
+		end
+		eye:step(20)
+		for n = 1, 6 do
+			for i, unit in hovers do
+				if i % 5 < 2 then
+					unit.elevation = ({ 0.1, 0.5, 1, 0.6, 0.05, 0 })[n]
+				end
+			end
+			eye:frame(1)
+			check(`they rise {n}`, 1)
+		end
+		for _, unit in hovers do
+			unit:kill()
+		end
+		eye:step(1)
+		check("they are gone", 1)
+
+		-- What flies falls as it dies, and what walks is parts at once.
+		local all = {}
+		for i, name in
+			{ "flare", "horizon", "zenith", "antumbra", "poly", "mega", "dagger", "fortress", "atrax", "crawler" }
+		do
+			table.insert(all, come(name, 24 + i * 4, 38))
+		end
+		eye:step(4)
+		for _, unit in all do
+			unit:kill()
+		end
+		for n = 1, 6 do
+			eye:step(if n < 3 then 2 else 20)
+			check(`they fall {n}`, 1)
+		end
+	end,
+}
+
+-- Crowds that begin and end: from two of a type to seven and back, one more or less from picture to picture, while the camera walks.
+scenes["crowds"] = {
+	map = plain(120, 60),
+	rules = QUIET,
+	width = 1000,
+	height = 600,
+	run = function(eye: any, check: Check)
+		local units: { any } = {}
+		local kinds = { "dagger", "mace", "nova", "atrax", "flare", "zenith" }
+		local function one(row: number, i: number): any
+			local unit = Vars.content:unit(kinds[row]):create(if i % 3 == 0 then Team.crux else Team.sharded)
+			unit:set(200 + i * 26, 170 + row * 24)
+			unit.rotation = i * 50
+			unit.health = unit.maxHealth * (1 - i % 4 * 0.2)
+			unit.controller.updateUnit = function() end
+			unit.controller.updateMovement = function() end
+			unit:add()
+			return unit
+		end
+		for row = 1, #kinds do
+			for i = 1, 2 do
+				units[row * 10 + i] = one(row, i)
+			end
+		end
+		-- At a whole zoom no pixel of the plain picture lies between two tiles.
+		eye:look(300, 250, 4)
+		eye:step(10)
+		for n, count in { 3, 4, 5, 6, 7, 6, 5, 4, 3, 2, 5, 7, 4, 1 } do
+			for row = 1, #kinds do
+				for i = 1, 7 do
+					local key = row * 10 + i
+					if i <= count and units[key] == nil then
+						units[key] = one(row, i)
+					elseif i > count and units[key] ~= nil then
+						units[key]:remove()
+						units[key] = nil
+					elseif units[key] ~= nil and (i + n) % 3 == 0 then
+						units[key].hitTime = 1
+					end
+				end
+			end
+			eye:look(300 + n * 3, 250 + n, 4)
+			eye:frame(1)
+			check(`{n}: {count} of each`, 1)
+		end
+	end,
+}
+
+-- The world stands and the camera doesn't: what a frame shows in which the world isn't drawn (Stage.RESTS), just as it is.
+for part, scale in { 4, 2 } do
+	scenes[`glide-{part}`] = {
+		map = base(),
+		rules = QUIET,
+		width = 1000,
+		height = 600,
+		run = function(eye: any, check: Check)
+			local x, y, zoom = 45 * 8, 30 * 8, scale
+			eye:look(x, y, zoom)
+			eye:step(20)
+			for n, way in
+				{
+					{ 1, 0, 1 },
+					{ 3, 1, 1 },
+					{ 8, -3, 1 },
+					{ -20, 6, 1 },
+					{ 30, 0, 1 },
+					{ -45, -10, 1 },
+					{ 0, 0, 0.97 },
+					{ 0, 0, 0.9 },
+					{ 4, 4, 0.8 },
+					{ -6, 0, 1.25 },
+					{ 0, 5, 1.1 },
+				}
+			do
+				for step = 1, 5 do
+					x, y, zoom = x + way[1], y + way[2], math.clamp(zoom * way[3], 1.2, 6)
+					eye:look(x, y, zoom)
+					eye:frame(1)
+					if step >= 4 then
+						check(`way {n}, step {step}`, 0)
+					end
+				end
+			end
+		end,
+	}
+end
+
 return scenes

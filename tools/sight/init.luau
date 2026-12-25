@@ -54,7 +54,11 @@ for _, name in names do
 		looks += 1
 		if #patches > 0 then
 			wrong += 1
-			print(`{name}, {what}: {#patches} patches differ`)
+			print(
+				`{name}, {what}{if settles == 0
+					then ` (the world was {if eye.stage.rests then "left" else "drawn"})`
+					else ""}: {#patches} patches differ`
+			)
 			print(compare.text(patches, MOST))
 			if settles ~= nil then
 				local later = eye:patches(MOST)
