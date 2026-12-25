@@ -3,6 +3,12 @@
 -- What happens in the worlds of tools/agree besides what they do by themselves. An order is plain data, so that a world and its orders can be written
 -- down and made smaller (shrink.luau): `do` says what, and where is a tile, never a building, which may be another by then. The parity scenarios'
 -- actions (tools/parity/lib.luau) are here too, and what those lack: what boosts, slows, freezes, carries off, fills, empties and drains.
+-- What lives on Erekir, where a sector's orders bring these instead of Serpulo's.
+local EREKIR = string.split(
+	"stell locus precept vanquish conquer merui cleroi anthicus tecta collaris elude avert obviate quell disrupt evoke incite emanate",
+	" "
+)
+
 return function(load: (path: string) -> any, world: () -> any): (what: any) -> string?
 	local lib = load("tools/parity/lib")
 	local Vars = load("src/core/Vars")
@@ -62,6 +68,14 @@ return function(load: (path: string) -> any, world: () -> any): (what: any) -> s
 				end
 			end
 		end
+	end
+	-- A type of units by its name, or if those die in this world's environment, as all of Serpulo's do on Erekir, another that lives there.
+	local function lives(name: string, other: string?): any
+		local kind = Vars.content:unit(name)
+		if kind:supportsEnv(Vars.state.rules.env) then
+			return kind
+		end
+		return Vars.content:unit(other or if name == "poly" then "incite" else EREKIR[kind.id % #EREKIR + 1])
 	end
 	local function unit(what: any): any
 		local all = Groups.unit
@@ -183,7 +197,7 @@ return function(load: (path: string) -> any, world: () -> any): (what: any) -> s
 		carried = function(what)
 			local one = build(what)
 			if one ~= nil then
-				local by = Vars.content:unit(what.by or "oct"):spawn(one.team, one.x, one.y)
+				local by = lives(what.by or "oct", "emanate"):spawn(one.team, one.x, one.y)
 				InputHandler.pickedBuildPayload(by, one, true)
 			end
 		end,
@@ -204,7 +218,7 @@ return function(load: (path: string) -> any, world: () -> any): (what: any) -> s
 			)
 		end,
 		come = function(what)
-			local one = Vars.content:unit(what.type):spawn(team(what.team), what.x * 8, what.y * 8)
+			local one = lives(what.type):spawn(team(what.team), what.x * 8, what.y * 8)
 			if what.command ~= nil and one.controller.command ~= nil then
 				one.controller:command(load("src/core/ai/UnitCommand")[what.command .. "Command"])
 			end
