@@ -150,6 +150,8 @@ function jump.measure(name: string, go: () -> (), frame: () -> number, view: any
 	local all, there, after = 0, 0, 0
 	-- How many parts were made and moved in the frame with the most.
 	local made, moved = 0, 0
+	-- When the last of what stands on it was there, if not all comes at once (WorldView.comes).
+	local stood: number? = nil
 	go()
 	reads, fixes, fresh = 0, 0, 0
 	local began = now
@@ -165,6 +167,9 @@ function jump.measure(name: string, go: () -> (), frame: () -> number, view: any
 			longest = math.max(longest, took)
 		end
 		all, there = floor(view.floors, chunks, box())
+		if stood == nil and not view.sprites.pending then
+			stood = now - began
+		end
 		if i == 1 then
 			after = there
 		end
@@ -177,7 +182,7 @@ function jump.measure(name: string, go: () -> (), frame: () -> number, view: any
 	end
 	print(
 		string.format(
-			"%-34s floor whole after %s ms, half of it after %s; %d of %d chunks in the first frame; script: the first %.1f ms, the longest %.1f; %d pictures read, %d fixed, %d new pages shown; in one frame %d parts made and %d moved at most",
+			"%-34s floor whole after %s ms, half of it after %s; %d of %d chunks in the first frame; script: the first %.1f ms, the longest %.1f; %d pictures read, %d fixed, %d new pages shown; in one frame %d parts made and %d moved at most; all stood after %s ms",
 			name,
 			if whole == nil then "over 4000" else string.format("%4.0f", whole * 1000),
 			if half == nil then "-" else string.format("%4.0f", half * 1000),
@@ -189,7 +194,8 @@ function jump.measure(name: string, go: () -> (), frame: () -> number, view: any
 			fixes,
 			fresh,
 			made,
-			moved
+			moved,
+			if stood == nil then "over 4000" else string.format("%.0f", stood * 1000)
 		)
 	)
 end

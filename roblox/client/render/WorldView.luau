@@ -50,6 +50,8 @@ WorldView.__index = WorldView
 -- Whether the camera may be put elsewhere in the world, as a player's is: then what it sees there comes at once, and what it could
 -- see is got ahead (Foresight). A host sets it before there is a view.
 WorldView.jumps = false
+-- How many sprites that aren't there yet come at most in each frame after a jump, the lowest first: read in every frame. All at once without it.
+WorldView.comes = nil :: number?
 
 -- A tile's sprites start half a tile before it, so cells that do too are fewer to a sprite (Levels.new).
 local HALF_TILE = 4
@@ -99,7 +101,7 @@ export type WorldView = typeof(setmetatable(
 		hidden: boolean,
 		-- The tiles of the world whose images were asked for ahead, or are being (Foresight).
 		foreseen: { tiles: any },
-		-- Whether nothing of the floor waits to be baked.
+		-- Whether nothing of the floor waits to be baked, and no sprite for the next frame.
 		settled: boolean,
 		fades: { [any]: number },
 		edges: { [any]: number },
@@ -353,8 +355,11 @@ function WorldView.show(self: WorldView, list: any, width: number, margin: numbe
 	end
 	local left, bottom = seen.x - seen.width / 2, seen.y - seen.height / 2
 	local right, top = left + seen.width, bottom + seen.height
+	self.sprites.comes = WorldView.comes
 	self.sprites:show(list, left, bottom, right, top, width / seen.width, margin)
-	self.settled = not self.floors:finish(left, bottom, right, top) and not self.floors.busy
+	self.settled = not self.floors:finish(left, bottom, right, top)
+		and not self.floors.busy
+		and not self.sprites.pending
 	if self.settled and WorldView.jumps then
 		foresee(self)
 	end
