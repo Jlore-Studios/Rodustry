@@ -319,7 +319,13 @@ local function settle(idle: Idle, build: any, place: number)
 	if build.timeScale ~= 1 then
 		-- Its boost may have ended on the way. The pass in which it did has the plain scale already (BuildingComp.update).
 		local left, deltas = build.timeScaleDuration, idle.deltas
-		for pass = idle.boosts[place] + 1, to do
+		local first = idle.boosts[place] + 1
+		if first > idle.uneven and first >= idle.turned and left % 1 == 0 and left > 0 and left < 8388608 then
+			-- whole numbers and one delta, so all but the last can be passed over
+			first += math.ceil(left / deltas[first % KEPT + 1]) - 1
+			left = 0
+		end
+		for pass = first, to do
 			left = f32(left - deltas[pass % KEPT + 1])
 			if left <= 0 then
 				if catchUp ~= nil and pass - 1 > from then
@@ -1313,11 +1319,16 @@ function Idle.timer(idle: Idle, build: any, id: number, ticks: number, first: nu
 	local held = build.timerField.times
 	local times = idle.times
 	local came = held[id + 1]
-	for pass = first + 1, last do
+	local pass = first + 1
+	local delta = idle.deltas[pass % KEPT + 1]
+	-- With one delta most passes can be passed over. The clock is rounded, so one less than would be enough.
+	local even = pass >= idle.turned and delta > 0
+	while pass <= last do
 		local now = times[pass % KEPT + 1]
 		if f32(now - came) >= ticks or now < came then
 			came = now
 		end
+		pass += if even then math.max(1, (ticks - (now - came)) // delta - 1) else 1
 	end
 	held[id + 1] = came
 end
@@ -1361,6 +1372,53 @@ function Idle.boosted(build: any)
 			end
 		end
 	end
+end
+
+-- BuildingComp.applyBoost of one that rests and is in no list, all in one. False if it isn't one, and nothing is done.
+function Idle.boost(build: any, intensity: number, duration: number): boolean
+	local group = builds()
+	local idle = if group ~= nil then group.idle else nil
+	local place = (build.index__build or -1) + 1
+	if
+		idle == nil
+		or place <= 0
+		or idle.untils[place] <= 0
+		or idle.flows[place]
+		or idle.pours[place]
+		or idle.live ~= nil
+		or group.array.items[place] ~= build
+	then
+		return false
+	end
+	-- as in boosted
+	local at = idle.at
+	local to = if at ~= nil and place > at then idle.pass - 1 else idle.pass
+	local before, left, scale = idle.boosts[place], build.timeScaleDuration, build.timeScale
+	if to > before then
+		countBoost(idle, build, place, to)
+		if scale ~= 1 and build.timeScaleDuration <= 0 then
+			idle.boosts[place], build.timeScaleDuration = before, left
+			settle(idle, build, place)
+			scale = build.timeScale
+		end
+	end
+	if intensity > scale then
+		-- as in faster
+		settle(idle, build, place)
+		if not idle.forever[place] and intensity > idle.paces[place] then
+			idle.owns[place], idle.untils[place] = 0, SOON
+		end
+		untouched[build] = nil
+		rescale(idle, place, intensity)
+		build.timeScale, scale = intensity, intensity
+	end
+	if intensity >= f32(scale - f32(0.001)) and duration > build.timeScaleDuration then
+		build.timeScaleDuration = duration
+	end
+	if build.power ~= nil and idle.untils[place] > SOON then
+		idle.untils[place] = math.min(idle.owns[place], ends(build, countedTo(idle, place)))
+	end
+	return true
 end
 
 -- One that rests may go by what another does in the same tick, whose turn comes after its own: it sees that one a tick behind. That
@@ -1537,7 +1595,7 @@ function Idle.more(idle: Idle, build: any, place: number): boolean
 		return false
 	end
 	local ticks, draw = FOREVER, idle.draws[place] or nil
-	if not idle.forever[place] and idle.owns[place] - idle.clock >= LEAST then
+	if not idle.forever[place] and idle.owns[place] > idle.clock then
 		-- only its boost was over
 		ticks = idle.owns[place] - idle.clock
 	elseif not idle.forever[place] then
@@ -1548,7 +1606,8 @@ function Idle.more(idle: Idle, build: any, place: number): boolean
 		ticks, draw = build:idleFor()
 		idle.forever[place] = ticks >= FOREVER
 		ticks -= Time.delta
-		if ticks < LEAST then
+		-- it is asked already, so one update less is worth it
+		if ticks <= 0 then
 			return false
 		end
 		idle.owns[place], idle.paces[place] = idle.clock + ticks, build.timeScale

@@ -184,16 +184,21 @@ function MendBuild.updateTile(self: any)
 end
 
 -- Rests while it charges (Idle.luau), once what it draws by has all but come to where it goes.
-function MendBuild.idleFor(self: any): number
+function MendBuild.idleFor(self: any): (number, number?, boolean?)
 	local block, efficiency, boost = self.block, self.efficiency, self.optionalEfficiency
 	local heat = if efficiency > 0 then 1 else 0
 	if
 		not self.enabled
 		or self:isHealSuppressed()
-		or math.abs(self.heat - heat) > NEAR
-		or math.abs(self.smoothEfficiency - efficiency) > NEAR
-		or math.abs(self.phaseHeat - boost) > NEAR
 		or self.charge >= block.reload
+		or (
+			not Vars.headless
+			and (
+				math.abs(self.heat - heat) > NEAR
+				or math.abs(self.smoothEfficiency - efficiency) > NEAR
+				or math.abs(self.phaseHeat - boost) > NEAR
+			)
+		)
 	then
 		return 0
 	end
@@ -205,7 +210,8 @@ function MendBuild.idleFor(self: any): number
 	if boost > 0 then
 		most = math.min(most, Idle.left(self, block.timerUse, block.useTime / self.timeScale) - 0.5)
 	end
-	return most
+	-- what it has just used up shows in its efficiency only in the next update
+	return most, nil, self.timerField.times[block.timerUse + 1] ~= Time.time
 end
 
 function MendBuild.catchUp(self: any, idle: any, from: number, to: number)

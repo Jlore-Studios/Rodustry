@@ -801,6 +801,9 @@ function BuildingComp.applyBoost(entity: any, intensity: number, duration: numbe
 		return
 	end
 	-- one that rests, rests on
+	if Idle.boost(entity, intensity, duration) then
+		return
+	end
 	Idle.boosted(entity)
 	if intensity > entity.timeScale then
 		Idle.faster(entity, intensity)

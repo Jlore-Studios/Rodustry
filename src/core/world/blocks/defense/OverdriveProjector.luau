@@ -197,17 +197,22 @@ function OverdriveBuild.updateTile(self: any)
 end
 
 -- Until it is charged, or takes the next items.
-function OverdriveBuild.idleFor(self: any): number
+function OverdriveBuild.idleFor(self: any): (number, number?, boolean?)
 	local block, efficiency = self.block, self.efficiency
 	local heat = if efficiency > 0 then 1 else 0
 	if
 		getmetatable(self).updateTile ~= OverdriveBuild.updateTile
 		or not self.enabled
-		or math.abs(self.heat - heat) > NEAR
-		or math.abs(self.smoothEfficiency - efficiency) > NEAR
-		or (block.hasBoost and math.abs(self.phaseHeat - self.optionalEfficiency) > NEAR)
 		or self.charge >= block.reload
 		or self.useProgress >= block.useTime
+		or (
+			not Vars.headless
+			and (
+				math.abs(self.heat - heat) > NEAR
+				or math.abs(self.smoothEfficiency - efficiency) > NEAR
+				or (block.hasBoost and math.abs(self.phaseHeat - self.optionalEfficiency) > NEAR)
+			)
+		)
 	then
 		return 0
 	end
@@ -219,7 +224,8 @@ function OverdriveBuild.idleFor(self: any): number
 	if efficiency > 0 then
 		most = math.min(most, (block.useTime - self.useProgress) / self.timeScale - 0.5)
 	end
-	return most
+	-- what it has just used up shows in its efficiency only in the next update
+	return most, nil, efficiency == 0 or self.useProgress >= self:delta()
 end
 
 function OverdriveBuild.catchUp(self: any, idle: any, from: number, to: number)
