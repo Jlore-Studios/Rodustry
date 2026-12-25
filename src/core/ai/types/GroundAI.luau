@@ -52,9 +52,16 @@ function GroundAI.updateMovement(self: any)
 	local core = unit:closestEnemyCore()
 	local moved = false
 
-	if
-		core ~= nil and unit:within(core, f32(f32(unit:range() / f32(1.3)) + f32(core.block.size * Vars.tilesize / 2)))
-	then
+	-- unit.within(core, dst), which is asked twice
+	local far, near = math.huge, false
+	if core ~= nil then
+		local dx, dy = f32(core.x - unit.x), f32(core.y - unit.y)
+		far = f32(f32(dx * dx) + f32(dy * dy))
+		local reach = f32(f32(unit:range() / f32(1.3)) + f32(core.block.size * Vars.tilesize / 2))
+		near = far < f32(reach * reach)
+	end
+
+	if near then
 		self.targetField = core
 		for _, mount in unit.mounts do
 			if mount.weapon.controllable and mount.weapon.bullet.collidesGround then
@@ -63,7 +70,8 @@ function GroundAI.updateMovement(self: any)
 		end
 	end
 
-	if core == nil or not unit:within(core, f32(unit.type.range * 0.5)) then
+	local half = f32(unit.type.range * 0.5)
+	if core == nil or not (far < f32(half * half)) then
 		local move = true
 
 		if rules.waves and unit.team == rules.defaultTeam then
