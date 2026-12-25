@@ -1,0 +1,30 @@
+{"scenario": "shot-steps-back", "samples": [
+{"tick": 0, "builds": [
+  {"at": "4,3", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 0.0, "items": {"copper": 100}},
+  {"at": "34,7", "block": "heat-source", "team": "sharded", "rotation": 0, "health": 10.0, "efficiency": 0.0, "items": {}},
+  {"at": "34,8", "block": "heat-source", "team": "sharded", "rotation": 0, "health": 10.0, "efficiency": 0.0, "items": {}},
+  {"at": "34,9", "block": "heat-source", "team": "sharded", "rotation": 0, "health": 10.0, "efficiency": 0.0, "items": {}},
+  {"at": "34,10", "block": "heat-source", "team": "sharded", "rotation": 0, "health": 10.0, "efficiency": 0.0, "items": {}},
+  {"at": "6,12", "block": "mechanical-drill", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "liquids": {}, "progress": 0.0, "timeDrilled": 0.0, "warmup": 0.0},
+  {"at": "9,12", "block": "mechanical-drill", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "liquids": {}, "progress": 0.0, "timeDrilled": 0.0, "warmup": 0.0},
+  {"at": "12,12", "block": "mechanical-drill", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "liquids": {}, "progress": 0.0, "timeDrilled": 0.0, "warmup": 0.0},
+  {"at": "15,12", "block": "mechanical-drill", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "liquids": {}, "progress": 0.0, "timeDrilled": 0.0, "warmup": 0.0},
+  {"at": "34,16", "block": "fuse", "team": "crux", "rotation": 90.0, "health": 1980.0, "efficiency": 0.0, "items": {}, "liquids": {}, "reloadCounter": 0.0, "totalAmmo": 40},
+  {"at": "6,20", "block": "mechanical-drill", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "liquids": {}, "progress": 0.0, "timeDrilled": 0.0, "warmup": 0.0},
+  {"at": "9,20", "block": "mechanical-drill", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "liquids": {}, "progress": 0.0, "timeDrilled": 0.0, "warmup": 0.0},
+  {"at": "12,20", "block": "mechanical-drill", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "liquids": {}, "progress": 0.0, "timeDrilled": 0.0, "warmup": 0.0},
+  {"at": "15,20", "block": "mechanical-drill", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "liquids": {}, "progress": 0.0, "timeDrilled": 0.0, "warmup": 0.0},
+  {"at": "35,25", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 0.0, "items": {"copper": 100}}], "rand": "ab89235541870f7d,2d25c9924d25b67b"},
+{"tick": 120, "builds": [
+  {"at": "4,3", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "6,12", "block": "mechanical-drill", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 1.0, "items": {}, "liquids": {}, "progress": 348.6599, "timeDrilled": 86.16498, "warmup": 1.0},
+  {"at": "9,12", "block": "mechanical-drill", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 1.0, "items": {}, "liquids": {}, "progress": 352.6599, "timeDrilled": 87.16498, "warmup": 1.0},
+  {"at": "12,12", "block": "mechanical-drill", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 1.0, "items": {}, "liquids": {}, "progress": 352.6599, "timeDrilled": 87.16498, "warmup": 1.0},
+  {"at": "15,12", "block": "mechanical-drill", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 1.0, "items": {}, "liquids": {}, "progress": 352.6599, "timeDrilled": 87.16498, "warmup": 1.0},
+  {"at": "34,16", "block": "fuse", "team": "crux", "rotation": 270.0, "health": 1980.0, "efficiency": 0.0, "items": {}, "liquids": {}, "reloadCounter": 35.299973, "totalAmmo": 38},
+  {"at": "6,20", "block": "mechanical-drill", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 1.0, "items": {}, "liquids": {}, "progress": 344.6599, "timeDrilled": 85.16498, "warmup": 1.0},
+  {"at": "9,20", "block": "mechanical-drill", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 1.0, "items": {}, "liquids": {}, "progress": 344.6599, "timeDrilled": 85.16498, "warmup": 1.0},
+  {"at": "12,20", "block": "mechanical-drill", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 1.0, "items": {}, "liquids": {}, "progress": 344.6599, "timeDrilled": 85.16498, "warmup": 1.0},
+  {"at": "15,20", "block": "mechanical-drill", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 1.0, "items": {}, "liquids": {}, "progress": 344.6599, "timeDrilled": 85.16498, "warmup": 1.0},
+  {"at": "35,25", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}}], "rand": "a3c9c38b9d1c8b7d,7bdea70485286f1d"}
+]}
