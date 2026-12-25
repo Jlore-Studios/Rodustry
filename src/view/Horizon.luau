@@ -221,6 +221,23 @@ local function ease(build: any)
 	end
 end
 
+-- Whether one that no block snapshot has takes from a pipe: a drill with water. It stood still with what it had, and would now drink from pipes that
+-- the server has said to be full, for up to a minute.
+local function drinks(build: any): boolean
+	local block = build.block
+	if not block.hasLiquids or block.sync then
+		return false
+	end
+	local proximity = build.proximity
+	for i = 1, proximity.size do
+		local other = proximity.items[i]
+		if other ~= nil and other.block.group == BlockGroup.liquids then
+			return true
+		end
+	end
+	return false
+end
+
 -- Has one be live, and the server asked what it holds if it stood still. One that sleeps is in no group, and may have slept through all that
 -- came since.
 local function raise(idle: any, known: Known, build: any, near: boolean)
@@ -237,7 +254,7 @@ local function raise(idle: any, known: Known, build: any, near: boolean)
 		(stood or place <= 0)
 		and Horizon.ask ~= nil
 		and block.update
-		and (carries(block) or ForceProjector.instanceOf(block))
+		and (carries(block) or ForceProjector.instanceOf(block) or drinks(build))
 	then
 		Asks.add(known.asks, build, near)
 	end

@@ -11,7 +11,39 @@
 --
 -- plain: how many of the players, from the last, have no screen and none of those shortcuts: the port as it was. What is different for them as
 -- well, where another one looks, is no fault of a shortcut.
+local fs = require("@lune/fs")
+local loader = require("../../bench/loader")
 local Soak = require("../soak/Soak")
+
+-- A module that is first asked for as a floor is drawn ahead (FloorRenderer.cacheAhead) is read in a coroutine, and Lune's files let
+-- others run meanwhile, with the floor's batch in place. Roblox's require doesn't. So all files are read before.
+local files: { [string]: string } = {}
+local function gather(folder: string)
+	for _, name in fs.readDir(folder) do
+		local path = `{folder}/{name}`
+		if string.sub(name, -5) == ".luau" then
+			files[path] = fs.readFile(path)
+		elseif fs.isDir(path) then
+			gather(path)
+		end
+	end
+end
+local function readAll()
+	if next(files) ~= nil then
+		return
+	end
+	for _, folder in { "src", "roblox" } do
+		gather(folder)
+	end
+	loader.fs = {
+		isFile = function(path: string): boolean
+			return files[path] ~= nil or fs.isFile(path)
+		end,
+		readFile = function(path: string): string
+			return files[path] or fs.readFile(path)
+		end,
+	}
+end
 
 local Mirror = {}
 Mirror.__index = Mirror
@@ -36,6 +68,7 @@ local READS, APART = 14, 30
 local OFF = 0.12
 
 function Mirror.new(options: Options): Mirror
+	readAll()
 	local players = options.players or 1
 	local plain = options.plain or 0
 	local given: any = table.clone(options)
