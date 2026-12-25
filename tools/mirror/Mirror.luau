@@ -215,7 +215,7 @@ local function gauges(self: Mirror)
 end
 
 -- What was drawn from what was kept, against nothing kept, for each player.
-local function pictures(self: Mirror)
+function Mirror.pictures(self: Mirror)
 	for _, seat in self.soak.seats do
 		if seat.sight == nil or not seat.client.playing() then
 			continue
@@ -237,7 +237,7 @@ end
 function Mirror.hold(self: Mirror): boolean
 	local soak = self.soak
 	-- In the midst of it all: what was drawn at that moment.
-	pictures(self)
+	self:pictures()
 	local held = soak:hold()
 	for _, seat in soak.seats do
 		if seat.sight ~= nil then
@@ -255,11 +255,11 @@ function Mirror.hold(self: Mirror): boolean
 			end
 		end
 		run(self, 90)
-		pictures(self)
+		self:pictures()
 		-- The first block snapshot after what the camera shows came live.
 		run(self, 60 * 7)
 		gauges(self)
-		pictures(self)
+		self:pictures()
 	end
 	for _, seat in soak.seats do
 		if seat.sight ~= nil then

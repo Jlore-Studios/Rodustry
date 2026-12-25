@@ -48,6 +48,8 @@ local function sprite(
 	-- A box around it, however it is turned.
 	local half = if turn == 0 then math.abs(width) / 2 else math.sqrt(width * width + height * height) / 2
 	local up = if turn == 0 then math.abs(height) / 2 else half
+	-- One that only touches the edge: some of the floor's are larger by a hair.
+	half, up = half - 0.1, up - 0.1
 	if x + half <= box[1] or x - half >= box[3] or y + up <= box[2] or y - up >= box[4] then
 		return
 	elseif bit32.rshift(color, 24) < 8 or math.abs(width) < 0.05 or math.abs(height) < 0.05 then

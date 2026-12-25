@@ -67,7 +67,8 @@ return function(box: { number }): { [number]: Gauge }
 			if Conveyor.instanceOf(build.block) then
 				numbers.belt = math.max(build.len - 1, 0) / 4
 			end
-			if build.block.rotate then
+			-- A turret's is where it aims.
+			if build.block.rotate and build.rotationField == nil then
 				numbers.rotation = build.rotation
 			end
 			out[build:pos()] = { block = build.block.name, numbers = numbers }

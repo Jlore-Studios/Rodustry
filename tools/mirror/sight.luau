@@ -123,9 +123,9 @@ local function newBackend(): any
 	function to.frameOf(_self: any, _sprite: any, x: number, y: number, level: number, rotation: number): any
 		return { x, y, level, rotation }
 	end
-	function to.send(_self: any, parts: { any }, frames: { any })
+	function to.send(_self: any, parts: { any }, places: { any })
 		for i, sprite in parts do
-			local at = frames[i]
+			local at = places[i]
 			sprite.shown = at ~= false
 			if at then
 				sprite.x, sprite.y, sprite.level, sprite.rotation = table.unpack(at)
@@ -165,7 +165,7 @@ function sight.begin(given: Options)
 	Core.batch = list
 	list:begin()
 	-- As init.client.luau has it.
-	BlockRenderer.joins = true
+	BlockRenderer.joins, BlockRenderer.later = true, true
 	OverlayRenderer.apart = 2
 	FloorRenderer.dynamic, MinimapRenderer.later = true, true
 	FloorRenderer.jumps = true
@@ -416,7 +416,8 @@ function sight.look(): { string }
 	local ok, fault = xpcall(function()
 		Idle.wake = function() end
 		DrawList.sees = nil
-		FloorRenderer.dynamic, MinimapRenderer.later, BlockRenderer.joins = false, false, false
+		FloorRenderer.dynamic, MinimapRenderer.later = false, false
+		BlockRenderer.joins, BlockRenderer.later = false, false
 		Core.batch = fresh
 		fresh:begin()
 		drop = Events.collect(function()
@@ -445,7 +446,8 @@ function sight.look(): { string }
 	end, debug.traceback)
 	Core.batch = batch
 	Idle.wake, DrawList.sees = wake, sees
-	FloorRenderer.dynamic, MinimapRenderer.later, BlockRenderer.joins = true, true, true
+	FloorRenderer.dynamic, MinimapRenderer.later = true, true
+	BlockRenderer.joins, BlockRenderer.later = true, true
 	if drop ~= nil then
 		drop()
 	end
