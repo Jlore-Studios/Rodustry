@@ -193,6 +193,12 @@ local function triangle(self: ScreenBackend): Content?
 	return self.triangle
 end
 
+-- Whether what triangles have in common is to be covered (SpriteFrame.join): each is rounded to whole pixels by itself, so
+-- that two that touch leave gaps. Not where no triangle is seen.
+function ScreenBackend.joins(self: ScreenBackend): boolean
+	return triangle(self) ~= nil
+end
+
 local plain = Letters.plain
 
 local NONE: { ImageLabel } = {}

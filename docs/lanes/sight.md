@@ -165,6 +165,9 @@ each of the fixes 4 to 7 below was taken out: every one was told of.
 9. #697: in the first and last third of a second of that, it swelled to twice its size, with Roblox's sky beside the clouds.
 10. Units on the small and the large map were their own dark icons, tinted, where upstream fills their shape with their team's color. The interface
    had no white images (`Whites`), which the world shows such a color with.
+11. The bars beside a player's health had dark hairlines through them: Roblox rounds each turned triangle to whole pixels by itself, so two
+   that touch leave gaps. A strip covers what they have in common (`ScreenBackend.joins`). So had the loading screen's
+   stripes for the half second in which it fades: on what isn't opaque the strip is clearer than the shape, since it shows twice beside a gap.
 
 ### The world
 

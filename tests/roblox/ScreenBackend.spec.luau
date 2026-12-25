@@ -12,6 +12,7 @@ local Assets = require("../../roblox/client/render/Assets")
 local Color = require("../../src/core/arc/graphics/Color") :: any
 local Core = require("../../src/core/arc/Core") :: any
 local Draw = require("../../src/core/arc/graphics/g2d/Draw") :: any
+local Fill = require("../../src/core/arc/graphics/g2d/Fill") :: any
 local HostFonts = require("../../src/view/HostFonts") :: any
 local Label = require("../../src/core/arc/scene/ui/Label") :: any
 local Scene = require("../../src/core/arc/scene/Scene") :: any
@@ -674,6 +675,92 @@ local tests = {
 				end)
 			end, "no")
 			assert.equal(Core.batch, before)
+		end)
+	end,
+
+	["a shape of several triangles has no gaps, and shows no more than itself"] = function()
+		scenes.hosted(function()
+			local _, made = setup()
+			local world, screen = made.world, scenes.screen
+			screen.width, screen.height = 200, 100
+			Core.atlas = TextureAtlas.blankAtlas()
+			local shown = world.load("roblox/client/Screen").new(made.assets, made.parent)
+
+			-- What says whether an object covers a point of the screen, down from its top.
+			local function covering(object: any): (x: number, y: number) -> boolean
+				local position, size, turn = object.Position, object.Size, math.rad(object.Rotation)
+				local w, h = size.X.Offset, size.Y.Offset
+				local middleX, middleY = position.X.Offset + w / 2, 100 + position.Y.Offset + h / 2
+				local cos, sin = math.cos(turn), math.sin(turn)
+				local whole = object.ClassName == "Frame"
+				local up = not whole and object.ImageRectSize.Y < 0
+				return function(x: number, y: number): boolean
+					local dx, dy = x - middleX, y - middleY
+					local across, down = (dx * cos + dy * sin) / w + 0.5, (dy * cos - dx * sin) / h + 0.5
+					if across < 0 or across > 1 or down < 0 or down > 1 then
+						return false
+					end
+					return whole or (if up then across >= down else across + down >= 1)
+				end
+			end
+
+			-- The bars beside a player's health lean by as much as they are high (HudFragment's SideBar), and one that is long
+			-- and thin has a rectangle and two ends. The other half are the loading screen's stripes (WarningBar) as it fades:
+			-- there a gap is a point that has less than half of what it should.
+			local gaps, over, faded = 0, 0, 0
+			for n = 0, 79 do
+				local alpha = if n < 40 then 1 else (n - 39) / 41
+				local x, y = 20 + n * 0.13, 20 + n * 0.21
+				local thick, lean, high = 10 + n % 7, (n % 5) * 8 - 16, 14 + n
+				if alpha < 1 then
+					thick, lean, high = 40, 40, 24
+				end
+				local corners = { x, y, x + thick, y, x + thick + lean, y + high, x + lean, y + high }
+				shown:frame(function()
+					Draw.color(1, 0, 0, alpha)
+					Fill.quad(table.unpack(corners))
+				end)
+				local objects = {}
+				for _, object in shown.backend.gui:GetDescendants() do
+					if object.Visible and object.Name ~= "Layer" then
+						table.insert(objects, { covering(object), object })
+					end
+				end
+				assert.truthy(#objects > 0)
+				local steep = math.sqrt(1 + (lean / high) ^ 2)
+				for py = 95.5 - math.floor(y + high), 104.5 - math.floor(y) do
+					for px = math.floor(x + math.min(lean, 0)) - 4.5, x + thick + math.max(lean, 0) + 5 do
+						-- How far within the shape's sides it is.
+						local up = 100 - py - y
+						local left = px - x - lean * up / high
+						local within = math.min(up, high - up, left / steep, (thick - left) / steep)
+						if math.abs(within) < 1.5 then
+							continue
+						end
+						local clear = 1
+						for _, object in objects do
+							if object[1](px, py) then
+								local o = object[2]
+								clear *= if o.ClassName == "Frame"
+									then o.BackgroundTransparency
+									else o.ImageTransparency
+							end
+						end
+						if within > 0 and 1 - clear < alpha / 2 then
+							if alpha < 1 then
+								faded += 1
+							else
+								gaps += 1
+							end
+						elseif within < 0 and clear < 1 then
+							over += 1
+						end
+					end
+				end
+			end
+			assert.equal(`{gaps} gaps, {over} over`, "0 gaps, 0 over")
+			-- Six points in a stripe at most. Without what covers them there are 45.
+			assert.truthy(faded <= 240, `{faded} gaps in 40 stripes that fade`)
 		end)
 	end,
 }
