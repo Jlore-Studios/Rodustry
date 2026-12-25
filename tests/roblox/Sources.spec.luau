@@ -118,6 +118,56 @@ return {
 		assert.equal(service.read, { page, other, page })
 	end,
 
+	["who says what else it will ask for has each page read once, all of them side by side"] = function()
+		local sources, service, assets = setup()
+		local create = service.CreateEditableImageAsync
+		local readers: { thread } = {}
+		service.CreateEditableImageAsync = function(self: any, content: any): any
+			table.insert(readers, coroutine.running())
+			coroutine.yield()
+			return create(self, content)
+		end
+		local page, other = "rbxassetid://3", "rbxassetid://4"
+		assets:add({
+			a = { image = page, width = 8, height = 8, left = 0, top = 0 },
+			b = { image = other, width = 4, height = 4, left = 8, top = 0 },
+			c = { image = page, width = 2, height = 2, left = 0, top = 8 },
+			d = { image = other, width = 1, height = 1, left = 0, top = 0 },
+		})
+		local got: { number } = {}
+		local asked = 0
+		local thread = coroutine.create(function()
+			local others: (() -> { any })? = nil
+			others = function(): { any }
+				others = nil
+				asked += 1
+				local parts = {}
+				for _, name in { "a", "b", "c", "d", "a", "nothing" } do
+					table.insert(parts, { name = name, u = 0, v = 0, u2 = 1, v2 = 1 })
+				end
+				return parts
+			end
+			for _, name in { "a", "b", "c", "d" } do
+				table.insert(got, sources:get(name, 0, 0, 1, 1, others).Size.X)
+			end
+		end)
+		assert.truthy(coroutine.resume(thread))
+		assert.equal({ #readers, asked }, { 2, 1 })
+		-- The second is there first.
+		assert.truthy(coroutine.resume(readers[2]))
+		assert.equal(got, {})
+		assert.truthy(coroutine.resume(readers[1]))
+		assert.equal(got, { 8, 4, 2, 1 })
+		assert.equal(service.read, { other, page })
+		-- With all of them known, nobody is asked for more.
+		assert.equal(
+			sources:get("a", 0, 0, 1, 1, function(): { any }
+				error("it is known")
+			end).Size.X,
+			8
+		)
+	end,
+
 	["a page that can't be read is nil for all who wait"] = function()
 		local sources, service, assets = setup()
 		local create = service.CreateEditableImageAsync
