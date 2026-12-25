@@ -187,6 +187,37 @@ return {
 		assert.equal(asked, { [pos(120, 30)] = 1 })
 	end,
 
+	["what drinks from a pipe is asked for with it, and a drill on no pipe isn't"] = function()
+		local asked: { [number]: number } = {}
+		client(
+			{
+				{ "conduit", 118, 26, 0 },
+				{ "conduit", 119, 26, 0 },
+				-- 2 by 2, at the end of the pipe, beside it and on its own
+				{ "mechanical-drill", 120, 26 },
+				{ "mechanical-drill", 118, 24 },
+				{ "mechanical-drill", 114, 30 },
+				-- which the server sends by itself
+				{ "wave", 118, 27 },
+			},
+			200,
+			function(frame): number
+				return if frame <= 100 then 20 else 120
+			end,
+			function(_, places)
+				for place in places do
+					asked[place] = (asked[place] or 0) + 1
+				end
+			end
+		)
+		assert.equal(asked, {
+			[pos(118, 26)] = 1,
+			[pos(119, 26)] = 1,
+			[pos(120, 26)] = 1,
+			[pos(118, 24)] = 1,
+		})
+	end,
+
 	["a belt that is live already isn't asked for again as the view goes along it"] = function()
 		local blocks: { any } = {}
 		-- one that flows, as an empty one sleeps, and is asked for again: whatever comes on it can't be seen to jump
