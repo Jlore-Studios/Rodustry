@@ -54,6 +54,8 @@ picture to picture, and doesn't flicker.
 | the fight | 0.94, 0.95, 0.91 | 0.93, 0.95, 0.91 | 17.6 to 16.2, 12.8 to 12.2, 17.3 to 16.1 |
 | the crowd (`tools/crowds/wave.txt`) | 0.88, 0.91, 0.88 | 0.87, 0.91, 0.88 | 37.4 to 31.8, 33.6 to 30.8, 39.8 to 36.4 |
 
+Sector 27 (`tools/bases/fight.txt` with 300 ticks more before the measure, 20 frames a second, against `main` at `6ed02568d`) is **as it was**: 1.03, 0.99 and 0.98 by the middle ratio, 1.02, 0.97 and 1.02 by the means. It has few units of a type that walk.
+
 `lune run tools/frame/picture build/before` has the picture alone, some 162 units: 0.40 of the time, 27 to 30 us for a unit before and 12 now.
 
 On the phone of [phones.md](phones.md), 800 by 360, `PACE=6 SETTLE=300`, three runs of each in turns: the middle one, and all three in brackets.
@@ -77,6 +79,15 @@ one run is only good to 15 in 100.
 | What | What it gave |
 |---|---|
 | Files alone, with each unit still drawn by itself | 0.89 of the picture, 0.97 of the crowd's frame |
-| Effects (`Bursts`) into files too | nothing in the fight, and sector 27 got **slower**, 1.04 to 1.05 in two runs of `pair.sh`. Its effects lie by turns on one another, so 244 cells were 229 runs, and a run costs more than a cell. They are drawn as before |
+| Effects (`Bursts`) into files too | a picture with only effects took 0.94 to 0.98, but sector 27 as a whole 1.04 and 1.05 in two runs of `pair.sh`, and without it 0.98 to 1.03 in three. Its effects lie by turns on one another, so 244 cells were 229 runs, and a run costs more than a cell. They are drawn as before |
 | `Bodies` from 3 of a type on, ending below 2 | about as 4 and 3 |
 | Turrets | not begun: 1.00 and 0.97 without any of them |
+
+## What is next
+
+In sector 27 the puddles (54 in a picture, four sprites each) are at most some 4 in 100 of a frame, and the small flyers as much, by what drawing them costs. Neither is built. How much a frame has without either isn't measured: the runs for that never began (below).
+
+- A puddle on a dry floor looks the same for each liquid but for its size (`Liquid.drawPuddle` seeds its random numbers by the liquid), so it could be one cell of a sheet, drawn larger or smaller.
+- A flare or a horizon would need its engines' pulse and its shadow in the sheet too. A zenith's weapons turn, so it doesn't fit.
+
+`pair.sh` waits for good if `lune` isn't on the path (`. tools/env.sh`): its server's log says so, and it doesn't look for that.
