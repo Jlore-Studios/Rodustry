@@ -16,6 +16,7 @@ local BoardParts = require("../../roblox/client/render/BoardParts") :: any
 local BlockRenderer = require("../../src/core/graphics/BlockRenderer") :: any
 local Color = require("../../src/core/arc/graphics/Color") :: any
 local Core = require("../../src/core/arc/Core") :: any
+local Draw = require("../../src/core/arc/graphics/g2d/Draw") :: any
 local DrawList = require("../../src/view/DrawList") :: any
 local Effect = require("../../src/core/entities/Effect") :: any
 local Events = require("../../src/core/arc/Events") :: any
@@ -210,7 +211,16 @@ function sight.begin(given: Options)
 	end
 	renderer.blocks.cracks = cracks
 	renderer:loadFluidFrames()
-	Icon.warning = TextureRegionDrawable.new(Core.atlas:find("warning-icon"))
+	-- Conduits cut some of their own from those.
+	for _, block in Vars.content:blocks() do
+		if block.rotateRegions ~= nil then
+			block:load()
+		end
+	end
+	-- As Control has it from the atlas's scale_marker: a world unit has four of a sprite's pixels.
+	Draw.sclField = 0.25
+	local icon = TextureRegionDrawable.new(Core.atlas:find("warning-icon"))
+	Icon.warning, Icon.adminSmall = icon, icon
 	Fonts.outline = gamefonts.font("outline", gamefonts.world())
 end
 
@@ -340,12 +350,12 @@ function sight.look(): { string }
 	if Vars.state:isMenu() or list.records ~= 0 then
 		return out
 	end
-	local seed0, seed1 = Mathf.rand.seed0Hi, Mathf.rand.seed0Lo
-	local _ = seed0, seed1
 	local random = Mathf.rand
 	-- Whoever draws by chance has the same luck each time.
+	-- And it is another frame: a display is drawn once in each.
 	local function lucky()
 		Mathf.rand = Rand.new(7)
+		Core.graphics:incrementFrameId()
 	end
 	lucky()
 	draw(0)

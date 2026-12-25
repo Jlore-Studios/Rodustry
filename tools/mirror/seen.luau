@@ -3,11 +3,14 @@
 -- What a finished draw list shows in a box of the world, as plain sprites: what it draws from lists that are kept, from units' pictures and
 -- from the board is taken apart. So one that was made with those can be held to one that wasn't.
 local DrawList = require("../../src/view/DrawList") :: any
+local Vars = require("../../src/core/Vars") :: any
 
 type Thing = { name: string, numbers: { number }, x: number, y: number, used: boolean? }
 export type Seen = { [string]: { Thing } }
 
 local seen = {}
+
+local FLOOR = "a kept list's"
 
 -- How far off a number may be, by its place in Thing.numbers: a sprite's x, y, width, height, sine and cosine, and its colors.
 local SPRITE_OFF = { 0.3, 0.3, 0.3, 0.3, 0.06, 0.06, 14, 14, 14, 14, 14, 14, 14, 14 }
@@ -50,6 +53,18 @@ local function sprite(
 	elseif bit32.rshift(color, 24) < 8 or math.abs(width) < 0.05 or math.abs(height) < 0.05 then
 		return
 	end
+	if where == FLOOR then
+		-- Whether the floor under a wall is there goes by what stands around that, as it was when the chunk was drawn, as upstream.
+		local tile = Vars.world:tileWorld(x, y)
+		if
+			tile ~= nil
+			and tile:block():isStatic()
+			and tile:block().fillsTile
+			and string.find(name, tile:block().name, 1, true) ~= 1
+		then
+			return
+		end
+	end
 	local numbers = { x, y, width, height, math.sin(math.rad(turn)), math.cos(math.rad(turn)) }
 	colors(numbers, color)
 	-- What a mix color is without alpha says nothing.
@@ -89,7 +104,7 @@ local function read(out: Seen, list: any, box: { number }, renderer: any, where:
 			elseif step.name == "lightEnd" then
 				table.remove(stack)
 			elseif step.name == "list" then
-				read(out, step.list:open(), box, renderer, "a kept list's")
+				read(out, step.list:open(), box, renderer, FLOOR)
 			elseif step.name == "board" then
 				for _, group in step.groups do
 					local region = group.regions[group.frame + 1]
