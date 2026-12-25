@@ -22,6 +22,7 @@ local KEEPS = {
 	tail = true,
 	trusts = true,
 	flow = true,
+	watchLess = true,
 	flowSlot = true,
 	flowAway = true,
 	pours = true,
@@ -52,6 +53,8 @@ local HARMLESS: { [string]: boolean } = {
 	-- which is 0 for a liquid.
 	["wave.potentialEfficiency"] = true,
 	["tsunami.potentialEfficiency"] = true,
+	-- Only its shield goes by that, in its own update, and a processor's sensor settles it.
+	["force-projector method.range"] = true,
 }
 
 local MOST = 60
