@@ -13,6 +13,7 @@ local Pictures: any = require("../../src/view/Pictures")
 local Rand = require("../../src/core/arc/math/Rand")
 local Reach: any = require("../../src/view/Reach")
 local StatusEffects: any = require("../../src/core/content/StatusEffects")
+local SpriteFrame: any = require("../../roblox/client/render/SpriteFrame")
 local Strides: any = require("../../src/view/Strides")
 local Team: any = require("../../src/core/game/Team")
 local Time: any = require("../../src/core/arc/util/Time")
@@ -647,7 +648,7 @@ return keep({ Core, Vars, DrawList, Draw, Reach }, {
 	end,
 
 	["a backend that slides has all of a crowd where one is that moves each, in every glide and in the pictures after"] = function()
-		sheetworld.world(function(sheets)
+		local function run(sheets: sheetworld.Rig)
 			local moves = shows.rig(list(sheets, true), false)
 			local slides = shows.rig(list(sheets, true), false)
 			local backend, slid = slides.backend, 0
@@ -694,6 +695,8 @@ return keep({ Core, Vars, DrawList, Draw, Reach }, {
 						unit.x, unit.y = place[1], place[2]
 					end
 				end
+				-- For ten pictures at a time it is off, and changes just after a picture, which still goes as it was drawn.
+				local on = turn <= 40 or (turn // 10) % 2 == 0
 				-- Fewer in some pictures, so that a slot is another unit's in the next.
 				local some = {}
 				for i, unit in units do
@@ -722,6 +725,7 @@ return keep({ Core, Vars, DrawList, Draw, Reach }, {
 					notes[unit], unit.pictured = unit.pictured, own[i]
 				end
 				same()
+				SpriteFrame.SLIDES = turn < 40 or ((turn + 1) // 10) % 2 == 0
 				if turn < 30 then
 					-- Until the sheets are there.
 					continue
@@ -745,7 +749,7 @@ return keep({ Core, Vars, DrawList, Draw, Reach }, {
 						one.sprites:glide(xs, ys)
 					end
 					same()
-					assert.truthy(slid > 0)
+					assert.equal(slid > 0, on)
 					-- What isn't slid is moved.
 					assert.equal(moves.backend.calls.moved - before[1], backend.calls.moved - before[2] + slid)
 					before = { moves.backend.calls.moved, backend.calls.moved }
@@ -758,6 +762,13 @@ return keep({ Core, Vars, DrawList, Draw, Reach }, {
 				{ #sprites.filedSlots, #sprites.filedSprites, #sprites.filedBy, #sprites.entities },
 				{ 0, 0, 0, 0 }
 			)
+		end
+		sheetworld.world(function(sheets)
+			local ok, why = pcall(run, sheets)
+			SpriteFrame.SLIDES = true
+			if not ok then
+				error(why, 0)
+			end
 		end)
 	end,
 

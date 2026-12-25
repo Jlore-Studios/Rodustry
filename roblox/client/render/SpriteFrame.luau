@@ -35,7 +35,8 @@ local Standing = require("./Standing")
 local SpriteFrame = {}
 SpriteFrame.__index = SpriteFrame
 
--- Whether what files show is slid from one picture to the next (Backend.slide), or moved like all else. It counts from the next picture on.
+-- Whether what files show is slid from one picture to the next (Backend.slide), or moved like all else, and whether their masks have sprites of
+-- their own. It can change while the game runs, and counts from the next picture on.
 SpriteFrame.SLIDES = true
 
 -- How many steps to take between two calls of rest.
@@ -2771,7 +2772,7 @@ local function showFile(self: SpriteFrame, file: any, left: number, bottom: numb
 			or newQuick(self, first.texture, first.u, first.v, first.u2, first.v2)
 		-- A sheet has one always.
 		local bodies = (quick :: Quick).pool
-		local masks = masksOf(self, bodies)
+		local masks = if SpriteFrame.SLIDES then masksOf(self, bodies) else bodies
 		-- How many of the next cells lie right on the last one, whose levels it has got with its own, and the last level given.
 		local covered, level = 0, 0
 		-- How much of a turn shows.

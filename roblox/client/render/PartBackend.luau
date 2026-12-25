@@ -33,8 +33,8 @@ local THICKNESS = 0.001
 local OFFSET = 1
 -- Texture coordinates that span less than this, in images, span this: a Texture's images can't be without end.
 local NARROWEST = 1 / 1024
--- And those that differ by less are one: a hundredth of a pixel of the largest image.
-local ALIKE_UV = 1e-5
+-- And those that differ by no more are one: a hundredth of a pixel of the largest image. With -1 none are, and each cell's is set.
+PartBackend.ALIKE_UV = 1e-5
 -- Where hidden parts wait: far below, out of the camera's sight. Moving one is cheaper than taking it out of the world.
 local AWAY = CFrame.new(0, -10000, 0)
 local STUDS, LEVEL_HEIGHT = Space.STUDS_PER_UNIT, Space.LEVEL_HEIGHT
@@ -343,7 +343,8 @@ function PartBackend.setPart(_self: PartBackend, sprite: PartSprite, u: number, 
 		local decal, wide, high = sprite.decal :: Decal, u2 - u, v2 - v
 		decal.UVOffset = Vector2.new(u, v)
 		-- All cells of a sheet are as large, but for what a float rounds.
-		if math.abs(wide - sprite.wide) > ALIKE_UV or math.abs(high - sprite.high) > ALIKE_UV then
+		local alike = PartBackend.ALIKE_UV
+		if math.abs(wide - sprite.wide) > alike or math.abs(high - sprite.high) > alike then
 			sprite.wide, sprite.high = wide, high
 			decal.UVScale = Vector2.new(wide, high)
 		end

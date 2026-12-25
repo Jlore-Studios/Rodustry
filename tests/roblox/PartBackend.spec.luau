@@ -245,6 +245,9 @@ return {
 			object = made
 		end)
 		local sprite = backend:create({ kind = "image", object = object, cells = true, u = 0, v = 0, u2 = 1, v2 = 1 })
+		-- Also with each told anew, which a game can be switched to as it runs.
+		local class = getmetatable(backend)
+		local alike = class.ALIKE_UV
 		for _, part in
 			{
 				{ 0, 0, 0.25, 0.5 },
@@ -254,6 +257,7 @@ return {
 				{ 0, 0, 0.25, 0.5 },
 			}
 		do
+			class.ALIKE_UV = if part[1] == 0.5 then -1 else alike
 			backend:setPart(sprite, table.unpack(part))
 			local offset, scale = sprite.decal.UVOffset, sprite.decal.UVScale
 			assert.equal({ offset.X, offset.Y }, { part[1], part[2] })
