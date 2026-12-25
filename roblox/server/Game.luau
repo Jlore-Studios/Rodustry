@@ -734,6 +734,7 @@ end
 -- Has the game go on with a world that was just made.
 local function open(self: Game, given: Given, world: any)
 	self.world, self.given = world, given
+	dropPacks(self)
 	world:packLater(function(run: () -> ())
 		-- Where nobody plays yet, nobody stands still for it, and whoever comes is in sooner.
 		if #world:players() == 0 and #world:watchers() == 0 then
@@ -789,7 +790,6 @@ function Game.begin(self: Game)
 		keepDate(self, 0)
 		rememberKicked(self)
 		self.world:close()
-		dropPacks(self)
 	end
 	if campaign ~= nil then
 		campaign:begins(given.options)

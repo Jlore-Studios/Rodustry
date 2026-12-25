@@ -4,6 +4,7 @@
 -- with what no map should have too. tests/playedmaps.luau does it with upstream's own, and api/Clients.spec with a player's.
 local Num = require("../../src/core/java/Num")
 local Rand = require("../../src/core/arc/math/Rand")
+local Threads = require("../../src/core/arc/util/Threads")
 local WorldPack = require("../../src/net/WorldPack")
 local Zlib = require("../../src/core/java/Zlib")
 local assert = require("../assert")
@@ -473,6 +474,53 @@ return {
 		local raw, marks = stream("rules", mapOf(20, 15, tiles, 1), "units")
 		assert.equal(WorldPack.pack(raw, marks, sizeOf, nil, nil, none), nil)
 		assert.equal(none.map, nil)
+	end,
+
+	["packed with rests, while another is, each packet is the same"] = function()
+		local function map(shift: number): string
+			local tiles = ground(150, 150, function(i: number): number
+				return (i + shift) // 7 % 3
+			end)
+			for i = 1, #tiles, 5 do
+				tiles[i].overlay = 3 + i % 2
+			end
+			for i = 1, 70 do
+				place(tiles, 150, i * 2, 3 + shift, 11, `building {i}`)
+			end
+			return mapOf(150, 150, tiles)
+		end
+		local maps = { map(0), map(1), map(0) }
+		local kept: WorldPack.Kept = {}
+		local out: { buffer }, threads: { thread }, rests = {}, {}, 0
+		for i, one in maps do
+			threads[i] = coroutine.create(function()
+				local raw, marks = streamOf(one)
+				out[i] = WorldPack.pack(raw, marks, sizeOf, nil, kept) :: buffer
+			end)
+		end
+		Threads.setRest(function()
+			rests += 1
+			coroutine.yield()
+		end)
+		local ok, err: any = pcall(function()
+			local going = true
+			while going do
+				going = false
+				for _, thread in threads do
+					if coroutine.status(thread) ~= "dead" then
+						going = true
+						assert.equal({ coroutine.resume(thread) }, { true })
+					end
+				end
+			end
+		end)
+		Threads.setRest(nil)
+		assert.equal({ ok, err }, { true } :: { any })
+		-- Each of a map's grids alone has a rest for each of its rows.
+		assert.truthy(rests > #maps * 150 * 3, `{rests}`)
+		for i, one in maps do
+			assert.equal(buffer.tostring(out[i]) == buffer.tostring(pack(one) :: buffer), true, `map {i}`)
+		end
 	end,
 
 	["it is told from the other packets"] = function()

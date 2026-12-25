@@ -280,6 +280,63 @@ return keep({ Core, Vars }, {
 		end)
 	end,
 
+	["who joins while others play has the world a bit with each update, and who is alone at once"] = function()
+		setup(function(it)
+			-- A millisecond goes by each time that somebody looks at the clock.
+			local function slowly()
+				it.place.now += 0.001
+				return it.place.now
+			end
+			it.game.options.clock, it.game.options.deltas = slowly, true
+			it.enter("ana")
+			assert.equal(#it.game.packs, 0)
+			it.tick(5)
+			local ben = it.machine("ben")
+			ben.link:enter({})
+			local other = it.machine("cleo")
+			other.link:enter({})
+			assert.equal(#it.game.packs, 2)
+			local ticks, first = 0, nil
+			while #other.packets == 0 do
+				ticks += 1
+				local before = it.game.world:status().tick
+				it.tick(1)
+				-- The game doesn't wait for it, and nothing overtakes it.
+				assert.equal(it.game.world:status().tick, before + 1)
+				first = first or if #ben.packets > 0 then ticks else nil
+				assert.truthy(ticks < 500)
+			end
+			assert.truthy(first ~= nil and first > 3 and ticks > first + 3, `{first} and {ticks}`)
+			assert.equal(ben.read(ben.packets[1]).kind.name, "WorldStream")
+			assert.equal(other.read(other.packets[1]).kind.name, "WorldStream")
+			assert.equal(#it.game.packs, 0)
+			ben.link:send({ type = "connectConfirm" })
+			assert.equal(names(it), { "ana", "ben" })
+		end)
+	end,
+
+	["a new round's world comes in place of one that isn't packed yet"] = function()
+		setup(function(it)
+			it.game.options.deltas = true
+			it.enter("ana")
+			it.tick(5)
+			local ben = it.machine("ben")
+			ben.link:enter({})
+			assert.equal(#it.game.packs, 1)
+			it.game:begin()
+			assert.equal(#it.game.packs, 0)
+			it.tick(2)
+			local worlds = 0
+			for _, data in ben.packets do
+				local packet = ben.read(data)
+				worlds += if packet ~= nil and packet.kind ~= nil and packet.kind.name == "WorldStream" then 1 else 0
+			end
+			assert.equal(worlds, 1)
+			ben.link:send({ type = "connectConfirm" })
+			assert.truthy(table.find(names(it), "ben") ~= nil)
+		end)
+	end,
+
 	["those who come while the game stands still wait no longer than a second for each other"] = function()
 		setup(function(it)
 			local got = {}

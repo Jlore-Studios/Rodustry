@@ -794,6 +794,120 @@ return keep({ Core, Vars }, {
 		assert.truthy(says("a", {}, 1) ~= nil)
 	end),
 
+	["a world that is packed later is the same, and what comes after it waits for it"] = closing(function()
+		local function run(later: boolean): (any, { any }, any)
+			local world = create({ waveTimer = true })
+			-- What goes on from world to world: the snapshots' number, and how many frames a second had.
+			Vars.net.provider.syncs = 0
+			local graphics = Core.graphics
+			local perSecond = rawget(graphics, "getFramesPerSecond")
+			function graphics.getFramesPerSecond(): number
+				return 60
+			end
+			local jobs: { () -> () } = {}
+			world:packLater(if later
+				then function(job: () -> ())
+					table.insert(jobs, job)
+				end
+				else nil)
+			local dagger = Vars.content:unit("dagger")
+			for i = 1, 8 do
+				dagger:spawn(if i % 2 == 0 then Team.sharded else Team.crux, 100 + i * 8, 80 + i * 6)
+			end
+			world:step(30)
+			assert.equal({ world:join({ id = "a", name = "a", client = true, deltas = true }) }, { true })
+			local sent = {}
+			-- The game goes on, and changes what was written.
+			for step = 1, 40 do
+				world:step(1)
+				if step == 10 then
+					Vars.world:tile(16, 10):setNet(Vars.content:block("battery"), Team.sharded, 0)
+				end
+				if later and step < 30 then
+					assert.equal(world:packets("a"), {})
+				elseif later and step == 30 then
+					assert.equal(#jobs, 1)
+					jobs[1]()
+				end
+				for _, one in world:packets("a") do
+					assert.truthy(table.isfrozen(one))
+					table.insert(sent, one)
+				end
+			end
+			assert.equal({ world:apply("a", { type = "connectConfirm" }) }, { true })
+			world:step(60)
+			for _, one in world:packets("a") do
+				table.insert(sent, one)
+			end
+			local hash = world:hash()
+			local game = seen()
+			graphics.getFramesPerSecond = perSecond
+			closeAll()
+			return hash, sent, game
+		end
+		local hash, sent, game = run(false)
+		local lateHash, lateSent, lateGame = run(true)
+		assert.equal(lateHash, hash)
+		assert.equal(lateGame, game)
+		assert.truthy(#sent > 3, `{#sent}`)
+		assert.equal(#lateSent, #sent)
+		for i, one in sent do
+			assert.equal(lateSent[i].reliable, one.reliable, `packet {i}`)
+			assert.equal(buffer.tostring(lateSent[i].data) == buffer.tostring(one.data), true, `packet {i}`)
+		end
+	end),
+
+	["who leaves before their world is packed isn't sent it, and may be back at once"] = closing(function()
+		local world = create()
+		local jobs: { () -> () } = {}
+		world:packLater(function(job: () -> ())
+			table.insert(jobs, job)
+		end)
+		local function join()
+			assert.equal({ world:join({ id = "a", name = "a", client = true, deltas = true }) }, { true })
+		end
+		join()
+		world:leave("a", "Not now.")
+		assert.equal(names(world:packets("a")), { "kick" })
+		join()
+		assert.equal(#jobs, 2)
+		-- The first one's is nobody's.
+		jobs[1]()
+		assert.equal(world:packets("a"), {})
+		jobs[2]()
+		-- Out before it is taken: what is ready still comes, and why they are out comes last.
+		world:leave("a", "Not now.")
+		local sent = world:packets("a")
+		local reader = Api.packetReader()
+		assert.equal(reader:read(sent[1].data).kind.name, "WorldStream")
+		assert.equal(names({ sent[2] }), { "kick" })
+		assert.equal(#sent, 2)
+		assert.equal(world:packets("a"), {})
+	end),
+
+	["a fault as a world is packed later is told, and the player gets upstream's stream"] = closing(function()
+		local world = create()
+		local jobs: { () -> () } = {}
+		world:packLater(function(job: () -> ())
+			table.insert(jobs, job)
+		end)
+		assert.equal({ world:join({ id = "a", name = "a", client = true, deltas = true }) }, { true })
+		-- The provider is all worlds'.
+		local provider = Vars.net.provider
+		local grids = provider.grids
+		provider.grids = setmetatable({}, {
+			__index = function()
+				error("broken")
+			end,
+		})
+		local ok, err = pcall(assert.errors :: any, jobs[1], "broken")
+		provider.grids = grids
+		assert.equal({ ok, err }, { true } :: { any })
+		local sent = world:packets("a")
+		local packet = Api.packetReader():read(sent[1].data)
+		assert.equal({ #sent, packet.kind.name, packet.inflated } :: { any }, { 1, "WorldStream", false } :: { any })
+	end),
+
 	["a player without a client is in at once, and nothing is kept for them"] = closing(function()
 		local world = create()
 		world:join({ id = "a", name = "Ana" })

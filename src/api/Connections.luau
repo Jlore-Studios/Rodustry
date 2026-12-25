@@ -682,6 +682,8 @@ function Provider.closeServer(self: Provider)
 	self.waiting = {}
 	self.last, self.lastBytes = nil, nil
 	self.blocks = {}
+	-- The next world may be another host's.
+	self.later = nil
 end
 
 function Provider.disconnectClient(_self: Provider) end
