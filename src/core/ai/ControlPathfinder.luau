@@ -469,6 +469,10 @@ type Fields = {
 	queue: TaskQueue.TaskQueue,
 	-- individual requests based on unit
 	unitRequests: ObjectMap.ObjectMap,
+	-- The port's: by unit without a request, from which tile to which it last saw nothing in its way (getPathPosition), and how often the
+	-- tiles had changed by then.
+	rays: { [any]: number },
+	raysChanged: number,
 	-- how many there have been
 	requestCount: number,
 	threadPathRequests: Seq.Seq,
@@ -1002,6 +1006,8 @@ function ControlPathfinder.new(): ControlPathfinder
 			usedEdges = IntSet.new(),
 			queue = TaskQueue.new(),
 			unitRequests = ObjectMap.new(),
+			rays = setmetatable({}, { __mode = "k" }) :: any,
+			raysChanged = -1,
 			requestCount = 0,
 			threadPathRequests = Seq.new(false),
 			fields = LongMap.new(),
@@ -2575,6 +2581,7 @@ function ControlPathfinder.getPathPositionOut(
 end
 
 local hitboxRect = Rect.new()
+local NEAR2 = (tilesize * 2.5) ^ 2
 
 -- Where a unit should head for now to get to destination. mainDestination, by default the same, is what the path leads
 -- to: units in a group share it, and their paths with it.
@@ -2595,10 +2602,29 @@ function ControlPathfinder.getPathPosition(
 	local wwidth = Pathfinder.wwidth
 
 	local costId = unit.type.pathCostId
+	local team = unit.team.id
+
+	-- One that could go straight on, and is on the same tile with the same place to go: none of the below changes that. It has no request.
+	local ray = self.rays[unit]
+	if ray ~= nil and self.raysChanged == Vars.pathfinder.changed and not state.rules.limitMapArea then
+		local x, y, toX, toY = unit.x, unit.y, destination.x, destination.y
+		local toTile = world.toTile
+		local from = toTile(x) + toTile(y) * world.tiles.width
+		local dx, dy = f32(toX - x), f32(toY - y)
+		if
+			ray == (from + (toTile(toX) + toTile(toY) * wwidth) * 1048576) * 2048 + team * 8 + costId
+			-- unit.within(destination, tilesize * 2.5f)
+			and not (f32(f32(dx * dx) + f32(dy * dy)) < NEAR2)
+		then
+			pathResult.dest.x, pathResult.dest.y = toX, toY
+			pathResult.move = true
+			return pathResult
+		end
+	end
+
 	local cost = idToCost(costId)
 	local tileOn = unit:tileOn()
 
-	local team = unit.team.id
 	local tileX, tileY = unit:tileX(), unit:tileY()
 	local packedPos = world:packArray(tileX, tileY)
 	local toTile = world.toTile
@@ -2645,6 +2671,22 @@ function ControlPathfinder.getPathPosition(
 				actualDestY,
 				tileRectSize
 			)
+		elseif request == nil and tileOn ~= nil and not state.rules.limitMapArea then
+			-- One that can go straight on never has a request, and would ask in every tick. What was seen holds from this tile to that one
+			-- as long as no tile changes. A tile's number takes 20 bits, a team's 8.
+			local rays, changed = self.rays, Vars.pathfinder.changed
+			if self.raysChanged ~= changed then
+				table.clear(rays)
+				self.raysChanged = changed
+			end
+			local asked = (packedPos + actualDestPos * 1048576) * 2048 + team * 8 + costId
+			local known = rays[unit]
+			if known == asked then
+				raycastResult = true
+			else
+				raycastResult = not raycast(team, cost, tileX, tileY, actualDestX, actualDestY)
+				rays[unit] = if raycastResult then asked else nil
+			end
 		else
 			raycastResult = not raycast(team, cost, tileX, tileY, actualDestX, actualDestY)
 		end
@@ -2831,6 +2873,7 @@ function ControlPathfinder.getPathPosition(
 		self.requestCount += 1
 		local f = PathRequest.new(unit, team, costId, destPos, self.requestCount)
 		self.unitRequests:put(unit, f)
+		self.rays[unit] = nil
 		f.oldCache = previousField
 		f.lastRecomputeTime = PathClock.ticks
 

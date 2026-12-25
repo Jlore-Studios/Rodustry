@@ -74,6 +74,11 @@ What mostly calls methods and reads fields takes as long as before, however hot 
 that everything calls matter most: `java/Num` alone, at 38 KB, gave a tenth or more. The profiler can't see them, since their
 tables are frozen. `sh bench/native-size.sh` prints what a module costs.
 
+### Where interpreted time goes
+
+`UNITS=400 sh bench/native-falls.sh crowd 100 spent` looks at the stack of calls five times a millisecond, with everything interpreted and no clock in the
+code: ms a tick by function, its own and with all it calls. A name after `spent`, such as `Ranks.update`, counts only what that calls.
+
 ### Whether it really runs natively
 
 `sh bench/native-falls.sh <name>` counts, by Luau's own counters, where native code gives a call up to the interpreter. There should be next to
