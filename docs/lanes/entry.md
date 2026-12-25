@@ -95,7 +95,7 @@ groundZero, from the client's first line until the player is there, in turns, th
 | | before | after |
 |---|---|---|
 | at full speed | 3954 4027 3882 | 3504 3535 3165 |
-| of it before the game asks its place who it is | 1553 1648 1494 | 1341 1373 1266 |
+| of it until the game is up | 1553 1648 1494 | 1341 1373 1266 |
 | 4 times slower | 14794 15256 15509 | 13341 13240 12569 |
 
 Not in it: that the server's part is done beside the client's (the request goes out some 0.6 s earlier, at a quarter of the speed 2 s), and `Noise`: the tool's own stand-ins load
