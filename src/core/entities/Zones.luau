@@ -101,6 +101,11 @@ local function lookFor(kind: number, group: any)
 	end
 end
 
+-- Whether somebody waits for bullets, which go far in a few ticks.
+function Zones.wantsBullets(): boolean
+	return wanted[Zones.BULLET]
+end
+
 -- Before the buildings are updated: where everybody is now.
 function Zones.look(groups: any)
 	looks += 1

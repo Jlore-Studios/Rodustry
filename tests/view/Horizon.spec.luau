@@ -20,6 +20,7 @@ local Time: any = require("../../src/core/arc/util/Time")
 local Turrets = require("../../src/view/Turrets")
 local Vars: any = require("../../src/core/Vars")
 local Writes: any = require("../../src/core/arc/util/io/Writes")
+local Zones: any = require("../../src/core/entities/Zones")
 local assert = require("../assert")
 local keep = require("../keep")
 
@@ -752,6 +753,38 @@ return keep({ Core, Vars, Time }, {
 			end,
 		})
 		assert.truthy(checked > 600 and came > 100, `{checked} frames, {came} came`)
+	end,
+
+	["who is about is looked up every few ticks on a client, in every tick while somebody waits for bullets, and in a world of one's own"] = function()
+		-- How many of the last 32 of 40 ticks did.
+		local function looked(own: boolean, bullets: boolean, every: number?): number
+			local look, wants, count = Zones.look, Zones.wantsBullets, 0
+			keep({ Zones, Idle }, {
+				run = function()
+					Idle.LOOK = every or Idle.LOOK
+					function Zones.look(groups: any)
+						count += 1
+						look(groups)
+					end
+					function Zones.wantsBullets(): boolean
+						return bullets or wants()
+					end
+					play({
+						blocks = { { "duo", 80, 20 } },
+						own = own,
+						frames = 40,
+						each = function(frame)
+							count = if frame == 9 then 0 else count
+						end,
+					})
+				end,
+			}).run()
+			return count
+		end
+		assert.equal(looked(false, false), 32 / Idle.LOOK)
+		assert.equal(looked(false, false, 0), 32, "without it")
+		assert.equal(looked(false, true), 32, "for bullets")
+		assert.equal(looked(true, false), 32, "a world of one's own")
 	end,
 
 	["back in a world of one's own all are live again, and awake"] = function()
