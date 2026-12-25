@@ -15,7 +15,6 @@ local screens = require("../../tests/roblox/screens")
 local Core = require("../../src/core/arc/Core") :: any
 local Panes = require("../../src/view/Panes") :: any
 local Rand = require("../../src/core/arc/math/Rand") :: any
-local Team = require("../../src/core/game/Team") :: any
 local UnitTypes = require("../../src/core/content/UnitTypes") :: any
 local Vars = require("../../src/core/Vars") :: any
 
@@ -83,6 +82,35 @@ local function lines(shown: any): { string }
 	return out
 end
 
+-- Whether two lines say the same but for numbers that are close: a place by two pixels, a color by a sixteenth.
+local function near(a: string, b: string): boolean
+	if
+		string.gsub(a, "%-?[%d%.]+", "#") ~= string.gsub(b, "%-?[%d%.]+", "#")
+		or string.match(a, "Text=(.-) TextColor3") ~= string.match(b, "Text=(.-) TextColor3")
+		or string.match(a, "Image=(%S*)") ~= string.match(b, "Image=(%S*)")
+	then
+		return false
+	end
+	local nextB = string.gmatch(b, "(%S+)=([^=]*)")
+	for name, valueA in string.gmatch(a, "(%S+)=([^=]*)") do
+		local _, valueB = nextB()
+		local far = if string.find(name, "Color") then 16 elseif string.find(name, "Transparency") then 0.06 else 2
+		local each = string.gmatch(valueB or "", "%-?[%d%.]+")
+		for one in string.gmatch(valueA, "%-?[%d%.]+") do
+			local other = tonumber(each() or "")
+			local number = tonumber(one)
+			if
+				name ~= "Text"
+				and name ~= "Image"
+				and (number == nil or other == nil or math.abs(number - other) > far)
+			then
+				return false
+			end
+		end
+	end
+	return true
+end
+
 local function differs(kept: { string }, whole: { string }): { string }
 	local counts: { [string]: number }, order = {}, {}
 	for _, line in kept do
@@ -97,11 +125,30 @@ local function differs(kept: { string }, whole: { string }): { string }
 		end
 		counts[line] = (counts[line] or 0) - 1
 	end
-	local out = {}
+	local more, less = {}, {}
 	for _, line in order do
-		if counts[line] ~= 0 then
-			table.insert(out, `{if counts[line] > 0 then "kept " else "whole"} {line}`)
+		for _ = 1, math.abs(counts[line]) do
+			table.insert(if counts[line] > 0 then more else less, line)
 		end
+	end
+	-- One that is a pixel or two off, or a shade, is something that beats, as the ring around what is attacked on the small map does.
+	local out = {}
+	for _, line in more do
+		local found: number? = nil
+		for i, other in less do
+			if near(line, other) then
+				found = i
+				break
+			end
+		end
+		if found ~= nil then
+			table.remove(less, found)
+		else
+			table.insert(out, `kept  {line}`)
+		end
+	end
+	for _, line in less do
+		table.insert(out, `whole {line}`)
 	end
 	return out
 end
@@ -136,7 +183,8 @@ local function stir(round: number)
 	for _ = 1, 3 do
 		local kind = ({ UnitTypes.dagger, UnitTypes.flare, UnitTypes.mono })[int(1, 3)]
 		kind:spawn(
-			if int(0, 1) == 0 then team else Team.crux,
+			-- Others would end the player's unit, and the game.
+			team,
 			int(10, world:width() - 10) * 8,
 			int(10, world:height() - 10) * 8
 		)

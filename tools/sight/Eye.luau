@@ -432,7 +432,9 @@ function Eye.patches(self: any, most: number?, settles: number?): ({ compare.Pat
 	local plain = self:plain()
 	local options = self.options
 	local view = { x = self.x, y = self.y, width = options.width, height = options.height, scale = self.scale }
-	return compare.patches(kept, plain, view, self.images.nameOf, most), kept, plain
+	local world = Vars.world
+	local edge = { -4, -4, world:width() * 8 - 4, world:height() * 8 - 4 }
+	return compare.patches(kept, plain, view, self.images.nameOf, most, edge), kept, plain
 end
 
 function Eye.close(self: any)

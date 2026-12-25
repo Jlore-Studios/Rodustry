@@ -107,12 +107,15 @@ end
 
 type Shown = { things: { paint.Thing }, picture: paint.Picture }
 
+-- edge: where the map ends, left, bottom, right, top. The plain picture's tiles are a hundredth larger than a tile, so that no seam shows, and
+-- the outermost reach over it: the pixel beside it isn't looked at.
 function compare.patches(
 	kept: Shown,
 	plain: Shown,
 	view: paint.View,
 	nameOf: (uri: string, u: number, v: number) -> string,
-	most: number?
+	most: number?,
+	edge: { number }?
 ): { Patch }
 	local width, height = view.width, view.height
 	local a, b = kept.picture.data, plain.picture.data
@@ -121,8 +124,23 @@ function compare.patches(
 	for i = 1, across * down do
 		counts[i], worsts[i], places[i] = 0, 0, 0
 	end
+	local beyond = 1 / view.scale + 0.05
 	for y = 0, height - 1 do
+		local worldY = view.y - (y + 0.5 - height / 2) / view.scale
+		if
+			edge ~= nil
+			and (worldY > edge[4] and worldY < edge[4] + beyond or worldY < edge[2] and worldY > edge[2] - beyond)
+		then
+			continue
+		end
 		for x = 0, width - 1 do
+			local worldX = view.x + (x + 0.5 - width / 2) / view.scale
+			if
+				edge ~= nil
+				and (worldX > edge[3] and worldX < edge[3] + beyond or worldX < edge[1] and worldX > edge[1] - beyond)
+			then
+				continue
+			end
 			local far = off(a, b, width, height, x, y)
 			if far > compare.SEEN or far == far and off(b, a, width, height, x, y) > compare.SEEN then
 				far = math.max(far, off(b, a, width, height, x, y))
