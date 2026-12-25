@@ -144,7 +144,7 @@ function allowed.watch(pictures: any, view: any): ({ [any]: boolean }, { [any]: 
 end
 
 -- Remembers which effects a sheet showed, and as which of its cells: the look, the age it was drawn at, and how it was turned.
-type Cell = { look: number, life: number, rotation: number, turned: number, pixel: number, reach: number }
+type Cell = { look: number, life: number, rotation: number, turned: number, pixel: number, reach: number, region: any }
 function allowed.watchBursts(bursts: any): { [any]: Cell }
 	local shown: { [any]: Cell } = {}
 	function bursts.again(own: any, list: any, entity: any): boolean
@@ -163,6 +163,7 @@ function allowed.watchBursts(bursts: any): { [any]: Cell }
 				rotation = strength,
 				turned = if turn == Bursts.TURNS then entity.rotation else entity.id // sheet.looks % 4 * 90,
 				pixel = if region then wide / ((region.u2 - region.u) * region.texture.width) else 0,
+				region = region,
 				-- However it is turned.
 				reach = if region
 					then math.max(math.abs(sheet.lefts[n]), math.abs(sheet.lefts[n] + wide)) + math.max(
@@ -175,6 +176,27 @@ function allowed.watchBursts(bursts: any): { [any]: Cell }
 		return is
 	end
 	return shown
+end
+
+-- Has the painter filter the cells of those among things, which lie around their effects' places.
+function allowed.soften(things: { any }, shown: { [any]: Cell })
+	for entity, cell in shown do
+		if cell.pixel > 0 then
+			for _, thing in things do
+				local region = cell.region
+				if
+					thing.kind == "image"
+					and math.abs(math.abs(thing.across) - math.abs(region.u2 - region.u)) < 1e-4
+					and math.abs(math.min(thing.u, thing.u + thing.across) - math.min(region.u, region.u2)) < 1e-4
+					and math.abs(math.min(thing.v, thing.v + thing.down) - math.min(region.v, region.v2)) < 1e-4
+					and math.abs(thing.x - entity.x) < cell.reach
+					and math.abs(thing.y - entity.y) < cell.reach
+				then
+					thing.soft = true
+				end
+			end
+		end
+	end
 end
 
 -- Where those are, for compare.

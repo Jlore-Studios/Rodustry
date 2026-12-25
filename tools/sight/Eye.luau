@@ -318,6 +318,7 @@ function Eye.see(self: any, folder: any): Shown
 	self.x, self.y, self.scale = camera.position.x, camera.position.y, self.options.width / camera.width
 	local pixelsOf = self.images.pixelsOf
 	local things = paint.read(folder, pixelsOf)
+	allowed.soften(things, self.burst)
 	return {
 		things = things,
 		picture = paint.draw(things, {

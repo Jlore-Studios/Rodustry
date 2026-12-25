@@ -8,6 +8,7 @@
 --   lune run tools/sight                 every scene
 --   lune run tools/sight blocks units    those whose names begin so
 --   PICTURES=1 lune run tools/sight ...  draws what is the same, too
+--   SIZE=640x360 lune run tools/sight .. as large as that, as on a phone
 --
 -- It needs upstream's sprites for the true pictures (sh tools/sprites/run.sh). Without them each sprite is made up.
 local fs = require("@lune/fs")
@@ -21,6 +22,8 @@ local scenes = require("@self/scenes")
 
 local FOLDER = "build/sight"
 local MOST = tonumber(process.env.MOST) or 6
+local WIDE, HIGH = string.match(process.env.SIZE or "", "^(%d+)x(%d+)$")
+assert(process.env.SIZE == nil or WIDE ~= nil, "SIZE is a width and a height, as 640x360")
 
 fs.writeDir(FOLDER)
 local names = {}
@@ -39,8 +42,8 @@ local looks, wrong, late = 0, 0, 0
 for _, name in names do
 	local scene = scenes[name]
 	local options = {
-		width = scene.width or 1600,
-		height = scene.height or 900,
+		width = tonumber(WIDE) or scene.width or 1600,
+		height = tonumber(HIGH) or scene.height or 900,
 		real = Images.packed(),
 		map = scene.map,
 		rules = scene.rules,

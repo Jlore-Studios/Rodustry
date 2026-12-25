@@ -38,6 +38,8 @@ export type Thing = {
 	g: number,
 	b: number,
 	alpha: number,
+	-- One that is filtered as well where it is shown smaller than it is: what is thinner than a pixel would be missed in parts.
+	soft: boolean?,
 }
 
 export type View = { x: number, y: number, width: number, height: number, scale: number }
@@ -309,7 +311,7 @@ function paint.draw(things: { Thing }, view: View, pixelsOf: (uri: string) -> Pi
 		local smooth = false
 		if pixels ~= nil then
 			local shown = if tile ~= nil then tile[1] else thing.width / math.abs(thing.across)
-			smooth = shown * scale > wide * 1.4
+			smooth = shown * scale > wide * 1.4 or thing.soft == true and shown * scale < wide * 0.99
 		end
 		for row = fromY, toY do
 			local dy = thing.y - (top - (row + 0.5) / scale)
