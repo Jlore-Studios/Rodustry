@@ -55,6 +55,11 @@ Erekir's campaign (`mode=campaign planets=erekir sector=erekir-10 plots=20 delay
 with 3 for 8, showed the beam nodes. After that only what is explained below. Then seed 75, 3 players, `minutes=24 every=4 round=8 waits=0,13`:
 72 looks in three sectors, nothing. A client holds a fifth more from the second sector on, whose map is 300 by 300 for 256 by 256, and then stays there. `mode=sandbox zoo=1 seed=72 delay=6 loss=5 waits=9`: 42 looks, nothing.
 
+With the client changes of #707 and #713, 2026-12-25: 36 games of 4 minutes, `plain=1 every=1`, seeds 201 to 245, 2 to 4 players, delays of 0 to 12 ticks, some with 5 in 100 lost, a fog, slow
+clients, changes of team and players who come and go. Six each of survival, sandbox (three with `zoo=1`), the campaign (three on Erekir), `towerDefense` and `pvp`, and three each of `hexPvp` and
+`attack`. 688 looks. 22 games had nothing, and what the other 14 had is in the list below. One of those is left, and is older than the two.
+`pvp` and `attack` need `maps=veins`, `glacier` or `passage`: without one they stop at once.
+
 What it doesn't look at: `WorldView`'s own sheets for crowds (`Strides`, `Bodies`, `Bursts`), `Glides`, the floor's baked images, and
 the interface.
 
@@ -111,6 +116,17 @@ the interface.
 - One item more on a belt that is blocked, once a client has been told what it holds (the same game, 27, 37). Items go as bytes, cut toward zero (`(byte)(ys * 255 - 128)`), so the first
   of the next belt is at 0.102 there and not at 0.1. The one behind it then goes on to 0.702, and from 0.7 on a belt takes one more from its side. Upstream too, in the world that
   a client gets as it joins.
+- The shadow of a site that was seen, where the building was finished in the fog and hasn't been seen (seed 241, a large power node). A change in the fog draws no shadow anew
+  (`TileChangeEvent` in `BlockRenderer`): upstream too.
+- Two players who set the same source in the same tick each have the other's setting, and the server one of the two (seed 225). The server tells everyone but the one who made it: upstream too.
+- A belt whose `timeScale` is still an overdrive projector's though none reaches it (seed 238). It sleeps, and nothing counts that down: upstream too, and nothing shows it.
+- While the game is paused, a belt that the camera is moved to shows what it had when it was last seen (seeds 242 and 243, a team without players in PvP). It is asked for as the game goes on.
+- Units far from the view are 60 to 72 ticks behind the server with a delay of 6 (seeds 242 and 243), as `EntityDeltas.FAR` has it. Those in view are 18 behind, which is the delay and one snapshot.
+- A turret that comes into view first ends the reload that it stood still in, and drinks for that. Pipes behind it that hardly fill, as their extractors have too little power, are a fifth
+  lower for a minute (seed 237).
+- Left: an item or two too many on a belt that is blocked (seed 241). Where more than `Asks.MOST` come live at once, the rest are asked for 12 to 36 ticks later, and what one of those had gets
+  onto a belt that has been told already. To keep them still until their answer is there would need to know which never get one.
+- A sprite of less than a tenth of a unit whose turn is old: too small to see (seed 207).
 - A liquid source that still holds some of what it was set to before: nothing shows it, and it gives only what it is set to.
 - Which item comes next on a belt or router, one item more or less on it, and how full a pipe between two fillings is: each side's own, in
   upstream as well.

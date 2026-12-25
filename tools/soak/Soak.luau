@@ -904,8 +904,11 @@ local function hold(self: Soak, seat: Seat, server: any, client: any, before: an
 			differ(self, seat, "player", "missing", player.name)
 			continue
 		end
+		-- Whose unit is in the fog has none there.
+		local unit = self.server.Groups.unit:getByID(player.unit)
+		local hidden = other.unit == -1 and unit ~= nil and viewer ~= nil and unit:inFogTo(viewer)
 		for _, field in { "name", "team", "unit" } do
-			if player[field] ~= other[field] then
+			if player[field] ~= other[field] and not (field == "unit" and hidden) then
 				differ(self, seat, "player", field, `{player.name}: {player[field]}, client {other[field]}`)
 			end
 		end
