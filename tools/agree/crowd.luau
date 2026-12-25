@@ -276,8 +276,8 @@ function crowd.make(
 			y = i // across * CELL,
 			units = unitCount,
 			players = playerCount,
-			team = function(own: string): string
-				return if own == "sharded" then own else own
+			team = function(of: string): string
+				return if of == "sharded" then own else of
 			end,
 		}
 		table.insert(ground, {

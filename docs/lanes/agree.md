@@ -67,7 +67,7 @@ says otherwise, and no difference left but those above.
 | `tools/parity/fuzz all 7001 2` against Java, resting and awake | 92 worlds: one differed when it rested (the first fault) |
 | `crowd=1..70 across=2 more=300` | 69 worlds of 600 updates: 11, 34 and 50 differed (the first four faults) |
 | the same with `eager=1`, `save=150`, `fresh=1` | seeds 101 to 146 but for 116 to 130: 103 and 106 differed (the fifth) |
-| the same at 1, and at 2 ticks an update | seeds 151 to 155 |
+| the same at 1, 2 and (once) 3 ticks an update | seeds 151 to 159 |
 | #664 (`WorkFlow`), merged with the fixes | 102 worlds, 134,000 ticks: the same |
 | serpulo-27 with 300 orders | twice 400 updates |
 | fungalPass, frozenForest, onset, atolls | 240 to 600 updates |
