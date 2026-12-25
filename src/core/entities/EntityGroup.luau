@@ -597,6 +597,16 @@ function EntityGroup.wakeMoved(self: EntityGroup, place: number)
 	end
 end
 
+-- Fixes the iteration index when removing. Each that leaves within one update takes the loop a place further back, and all from there on
+-- have another update in this pass, also one that rested through its first.
+local function stepBack(self: EntityGroup)
+	self.indexField -= 1
+	local idle, place = self.idle, self.indexField + 2
+	if idle ~= nil and idle.at ~= nil and place < idle.at then
+		Idle.wakeAt(idle, self.array.items[place], place)
+	end
+end
+
 function EntityGroup.remove(self: EntityGroup, type_: any)
 	if self.clearing then
 		return
@@ -622,9 +632,8 @@ function EntityGroup.remove(self: EntityGroup, type_: any)
 			self.map:remove(type_.id)
 		end
 
-		-- fix iteration index when removing
 		if self.indexField >= idx then
-			self.indexField -= 1
+			stepBack(self)
 		end
 	end
 end
@@ -662,9 +671,8 @@ function EntityGroup.removeIndex(self: EntityGroup, type_: any, position: number
 			self.map:remove(type_.id)
 		end
 
-		-- fix iteration index when removing
 		if self.indexField >= position then
-			self.indexField -= 1
+			stepBack(self)
 		end
 	end
 end

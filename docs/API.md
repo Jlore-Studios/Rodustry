@@ -1532,6 +1532,9 @@ Its events, beside those of any world (but `teamOut` and `roundOver`, which a ca
 - `saveBroken`: the save of the sector that the owner went to couldn't be read, so they landed there anew, as upstream does.
 - `unlocked`: `content`, for whatever reason. `researched`: `content`, which was paid for. It comes with an `unlocked`.
 
+A script that unlocks content by itself, for a test or a gift, calls `content:unlock()` on the server. `content:quietUnlock()` and
+`content.unlocked = true` tell no client: its player's plans for it then vanish from their queue, though the server would build them.
+
 `saveCampaign()` holds what is researched and paid for, every sector's save and state, the planets' rules and statistics, and
 the universe's time. It is a zip like the one that Mindustry's "export data" makes, with the campaign alone in it, and an
 export of Mindustry's is a `state` too: only its campaign is read. Nothing else saves a campaign, so keep it from time to

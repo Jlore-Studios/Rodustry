@@ -1,0 +1,54 @@
+{"scenario": "drowning-crawlers", "samples": [
+{"tick": 0, "unitList": [
+  {"type": "renale", "team": "sharded", "x": 96.0, "y": 40.0, "rotation": 0.0, "health": 500.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "drownTime": 0.0},
+  {"type": "latum", "team": "sharded", "x": 96.0, "y": 104.0, "rotation": 0.0, "health": 20000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "drownTime": 0.0},
+  {"type": "fortress", "team": "sharded", "x": 96.0, "y": 168.0, "rotation": 0.0, "health": 900.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "drownTime": 0.0}], "rand": "d9d56d691df959c2,eb860d9b4a1672c2"},
+{"tick": 5, "unitList": [
+  {"type": "renale", "team": "sharded", "x": 100.79999, "y": 40.0, "rotation": 9.530565E-5, "health": 500.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "drownTime": 0.01015873},
+  {"type": "latum", "team": "sharded", "x": 98.7, "y": 104.0, "rotation": 9.530565E-5, "health": 20000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "drownTime": 0.0025},
+  {"type": "fortress", "team": "sharded", "x": 97.0105, "y": 168.0, "rotation": 9.530565E-5, "health": 900.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "drownTime": 0.0}], "rand": "20d1c015d3f6ef35,4a52d7a6a7454a49"},
+{"tick": 10, "unitList": [
+  {"type": "renale", "team": "sharded", "x": 103.12938, "y": 40.0, "rotation": 9.530565E-5, "health": 500.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "drownTime": 0.022857143},
+  {"type": "latum", "team": "sharded", "x": 100.05881, "y": 104.0, "rotation": 9.530565E-5, "health": 20000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "drownTime": 0.0066666673},
+  {"type": "fortress", "team": "sharded", "x": 99.1605, "y": 168.0, "rotation": 9.530565E-5, "health": 900.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "drownTime": 0.0}], "rand": "5887a6c9a9e0542e,b4ec1b1b23ab0681"},
+{"tick": 15, "unitList": [
+  {"type": "renale", "team": "sharded", "x": 103.52088, "y": 40.0, "rotation": 9.530565E-5, "health": 500.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "drownTime": 0.035555556},
+  {"type": "latum", "team": "sharded", "x": 100.28718, "y": 104.0, "rotation": 9.530565E-5, "health": 20000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "drownTime": 0.010833334},
+  {"type": "fortress", "team": "sharded", "x": 101.3105, "y": 168.0, "rotation": 9.530565E-5, "health": 900.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "drownTime": 0.0}], "rand": "0b54a185a6d77baf,08799d7563bcd186"},
+{"tick": 20, "unitList": [
+  {"type": "renale", "team": "sharded", "x": 103.586685, "y": 40.0, "rotation": 9.530565E-5, "health": 500.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "drownTime": 0.048253972},
+  {"type": "latum", "team": "sharded", "x": 100.32556, "y": 104.0, "rotation": 9.530565E-5, "health": 20000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "drownTime": 0.0150000015},
+  {"type": "fortress", "team": "sharded", "x": 103.4605, "y": 168.0, "rotation": 9.530565E-5, "health": 900.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "drownTime": 0.0}], "rand": "f88b8d43e91f6998,6e2ba0113f8a4338"},
+{"tick": 25, "unitList": [
+  {"type": "renale", "team": "sharded", "x": 103.59775, "y": 40.0, "rotation": 9.530565E-5, "health": 500.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "drownTime": 0.060952388},
+  {"type": "latum", "team": "sharded", "x": 100.33201, "y": 104.0, "rotation": 9.530565E-5, "health": 20000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "drownTime": 0.019166665},
+  {"type": "fortress", "team": "sharded", "x": 105.610504, "y": 168.0, "rotation": 9.530565E-5, "health": 900.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "drownTime": 0.0}], "rand": "c5cbf8ffbec1751d,5088a1664d397f84"},
+{"tick": 30, "unitList": [
+  {"type": "renale", "team": "sharded", "x": 103.5996, "y": 40.0, "rotation": 9.530565E-5, "health": 500.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "drownTime": 0.073650785},
+  {"type": "latum", "team": "sharded", "x": 100.333, "y": 104.0, "rotation": 9.530565E-5, "health": 20000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "drownTime": 0.023333328},
+  {"type": "fortress", "team": "sharded", "x": 107.760506, "y": 168.0, "rotation": 9.530565E-5, "health": 900.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "drownTime": 0.0}], "rand": "ca3b47881f44681a,da474be40572554d"},
+{"tick": 35, "unitList": [
+  {"type": "renale", "team": "sharded", "x": 103.59972, "y": 40.0, "rotation": 9.530565E-5, "health": 500.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "drownTime": 0.08634918},
+  {"type": "latum", "team": "sharded", "x": 100.333, "y": 104.0, "rotation": 9.530565E-5, "health": 20000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "drownTime": 0.02749999},
+  {"type": "fortress", "team": "sharded", "x": 109.91051, "y": 168.0, "rotation": 9.530565E-5, "health": 900.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "drownTime": 0.0}], "rand": "a421b3fe2755f0f5,69a31ca4322ceea0"},
+{"tick": 40, "unitList": [
+  {"type": "renale", "team": "sharded", "x": 103.59972, "y": 40.0, "rotation": 9.530565E-5, "health": 500.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "drownTime": 0.09904758},
+  {"type": "latum", "team": "sharded", "x": 100.333, "y": 104.0, "rotation": 9.530565E-5, "health": 20000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "drownTime": 0.031666655},
+  {"type": "fortress", "team": "sharded", "x": 112.06051, "y": 168.0, "rotation": 9.530565E-5, "health": 900.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "drownTime": 0.0}], "rand": "3a400b7cfae11141,54821ce7b953623c"},
+{"tick": 45, "unitList": [
+  {"type": "renale", "team": "sharded", "x": 103.59972, "y": 40.0, "rotation": 9.530565E-5, "health": 500.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "drownTime": 0.111745976},
+  {"type": "latum", "team": "sharded", "x": 100.333, "y": 104.0, "rotation": 9.530565E-5, "health": 20000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "drownTime": 0.035833318},
+  {"type": "fortress", "team": "sharded", "x": 114.21051, "y": 168.0, "rotation": 9.530565E-5, "health": 900.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "drownTime": 0.0}], "rand": "f20044aa13525ca7,b0842274f5dfa1ed"},
+{"tick": 50, "unitList": [
+  {"type": "renale", "team": "sharded", "x": 103.59972, "y": 40.0, "rotation": 9.530565E-5, "health": 500.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "drownTime": 0.12444437},
+  {"type": "latum", "team": "sharded", "x": 100.333, "y": 104.0, "rotation": 9.530565E-5, "health": 20000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "drownTime": 0.03999998},
+  {"type": "fortress", "team": "sharded", "x": 115.04522, "y": 168.0, "rotation": 9.530565E-5, "health": 900.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "drownTime": 0.0}], "rand": "67e77c93112272d7,8efc02f17205fabb"},
+{"tick": 55, "unitList": [
+  {"type": "renale", "team": "sharded", "x": 103.59972, "y": 40.0, "rotation": 9.530565E-5, "health": 500.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "drownTime": 0.13714278},
+  {"type": "latum", "team": "sharded", "x": 100.333, "y": 104.0, "rotation": 9.530565E-5, "health": 20000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "drownTime": 0.044166643},
+  {"type": "fortress", "team": "sharded", "x": 115.18551, "y": 168.0, "rotation": 9.530565E-5, "health": 900.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "drownTime": 0.0}], "rand": "7111176af4c869b3,be7d27327e4da863"},
+{"tick": 60, "unitList": [
+  {"type": "renale", "team": "sharded", "x": 103.59972, "y": 40.0, "rotation": 9.530565E-5, "health": 500.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "drownTime": 0.14984117},
+  {"type": "latum", "team": "sharded", "x": 100.333, "y": 104.0, "rotation": 9.530565E-5, "health": 20000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "drownTime": 0.048333306},
+  {"type": "fortress", "team": "sharded", "x": 115.20908, "y": 168.0, "rotation": 9.530565E-5, "health": 900.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "drownTime": 0.0}], "rand": "52442a4071f8b888,d42f539cd4d6893f"}
+]}

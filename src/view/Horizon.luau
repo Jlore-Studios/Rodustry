@@ -116,6 +116,9 @@ type Known = {
 	special: { any },
 	-- Those that sleep: nobody tells of one that is removed meanwhile.
 	asleep: { [any]: boolean },
+	-- Those that something woke where nothing is live. They count as live until a walk says otherwise, but the server is asked for them as for
+	-- one that stood still.
+	woken: { [any]: boolean },
 	-- The squares that are near: the first and the last column and row.
 	near: { number },
 	-- Those that are live by the last walk, and what the one that runs has found.
@@ -189,6 +192,7 @@ local function unfile(known: Known, build: any)
 	end
 	drop(known.special, build)
 	known.outer[build], known.found[build], known.left[build] = nil :: any, nil :: any, nil :: any
+	known.woken[build] = nil :: any
 end
 
 local function isNear(near: { number }, build: any): boolean
@@ -241,8 +245,8 @@ end
 -- Has one be live, and the server asked what it holds if it stood still. One that sleeps is in no group, and may have slept through all that
 -- came since.
 local function raise(idle: any, known: Known, build: any, near: boolean)
-	local place, left = (build.index__build or -1) + 1, known.left[build]
-	known.left[build] = nil
+	local place, left, woken = (build.index__build or -1) + 1, known.left[build], known.woken[build]
+	known.left[build], known.woken[build] = nil :: any, nil :: any
 	if not near and left ~= nil then
 		Idle.raise(idle, build)
 		return
@@ -251,7 +255,7 @@ local function raise(idle: any, known: Known, build: any, near: boolean)
 	-- A force projector's shield broke on the server or is back since, for up to half a minute, and nothing else tells of that.
 	local block = build.block
 	if
-		(stood or place <= 0)
+		(stood or place <= 0 or woken)
 		and Horizon.ask ~= nil
 		and block.update
 		and (carries(block) or ForceProjector.instanceOf(block) or drinks(build))
@@ -324,7 +328,7 @@ local function walk(idle: any, known: Known)
 			table.insert(queue, build)
 			if not isNear(near, build) then
 				found[build] = true
-				if not known.outer[build] then
+				if not known.outer[build] or known.woken[build] then
 					raise(idle, known, build, false)
 				end
 			end
@@ -475,6 +479,7 @@ function Horizon.begin(moved: boolean)
 			squares = {},
 			special = {},
 			asleep = {},
+			woken = {},
 			near = { 0, -1, 0, -1 },
 			outer = {},
 			found = {},
@@ -496,6 +501,12 @@ function Horizon.begin(moved: boolean)
 		for _, build in news do
 			if (build.index__build or -1) >= 0 then
 				file(known, build)
+				if known.asleep[build] then
+					known.asleep[build] = nil
+					if not (known.outer[build] or known.found[build] or isNear(known.near, build)) then
+						known.woken[build] = true
+					end
+				end
 				-- live until a walk says otherwise
 				known.outer[build] = true
 			elseif stands(build) then
@@ -510,9 +521,19 @@ function Horizon.begin(moved: boolean)
 	follow(idle, known)
 	local ask = Horizon.ask
 	if ask ~= nil then
-		local places = Asks.next(known.asks, idle.clock, function(build: any): boolean
-			return isNear(known.near, build) or known.outer[build] or known.found[build]
-		end)
+		local team = if Vars.state.rules.fog and Vars.player ~= nil then Vars.player.team else nil
+		local places = Asks.next(
+			known.asks,
+			idle.clock,
+			function(build: any): boolean
+				return isNear(known.near, build) or known.outer[build] or known.found[build]
+			end,
+			if team ~= nil
+				then function(build: any): boolean
+					return build:inFogTo(team)
+				end
+				else nil
+		)
 		if places ~= nil then
 			ask(places)
 		end
@@ -533,6 +554,7 @@ function Horizon.begin(moved: boolean)
 		for build in known.outer do
 			if not found[build] and not isNear(near, build) then
 				Idle.lower(idle, build)
+				known.woken[build] = nil
 			end
 		end
 		known.outer, known.found, known.walk = found, {}, nil

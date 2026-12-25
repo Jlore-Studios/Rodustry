@@ -1077,6 +1077,14 @@ local function drawCrowd(list: any, crowd: Crowd)
 		m += 1
 		overCells[m], overX[m], overY[m], overTurns[m] = cells[first], x, y, turn
 		overColors[m], overOwners[m] = plain, owner
+		if unit.hitTime > 0 or unit.healTime > 0 then
+			kind:applyColor(unit)
+			writef32(bits, 0, Core.batch.mixColorPacked)
+			m += 1
+			overCells[m], overX[m], overY[m], overTurns[m] = cells[first + 2], x, y, turn
+			overColors[m], overOwners[m] = readu32(bits, 0), owner
+			Draw.reset()
+		end
 		local health = unit.health / unit.maxHealth
 		if health < 1 then
 			-- As UnitType.cellColor.
@@ -1088,14 +1096,6 @@ local function drawCrowd(list: any, crowd: Crowd)
 				overCells[m], overX[m], overY[m], overTurns[m] = cells[first + 1], x, y, turn
 				overColors[m], overOwners[m] = floor((1 - bright) * 127.5) * 0x2000000, owner
 			end
-		end
-		if unit.hitTime > 0 or unit.healTime > 0 then
-			kind:applyColor(unit)
-			writef32(bits, 0, Core.batch.mixColorPacked)
-			m += 1
-			overCells[m], overX[m], overY[m], overTurns[m] = cells[first + 2], x, y, turn
-			overColors[m], overOwners[m] = readu32(bits, 0), owner
-			Draw.reset()
 		end
 	end
 	under.count, over.count = n, m

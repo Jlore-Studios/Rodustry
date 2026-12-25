@@ -145,6 +145,10 @@ above all. What shows that Part 1 is complete:
    plays a world twice, with every shortcut and with every building updated in full. They have found eight faults so far: #656's two; turrets at rest that changed their ammunition too soon, told processors old values or aimed behind a unit that a shield pushed out (#660); a phase
    conduit that could stay without power after its other end was built again (#662); a drill, a generator or a crafter that went on as if it had liquid after its last drops (#668); an extractor that showed too little water for a minute after a player came to it, and a map on which
    the fog of the team one has left was open (#667, both on clients).
+   **Five places where the port played on otherwise than Java** are mended (#681, each with a scenario): crawlers that never drowned with their middle on a rock, missiles of a resting
+   scathe, a turret with a nearly empty tank, what rests as several buildings go at once, and the pathfinders' clock where ticks differ in length. `check seldom`, `check saves`, `fights.luau` and `programs.luau` in `tools/parity` found them (#685).
+   A factory at rest hears at once what a processor says that units cost (#679). A belt that comes out of the fog isn't empty on a client any more (#686). Vents and trees on the border of two squares of the floor are whole (#678), and units of a crowd keep their team's
+   color in a hit's flash (#677). A hundred build plans of a client that half came to nothing were blocks that only the server had unlocked, with `quietUnlock()` (#684): upstream does the same, and `unlock()` tells the clients.
    **The walk over all buildings** of an update holds 1 to 2 in 100 at most (#659, `docs/lanes/walk.md`), and is left as it is.
    **A slow client keeps up with the server's clock** (#654, `Longer`, `LongFrames`; `Longer.LONGEST = 4 / 60` turns it off). A frame that comes late holds all the time that went by, up to 16 ticks, and the player's own unit and the belts have it in parts of four.
    In Studio, over the crowd of 401, a client held to 8 to 11 frames a second has its clock at 0.89 and 0.91 of the server's where it was 0.49 and 0.64. The player's own ship flies 305 and 357 units in two seconds, as on a fast client (314 and 353), where it flew 164 and 135.
@@ -189,9 +193,13 @@ above all. What shows that Part 1 is complete:
 
 - Tower Defense: may the path end at the core's edge, so that three of the core's sides are free to build at (`TowerConfig.coreSides`,
   off; `docs/lanes/modes.md` has rounds played with it)? In Hex PvP it is decided: a player's first core is open to attack from the start.
-- Sounds and music: 15 of Mindustry's 16 tracks and one of its 205 sounds may be used by what is written down, 3 may never, and
-  the terms of 202 files are unknown, so they stay out ([LICENSES.md](LICENSES.md), `data/sounds/terms.json`). Say whether you
-  accept that, and ask Anuke about the rest, or use Rodustry's own (`tools/sounds/made`), which nobody has listened to yet.
+- Sounds and music: decided on 2026-12-25. The owner took 15 of Mindustry's 16 tracks, the one sound that may be used, and
+  Rodustry's own effects for the rest ([LICENSES.md](LICENSES.md), `data/sounds/terms.json`), and has put the 23 files on Roblox. Its
+  moderators passed them all. The ids are in no repository: `build/sounds.json`, which has them, has to be kept. Still open: what people think
+  of the effects, which nobody has listened to yet, and whether to ask Anuke about the other sounds.
+- The name: decided on 2026-12-25. The game says Rodustry wherever upstream's texts say Mindustry (`src/view/OwnName.luau`), and
+  "by Jlore Studios". Its credits say that it is built on Mindustry, by Anuke and contributors. The main menu shows the name in letters of our own
+  drawing (`tools/upload/wordmark.luau`), if the place's images are packed after this.
 - Who may kick, ban and skip waves on a server: `ServerStorage`'s attribute `RodustryAdmins` takes user ids, and names
   nobody until they are filled in.
 - The sprites have to be uploaded to Roblox before the demo place shows any (`tools/upload`).
