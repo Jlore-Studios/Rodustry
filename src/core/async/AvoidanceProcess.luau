@@ -10,11 +10,14 @@
 local AsyncProcess = require("./AsyncProcess")
 local IntSeq = require("../arc/struct/IntSeq")
 local Mathf = require("../arc/math/Mathf")
-local Num = require("../java/Num")
 local PhysicsProcess = require("./PhysicsProcess")
 local Point2 = require("../arc/math/geom/Point2")
 
-local f32 = Num.f32
+-- Num.f32, here so that the compiler puts it in place of each call.
+local function f32(x: number): number
+	return vector.create(x, 0).x
+end
+
 local MAX_VALUE = 2147483647
 -- Vars.tilesize
 local tilesize = 8

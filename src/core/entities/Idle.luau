@@ -37,11 +37,13 @@
 -- told what it was before and after, and what catchUp makes of it.
 local Marks = require("./Marks")
 local Mathf = require("../arc/math/Mathf")
-local Num = require("../java/Num")
 local Time = require("../arc/util/Time")
 local Zones = require("./Zones")
 
-local f32 = Num.f32
+-- Num.f32, here so that the compiler puts it in place of each call.
+local function f32(x: number): number
+	return vector.create(x, 0).x
+end
 
 local Idle = {}
 
