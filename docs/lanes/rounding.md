@@ -31,8 +31,8 @@ In an update of one tick, or a client's frame, before anything was changed (2026
 | client, the usual fight, 121 units | 11,100 | 2,500 |
 | client, sector 27 at its core | 10,000 | 5,200 |
 
-The other functions of `Num` (`min`, `max`, `toInt`, `idiv` and the rest) are called 2,400 times in sector 27, 4,600 in the fight and 12,600 in the crowd: under
-1 in 100 of an update each, and most of `idiv` is one line of `Pathfinder`.
+The other functions of `Num` (`min`, `max`, `toInt`, `idiv` and the rest) are called 2,400 times in sector 27, 4,600 in the fight and 12,600 in the crowd: all together
+some 1 in 100 of the crowd's update and less in the others. Most of `idiv` is one line of `Pathfinder`.
 
 ## What one costs
 
@@ -69,7 +69,7 @@ takes, of what it took before, everything interpreted, the same hashes in all:
 `tests/core/java/Rounding.spec` holds the function to a buffer's 32-bit float for four million values: any bits, sums and products, halfway between two floats and the doubles beside
 it, subnormal ones, the ends. It fails too when a module of `src/` rounds with a third number.
 
-**For a new module:** one that rounds some 300 times a tick or more takes the function itself, as `Turret` has it. Any other keeps `local f32 = Num.f32`, 31 ns.
+**For a new module:** one that rounds some 300 times a tick or more takes the function itself, as `Turret` has it. Any other keeps `local f32 = Num.f32`, 32 ns.
 
 ## Tried, and left out
 
@@ -82,9 +82,10 @@ it, subnormal ones, the ends. It fails too when a module of `src/` rounds with a
   - `floor(x / 8 + 0.5)` needs no rounding of `x / 8` (`PosComp`'s `tileOf`, `World`'s `roundFloat`), nor do half and twice a float: a power of two is exact.
   - `QuadTree.insert` can read a node's `middleX` and `middleY`, which `split` keeps, in place of working them out.
   - `Predict.solve` and `AIController.updateWeapons` (a mount's place) as products and sums of vectors. Luau rounds each number of a vector after each operation, as Java's floats.
-- **`vector.dot` and `vector.magnitude`** are one operation in Luau's source, not three roundings, and a compiler may fuse them on ARM. Not for what a server works out.
+- **`vector.dot`** wasn't tried: whether it rounds between its products and sums is up to the machine that Roblox was compiled for. Not for what a server works out.
 - Sums whose rounding is done once: a float's sum depends on each step's rounding, so `f32(f32(a + b) + c)` can't be `f32(a + b + c)`.
 
 ## To try in Roblox
 
-Whether its interpreter gives the same: the exact steps are in the pull request.
+Whether its interpreter gives the same: put `tools/rounding/studio.luau` into a Script in ServerScriptService of an empty place, and play. The first line should
+say that 0 differ, the second that the way without a third number takes about half.

@@ -124,7 +124,7 @@ function count.print(updates: number, rows: number, by: string)
 		)
 	)
 	-- what ways.luau has for one on the container that this was written on
-	print(string.format("at 31 and 13 ns that is %.2f ms", (sums[1] * 31 + sums[2] * 13) / updates / 1e6))
+	print(string.format("at 32 and 13 ns that is %.2f ms", (sums[1] * 32 + sums[2] * 13) / updates / 1e6))
 	for i = 1, math.min(rows, #order) do
 		local row = all[order[i]]
 		print(string.format("%8.1f %8.1f  %s", row[1] / updates, row[2] / updates, order[i]))

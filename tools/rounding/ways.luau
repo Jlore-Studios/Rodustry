@@ -47,6 +47,11 @@ local WAYS: { { name: string, head: string?, each: string } } = {
 		each = "z = f32(x * y)",
 	},
 	{
+		name = "vector.create(x, 0).x, a frozen module's",
+		head = "local Num = table.freeze({ f32 = function(x: number): number return vector.create(x, 0).x end })\nlocal f32 = Num.f32",
+		each = "z = f32(x * y)",
+	},
+	{
 		name = "vector.create(x, 0).x, a local function",
 		head = "local function f32(x: number): number return vector.create(x, 0).x end",
 		each = "z = f32(x * y)",
