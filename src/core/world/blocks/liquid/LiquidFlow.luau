@@ -626,6 +626,6 @@ local function scaled(flow: Flow, scale: number, ends: number)
 	end
 end
 
-Idle.pouring({ back = back, scaled = scaled })
+Idle.pouring({ router, dumps, leads, pump, solid }, { back = back, scaled = scaled, calm = 8 })
 
 return LiquidFlow
