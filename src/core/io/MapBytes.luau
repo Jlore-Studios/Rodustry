@@ -200,17 +200,18 @@ function MapBytes.write(self: MapBytes, stream: any, rests: boolean?)
 	local scratch = buffer.create(SCRATCH)
 
 	local from = 0
-	for section, bytes in self.floors do
+	for section, kept in self.floors do
 		if rests then
 			Threads.rest()
 		end
+		local bytes = kept :: any
 		if not bytes or self.floorFrom[section] ~= from then
 			self.floorFrom[section] = from
 			bytes, self.floorTo[section] = floorsOf(self, from, math.min(section * SECTION, len), scratch)
 			self.floors[section] = bytes
 		end
 		from = self.floorTo[section]
-		stream:write(bytes, 0, buffer.len(bytes :: buffer))
+		stream:write(bytes, 0, buffer.len(bytes))
 	end
 
 	local output = ReusableByteOutStream.new(PIECE * 2)
@@ -222,15 +223,15 @@ function MapBytes.write(self: MapBytes, stream: any, rests: boolean?)
 		if rests then
 			Threads.rest()
 		end
-		if not kept or self.blockFrom[section] ~= from then
+		local bytes = kept :: any
+		if not bytes or self.blockFrom[section] ~= from then
 			self.blockFrom[section] = from
-			kept, self.blockTo[section] = blocksOf(self, section, from, math.min(section * SECTION, len), scratch)
-			self.blocks[section] = kept
+			bytes, self.blockTo[section] = blocksOf(self, section, from, math.min(section * SECTION, len), scratch)
+			self.blocks[section] = bytes
 		end
 		from = self.blockTo[section]
-		local bytes = kept :: buffer
 
-		local cuts, datas = self.cuts[section], self.datas[section]
+		local cuts, datas = self.cuts[section], self.datas[section] :: any
 		local done = 0
 		for place, tile in self.holders[section] do
 			local cut = cuts[place]
