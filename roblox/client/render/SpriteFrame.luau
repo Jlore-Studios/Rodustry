@@ -471,11 +471,11 @@ local GROUP: Backend.Look = table.freeze({ kind = "image", u = 0, v = 0, u2 = 1,
 -- A sprite's bytes in the draw list's data, which DrawList.luau lays out. Reading them here is several calls less for each.
 local STRIDE = 92
 local readu8, readu32, readf32 = buffer.readu8, buffer.readu32, buffer.readf32
+-- How far apart two corners of a disc's quads may be that are the same one, in the list's units.
+local AROUND = 0.01
 -- How far apart, of 255, the ends of a rectangle's color are that is shown to run from one to the other, and not as their average. A line's
 -- color often changes a little from piece to piece.
 local RUNS = 24
--- How far apart two corners of a disc's quads may be that are the same one, in the list's units.
-local AROUND = 0.01
 -- A ring has at least this many sides, and at this alpha it is solid.
 local LEAST_SIDES, SOLID = 8, 0.99
 -- A mix color this faint, of 255, is only a tint: it isn't worth a sprite.
