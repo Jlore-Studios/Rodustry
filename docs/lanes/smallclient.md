@@ -126,9 +126,29 @@ putting its bytes together are 2.1, and 9.9 for reading them 6.7.
 | `QuadTree.intersect` in sector 27, 2.7 ms | The server's code too, so the lane smallserver's |
 | An insect's own legs worked out by formula when they are asked for | Joints were a third of a leg off, since upstream's trail behind. It walks its last round now |
 
+## The end of it: main against both bundles
+
+| Scene | Its frame | Five runs in turns, main's time is 1 | in 100 less | ms, main | now | 95 in 100 within, main | now |
+|---|---|---|---|---|---|---|---|
+| Crowd of 401 units | computer, 60 a second | 0.835, 0.850, **0.851**, 0.857, 0.859 | 14.9 | 14.95 | 12.74 | 22.4 | 18.9 |
+| | phone, 5 ticks | 0.828, 0.831, **0.832**, 0.833, 0.836 | 16.8 | 20.25 | 16.82 | 27.2 | 22.4 |
+| Usual fight | computer | 0.888, 0.889, **0.902**, 0.912, 0.924 | 9.8 | 7.63 | 6.90 | 10.9 | 9.9 |
+| | phone | 0.866, 0.871, **0.876**, 0.883, 0.891 | 12.4 | 9.63 | 8.48 | 14.9 | 12.9 |
+| Sector 27's fight, tile 520, 54 | computer | 0.956, 0.956, **0.964**, 0.965, 0.973 | 3.6 | 33.91 | 33.10 | 57.7 | 56.5 |
+| | phone | 0.948, 0.954, **0.956**, 0.957, 0.967 | 4.4 | 34.72 | 33.78 | 75.2 | 75.6 |
+| Flight over sector 27 | computer | 0.938, 0.942, **0.967**, 0.970, 0.975 | 3.3 | 8.69 | 8.33 | 22.9 | 21.5 |
+| | phone | 0.932, 0.953, **0.960**, 0.969, 0.977 | 4.0 | 7.61 | 7.15 | 27.6 | 26.3 |
+
+Interpreted code only, on this container's computer. "Phone" is only the length of its frame: a phone itself takes three to six times as long. In sector 27's fight 8 to 10 ms of each frame are Lune's stand-in reading PNG files, which Roblox does itself, so its shares are larger there. The flight's runs are 4 in 100 apart, so read its two rows as "a little less".
+
+What Roblox is told: `Decal.UVScale` 39 times a frame in place of 112 in the crowd (32 for 107 at a phone's frame), 24 for 46 in the fight. Parts moved are the same: 479 for 479, 485 for 484.
+
 ## Where it stands
 
-Bundle 1 is pull request #707. Bundle 2 is built and measured on `lane/smallclient-03-passes`, on top of bundle 1, and its checks run. There is no third bundle: with both in, a profile by function of the crowd
-has nothing left above 0.7 in 100 that a small change could take, and of sector 27 only what the table above says.
+Bundle 1 is pull request #707, bundle 2 is on top of it on `lane/smallclient-03-passes`. Both are checked and ready. There is no third bundle: with both in, a profile by function of the crowd has nothing left
+above 0.7 in 100 that a small change could take, and of sector 27 only what the table above says. The lane ends with this.
 
-`tools/bases/flight.txt` is the flight over sector 27 for `tools/frame/pair.sh`. No unit is in it, so neither bundle does much there.
+`tools/bases/flight.txt` is the flight over sector 27 for `tools/frame/pair.sh`.
+
+Seen by the way, on main too, and left to the lane mirror: with `plain=1 every=1`, `mode=towerDefense players=2 minutes=4 seed=31 delay=6` and `mode=survival players=3 minutes=4 seed=32 plots=10 fog=1 waits=13` have
+a few buildings (a conveyor's items, the health of three) that a client with its shortcuts shows otherwise than the server for a look or two.
