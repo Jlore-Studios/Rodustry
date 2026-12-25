@@ -64,6 +64,43 @@ It began on 2026-12-25, on `main` at b0552758. Only interpreted time counts: Rob
 | `Zones.look` | 0.22 | 1.0 | Every unit's square in every frame, for buildings that rest |
 | `EntityGroup.update` by itself | 0.94 | 4.4 | Shared by all groups; the units' has a closure called for each |
 
+## Built
+
+### Bundle 1, what goes over all units: `lane/smallclient-02-units`
+
+Its scene is `tools/crowds/wave.txt`, 401 units at 60 frames a second in a window of 911x416. Each is a commit of its own. In 100 are of main's frame, by
+clocks around the functions (`PARTS`), which are good to 0.1; the whole frame's ratio is good to 1 or 2.
+
+| Change | in 100 | Its switch, while the game runs |
+|---|---|---|
+| `OverlayRenderer.drawTop`: the screen's middle once for all units | 2.2 | none, it shows the same |
+| `FarUnits`, `UnitSteps`: one loop that asks each unit less | 1.3 | none, it does the same |
+| `Idle`: who is about is looked up every four ticks | 0.87 | `Idle.LOOK = 0` |
+| `PhysicsProcess`: where the player's own body is | 1.48 | none, it does the same |
+| `Pictures.join`: who is out of the picture is asked nothing else | 0.75 | none, it shows the same |
+| `UnitSteps`: repair fields choose without a tree of all units | 3.3 | `UnitSteps.RANKS = 0` |
+| `Shots`, `UnitSquares`: only the units where the bullets are | 2.9 | `Shots.boxed = false` |
+| `Teams`: ten looks go through the list | 1.35 | `Teams.LOOKS = 0` |
+| `Treads`: insects' legs while their sheet shows them | 1.57 | `Treads.on = false` |
+| `PartBackend`: `UVScale` only where it changes | 0 here, 73 of 112 writes a frame fewer | none, it shows the same |
+
+Whole frame, five runs in turns: 0.869, 0.871, **0.877**, 0.879 and 0.884 of main's time, so 12.3 in 100 less.
+
+Repair fields, bullets and turrets belong together. Each of them asked for the tree of the team with 400 units, and the first to ask in a frame paid for filling it, so taking
+the question from one alone only had the next one pay. `PARTS=TeamData.tree` with a trace of who calls shows that; a profile by function doesn't. So
+each of the three was measured by switching it off in the bundle.
+
+### Thrown out
+
+| Change | What came of it |
+|---|---|
+| The tree of all units noted only when somebody asks (`LateTree.put`, `EntityGroup.loose`) | 0.5 in 100, below the bar |
+| `UnitSquares` passed over for few bullets | 0: the trees had to be filled then. What is in now takes the units in the bullets' box |
+| Physics passed over by how far the nearest unit was | Wrong for a unit that is put elsewhere, which a spec does |
+| Turrets with a target take turns to look for a better one (`Turrets.AT_ONCE`) | 0.2 in 100. With many turrets all are due at once anyway |
+| Bullets asked the list of units, as turrets do | Dearer than the squares, which know already |
+| An insect's own legs worked out by formula when they are asked for | Joints were a third of a leg off, since upstream's trail behind. It walks its last round now |
+
 ## Where it stands
 
-The table above. Next: a measure that is good to less than 1 in 100, then the list from the best number for the least code.
+Bundle 1 is built, measured and pushed. Next are its checks and its pull request, then what moves sprites (`SpriteFrame`, `Pictures.group`, 44 in 100 of the crowd's script).
