@@ -53,6 +53,8 @@ export type Patch = {
 	x: number,
 	y: number,
 	pixels: number,
+	-- How many more are excused.
+	edges: number,
 	worst: number,
 	shown: { string },
 	wanted: { string },
@@ -60,6 +62,8 @@ export type Patch = {
 
 -- What differs less, of 255, isn't told, nor what is a pixel off its place.
 items.SEEN = 20
+-- How far a shade may be from its average, of 255.
+items.SHADE = 70
 -- A patch has at least so many pixels that differ.
 items.LEAST = 6
 -- What is behind all of it. Black would hide a shadow that is missing.
@@ -68,9 +72,12 @@ items.BEHIND = { 120, 70, 150 }
 local CELL = 32
 -- How far a cell is painted over its edges, to look for what is a pixel off.
 local OVER = 1
+-- How far from the edge of what is turned a pixel is excused.
+local EDGE = 1.6
 
 local readu8, readf32, writef32 = buffer.readu8, buffer.readf32, buffer.writef32
 local floor, ceil, min, max, abs, clamp = math.floor, math.ceil, math.min, math.max, math.abs, math.clamp
+local sqrt = math.sqrt
 
 -- The pixels that it may reach: left, top, right and bottom, whole ones.
 local function reach(item: Item, width: number, height: number): (number, number, number, number)
@@ -311,6 +318,30 @@ local function off(a: buffer, b: buffer, wide: number, high: number, x: number, 
 	return best
 end
 
+-- Whether a pixel lies on the edge of something that is turned, which Roblox shows a pixel larger or smaller. Or, if it's shades that are asked
+-- for, in a quad of several colors, which is shown as their average. Both are known (docs/lanes/sight.md).
+local function excused(list: { Item }, within: { number }, x: number, y: number, shaded: boolean): boolean
+	for _, i in within do
+		local item = list[i]
+		if if shaded then item.shades == nil else abs(item.sy) < 0.01 or abs(item.sx) < 0.01 then
+			continue
+		end
+		local area = item.sx * item.ty - item.sy * item.tx
+		local dx, dy = x + 0.5 - item.x, y + 0.5 - item.y
+		local s, t = (dx * item.ty - dy * item.tx) / area, (dy * item.sx - dx * item.sy) / area
+		-- How far inside each side, in pixels.
+		local long, high = sqrt(item.sx * item.sx + item.sy * item.sy), sqrt(item.tx * item.tx + item.ty * item.ty)
+		local inside = min(s * long, t * high, (1 - s) * long, (1 - t) * high)
+		if item.half then
+			inside = min(inside, (1 - s - t) * long * high / sqrt(long * long + high * high))
+		end
+		if inside > -EDGE and (shaded or inside < EDGE) then
+			return true
+		end
+	end
+	return false
+end
+
 -- What lies at a pixel, the highest first.
 function items.at(list: { Item }, x: number, y: number, most: number): { string }
 	local out = {}
@@ -371,6 +402,7 @@ function items.differ(shown: { Item }, wanted: { Item }, width: number, height: 
 		return is
 	end
 	local counts: { [number]: number }, worsts: { [number]: number }, places: { [number]: { number } } = {}, {}, {}
+	local edges: { [number]: number } = {}
 	local painted = 0
 	local NONE: { number } = {}
 	for cell = 0, columns * (height // CELL + 1) - 1 do
@@ -406,7 +438,16 @@ function items.differ(shown: { Item }, wanted: { Item }, width: number, height: 
 		for y = row * CELL - top, min(high, row * CELL + CELL - top) - 1 do
 			for x = column * CELL - left, min(wide, column * CELL + CELL - left) - 1 do
 				local far = max(off(one, two, wide, high, x, y), off(two, one, wide, high, x, y))
-				if far > items.SEEN then
+				if
+					far > items.SEEN
+					and (
+												-- One that is missing altogether is a fault, however thin it is.
+(excused(wanted, b, left + x, top + y, false) and excused(shown, a, left + x, top + y, false))
+						or (far <= items.SHADE and excused(wanted, b, left + x, top + y, true))
+					)
+				then
+					edges[cell] = (edges[cell] or 0) + 1
+				elseif far > items.SEEN then
 					count += 1
 					if far > worst then
 						worst, places[cell] = far, { left + x, top + y }
@@ -432,6 +473,7 @@ function items.differ(shown: { Item }, wanted: { Item }, width: number, height: 
 			x = 0,
 			y = 0,
 			pixels = 0,
+			edges = 0,
 			worst = 0,
 			shown = {},
 			wanted = {},
@@ -441,6 +483,7 @@ function items.differ(shown: { Item }, wanted: { Item }, width: number, height: 
 			patch.left, patch.right = min(patch.left, column * CELL), max(patch.right, column * CELL + CELL)
 			patch.top, patch.bottom = min(patch.top, row * CELL), max(patch.bottom, row * CELL + CELL)
 			patch.pixels += counts[cell]
+			patch.edges += edges[cell] or 0
 			if worsts[cell] > patch.worst then
 				patch.worst, patch.x, patch.y = worsts[cell], places[cell][1], places[cell][2]
 			end

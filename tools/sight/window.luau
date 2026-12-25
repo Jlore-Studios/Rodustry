@@ -19,7 +19,9 @@ local Core = require("../../src/core/arc/Core") :: any
 local Draw = require("../../src/core/arc/graphics/g2d/Draw") :: any
 local DrawList = require("../../src/view/DrawList") :: any
 local Panes = require("../../src/view/Panes") :: any
+local Scl = require("../../src/core/arc/scene/ui/layout/Scl") :: any
 local Time = require("../../src/core/arc/util/Time") :: any
+local Vars = require("../../src/core/Vars") :: any
 
 local Window = {}
 
@@ -71,17 +73,34 @@ local function whole(acts: boolean): any
 	return list
 end
 
+-- And those of tests/roblox/screens.luau.
+Window.SIZES = {
+	-- As low as a window beside another program's.
+	low = { width = 1100, height = 420, edges = { 0, 0, 0, 0 }, fingers = false },
+	upright = { width = 393, height = 852, edges = { 0, 59, 0, 34 }, fingers = true },
+} :: { [string]: screens.Size }
+
 function Window.playing(
-	size: string | screens.Size,
+	which: string | screens.Size,
 	test: (it: screens.Screens, look: Looks) -> (),
 	options: { real: boolean?, scale: number?, fingers: boolean? }?
 ): () -> ()
 	local given = options or {}
+	local size: any = if type(which) == "string" then Window.SIZES[which] or screens.SIZES[which] else which
 	return function()
 		local images: Images.Images = nil :: any
 		-- What the client has drawn into buffers.
 		local drawn: any = nil
 		local before = screens.dress
+		local loadSettings = Vars.loadSettings
+		if given.scale ~= nil then
+			-- As if the player had chosen it before they started the game.
+			Vars.loadSettings = function()
+				loadSettings()
+				Core.settings:put("uiscale", given.scale)
+				Scl.setProduct(given.scale / 100)
+			end
+		end
 		screens.dress = function(player: players.Player)
 			local world = player.world
 			images = Images.new(world, given.real ~= false and Images.packed())
@@ -107,10 +126,8 @@ function Window.playing(
 		end
 		local ok, fault = pcall(function()
 			screens.playing(size, function(it)
-				if given.scale ~= nil then
-					-- As the setting does it (UI.init), and a new start.
-					Core.settings:put("uiscale", given.scale)
-				end
+				-- The planets are globe.luau's.
+				Vars.renderer.planets.render = function() end
 				local shown = it.shown
 				local assets = shown.player.world.load("roblox/client/render/Assets")
 				local all = if images.text ~= nil then assets.parse(images.text) else images.assets
@@ -208,7 +225,7 @@ function Window.playing(
 				})
 			end, given.fingers)()
 		end)
-		screens.dress = before
+		screens.dress, Vars.loadSettings = before, loadSettings
 		if not ok then
 			error(fault, 0)
 		end

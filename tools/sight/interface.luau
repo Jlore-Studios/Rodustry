@@ -3,7 +3,7 @@
 -- Every screen of the interface as the client's Roblox objects show it, beside upstream's own scene as its sprite batch draws it: as it opens
 -- and closes, halfway, once it stands, and after things changed behind it (window.luau says what is compared).
 --
---   lune run tools/sight/interface game phone      the lists of behind.luau, the sizes of tests/roblox/screens.luau
+--   lune run tools/sight/interface game phone      the lists of behind.luau, the sizes of window.luau and tests/roblox/screens.luau
 --   SCALE=150 ...                                  the interface's scale, in percent
 --   PART=2/4 ...                                   the second of four parts of the list
 --   ONLY="the chat" ...                            the screens whose name has this
@@ -54,7 +54,8 @@ Window.playing(size, function(it, look)
 		if PICTURES then
 			picture(name, seen)
 		end
-		if #seen.patches == 0 then
+		-- A dialog of upstream's that fades as one buffer has no picture here.
+		if #seen.patches == 0 or seen.unknown["no picture of framebuffer"] ~= nil then
 			return
 		end
 		local again = look.forced(acts)

@@ -112,6 +112,15 @@ local function thing(object: any, box: Box, clip: { number }?, find: Find): item
 	if color ~= nil then
 		item.r, item.g, item.b = color.R, color.G, color.B
 	end
+	local gradient = if class == "Frame" then object:FindFirstChildOfClass("UIGradient") else nil
+	if gradient ~= nil then
+		-- From the left edge to the right one.
+		local colors, clears = gradient.Color.Keypoints, gradient.Transparency.Keypoints
+		assert(#colors == 2 and #clears == 2 and gradient.Rotation == 0, "gui: a gradient of another kind")
+		local from, to = colors[1].Value, colors[2].Value
+		item.r, item.g, item.b, item.a = item.r * from.R, item.g * from.G, item.b * from.B, 1 - clears[1].Value
+		item.shades = { to.R - from.R, to.G - from.G, to.B - from.B, clears[1].Value - clears[2].Value, 0, 0, 0, 0 }
+	end
 	if class == "TextLabel" and item.pixels ~= nil then
 		item.us, item.vt = (item.pixels :: paint.Pixels).width, (item.pixels :: paint.Pixels).height
 	end
