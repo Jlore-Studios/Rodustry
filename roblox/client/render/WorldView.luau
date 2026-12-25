@@ -52,6 +52,9 @@ WorldView.__index = WorldView
 WorldView.jumps = false
 -- How many sprites that aren't there yet come at most in each frame after a jump, the lowest first: read in every frame. All at once without it.
 WorldView.comes = nil :: number?
+-- Whether a sprite takes a part that has its size already, before one that must be told a new one (SpriteFrame's ofSize): read in every
+-- frame. False as to compare.
+WorldView.SIZES = true
 
 -- A tile's sprites start half a tile before it, so cells that do too are fewer to a sprite (Levels.new).
 local HALF_TILE = 4
@@ -356,6 +359,7 @@ function WorldView.show(self: WorldView, list: any, width: number, margin: numbe
 	local left, bottom = seen.x - seen.width / 2, seen.y - seen.height / 2
 	local right, top = left + seen.width, bottom + seen.height
 	self.sprites.comes = WorldView.comes
+	self.sprites.sized = WorldView.SIZES
 	self.sprites:show(list, left, bottom, right, top, width / seen.width, margin)
 	self.settled = not self.floors:finish(left, bottom, right, top)
 		and not self.floors.busy

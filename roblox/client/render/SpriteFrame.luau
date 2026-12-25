@@ -64,6 +64,9 @@ type Slot = {
 	part: { number }?,
 	-- The same, as the region of a sheet's cell that a file had (showFile), if it is known.
 	cell: any?,
+	-- Its place in its pool, and the next one of its size, both as sizesOf last wrote them down.
+	at: number?,
+	same: Slot?,
 }
 
 -- What a quad on a font's page shows, as HostFonts.find says it: a character's code, or the region of an image.
@@ -289,6 +292,9 @@ type Pool = {
 	-- Of an image that is one of an animation's, all of them that were shown, by their numbers, and its own.
 	turns: { [number]: Pool }?,
 	turn: number,
+	-- Of a sheet: the first slot of each size (sizesOf), and whether this frame has written them down.
+	sizes: { [number]: Slot }?,
+	sorted: boolean,
 }
 
 -- What a picture has at one place in its order: as show was asked for it, with x and y from the picture's place.
@@ -363,6 +369,12 @@ export type SpriteFrame = typeof(setmetatable(
 		ownedCount: number,
 		ownedSlots: { Slot },
 		ownedBy: { number },
+		-- Whether a sprite looks for one that has its size already (ofSize), and those that wait for what the others leave
+		-- (settle): their pools, and WAIT numbers of each.
+		sized: boolean,
+		waits: number,
+		waitPools: { Pool },
+		waitNumbers: { number },
 		entityCount: number,
 		entities: { any },
 		entityX: { number },
@@ -535,6 +547,10 @@ function SpriteFrame.new(backend: Backend.Backend, options: Options?): SpriteFra
 		quick = (setmetatable({}, { __mode = "k" }) :: any) :: { [any]: Quick },
 		printed = (setmetatable({}, { __mode = "k" }) :: any) :: { [any]: { [number]: Printed } },
 		rects = nil :: Pool?,
+		sized = false,
+		waits = 0,
+		waitPools = {},
+		waitNumbers = {},
 		still = STILL,
 		stillTurn = 0,
 		transform = nil :: { number }?,
@@ -600,6 +616,8 @@ local function poolOf(
 			out = 0,
 			turns = nil,
 			turn = 0,
+			sizes = nil,
+			sorted = false,
 		}
 		self.pools[key] = pool
 		table.insert(self.order, pool)
@@ -982,6 +1000,91 @@ end
 
 -- What takes at least one in so many parts of the view never waits for a later frame.
 local LARGE = 16
+-- At how many of its pool's next ones a sprite looks for one that has its size, or is nearest to it.
+local LOOKS = 12
+-- A size that is off by less than so many units, or by less than this share of the new one, is near enough: nobody sees it for a picture.
+local TINY, NEARLY = 4, 0.25
+-- Sizes that differ by less than one in so many of a unit are one to sizesOf.
+local GRAIN = 32
+-- How many of those that the last frame didn't show sizesOf writes down too: a pool can keep hundreds.
+local WAITING = 48
+-- How many numbers show writes down of one that waits.
+local WAIT = 15
+
+-- Has slot n of a pool be the one at `used`, and the one that was there be at n.
+local function swap(pool: Pool, used: number, n: number)
+	local slots = pool.slots
+	local other = slots[used]
+	slots[used], slots[n] = slots[n], other
+	other.at = n
+	if n > pool.last and other.shown then
+		-- It is still to be hidden, if nobody takes it.
+		pool.last = n
+	end
+end
+
+-- Whether a pool's sprites are looked for by their size, however far down it they are. A sheet's are all that many units are made of, and
+-- change places as they like, and a shield or a laser that goes takes many plain ones with it. An image's are mostly an effect's,
+-- which grow or shrink in each picture, and one that is nearly right does.
+local function byIndex(look: Backend.Look): boolean
+	return look.cells or look.kind ~= "image"
+end
+
+local function sizeKey(width: number, height: number): number
+	return math.floor(width * GRAIN + 0.5) * 0x1000000 + math.floor(height * GRAIN + 0.5)
+end
+
+-- The slots from `used` on that the last frame showed, by their size.
+local function sizesOf(pool: Pool, used: number): { [number]: Slot }
+	local slots, sizes = pool.slots, pool.sizes or {}
+	if not pool.sorted then
+		pool.sizes, pool.sorted = sizes, true
+		table.clear(sizes)
+		-- From the last, so that the first comes first.
+		for n = math.min(#slots, pool.last + WAITING), used, -1 do
+			local slot = slots[n]
+			local key = sizeKey(slot.width, slot.height)
+			if key == key then
+				slot.at, slot.same = n, sizes[key]
+				sizes[key] = slot
+			end
+		end
+	end
+	return sizes
+end
+
+-- Has the slot at `used` be one that has a size already, if there is one. Roblox shows where a part is at once, and how large it is a
+-- picture later when much changes: one that was another triangle in the last picture is seen as that one, in the new one's place.
+local function ofSize(pool: Pool, used: number, width: number, height: number, still: number): boolean
+	local slots = pool.slots
+	if byIndex(pool.look) then
+		local sizes, key = sizesOf(pool, used), sizeKey(width, height)
+		local slot = sizes[key]
+		while slot ~= nil do
+			sizes[key] = slot.same :: any
+			local at = slot.at :: number
+			-- One that was taken is before `used`, and one that a picture took isn't there (takeOut).
+			if at >= used and slots[at] == slot then
+				swap(pool, used, at)
+				return true
+			end
+			slot = slot.same :: any
+		end
+		return false
+	end
+	for n = used + 1, math.min(#slots, used + LOOKS) do
+		local slot = slots[n]
+		local dw = slot.width - width
+		if dw <= still and dw >= -still then
+			local dh = slot.height - height
+			if dh <= still and dh >= -still then
+				swap(pool, used, n)
+				return true
+			end
+		end
+	end
+	return false
+end
 
 -- Puts a sprite of a look on the screen, reusing the one that was as far down the pool in the last frame.
 local function show(
@@ -1060,6 +1163,26 @@ local function show(
 	elseif pool.turns ~= nil and slot.look ~= pool.look then
 		slot = relook(self, pool, slot)
 		pool.slots[used] = slot
+	elseif self.sized and pool.turns == nil then
+		local dw, dh = math.abs(slot.width - width), math.abs(slot.height - height)
+		local far = dw > TINY and dw > math.abs(width) * NEARLY or dh > TINY and dh > math.abs(height) * NEARLY
+		if far or (dw > self.still or dh > self.still) and byIndex(pool.look) then
+			if ofSize(pool, used, width, height, self.still) then
+				slot = pool.slots[used]
+			elseif far and not self.cuts then
+				-- One that comes later may want that one.
+				pool.used = used - 1
+				local waits, numbers = self.waits, self.waitNumbers
+				local at = waits * WAIT
+				self.waits, self.waitPools[waits + 1] = waits + 1, pool
+				numbers[at + 1], numbers[at + 2], numbers[at + 3], numbers[at + 4] = x, y, level, rotation
+				numbers[at + 5], numbers[at + 6], numbers[at + 7], numbers[at + 8] = width, height, color, alpha
+				numbers[at + 9], numbers[at + 10] = if flipX then 1 else 0, if flipY then 1 else 0
+				numbers[at + 11] = self.owner
+				table.move(self.part, 1, 4, at + 12, numbers)
+				return
+			end
+		end
 	end
 	local owner = self.owner
 	if owner ~= 0 then
@@ -1122,6 +1245,47 @@ local function show(
 		placements[at + 1], placements[at + 2], placements[at + 3], placements[at + 4] = x, y, level, rotation
 		self.moves = moves + 1
 	end
+end
+
+-- Shows those that wait, each with the one that is nearest its size of those that the others left.
+local function settle(self: SpriteFrame)
+	local numbers, cut = self.waitNumbers, self.cut
+	self.sized, self.cuts = false, false
+	cut[1], cut[2], cut[3], cut[4] = 0, 0, 0, 0
+	for n = 1, self.waits do
+		local pool, at = self.waitPools[n], (n - 1) * WAIT
+		local slots, used = pool.slots, pool.used + 1
+		local width, height = numbers[at + 5], numbers[at + 6]
+		local best, least = used, math.huge
+		for i = used, math.min(#slots, used + LOOKS) do
+			local slot = slots[i]
+			local off = math.abs(slot.width - width) + math.abs(slot.height - height)
+			if off < least then
+				best, least = i, off
+			end
+		end
+		if best ~= used then
+			swap(pool, used, best)
+		end
+		self.owner = numbers[at + 11]
+		table.move(numbers, at + 12, at + 15, 1, self.part)
+		show(
+			self,
+			pool,
+			numbers[at + 1],
+			numbers[at + 2],
+			numbers[at + 3],
+			numbers[at + 4],
+			width,
+			height,
+			numbers[at + 9] == 1,
+			numbers[at + 10] == 1,
+			numbers[at + 7],
+			numbers[at + 8]
+		)
+	end
+	table.clear(self.waitPools)
+	self.waits, self.sized, self.owner = 0, true, 0
 end
 
 -- Whether a texture repeats, and is asked for with anything but all of it.
@@ -3205,8 +3369,13 @@ function SpriteFrame.draw(
 	for _, pool in self.order do
 		pool.last = pool.used
 		pool.used = 0
+		pool.sorted = false
 	end
+	self.waits = 0
 	run(self, list, left - beside, bottom - beside, right + beside, top + beside, pixels)
+	if self.waits > 0 then
+		settle(self)
+	end
 
 	-- What the last frame showed and this one doesn't.
 	dropShots(self)
