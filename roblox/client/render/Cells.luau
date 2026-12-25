@@ -4,6 +4,8 @@
 -- them. A client has 80 MB for all the images it can edit, so none stays one of those: Roblox makes content of it that can't be edited, which is free. Until then there is no sheet, and where it can't be, never.
 local AssetService = game:GetService("AssetService")
 
+local Editable = require("./Editable")
+
 local Cells = {}
 
 -- What a texture's object is (Backend's object).
@@ -20,10 +22,8 @@ end
 function Cells.make(width: number, height: number, pixels: buffer, ready: (object: any) -> ())
 	task.spawn(function()
 		local size = Vector2.new(width, height)
-		local ok, image = pcall(function()
-			return AssetService:CreateEditableImage({ Size = size })
-		end)
-		if not ok or image == nil then
+		local image = Editable.new(width, height)
+		if image == nil then
 			return
 		end
 		image:WritePixelsBuffer(Vector2.zero, size, pixels)

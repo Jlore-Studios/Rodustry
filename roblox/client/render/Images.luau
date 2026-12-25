@@ -13,8 +13,8 @@
 --     drawn when it has been, over what came after it. A tint colors it, and a mix color doesn't.
 --
 -- An image has at most 1024 pixels to a side, so a map with more tiles than that has no shadows, darkness or fog.
-local AssetService = game:GetService("AssetService")
 
+local Editable = require("./Editable")
 local Shapes = require("./Shapes")
 local Sources = require("./Sources")
 
@@ -100,10 +100,7 @@ local function newImage(width: number, height: number): EditableImage?
 	if width > LARGEST or height > LARGEST then
 		return nil
 	end
-	local ok, image = pcall(function()
-		return AssetService:CreateEditableImage({ Size = Vector2.new(width, height) })
-	end)
-	return if ok then image else nil
+	return Editable.new(width, height)
 end
 
 -- Starts a frame.

@@ -21,6 +21,7 @@
 local AssetService = game:GetService("AssetService")
 
 local Assets = require("./Assets")
+local Editable = require("./Editable")
 
 local Sources = {}
 Sources.__index = Sources
@@ -72,10 +73,8 @@ function Sources.copy(
 	across: boolean,
 	down: boolean
 ): EditableImage?
-	local ok, made = pcall(function()
-		return AssetService:CreateEditableImage({ Size = size })
-	end)
-	if not ok or made == nil then
+	local made = Editable.new(size.X, size.Y)
+	if made == nil then
 		return nil
 	end
 	local pixels = from:ReadPixelsBuffer(corner, size)
@@ -97,6 +96,9 @@ function Sources.copy(
 end
 
 local function read(name: string, image: string): EditableImage?
+	if Editable.refused() then
+		return nil
+	end
 	local ok, whole = pcall(function()
 		return AssetService:CreateEditableImageAsync(Content.fromUri(image))
 	end)
