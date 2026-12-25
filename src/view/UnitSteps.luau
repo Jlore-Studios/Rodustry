@@ -35,6 +35,10 @@ local Weapon = require("../core/type/Weapon") :: any
 
 local UnitSteps = {}
 
+-- So many ticks the order in which a team's tree has its units holds for its repair fields (orderedOf). With 0 it is asked in every frame that
+-- wants it, and they mend whom upstream's would. The host sets it, also while the game runs.
+UnitSteps.RANKS = 0
+
 -- Num.f32, which the compiler inlines only from its own module.
 local function f32(x: number): number
 	return vector.create(x, 0).x
@@ -143,17 +147,28 @@ local function hurtOf(team: any): { any }
 	return those
 end
 
+-- Who is hurt, in the order in which the team's tree has its units. That order hardly changes from tick to tick, and the tree of 400 units
+-- costs as much as all else that their fields do. So it is asked every RANKS ticks, and each unit knows its rank meanwhile. One that came since is last.
+local function before(a: any, b: any): boolean
+	local first, second = a.treeRank or math.huge, b.treeRank or math.huge
+	return first < second or (first == second and a.id < b.id)
+end
+
 local function orderedOf(team: any): { any }
 	local those = ordered[team]
 	if those == nil then
-		local found = {}
-		team:data():tree():intersect(-FAR, -FAR, 2 * FAR, 2 * FAR, function(unit: any)
-			if unit:damaged() then
-				table.insert(found, unit)
-			end
-		end)
-		ordered[team] = found
-		return found
+		local data, at = team:data(), Vars.state.tick
+		if data.rankedAt == nil or math.abs(at - data.rankedAt) >= UnitSteps.RANKS then
+			data.rankedAt = at
+			local rank = 0
+			data:tree():intersect(-FAR, -FAR, 2 * FAR, 2 * FAR, function(unit: any)
+				rank += 1
+				unit.treeRank = rank
+			end)
+		end
+		those = table.clone(hurtOf(team))
+		table.sort(those, before)
+		ordered[team] = those
 	end
 	return those
 end
@@ -173,23 +188,40 @@ local function mends(team: any, x: number, y: number, range: number): boolean
 	return false
 end
 
+-- Those within a repair field's reach, of its last look.
+local within: { any } = {}
+
 -- What a repair field asks of Units.nearby: those of a team around a place, of whom it only wants the hurt. In a crowd of novas each has a
 -- hundred others around it, and the same few are hurt for all of them. A field takes the first `most` that it is told of: so if
--- more are hurt, they come in Units.nearby's order.
+-- more are hurt within its reach, they come in Units.nearby's order, for which the team's tree has to be filled.
 local function hurtNear(team: any, x: number, y: number, range: number, each: (unit: any) -> (), most: number)
-	local those, count = hurtOf(team), 0
-	if #those > most then
-		those = orderedOf(team)
-	end
-	for _, unit in those do
+	local count = 0
+	for _, unit in hurtOf(team) do
 		if reaches(x, y, range, unit) then
-			each(unit)
 			count += 1
-			if count >= most then
-				return
+			if count > most then
+				break
+			end
+			within[count] = unit
+		end
+	end
+	if count > most then
+		table.clear(within)
+		count = 0
+		for _, unit in orderedOf(team) do
+			if reaches(x, y, range, unit) then
+				count += 1
+				within[count] = unit
+				if count >= most then
+					break
+				end
 			end
 		end
 	end
+	for i = 1, count do
+		each(within[i])
+	end
+	table.clear(within)
 end
 
 local function kindOf(unit: any): Kind

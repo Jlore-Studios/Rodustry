@@ -76,6 +76,7 @@ local LongFrames = require(view:WaitForChild("LongFrames")) :: any
 local Pictures = require(view:WaitForChild("Pictures")) :: any
 local PowerGraphs = require(view:WaitForChild("PowerGraphs")) :: any
 local DrawList = require(view:WaitForChild("DrawList")) :: any
+local UnitSteps = require(view:WaitForChild("UnitSteps")) :: any
 local Reach = require(view:WaitForChild("Reach")) :: any
 
 print(`Rodustry client, built on Mindustry {Rodustry.upstream.MINDUSTRY_TAG} by Anuke and contributors`)
@@ -170,6 +171,8 @@ Interface.prepare(stage.assets:get(OwnName.SPRITE))
 BlockRenderer.joins, BlockRenderer.later = true, true
 -- An indicator is four degrees wide where it stands.
 OverlayRenderer.apart = 2
+-- Repair fields that can't mend all who are hurt choose by an order that is asked every eight ticks.
+UnitSteps.RANKS = 8
 -- A world is there before all of its floor and of its small map are, and the game before the planets.
 FloorRenderer.dynamic, MinimapRenderer.later, Planet.later, EffectsDialog.later = true, true, true, true
 -- The camera can be put anywhere in it.
