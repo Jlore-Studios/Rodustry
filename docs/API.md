@@ -682,6 +682,11 @@ As a ModuleScript in a folder, a pack returns the table, its Name is the pack's 
 These packs show the content of the game. New content is a content pack ([Packs](#packs)), an option of a round's world, and brings
 its sprites itself. The game's sounds are in neither: `tools/sounds` puts them into the module `RodustrySounds` ([Your project](#your-project)).
 
+**Content that a save or a map's file brought** has no sprites, for they aren't in the file: it shows as the sprite of an error. If your rounds have
+content packs and your server goes on from saves, give the same sprites here too, by their names in the game:
+`["dp-tin"] = { image = "rbxassetid://1", width = 32, height = 32 }`. Players get those in every world that has content of its own. Where the
+world's own packs have a sprite of that name, it is theirs.
+
 **A pack that can't be is an error as the server starts**, which names the pack and what of it, for a player's machine would only show nothing:
 
 - In the option `packs`: a field that isn't one, two packs of one name, a planet that isn't `"serpulo"` or `"erekir"`, a sprite that the game doesn't have (a
@@ -1296,7 +1301,8 @@ world = Rodustry.loadWorld(saved, { seed = 43 })
 - A save of a world in `"hexPvp"` or `"towerDefense"` holds the map as it stands, not the rounds: it loads as a world without
   them, where `startRound` is an error.
 - A map's file can bring content of its own, and `packs` adds to it: the map's comes first. A save holds the content of its
-  world's packs, so `loadWorld` takes none. `packs()` doesn't list it then, and the packs' sprites aren't in the file.
+  world's packs, so `loadWorld` takes none. `packs()` doesn't list it then, and the packs' sprites aren't in the file: a server
+  can give them in its option `packs` ([Packs of a place](#packs-of-a-place)).
 - A file that can't be read, is larger than 800 a side, or has no core (a map) is an error that says so and leaves nothing
   behind. The size is checked as the tiles are read, whatever the file's head says. A map that no server could play is
   refused too, though the editor can save it or someone write it by hand: one whose waves bring more than 3000 units

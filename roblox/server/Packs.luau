@@ -19,7 +19,9 @@
 -- gets them. A sprite or an Instance that shows content the world doesn't have is left out, whatever the pack says.
 --
 -- A world's own content packs (docs/API.md, "Content packs") have sprites too. They are listed as one pack, whose name is
--- WORLD, for as long as that world is on.
+-- WORLD, for as long as that world is on. The sprites aren't in its file, so a world that goes on from a save has none. The place
+-- can give them itself, in any pack of its own, by the name in the game ("dp-tin"): they are listed in WORLD too, wherever the
+-- world has content of its own.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local ContentFilter = require("./ContentFilter")
@@ -36,6 +38,8 @@ Packs.REMOTE = "RodustryPacks"
 Packs.FOLDER = "RodustryPacks"
 -- What the sprites of the world's own packs are listed as. No Instance of the place's has to have it as its name.
 Packs.WORLD = ""
+-- What the names of a world's own content begin with (src/api/Packs), and so its sprites'.
+Packs.PREFIX = "dp-"
 -- How often a player may ask: a burst, and how many more each second.
 Packs.ASKS, Packs.ASKS_PER_SECOND = 40, 1
 
@@ -60,8 +64,9 @@ export type Pack = {
 export type Listed = { name: string, key: string }
 export type Sent = { sprites: { [string]: Asset }, sounds: { [string]: string }, instances: number }
 
--- The world that is on, by a key that no other has, and its packs: World.packs.
-export type World = { key: string, packs: { { sprites: { [string]: Asset } } } }
+-- The world that is on, by a key that no other has, and its packs: World.packs. own is whether it has content of its own, which a
+-- save or a map's file may have brought, without packs.
+export type World = { key: string, packs: { { sprites: { [string]: Asset } } }, own: boolean? }
 
 -- What a pack and a sprite of one can have, and as what.
 local FIELDS: { [string]: string } = { name = "string", planets = "table", sprites = "table", instances = "table" }
@@ -179,11 +184,16 @@ local function spriteNames(): { [string]: boolean }
 	return names
 end
 
+-- Whether a sprite is one of a world's own content.
+local function isOwn(sprite: string): boolean
+	return string.sub(sprite, 1, #Packs.PREFIX) == Packs.PREFIX
+end
+
 -- Whether the game shows an image of this name: one of its sprites, one of content that the world brings, a skin's for one of those
 -- ("duo@gold"), or a picture or a cursor of the client's, which have the names of files.
 local function isShown(names: { [string]: boolean }, name: string): boolean
 	local of = string.match(name, "^(.+)@.") or name
-	return names[of] or string.sub(of, 1, 3) == "dp-" or string.find(of, "[/.]") ~= nil
+	return names[of] or isOwn(of) or string.find(of, "[/.]") ~= nil
 end
 
 -- What a place gives as `packs`. Errors, naming the pack and what of it, if anything in there can't be.
@@ -386,13 +396,25 @@ local function keyOf(planets: { string }?): string
 	return table.concat(sorted, " ")
 end
 
--- The sprites of the world's own packs, and the key of that world; nil if it has none.
-local function ofWorld(self: Packs): ({ [string]: Asset }?, string)
+-- The sprites of the world's own content, and the key of that world; nil if it has none. The place's come first, so that
+-- those of the world's own packs take their place.
+local function ofWorld(self: Packs, planets: { string }?): ({ [string]: Asset }?, string)
 	local world = if self.world ~= nil then self.world() else nil
 	if world == nil then
 		return nil, ""
 	end
 	local sprites: { [string]: Asset } = {}
+	if world.own then
+		for _, pack in self.packs do
+			if isFor(pack, planets) then
+				for name, sprite in pack.sprites or {} :: { [string]: Asset } do
+					if isOwn(name) then
+						sprites[name] = sprite
+					end
+				end
+			end
+		end
+	end
 	for _, pack in world.packs do
 		for name, sprite in pack.sprites do
 			sprites[name] = sprite
@@ -409,7 +431,7 @@ function Packs.list(self: Packs, player: Player): { Listed }
 			table.insert(listed, { name = pack.name, key = keyOf(planets) })
 		end
 	end
-	local sprites, key = ofWorld(self)
+	local sprites, key = ofWorld(self, planets)
 	if sprites ~= nil then
 		table.insert(listed, { name = Packs.WORLD, key = key })
 	end
@@ -451,16 +473,16 @@ end
 -- What a player gets of a pack; nil if there is no such pack for them. How many Instances it has says when all of them
 -- have arrived.
 function Packs.get(self: Packs, player: Player, name: string): Sent?
+	local planets = self.planets(player)
 	if name == Packs.WORLD then
-		local sprites = ofWorld(self)
+		local sprites = ofWorld(self, planets)
 		return if sprites ~= nil then { sprites = sprites, sounds = {}, instances = 0 } else nil
 	end
-	local planets = self.planets(player)
 	for _, pack in self.packs do
 		if pack.name == name and isFor(pack, planets) then
 			local sprites: { [string]: Asset } = {}
 			for sprite, asset in pack.sprites or {} :: { [string]: Asset } do
-				if self.filter:allows(sprite, planets) then
+				if not isOwn(sprite) and self.filter:allows(sprite, planets) then
 					sprites[sprite] = asset
 				end
 			end

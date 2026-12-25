@@ -467,7 +467,7 @@ local function start(options: Options): Server
 		os.clock,
 		function(): any
 			playing:settle()
-			return { key = tostring(playing.round), packs = playing.world:packs() }
+			return { key = tostring(playing.round), packs = playing.world:packs(), own = playing:hasOwnContent() }
 		end
 	):serve()
 	local kept = Kept.new({
