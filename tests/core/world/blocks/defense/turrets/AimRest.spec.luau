@@ -525,8 +525,7 @@ end
 tests["a turret aims at a player's unit where a tractor beam has pulled it, as if it never rested"] = function()
 	local function aims(resting: boolean): { string }
 		Idle.on = resting
-		local world =
-			open({ { "salvo", 27, 20, "graphite" }, { "parallax", 34, 20 }, { "salvo", 41, 20, "graphite" } })
+		local world = open({ { "salvo", 27, 20, "graphite" }, { "parallax", 34, 20 }, { "salvo", 41, 20, "graphite" } })
 		local out, rested, pulled = {}, 0, 0
 		local ok, err = pcall(function()
 			assert.truthy(world:join({ id = "a", name = "a", team = "crux" }))
