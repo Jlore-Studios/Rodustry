@@ -504,7 +504,7 @@ end
 function DrillBuild.idleFor(self: any, updated: boolean?): (number, number?, boolean?)
 	local block, item = self.block, self.dominantItem
 	-- one that is turned off has no efficiency, and may still have something to give away
-	if getmetatable(self).updateTile ~= DrillBuild.updateTile or (not self.enabled and self.efficiency ~= 0) then
+	if getmetatable(self).updateTile ~= DrillBuild.updateTile then
 		return 0
 	end
 	-- its neighbors are asked last, since that takes longest

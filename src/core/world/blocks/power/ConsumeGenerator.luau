@@ -239,10 +239,8 @@ function ConsumeGeneratorBuild.idleFor(self: any): (number, number?)
 	if
 		getmetatable(self).updateTile ~= ConsumeGeneratorBuild.updateTile
 		or block.outputLiquid ~= nil
-		or (not self.enabled and valid)
 		or self.productionEfficiency ~= f32(self.efficiency * self.efficiencyMultiplier)
-		-- while an item burns it may go on at any time, unless it is turned off
-		or (not valid and self.enabled and self.generateTime > 0)
+		or (not valid and self.generateTime > 0)
 	then
 		return 0
 	end

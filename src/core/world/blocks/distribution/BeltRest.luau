@@ -122,8 +122,8 @@ local function waits(self: any): boolean
 			if not flow.stands(next) then
 				return false
 			end
-		elseif next.belt ~= STILL and (self.enabled or next.enabled or next.belt == FREE) then
-			-- of two that are off, the next one changes only in an update that tells
+		elseif next.belt ~= STILL and (self.enabled or next.belt == FREE) then
+			-- Whatever else changes in the next one is told. One that works would only be woken by it all the time.
 			return false
 		end
 		Idle.follow(next, self)
@@ -151,11 +151,11 @@ function BeltRest.after(self: any, len: number, still: boolean)
 	self.trusts = false
 	-- otherwise it is turned off, or a pack has it consume something
 	local works = self.efficiency == 1 and not self.block.hasConsumers
-	local off = not self.enabled and self.efficiency == 0
+	local off = not self.enabled
 	if works and flow.enter(self, still) then
 		return
 	end
-	if works and len == 0 then
+	if (works or off) and len == 0 then
 		belt = EMPTY
 		ticks = if self.timeScale == 1
 			then BuildingComp.timeToSleep - self.sleepTime - ROUNDING
