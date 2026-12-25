@@ -13,6 +13,7 @@ local Gl = require("../../src/core/arc/graphics/Gl") :: any
 local keep = require("../keep")
 local MeshBuilder = require("../../src/core/graphics/g3d/MeshBuilder")
 local PlaneBatch3D: any = require("../../src/core/arc/graphics/g3d/PlaneBatch3D")
+local Planet = require("../../src/core/type/Planet") :: any
 local PlanetGrid = require("../../src/core/graphics/g3d/PlanetGrid")
 local Shaders = require("../../src/core/graphics/Shaders") :: any
 local Vec3: any = require("../../src/core/arc/math/geom/Vec3")
@@ -160,6 +161,38 @@ return keep({ Core }, {
 		assert.near((y1 + y2) / 2, fromY, 0.01)
 		assert.near(x3, toX, 0.01)
 		assert.near(math.abs(y3 - toY), 0.5, 0.01)
+	end,
+
+	["the way from one sector to another is a ribbon, as wide as it is seen"] = function()
+		local cam = camera(0, 3, 4)
+		local from, to = Vec3.new(-0.6, 0.3, 0.75):nor(), Vec3.new(0.5, 0.2, 0.8):nor()
+		local planet: any = setmetatable({ radius = 1 }, Planet)
+		local meshes = steps(function()
+			local batch = VertexBatch3D.new(100, false, true, 0)
+			batch:proj(cam.combined)
+			planet:drawArcLine(batch, from, to, WHITE, WHITE, 1, 80, 25, 0.05)
+		end)
+		local list = flat(view(cam, { { x = 0, y = 0, z = 0, radius = 1 } }), meshes)
+		assert.equal(list.count, 25)
+		-- Each piece goes on where the one before ends, from over the one sector to over the other. The curve begins at its end.
+		local endX, endY = pixel(cam, to.x * 1.17, to.y * 1.17, to.z * 1.17)
+		local lastX, lastY = pixel(cam, from.x * 1.17, from.y * 1.17, from.z * 1.17)
+		local widest = 0
+		for n = 0, list.count - 1 do
+			local ax, ay = list:corner(n, 0)
+			local bx, by = list:corner(n, 1)
+			local cx, cy = list:corner(n, 2)
+			local dx, dy = list:corner(n, 3)
+			assert.near((ax + bx) / 2, endX, 0.1)
+			assert.near((ay + by) / 2, endY, 0.1)
+			endX, endY = (cx + dx) / 2, (cy + dy) / 2
+			widest = math.max(widest, math.sqrt((bx - ax) ^ 2 + (by - ay) ^ 2))
+		end
+		assert.near(endX, lastX, 0.1)
+		assert.near(endY, lastY, 0.1)
+		-- 0.1 units, some 3.5 before the camera.
+		local unit = HEIGHT / 2 / math.tan(math.rad(30)) / 3.5
+		assert.truthy(widest > 0.07 * unit and widest < 0.12 * unit, `{widest} of {unit / 10}`)
 	end,
 
 	["a loop of lines closes"] = function()
