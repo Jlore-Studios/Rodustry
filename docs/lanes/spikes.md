@@ -216,8 +216,8 @@ frames, and this was measured with `early` in it (below).
 `tests/roblox/Beginning.spec` looked at one frame and expected a marker's text in it, but the world is drawn in every other frame there (`Stage`), and which those are depends on when the floor
 was whole. It asks `Turns.draws` now which frame draws the world, and passes with main's client too. What it expects is what it was.
 
-**The long frame of a jump, and a switch to try.** Zoomed out it is 118 to 250 ms in Studio, in each of the three ways below, with 6 to 10 of our script. Most likely it is the parts, which only Studio can show. Nearly
-all that are made come in the first frame: at 365, 400 2,025 for what is drawn anew in each frame and 806 for what stands in chunks. `WorldView.comes`, nil unless a host sets it and read in
+**The long frame of a jump, and how many new sprites a frame may have.** Zoomed out it was 118 to 250 ms in Studio, in each of the three ways below, with 6 to 10 of our script. Most likely it is the parts, which only Studio can show. Nearly
+all that are made come in the first frame: at 365, 400 2,025 for what is drawn anew in each frame and 806 for what stands in chunks. `WorldView.comes`, 400 in the demo's client, nil unless a host sets it and read in
 every frame, is how many sprites that aren't there yet come at most in a frame after a jump, the lowest first. The most new parts in one frame here, zoomed out, and after how many ms all stood:
 
 | | nil | 800 | 400 |
@@ -228,6 +228,18 @@ every frame, is how many sprites that aren't there yet come at most in a frame a
 
 The most parts moved in one frame: 3631, 4515 and 4577 to 1566, 3212 and 3122 at 400. A unit's kept picture comes as a whole, and a force field and whatever covers a 16th of the view never wait: as they
 did, all was bright for three frames and then dark. In a flight and in the first frame of a world nothing waits.
+
+By the coordinator in Studio, on main with 1803b9f0c: three plays of 18 places that were not seen before, each place once with each value, means of 18:
+
+| | nil | 400 | 150 |
+|---|---|---|---|
+| all settled after, ms | 817 | 814 | 980 |
+| the longest frame, ms | 121 | 102 | 102 |
+| frames over 50 ms | 6.3 | 6.0 | 6.6 |
+| frames over 100 ms | 1.7 | 0.7 | 0.6 |
+| frames in the first 2.6 s | 104 | 107 | 104 |
+
+So 400 costs no time and takes one of the frames over 100 ms away, and fewer only take longer. What is left of a jump's long frames is Roblox's.
 
 What a player sees with 400 at 365, 400: small blocks and the lower parts of turrets first, holes where walls and large turrets are to be, a boss's lamp without the boss, for two of the world's frames; from
 the third on it is the picture without it. With 800 that is one frame. A limit for what stands in chunks alone had been tried before: 2,771 parts for 2,872.

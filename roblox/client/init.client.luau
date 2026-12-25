@@ -168,6 +168,8 @@ OverlayRenderer.apart = 2
 FloorRenderer.dynamic, MinimapRenderer.later, Planet.later, EffectsDialog.later = true, true, true, true
 -- The camera can be put anywhere in it.
 FloorRenderer.jumps, WorldView.jumps = true, true
+-- Fewer take longer, and no value took more of the long frames away.
+WorldView.comes = 400
 SettingsMenuDialog.once = true
 -- Between two entities that draw, nothing is half done.
 DrawList.sees = function(entity: any): boolean

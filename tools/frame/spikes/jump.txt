@@ -6,8 +6,10 @@ while Groups.build:size() == 0 or Vars.player:dead() do
 end
 play(120)
 local tile = Vars.tilesize
--- COMES=400 has at most so many new sprites come in a frame after a jump.
-load("roblox/client/render/WorldView").comes = tonumber(env.COMES)
+-- COMES=800 has at most so many new sprites come in a frame after a jump, and COMES=none all at once.
+if env.COMES ~= nil then
+	load("roblox/client/render/WorldView").comes = tonumber(env.COMES)
+end
 local core = Vars.player:closestCore()
 local homeX, homeY = core.x / tile, core.y / tile
 print(`from {math.round(homeX)}, {math.round(homeY)}, {Groups.build:size()} buildings`)
