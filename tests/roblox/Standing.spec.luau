@@ -254,6 +254,108 @@ return keep({ Core }, {
 		sprites:destroy()
 	end,
 
+	["where the camera jumped to, so many come in a frame, the lowest first, until all are there"] = function()
+		local COMES = 30
+		local backend, sprites, show = setup({ ahead = AHEAD })
+		local whole, others, showWhole = setup({ ahead = AHEAD })
+		sprites.comes = COMES
+		-- 100 of a chunk, and over them 100 that are drawn in each frame.
+		local over, there = {}, chunk("there", rows(955, 100))
+		for _, one in rows(955, 100) do
+			table.insert(over, { x = one.x, y = one.y, size = 4, shade = 0.5 })
+		end
+		local home = chunk("home", rows(-45, 100))
+		local function draw()
+			Core.batch:call(home)
+			Core.batch:call(there)
+			draws(over)
+		end
+		-- The first frame of a world has all that it is given.
+		local function begins()
+			Core.batch:call(home)
+		end
+		show(0, 0, begins)
+		showWhole(0, 0, begins)
+		assert.equal(names(seen(backend, 0, 0)), names(seen(whole, 0, 0)))
+		assert.equal(sprites.pending, false)
+
+		local before = alive(backend)
+		showWhole(1000, 0, draw)
+		assert.equal(others.pending, false)
+		local last = names(seen(whole, 1000, 0))
+		assert.equal(#last, 200)
+		local frames = 0
+		repeat
+			show(1000, 0, draw)
+			frames += 1
+			local visible = seen(backend, 1000, 0)
+			local now = alive(backend)
+			assert.truthy(now - before <= COMES, `{now - before} in a frame`)
+			before = now
+			local low, high = 0, 0
+			for _, one in visible do
+				low += if one.width == 8 then 1 else 0
+				high += if one.width == 4 then 1 else 0
+			end
+			assert.equal(low + high, math.min(200, frames * COMES))
+			assert.truthy(high == 0 or low == 100, `{low} and {high}`)
+			assert.equal(sprites.pending, frames * COMES < 200)
+		until not sprites.pending or frames > 20
+		assert.equal(names(seen(backend, 1000, 0)), last)
+
+		-- What lies over much of the view, as the ambient light, comes at once, however many others wait.
+		local function dark()
+			Core.batch:call(home)
+			for _ = 1, 3 do
+				draws(rows(1955, 100))
+			end
+			draws({ { x = 2000, y = 0, size = 100, shade = 0.1 } })
+		end
+		show(2000, 0, dark)
+		assert.equal(sprites.pending, true)
+		local covers = 0
+		for _, one in seen(backend, 2000, 0) do
+			covers += if one.width == 100 then 1 else 0
+		end
+		assert.equal(covers, 1)
+		show(0, 0, dark)
+		showWhole(0, 0, dark)
+		show(1000, 0, draw)
+		for _ = 1, 20 do
+			show(1000, 0, draw)
+		end
+
+		-- A flight has all at once again, and what is beside it by and by.
+		local far = chunk("far", rows(1055, 100))
+		local function flies()
+			draw()
+			Core.batch:call(far)
+		end
+		show(1030, 0, flies)
+		showWhole(1030, 0, flies)
+		assert.equal(sprites.pending, false)
+		assert.equal(names(seen(backend, 1030, 0)), names(seen(whole, 1030, 0)))
+
+		-- One that goes on before all are there leaves nothing over.
+		local function elsewhere()
+			Core.batch:call(home)
+			draws(rows(4955, 100))
+		end
+		for _, x in { 3000, 5000, 0 } do
+			show(x, 0, elsewhere)
+			showWhole(x, 0, elsewhere)
+		end
+		for _ = 1, 10 do
+			show(5000, 0, elsewhere)
+		end
+		showWhole(5000, 0, elsewhere)
+		assert.equal(names(seen(backend, 5000, 0)), names(seen(whole, 5000, 0)))
+		-- Without the switch all come at once.
+		sprites.comes = nil
+		show(1000, 0, draw)
+		assert.equal(names(seen(backend, 1000, 0)), last)
+	end,
+
 	["the first frame of a world has all of it, and so has the first after it was destroyed"] = function()
 		local backend, sprites, frame = setup({ ahead = AHEAD })
 		local step = chunk("a", rows(20, 100))

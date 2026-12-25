@@ -250,7 +250,8 @@ local function make(self: Standing, item: Item): Backend.Sprite
 end
 
 -- Puts all in place that is in a box, and of the others as many as there may still be in this frame. What moves is added to these, after so
--- many. Returns how many there are then, and how many there may still be.
+-- many. comes: how many of those in the box that have no sprite yet get one, the nearest first, or all without it. Returns how many there are
+-- then, how many there may still be of the others, and how many got one in the box or, if some have to wait, nil.
 function Standing.fill(
 	self: Standing,
 	left: number,
@@ -260,14 +261,33 @@ function Standing.fill(
 	most: number,
 	moved: { Backend.Sprite },
 	placements: { number },
-	moves: number
-): (number, number)
+	moves: number,
+	comes: number?
+): (number, number, number?)
 	local due = self.due
 	local count = #due
 	if count == 0 then
-		return moves, most
+		return moves, most, 0
 	end
 	local base, keep = self.base, 0
+	-- How many in the box have to wait.
+	local wait, came = 0, 0
+	if comes ~= nil then
+		for _, item in due do
+			local x, y, reach = item.x, item.y, item.reach
+			if
+				item.sprite == nil
+				and x + reach >= left
+				and x - reach <= right
+				and y + reach >= bottom
+				and y - reach <= top
+			then
+				came += 1
+			end
+		end
+		wait = math.max(0, came - comes)
+	end
+	local late = wait > 0
 	local others = count - most
 	for n = 1, count do
 		local item = due[n]
@@ -278,6 +298,11 @@ function Standing.fill(
 				due[keep] = item
 				continue
 			end
+		elseif wait > 0 and item.sprite == nil then
+			wait -= 1
+			keep += 1
+			due[keep] = item
+			continue
 		end
 		local sprite, level = item.sprite or make(self, item), base + item.level
 		item.at = level
@@ -289,7 +314,7 @@ function Standing.fill(
 	for n = count, keep + 1, -1 do
 		due[n] = nil
 	end
-	return moves, math.max(0, most - (count - keep))
+	return moves, math.max(0, most - (count - keep)), if late then nil else came
 end
 
 -- The frame doesn't have the list: what is in the box goes. Nothing is, where the camera just went on.

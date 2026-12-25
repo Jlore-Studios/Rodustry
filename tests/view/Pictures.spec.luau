@@ -745,6 +745,44 @@ return keep({ Core, Vars, DrawList, Draw }, {
 		end)
 	end,
 
+	["where the camera jumped to and few sprites may come in a frame, each kept unit comes as a whole"] = function()
+		world(function(rigs)
+			local units = {}
+			for i = 0, 3 do
+				table.insert(units, Vars.content:unit("dagger"):spawn(Team.sharded, X + i * 30, Y))
+			end
+			for n, kept in rigs.kept do
+				-- The first frame has all, so nothing is in that.
+				frame(kept, {})
+				kept.sprites.comes = 1
+				-- The camera is somewhere else.
+				kept.sprites:show(kept.list, 9000, 9000, 9400, 9400, 4)
+				local last, frames = 0, 0
+				repeat
+					for _, unit in units do
+						unit.pictured = rigs.notes[n][unit]
+					end
+					frame(kept, units)
+					for _, unit in units do
+						rigs.notes[n][unit] = unit.pictured
+					end
+					local count = #kept.backend.visible()
+					assert.truthy(count >= last, `{count} after {last}`)
+					last = count
+					frames += 1
+				until not kept.sprites.pending or frames > 100
+				-- More than one, and not without end.
+				assert.truthy(frames > 1 and frames < 100, tostring(frames))
+			end
+			for _ = 1, 3 do
+				local why = drawAll(rigs, units)
+				if why ~= nil then
+					error(why, 0)
+				end
+			end
+		end)
+	end,
+
 	["between two pictures, what is kept goes where its unit went"] = function()
 		world(function(rigs)
 			local units = {
