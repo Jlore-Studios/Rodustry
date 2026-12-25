@@ -238,6 +238,9 @@ A color is only unpacked where it was packed before, since the last bit of a sin
 armies and rules change. `maps bases <first seed> <how many>` makes open ground with ores up, where one to three teams build bases by themselves for a
 minute. The largest maps have 28,000 buildings: all 114 take a quarter of an hour, and longer with `awake`. A part of a map's path takes only those that have it.
 
+`maps mirrored <first seed> <how many>` puts everything down four times, mirrored, for two teams or for five. What is made up at random is never as near as something
+else, and what players build often is: there the order decides whom a turret shoots at.
+
 ## Adding one
 
 1. Write `scenarios/<name>.json`. Name it for its family: `turret-duo`, `conveyor-junction`, `ai-miner`.
