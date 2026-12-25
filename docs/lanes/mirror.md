@@ -1,7 +1,6 @@
 # The mirror lane: what a player sees, held to what the server has
 
-About fifty lanes made the game fast. This one looks for what that broke on the clients. It finds faults, and makes nothing
-faster.
+About fifty lanes made the game fast. This one looks for what that broke on the clients. It finds faults, and makes nothing faster.
 
 ## What nobody had held yet
 
@@ -10,9 +9,46 @@ what `roblox/client/init.client.luau` turns on for a real one: `Turns` (`FarUnit
 `Asks`, `PowerGraphs`, `Slow` and `Share`. `tools/play` has all of it, but only for the bases and the minutes that its scripts have.
 So what a client leaves out or keeps was never held to the server over long games with everybody busy.
 
-## The plan
+## The tool
 
-1. `tools/mirror`: the soak's server and players, with clients that have those shortcuts and the real renderer.
-2. After each stretch the players pause, and each client is held to the server (the soak's `hold`, and what is in view besides), to
-   a client that joins then, and to itself: what it draws from what it kept, against the same moment drawn from nothing.
-3. Each fault as the smallest world that shows it, in a spec, and then its fix.
+```sh
+lune run tools/mirror mode=survival players=2 plain=1 minutes=4 every=2 seed=1 plots=10 delay=6
+```
+
+`tools/mirror` is the soak (its server, its players who do something at random from a seed, its lost and late packets), whose
+clients have a screen. `init.luau` lists what it takes. After each stretch the players pause, and:
+
+1. the soak holds each client's world to the server's (`docs/lanes/soak.md`);
+2. **the picture**: what a client draws from what it kept (its trees, cached chunks, shadows, darkness, fog, small map, the standing
+   sprites) is held to the same moment drawn from nothing. `sight.luau` does it, `seen.luau` compares the lists and `painted.luau` the
+   buffers. It is done as the players pause, and after the camera has jumped to other places at other zooms;
+3. **the gauges**: each building in view is read over 7 seconds on both sides, twice (`gauge.luau`): health, efficiency, items,
+   liquids, power, ammunition, warmth, belts, directions, shields. What is apart both times, by more than an eighth of what fits, is
+   printed.
+
+`plain=1` gives the last player none of the shortcuts, as a control. `in view, plain too` is wrong for them as well, so it is no
+fault of a shortcut. `in view, only with shortcuts` is what to look into. One game is one timeline: a change to the tool or the port
+makes it another game from there on.
+
+`tests/roblox/Mirror.spec.luau` is its quick part: two clients draw what they would draw from nothing, and a client that forgets to
+draw anew is found out.
+
+What it doesn't look at: `WorldView`'s own sheets for crowds (`Strides`, `Bodies`, `Bursts`), `Glides`, the floor's baked images, and
+the interface.
+
+## Found
+
+| What a player would see | Why | Where |
+| --- | --- | --- |
+| A belt or pipe that they turn within some seconds of coming to it turns twice on their client, and stays that way | The server's answer to `showBuildings` has it turned already and is reliable. The forwarded `rotateBlock` says "a quarter further", was unreliable, and came after it | #656 |
+| A force projector's shield is up that is down on the server, or the other way round, for up to half a minute after they come to it | Out of view it stands still, upstream doesn't sync it, and nobody asked for it | #656 |
+
+## Looked at and found right, or known
+
+- Which item comes next on a belt or router, one item more or less on it, and how full a pipe between two fillings is: each side's own, in
+  upstream as well.
+- What a crafter or turret out of view holds: it stands still there and is put right every six seconds (`DIFFERENT building's items`).
+- What a drill, pump or extractor holds for some seconds after it came into view: accepted in `docs/lanes/horizon.md`.
+- Whether the floor under a wall is drawn goes by what stood around the wall when the chunk was drawn, as upstream.
+- A node's laser to one out of view comes once the camera has moved by a tile, as upstream.
+- Left: a shielded wall's shield that broke out of view shows up for up to 10 seconds. Asking for each of them would delay the belts.

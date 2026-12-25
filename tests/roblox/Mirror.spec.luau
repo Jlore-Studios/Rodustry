@@ -43,8 +43,12 @@ return {
 		assert.equal(mirror.looks, 4)
 		assert.equal(seen(mirror), {})
 
-		local BlockRenderer = mirror.soak.seats[1].load("src/core/graphics/BlockRenderer")
+		-- The buildings of the whole world are on the small map, wherever the camera is.
+		local load = mirror.soak.seats[1].load
+		local BlockRenderer = load("src/core/graphics/BlockRenderer")
+		local MinimapRenderer = load("src/core/graphics/MinimapRenderer")
 		function BlockRenderer.recacheBuilding() end
+		function MinimapRenderer.updatePixel() end
 		mirror.soak:run(900)
 		mirror:pictures()
 		assert.truthy(#seen(mirror) > 0, "nothing was seen")
