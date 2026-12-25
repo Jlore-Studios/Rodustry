@@ -31,7 +31,8 @@ export type RepairFieldAbility = any
 -- a high capacity is needed to account for t1 spam in custom gamemodes, but set too high it becomes expensive
 RepairFieldAbility.targets = Seq.new(50)
 
--- Not upstream's: what goes through a team's units around a place in place of Units.nearby, or nil. It may leave out those that aren't damaged.
+-- Not upstream's: what goes through a team's units around a place in place of Units.nearby, or nil. It may leave out those that aren't damaged,
+-- and is told how many a field takes at most, of whom it is told first.
 -- src/view/UnitSteps sets it while a client updates its units.
 RepairFieldAbility.nearby = nil :: any
 
@@ -160,8 +161,7 @@ function RepairFieldAbility.update(self: RepairFieldAbility, unit: any)
 		local limitTargets = self.maxTargets >= 0
 		local healPercentMult = f32(self.healPercent / 100)
 
-		local nearby = RepairFieldAbility.nearby or Needs.Units.nearby
-		nearby(unit.team, unit.x, unit.y, self.range, function(other: any)
+		local function look(other: any)
 			-- check for 2 more targets just in case
 			if limitTargets and targets.size >= self.maxTargets + 2 then
 				return
@@ -180,7 +180,13 @@ function RepairFieldAbility.update(self: RepairFieldAbility, unit: any)
 					end
 				end
 			end
-		end)
+		end
+		local nearby = RepairFieldAbility.nearby
+		if nearby ~= nil then
+			nearby(unit.team, unit.x, unit.y, self.range, look, if limitTargets then self.maxTargets + 2 else math.huge)
+		else
+			Needs.Units.nearby(unit.team, unit.x, unit.y, self.range, look)
+		end
 		local targetCount = targets.size
 
 		-- mixed approach, care both about groups and single low hp units

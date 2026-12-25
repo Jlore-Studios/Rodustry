@@ -42,6 +42,8 @@ end
 
 -- HealthComp's hitDuration, and Vars.tilesize.
 local HIT_DURATION, TILE = 9, 8
+-- Further than any unit is from 0, in world units.
+local FAR = 1e6
 -- What is left of a weapon's warmup that nobody can see.
 local COLD = 1e-4
 -- The least reload of a weapon that may wait for a frame, in ticks: src/view/Turrets says why.
@@ -121,12 +123,10 @@ local now = 0
 local confined, captured = false, false
 -- The SoundControl, if there is one.
 local sound: any = nil
--- By team, who of it was hurt in this frame when its first repair field asked.
-local hurt: { [any]: { any } } = {}
+-- By team, who of it was hurt in this frame when its first repair field asked, and the same in the order in which Units.nearby finds them.
+local hurt: { [any]: { any } }, ordered: { [any]: { any } } = {}, {}
 
--- What a repair field asks of Units.nearby: those of a team around a place, of whom it only wants the hurt. In a crowd of novas each has a
--- hundred others around it, and the same few are hurt for all of them.
-local function hurtNear(team: any, x: number, y: number, range: number, each: (unit: any) -> ())
+local function hurtOf(team: any): { any }
 	local those = hurt[team]
 	if those == nil then
 		those = {}
@@ -137,10 +137,54 @@ local function hurtNear(team: any, x: number, y: number, range: number, each: (u
 		end
 		hurt[team] = those
 	end
+	return those
+end
+
+local function orderedOf(team: any): { any }
+	local those = ordered[team]
+	if those == nil then
+		local found = {}
+		team:data():tree():intersect(-FAR, -FAR, 2 * FAR, 2 * FAR, function(unit: any)
+			if unit:damaged() then
+				table.insert(found, unit)
+			end
+		end)
+		ordered[team] = found
+		return found
+	end
+	return those
+end
+
+local function reaches(x: number, y: number, range: number, unit: any): boolean
+	local dx, dy, far = unit.x - x, unit.y - y, range + unit.hitSize / 2
+	return dx * dx + dy * dy < far * far
+end
+
+-- Whether anybody who is hurt is within reach of a repair field.
+local function mends(team: any, x: number, y: number, range: number): boolean
+	for _, unit in hurtOf(team) do
+		if reaches(x, y, range, unit) then
+			return true
+		end
+	end
+	return false
+end
+
+-- What a repair field asks of Units.nearby: those of a team around a place, of whom it only wants the hurt. In a crowd of novas each has a
+-- hundred others around it, and the same few are hurt for all of them. A field takes the first `most` that it is told of: so if
+-- more are hurt, they come in Units.nearby's order.
+local function hurtNear(team: any, x: number, y: number, range: number, each: (unit: any) -> (), most: number)
+	local those, count = hurtOf(team), 0
+	if #those > most then
+		those = orderedOf(team)
+	end
 	for _, unit in those do
-		local dx, dy, far = unit.x - x, unit.y - y, range + unit.hitSize / 2
-		if dx * dx + dy * dy < far * far then
+		if reaches(x, y, range, unit) then
 			each(unit)
+			count += 1
+			if count >= most then
+				return
+			end
 		end
 	end
 end
@@ -165,7 +209,9 @@ local function kindOf(unit: any): Kind
 			and weapon.reload ~= 0
 			and weapon.recoils <= 0
 	end
+	-- An insect's legs go another way with fewer and longer steps, by several units for the largest.
 	local calm = not eager
+		and components.LegsComp ~= true
 		and components.CrawlComp ~= true
 		and components.TankComp ~= true
 		and components.PayloadComp ~= true
@@ -217,6 +263,7 @@ function UnitSteps.finish()
 	tiles, sound = nil, nil
 	RepairFieldAbility.nearby = nil
 	table.clear(hurt)
+	table.clear(ordered)
 end
 
 -- What is known of a unit's type, or nil if it has to have upstream's update: a player's, or one that falls, builds or mines.
@@ -436,7 +483,7 @@ function UnitSteps.calm(unit: any, kind: Kind): boolean
 end
 
 -- Whether something happened to a unit that was calm at its last step, `ticks` ago: it shoots, was hit, healed or shielded, has a status,
--- is as good as dead, or its repair field is due.
+-- is as good as dead, or its repair field is due and has somebody to mend. One that has nobody stays due.
 function UnitSteps.stirred(unit: any, ticks: number): boolean
 	if
 		unit.isShooting
@@ -449,7 +496,7 @@ function UnitSteps.stirred(unit: any, ticks: number): boolean
 		return true
 	end
 	for _, ability in unit.abilities do
-		if ability.healTimer + ticks >= ability.reload then
+		if ability.healTimer + ticks >= ability.reload and mends(unit.team, unit.x, unit.y, ability.range) then
 			return true
 		end
 	end

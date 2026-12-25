@@ -154,6 +154,8 @@ type Play = {
 	x: number?,
 	-- Whether all are of one team, so that chance doesn't say who is hit.
 	peace: boolean?,
+	-- Whether nothing happens to them but what `before` does.
+	quiet: boolean?,
 	-- How many times as long the frames are.
 	longer: number?,
 	-- Whom the player points at, and whom they have selected, by the unit.
@@ -268,7 +270,7 @@ local function played(run: (frame: number) -> (), how: Play): Played
 					told(unit, way.x, way.y, way.rotation)
 				end
 				-- What else a snapshot or a bullet does to a unit, seldom: most rest most of the time, as in a game.
-				if (frame + i * 7) % 60 == 5 and unit:isAdded() and frame > 60 then
+				if (frame + i * 7) % 60 == 5 and unit:isAdded() and frame > 60 and not how.quiet then
 					local what = said:randomInt(6)
 					if what <= 1 then
 						local shoots = said:random(1) < 0.6
@@ -463,6 +465,7 @@ local tests = {
 					end
 				end
 			end
+			Vars.state.teams:updateTeamStats()
 		end
 		local want = play(
 			switched(function()
@@ -506,6 +509,17 @@ local tests = {
 						end
 						lasted += if unit[key] ~= nil and unit[key] > 0 then 1 else 0
 					end
+					-- In a picture an insect's legs are where they were, and a mech is as far in its stride.
+					if frame % 3 == 1 then
+						for key, value in unit do
+							if string.sub(key, 1, 3) == "leg" and value ~= own[key] then
+								error(`{name}, picture {frame}: {key} is {own[key]}, not {value}`, 0)
+							end
+						end
+						if unit.walkTime ~= nil and unit.walkExtension ~= nil then
+							assert.near(own.walkTime, unit.walkTime, 1, `{name}, picture {frame}`)
+						end
+					end
 					mended += if unit.health > want.rows[frame - 1][i].health then 1 else 0
 				end
 			end
@@ -542,6 +556,52 @@ local tests = {
 				assert.equal({ own.x, own.y, own.health }, { unit.x, unit.y, unit.health }, `{name}, frame {frame}`)
 			end
 		end
+	end,
+
+	["a repair field that waits mends the same units in the same frames, and one that has nobody to mend waits on"] = function()
+		local FRAMES, how: Play = 420, { frames = 420, longer = 3, peace = true, quiet = true }
+		function how.before(frame: number, units: { any })
+			for i, unit in units do
+				local mends = false
+				for _, ability in unit.abilities do
+					if ability.healTimer ~= nil then
+						mends, ability.range = true, 200
+					end
+				end
+				-- Nobody is hurt for a long time first.
+				if not mends and frame > 200 and (frame + i * 31) % 90 == 0 then
+					unit:damage(60)
+				end
+			end
+			-- Where the units of a team are, whom a repair field asks.
+			Vars.state.teams:updateTeamStats()
+		end
+		local function run(on: boolean): Played
+			return play(
+				switched(function()
+					return on
+				end),
+				how
+			)
+		end
+		local want, got = run(false), run(true)
+		local mended, waited, menders = 0, 0, 0
+		for i, name in want.names do
+			for frame = 2, FRAMES do
+				local own, unit = got.rows[frame][i], want.rows[frame][i]
+				assert.equal(own.health, unit.health, `{name}, frame {frame}`)
+				mended += if unit.health > want.rows[frame - 1][i].health then 1 else 0
+			end
+			if name == "nova" or name == "poly" then
+				menders += 1
+				for frame = 130, 200 do
+					waited += if got.steps[i][frame] then 0 else 1
+				end
+			end
+		end
+		assert.truthy(mended > 50 and menders == 2, `{mended} mended by {menders}`)
+		-- Two of three frames, but while one wades. If they went by their timer alone, it would be one of three.
+		assert.truthy(waited >= 64, `{waited} waited`)
 	end,
 
 	["one that the player points at or has selected has all its updates as ever"] = function()
