@@ -130,7 +130,7 @@ In the crowd, in steps of 15 ticks, each left out for four rounds between two me
 | bullets and units that meet (`collideEntityGroup`) | 1.00 | 1.01 0.89 1.11 0.98 |
 | three of four of the minimap's pictures | 1.04 | 1.03 1.15 1.05 0.98 |
 | buildings in view wait as those out of view do (`FarBuildings`) | 1.00 | 0.98 1.00 1.05 |
-| all of these and flak's looking about, turrets' searches | 0.83 | 0.98 0.83 0.83 |
+| all of these and flak's looking about | 0.83 | 0.98 0.83 0.83 |
 
 In the wave of 400 units, while there are 400 (it is beaten after some 2,500 ticks, and what is measured after that says nothing):
 
