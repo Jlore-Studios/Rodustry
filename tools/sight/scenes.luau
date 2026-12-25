@@ -327,6 +327,15 @@ local function parade(wants: (kind: any) -> boolean, many: number, states: { Sta
 			x += room
 			row = math.max(row, room)
 		end
+		if many > 1 then
+			-- Until each type that can has its sheets (WORTH in src/view/Bodies and Strides).
+			for n = 1, pages do
+				eye:look(80 + (n - 0.5) * wide, 80 + high / 2, 4)
+				for _ = 1, 30 do
+					eye:frame(1)
+				end
+			end
+		end
 		eye:look(80 + wide / 2, 80 + high / 2, 4)
 		eye:step(2)
 		for _, state in states do
@@ -1068,6 +1077,8 @@ local function play(seed: number): Scene
 								build:updateProximity()
 							elseif what == 6 then
 								build:changeTeam(if int(0, 1) == 0 then Team.crux else Team.sharded)
+								-- Upstream fills its list of those that show a status anew only once the camera is a tile further.
+								Vars.renderer.blocks:invalidateTile(build.tile)
 							end
 						end
 					end,
@@ -1315,7 +1326,7 @@ scenes["doing"] = {
 	end,
 }
 
--- Crowds that begin and end: from two of a type to seven and back, one more or less from picture to picture, while the camera walks.
+-- Crowds that begin and end: from seven of a type to one and back, one more or less from picture to picture, while the camera walks.
 scenes["crowds"] = {
 	map = plain(120, 60),
 	rules = QUIET,
@@ -1325,7 +1336,7 @@ scenes["crowds"] = {
 		local units: { any } = {}
 		local kinds = { "dagger", "mace", "nova", "atrax", "flare", "zenith" }
 		local function one(row: number, i: number): any
-			local unit = Vars.content:unit(kinds[row]):create(if i % 3 == 0 then Team.crux else Team.sharded)
+			local unit = Vars.content:unit(kinds[row]):create(if i == 3 then Team.crux else Team.sharded)
 			unit:set(200 + i * 26, 170 + row * 24)
 			unit.rotation = i * 50
 			unit.health = unit.maxHealth * (1 - i % 4 * 0.2)
@@ -1335,14 +1346,17 @@ scenes["crowds"] = {
 			return unit
 		end
 		for row = 1, #kinds do
-			for i = 1, 2 do
+			for i = 1, 7 do
 				units[row * 10 + i] = one(row, i)
 			end
 		end
 		-- At a whole zoom no pixel of the plain picture lies between two tiles.
 		eye:look(300, 250, 4)
-		eye:step(10)
-		for n, count in { 3, 4, 5, 6, 7, 6, 5, 4, 3, 2, 5, 7, 4, 1 } do
+		-- Until each type that can has its sheets.
+		for _ = 1, 40 do
+			eye:frame(1)
+		end
+		for n, count in { 7, 4, 3, 4, 5, 6, 7, 6, 5, 4, 3, 2, 5, 7, 4, 1 } do
 			for row = 1, #kinds do
 				for i = 1, 7 do
 					local key = row * 10 + i

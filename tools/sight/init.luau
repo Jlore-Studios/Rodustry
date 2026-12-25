@@ -49,8 +49,21 @@ for _, name in names do
 	}
 	local began = os.clock()
 	local eye = Eye.new(options)
+	-- The most that sheets showed in one look: a scene is worth little for what it never has.
+	local sheets = { bodies = 0, legs = 0, crowds = 0, effects = 0 }
+	local function note(kind: string, shown: { [any]: any }?)
+		local count = 0
+		for _ in shown or {} do
+			count += 1
+		end
+		sheets[kind] = math.max(sheets[kind], count)
+	end
 	local function check(what: string, settles: number?)
 		local patches, kept, plain = eye:patches(MOST, settles)
+		note("bodies", eye.bodied)
+		note("legs", eye.legged)
+		note("crowds", eye.joined)
+		note("effects", eye.burst)
 		looks += 1
 		if #patches > 0 then
 			wrong += 1
@@ -93,7 +106,17 @@ for _, name in names do
 		wrong += 1
 		print(`{name} failed: {fault}`)
 	end
-	print(string.format("%s: %.1f s", name, os.clock() - began))
+	print(
+		string.format(
+			"%s: %.1f s, with up to %d bodies, %d legs, %d units of crowds and %d effects from sheets",
+			name,
+			os.clock() - began,
+			sheets.bodies,
+			sheets.legs,
+			sheets.crowds,
+			sheets.effects
+		)
+	)
 end
 print(`{looks} looks, {wrong} with something that differs`)
 process.exit(if wrong > 0 then 1 else 0)

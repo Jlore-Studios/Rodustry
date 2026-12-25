@@ -32,22 +32,31 @@ function Images.packed(): boolean
 	return fs.isDir(lib.SPRITES) or fs.isFile(lib.SPRITES)
 end
 
--- What stands for a sprite's pixels, and nothing beyond a round edge.
-local function madeUp(name: string, wide: number, high: number): buffer
+-- What stands for a sprite's pixels, and nothing beyond a round edge. Only the part from left, top on so wide and high has any: what is
+-- drawn from sheets goes by where upstream's have.
+local function madeUp(
+	name: string,
+	wide: number,
+	high: number,
+	left: number,
+	top: number,
+	across: number,
+	down: number
+): buffer
 	local seed = 0
 	for i = 1, #name do
 		seed = (seed * 31 + string.byte(name, i)) % 251
 	end
 	local soft = string.find(name, "particle") ~= nil or string.find(name, "shadow") ~= nil
 	local data = buffer.create(wide * high * 4)
-	for down = 0, high - 1 do
-		for across = 0, wide - 1 do
-			local fromX, fromY = (across + 0.5) / wide * 2 - 1, (down + 0.5) / high * 2 - 1
+	for y = 0, down - 1 do
+		for x = 0, across - 1 do
+			local fromX, fromY = (x + 0.5) / across * 2 - 1, (y + 0.5) / down * 2 - 1
 			local far = fromX * fromX + fromY * fromY
-			local at = (down * wide + across) * 4
-			buffer.writeu8(data, at, (seed + across * 90 // wide) % 256)
-			buffer.writeu8(data, at + 1, (seed * 3 + down * 90 // high) % 256)
-			buffer.writeu8(data, at + 2, (seed * 7 + across * 40 // wide + down * 40 // high) % 256)
+			local at = ((y + top) * wide + x + left) * 4
+			buffer.writeu8(data, at, (seed + x * 90 // across) % 256)
+			buffer.writeu8(data, at + 1, (seed * 3 + y * 90 // down) % 256)
+			buffer.writeu8(data, at + 2, (seed * 7 + x * 40 // across + y * 40 // down) % 256)
 			buffer.writeu8(
 				data,
 				at + 3,
@@ -135,7 +144,10 @@ function Images.new(world: any, real: boolean): Images
 				local width, height = region.texture.width, region.texture.height
 				local uri = `rbxasset://{name}`
 				loaders[uri] = function(): paint.Pixels
-					return { width = width, height = height, data = madeUp(name, width, height) }
+					local left, top = math.round(region.u * width), math.round(region.v * height)
+					local right, bottom = math.round(region.u2 * width), math.round(region.v2 * height)
+					local data = madeUp(name, width, height, left, top, right - left, bottom - top)
+					return { width = width, height = height, data = data }
 				end
 				local asset = { image = uri, width = width, height = height }
 				rawset(all, name, asset)
@@ -204,7 +216,7 @@ function Images.new(world: any, real: boolean): Images
 			end
 			return nil
 		elseif string.sub(uri, 1, 6) == "glyph:" then
-			loaded[uri] = loaded[uri] or { width = 24, height = 32, data = madeUp(uri, 24, 32) }
+			loaded[uri] = loaded[uri] or { width = 24, height = 32, data = madeUp(uri, 24, 32, 0, 0, 24, 32) }
 			return loaded[uri]
 		end
 		return fixed[uri] or spriteOf(uri)

@@ -15,8 +15,8 @@ local function world(run: (eye: any) -> ())
 		width = 480,
 		height = 320,
 		real = false,
-		map = { width = 60, height = 60, blocks = {} },
-		rules = { waves = false, waveTimer = false, canGameOver = false },
+		map = { width = 60, height = 60, blocks = { { block = "core-shard", x = 3, y = 3 } } },
+		rules = { waveTimer = false, infiniteResources = false, canGameOver = false },
 	})
 	local ok, fault = xpcall(run, debug.traceback, eye)
 	eye:close()
@@ -31,10 +31,10 @@ local function same(eye: any, what: string)
 end
 
 -- A crowd of a type, which stands.
-local function crowd(name: string, count: number, y: number): { any }
+local function crowd(name: string, count: number, y: number, team: any): { any }
 	local units = {}
 	for i = 1, count do
-		local unit = Vars.content:unit(name):create(if i % 2 == 0 then Team.crux else Team.sharded)
+		local unit = Vars.content:unit(name):create(team)
 		unit:set(190 + i * 20, y)
 		unit.rotation = i * 50
 		unit.controller.updateUnit = function() end
@@ -54,13 +54,25 @@ return {
 			Vars.world:tile(28, 22):setBlock(Vars.content:block("duo"), Team.crux, 0)
 			Vars.world:tile(32, 22):setBlock(Vars.content:block("lancer"), Team.sharded, 0)
 			local units = {}
-			for row, name in { "dagger", "flare" } do
-				table.move(crowd(name, 5, 216 + row * 26), 1, 5, #units + 1, units)
+			for row, name in { "dagger", "mace" } do
+				table.move(
+					crowd(name, 5, 216 + row * 26, if row == 1 then Team.sharded else Team.crux),
+					1,
+					5,
+					#units + 1,
+					units
+				)
 			end
 			-- At this zoom a sprite's pixel is one of the screen's.
 			eye:look(250, 235, 4)
-			eye:step(4)
+			-- Until they have a sheet.
+			for _ = 1, 30 do
+				eye:frame(1)
+			end
 			same(eye, "they stand")
+			for _, unit in units do
+				assert.truthy(eye.bodied[unit])
+			end
 			for i, unit in units do
 				unit.hitTime = 1 - i % 3 / 4
 				unit.health = unit.maxHealth * (1 - i % 4 * 0.2)

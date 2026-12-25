@@ -196,7 +196,8 @@ function compare.patches(
 			local far = off(a, b, width, height, x, y)
 			if far > compare.SEEN or far == far and off(b, a, width, height, x, y) > compare.SEEN then
 				local near = if reach ~= nil then buffer.readu8(reach, y * width + x) else 0
-				if near > 0 and mixed(a, b, width, height, x, y, near + 1) then
+				-- One more, and one for a line that is thinner than a pixel, which paint has only where a pixel's middle is on it.
+				if near > 0 and mixed(a, b, width, height, x, y, near + 2) then
 					continue
 				end
 				far = math.max(far, off(b, a, width, height, x, y))

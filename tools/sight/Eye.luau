@@ -130,6 +130,8 @@ end
 
 function Eye.new(options: Options): any
 	local self: any = setmetatable({ options = options, scale = 4, x = 0, y = 0 }, Eye)
+	-- What sheets showed in the last look (allowed.watch).
+	self.joined, self.legged, self.bodied, self.burst = {}, {}, {}, {}
 	self.settings = Core.settings
 	Core.settings = Settings.new()
 	set(options.settings)
@@ -199,8 +201,14 @@ function Eye.new(options: Options): any
 	renderer.blocks.cracks = cracks
 	renderer:loadFluidFrames()
 	for _, block in Vars.content:blocks() do
-		if block.rotateRegions ~= nil then
+		-- One that drew in an earlier world of this process has its atlas's sprites, and that one's for a sprite that isn't there.
+		if block.region ~= nil or block.rotateRegions ~= nil then
 			block:load()
+		end
+	end
+	for _, kind in Vars.content:units() do
+		if kind.region ~= nil then
+			kind:load()
 		end
 	end
 	local icon = TextureRegionDrawable.new(Core.atlas:find("warning-icon"))
@@ -464,7 +472,7 @@ function Eye.patches(self: any, most: number?, settles: number?): ({ compare.Pat
 	local view = { x = self.x, y = self.y, width = options.width, height = options.height, scale = self.scale }
 	local world = Vars.world
 	local edge = { -4, -4, world:width() * 8 - 4, world:height() * 8 - 4 }
-	local soft = allowed.soft(self.burst or {})
+	local soft = allowed.soft(self.burst)
 	return compare.patches(kept, plain, view, self.images.nameOf, most, edge, soft), kept, plain
 end
 
