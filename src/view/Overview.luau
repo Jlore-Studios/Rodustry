@@ -11,7 +11,7 @@
 --   local overview = Overview.new()
 --   overview:prepare(ticks)         some of the picture of this world's ground, as much as so many ticks of a flight have time for. All of it
 --                                   without them, with Threads.rest in it
---   overview:begin()                what flies takes off or comes down: the picture gets its buildings
+--   overview:begin()                the picture gets its buildings. frame does it too, if nobody did
 --   overview:frame(renderer)        before a frame of a flight is drawn: sets Camera.detail, and Renderer.overview, which draws it
 --   overview:finish(renderer)       after the flight: the picture is gone, and all is drawn as ever
 local Blocks: any = require("../core/content/Blocks")
@@ -37,7 +37,7 @@ Overview.__index = Overview
 -- zoom on.
 Overview.FROM = 0.3
 -- As many buildings as a frame has room for in it.
-Overview.MOST = 700
+Overview.MOST = 500
 
 -- In how many ticks the ground's picture is made while a core starts: its camera sees more than a player's after 88 (CoreBlock's 160 with
 -- Interp.pow3).
@@ -109,7 +109,9 @@ export type Overview = typeof(setmetatable(
 		texture: any,
 		region: any,
 		counts: { number },
+		-- The box, and its squares.
 		box: any,
+		has: { left: number, right: number, bottom: number, top: number }?,
 		draw: () -> (),
 	},
 	Overview
@@ -125,6 +127,7 @@ function Overview.new(): Overview
 		region = nil,
 		counts = {},
 		box = Rect.new(),
+		has = nil,
 	}
 	function self.draw()
 		local tiles = self.tiles
@@ -182,7 +185,7 @@ function Overview.prepare(self: Overview, ticks: number?)
 	end
 end
 
-function Overview.begin(self: Overview, flies: any?)
+function Overview.begin(self: Overview)
 	self:prepare()
 	local tiles = self.tiles
 	local width, height = tiles.width, tiles.height
@@ -200,7 +203,7 @@ function Overview.begin(self: Overview, flies: any?)
 			Threads.rest()
 		end
 		local tile, block = build.tile, build.block
-		if build == flies or tile == nil or (fog and not build.wasVisible) then
+		if tile == nil or (fog and not build.wasVisible) then
 			continue
 		end
 		local size = block.size
@@ -261,60 +264,109 @@ local function widest(): number
 	return Core.graphics:getWidth() / Scl.scl(Vars.renderer.minZoom)
 end
 
--- The box to draw as ever for a camera, or nil if that is all it sees. It has whole squares of the floor, since each is one picture.
-function Overview.boxOf(self: Overview, x: number, y: number, width: number, height: number): any?
+-- The squares to draw as ever for a camera, from left to right and bottom to top, or nil if there are none yet.
+local function squaresFor(self: Overview, width: number, height: number): (number?, number, number, number)
+	local position = Core.camera.position
+	local x, y = position.x - START, position.y - START
 	local most = widest()
-	local part = most / width
-	if part >= 1 then
-		return nil
-	end
-	local box = self.box
-	local grown = math.clamp((part - Overview.FROM) / (1 - Overview.FROM), 0, 1)
-	-- From the square in the middle on.
-	local middleX, middleY = (x - START) // UNITS, (y - START) // UNITS
-	if grown == 0 then
-		return box:set(x, y, 0, 0)
-	end
-	local wide, high = most * grown / 2, most * grown * height / width / 2
-	local left, right = (x - wide - START) // UNITS, (x + wide - START) // UNITS
-	local bottom, top = (y - high - START) // UNITS, (y + high - START) // UNITS
-	while count(self, left, bottom, right, top) > Overview.MOST and (left < right or bottom < top) do
-		-- The farthest side goes.
-		local far = math.max(middleX - left, right - middleX, middleY - bottom, top - middleY)
-		if middleX - left == far then
-			left += 1
-		elseif right - middleX == far then
-			right -= 1
-		elseif middleY - bottom == far then
-			bottom += 1
-		else
-			top -= 1
+	local wide, high = width / 2, height / 2
+	local far = width > most
+	if far then
+		local part = most / width
+		local grown = (part - Overview.FROM) / (1 - Overview.FROM)
+		if grown <= 0 then
+			return nil, 0, 0, 0
 		end
+		wide, high = most * grown / 2, most * grown * height / width / 2
+	end
+	local left, right, bottom, top = (x - wide) // UNITS, (x + wide) // UNITS, (y - high) // UNITS, (y + high) // UNITS
+	if far then
+		local middleX, middleY = x // UNITS, y // UNITS
+		while (left < right or bottom < top) and count(self, left, bottom, right, top) > Overview.MOST do
+			-- The farthest side goes.
+			local away = math.max(middleX - left, right - middleX, middleY - bottom, top - middleY)
+			if middleX - left == away then
+				left += 1
+			elseif right - middleX == away then
+				right -= 1
+			elseif middleY - bottom == away then
+				bottom += 1
+			else
+				top -= 1
+			end
+		end
+	end
+	return left, bottom, right, top
+end
+
+-- The box to draw as ever, or nil if that is all that the camera sees. It has whole squares of the floor, since each of them is one picture,
+-- and gets one more side of them in a frame: whatever is seen for the first time takes several times as long as it does then.
+function Overview.boxOf(self: Overview, width: number, height: number): any?
+	local left, bottom, right, top = squaresFor(self, width, height)
+	local box, position = self.box, Core.camera.position
+	if left == nil then
+		self.has = nil
+		return box:set(position.x, position.y, 0, 0)
+	end
+	local has = self.has
+	if has == nil or has.left > right or has.right < left or has.bottom > top or has.top < bottom then
+		local x, y = (position.x - START) // UNITS, (position.y - START) // UNITS
+		has = { left = x, right = x, bottom = y, top = y }
+		self.has = has
+	else
+		has.left, has.right = math.max(has.left, left), math.min(has.right, right)
+		has.bottom, has.top = math.max(has.bottom, bottom), math.min(has.top, top)
+		-- The one that is missing the most.
+		local missing = math.max(has.left - left, right - has.right, has.bottom - bottom, top - has.top)
+		if missing > 0 then
+			if has.left - left == missing then
+				has.left -= 1
+			elseif right - has.right == missing then
+				has.right += 1
+			elseif has.bottom - bottom == missing then
+				has.bottom -= 1
+			else
+				has.top += 1
+			end
+		end
+	end
+	if has.left == left and has.right == right and has.bottom == bottom and has.top == top and not self:far() then
+		return nil
 	end
 	-- A little less, so that no square beside it is touched.
 	return box:set(
-		left * UNITS + START + 1,
-		bottom * UNITS + START + 1,
-		(right - left + 1) * UNITS - 2,
-		(top - bottom + 1) * UNITS - 2
+		has.left * UNITS + START + 1,
+		has.bottom * UNITS + START + 1,
+		(has.right - has.left + 1) * UNITS - 2,
+		(has.top - has.bottom + 1) * UNITS - 2
 	)
 end
 
+-- Whether the camera is farther up than a player's goes.
+function Overview.far(_self: Overview): boolean
+	return Core.camera.width > widest()
+end
+
 function Overview.frame(self: Overview, renderer: any)
-	local camera = Core.camera
-	local position = camera.position
-	if widest() >= camera.width then
-		camera.detail, renderer.overview = nil, nil
-		if self.tiles ~= Vars.world.tiles or self.made < Vars.world:height() then
+	local camera, tiles = Core.camera, Vars.world.tiles
+	if self.region == nil or self.tiles ~= tiles then
+		if not self:far() then
+			-- One that starts is as near as ever. The picture is made until it isn't.
+			camera.detail, renderer.overview = nil, nil
 			self:prepare(math.max(1, Time.delta))
+			if self.made < tiles.height then
+				return
+			end
 		end
-		return
+		self:begin()
+		-- All that is seen was drawn before.
+		local left, bottom, right, top = squaresFor(self, camera.width, camera.height)
+		self.has = if left ~= nil and not self:far()
+			then { left = left, bottom = bottom, right = right, top = top }
+			else nil
 	end
-	if self.region == nil or self.tiles ~= Vars.world.tiles then
-		self:begin(renderer.launchAnimator)
-	end
-	camera.detail = self:boxOf(position.x, position.y, camera.width, camera.height)
-	renderer.overview = self.draw
+	camera.detail = self:boxOf(camera.width, camera.height)
+	renderer.overview = if camera.detail ~= nil then self.draw else nil
 end
 
 function Overview.finish(self: Overview, renderer: any?)
@@ -325,7 +377,7 @@ function Overview.finish(self: Overview, renderer: any?)
 	if self.texture ~= nil then
 		self.texture:dispose()
 	end
-	self.texture, self.region = nil, nil
+	self.texture, self.region, self.has = nil, nil, nil
 	self.tiles, self.made, self.ground = nil, 0, buffer.create(0)
 	table.clear(self.known)
 	table.clear(self.counts)

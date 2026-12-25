@@ -28,6 +28,8 @@ local clean = require("./clean")
 local rodustry = ReplicatedStorage:WaitForChild("Rodustry")
 local arc = rodustry:WaitForChild("core"):WaitForChild("arc")
 local graphics = arc:WaitForChild("graphics")
+local Events = require(arc:WaitForChild("Events")) :: any
+local EventType = require(rodustry:WaitForChild("core"):WaitForChild("game"):WaitForChild("EventType")) :: any
 local Appearances = require(rodustry:WaitForChild("view"):WaitForChild("Appearances")) :: any
 local OwnerCampaign = require(rodustry:WaitForChild("view"):WaitForChild("OwnerCampaign")) :: any
 local ArcCamera = require(graphics:WaitForChild("Camera")) :: any
@@ -172,6 +174,13 @@ function Stage.new(camera: Camera, parent: Instance): Stage
 		end
 		return if entity == Vars.player then self.playerAhead else nil
 	end)
+	-- A core that lands is seen from far up at once. The loading screen is still there.
+	Events.run(EventType.Trigger.newGame, function()
+		if not Core.settings:getBool("skipcoreanimation") and not Vars.state.rules.pvp then
+			self.overview = self.overview or Overview.new()
+			self.overview:begin()
+		end
+	end)
 	return setmetatable(self, Stage) :: any
 end
 
@@ -250,8 +259,13 @@ local function draw(self: Stage, renderer: any)
 		self.overview = self.overview or Overview.new()
 		self.overview:frame(renderer)
 	elseif self.overview ~= nil then
-		self.overview:finish(renderer)
-		self.overview = nil
+		-- One that starts leaves the camera far up, for as long as the next sector takes to begin.
+		if self.overview:far() and self.overview.tiles == Vars.world.tiles then
+			self.overview:frame(renderer)
+		else
+			self.overview:finish(renderer)
+			self.overview = nil
+		end
 	end
 	local x, y = camera.position.x, camera.position.y
 	self.ticks += Time.delta
