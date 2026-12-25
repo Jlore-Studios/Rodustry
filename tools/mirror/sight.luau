@@ -358,6 +358,8 @@ function sight.look(): { string }
 		Core.graphics:incrementFrameId()
 	end
 	lucky()
+	-- A node that is linked to one outside of the view has its laser there once the camera has moved by a tile, as upstream.
+	renderer.blocks.lastCamX = -99
 	draw(0)
 	buffers:read(list)
 	local bounds = box()

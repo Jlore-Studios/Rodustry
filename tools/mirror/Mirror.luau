@@ -139,59 +139,75 @@ local function run(self: Mirror, ticks: number)
 	end
 end
 
--- Looks at one place through each player's camera, and holds it to the server and to those without a screen.
-local function gauges(self: Mirror)
+type Viewer = { seat: any, box: { number } }
+
+-- What is apart in each viewer's box: for their own client, and for one without a screen.
+local function read(self: Mirror, viewers: { Viewer }, plain: any): { { own: any, plain: any } }?
 	local soak = self.soak
-	local viewers = {}
-	for _, seat in soak.seats do
-		if seat.sight ~= nil and seat.client.playing() then
-			local camera = seat.load("src/core/arc/Core").camera
-			local x, y = camera.position.x, camera.position.y
-			-- What is at the edge comes and goes with a screen's shape.
-			local width, height = camera.width / 2, camera.height / 2
-			table.insert(viewers, {
-				seat = seat,
-				box = { x - width, y - height, x + width, y + height },
-				ranges = { server = {}, own = {}, plain = {} },
-			})
-		end
+	local all: { any }, round = {}, soak.rounds
+	for i in viewers do
+		all[i] = { server = {}, own = {}, plain = {} }
 	end
-	local plain: any = nil
-	for _, seat in soak.seats do
-		if seat.sight == nil and seat.client.playing() then
-			plain = seat
-		end
-	end
-	local round = soak.rounds
 	for _ = 1, READS do
-		for _, viewer in viewers do
-			widen(viewer.ranges.server, soak.load("tools/mirror/gauge")(viewer.box))
-			widen(viewer.ranges.own, viewer.seat.load("tools/mirror/gauge")(viewer.box))
+		for i, viewer in viewers do
+			widen(all[i].server, soak.load("tools/mirror/gauge")(viewer.box))
+			widen(all[i].own, viewer.seat.load("tools/mirror/gauge")(viewer.box))
 			if plain ~= nil then
-				widen(viewer.ranges.plain, plain.load("tools/mirror/gauge")(viewer.box))
+				widen(all[i].plain, plain.load("tools/mirror/gauge")(viewer.box))
 			end
 		end
 		run(self, APART)
 	end
 	if soak.rounds ~= round or soak.overAt ~= nil then
-		return
+		return nil
 	end
-	for _, viewer in viewers do
-		if not viewer.seat.client.playing() then
+	local out = {}
+	for i in viewers do
+		out[i] = {
+			own = apart(all[i].server, all[i].own),
+			plain = if plain ~= nil then apart(all[i].server, all[i].plain) else {},
+		}
+	end
+	return out
+end
+
+-- Holds what each player's camera sees to the server and to those without a screen. What is apart has to be so twice, some seconds
+-- from each other: a pump or a crafter that has just come into view has another amount for a while (docs/lanes/horizon.md).
+local function gauges(self: Mirror)
+	local soak = self.soak
+	local viewers: { Viewer } = {}
+	local plain: any = nil
+	for _, seat in soak.seats do
+		if not seat.client.playing() then
+			continue
+		elseif seat.sight == nil then
+			plain = seat
 			continue
 		end
+		local camera = seat.load("src/core/arc/Core").camera
+		local x, y = camera.position.x, camera.position.y
+		local width, height = camera.width / 2, camera.height / 2
+		table.insert(viewers, { seat = seat, box = { x - width, y - height, x + width, y + height } })
+	end
+	local first = read(self, viewers, plain)
+	local second = if first ~= nil then read(self, viewers, plain) else nil
+	if first == nil or second == nil then
+		return
+	end
+	for i, viewer in viewers do
 		self.looks += 1
-		local wrong = apart(viewer.ranges.server, viewer.ranges.own)
-		local also = if plain ~= nil then apart(viewer.ranges.server, viewer.ranges.plain) else {}
-		for key, one in wrong do
+		for key, one in second[i].own do
+			if first[i].own[key] == nil then
+				continue
+			end
 			local kind = if plain == nil
 				then "in view"
-				elseif also[key] ~= nil then "in view, plain too"
+				elseif second[i].plain[key] ~= nil or first[i].plain[key] ~= nil then "in view, plain too"
 				else "in view, only with shortcuts"
 			self:note(`{kind}: {one.kind}`, `{viewer.seat.name}: {one.text}`)
 		end
-		for key, one in also do
-			if wrong[key] == nil then
+		for key, one in second[i].plain do
+			if first[i].plain[key] ~= nil and second[i].own[key] == nil then
 				self:note(`in view, only plain: {one.kind}`, `{plain.name}: {one.text}`)
 			end
 		end
