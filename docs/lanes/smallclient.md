@@ -90,6 +90,25 @@ Repair fields, bullets and turrets belong together. Each of them asked for the t
 the question from one alone only had the next one pay. `PARTS=TeamData.tree` with a trace of who calls shows that; a profile by function doesn't. So
 each of the three was measured by switching it off in the bundle.
 
+### Bundle 2, a phone's frame: `lane/smallclient-03-passes`
+
+A slow machine has few frames, and each has four to six ticks. What comes with a tick or by the clock then weighs more: what the server says, sounds, counts. So its scene is
+the same crowd with five ticks a frame: `FPS=12 MODE=towerDefense PHONE=800x360 sh tools/frame/pair.sh build/before tools/crowds/wave.txt`. In 100 are of bundle 1's frame there.
+
+| Change | in 100 | Its switch, while the game runs |
+|---|---|---|
+| `EntityDeltas`: a snapshot's changes are put in by the bits that are set, and an entity's versions stay in their table | 2.4 | none, it gives the same bytes |
+| `UnitSync`: most units' snapshots are read in one go | 3.2 | `UnitSync.on = false` |
+| `UnitSteps`: the order for repair fields is asked every half second, and once in a frame | 2.0 | `UnitSteps.RANKS = 8` |
+| `Teams.COUNT = 25` | 1.4 | `Teams.COUNT = 10` |
+| `Sound.at`: a step as loud as one of the same frame isn't worked out | 0.9 | none, it does the same |
+| `LightMap`: a cell's light is a vector and an alpha, not four floats of a buffer | sector 27's fight in the dark: 1.9 at 12 frames a second, 3.2 at 60 | none: of 921,600 bytes 6 were another, by one step of 255 |
+
+Whole frame of the crowd, five runs in turns: 0.876, 0.890, **0.891**, 0.891 and 0.897 of bundle 1's time, so 10.9 in 100 less. The usual fight at that frame: 0.926, 0.929, **0.933**, 0.935 and 0.936.
+
+The first two were found by replaying what the server sent in that scene, 354 packets, to the old code and the new, whose bytes and units were the same after each: 3.7 us an entity for
+putting its bytes together are 2.1, and 9.9 for reading them 6.7.
+
 ### Thrown out
 
 | Change | What came of it |
@@ -99,8 +118,37 @@ each of the three was measured by switching it off in the bundle.
 | Physics passed over by how far the nearest unit was | Wrong for a unit that is put elsewhere, which a spec does |
 | Turrets with a target take turns to look for a better one (`Turrets.AT_ONCE`) | 0.2 in 100. With many turrets all are due at once anyway |
 | Bullets asked the list of units, as turrets do | Dearer than the squares, which know already |
+| `EntityIO.quick` with its questions in another order | 10 in 100 of a snapshot's reading. `UnitSync` has 33 |
+| `MinimapRenderer.update` in sector 27's fight, 1.2 ms a frame | Nothing to win: it is the small map being made row by row in the first seconds after a load. Later it takes 0.01 ms |
+| `Whites.get` in sector 27, up to 8 ms a frame | Nothing: Lune's stand-in reads the PNG files there, which Roblox does by itself |
+| `setColor` tells Roblox only the color or only the clearness | Two of three calls change only one of the two. That is 355 of 1,060 writes a frame in the first seconds of sector 27's fight, but 25 in the crowd, and some 0.3 in 100 of the script. It needs two more methods in each backend |
+| New parts in sector 27's fight, 105 a frame | Only while the pools grow, in the first seconds. Later 0.2 a frame |
+| `QuadTree.intersect` in sector 27, 2.7 ms | The server's code too, so the lane smallserver's |
 | An insect's own legs worked out by formula when they are asked for | Joints were a third of a leg off, since upstream's trail behind. It walks its last round now |
+
+## The end of it: main against both bundles
+
+| Scene | Its frame | Five runs in turns, main's time is 1 | in 100 less | ms, main | now | 95 in 100 within, main | now |
+|---|---|---|---|---|---|---|---|
+| Crowd of 401 units | computer, 60 a second | 0.835, 0.850, **0.851**, 0.857, 0.859 | 14.9 | 14.95 | 12.74 | 22.4 | 18.9 |
+| | phone, 5 ticks | 0.828, 0.831, **0.832**, 0.833, 0.836 | 16.8 | 20.25 | 16.82 | 27.2 | 22.4 |
+| Usual fight | computer | 0.888, 0.889, **0.902**, 0.912, 0.924 | 9.8 | 7.63 | 6.90 | 10.9 | 9.9 |
+| | phone | 0.866, 0.871, **0.876**, 0.883, 0.891 | 12.4 | 9.63 | 8.48 | 14.9 | 12.9 |
+| Sector 27's fight, tile 520, 54 | computer | 0.956, 0.956, **0.964**, 0.965, 0.973 | 3.6 | 33.91 | 33.10 | 57.7 | 56.5 |
+| | phone | 0.948, 0.954, **0.956**, 0.957, 0.967 | 4.4 | 34.72 | 33.78 | 75.2 | 75.6 |
+| Flight over sector 27 | computer | 0.938, 0.942, **0.967**, 0.970, 0.975 | 3.3 | 8.69 | 8.33 | 22.9 | 21.5 |
+| | phone | 0.932, 0.953, **0.960**, 0.969, 0.977 | 4.0 | 7.61 | 7.15 | 27.6 | 26.3 |
+
+Interpreted code only, on this container's computer. "Phone" is only the length of its frame: a phone itself takes three to six times as long. In sector 27's fight 8 to 10 ms of each frame are Lune's stand-in reading PNG files, which Roblox does itself, so its shares are larger there. The flight's runs are 4 in 100 apart, so read its two rows as "a little less".
+
+What Roblox is told: `Decal.UVScale` 39 times a frame in place of 112 in the crowd (32 for 107 at a phone's frame), 24 for 46 in the fight. Parts moved are the same: 479 for 479, 485 for 484.
 
 ## Where it stands
 
-Bundle 1 is built, measured and pushed. Next are its checks and its pull request, then what moves sprites (`SpriteFrame`, `Pictures.group`, 44 in 100 of the crowd's script).
+Bundle 1 is pull request #707, bundle 2 is on top of it on `lane/smallclient-03-passes`. Both are checked and ready. There is no third bundle: with both in, a profile by function of the crowd has nothing left
+above 0.7 in 100 that a small change could take, and of sector 27 only what the table above says. The lane ends with this.
+
+`tools/bases/flight.txt` is the flight over sector 27 for `tools/frame/pair.sh`.
+
+Seen by the way, on main too, and left to the lane mirror: with `plain=1 every=1`, `mode=towerDefense players=2 minutes=4 seed=31 delay=6` and `mode=survival players=3 minutes=4 seed=32 plots=10 fog=1 waits=13` have
+a few buildings (a conveyor's items, the health of three) that a client with its shortcuts shows otherwise than the server for a look or two.

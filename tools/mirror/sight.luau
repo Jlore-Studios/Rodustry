@@ -186,7 +186,7 @@ function sight.begin(given: Options)
 	-- As init.client.luau has it.
 	BlockRenderer.joins, BlockRenderer.later = true, true
 	OverlayRenderer.apart = 2
-	Teams.LOOKS, UnitSteps.RANKS = 10, 8
+	Teams.LOOKS, Teams.COUNT, UnitSteps.RANKS = 10, 25, 30
 	FloorRenderer.dynamic, MinimapRenderer.later = true, true
 	FloorRenderer.jumps = true
 	DrawList.sees = Reach.sees

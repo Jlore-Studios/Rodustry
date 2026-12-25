@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Arc arc-core/src/arc/audio/Sound.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: overloads by class are one method; lazy sounds load where they're played.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: overloads by class are one method; lazy sounds load where they're played; `at` works out the volume in place.
 
 -- A Sound is a short audio clip that can be played numerous times in parallel. It's completely loaded into memory, so only
 -- load small audio files.
@@ -33,7 +33,10 @@ local Time = require("../util/Time")
 
 type AudioBus = AudioBus.AudioBus
 
-local f32 = Num.f32
+-- Num.f32, here so that the compiler puts it in place of each call.
+local function f32(x: number): number
+	return vector.create(x, 0).x
+end
 
 local Sound: any = setmetatable({}, AudioSource :: any)
 Sound.__index = Sound
@@ -260,9 +263,32 @@ function Sound.at(self: Sound, a: any, b: number?, c: number?, d: number?, e: (b
 	end
 	local x, y = a, b :: number
 	local pitch, volume = c or 1, d or 1
-	local vol = f32(self:calcVolume(x, y) * volume)
+	-- calcVolume, in place: a crowd on foot is heard by dozens of steps a frame, and most are too far off.
+	local app, vol = Core.app, 1
+	if app ~= nil and not app:isHeadless() then
+		local position, offset = Core.camera.position, self.falloffOffset
+		local dx, dy = f32(position.x - x), f32(position.y - y)
+		local dst2 = f32(f32(f32(dx * dx) + f32(dy * dy)) - f32(offset * offset))
+		if dst2 > 0 then
+			vol = f32(1 / f32(dst2 / Core.audio.falloff))
+			vol = if vol > 1 then 1 else vol
+		elseif dst2 ~= dst2 then
+			vol = dst2
+		end
+	end
+	vol = f32(f32(vol * Core.audio.sfxVolume) * volume)
 	if vol < f32(0.005) then
 		return -1 --discard
+	end
+	if
+		e == nil
+		and getmetatable(self) == Sound
+		and not (vol > self.lastVolume)
+		and self.handle ~= 0
+		and Time.timeSinceMillis(self.lastTimePlayed) <= self.minInterval
+	then
+		-- One as loud was played in this frame. So playAudioBus would do nothing, whatever the panning.
+		return -1
 	end
 	if AudioBus.instanceOf(e) then
 		return self:playAudioBus(vol, pitch, self:calcPan(x, y), false, true, e)
