@@ -47,6 +47,10 @@ Games without any difference, 2026-12-25: `hexPvp players=4 minutes=12 round=5 s
 players who leave and come back), `campaign players=2 minutes=8 round=3 seed=63 turnover=3600` (four sectors), `towerDefense players=2 minutes=12
 seed=64 waits=13` and `pvp maps=veins players=4 minutes=8 round=3 seed=62 teams=1 turnover=1800 delay=12 loss=5`.
 
+An hour (64 minutes) of `survival players=2 every=10 round=10 seed=57 plots=10 places=1 turnover=5400 grown=1`, ten rounds and the visits between them: 348, 363,
+375, 364, 376 and 356 MB after each ten minutes, and nothing that a client holds more of from round to round. The only two differences were the
+open pipes below.
+
 What it doesn't look at: `WorldView`'s own sheets for crowds (`Strides`, `Bodies`, `Bursts`), `Glides`, the floor's baked images, and
 the interface.
 
@@ -86,7 +90,8 @@ the interface.
 - A pipe beside a source that holds a third on one side and is full on the other, for as long as one looks (hydrogen in the attack game of
   seed 51, ozone in the PvP game of seed 53). The ozone one was traced: the pipe ends in the open, so it is filled to 20 and leaks 13.33 of it each tick
   (`leakResistance` 1.5). Where the source comes before the pipe in the group, 6.67 is left after a tick, and where it comes after it, 20. The order
-  is each side's own, in upstream as well. The hydrogen one has the same numbers, and wasn't traced.
+  is each side's own, in upstream as well. In the survival game of seed 57 a hydrogen
+  one and a cryofluid one were traced as well: the same.
 - A liquid source that still holds some of what it was set to before: nothing shows it, and it gives only what it is set to.
 - Which item comes next on a belt or router, one item more or less on it, and how full a pipe between two fillings is: each side's own, in
   upstream as well.
