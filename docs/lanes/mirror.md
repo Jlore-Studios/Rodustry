@@ -51,6 +51,25 @@ the interface.
 
 ## Looked at and found right, or known
 
+- **A hundred plans queued at once, of which half never stand** (found in a Ground Zero campaign, 111 plans, `cheat`, speed 4.5 and 14).
+  Upstream's too, so nothing was changed. The most likely cause is content that the server has unlocked and the client doesn't know of.
+  - What happens: the client's `BuilderComp` asks `unlockedNowHost()`, which on a client is `rules.researched`, and drops a plan whose
+    block isn't in it, a few each tick. The server knows better and builds what the snapshots bring it meanwhile. Once the client has
+    dropped a plan, the next snapshot takes it out of the server's queue too, and what was begun stays a site. `BuilderComp.java`,
+    `UnlockableContent.java` and `NetServer.java` do the same.
+  - How to get there: `quietUnlock()` or `unlocked = true` on the server. Upstream's `unlock()` fires `UnlockEvent`, which sends
+    `Call.researched`. The game itself unlocks blocks only with `unlock()`, so no player gets there by playing.
+  - What was measured with `tools/play` (server and client in two processes, the client's input and all, `SECTOR=groundZero`), 111 plans of
+    conveyors, drills, duos and walls, 4000 of each item, speed 14: with `quietUnlock()` the client's queue is empty after 2 seconds, 58
+    stand, 10 are sites, 43 never began; the same on a phone. With `unlock()`, before or after the rules are sent, or with the rules changed on
+    the server alone: 111 stand after 3.5 seconds. In survival on `fork`: 111. At speed 1, 100 conveyors, junctions and walls: 100
+    after 30 seconds.
+  - With `tools/soak` and all its shortcuts, up to 12 ticks of delay, 10% of the snapshots lost and 1 to 4 ticks an update, speeds 4.5 and 14:
+    no plan was dropped that didn't stand.
+  - `cheat` has blocks run without power and items, but building still costs items (`infiniteResources` is the rule for that). When the core runs
+    out, the plans stay in the client's queue and wait, which isn't this.
+  - To tell in a place: on the client, `Vars.content:block("conveyor"):unlockedNowHost()` is false where the server says true.
+  - `tests/roblox/PlansInLine.spec.luau` queues 100 plans at speed 14, with late and lost packets, and at speed 1. All stand.
 - Which item comes next on a belt or router, one item more or less on it, and how full a pipe between two fillings is: each side's own, in
   upstream as well.
 - What a crafter or turret out of view holds: it stands still there and is put right every six seconds (`DIFFERENT building's items`).
