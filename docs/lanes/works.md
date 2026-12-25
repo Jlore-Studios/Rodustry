@@ -86,7 +86,28 @@ Besides, 63 more random works than the spec has were the same.
 
 A belt that BeltFlow has and whose items are cleared or set from outside (`InputHandler.clearItems`, an admin's) shows `items.totalField` 3 for 0. It does on main before #645, too. No game does it by itself.
 
-## Next
+## 3. Mend projectors, overdrive domes and bridges: tried, and left out
 
-By `build/probe`'s clocks, late, of some 50 ms: mend projectors 2.0 ms (210 updates a tick and 159 questions whether they can rest), overdrive domes 2.0 (8 updates of 260 µs, some 100 buildings each),
-bridge conveyors 1.3, overdrive and force projectors 0.9 each. Menders and domes together are what is left that may reach 4 in 100.
+Together they take some 9 of 100 late, and no change found takes 4 off. The code for the first two rows is on `lane/works-03-projectors` (44aa4964c), without a pull request. It has no tests of its own, and only the
+late scene's hash was compared (equal), so whoever takes it up has to check it as the lists were checked.
+
+| what | what it did |
+| --- | --- |
+| Menders rest on a server though their light is still on its way, rest at once after a pulse, and rest up to the tick before the next one | 210 updates of menders a tick, now 106 |
+| A dome boosts one that rests in one step, not three, and settling passes over even ticks | 3.95 to 3.57 µs a boost, some 640 of them an update |
+| both, late, `pair --length 3 --settle 60`, three runs | middle 0.989, 1.009, 0.988; mean 0.991, 1.023, 0.983 |
+| the first alone, with part of the second, landing, one run | middle 0.988, mean 0.987 |
+
+So 1 in 100, which is hardly more than the noise. Why there isn't more:
+
+- **A dome's boost is over for a tick before the next one comes**, at 3 ticks an update. Each building in reach that rests then has to be settled in two parts, at its old scale and at 1. That is the game's own rule, and
+  280 of the 640 boosts do it. Nothing is left to share, since what is settled is each building's own.
+- **Of the 106 updates some 60 are the pulses themselves**, and most of the rest are menders on a grid that is short of power, whose status changes in each tick.
+- **Bridges**, 1.2 ms for bridge conveyors and 0.7 for phase conveyors: 1 ms of it goes to those that move nothing and wait for `moved` and their animation to run out. Not written: it could give 2 in 100 at the very most.
+- **Unloaders that go to rest later.** 19 of the 35 rests that a list begins in an update end within two. But with `calm` at 2, 3 and 5 in place of 1 unloaders take 3.6, 4.0 and 4.9 ms for 3.2.
+- **Fewer questions to those in lists whether they can rest.** Nearly all of them are answered yes, so there is nothing to spare.
+
+## What is left
+
+Nothing in this part that a change of 4 in 100 is known for. By the clocks of a probe (which add to it), late, of some 46 ms: unloaders 3.2, domes 1.9, menders 1.6, water extractors 1.5, blast drills 1.5, bridge conveyors 1.4, landing
+pads 1.0. Whoever goes on should look for what these have in common, and not take one kind after the other.
