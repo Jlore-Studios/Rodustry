@@ -214,6 +214,7 @@ function sight.begin(given: Options)
 	input.isDroppingItem = no
 	input.config = { isShown = no }
 	input.logicCutscene = false
+	input.selectedUnits = { size = 0 }
 	silent(input)
 	Vars.ui.hudfrag = silent({
 		blockfrag = silent({}),
