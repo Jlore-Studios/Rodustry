@@ -424,6 +424,32 @@ local tests: { [string]: () -> () } = {
 		end
 	end,
 
+	["a frame that had no time left to see to its own fault is seen to before the next one, once"] = function()
+		for _, budget in { 0.006, math.huge } do
+			local it = played()
+			it.Pace.BUDGET = budget
+			local ended = {}
+			it.pace.died = function()
+				table.insert(ended, #it.runs)
+			end
+			it.run = function()
+				it.work(0.002)
+				if #it.runs == 2 then
+					-- As in Studio: the timeout is caught, and comes again at once in what catches it.
+					error("Script timeout: exhausted allowed execution time")
+				end
+			end
+			local faults = 0
+			for _ = 1, 10 do
+				if not coroutine.resume(coroutine.create(it.step)) then
+					faults += 1
+				end
+			end
+			assert.equal({ faults, #ended, ended[1] }, { 1, 1, 2 })
+			assert.truthy(#it.runs >= 5, tostring(#it.runs))
+		end
+	end,
+
 	["work beside the frames that Roblox ended is followed by the next"] = function()
 		local world = host.new()
 		local waits: { thread } = {}
