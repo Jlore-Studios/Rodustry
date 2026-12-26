@@ -330,18 +330,25 @@ local function steps(unit: any, kind: any, due: boolean, waits: boolean?, rests:
 			owed.ticks, owed.x, owed.y = 0, 0, 0
 		end
 		local resting = UnitSteps.step(unit, kind)
-		if (rests ~= nil or strolling) and kind.calm then
+		if rests ~= nil and kind.calm then
 			local own = owed or owedOf(unit)
 			own.calm, own.far, own.off = inView and UnitSteps.calm(unit, kind, resting), not inView, not turn
-			if strolling then
-				begin(unit, kind, own, inView)
-				if own.strolls ~= nil then
-					-- What it goes in this frame, which would be walked in the next.
-					local went = Mathf.dst(unit.x - unit.lastX, unit.y - unit.lastY)
-					own.walked = went
-					if kind.mech then
-						unit.walkTime += went
-					end
+		elseif
+			strolling
+			and kind.calm
+			and not unit.isShooting
+			-- Asking costs as much as is saved for one that never is, as in a fight.
+			and (clock - ticks + unit.id) // FarUnits.CALM ~= (clock + unit.id) // FarUnits.CALM
+		then
+			local own = owed or owedOf(unit)
+			own.calm, own.far, own.off = inView and UnitSteps.calm(unit, kind, resting), not inView, not turn
+			begin(unit, kind, own, inView)
+			if own.strolls ~= nil then
+				-- What it goes in this frame, which would be walked in the next.
+				local went = Mathf.dst(unit.x - unit.lastX, unit.y - unit.lastY)
+				own.walked = went
+				if kind.mech then
+					unit.walkTime += went
 				end
 			end
 		elseif owed ~= nil then
