@@ -176,6 +176,40 @@ tests["what follows a press is there as soon as ever"] = game(function(shown, hu
 	end
 end)
 
+tests["a dialog that stands there is drawn ten times a second, and in every frame as soon as the player does something"] = game(
+	function(shown, hud)
+		-- In how many of so many frames the interface has its turn.
+		local function turns(frames: number): number
+			local count, clock = 0, hud.clock
+			for _ = 1, frames do
+				shown.frame(1)
+				if hud.clock ~= clock then
+					count, clock = count + 1, hud.clock
+				end
+			end
+			return count
+		end
+		Vars.ui.settings:show()
+		-- It fades in as ever.
+		assert.truthy(turns(6) >= 5, "it opens")
+		shown.frame(60)
+		assert.truthy(turns(60) <= 60 // 6 + 1, "it stands")
+		-- A key that is held, as the editor's view asks for.
+		shown.player.uis.InputBegan:fire(players.event("Keyboard", "Semicolon"), false)
+		assert.equal(turns(60), 60, "a key is held")
+		shown.player.uis.InputEnded:fire(players.event("Keyboard", "Semicolon"), false)
+		assert.equal(turns(BRISK - 2), BRISK - 2, "right after it")
+		shown.frame(20)
+		assert.truthy(turns(60) <= 60 // 6 + 1, "it stands again")
+		-- Something that is never done, as a planet.
+		local pane = hud:find(Vars.ui.settings)
+		pane.restless = true
+		assert.equal(turns(1), 1, "what turns by itself")
+		Vars.ui.settings:hide()
+		assert.truthy(turns(6) >= 5, "it closes")
+	end
+)
+
 tests["how the player's unit is, and that the core is attacked, is there as soon as the interface is"] = game(
 	function(shown, hud)
 		local unit = Vars.player.unit
