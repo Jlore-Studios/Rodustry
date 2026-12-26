@@ -98,6 +98,8 @@ export type WorldView = typeof(setmetatable(
 		lights: Lights.Lights,
 		-- Whether a frame of the game's takes several of the screen's (Pace.sliced).
 		slow: boolean,
+		-- Whether there is a picture of the map under the floor (src/view/Overview): then none of the floor has to come at once.
+		calm: boolean,
 		background: Background.Background,
 		floors: Floors.Floors,
 		sprites: SpriteFrame.SpriteFrame,
@@ -236,7 +238,7 @@ function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ()
 		pause = pause,
 		jump = if WorldView.jumps then JUMP else nil,
 	})
-	self.lights, self.slow = Lights.new(LIGHTS_EVERY), false
+	self.lights, self.slow, self.calm = Lights.new(LIGHTS_EVERY), false, false
 	self.background = Background.new(assets, function(): any
 		return if Vars.renderer ~= nil then Vars.renderer.backgroundBuffer else nil
 	end, pause or task.wait :: any)
@@ -360,11 +362,30 @@ function WorldView.show(self: WorldView, list: any, width: number, margin: numbe
 	local right, top = left + seen.width, bottom + seen.height
 	self.sprites.comes = WorldView.comes
 	self.sprites.sized = WorldView.SIZES
+	self.sprites.parted = Core.camera.detail ~= nil
 	self.sprites:show(list, left, bottom, right, top, width / seen.width, margin)
-	self.settled = not self.floors:finish(left, bottom, right, top, width / seen.width)
+	local detail = Core.camera.detail
+	if detail ~= nil then
+		-- A picture of the map is under the floor (src/view/Overview), so none of it has to come at once.
+		self.floors:hide()
+		if detail.width > 0 then
+			self.floors:finish(
+				detail.x,
+				detail.y,
+				detail.x + detail.width,
+				detail.y + detail.height,
+				width / seen.width,
+				true
+			)
+		end
+		self.settled = false
+		self.background:next()
+		return seen
+	end
+	self.settled = not self.floors:finish(left, bottom, right, top, width / seen.width, self.calm)
 		and not self.floors.busy
 		and not self.sprites.pending
-	if self.settled and WorldView.jumps then
+	if self.settled and WorldView.jumps and not self.calm then
 		foresee(self)
 	end
 	self.background:next()
