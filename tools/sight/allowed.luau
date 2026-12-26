@@ -33,6 +33,8 @@ allowed.reasons = {
 	still = "a sprite nearer than an eighth of a pixel to its place stays where it is (STILL in roblox/client/render/WorldView)",
 	insects = "four insects of a type or more have the legs of one that walks straight on, by how far each has walked "
 		.. "(src/view/Strides, docs/lanes/crowds.md)",
+	flight = "a core that lands or starts sees more than a player can, and what is far from the middle then is from a picture with a pixel to "
+		.. "a tile, in the mean colors of what upstream draws there (src/view/Overview)",
 }
 
 function allowed.is(name: string): boolean
@@ -324,6 +326,9 @@ end
 
 -- Around the box that a client draws as ever, a flight's map is a picture with a pixel to a tile (src/view/Overview).
 function allowed.far(soft: { any }, map: { number }, box: any)
+	if not allowed.is("flight") then
+		return
+	end
 	local left, bottom = math.max(map[1], box.x), math.max(map[2], box.y)
 	local right, top = math.min(map[3], box.x + box.width), math.min(map[4], box.y + box.height)
 	for _, side in
