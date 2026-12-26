@@ -10,6 +10,7 @@ It builds on [sparks.md](sparks.md) (an effect is one cell of a sheet), [light.m
 | Step | What it does | Its switch, while the game runs |
 |---|---|---|
 | 1 | `src/view/Load`: how late a client is, from 0 to 1. `src/view/Sparing`: of each small kind of effect, a part of the screen has a new one only when the last one there is a share of its life old | `Load.on = false`. `Load.forced = 1` has it all the way, whatever the frames do |
+| 2 | `roblox/client/render/Shields`: the quads of a force field are one shape again before others are cut out of it, in one pass for each side. Nothing looks different | none: it is the same picture |
 
 **Load** goes up while the screen's frames are longer than 1/50 s or the game's own (`Pace.apart`) further apart than 1/27 s, by all of it in 4 s, and stays while they are neither late nor fast. It goes down once they were shorter
 than 1/56 s and 1/36 s for 2 s, by all of it in 16 s. If they are late again after that, it waits twice as long the next time, up to 32 s, so that a client whose effects are what makes it late doesn't swing. A screen that never has more
@@ -46,7 +47,16 @@ Interpreted, 911x416, three runs against `main` at `69e2c9f7a`, with the load at
 
 In sector 27 the frames are about as long and there are fewer of them. By the means, the usual fight is 0.98, 0.93 and 1.00: less sure than its middle ratio.
 
+## Step 2, in numbers
+
+A force field comes from `Fill.poly` as a quad for every two sides, and each quad was cut out of every other: nine times the pairs of a hexagon's. The armies, which have 17 fields, at 911x416, three runs: 0.97, 0.95, 0.95 (`Shields.fill`
+2.46 ms a frame → 0.85, `Shields.draw` 0.54 → 0.24). With step 1 at a load of 1 they are 0.76, 0.76 and 0.79, where step 1 alone is 0.81. A fight without fields is as it was. No fields at all would be 0.91.
+
 ## Tried, and left out
+
+- **Lights**: with none at all, sector 27 is 0.98 and the usual fight at night 0.96. The light map is made in every second picture as it is.
+- **Fewer pictures on an effect's sheet.** To paint the sheets takes 1.2 s of script once in each scene, 0.1 to 0.6 of it for effects (`Bursts`) and the rest for units (`Sheets`, `Strides`, `Bodies`). A late client gives that 15 to 35 in 100 of
+  its frames until it is done (`Breaks.PART`, `DEAR_PART`), so half as many ages and looks would end that sooner. It changes nothing afterwards. Not built.
 
 - **Circles and lightning of fewer sprites** (2026-12-26). A circle (the waves of shields and mending, ripples) was one sprite from an image of 16 rings, and lightning went straight past points less than 6 pixels beside its way. The armies'
   effects went from 656 parts to 380, and their frame didn't get shorter: 0.80 with it and 0.80 without. Those pieces are cheap ones.
