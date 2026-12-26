@@ -206,6 +206,23 @@ from run to run, too much for a step of a few percent. Nearly all it updates is 
 A building is asked whether it can rest once in 8 ticks, and rests if it could twice in a row. One whose rest ended by its own clock, or by a boost
 (`Idle.faster`), is asked right after its next update instead. With 4 ticks in an update that is a sixth of the time. For what a change wakes the same gained nothing.
 
+**The first ticks of a new sector** have all of the base awake. On sector 27, a server's ticks here (interpreted, ms):
+
+| tick | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | all ten |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| before | 357 | 218 | 213 | 180 | 167 | 154 | 146 | 149 | 99 | 78 | 1,761 |
+| now | 238 to 255 | 209 | 237 | 204 | 190 | 112 | 79 | 75 | 68 | 59 | 1,471 |
+
+A client that plays the sector itself, 1920 by 1080, two runs each: the longest tick 387 and 396 before, 306 and 309 now, and the first twelve 1,962 and 2,117
+before, 1,781 and 1,824 now.
+
+- Which items a turret takes was worked out for each neighbor of each. It goes by the block alone (`itemsTaken`): 80 ms of the first tick.
+- In the first 11 passes a building is asked once in 4 ticks, and not at all in the very first (`Idle.NEW`, `Idle.NEWLY`). Once in 2 is less in all, but its longest tick is 351.
+- **What is left can't be spread.** Each of the 14,800 has its first update in the first tick, as upstream's do, and that is 12 microseconds each. A part of them a tick later would be another world. Nor can it be
+  done under the loading screen: of the 90 ms that only the first tick has, most is the bridges finding their links, which writes to what is saved, in the order of the updates. The lists of
+  neighbors that could be made before are some 30 ms.
+- `Pace` doesn't cut a tick of one's own world into slices. It would give up here anyway, as its frames are more than 65 ms apart.
+
 **The net under a forgotten wake.** `tidy` also has those it settles asked again, so each is within `Idle.NET` ticks (1,200). Who rests rightly says the same again. One whose surroundings
 changed without anybody telling it would stand still for ever; so it does for 20 seconds at the most. That can hide a missing wake in play, but not from `--check`,
 which has no net. It costs about 1 % (`IdleNet.spec.luau`).

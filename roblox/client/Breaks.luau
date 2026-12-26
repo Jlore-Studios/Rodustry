@@ -6,7 +6,11 @@
 --   Breaks.begin()   a frame begins
 --   Breaks.rest()    where the frame can wait: does so for one of Roblox's frames if there was none for LONGEST seconds
 --   Breaks.beside(f) work the game doesn't wait for: runs beside its frames, SHARE seconds of it in each of Roblox's, or as
---                    many as it is given besides f
+--                    many as it is given besides f, or PART of a frame's time, whichever is more: where frames are long there are few of
+--                    them, and it would go on for as many times longer
+--   Breaks.beside(f, seconds, worth)   the same for what waits its turn by what it is worth: worth() says so whenever one is done, and the
+--                    greatest is next. One that is worth DEAR has more of a frame, as it makes the next ones shorter by more than it
+--                    takes. What has none comes before those, one after another
 --   Breaks.slice()   where the game's frame can wait for Roblox's next one, with nothing half done: neither in what is shown nor in
 --                    what the code around it still holds. Does so if the slice it runs in is over (Pace)
 --   Breaks.slice("show")   the same before something long, up to the next slice(): it also waits if what is left of the slice is
@@ -21,13 +25,25 @@ Breaks.LONGEST = 0.05
 
 -- Little enough that a frame with it is still a short one.
 Breaks.SHARE = 0.004
+-- As a part of the last of Roblox's frames, 0 for the seconds alone (to compare), and how long that is at most: a frame in which something
+-- was loaded says nothing.
+Breaks.PART = 0.15
+Breaks.MOST = 0.02
+-- The same for work that is worth so much: a sheet that saves each picture so many sprites (src/view/Sheets). math.huge for none, to compare.
+Breaks.DEAR = 200
+Breaks.DEAR_PART = 0.35
+Breaks.DEAR_MOST = 0.05
 
 local since = 0
 -- The thread of the game's frame, if it has slices.
 local frame: thread? = nil
 local worker: thread? = nil
-local works: { { run: () -> (), share: number } } = {}
-local resumed, share = 0, Breaks.SHARE
+type Work = { run: () -> (), share: number, worth: (() -> number)? }
+local works: { Work } = {}
+-- What the one that runs has of a frame, and whether it is worth DEAR.
+local resumed, share, dear = 0, Breaks.SHARE, false
+-- How long Roblox took for its last frame.
+local last = 0
 
 function Breaks.begin()
 	since = os.clock()
@@ -97,11 +113,46 @@ function Breaks.resume(thread: thread, ends: number)
 	end
 end
 
+-- The worker waits for Roblox's next frame.
+local function nextFrame()
+	last = task.wait() or 0
+	resumed = os.clock()
+end
+
+-- How many seconds what isn't the game's own may take of a frame after one that was so long, if it has `least` in any case.
+function Breaks.shareOf(least: number, length: number, worthy: boolean?): number
+	if worthy and Breaks.PART > 0 then
+		return math.max(least, math.min(length * Breaks.DEAR_PART, Breaks.DEAR_MOST))
+	end
+	return math.max(least, math.min(length * Breaks.PART, Breaks.MOST))
+end
+
+-- Whether the worker has had its share of this one.
+local function spent(): boolean
+	return os.clock() - resumed > Breaks.shareOf(share, last, dear)
+end
+
+-- The work that is next.
+local function pick(): Work
+	local best, most = 1, -math.huge
+	dear = false
+	for i, work in works do
+		if work.worth == nil then
+			best, dear = i, false
+			break
+		end
+		local worth = work.worth()
+		if worth > most then
+			best, most, dear = i, worth, worth >= Breaks.DEAR
+		end
+	end
+	return table.remove(works, best) :: Work
+end
+
 function Breaks.rest()
 	if worker ~= nil and coroutine.running() == worker then
-		if os.clock() - resumed > share then
-			task.wait()
-			resumed = os.clock()
+		if spent() then
+			nextFrame()
 		end
 		return
 	end
@@ -115,23 +166,25 @@ local function traced(fault: any): string
 	return debug.traceback(tostring(fault), 2)
 end
 
-function Breaks.beside(run: () -> (), seconds: number?)
-	table.insert(works, { run = run, share = seconds or Breaks.SHARE })
+function Breaks.beside(run: () -> (), seconds: number?, worth: (() -> number)?)
+	table.insert(works, { run = run, share = seconds or Breaks.SHARE, worth = worth })
 	if worker ~= nil and coroutine.status(worker) ~= "dead" then
 		-- Roblox can have ended it, for a piece of work of many seconds.
 		return
 	end
 	task.spawn(function()
 		worker = coroutine.running()
+		-- Not in the frame that asks for it.
+		nextFrame()
 		while works[1] ~= nil do
-			-- Not in the frame that asks for it.
-			task.wait()
-			resumed = os.clock()
-			local work = table.remove(works, 1) :: { run: () -> (), share: number }
+			local work = pick()
 			share = work.share
 			local ok, fault = xpcall(work.run :: () -> any, traced)
 			if not ok then
 				warn(fault)
+			end
+			if works[1] ~= nil and spent() then
+				nextFrame()
 			end
 		end
 		worker = nil

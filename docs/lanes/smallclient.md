@@ -143,12 +143,139 @@ Interpreted code only, on this container's computer. "Phone" is only the length 
 
 What Roblox is told: `Decal.UVScale` 39 times a frame in place of 112 in the crowd (32 for 107 at a phone's frame), 24 for 46 in the fight. Parts moved are the same: 479 for 479, 485 for 484.
 
+## The first minutes of a crowd
+
+Studio, 280 units that nobody has seen before: 8 frames a second for the first half minute, and 95 seconds until it is as fast as it stays. Until a type has its sheets (`Strides`, `Bodies`) a unit is 20 to 30
+sprites, and a sheet had 1 ms of each **frame** to be painted. The longer frames were, the longer they stayed so. What a player gets now (`lane/smallclient-04-minute`):
+
+- **A share of the time, not of each frame** (`Breaks.PART`, 15 in 100 of how long Roblox's last frame was, at least the seconds that were asked for, at most `Breaks.MOST`, 20 ms). It is done as soon at 8 frames a
+  second as at 60. Short works share a frame, where each used to wait for one of its own. All that runs beside the frames has it: sheets of units and effects, `Foresight`, the maps, a sector's preview.
+  `Breaks.PART = 0` is as before, while the game runs.
+- **What saves the picture most sprites is next** (`Sheets.worth`): how many units of the type the last picture had, times the sprites that each saves. It is asked again whenever a sheet is done.
+- **Painting takes 28 in 100 of what it did** (`Sheets.paint`), below.
+- **Types that come are painted before they are seen** (`src/view/Coming`): what the teams have, what factories are set to, the next 25 waves, and what the factories could make, in that order, a type every half second once
+  the world has settled, in at most 6 of the 8 million pixels. `WorldView.EARLY = false` is as before. A body only where 4 or more of a team may come, since fewer never use it.
+- **Sheets stay for the next world.** They did already: they belong to the view, which stays. New is that they make room: where there is none, those go that nobody has seen or waited for in 1,800 pictures. A type for
+  which there was no room asks again later, where it used to do without for good.
+
+### Before and after
+
+`tools/crowds/comes.txt` with `minute` (`tools/frame/minute.luau`) is the first two minutes: 400 units walk into the view of a client that never saw any of them, and as many stay in it. Each frame lasts as long as it would on the player's
+computer, so the clock goes on by what frames cost. `SLOW=4 PACE=6 FPS=real FRAME=1 MODE=towerDefense WINDOW=1920x1080 sh tools/play/run.sh tools/crowds/comes.txt`, frames a second and ms of script:
+
+| Seconds after they come | main, 4 times as slow as the laptop | now | now, 20 s in the world before | main, the laptop | now | now, 20 s before |
+|---|---|---|---|---|---|---|
+| 0 to 5 | 8.8, 86 ms | 10.6, 71 | 19.0, 35 | 28, 15.6 ms | 43, 8.5 | 53, 6.9 |
+| 5 to 10 | 8.2, 103 | 12.2, 64 | 16.6, 44 | 30, 15.4 | 57, 6.7 | 57, 6.7 |
+| 10 to 15 | 6.4, 132 | 18.2, 39 | 18.4, 38 | 36, 12.9 | 59, 6.5 | 59, 6.3 |
+| 20 to 25 | 7.6, 113 | 17.4, 41 | 18.6, 38 | 32, 13.9 | 56, 7.1 | 56, 6.9 |
+| 30 to 35 | 7.2, 121 | 19.6, 35 | 19.2, 36 | 40, 10.3 | 56, 7.0 | 56, 6.8 |
+| 55 to 60 | 6.4, 138 | 19.2, 36 | 19.8, 35 | 60, 6.2 | 57, 6.8 | 60, 6.1 |
+| 115 to 120 | 7.6, 116 | | 17.6, 42 | | | |
+| The last sheet that is needed after | more than 120 s: 4 of 18 | 18.5 s | 15 s | 36 s, one more at 46 | 12 s, one more at 36 | 10 s |
+
+On the laptop's model it ends at the same frame in all three. Where a few tenths are between them, other checks ran beside it on this machine. Of this crowd the next waves have dagger, mace, atrax and fortress, but no nova, and the
+effects of the fight come only with it: that is what is left to paint in the last column.
+
+### What a sheet costs
+
+Interpreted, on this container's computer, ms. 14 sheets of a wave, whose pieces were written down from the client and painted by the old code and the new. Every body's and mech's image is the same to the byte. The atrax' has 131 of
+3.3 million bytes that are another, by 1 of 255.
+
+| Sheet | Pixels | Before | Now |
+|---|---|---|---|
+| dagger, body | 90,828 | 33 | 10 |
+| nova, body | 103,788 | 39 | 13 |
+| mace, body | 139,968 | 61 | 18 |
+| atrax, body | 218,700 | 83 | 24 |
+| pulsar, body | 262,848 | 111 | 36 |
+| fortress, body | 623,808 | 182 | 58 |
+| crawler, body | 6,348 | 2 | 1 |
+| nova, legs | 204,800 | 96 | 26 |
+| dagger, legs | 225,792 | 91 | 22 |
+| crawler, legs | 184,832 | 83 | 22 |
+| mace, legs | 294,912 | 143 | 33 |
+| pulsar, legs | 320,000 | 147 | 35 |
+| fortress, legs | 609,840 | 257 | 54 |
+| atrax, legs | 831,744 | 551 | 171 |
+| all | 4,118,208 | 1,879 | 523 |
+
+Where it goes: all but some hundredths into painting pixel by pixel. Drawing the pieces is 0.3 to 2 ms of a type (16 for an insect, which walks four rounds), making masks 2 to 11 ms, looking for the radius 1 to 6. Half of a mech's sheet was its soft
+shadow, a sprite of 40 pixels drawn 90 large. What was won, in its order: a pixel that is hidden or clear is passed over at the first look, colors are vectors, an upright sprite knows each column's place beforehand, rows of a shadow
+that are the same are copied, and a turned one goes from pixel to pixel by adding and only where its rows can be.
+
+**Half the places first, the rest later: not built.** A sheet costs a quarter of what it did, so half of one saves less than a frame or two. It would show other steps for a while, and be made twice.
+
+### The same disease elsewhere
+
+All that has so much of each frame, whatever a frame takes, and how long a player waits for it at 60, 20 and 8 frames a second. Reckoned from the code, not measured: how much work there is, in the
+third column, is from the table above for units, from seven kinds that were timed for effects, and assumed for the rest.
+
+| What | Of each frame | For | 60 | 20 | 8 | Now |
+|---|---|---|---|---|---|---|
+| Sheets of units | 1 ms | 14 sheets, 1.9 s | 31 s | 94 s | 235 s | 0.5 s of work: 3.5 s at any |
+| Sheets of effects (`Bursts`) | 1 ms, after those of units | 20 kinds, 0.6 s | 10 s | 30 s | 75 s | 4 s at any |
+| `Foresight`, and all else beside the frames | 4 ms | 0.4 s of work | 1.7 s | 5 s | 12 s | 1.7, 2.7, 2.7 s |
+| White shapes of what is hit (`Whites`) | one | 36 of nine types | 0.6 s | 1.8 s | 4.5 s | 0.6 s at most, as many as go into the part |
+| The small map | 600 tiles | 250,000 of 500 by 500 | 7 s | 21 s | 52 s | 7 s: 600 for each tick of the frame, up to 8 |
+| A chunk of the floor (`FloorBaker`) | 500 sprites, one chunk at a time | 3 chunks of 1,500 | 0.2 s | 0.5 s | 1.1 s | where a frame is over 25 ms as many as go into the part |
+| Chunks where the camera jumped to | 30 ms | 4 to 9 chunks | | | | stays: it is long already |
+| The screen's sheets (`Sheets`), a large map (`Charts`) | 10 ms | a map of 500 by 500, some 1 s | 1.7 s | 5 s | 12 s | stays: only in a dialog, and 10 ms is what a slow frame has to spare |
+| The maps, once a player waits (`Later.HURRY`) | 30 ms | | | | | stays, the same reason |
+| Parts that wait (`PartBackend`) | 20, up to 96 | | 0.1 s | 0.3 s | 0.6 s | stays: what is missing is made when it is needed |
+| Blocks beside the view (`AHEAD`) | 30 sprites | 300 | 0.2 s | 0.5 s | 1.3 s | stays: more would make a flight's longest frames longer, and what isn't there in time comes with the view |
+| Fog that units see through (`FOG_EVERY`) | every 6th | | 0.1 s | 0.3 s | 0.8 s | stays: drawing it more often costs a slow client more than it shows |
+| Lights (`LIGHTS_EVERY`), canvases' overlap (`OVERLAP_SECONDS`), a floor tried again | | | | | | go by time already |
+| `Shields`, `Sources`, `Images` | nothing | | | | | `Images` only sweeps, `Shields` is drawn as a whole, `Sources` reads up to six pages side by side |
+| What `SpriteFrame` keeps (`WAIT`, `keep`), `KEEP`, `AGAIN` | frames until it goes | | | | | longer on a slow client, which only keeps more |
+
+## A crowd that nothing announced, and what is left of a settled one
+
+Studio had #719 at 33 frames a second 5 seconds after 280 units came, where main had 9.8. With types that nobody announced (`WorldView.EARLY = false`) it was 9.7 at 5 seconds and settled after 11. `SLOW=3` is close to that computer:
+11.4 frames a second in the first five seconds and 24.4 in the next.
+
+### Built: a sheet that is worth much has more of a frame
+
+`Breaks.DEAR` (`lane/smallclient-05-dear`): a sheet that would save the last picture 200 sprites or more has 35 in 100 of a frame in place of 15, 50 ms at most in place of 20. It pays for itself: the frames after it are shorter by more than it
+takes. `Breaks.DEAR = math.huge` is as before, while the game runs. `EACH=1 SECONDS=8 SLOW=3 PACE=6 FPS=real FRAME=1 MODE=towerDefense WINDOW=1920x1080 sh tools/play/run.sh`, with `comes.txt` and `EARLY = false`, frames a second in each second, three runs:
+
+| | 1st | 2nd | 3rd | 4th | 5th | 6th | 7th | 8th | the ninth sheet after | longest frame after the first second |
+|---|---|---|---|---|---|---|---|---|---|---|
+| before | 7 7 7 | 18 18 18 | 12 12 13 | 11 10 11 | 12 13 13 | 24 20 22 | 18 19 19 | 23 19 19 | 7.7 7.8 7.7 s | 89 98 87 ms |
+| now | 7 7 7 | 14 14 16 | 11 11 12 | 21 19 20 | 31 28 36 | 31 36 34 | 27 32 28 | 30 26 24 | 4.1 4.2 4.0 s | 93 93 84 ms |
+
+On the laptop's model (`SLOW=1`, one run) it is at 60 after two seconds, not three. The second second is a little slower for it. A part of 50 in 100 (80 ms) and of 70 (120 ms) were done after 2.9 and 2.2 s, but with frames of 136 and 171 ms.
+
+### Looked at and left
+
+- **The order by what a sheet costs too**, not only by what it saves: 118, 106 and 123 frames in six seconds, for 116, 117 and 126 without. Nothing.
+- **A unit as one picture of its icon until its sheet is there.** The most that it could give, with a script that drew `fullIcon` and a cell over it: 69 frames in the first four seconds for 49, and the longest 71 ms for 258, since 280 units don't
+  have all their parts made in one frame. Not drawing them at all has 70. But the icon has its legs in it: all of a crowd slides on legs that stand for up to three seconds, then falls into step, and no weapon draws back and nobody
+  darkens as they are hurt meanwhile. Whoever looks at it sees that, and it is only for units that appear in view all at once and that no team has, no wave brings and no factory makes. Not built.
+- **`Logic.updateEntities` isn't most of a settled crowd's frame.** It has places where the game's frame waits for Roblox's next one (`Threads.slice`), 0.4 to 0.8 times in each of the game's frames in the model, and a clock around it counts
+  what Roblox does meanwhile. By a clock that stands between the slices it takes 5.2 of 14.5 ms (`SLOW=1`) and 6.6 of 15.4 (`SLOW=3`), so 36 to 42 in 100. To ask Studio: `Pace.BUDGET = math.huge` has frames without
+  slices, and then a clock around a stage is right; or `app.pace.cost`.
+- **What of it a client needs.** `wave.txt` at 25 frames a second and 1920x1080, each way in turns in one run, three rounds of 32 of the game's frames, ms a frame:
+
+  | | rounds | mean | |
+  |---|---|---|---|
+  | as it is | 12.33 12.00 12.87 | 12.4 | |
+  | calm units only glide and walk: no dust, no footfalls, no repairs, no weapon that rests | 11.71 11.02 11.68 | 11.5 | 7 in 100 less |
+  | all units only glide | 12.06 9.41 11.04 | 10.8 | 13 less: no legs, no shots seen |
+  | no units' update at all, they stand | 9.05 8.02 8.75 | 8.6 | 31 less, much of it since nothing moves on the screen |
+  | no turrets | 14.95 11.86 12.87 | 13.2 | nothing |
+
+  So a client needs nearly all that is left. The 7 in 100 are what is seen and heard, and a way that keeps that has been built twice: under 1 in 100 (clientunits) and 3 (thin). By function, of 17.5 ms with the profile on: `UnitSteps.step` 2.6 with
+  all it calls for 227 units, `FarUnits.update` by itself 0.5, `UnitSteps.of` 0.24, gliding 0.16. The rest of the update is turrets that look for a target, 0.9, and without them the next one who asks pays for the same lists.
+- A round differs from the next by up to 7 in 100 here, so of these rows only what is far apart says something.
+
 ## Where it stands
 
-Bundle 1 is pull request #707, bundle 2 is on top of it on `lane/smallclient-03-passes`. Both are checked and ready. There is no third bundle: with both in, a profile by function of the crowd has nothing left
-above 0.7 in 100 that a small change could take, and of sector 27 only what the table above says. The lane ends with this.
+The two bundles are in main (#707, #713). The first minutes of a crowd are in batch 46 (#719), and `lane/smallclient-05-dear` has what came after it. There is no third bundle: with both in, a profile by function of the crowd has nothing left
+above 0.7 in 100 that a small change could take, and of sector 27 only what the table above says.
 
 `tools/bases/flight.txt` is the flight over sector 27 for `tools/frame/pair.sh`.
 
 Seen by the way, on main too, and left to the lane mirror: with `plain=1 every=1`, `mode=towerDefense players=2 minutes=4 seed=31 delay=6` and `mode=survival players=3 minutes=4 seed=32 plots=10 fog=1 waits=13` have
 a few buildings (a conveyor's items, the health of three) that a client with its shortcuts shows otherwise than the server for a look or two.
+So has `mode=sandbox players=2 minutes=3 seed=23 zoo=1 delay=6`: at tick 11790 a `circle-shadow` at 61.3, 15.3 is drawn from what was kept only.

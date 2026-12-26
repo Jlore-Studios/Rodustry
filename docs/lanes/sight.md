@@ -229,6 +229,7 @@ each of the fixes 4 to 7 below was taken out: every one was told of.
     of them a third of a pixel large. Now the map is a picture then, with a pixel to a tile (`Overview`), and only a box around the camera's middle is
     drawn as ever (`Camera.detail`), which grows by a side of the floor's squares in a frame. A frame that Roblox ended is followed by the
     next one (`Pace`), and so is work beside the frames (`Breaks.beside`).
+    The first ten ticks of such a sector are long also without a landing, as all of the base wakes up: [bases.md](bases.md) has what that is.
     The first version looked right by its times, and `land-wide` and `start-wide` found five faults in it: no walls, no ores, shadows over all
     of the map, old squares of the floor over the picture, and none of it at all while the ground was still being made.
 

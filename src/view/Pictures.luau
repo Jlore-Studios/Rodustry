@@ -305,6 +305,14 @@ local function kindOf(self: Pictures, kind: any): Kind
 	return known
 end
 
+-- The textures of the cells of a type whose bodies can be cells of a sheet in a crowd (Bodies), or nil.
+function Pictures.cellsOf(kind: any): { [any]: boolean }?
+	local known = kindOf({ kinds = {} } :: any, kind)
+	-- The engines of one on the ground don't run (runs).
+	local rests = not kind.flying and (kind.engines.size == 0 or kind.useEngineElevation)
+	return if known.plain and rests then known.cells else nil
+end
+
 -- The components that a unit may have which draw nothing by themselves, or what this file knows.
 local KNOWN = {}
 for _, name in

@@ -50,8 +50,9 @@ local f32 = Num.f32
 local tilesize = Vars.tilesize
 
 local baseSize, updateInterval = 16, 2
--- How many tiles a frame makes with `later`, in whole rows, and after how many rows the picture is shown again: that copies all of it.
-local TILES, SHOWS = 600, 64
+-- How many tiles a frame makes with `later` for each tick that it is long, in whole rows, for how many ticks at most, and after how many
+-- rows the picture is shown again: that copies all of it.
+local TILES, LONG, SHOWS = 600, 8, 64
 
 local MinimapRenderer = {}
 MinimapRenderer.__index = MinimapRenderer
@@ -262,7 +263,8 @@ function MinimapRenderer.update(self: MinimapRenderer, tile: any?)
 	end
 
 	if self.made ~= nil then
-		makeRows(self, TILES)
+		-- Long frames are few, and a large map would take a minute of them.
+		makeRows(self, TILES * Mathf.clamp(Time.delta, 1, LONG))
 	end
 
 	--updates are batched to occur every 2 frames

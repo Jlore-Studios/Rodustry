@@ -268,6 +268,8 @@ BuildingComp.proximityChanged = proximityChanged
 
 -- Whether any building kept something since the last forgetKept.
 local anyKept = false
+-- What itemsTaken said, by block.
+local taken: { [any]: { boolean } | false } = setmetatable({}, { __mode = "k" }) :: any
 
 -- The blocks are others than before (DataPatcher, once for all that it changed), and what buildings keep of their neighbors goes by
 -- what those take. Groups.build has only the buildings that update, and gates, which keep something too, don't.
@@ -276,6 +278,7 @@ function BuildingComp.forgetKept()
 	if indexer ~= nil then
 		indexer.squares:expire()
 	end
+	table.clear(taken)
 	if not anyKept then
 		return
 	end
@@ -1264,7 +1267,8 @@ local DRAIN, TAKER = 5, 4
 BuildingComp.DRAIN, BuildingComp.TAKER = DRAIN, TAKER
 
 -- For a class with an acceptItem of its own that takes no more than some items, however much it holds: which, by the item's slot, or false
--- for any (ItemTurret, UnitFactory, ItemBridge).
+-- for any (ItemTurret, UnitFactory, ItemBridge). It goes by the block alone, and is asked once for each: a base that is new asks for
+-- thousands of buildings in one tick.
 BuildingComp.itemsTaken = false
 
 -- What is kept of which items a building takes, for takesItem. First by the item's slot what it may take at all, or false if anything, or
@@ -1276,7 +1280,14 @@ function BuildingComp.itemsWanted(other: any): (any, any)
 		return false, false
 	end
 	local block = other.block
-	local filter = if plain then block.itemFilter else other:itemsTaken()
+	local filter = block.itemFilter
+	if not plain then
+		filter = taken[block]
+		if filter == nil then
+			filter = other:itemsTaken()
+			taken[block] = filter
+		end
+	end
 	if not filter then
 		return false, false
 	elseif table.find(filter, true) == nil then
