@@ -8,6 +8,7 @@ local Bloom = require("../../../src/core/arc/graphics/g2d/Bloom")
 local Core: any = require("../../../src/core/arc/Core")
 local Draw: any = require("../../../src/core/arc/graphics/g2d/Draw")
 local drawn = require("../../drawn")
+local Color = require("../../../src/core/arc/graphics/Color")
 local DrawList = require("../../../src/view/DrawList")
 local Font = require("../../../src/core/arc/graphics/g2d/Font")
 local frames = require("../../frames")
@@ -22,8 +23,11 @@ local MockApplication = require("../../../src/core/arc/mock/MockApplication") ::
 local MockGraphics = require("../../../src/core/arc/mock/MockGraphics")
 local Music = require("../../../src/core/arc/audio/Music")
 local OS: any = require("../../../src/core/arc/util/OS")
+local Num = require("../../../src/core/java/Num")
+local Pal = require("../../../src/core/graphics/Pal")
 local Pixmap = require("../../../src/core/arc/graphics/Pixmap")
 local Pools: any = require("../../../src/core/arc/util/pooling/Pools")
+local Rand = require("../../../src/core/arc/math/Rand")
 local Scl = require("../../../src/core/arc/scene/ui/layout/Scl")
 local Shaders = require("../../../src/core/graphics/Shaders")
 local Sound = require("../../../src/core/arc/audio/Sound")
@@ -236,6 +240,91 @@ return keep({ Core, Vars, OS, Version }, {
 			assert.equal(#got, case.count, `{where}: how many steps`)
 			loader:dispose()
 			assert.truthy(loader.mesh.disposed)
+		end
+	end),
+
+	["the square matrix as stripes covers what its squares do, and nothing else is another"] = kept(function()
+		-- How far within a quad a point is, less than 0 if it is outside.
+		local function within(quad: { number }, x: number, y: number): number
+			local least, way = math.huge, 0
+			for n = 0, 3 do
+				local a, b = n * 2 + 1, (n + 1) % 4 * 2 + 1
+				local x1, y1, x2, y2 = quad[a], quad[a + 1], quad[b], quad[b + 1]
+				local dx, dy = x2 - x1, y2 - y1
+				local side = (dx * (y - y1) - dy * (x - x1)) / math.sqrt(dx * dx + dy * dy)
+				if way == 0 then
+					local ox, oy = quad[(n + 2) % 4 * 2 + 1], quad[(n + 2) % 4 * 2 + 2]
+					way = math.sign(dx * (oy - y1) - dy * (ox - x1))
+				end
+				least = math.min(least, side * way)
+			end
+			return least
+		end
+		local function covers(quads: { { number } }, x: number, y: number, by: number): boolean
+			for _, quad in quads do
+				if within(quad, x, y) > by then
+					return true
+				end
+			end
+			return false
+		end
+		setup(vectors.cases[1])
+		Draw.color(Pal.accent, Color.black, Num.f32(0.9))
+		-- A packed color is a Java float, and the list has its bits.
+		local bits = buffer.create(4)
+		buffer.writef32(bits, 0, Draw.getColorPacked())
+		local matrix = buffer.readu32(bits, 0)
+		local rand = Rand.new(0, 5)
+		for n, case in vectors.cases do
+			-- The matrix, and all else.
+			local function shapes(stripes: boolean): ({ { number } }, { any })
+				local list = setup(case)
+				local loader = LoadRenderer.new()
+				for _, span in case.times do
+					loader.renderTimes:add(span)
+				end
+				loader.lastFrameTime = Time.millis() - case.span * 1000
+				LoadRenderer.stripes = stripes
+				list:begin()
+				local ok, why = pcall(loader.draw, loader)
+				LoadRenderer.stripes = false
+				assert.truthy(ok, why)
+				list:finish()
+				local quads, rest = {}, {}
+				for _, event in events(list) do
+					local command: any = if event[1] == "draw" then drawn.command(list, event[2]) else event
+					if command[1] == "q" and command[8] == matrix then
+						table.insert(quads, {
+							command[6],
+							command[7],
+							command[11],
+							command[12],
+							command[16],
+							command[17],
+							command[21],
+							command[22],
+						})
+					else
+						table.insert(rest, frames.show(command))
+					end
+				end
+				loader:dispose()
+				return quads, rest
+			end
+			local squares, before = shapes(false)
+			local stripes, after = shapes(true)
+			local where = `case {n - 1}: {#squares} sides, {#stripes} stripes`
+			assert.equal(after, before, where)
+			local w, h = case.screen[1], case.screen[2]
+			assert.truthy(#stripes > 0 and #stripes <= 2 * ((w + h) / (60 * case.scale) + 3), where)
+			for _ = 1, 200 do
+				local x, y = rand:random(w), rand:random(h)
+				if covers(squares, x, y, 0.01) then
+					assert.truthy(covers(stripes, x, y, -0.01), `{where}: nothing at {x}, {y}`)
+				elseif covers(stripes, x, y, 0.01) then
+					assert.truthy(covers(squares, x, y, -0.01), `{where}: a stripe at {x}, {y}`)
+				end
+			end
 		end
 	end),
 
