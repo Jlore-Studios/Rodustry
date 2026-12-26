@@ -57,6 +57,24 @@ tools the interface as one tree.
 
 **What moves in each frame, apart from what stands still**, was to be a step of its own. This is that step too: the dots, the HUD's parts and the dialogs each have only their own laid out, and what is left is 14 objects a frame.
 
+### The loading screen's lattice is stripes
+
+A side of each diamond goes on as a side of the next one, from one end of the screen to the other. So the 627 diamonds are what 100 stripes make, one sprite each, where they were 17,556 sprites. `LoadRenderer.stripes`, off
+unless a host turns it on (`init.client`), draws those. `LoadRenderer.spec` still compares the diamonds with Java's, and asks at 200 random points of each of its screens that the stripes cover what they do, to a
+hundredth of a pixel, and that all else drawn is the same.
+
+The loading screen, 1920 by 1080, a container, interpreted, three runs of each in turns (`MENU=1`):
+
+| | diamonds | stripes |
+|---|---|---|
+| sprites | 18,956 | 1,500 |
+| script of the first picture | 625, 630, 641 ms | 19, 20, 20 ms |
+| of the second | 189, 189, 191 | 102, 102, 106 |
+| of the last | 212, 214, 249 | 123, 126, 123 |
+| the last one is there after | 5.5, 5.6, 5.8 s | 4.5, 4.7, 4.7 s |
+
+What Roblox takes to make the objects and to lay them out, as the bars move, comes on top and can't be measured here. They are gone some 34 frames after the loading screen, for 420.
+
 ## Where it goes
 
 A container, interpreted, `tools/crowds/wave.txt` (401 units), 911 by 416, `FPS=10`: a frame has some 21 ms of script, and `Screen.turn` 4.7 of them, 22 in 100. One pass of the interface, which comes in every

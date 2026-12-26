@@ -9,6 +9,7 @@ local assert = require("../assert")
 local Base64Coder = require("../../src/core/arc/util/serialization/Base64Coder")
 local BlockRenderer = require("../../src/core/graphics/BlockRenderer") :: any
 local FloorRenderer = require("../../src/core/graphics/FloorRenderer") :: any
+local LoadRenderer = require("../../src/core/graphics/LoadRenderer") :: any
 local Logic = require("../../src/core/core/Logic") :: any
 local Control = require("../../src/core/core/Control") :: any
 local Core = require("../../src/core/arc/Core") :: any
@@ -283,6 +284,7 @@ function clients.playing(phone: boolean, test: (shown: Shown) -> (), ready: ((pl
 		BlockRenderer.joins, BlockRenderer.later, OverlayRenderer.apart = false, false, nil
 		Teams.LOOKS, Teams.COUNT, UnitSteps.RANKS = 0, 10, 0
 		SettingsMenuDialog.once, MenuFragment.black = false, nil
+		LoadRenderer.stripes = false
 		Logic.updateUnits, Logic.updateBuildings, Logic.updateTeamStats, Effect.spares = nil, nil, nil, nil
 		Logic.updateGraphs, Logic.updateBullets, Logic.updateEffects, Logic.updateAll = nil, nil, nil, nil
 		DrawList.sees, Schematics.room, MapObjectives.drawText = nil, nil, nil
