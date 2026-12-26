@@ -53,7 +53,15 @@ export type Backend = {
 	-- Whether it can show a look that runs.
 	runs: boolean?,
 	-- Moves count sprites at once. placements holds x, y, level and rotation for each in turn.
-	move: (self: any, sprites: { Sprite }, placements: { number }, count: number) -> (),
+	-- A backend with hideAll takes the first `hides` of `hidden` off the screen, too.
+	move: (
+		self: any,
+		sprites: { Sprite },
+		placements: { number },
+		count: number,
+		hidden: { Sprite }?,
+		hides: number?
+	) -> (),
 	-- Takes a sprite off the screen. Moving it brings it back.
 	hide: (self: any, sprite: Sprite) -> (),
 	-- The same for the first count of these at once, if that is cheaper.
