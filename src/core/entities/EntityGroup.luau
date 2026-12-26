@@ -154,7 +154,8 @@ local function updateAwake(self: EntityGroup, idle: Idle.Idle, filter: Filter?)
 	-- a client goes over those that are live, and turn is where it is among them
 	local only, live, turn = idle.only, idle.live, 0
 	-- by the time that passes, not by updates: the slower the ticks come, the sooner a base has to come to rest
-	local every = math.max(1, math.round(Idle.EVERY / Time.delta))
+	local every = math.max(1, math.round((if pass > Idle.NEW then Idle.EVERY else Idle.NEWLY) / Time.delta))
+	local asks = pass > 1
 	-- A filter may give each its own delta (src/view/Turrets.luau). What rests goes by the pass's.
 	local delta, passes = Time.delta, 1
 	self.indexField = 0
@@ -275,7 +276,7 @@ local function updateAwake(self: EntityGroup, idle: Idle.Idle, filter: Filter?)
 			Idle.on
 			and mark ~= nil
 			and mark <= 0
-			and (mark < 0 or (pass + place) % every < passes)
+			and (mark < 0 or (asks and (pass + place) % every < passes))
 			and array.items[place] == item
 		then
 			if self.indexField == place - 1 then

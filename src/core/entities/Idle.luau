@@ -49,6 +49,10 @@ local Idle = {}
 
 -- A building is asked whether it can rest once in so many ticks: asking costs, too.
 local EVERY = 8
+-- In the first passes over a new world, of which there are so many, once in so many: all of it is awake then, and each tick that it comes to rest
+-- sooner spares thousands of updates. In the very first none is asked: that tick is the longest, with all that a building works out once, and
+-- hardly any could rest after one update.
+local NEW, NEWLY = 11, 4
 -- What idleFor says for a building that only a wake can end the rest of.
 local FOREVER = 1e9
 -- Of so many passes the deltas and times are kept. One that rests is settled at least once in half as many (tidy).
@@ -1764,6 +1768,7 @@ function Idle.cheating(idle: Idle, active: any, rules: any): boolean
 end
 
 Idle.EVERY = EVERY
+Idle.NEW, Idle.NEWLY = NEW, NEWLY
 -- How often a client looks for units that a turret may wait for, in ticks. It can change while the game runs.
 Idle.LOOK = 4
 Idle.KEPT, Idle.NET = KEPT, NET
