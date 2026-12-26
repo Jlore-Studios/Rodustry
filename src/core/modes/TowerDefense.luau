@@ -252,7 +252,7 @@ end
 
 -- Starts a round with everyone who is connected, on the next map in turn, or on the one named by its place.
 function TowerDefense.start(self: TowerDefense, mapIndex: number?)
-	local Vars = vars()
+	vars()
 	self.mapIndex = mapIndex or self.mapIndex % #self.maps + 1
 	local map = assert(self.maps[self.mapIndex], "no such map")
 	self.path = TowerPath.new(map.path)
