@@ -1791,13 +1791,13 @@ local function update(self: Game, ticks: number)
 	for _, seat in self.seats do
 		most = math.max(most, flush(self, seat, enough))
 	end
-	-- A snapshot of many units comes in parts.
+	-- A snapshot of many units comes in parts. As one begins, what was counted is its first and all of the last one's but that.
 	local provider = Vars.net.provider
 	if provider.passes ~= self.passes then
 		self.passes = provider.passes
 		self.snapshotBytes += most
 	end
-	if Vars.netServer.snapshotSyncTime ~= self.synced and not provider:writing() then
+	if Vars.netServer.snapshotSyncTime ~= self.synced then
 		self.synced = Vars.netServer.snapshotSyncTime
 		pace(self.snapshotBytes)
 		self.snapshotBytes = 0

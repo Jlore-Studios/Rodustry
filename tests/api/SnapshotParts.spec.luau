@@ -250,7 +250,7 @@ return keep({ Vars, EntityIO, Steady, Time, Connections }, {
 		local midway = false
 		pcall(serve, 400, function(i): number
 			provider = Vars.net.provider
-			if i > 30 and provider:writing() then
+			if i > 30 and next(provider.left) ~= nil then
 				-- serve() closes the world.
 				midway = true
 				error("enough", 0)
@@ -258,6 +258,6 @@ return keep({ Vars, EntityIO, Steady, Time, Connections }, {
 			return 1
 		end)
 		assert.truthy(midway)
-		assert.equal(provider:writing(), false)
+		assert.equal(next(provider.left), nil)
 	end,
 })

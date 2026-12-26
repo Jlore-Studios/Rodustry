@@ -651,11 +651,6 @@ function Provider.beginParts(self: Provider, may: boolean)
 	end
 end
 
--- Whether some of the last snapshot has yet to be written.
-function Provider.writing(self: Provider): boolean
-	return next(self.left) ~= nil
-end
-
 -- Runs write, in which the server writes one snapshot of entities for the same players.
 function Provider.gather(self: Provider, write: (...any) -> (), ...: any)
 	self.gathering, self.lastSource, self.to = true, nil, {}

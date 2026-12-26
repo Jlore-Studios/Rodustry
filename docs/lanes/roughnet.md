@@ -90,6 +90,9 @@ and 49 after one lost snapshot. Now both go to the end of the way in one spacing
 (`net/Steady`: "a client's crowd and its strollers go on as EntityIO has them", nothing lost, one snapshot, two seconds, and the switch turned, in frames of one to three ticks: with even ones each way ends on a frame's edge, and four of the new rules could be
 taken out unseen). The specs of either alone couldn't see it. `tools/mirror crowd=1 steady=4` plays both.
 
+**In Studio** (the coordinator's run of #734: 400 units, `Steady.FROM` off and on in turns of 7 s, `CrowdUnits.FROM` at 40): units heard 12727 and 12864 against 6829 and 6689, packets 257 against 165, reading 20.9 against 12.1 ms a
+second. Against the server's way half of the places were within 0.46 units and then 0.57, 95 in 100 within 1.37 and 1.53. No unit stopped and jumped. The server's time wasn't measured.
+
 ## Step 2: a snapshot of many units is written in three updates (`lane/roughnet-02-parts`, on step 1)
 
 In a brawl step 1 has nothing to pass over, and all of a snapshot still was in one update of six and one frame of twelve. Now a server writes a third of the units (by their ids) in each of three updates, one after
