@@ -19,7 +19,7 @@
 --            changed is 1, and the bytes that differ: a bit for each eight groups' worth of bytes (from the lowest), and for each
 --            group that differs a byte with a bit for each of its bytes, and those bytes. What the older bytes are too
 --            short for counts as 0.
--- A packet STEADY is as PACKET, but for a u16 more before its entities: the milliseconds between two snapshots of a server that passes units over
+-- 252 is a world's (WorldPack.PACKET). A packet STEADY is as PACKET, but for a u16 more before its entities: the milliseconds between two snapshots of a server that passes units over
 -- (Steady), for EntityIO.spacing.
 -- "Its bytes" are what its writeSync writes, without the id and the class before them. An entity is in a snapshot once.
 --
@@ -32,7 +32,7 @@
 -- But for its number, a packet is the same for all clients who have the same, and most have: it is made once for them.
 local EntityDeltas = {}
 
-EntityDeltas.PACKET, EntityDeltas.BLOCKS, EntityDeltas.STATE, EntityDeltas.STEADY = 255, 254, 253, 252
+EntityDeltas.PACKET, EntityDeltas.BLOCKS, EntityDeltas.STATE, EntityDeltas.STEADY = 255, 254, 253, 251
 -- The length from which a packet takes no further entity. What an unreliable event of Roblox takes is some 960.
 EntityDeltas.FULL = 900
 -- For how many snapshots a client's version of an entity can still be written against. A reader keeps as many of each, so

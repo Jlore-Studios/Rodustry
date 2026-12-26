@@ -31,10 +31,14 @@ Steady.__index = Steady
 -- From how many synced entities on any is passed over, and from how many the bounds are as wide as they get. A host sets both, while the game runs too.
 Steady.FROM, Steady.FULL = math.huge, 300
 -- The most that a unit is shown away from where it would be, in world units, of which a tile has 8. And how far it may be turned otherwise, its legs, and
--- how far off the point may be that it aims at.
-Steady.MOST_AWAY, Steady.MOST_TURN, Steady.MOST_LEGS, Steady.MOST_AIM = 1.5, 8, 16, 8
+-- how far off the point may be that it aims at: its bullets go there on a client too.
+Steady.MOST_AWAY, Steady.MOST_TURN, Steady.MOST_LEGS, Steady.MOST_AIM = 1.5, 8, 16, 4
 -- A unit whose health is this part of its most from what clients have goes.
 Steady.HEALTH = 1 / 50
+-- A crowd that walks over open ground turns to and fro all the time, by the tiles of its way. With as many as FULL a unit that turned by more than the bound, but
+-- by no more than TURN_WAITS, or whose guns only look elsewhere, may wait for WAITS snapshots since it last went, and with half as many for half of them.
+-- One that shoots never waits, and may be turned by half the bound: where its bullets go hangs on it.
+Steady.WAITS, Steady.TURN_WAITS = 2, 60
 -- With which of the snapshots each goes in any case: EntityDeltas.FAR, whose far units go with the same.
 Steady.EVERY = 5
 
@@ -81,6 +85,7 @@ export type Steady = typeof(setmetatable(
 		turn: number,
 		legs: number,
 		aim: number,
+		waits: number,
 		-- how many snapshots all are to be written in
 		all: number,
 		-- the speed of the unit that is to be written, in world units a tick, or nil: as its vel has it
@@ -104,6 +109,7 @@ function Steady.new(): Steady
 		turn = 0,
 		legs = 0,
 		aim = 0,
+		waits = 0,
 		all = 0,
 		speedX = 0,
 		speedY = 0,
@@ -135,6 +141,7 @@ function Steady.begin(self: Steady, count: number, now: number, entities: number
 	-- A sixteenth of a unit is what a place is rounded to in any case.
 	self.away = 1 / 16 + share * (Steady.MOST_AWAY - 1 / 16)
 	self.turn, self.legs, self.aim = share * Steady.MOST_TURN, share * Steady.MOST_LEGS, share * Steady.MOST_AIM
+	self.waits = math.floor(share * Steady.WAITS)
 	if count % 32 == 0 then
 		for id, one in self.had do
 			if count - one.seen > 1 then
@@ -203,7 +210,8 @@ local function hasData(unit: any): boolean
 end
 
 -- Whether what clients have of a unit's looks is still so, but for where it is and how it is turned.
-local function same(self: Steady, unit: any, had: Had): boolean
+-- waits: whether what only looks different in it can wait.
+local function same(self: Steady, unit: any, had: Had, waits: boolean): boolean
 	local shooting = unit.isShooting
 	if shooting ~= had.shooting or unit.elevation ~= had.elevation or unit.updateBuilding ~= had.building then
 		return false
@@ -246,7 +254,9 @@ local function same(self: Steady, unit: any, had: Had): boolean
 		if does ~= had[i * 3 - 2] then
 			return false
 		elseif
-			does ~= 0 and (math.abs(mount.aimX - had[i * 3 - 1]) > aim or math.abs(mount.aimY - had[i * 3]) > aim)
+			does ~= 0
+			and (does ~= 2 or not waits)
+			and (math.abs(mount.aimX - had[i * 3 - 1]) > aim or math.abs(mount.aimY - had[i * 3]) > aim)
 		then
 			return false
 		end
@@ -256,7 +266,8 @@ end
 
 -- Remembers a unit as it is written now.
 local function keep(self: Steady, unit: any, had: Had, mech: boolean, mind: number)
-	had.time, had.x, had.y, had.speedX, had.speedY = self.now, unit.x, unit.y, self.speedX, self.speedY
+	had.wrote, had.time, had.x, had.y, had.speedX, had.speedY =
+		self.count, self.now, unit.x, unit.y, self.speedX, self.speedY
 	had.rotation, had.legs = unit.rotation, if mech then unit.baseRotation else 0
 	had.shooting, had.elevation, had.building = unit.isShooting, unit.elevation, unit.updateBuilding
 	had.aimX, had.aimY, had.health, had.shield = unit.aimX, unit.aimY, unit.health, unit.shield
@@ -321,13 +332,19 @@ function Steady.passes(self: Steady, entity: any): boolean
 	local again = had ~= nil and had.seen == count - 1 and ticks > 0
 	if again and not due and had.times >= 2 and mind ~= OTHER and mind == had.mind then
 		local since = (now - had.time) / TICK
-		local away, turn = self.away, self.turn
+		local away, turn, legs = self.away, self.turn, self.legs
+		local waits = false
+		if entity.isShooting then
+			turn /= 2
+		elseif count - had.wrote <= self.waits then
+			waits, turn, legs = true, Steady.TURN_WAITS, 180
+		end
 		if
 			math.abs(had.x + had.speedX * since - x) <= away
 			and math.abs(had.y + had.speedY * since - y) <= away
 			and apart(entity.rotation, had.rotation) <= turn
-			and (kind == UNIT or apart(entity.baseRotation, had.legs) <= self.legs)
-			and same(self, entity, had)
+			and (kind == UNIT or apart(entity.baseRotation, had.legs) <= legs)
+			and same(self, entity, had, waits)
 			and (mind == AI or sameOrders(controller, had))
 		then
 			had.seen, had.atX, had.atY = count, x, y

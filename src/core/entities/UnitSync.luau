@@ -242,6 +242,7 @@ function UnitSync.write(
 		end
 	end
 
+	local before, own = out.count, output.written
 	local abilities, controller, tile, mounts = unit.abilities, unit.controller, unit.mineTile, unit.mounts
 	if #abilities == 0 then
 		add(out, "\0")
@@ -311,6 +312,7 @@ function UnitSync.write(
 		end
 		add(out, pack(">BI2Bffff", teamId, unit.type.id, building, velX, velY, x, y))
 	end
+	output.written = own + out.count - before
 	return true
 end
 
