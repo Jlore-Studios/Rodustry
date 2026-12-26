@@ -507,6 +507,16 @@ function Panes.moves(self: Panes, root: any?): boolean
 	return root ~= nil and root.visibleField and newcomer(self, root)
 end
 
+-- Whether one that is seen has a step that is never done, as a planet that turns.
+function Panes.works(self: Panes): boolean
+	for _, pane in self.panes do
+		if pane.restless and pane.seen then
+			return true
+		end
+	end
+	return false
+end
+
 -- Lets go of what was drawn before, as the images of a world that is left: a list keeps what it had until something else is in its
 -- place, and one that is hidden isn't drawn into again.
 function Panes.release(self: Panes)
