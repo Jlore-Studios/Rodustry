@@ -42,6 +42,8 @@ Overview.MOST = 2500
 -- In how many ticks the ground's picture is made while a core starts: its camera sees more than a player's after 88 (CoreBlock's 160 with
 -- Interp.pow3).
 local TICKS = 60
+-- And how many buildings are laid over it in each tick after that.
+local LAID = 800
 -- A side of the squares that the floor is drawn in, in tiles and in world units, and where the first one begins.
 local CHUNK = 30
 local UNITS, START = CHUNK * 8, -4
@@ -99,6 +101,7 @@ local function dimmed(color: number, left: number): number
 	)
 end
 
+type Laying = { pixmap: any, builds: { any }, laid: number, colors: { [any]: { number } } }
 type Squares = { left: number, right: number, bottom: number, top: number }
 
 export type Overview = typeof(setmetatable(
@@ -112,6 +115,8 @@ export type Overview = typeof(setmetatable(
 		-- While something flies: all of it, and how many buildings each square of the map has.
 		texture: any,
 		region: any,
+		-- What it is made of, while it is.
+		laying: Laying?,
 		counts: { number },
 		-- The box, and its squares.
 		box: any,
@@ -129,6 +134,7 @@ function Overview.new(): Overview
 		known = {},
 		texture = nil,
 		region = nil,
+		laying = nil,
 		counts = {},
 		box = Rect.new(),
 		has = nil,
@@ -146,7 +152,7 @@ function Overview.prepare(self: Overview, ticks: number?)
 	local world = Vars.world
 	local tiles = world.tiles
 	if self.tiles ~= tiles then
-		self.tiles, self.made = tiles, 0
+		self.tiles, self.made, self.laying = tiles, 0, nil
 		self.ground = buffer.create(tiles.width * tiles.height * 4)
 		table.clear(self.known)
 	end
@@ -189,28 +195,48 @@ function Overview.prepare(self: Overview, ticks: number?)
 	end
 end
 
-function Overview.begin(self: Overview)
-	self:prepare()
+-- Lays buildings over the ground, so many of them at most, and returns whether all are.
+local function lay(self: Overview, most: number): boolean
 	local tiles = self.tiles
 	local width, height = tiles.width, tiles.height
-	local pixmap = Pixmap.new(width, height)
-	local pixels = pixmap:getPixels()
-	buffer.copy(pixels, 0, self.ground)
+	local across, up = math.ceil(width / CHUNK), math.ceil(height / CHUNK)
+	local before = self.laying
+	local laying: Laying
+	if before ~= nil then
+		laying = before
+	else
+		local builds = {}
+		-- Groups.build has only those that update, and no wall.
+		for _, team in Team.all do
+			local data = Vars.state.teams:getOrNull(team)
+			if data ~= nil then
+				for _, build in data.buildings do
+					table.insert(builds, build)
+				end
+			end
+		end
+		laying = { pixmap = Pixmap.new(width, height), builds = builds, laid = 0, colors = {} }
+		self.laying = laying
+		buffer.copy(laying.pixmap:getPixels(), 0, self.ground)
+		self.counts = table.create(across * up, 0)
+	end
+	local pixels, builds, counts, colors = laying.pixmap:getPixels(), laying.builds, self.counts, laying.colors
 	local edge, fog = Vars.world:edgeDarkness(), Vars.state.rules.fog
-	local across = math.ceil(width / CHUNK)
-	local counts = table.create(across * math.ceil(height / CHUNK), 0)
-	local colors: { [any]: { number } } = {}
-	local function lay(build: any)
+	local till = math.min(#builds, laying.laid + most)
+	for n = laying.laid + 1, till do
+		if n % 256 == 0 then
+			Threads.rest()
+		end
+		local build = builds[n]
 		local tile, block = build.tile, build.block
 		if tile == nil or (fog and not build.wasVisible) then
-			return
+			continue
 		end
 		local size = block.size
 		local left, bottom = tile.x - (size - 1) // 2, tile.y - (size - 1) // 2
-		local square = math.clamp(tile.y // CHUNK, 0, math.ceil(height / CHUNK) - 1) * across + tile.x // CHUNK + 1
-		counts[square] += 1
+		counts[tile.y // CHUNK * across + tile.x // CHUNK + 1] += 1
 		if not block.hasColor then
-			return
+			continue
 		end
 		local color = colors[block]
 		if color == nil then
@@ -221,40 +247,40 @@ function Overview.begin(self: Overview)
 		for y = math.max(bottom, 0), math.min(bottom + size, height) - 1 do
 			for x = math.max(left, 0), math.min(left + size, width) - 1 do
 				local at = ((height - 1 - y) * width + x) * 4
-				local under, left_ = readu32(pixels, at), cover * light(edge(x, y))
-				local r, g, b = band(under, 255), band(rshift(under, 8), 255), band(rshift(under, 16), 255)
+				local under, seen = readu32(pixels, at), cover * light(edge(x, y))
+				local red, green, blue = band(under, 255), band(rshift(under, 8), 255), band(rshift(under, 16), 255)
 				writeu32(
 					pixels,
 					at,
 					bor(
-						math.round(r * (1 - cover) + color[1] * left_),
-						lshift(math.round(g * (1 - cover) + color[2] * left_), 8),
-						lshift(math.round(b * (1 - cover) + color[3] * left_), 16),
+						math.round(red * (1 - cover) + color[1] * seen),
+						lshift(math.round(green * (1 - cover) + color[2] * seen), 8),
+						lshift(math.round(blue * (1 - cover) + color[3] * seen), 16),
 						0xff000000
 					)
 				)
 			end
 		end
 	end
-	-- Groups.build has only those that update, and no wall.
-	for _, team in Team.all do
-		local data = Vars.state.teams:getOrNull(team)
-		if data ~= nil then
-			for n, build in data.buildings do
-				if n % 256 == 0 then
-					Threads.rest()
-				end
-				lay(build)
-			end
-		end
-	end
-	self.counts = counts
+	laying.laid = till
+	return till == #builds
+end
+
+-- The picture is there from here on.
+local function show(self: Overview)
 	if self.texture ~= nil then
 		self.texture:dispose()
 	end
-	self.texture = Texture.new(pixmap)
+	self.texture = Texture.new((self.laying :: any).pixmap)
 	self.texture:setFilter(Texture.TextureFilter.linear)
 	self.region = TextureRegion.new(self.texture)
+	self.laying = nil
+end
+
+function Overview.begin(self: Overview)
+	self:prepare()
+	lay(self, math.huge)
+	show(self)
 end
 
 -- The buildings in the squares from left to right and bottom to top.
@@ -371,12 +397,17 @@ function Overview.frame(self: Overview, renderer: any)
 		if not self:far() then
 			-- One that starts is as near as ever. The picture is made until it isn't.
 			camera.detail, renderer.overview = nil, nil
-			self:prepare(math.max(1, Time.delta))
-			if self.made < tiles.height then
+			local ticks = math.max(1, Time.delta)
+			if self.tiles ~= tiles or self.made < tiles.height then
+				self:prepare(ticks)
+				return
+			elseif not lay(self, math.ceil(ticks * LAID)) then
 				return
 			end
+			show(self)
+		else
+			self:begin()
 		end
-		self:begin()
 		-- All that is seen was drawn before.
 		local left, bottom, right, top = squaresFor(self, camera.width, camera.height)
 		self.has = if left ~= nil and not self:far()
@@ -396,7 +427,7 @@ function Overview.finish(self: Overview, renderer: any?)
 	if self.texture ~= nil then
 		self.texture:dispose()
 	end
-	self.texture, self.region, self.has = nil, nil, nil
+	self.texture, self.region, self.laying, self.has = nil, nil, nil, nil
 	self.tiles, self.made, self.ground = nil, 0, buffer.create(0)
 	table.clear(self.known)
 	table.clear(self.counts)

@@ -540,6 +540,7 @@ function Stage.game(self: Stage)
 			glides:adopt(list, now)
 			self.shown = now
 			view.slow = self.pace ~= nil and self.pace.sliced
+			view.calm = renderer.overview ~= nil
 			local seen = view:show(list, Core.graphics:getWidth(), self.last.margin)
 			self.bound = self.pace ~= nil and edged()
 			if seen ~= nil and self.bound then
