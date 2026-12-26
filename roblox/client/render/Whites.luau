@@ -93,7 +93,7 @@ local function work(self: Whites)
 			kept.range = whiten(image)
 			kept.image = image
 			self.made += 1
-			if os.clock() - since > Breaks.shareOf(0, length) then
+			if os.clock() - since >= Breaks.shareOf(0, length) then
 				-- Whoever asks in this frame waits for the next one.
 				length = task.wait() or 0
 				since = os.clock()

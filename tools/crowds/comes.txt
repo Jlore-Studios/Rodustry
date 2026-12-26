@@ -62,15 +62,30 @@ module("arc/Events").run(module("game/EventType").Trigger.update, function()
 end)
 -- Studio's 277 in view: mace 106, nova 68, dagger 38, atrax 33, fortress 32.
 local KINDS = { "mace", "nova", "mace", "atrax", "mace", "nova", "dagger", "fortress", "mace", "nova", "dagger" }
-for i = 0, 399 do
-	local far = 84 + i * 0.16
+local FROM, TO = 84, 148
+local units = {}
+local function come(i, far)
 	local x, y = along(far)
 	local unit = Vars.content:unit(KINDS[i % #KINDS + 1]):spawn(rules.waveTeam, (x + i % 3 - 1) * 8, (y + i % 5 / 2 - 1) * 8)
 	unit.health = unit.maxHealth
 	-- The mode has it walk the path from there.
 	module("arc/Events").fire(module("game/EventType").UnitSpawnEvent.new(unit))
 	unit.controller.along, unit.controller.mark = far * 8, far * 8
+	units[i] = unit
 end
+for i = 0, 399 do
+	come(i, FROM + i * 0.16)
+end
+-- Whoever has come through goes, and another comes after the last: there are as many for as long as it is looked at.
+module("arc/Events").run(module("game/EventType").Trigger.update, function()
+	for i = 0, 399 do
+		local unit = units[i]
+		if unit.controller.along > TO * 8 then
+			unit:remove()
+			come(i, FROM)
+		end
+	end
+end)
 ]])
 pass(30)
 minute("a crowd comes", tonumber(env.SECONDS) or 120)

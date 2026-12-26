@@ -12,6 +12,7 @@ local AssetService = game:GetService("AssetService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Assets = require("./Assets")
+local Breaks = require("../Breaks")
 local ChunkGrid = require("./ChunkGrid")
 local Editable = require("./Editable")
 local Sources = require("./Sources")
@@ -28,8 +29,9 @@ local TILE = 8
 local THICKNESS = 0.001
 -- A sprite's color if it has its image's own, but for the lowest bit of its alpha, which a color as a float loses.
 local WHITE, LOST = 0xffffffff, 0x01000000
--- How many sprites to draw before a frame gets to go by.
-local AT_ONCE = 500
+-- How many sprites to draw before a frame gets to go by. Where a frame is longer than LONG, in seconds, it has as many of those as go into a
+-- part of it (Breaks.shareOf): there are few of them, and the camera moves on over ground that isn't there yet.
+local AT_ONCE, LONG = 500, 1 / 40
 
 -- How many canvases there are at most, while each can be given back.
 local CANVASES = 6
@@ -117,7 +119,7 @@ end
 
 -- Draws finished draw lists into an image, one over the other, over what it had. Its top left is at (left, top) of the
 -- world, and sharp is how many of its pixels go to a unit. Yields when it meets a sprite for the first time, and calls
--- pause now and then. Returns whether some sprite has an image that can't be read.
+-- pause now and then, which can say how long that frame was. Returns whether some sprite has an image that can't be read.
 function FloorBaker.paint(
 	image: EditableImage,
 	lists: { any },
@@ -126,10 +128,11 @@ function FloorBaker.paint(
 	sharp: number,
 	assets: Assets.Assets,
 	sources: Sources.Sources,
-	pause: (() -> ())?,
+	pause: (() -> number?)?,
 	order: { number }?
 ): boolean
 	local lost, drawn = false, 0
+	local since, length = os.clock(), 0
 	image:DrawRectangle(Vector2.zero, image.Size, Color3.new(), 1, Enum.ImageCombineType.Overwrite)
 	-- Upstream's Blending.normal. Roblox's AlphaBlend would leave holes in the floor under each half clear pixel.
 	local how = { CombineType = Enum.ImageCombineType.BlendSourceOver, SamplingMode = Enum.ResamplerMode.Pixelated }
@@ -176,8 +179,13 @@ function FloorBaker.paint(
 				how
 			)
 			drawn += 1
-			if pause ~= nil and drawn % AT_ONCE == 0 then
-				pause()
+			if
+				pause ~= nil
+				and drawn % AT_ONCE == 0
+				and os.clock() - since >= (if length > LONG then Breaks.shareOf(0, length) else 0)
+			then
+				length = pause() or 0
+				since = os.clock()
 			end
 		end
 	end
