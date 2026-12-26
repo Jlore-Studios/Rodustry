@@ -286,14 +286,41 @@ A player sees the crowd fill up over 4 or 5 pictures in place of a picture that 
   | no units' update at all, they stand | 9.05 8.02 8.75 | 8.6 | 31 less, much of it since nothing moves on the screen |
   | no turrets | 14.95 11.86 12.87 | 13.2 | nothing |
 
-  So a client needs nearly all that is left. The 7 in 100 are what is seen and heard, and a way that keeps that has been built twice: under 1 in 100 (clientunits) and 3 (thin). By function, of 17.5 ms with the profile on: `UnitSteps.step` 2.6 with
+  So a client needs nearly all that is left, but not in every frame: see "Units that stroll". The 7 in 100 are what is seen and heard, and a way that keeps that has been built twice: under 1 in 100 (clientunits) and 3 (thin). By function, of 17.5 ms with the profile on: `UnitSteps.step` 2.6 with
   all it calls for 227 units, `FarUnits.update` by itself 0.5, `UnitSteps.of` 0.24, gliding 0.16. The rest of the update is turrets that look for a target, 0.9, and without them the next one who asks pays for the same lists.
 - A round differs from the next by up to 7 in 100 here, so of these rows only what is far apart says something.
 
+## Units that stroll: what a client needs of the units' update
+
+`lane/smallclient-06-entities`. Of a settled crowd's 400 units all that aren't insects are calm: nothing fades or cools down on them, and all that they do in a frame is glide and walk. In a frame that draws nothing nobody sees that. So
+`FarUnits` leaves such a unit alone in it: no glide, no step, one comparison. In the frame that draws it goes and walks for both frames at once (`UnitSteps.stroll`). Where it is only goes by the clock, so it is where it always was in each picture.
+The rest of its update comes every 12 ticks (`FarUnits.CALM`), or in the next frame if something happened to it. Far units go the same way, every 24. `FarUnits.CALM = 0` is as before, while the game runs. Where fewer than every other
+frame draws (`Slow`, `Behind`) nothing changes, since calm units waited there already.
+
+What had to be right, each with a spec in `UnitSteps.spec` that fails without it:
+
+- **A snapshot** has a unit glide on from where it is: `NetClient.hears` has one that was passed over catch up first.
+- **A picture that nobody expected**, after a press: `Stage` has all of them catch up (`FarUnits.settle`).
+- **A turret's aim** takes `deltaX` for one frame's way. After a frame without any it would be two: `stroll` scales it.
+- **A first shot, and a status,** are asked for in the frame that passes over, or they come a picture later.
+- **The walk.** The others walk in a frame what they went in the last, a stroller what it goes now. So one that begins has a frame's way more to walk, and one that stops a frame's less, or it drifts, 4 units in 200 frames.
+- **`hitTime` below 0** is read after all (`damageContinuous`): `UnitSteps.wake` takes off what is owed. The way of before had that fault too: a unit that began to burn flashed late.
+- **Whether a unit is calm** isn't asked of one that shoots, and of the others once in `CALM` ticks. Asked after each step it made a fight's units 15 in 100 dearer.
+
+The switch in turns within one run, 1920x1080, two runs beside each other with the order turned around, five rounds of 80 frames each. Every round's units are cheaper than each of the other way's:
+
+| ms a frame | the units, before | now | all, before | now |
+|---|---|---|---|---|
+| crowd of 401, 25 fps | 2.55 | 2.06 | 12.40 | 11.94 |
+| crowd of 401, 60 fps | 2.04 | 1.47 | 10.46 | 9.79 |
+| usual fight (121 units), 60 fps, four rounds | 0.60 | 0.44 | 4.66 | 4.31 |
+| a fight in survival where nearly all shoot, twelve rounds | 0.71 | 0.75 | 5.70 | 5.65 |
+
+Tried and left out: a calm unit that walks in every frame and has the rest every 12 ticks (2 to 3 in 100 of the units, 0.05 ms), and `CALM = 24` (0.2 ms more, but one on foot could cross a shock mine without its lightning).
+
 ## Where it stands
 
-The two bundles are in main (#707, #713). The first minutes of a crowd are in batch 46 (#719), and `lane/smallclient-05-dear` (#724, batch 47) and `lane/smallclient-07-arrivals` have what came after it. `lane/smallclient-06-entities` is the other half of the last question, units
-that need no update in a frame that draws nothing. There is no third bundle: with both in, a profile by function of the crowd has nothing left
+The two bundles are in main (#707, #713). The first minutes of a crowd are in batch 46 (#719), and `lane/smallclient-05-dear` (#724, batch 47) and `lane/smallclient-07-arrivals` have what came after it. `lane/smallclient-06-entities` has the units that stroll. There is no third bundle: with both in, a profile by function of the crowd has nothing left
 above 0.7 in 100 that a small change could take, and of sector 27 only what the table above says.
 
 `tools/bases/flight.txt` is the flight over sector 27 for `tools/frame/pair.sh`.
