@@ -238,7 +238,11 @@ local function updateAwake(self: EntityGroup, idle: Idle.Idle, filter: Filter?)
 				self.indexField += 1
 				continue
 			end
-			if check == nil and till <= clock and Idle.more(idle, item, place) then
+			if
+				check == nil
+				and till <= clock
+				and ((filter == nil and Idle.lapse(idle, item, place)) or Idle.more(idle, item, place))
+			then
 				self.indexField += 1
 				continue
 			end
