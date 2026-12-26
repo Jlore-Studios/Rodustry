@@ -15,6 +15,12 @@
 -- shoots, was hit, healed or shielded, has a status, or its repair field is due (UnitSteps.calm, stirred). So has one that the player points at
 -- or has selected, one with an insect's legs, and any weapon that doesn't rest.
 --
+-- Where every other frame draws the world, a calm unit strolls: in the frame that draws, it goes and walks, for both frames, and in the one between
+-- nothing is done with it at all. Where it is only goes by the clock, so it is where it always was in each picture. It has the rest of its
+-- update every CALM ticks, or as soon as something happens to it. So has one that is far, every SPAN ticks. Who asks for one's place in between
+-- without a picture (a turret that aims, the small map) has that of the last. Two have to know better, and have it catch up before: a snapshot, from
+-- whose place on it glides (catch, NetClient.hears), and a picture that nobody expected, as after a press (settle, Stage).
+--
 -- One that shoots may wait for one frame, as a turret does (src/view/Turrets), but is never far: its shot comes in the next, and
 -- it shoots as often. Always updated: what builds, mines or falls, a player's own unit, all units of a server or of a world of
 -- one's own, and in view also what draws a trail, holds a beam, or reloads so fast that a long frame would swallow shots. The player's own
@@ -40,12 +46,27 @@ FarUnits.MARGIN = 32
 
 -- Whether calm units wait for the picture, and all repair fields of a frame ask only once who is hurt. It can change while the game runs.
 FarUnits.ONCE = true
+-- For how many ticks a unit in view that strolls goes without the rest of its update. Less than one on foot needs for a tile, so that it is on
+-- each that it crosses. 0: none strolls, to compare. It can change while the game runs.
+FarUnits.CALM = 12
 -- How far from what the player points at a unit still counts, as PlacementFragment.hovered has it.
 local POINTED = 5
 
 -- far: whether it was out of view when it last went without. calm: UnitSteps.calm, after its last step. off: whether that was in a frame in
--- which those that aren't calm had none.
-type Owed = { ticks: number, x: number, y: number, far: boolean, calm: boolean, off: boolean }
+-- which those that aren't calm had none. strolls: what is known of its type if it does since then, and who had it. late: whether it is due.
+-- walked: how far it has gone.
+type Owed = {
+	ticks: number,
+	x: number,
+	y: number,
+	far: boolean,
+	calm: boolean,
+	off: boolean,
+	strolls: any,
+	controller: any,
+	late: boolean,
+	walked: number,
+}
 
 -- What the far units haven't had yet, and the tables of those that have.
 local owes: { [any]: Owed } = setmetatable({}, { __mode = "k" }) :: any
@@ -60,6 +81,11 @@ local selected: { [any]: boolean }? = nil
 local turn, turnTicks = true, 0
 -- For how long they have waited after this frame.
 local lagging = 0
+-- Whether units stroll in this frame. Which update this is: a unit's `passes` is the one in which it was found that nothing has to be done with it in the next.
+local strolling, serial = false, 0
+-- Whether this update and the one before passed over those, and for how long that was.
+local passing, passTicks = false, 0
+local passed, passedTicks = false, 0
 
 local function busy(unit: any): boolean
 	return unit.isShooting
@@ -125,7 +151,18 @@ end
 local function owedOf(unit: any): Owed
 	local owed = owes[unit]
 	if owed == nil then
-		owed = { ticks = 0, x = 0, y = 0, far = false, calm = false, off = false }
+		owed = {
+			ticks = 0,
+			x = 0,
+			y = 0,
+			far = false,
+			calm = false,
+			off = false,
+			strolls = nil,
+			controller = nil,
+			late = false,
+			walked = 0,
+		} :: Owed
 		owes[unit] = owed
 	end
 	return owed :: Owed
@@ -162,6 +199,91 @@ local function idles(unit: any, ticks: number): boolean
 		and (selected == nil or not selected[unit])
 end
 
+-- How long this update's frame is, and the one before if that passed over a unit.
+local function since(unit: any, delta: number): number
+	return if passed and unit.passes == serial - 2 then delta + passedTicks else delta
+end
+
+-- Before the rest of the update of a unit that strolled, whose legs have walked: how far it is to the next dust.
+local function dust(unit: any, kind: any, owed: Owed)
+	if kind.stride ~= nil and unit.elevation < 0.001 then
+		unit.splashTimer += owed.walked
+	end
+	owed.walked = 0
+end
+
+-- A unit that strolled has its updates as the others do from here on. The last frame's way counts twice, as one that begins to stroll has one
+-- frame's less.
+local function stop(unit: any, owed: Owed, delta: number)
+	owed.ticks += since(unit, delta) - delta
+	dust(unit, owed.strolls, owed)
+	owed.strolls, owed.late, owed.x, owed.y = nil, false, 0, 0
+end
+
+-- Whether a unit strolls from here on: it does nothing, and isn't heard by itself, which it would have to say in each frame.
+local function begin(unit: any, kind: any, owed: Owed, inView: boolean)
+	owed.strolls = if not (kind.loud or kind.loudWeapons)
+			and (if inView then owed.calm else not unit.isShooting)
+		then kind
+		else nil
+	owed.controller, owed.late, owed.walked = unit.controller, false, 0
+end
+
+-- The frame of a unit that strolls, unless it is passed over.
+local function stroll(unit: any, kind: any, owed: Owed, delta: number)
+	local span = since(unit, delta)
+	local ticks = owed.ticks + span
+	owed.walked += UnitSteps.stroll(unit, kind, delta / span)
+	local x, y, half = unit.x, unit.y, kind.half
+	local inView = x + half > left and x - half < right and y + half > bottom and y - half < top
+	local period = if inView then FarUnits.CALM else FarUnits.SPAN
+	local late = owed.late or (clock - span + unit.id) // period ~= (clock + unit.id) // period
+	local comes = inView and owed.far
+	local stirs = if inView then not idles(unit, ticks) else unit.isShooting
+	owed.far = not inView
+	if not (comes or (turn and (late or stirs))) then
+		owed.ticks, owed.late = ticks, late
+		if not (turn or late or stirs) then
+			unit.passes = serial
+		end
+		return
+	end
+	if stirs and not comes and ticks ~= turnTicks then
+		-- As in steps().
+		UnitSteps.wake(unit, ticks - turnTicks)
+		ticks = turnTicks
+	end
+	dust(unit, kind, owed)
+	local dx, dy = unit.deltaX, unit.deltaY
+	Time.delta, unit.deltaX, unit.deltaY = ticks, 0, 0
+	local resting = UnitSteps.step(unit, kind)
+	Time.delta, unit.deltaX, unit.deltaY = delta, dx, dy
+	owed.ticks, owed.off, owed.calm = 0, false, inView and UnitSteps.calm(unit, kind, resting)
+	begin(unit, if UnitSteps.of(unit) == kind then kind else { loud = true }, owed, inView)
+end
+
+-- Before a unit takes its place from a snapshot, or is shown: if it was passed over in the last update, it is where it would have been without that.
+function FarUnits.catch(unit: any)
+	if not passing or unit.passes ~= serial - 1 then
+		return
+	end
+	unit.passes = nil
+	local owed = owes[unit]
+	if owed ~= nil and owed.strolls ~= nil then
+		owed.ticks += passTicks
+		owed.walked += UnitSteps.stroll(unit, owed.strolls, 1)
+	end
+end
+
+-- The same for all, before a picture in a frame of which nobody knew that it would have one.
+function FarUnits.settle()
+	if passing then
+		for _, unit in Groups.unit do
+			FarUnits.catch(unit)
+		end
+	end
+end
+
 -- Whether a unit has the short update (src/view/UnitSteps), or only moves, in this frame.
 local function steps(unit: any, kind: any, due: boolean, waits: boolean?, rests: boolean?, sound: any, delta: number)
 	local half = kind.half
@@ -169,6 +291,9 @@ local function steps(unit: any, kind: any, due: boolean, waits: boolean?, rests:
 	local x, y = unit.x, unit.y
 	local inView = x + half > left and x - half < right and y + half > bottom and y - half < top
 	local owed = owes[unit]
+	if owed ~= nil and owed.strolls ~= nil then
+		stop(unit, owed, delta)
+	end
 	local indebted = owed ~= nil and owed.ticks > 0
 	local ticks = if owed ~= nil then owed.ticks + delta else delta
 	local now
@@ -197,9 +322,12 @@ local function steps(unit: any, kind: any, due: boolean, waits: boolean?, rests:
 			owed.ticks, owed.x, owed.y = 0, 0, 0
 		end
 		local resting = UnitSteps.step(unit, kind)
-		if rests ~= nil and inView and kind.calm then
+		if (rests ~= nil or strolling) and kind.calm then
 			local own = owed or owedOf(unit)
-			own.calm, own.far, own.off = UnitSteps.calm(unit, kind, resting), false, not turn
+			own.calm, own.far, own.off = inView and UnitSteps.calm(unit, kind, resting), not inView, not turn
+			if strolling then
+				begin(unit, kind, own, inView)
+			end
 		elseif owed ~= nil then
 			owed.calm, owed.off = false, false
 		end
@@ -229,6 +357,9 @@ end
 -- The same for one that has upstream's update.
 local function other(unit: any, due: boolean, waits: boolean?, sound: any, delta: number)
 	local owed = owes[unit]
+	if owed ~= nil and owed.strolls ~= nil then
+		stop(unit, owed, delta)
+	end
 	local indebted = owed ~= nil and owed.ticks > 0
 	local inView = near(unit)
 	if delta > LongFrames.PART and unit:isLocal() then
@@ -279,7 +410,11 @@ function FarUnits.update(waits: boolean?, rests: boolean?)
 	end
 	turn, turnTicks = not waits or lagging > 0, lagging + delta
 	lagging = if turn then 0 else turnTicks
-	if rests ~= nil then
+	strolling = FarUnits.ONCE and FarUnits.CALM > 0 and rests == nil
+	serial += 1
+	passed, passedTicks = passing, passTicks
+	passing, passTicks = strolling and turn, delta
+	if rests ~= nil or strolling then
 		attend()
 	end
 	UnitSteps.begin(FarUnits.ONCE)
@@ -287,9 +422,25 @@ function FarUnits.update(waits: boolean?, rests: boolean?)
 	local array = units.array
 	units.indexField = 0
 	while units.indexField < array.size do
+		local unit = array.items[units.indexField + 1]
+		if passing and unit.passes == serial - 1 then
+			units.indexField += 1
+			continue
+		end
 		-- No unit is half updated here.
 		Threads.slice()
-		local unit = array.items[units.indexField + 1]
+		local owed = owes[unit]
+		if
+			strolling
+			and owed ~= nil
+			and owed.strolls ~= nil
+			and not unit.dead
+			and unit.controller == owed.controller
+		then
+			stroll(unit, owed.strolls, owed, delta)
+			units.indexField += 1
+			continue
+		end
 		-- Each at its own time, so that every frame has as many.
 		local due = (before + unit.id) // SPAN ~= (clock + unit.id) // SPAN
 		local kind = UnitSteps.of(unit)
