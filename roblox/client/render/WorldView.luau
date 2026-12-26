@@ -43,6 +43,7 @@ local Bursts = require(rodustry:WaitForChild("view"):WaitForChild("Bursts")) :: 
 local Bodies = require(rodustry:WaitForChild("view"):WaitForChild("Bodies")) :: any
 local Sheets = require(rodustry:WaitForChild("view"):WaitForChild("Sheets")) :: any
 local Coming = require(rodustry:WaitForChild("view"):WaitForChild("Coming")) :: any
+local Load = require(rodustry:WaitForChild("view"):WaitForChild("Load")) :: any
 local Strides = require(rodustry:WaitForChild("view"):WaitForChild("Strides")) :: any
 
 local WorldView = {}
@@ -56,6 +57,8 @@ WorldView.comes = nil :: number?
 -- Whether a sprite takes a part that has its size already, before one that must be told a new one (SpriteFrame's ofSize): read in every
 -- frame. False as to compare.
 WorldView.SIZES = true
+-- From which load on (src/view/Load) a crowd's legs glide in every second frame only. math.huge: never. It can change while the game runs.
+WorldView.TRAILS = 0.5
 
 -- Whether the sheets of the types that come are painted before they are seen (src/view/Coming), with WorldView.jumps: read in every frame.
 WorldView.EARLY = true
@@ -370,6 +373,7 @@ function WorldView.show(self: WorldView, list: any, width: number, margin: numbe
 	local right, top = left + seen.width, bottom + seen.height
 	self.sprites.comes = WorldView.comes
 	self.sprites.sized = WorldView.SIZES
+	self.sprites.trails = Load.level >= WorldView.TRAILS
 	self.sprites.parted = Core.camera.detail ~= nil
 	self.sprites:show(list, left, bottom, right, top, width / seen.width, margin)
 	local detail = Core.camera.detail

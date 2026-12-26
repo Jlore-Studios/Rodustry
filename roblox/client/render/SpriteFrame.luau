@@ -38,6 +38,8 @@ SpriteFrame.__index = SpriteFrame
 
 -- How many steps to take between two calls of rest.
 local REST = 2048
+-- The texture of a sheet of legs (src/view/Strides).
+local LEGS = "\0stride"
 
 -- A sprite, and what the backend was last told about it.
 type Slot = {
@@ -369,7 +371,17 @@ export type SpriteFrame = typeof(setmetatable(
 		owner: number,
 		ownedCount: number,
 		ownedSlots: { Slot },
+		-- Below 0 for one that trails (glide).
 		ownedBy: { number },
+		-- Whether the legs of a crowd, which lie under its bodies, glide in every second frame only. The caller sets it.
+		trails: boolean,
+		-- How many of the last frame's do, how many frames glided since, and how far each entity's legs are behind it, and go now.
+		trailing: number,
+		glided: number,
+		behindX: { number },
+		behindY: { number },
+		legsX: { number },
+		legsY: { number },
 		-- Whether a sprite looks for one that has its size already (ofSize), and those that wait for what the others leave
 		-- (settle): their pools, and WAIT numbers of each.
 		sized: boolean,
@@ -533,6 +545,13 @@ function SpriteFrame.new(backend: Backend.Backend, options: Options?): SpriteFra
 		ownedCount = 0,
 		ownedSlots = {},
 		ownedBy = {},
+		trails = false,
+		trailing = 0,
+		glided = 0,
+		behindX = {},
+		behindY = {},
+		legsX = {},
+		legsY = {},
 		entityCount = 0,
 		entities = {},
 		entityX = {},
@@ -2035,6 +2054,12 @@ local function take(self: SpriteFrame, list: any)
 	for n = #self.entities, list.owned + 1, -1 do
 		self.entities[n] = nil
 	end
+	self.glided = 0
+	if self.trailing > 0 then
+		for n = 1, list.owned do
+			self.behindX[n], self.behindY[n] = 0, 0
+		end
+	end
 	for n = #self.ownedSlots, self.ownedCount + 1, -1 do
 		self.ownedSlots[n], self.ownedBy[n] = nil :: any, nil :: any
 	end
@@ -2171,6 +2196,8 @@ end
 -- For a frame that draws nothing: each sprite of the last one's that an entity owns goes as far as the entity went since it
 -- drew it. It keeps its level, its turn and its look. xs and ys: where the entities are to be shown, by their numbers in the
 -- list, if that isn't where they are (Glides).
+--
+-- Of a crowd whose legs trail (trails), half of them go in one frame, as far as they are behind, and the other half in the next.
 function SpriteFrame.glide(self: SpriteFrame, xs: { number }?, ys: { number }?)
 	local entities, fromX, fromY, still = self.entities, self.entityX, self.entityY, self.still
 	local ways, ups = self.wentX, self.wentY
@@ -2190,6 +2217,25 @@ function SpriteFrame.glide(self: SpriteFrame, xs: { number }?, ys: { number }?)
 			fromX[n], fromY[n] = x, y
 		else
 			ways[n], ups[n] = 0, 0
+		end
+	end
+	local legsX, legsY = self.legsX, self.legsY
+	if self.trailing > 0 then
+		local behindX, behindY, glided = self.behindX, self.behindY, self.glided + 1
+		self.glided = glided
+		for n = 1, self.entityCount do
+			local dx, dy = ways[n], ups[n]
+			if (dx + dy) * 0 ~= 0 then
+				dx, dy = 0, 0
+			end
+			dx += behindX[n]
+			dy += behindY[n]
+			if (n + glided) % 2 == 0 then
+				legsX[n], legsY[n], behindX[n], behindY[n] = dx, dy, 0, 0
+				went = went or dx ~= 0 or dy ~= 0
+			else
+				legsX[n], legsY[n], behindX[n], behindY[n] = 0, 0, dx, dy
+			end
 		end
 	end
 	if not went then
@@ -2215,7 +2261,12 @@ function SpriteFrame.glide(self: SpriteFrame, xs: { number }?, ys: { number }?)
 	end
 	for n = 1, self.ownedCount do
 		local owner = by[n]
-		local dx, dy = ways[owner], ups[owner]
+		local dx, dy
+		if owner < 0 then
+			dx, dy = legsX[-owner], legsY[-owner]
+		else
+			dx, dy = ways[owner], ups[owner]
+		end
 		if (dx ~= 0 or dy ~= 0) and (dx + dy) * 0 == 0 then
 			local slot = slots[n]
 			local x, y = slot.x + dx, slot.y + dy
@@ -2940,6 +2991,8 @@ local function showFile(self: SpriteFrame, file: any, left: number, bottom: numb
 		-- A sheet has one always.
 		local pool = (quick :: Quick).pool
 		local slots, used = pool.slots, pool.used
+		-- Whether they are legs that trail.
+		local trails = self.trails and first.texture.name == LEGS
 		-- How much of a turn shows.
 		local turnStill = math.max(STILL_TURN, stillTurn / (width + height))
 		for i = from, to do
@@ -2969,7 +3022,10 @@ local function showFile(self: SpriteFrame, file: any, left: number, bottom: numb
 			local owner = owners[i]
 			if owner ~= 0 then
 				owned += 1
-				ownedSlots[owned], ownedBy[owned] = slot, owner
+				ownedSlots[owned], ownedBy[owned] = slot, if trails then -owner else owner
+				if trails then
+					self.trailing += 1
+				end
 			end
 			local dw, dh = slot.width - width, slot.height - height
 			if dw > still or dw < -still or dh > still or dh < -still then
@@ -3390,7 +3446,7 @@ function SpriteFrame.draw(
 	levels:within(left - beside, bottom - beside, right + beside, top + beside)
 	levels:clear(base)
 	self.moves = 0
-	self.owner, self.ownedCount = 0, 0
+	self.owner, self.ownedCount, self.trailing = 0, 0, 0
 	for _, pool in self.order do
 		pool.last = pool.used
 		pool.used = 0

@@ -91,12 +91,16 @@ function sparks.see(frame: any, list: any, pixels: number)
 	local solid = {}
 	for n = 1, frame.ownedCount do
 		local slot = frame.ownedSlots[n]
-		if slot.alpha > 0.95 and slot.rotation % 90 == 0 and string.sub(byOwner[frame.ownedBy[n]], 1, 3) == "Fx." then
+		if
+			slot.alpha > 0.95
+			and slot.rotation % 90 == 0
+			and string.sub(byOwner[math.abs(frame.ownedBy[n])], 1, 3) == "Fx."
+		then
 			table.insert(solid, slot)
 		end
 	end
 	for n = 1, frame.ownedCount do
-		local slot, owner = frame.ownedSlots[n], frame.ownedBy[n]
+		local slot, owner = frame.ownedSlots[n], math.abs(frame.ownedBy[n])
 		local name = byOwner[owner]
 		local row = rowOf(name)
 		if not seen[owner] then

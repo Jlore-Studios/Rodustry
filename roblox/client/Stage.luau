@@ -56,6 +56,8 @@ Stage.__index = Stage
 Stage.RESTS = true
 -- Whether cells of sheets are shown in files (DrawList.File): off, each is a sprite like any other.
 Stage.FILES = true
+-- From which load on (src/view/Load) turrets look for better targets as seldom as on a client that is far too late (Turrets.late).
+Stage.LATE = 0.5
 
 -- How the world was drawn: by which renderer and of which world, where the camera was and how large its view, and how far
 -- outside that it was drawn too, which is how far the camera may go before it is drawn again.
@@ -397,7 +399,7 @@ function Stage.between(self: Stage, seconds: number, at: number)
 		Slow.frame(seconds, typical, apart)
 		Longer.frame(apart)
 		Ease.frame(seconds, typical, apart)
-		Turrets.late = Longer.longest() == Longer.LONGEST
+		Turrets.late = Longer.longest() == Longer.LONGEST or Load.level >= Stage.LATE
 		if pace ~= nil and pace.longest ~= nil then
 			pace.longest = Longer.longest()
 		end

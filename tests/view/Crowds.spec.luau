@@ -646,6 +646,67 @@ return keep({ Core, Vars, DrawList, Draw, Reach }, {
 		end)
 	end,
 
+	["legs that trail are where their bodies went after every second frame, and never further behind than one frame's way"] = function()
+		world(function(rigs)
+			local units = spawn(Vars.content:unit("dagger"), 6)
+			local sprites = rigs.crowd.sprites
+			sprites.trails = true
+			for _ = 1, 30 do
+				draw(rigs.crowd, units)
+			end
+			assert.equal(sprites.trailing, 6)
+			assert.equal(sprites.ownedCount, 12)
+			local backend = sprites.backend
+			-- Three pictures, with an odd number of frames between them: what was behind isn't made up for twice.
+			for _ = 1, 3 do
+				local from, xs, ys = {}, {}, {}
+				for n, unit in units do
+					xs[n], ys[n] = unit.x, unit.y
+				end
+				for k = 1, sprites.ownedCount do
+					from[k] = { sprites.ownedSlots[k].sprite.x, sprites.ownedSlots[k].sprite.y }
+				end
+				for frame = 1, 5 do
+					for n in units do
+						xs[n] += n
+						ys[n] -= 1
+					end
+					local calls = backend.calls.moved
+					sprites:glide(xs, ys)
+					-- All bodies, and half of the legs.
+					assert.equal(backend.calls.moved - calls, 6 + 3)
+					for k, was in from do
+						local sprite, by = sprites.ownedSlots[k].sprite, sprites.ownedBy[k]
+						local n = math.abs(by)
+						local behind = if by < 0 and (n + frame) % 2 ~= 0 then 1 else 0
+						assert.near(sprite.x, was[1] + n * (frame - behind), 1e-6)
+						assert.near(sprite.y, was[2] - (frame - behind), 1e-6)
+					end
+				end
+				-- They stand still: those that are behind arrive, and nobody moves after that.
+				sprites:glide(xs, ys)
+				local calls = backend.calls.moved
+				sprites:glide(xs, ys)
+				assert.equal(backend.calls.moved, calls)
+				for k, was in from do
+					local n = math.abs(sprites.ownedBy[k])
+					assert.near(sprites.ownedSlots[k].sprite.x, was[1] + n * 5, 1e-6)
+				end
+				for n in units do
+					xs[n] += 1
+				end
+				sprites:glide(xs, ys)
+				for n, unit in units do
+					unit.x, unit.y = xs[n], ys[n]
+				end
+				draw(rigs.crowd, units)
+			end
+			sprites.trails = false
+			draw(rigs.crowd, units)
+			assert.equal(sprites.trailing, 0)
+		end)
+	end,
+
 	["nobody is held once a picture is drawn, and the next world has none of the last one's"] = function()
 		world(function(rigs)
 			local units = spawn(Vars.content:unit("dagger"), 6)
