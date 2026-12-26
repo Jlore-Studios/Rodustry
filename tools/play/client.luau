@@ -127,6 +127,8 @@ local pixels = require("../../tests/roblox/pixels") :: any
 local spikes = require("../frame/spikes")
 local PixmapIO = require("../../src/core/arc/graphics/PixmapIO") :: any
 local players = require("../../tests/roblox/players")
+local SoundData = require("../../src/core/gen/SoundData") :: any
+local soundLengths = require("../sounds/made/lengths")
 local sounds = require("../../tests/roblox/sounds") :: any
 local Collapser = require("../../src/core/arc/scene/ui/layout/Collapser") :: any
 local Obj = require("../../src/core/java/Obj") :: any
@@ -215,6 +217,17 @@ for i, image in images do
 	end
 end
 world.replicated.RodustryImages = { value = string.match((lib.module(host, images, ids)), "%[%[\n(.*)%]%]") }
+-- SOUNDS=1 gives the place all of the game's effects, at their lengths. Without a pack a client starts none, and what that costs isn't seen.
+if process.env.SOUNDS ~= nil then
+	local pack = {}
+	for i, sound in SoundData.sounds do
+		local seconds = (soundLengths :: { [string]: number })[sound.name]
+		if seconds ~= nil then
+			table.insert(pack, `{string.match(sound.path, "^(.*)%.%w+$")} {1000 + i} 0 {seconds}`)
+		end
+	end
+	world.replicated.RodustrySounds = { value = table.concat(pack, "\n") }
+end
 local GameFiles = world.load("roblox/shared/GameFiles")
 -- tools/files makes the pictures of the maps. Without them the game does, which takes it a while.
 local function made(): { [string]: buffer }

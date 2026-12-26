@@ -1500,10 +1500,22 @@ local function sameTransform(a: { number }?, b: { number }?): boolean
 	return true
 end
 
--- What a call of hideFrom has the backend hide. Empty between them.
+-- What hideFrom has found and the backend hasn't heard of. Empty between frames.
 local hidden: { Backend.Sprite } = {}
+local hides = 0
+
+-- Hides that, by a call of its own: a call for each pool is several for a few sprites.
+local function hideFound(backend: Backend.Backend)
+	if hides > 0 then
+		(backend.hideAll :: any)(backend, hidden, hides)
+		table.clear(hidden)
+		hides = 0
+	end
+end
+
+-- Whoever calls it calls hideFound after the last pool, or hands `hidden` to the backend's move.
 local function hideFrom(self: SpriteFrame, pool: Pool, from: number, to: number)
-	local backend, count = self.backend, 0
+	local backend = self.backend
 	local hideAll = backend.hideAll
 	for n = from, to do
 		local slot = pool.slots[n]
@@ -1512,14 +1524,10 @@ local function hideFrom(self: SpriteFrame, pool: Pool, from: number, to: number)
 			if hideAll == nil then
 				backend:hide(slot.sprite)
 			else
-				count += 1
-				hidden[count] = slot.sprite
+				hides += 1
+				hidden[hides] = slot.sprite
 			end
 		end
-	end
-	if hideAll ~= nil and count > 0 then
-		hideAll(backend, hidden, count)
-		table.clear(hidden)
 	end
 end
 
@@ -2328,6 +2336,7 @@ function SpriteFrame.hide(self: SpriteFrame)
 	for _, pool in self.order do
 		hideFrom(self, pool, 1, pool.used)
 	end
+	hideFound(self.backend)
 end
 
 -- Shows an image as a texture's part has it.
@@ -3412,6 +3421,8 @@ function SpriteFrame.draw(
 			pool.idle += 1
 			if pool.idle > self.keep then
 				pool.idle = 0
+				-- They may be among them.
+				hideFound(backend)
 				for n = #pool.slots, pool.used + 1, -1 do
 					spare(backend, pool.slots[n].sprite)
 					pool.slots[n] = nil
@@ -3436,7 +3447,14 @@ function SpriteFrame.draw(
 	end
 
 	if self.moves > 0 then
-		backend:move(self.moved, self.placements, self.moves)
+		-- What goes away does so in the same call.
+		backend:move(self.moved, self.placements, self.moves, hidden, hides)
+		if hides > 0 then
+			table.clear(hidden)
+			hides = 0
+		end
+	else
+		hideFound(backend)
 	end
 	if self.made < made then
 		-- A frame that moved more than this one left its sprites there, and those that went are among them.
@@ -3945,6 +3963,27 @@ function SpriteFrame.wedges(self: SpriteFrame, shapes: { { number } }, color: nu
 			join(self, level, line[1], line[2], line[3], line[4], color, alpha)
 		end
 	end
+end
+
+-- Destroys at most so many sprites of one that shows nothing any more, for a host that has thousands to let go of. Gives how many more it could have:
+-- above 0 they are all gone, and destroy() has only the rest to do.
+function SpriteFrame.release(self: SpriteFrame, most: number): number
+	local backend = self.backend
+	for _, pool in self.order do
+		local slots = pool.slots
+		while #slots > 0 do
+			if most <= 0 then
+				return 0
+			end
+			backend:destroy((table.remove(slots) :: Slot).sprite)
+			self.made -= 1
+			most -= 1
+		end
+	end
+	for _, key in self.keptOrder do
+		most = self.kept[key].frame:release(most)
+	end
+	return most
 end
 
 -- Destroys every sprite. spares: others will be made soon (Backend.spare).
