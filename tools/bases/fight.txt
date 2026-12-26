@@ -22,7 +22,8 @@ for i = 0, 99 do
 end
 ]])
 look(520, 54)
-pass(90)
+-- WARM: more ticks before it is measured, for the sheets and images that a client makes at the start.
+pass(tonumber(env.WARM or "") or 90)
 print("units", Groups.unit:size(), "bullets", Groups.bullet:size(), "effects", Groups.effect:size(), "all", Groups.all:size(), "live", #(Groups.build.idle.only or {}))
 measure("the fight in the base", 60)
 print("units", Groups.unit:size(), "bullets", Groups.bullet:size(), "effects", Groups.effect:size(), "all", Groups.all:size(), "live", #(Groups.build.idle.only or {}))

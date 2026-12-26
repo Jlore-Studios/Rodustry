@@ -107,9 +107,12 @@ table.sort(clients, function(a: Client, _b: Client): boolean
 end)
 local before, now = clients[1], clients[2]
 local most, least = math.max(#before.times, #now.times), math.min(#before.times, #now.times)
-if least < most * 0.9 or least == 0 then
+if least == 0 then
 	print(`{#before.times} frames before and {#now.times} now: does the script measure?`)
 	process.exit(1)
+elseif least < most * 0.9 then
+	-- One of the game's frames that waits (Breaks) is several here, and when it does goes by the time. Both play as many ticks.
+	print(`{#before.times} frames before and {#now.times} now: only the time of all together says something`)
 elseif least ~= most then
 	-- A script goes on by the ticks, and work beside the frames can move those a little. The last ones have no other then.
 	print(
@@ -139,6 +142,21 @@ print(
 		"now takes %.3f of the time, by the middle one of the ratios, and %.3f by the means",
 		stats.percentile(ratios, 0.5),
 		stats.mean(now.times) / stats.mean(before.times)
+	)
+)
+local function sum(times: { number }): number
+	local all = 0
+	for _, took in times do
+		all += took
+	end
+	return all
+end
+print(
+	string.format(
+		"all frames together, for the same ticks: %.0f ms before and %.0f now, %.3f of it",
+		sum(before.times),
+		sum(now.times),
+		sum(now.times) / sum(before.times)
 	)
 )
 local parts = {}
