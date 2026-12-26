@@ -38,6 +38,7 @@ local Rect = require("../arc/math/geom/Rect")
 local Scl = require("../arc/scene/ui/layout/Scl")
 local Seq = require("../arc/struct/Seq")
 local Shaders: any = require("./Shaders")
+local Team = require("../game/Team")
 local Texture: any = require("../arc/graphics/Texture")
 local TextureRegion = require("../arc/graphics/g2d/TextureRegion")
 local Threads = require("../arc/util/Threads")
@@ -47,6 +48,7 @@ local Units = require("../entities/Units")
 local Vars: any = require("../Vars")
 
 local f32 = Num.f32
+local writeu32, byteswap = buffer.writeu32, bit32.byteswap
 local tilesize = Vars.tilesize
 
 local baseSize, updateInterval = 16, 2
@@ -77,7 +79,7 @@ export type MinimapRenderer = typeof(setmetatable(
 		emptied: number,
 		updateCounter: number,
 		-- With `later`: how many rows of the picture were gone through, or nil if it is whole, the row that was the first, and the colors that
-		-- tiles of the same kind have (colors).
+		-- tiles of the same kind have (painter).
 		made: number?,
 		first: number,
 		-- How many tiles it is behind, of less than a row.
@@ -180,9 +182,11 @@ end
 -- darkness that is black.
 local IDS, DARKS, BLACK = 4096, 8, 4
 
--- colorFor for a pass over many tiles, in which the rules stay as they are. Tiles of one kind have one color: `known` keeps it by all
--- that colorFor goes by. A block or a floor with a color of its own for each tile is asked.
-local function colors(known: { [number]: number }): (tile: any) -> number
+-- Paints a row of tiles into the picture, for a pass over many of them, in which the rules stay as they are. Tiles of one kind have one color:
+-- `known` keeps it by all that colorFor goes by. A block or a floor with a color of its own for each tile is asked.
+--
+-- In the row itself is what nearly all of them are, those without a building: it is that of `color` below, without its calls.
+local function painter(known: { [number]: number }, pixmap: any): (y: number) -> ()
 	local world, air = Vars.world, Blocks.air
 	local edge, high = world:edgeDarkness(), world:height()
 	local plain: { [any]: boolean } = {}
@@ -194,7 +198,7 @@ local function colors(known: { [number]: number }): (tile: any) -> number
 		end
 		return is
 	end
-	return function(tile: any): number
+	local function color(tile: any): number
 		local block, floor, overlay, real = tile:block(), tile:floor(), tile:overlay(), realBlock(tile)
 		if not (isPlain(real) and isPlain(floor) and isPlain(overlay)) then
 			return colorFor(tile)
@@ -218,12 +222,55 @@ local function colors(known: { [number]: number }): (tile: any) -> number
 		end
 		local kind = ((real.id * IDS + floor.id) * IDS + overlay.id) * 256 + tile:getTeamID()
 		kind = (kind * DARKS + dark) * 6 + shade * 2 + (if block == air then 1 else 0)
-		local color = known[kind]
-		if color == nil then
-			color = colorFor(tile)
-			known[kind] = color
+		local found = known[kind]
+		if found == nil then
+			found = colorFor(tile)
+			known[kind] = found
 		end
-		return color
+		return found
+	end
+	local array, wide = world.tiles.array, world.tiles.width
+	local pixels, derelict = pixmap.pixels, Team.derelict.id
+	return function(y: number)
+		local row, to = y * wide, (high - 1 - y) * wide * 4
+		local over = if y < high - 1 then row + wide else nil
+		-- The three of the tile before, and whether their kind alone says the color.
+		local block, floor, overlay: any = nil, nil, nil
+		local simple, kinds = false, 0
+		for x = 1, wide do
+			local tile = array[row + x]
+			local found: number? = nil
+			if tile.build == nil then
+				if tile.blockField ~= block or tile.floorField ~= floor or tile.overlayField ~= overlay then
+					block, floor, overlay = tile.blockField, tile.floorField, tile.overlayField
+					simple = isPlain(block) and isPlain(floor) and isPlain(overlay)
+					kinds = ((block.id * IDS + floor.id) * IDS + overlay.id) * 256 + derelict
+				end
+				if simple then
+					local dark = edge(x - 1, y)
+					if block ~= air and block:isDarkened(tile) then
+						dark = math.max(dark, tile.data)
+					end
+					if dark > BLACK then
+						dark = BLACK
+					end
+					if dark % 1 == 0 and dark >= 0 then
+						local shade, up = 0, if over ~= nil then array[over + x] else nil
+						if
+							block == air
+							and up ~= nil
+							and (if up.build == nil then up.blockField else realBlock(up)).solid
+						then
+							shade = 1
+						elseif floor.isLiquid and (up == nil or not up.floorField.isLiquid) then
+							shade = 2
+						end
+						found = known[(kinds * DARKS + dark) * 6 + shade * 2 + (if block == air then 1 else 0)]
+					end
+				end
+			end
+			writeu32(pixels, to + (x - 1) * 4, byteswap(found or color(tile)))
+		end
 	end
 end
 
@@ -237,7 +284,7 @@ local function makeRows(self: MinimapRenderer, most: number)
 	end
 	local count = math.max(most // width, 1)
 	local made = self.made :: number
-	local color = colors(self.known)
+	local paint = painter(self.known, pixmap)
 	local first = self.first
 	local rows = 0
 	while rows < count and made < height * 2 do
@@ -245,9 +292,7 @@ local function makeRows(self: MinimapRenderer, most: number)
 		local y = if made % 2 == 1 then first + (made + 1) // 2 else first - made // 2
 		made += 1
 		if y >= 0 and y < height then
-			for x = 0, width - 1 do
-				pixmap:set(x, pixmap.height - 1 - y, color(tiles:getn(x, y)))
-			end
+			paint(y)
 			rows += 1
 		end
 	end
@@ -266,7 +311,7 @@ end
 -- Whether the rows that are in the picture are all that the small map shows, and the large one isn't open. Half of them are on each side.
 local function covers(self: MinimapRenderer): boolean
 	local fragment = Vars.ui.minimapfrag
-	if fragment ~= nil and fragment:isShown() then
+	if fragment ~= nil and fragment:shown() then
 		return false
 	end
 	local half, height = baseSize * self.zoom + 1, Vars.world:height()
@@ -660,12 +705,10 @@ function MinimapRenderer.updateAll(self: MinimapRenderer)
 		self.first = Mathf.clamp(Core.camera.position.y // tilesize, 0, Vars.world:height() - 1)
 		return
 	end
-	local color = colors(self.known)
-	for _, tile in Vars.world.tiles do
-		if tile.x == 0 then
-			Threads.rest()
-		end
-		pixmap:set(tile.x, pixmap.height - 1 - tile.y, color(tile))
+	local paint = painter(self.known, pixmap)
+	for y = 0, Vars.world.tiles.height - 1 do
+		Threads.rest()
+		paint(y)
 	end
 	table.clear(self.known)
 	self.texture:draw(pixmap)
