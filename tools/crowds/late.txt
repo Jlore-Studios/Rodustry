@@ -1,0 +1,28 @@
+-- For tools/play: a crowd that the camera goes along with, on a computer that is too slow for it, and whether that draws it as one sprite a unit
+-- (src/view/Rough). `PACE=6 SLOW=3 FPS=real FRAME=1 MODE=towerDefense WINDOW=911x416 sh tools/play/run.sh tools/crowds/late.txt` measures it, with ROUGH=0 as it
+-- is drawn otherwise. KINDS is as in wave.txt.
+env.QUIET = "1"
+local Rough, Wholes = load("src/view/Rough"), load("src/view/Wholes")
+Wholes.on = env.ROUGH ~= "0"
+include("tools/crowds/wave.txt")
+local frame, said, was = 0, {}, nil
+measure("late", tonumber(env.TICKS or "900"), function()
+	if frame % 4 == 0 then
+		local xs, ys = {}, {}
+		for _, unit in Groups.unit do
+			if not unit:isPlayer() then
+				table.insert(xs, unit.x)
+				table.insert(ys, unit.y)
+			end
+		end
+		table.sort(xs)
+		table.sort(ys)
+		look(xs[#xs // 2 + 1] / 8, ys[#ys // 2 + 1] / 8, 0.75)
+	end
+	frame += 1
+	if Rough.now ~= was then
+		was = Rough.now
+		table.insert(said, `{was} after {frame * 10} ticks with {Rough.units}`)
+	end
+end)
+print("ROUGH", table.concat(said, ", "))

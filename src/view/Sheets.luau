@@ -59,6 +59,8 @@ export type Sheet = { regions: { any }, reach: number, radius: number, pixels: n
 
 -- What asks for a sheet has of it: the sheet once it is there, what it takes of ALL, how many sprites each unit saves with it, how many units
 -- the last picture had and which one that was, and whether it was asked for.
+-- What lies over all else in the cells, and how far from the middle of each, by its number.
+export type Top = { pieces: { Piece }, xs: { [number]: number }, ys: { [number]: number } }
 export type Asked = {
 	sheet: Sheet?,
 	pixels: number,
@@ -410,6 +412,24 @@ local function unmask(pixels: buffer, wide: number, x: number, y: number, side: 
 	end
 end
 
+-- Copies a cell of its own to where another one's top left pixel is, so many pixels to the right and down of its place there.
+local function copy(
+	into: buffer,
+	wide: number,
+	x: number,
+	y: number,
+	from: buffer,
+	side: number,
+	right: number,
+	down: number
+)
+	local dx, dy = floor(right + 0.5), floor(down + 0.5)
+	local count = (side - abs(dx)) * 4
+	for row = max(0, dy), side - 1 + min(0, dy) do
+		buffer.copy(into, ((y + row) * wide + x + max(0, dx)) * 4, from, ((row - dy) * side + max(0, -dx)) * 4, count)
+	end
+end
+
 -- How far from the middle of a cell whose top left pixel is at x, y anything is that isn't clear, in pixels.
 local function radiusOf(pixels: buffer, wide: number, x: number, y: number, side: number): number
 	local half, far = side / 2, 0
@@ -454,7 +474,7 @@ end
 
 -- Paints cells into an image, and gives `asked` the sheet once it can be shown. What that needs is taken from ALL at once. There is no sheet if
 -- a cell would go further than `furthest`, or it would be too large. `masks` are those that are masks (unmask), by their numbers.
--- sharpest: how many pixels a unit has at most, if that is less than SHARPEST.
+-- sharpest: how many pixels a unit has at most, if that is less than SHARPEST. top: what lies over all else in every cell that has a place for it.
 function Sheets.bake(
 	self: Sheets,
 	cells: { { Piece } },
@@ -462,9 +482,24 @@ function Sheets.bake(
 	name: string,
 	asked: Asked,
 	masks: { [number]: boolean }?,
-	sharpest: number?
+	sharpest: number?,
+	top: Top?
 )
 	local reach = 0
+	if top ~= nil then
+		local far = 0
+		for _, piece in top.pieces do
+			for _, x in { 0, piece.acrossX, piece.downX, piece.acrossX + piece.downX } do
+				far = max(far, abs(piece.x + x))
+			end
+			for _, y in { 0, piece.acrossY, piece.downY, piece.acrossY + piece.downY } do
+				far = max(far, abs(piece.y + y))
+			end
+		end
+		for n, x in top.xs do
+			reach = max(reach, far + max(abs(x), abs(top.ys[n])))
+		end
+	end
 	for _, pieces in cells do
 		for _, piece in pieces do
 			for _, x in
@@ -507,7 +542,8 @@ function Sheets.bake(
 
 	local known: { [string]: Pixels }, wanted, list = {}, 0, {}
 	local seen: { [string]: boolean } = {}
-	for _, pieces in cells do
+	for n = 1, #cells + 1 do
+		local pieces: { Piece } = if n <= #cells then cells[n] elseif top ~= nil then top.pieces else {}
 		for _, piece in pieces do
 			local key = keyOf(piece.region)
 			if not seen[key] then
@@ -522,8 +558,24 @@ function Sheets.bake(
 		local texture = { name = name, width = wide, height = high, object = nil :: any }
 		local regions, radius = {}, 0
 		local turned: { [Pixels]: Decoded } = {}
+		-- It is painted once, and copied to the nearest pixel.
+		local over: buffer? = nil
+		if top ~= nil then
+			local one = buffer.create(side * side * 4)
+			for i = #top.pieces, 1, -1 do
+				local piece = top.pieces[i]
+				local own = known[keyOf(piece.region)]
+				paint(one, side, side / 2, side / 2, side / 2, sharp, piece, own, turned, i == #top.pieces)
+			end
+			over = one
+		end
 		for n, pieces in cells do
 			local x, y = (n - 1) % columns * side, (n - 1) // columns * side
+			local covered = over ~= nil and top ~= nil and top.xs[n] ~= nil
+			if covered then
+				local own = top :: Top
+				copy(pixels, wide, x, y, over :: buffer, side, own.xs[n] * sharp, -own.ys[n] * sharp)
+			end
 			for i = #pieces, 1, -1 do
 				paint(
 					pixels,
@@ -535,7 +587,7 @@ function Sheets.bake(
 					pieces[i],
 					known[keyOf(pieces[i].region)],
 					turned,
-					i == #pieces
+					i == #pieces and not covered
 				)
 			end
 			if masks ~= nil and masks[n] then

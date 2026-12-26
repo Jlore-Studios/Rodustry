@@ -5,12 +5,12 @@ local assert = require("../assert")
 local keep = require("../keep")
 local Rough = require("../../src/view/Rough")
 
--- Frames that come so often, of which the game has that part, for so many seconds, with so many units in view. It says how often it changed.
-local function run(fps: number, part: number, seconds: number, units: number): number
+-- Frames that come so often, and the game's so often if not as well, of which the game has that part, for so many seconds, with so many units in view. It says how often it changed.
+local function run(fps: number, part: number, seconds: number, units: number, games: number?): number
 	local changes, was = 0, Rough.now
 	Rough.units = units
 	for _ = 1, math.round(fps * seconds) do
-		Rough.frame(1 / fps, part)
+		Rough.frame(1 / fps, part, 1 / (games or fps))
 		if Rough.now ~= was then
 			was = Rough.now
 			changes += 1
@@ -32,6 +32,10 @@ return keep({ Rough }, {
 		assert.equal({ run(50, 0.8, 1.1, 60), Rough.now }, { 1, true } :: { any })
 		Rough.reset()
 		assert.equal({ run(30, 0.8, 1.1, 25), Rough.now }, { 1, true } :: { any })
+		Rough.reset()
+		-- The screen has all of its pictures, and the game a quarter as many.
+		assert.equal({ run(60, 0.8, 1.1, 60, 15), Rough.now }, { 1, true } :: { any })
+		assert.equal({ run(60, 0.4, 60, 60, 15), Rough.now }, { 0, true } :: { any })
 		Rough.reset()
 	end,
 
@@ -67,10 +71,10 @@ return keep({ Rough }, {
 		Rough.reset()
 		Rough.units = 100
 		for _ = 1, 120 do
-			Rough.frame(1 / 60, 0.8)
+			Rough.frame(1 / 60, 0.8, 1 / 60)
 		end
 		-- One of ten seconds is a quarter of one.
-		Rough.frame(10, 0.8)
+		Rough.frame(10, 0.8, 1 / 60)
 		assert.equal(Rough.now, false)
 		Rough.reset()
 	end,

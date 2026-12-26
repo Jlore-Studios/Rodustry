@@ -79,12 +79,13 @@ end
 function Wholes.begin(self: Wholes)
 	self.picture += 1
 	self.sheets.picture = self.picture
+	Rough.begin()
 end
 
--- A piece turned around the middle of its cell, and then moved.
-local function turned(piece: Sheets.Piece, c: number, s: number, x: number, y: number): Sheets.Piece
+-- A piece turned around the middle of its cell.
+local function turned(piece: Sheets.Piece, c: number, s: number): Sheets.Piece
 	local other = table.clone(piece)
-	other.x, other.y = piece.x * c - piece.y * s + x, piece.x * s + piece.y * c + y
+	other.x, other.y = piece.x * c - piece.y * s, piece.x * s + piece.y * c
 	other.acrossX, other.acrossY = piece.acrossX * c - piece.acrossY * s, piece.acrossX * s + piece.acrossY * c
 	other.downX, other.downY = piece.downX * c - piece.downY * s, piece.downX * s + piece.downY * c
 	return other
@@ -141,21 +142,20 @@ local function ask(self: Wholes, its: Its, kind: any, team: any, insect: boolean
 	if legs == nil or body == nil or ofTeams == nil or ofTeams[team] ~= its then
 		return
 	end
+	-- The body is turned as the unit in all of them, and only sways.
 	local cells: { { Sheets.Piece } } = {}
+	local xs: { [number]: number }, ys: { [number]: number } = {}, {}
 	for turn = 0, TURNS - 1 do
 		local angle = -rad(turn * its.span / TURNS)
 		local c, s = cos(angle), sin(angle)
 		for step = 1, STEPS do
 			local all: { Sheets.Piece } = {}
 			for _, piece in legs[step] do
-				table.insert(all, turned(piece, c, s, 0, 0))
+				table.insert(all, turned(piece, c, s))
 			end
 			local x, y = swayX[step], swayY[step]
-			x, y = x * c - y * s, x * s + y * c
-			for _, piece in body do
-				table.insert(all, turned(piece, 1, 0, x, y))
-			end
 			table.insert(cells, all)
+			xs[#cells], ys[#cells] = x * c - y * s, x * s + y * c
 		end
 		Threads.rest()
 	end
@@ -166,7 +166,7 @@ local function ask(self: Wholes, its: Its, kind: any, team: any, insect: boolean
 		end
 		table.insert(cells, shadow)
 	end
-	self.sheets:bake(cells, FURTHEST, "\0whole", its, nil, SHARP)
+	self.sheets:bake(cells, FURTHEST, "\0whole", its, nil, SHARP, { pieces = body, xs = xs, ys = ys })
 end
 
 -- Whether a crowd's units are to be one sprite each now.

@@ -448,6 +448,24 @@ return keep({ Core, Vars, DrawList, Draw, Reach, Rough, Wholes }, {
 		end)
 	end,
 
+	["what a picture has of a crowd is counted over all of it, however often it is flushed"] = function()
+		world(function(rough)
+			for name, each in { dagger = 1, horizon = 2 } :: { [string]: number } do
+				local units = spawn(name, 12)
+				for _ = 1, 40 do
+					draw(rough, units)
+				end
+				-- The renderer flushes at the end of some of its steps, and at that of the picture.
+				rough.list.pictures:spread(rough.list)
+				rough.list.pictures.wholes:begin()
+				assert.equal(Rough.units, 12 * each, name)
+				remove(units)
+				rough.list.pictures.wholes:begin()
+				assert.equal(Rough.units, 0, name)
+			end
+		end)
+	end,
+
 	["without a host's word nothing is rough, however late it is"] = function()
 		world(function(rough, plain)
 			local units = spawn("dagger", 12)

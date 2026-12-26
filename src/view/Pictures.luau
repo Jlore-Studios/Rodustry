@@ -1321,13 +1321,14 @@ end
 function Pictures.spread(self: Pictures, list: any)
 	local gathered = self.gathered
 	-- One that flies has as many sprites as two that walk.
-	Rough.units, self.soaring = self.soaring * 2, 0
+	Rough.counted += self.soaring * 2
+	self.soaring = 0
 	if #gathered == 0 then
 		return
 	end
 	for _, crowd in gathered do
 		if not crowd.flies then
-			Rough.units += crowd.count
+			Rough.counted += crowd.count
 		end
 	end
 	-- What lies on one layer lies as it did in the last picture, whoever was the first in this one.
