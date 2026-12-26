@@ -5,6 +5,20 @@ See [LANES.md](../LANES.md). What the interface may show a little late, rounded 
 
 It began on 2026-12-26, on `main` at c593d9ec.
 
+## What is hidden costs as much as what is seen
+
+The coordinator found this with the MicroProfiler, in Studio, on 2026-12-26: Roblox lays out a whole ScreenGui again as soon as the Position, Size, Rotation, Visible or Parent of any one object in it changes, and hidden
+objects count as much as the others. Color, transparency and ZIndex cost nothing. The interface's gui had 21,300 objects, 20,500 of them hidden, and a layout took 26 ms, some three times a second in the usual fight.
+With 396 left it takes 0.27 ms. No measurement of ours in Lune can show that: nothing lays out there.
+
+**The pile was the loading screen's** (`LoadRenderer`), not the menu's background: 18,965 sprites in a window of 1920 by 1080, 4,219 in one of 911 by 416. Its lattice is 627 diamonds there, and each is 28 sprites, since every side of
+one is a line with mitred ends. All are seen while it loads. After that the gui's own list was never shown again, and `SpriteFrame` lets go of what is idle only as it shows something.
+
+**Now** `Launcher` says that this picture never comes again (`Screen.frame`'s `passes`). It has a layer of its own, which leaves the gui as a whole in the first frame without it, and its sprites are destroyed out there, 200 a frame
+(`SpriteFrame.release`): 0.24 ms of script in each of 73 frames, in a container. `tests/roblox/ScreenPile.spec` counts what is in the gui after the loading screen, in the menu, after dialogs and in a game.
+
+Left: hidden layers and the spares of dialogs, which are still in the gui, and what moves in each frame, which has all of it laid out.
+
 ## Where it goes
 
 A container, interpreted, `tools/crowds/wave.txt` (401 units), 911 by 416, `FPS=10`: a frame has some 21 ms of script, and `Screen.turn` 4.7 of them, 22 in 100. One pass of the interface, which comes in every
