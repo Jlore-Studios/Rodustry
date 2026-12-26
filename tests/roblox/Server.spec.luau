@@ -1665,9 +1665,10 @@ return keep({ Core, Vars }, {
 				local Connections = it.place.server.load("src/api/Connections")
 				Connections.PARTS, Connections.PARTS_FROM = parts, 1
 				it.enter("ana")
-				local Vars, Team = it.place.server.load("src/core/Vars"), it.place.server.load("src/core/game/Team")
+				local itsVars, itsTeam =
+					it.place.server.load("src/core/Vars"), it.place.server.load("src/core/game/Team")
 				for i = 1, 40 do
-					Vars.content:unit("flare"):spawn(Team.sharded, 60 + i % 8 * 20, 60 + i // 8 * 20)
+					itsVars.content:unit("flare"):spawn(itsTeam.sharded, 60 + i % 8 * 20, 60 + i // 8 * 20)
 				end
 				local Game = it.place.server.load("roblox/server/Game")
 				local bytes = Game.SNAPSHOT_BYTES
