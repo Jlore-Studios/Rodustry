@@ -81,6 +81,39 @@ local function base(run: (step: (ticks: number) -> (), at: (x: number, y: number
 	}).run()
 end
 
+-- Three belts in line, as a client has them, whose belts are in no flow.
+local function belts(rests: boolean, run: (step: (ticks: number) -> (), at: (x: number, y: number) -> any) -> ())
+	keep({ Idle, Time, Vars }, {
+		run = function()
+			Idle.on = rests
+			local blocks: { any } = { { block = "core-shard", x = 30, y = 30, team = "sharded" } }
+			for x = 5, 7 do
+				table.insert(blocks, { block = "conveyor", x = x, y = 5, rotation = 0, team = "sharded" })
+			end
+			-- As many others that the net under a forgotten wake (Idle's tidy) doesn't come round to these within some ticks.
+			for i = 0, 119 do
+				table.insert(
+					blocks,
+					{ block = "conveyor", x = 2 + i % 24, y = 10 + i // 24, rotation = 0, team = "sharded" }
+				)
+			end
+			local world = Api.createWorld(
+				{ map = { width = 40, height = 40, blocks = blocks }, mode = "survival", seed = 1 } :: any
+			)
+			local headless = Vars.headless
+			Vars.headless = false
+			local ok, err = pcall(run, function(ticks: number)
+				world:step(ticks)
+			end, function(x: number, y: number): any
+				return Vars.world:build(x, y)
+			end)
+			Vars.headless = headless
+			world:close()
+			assert.truthy(ok, err)
+		end,
+	}).run()
+end
+
 return {
 	["bytes that say nothing new wake nobody, and are passed over from then on"] = function()
 		base(function(step, at)
@@ -323,49 +356,60 @@ return {
 		end)
 	end,
 
-	["a belt that reads that its item is at its end hands it on, and the next one, which rests, takes it as from any other"] = function()
+	["a belt that reads that its item is at its end keeps it until its update, so that there is one of it whichever of two is read first"] = function()
 		local function played(rests: boolean): { any }
 			local out = {}
-			keep({ Idle, Time, Vars }, {
-				run = function()
-					Idle.on = rests
-					local blocks: { any } = { { block = "core-shard", x = 30, y = 30, team = "sharded" } }
-					for x = 5, 7 do
-						table.insert(blocks, { block = "conveyor", x = x, y = 5, rotation = 0, team = "sharded" })
-					end
-					local world = Api.createWorld(
-						{ map = { width = 40, height = 40, blocks = blocks }, mode = "survival", seed = 1 } :: any
-					)
-					-- as on a client, whose belts are in no flow
-					Vars.headless = false
-					local ok, err = pcall(function()
-						local lead = Vars.content:item("lead")
-						local first, second, last =
-							Vars.world:build(5, 5), Vars.world:build(6, 5), Vars.world:build(7, 5)
-						last:handleStack(lead, 3, nil)
-						second:handleStack(lead, 1, nil)
-						world:step(200)
-						assert.equal(last.len, 3)
-						assert.equal(Idle.rests(second), rests)
-						-- The server's has one at its end.
-						first:handleStack(lead, 1, nil)
-						first.ys[1] = 1
-						local bytes = sent(first)
-						first:removeStack(lead, 1)
-						world:step(20)
-						get(first, bytes)
-						assert.equal({ first.len, second.len }, { 0, 2 }, "it is handed on")
-						for _ = 1, 40 do
-							world:step(1)
-							Idle.settled(second)
-							table.insert(out, table.concat(second.ys, " ", 1, second.len))
-						end
-					end)
-					Vars.headless = true
-					world:close()
-					assert.truthy(ok, err)
-				end,
-			}).run()
+			belts(rests, function(step, at)
+				local lead = Vars.content:item("lead")
+				local first, second, last = at(5, 5), at(6, 5), at(7, 5)
+				last:handleStack(lead, 3, nil)
+				second:handleStack(lead, 1, nil)
+				step(200)
+				assert.equal(last.len, 3)
+				assert.equal(Idle.rests(second), rests)
+				-- the server's has one at its end
+				first:handleStack(lead, 1, nil)
+				first.ys[1] = 1
+				local bytes = sent(first)
+				first:removeStack(lead, 1)
+				step(20)
+				get(first, bytes)
+				assert.equal({ first.len, second.len }, { 1, 1 })
+				for _ = 1, 40 do
+					step(1)
+					Idle.settled(second)
+					table.insert(out, table.concat(second.ys, " ", 1, second.len))
+				end
+				assert.equal({ first.len, second.len }, { 0, 2 })
+			end)
+			return out
+		end
+		assert.equal(played(true), played(false))
+	end,
+
+	["a belt whose items go on hears that the next one has read that it is full"] = function()
+		local function played(rests: boolean): { any }
+			local out = {}
+			belts(rests, function(step, at)
+				local lead = Vars.content:item("lead")
+				local first, second, last = at(5, 5), at(6, 5), at(7, 5)
+				last:handleStack(lead, 3, nil)
+				second:handleStack(lead, 3, nil)
+				step(200)
+				local bytes = sent(second)
+				second:removeStack(lead, 3)
+				step(5)
+				first:handleStack(lead, 2, nil)
+				first.ys[2] = 0.45
+				step(3)
+				assert.equal(Idle.rests(first), rests)
+				get(second, bytes)
+				for _ = 1, 40 do
+					step(1)
+					Idle.settled(first)
+					table.insert(out, table.concat(first.ys, " ", 1, first.len))
+				end
+			end)
 			return out
 		end
 		assert.equal(played(true), played(false))
