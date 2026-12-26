@@ -22,7 +22,7 @@
 --   lapse(self): number, for one whose rests end by its own clock for a single update and begin again after it, as a mender's pulse does
 --     Does what updateTile does, and says as idleFor how long it can rest from then on, or 0. It goes on resting meanwhile: whoever it watches
 --     and its power graph hear nothing of it. All that updateConsumption works out has to stand as the last update left it, for as long as nothing
---     wakes the building. Only on a server.
+--     wakes the building. Not where buildings take turns (EntityGroup's filter).
 --   wakeLinked(self), of which few have need
 --     Only where other buildings' updates depend on this one itself, as a bridge's on the one it leads to: wakes them.
 --
