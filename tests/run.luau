@@ -6,7 +6,7 @@
 --   lune run tests/run Purity Rand     only the specs whose name contains one of these words
 --   lune run tests/run --jobs 4        every spec, split over processes of which four run at once
 --   lune run tests/run --jobs 4 --machine 1/3   the first of three machines' share of those processes (what CI does)
---   lune run tests/run --part 2/16     one of those parts, to run what a failing process ran
+--   lune run tests/run --part 2/36     one of those parts, to run what a failing process ran
 --
 -- A spec is any tests/**/<Name>.spec.luau. It returns a table of named test functions, and a test fails by erroring
 -- (tests/assert.luau has the helpers). Specs are found by name, so a new one needs no line here. Exits non-zero when
@@ -23,51 +23,65 @@
 
 -- What a spec makes (above all the game's content) stays in memory until its process ends, so --jobs starts more
 -- processes than it runs at once, each with a part small enough. With as many parts as jobs, the four that CI runs
--- grew to 14.5 GB together.
+-- grew to 14.5 GB together. With four parts for each job they did so again once there were 880 specs: single ones had
+-- 5.5 GB, and of CI's machines, with 16 GB, one kept going away in the middle.
 
 local fs = require("@lune/fs")
 local process = require("@lune/process")
 local task = require("@lune/task")
 
 -- How many parts --jobs makes for each process it runs at once.
-local PARTS_PER_JOB = 4
+local PARTS_PER_JOB = 9
 
--- The specs that take 40 seconds or more in CI, the longest first. The parts take turns with these, so that no machine has
--- most of them, and start with the longest. CI's log has the times ("slow: ..."). A new long one works without its name
--- here, and only makes one part longer.
+-- The specs that take 30 seconds or more in CI, the longest first (from its logs of 2026-12-26). The parts take turns with
+-- these, so that no machine has most of them, and start with the longest. CI's log has the times ("slow: ..."). A new long
+-- one works without its name here, and only makes one part longer.
 local LONG = {
 	"Parity",
-	"upstream/mindustry/SectorValidity6",
-	"upstream/mindustry/SectorValidity3",
-	"upstream/mindustry/SectorValidity7",
-	"core/io/BundledMaps5",
-	"upstream/mindustry/SectorValidity5",
-	"core/io/BundledMaps2",
-	"upstream/mindustry/SectorValidity4",
-	"upstream/mindustry/SectorValidity8",
+	"ParityAwake",
+	"core/world/blocks/defense/turrets/AimRest",
+	"roblox/ScreensEditorPhone",
+	"roblox/PanesEased",
+	"tools/MadeSounds",
+	"roblox/ScreensFull",
+	"roblox/PanesBeyond",
 	"upstream/mindustry/ApplicationTests",
-	"upstream/mindustry/SectorValidity1",
-	"core/io/BundledMaps8",
-	"core/net/PlayedMaps1",
-	"core/io/BundledMaps6",
-	"core/io/BundledMaps4",
-	"upstream/mindustry/SectorValidity2",
 	"core/logic/LogicEditor",
+	"roblox/ScreensGame",
+	"roblox/Place",
+	"roblox/ScreensHints",
+	"core/io/BundledMaps2",
+	"roblox/ScreensEditorDesktop",
+	"roblox/WaitsInLine",
+	"api/CampaignHost",
 	"core/io/MapIO",
-	"core/io/BundledMaps7",
-	"core/io/BundledMaps1",
-	"roblox/Demo",
+	"roblox/ScreensMenuLarge",
+	"roblox/Social",
+	"roblox/Builder",
+	"view/UnitSteps",
+	"roblox/WayOut",
+	"api/CampaignOwner",
+	"roblox/ServerCampaignGiven",
+	"upstream/mindustry/SectorValidity5",
+	"core/entities/Idle",
+	"roblox/ScreensHud",
+	"roblox/Playtest",
+	"roblox/Beginning",
+	"core/entities/Zones",
+	"core/io/BundledMaps5",
+	"roblox/ServerCampaign",
+	"core/graphics/FloorAhead",
+	"upstream/mindustry/SectorValidity8",
 	"core/io/BundledMaps3",
-	"core/maps/planet/PlanetSectors",
-	"api/Files",
-	"core/maps/planet/PlanetGenerators",
-	"roblox/Join",
-	"core/net/PlayedMaps3",
-	"core/net/PlayedMaps4",
-	"core/net/PlayedMaps2",
-	"core/editor/EditorScreen",
-	"roblox/Game",
-	"roblox/Soak",
+	"Agree",
+	"upstream/mindustry/SectorValidity2",
+	"roblox/ScreensMenuDesktop",
+	"roblox/ScreensMenuPhone",
+	"api/CampaignStart",
+	"roblox/Scene",
+	"upstream/mindustry/SectorValidity7",
+	"core/io/BundledMaps7",
+	"core/io/BundledMaps8",
 }
 
 local filters: { string } = {}
