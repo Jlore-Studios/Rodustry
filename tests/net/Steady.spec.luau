@@ -180,17 +180,31 @@ end
 -- was in a frame that draws and in one that doesn't, and how many of them went roughly, went on by themselves, and stood since they heard nothing for too long.
 -- catches: the clock has whole milliseconds, and one that catches up, or a stroller that is carried by its speed from one of them, may be as far off as it goes in
 -- one: that isn't counted.
-local function roughly(ticks: { Tick }, from: number?, catches: boolean?): { [string]: number }
+local function roughly(ticks: { Tick }, from: number?, catches: boolean?, first: number?): { [string]: number }
 	local reader: any = nil
 	local moments: { any } = {}
-	local out = { held = 0, drawn = 0, between = 0, turned = 0, rough = 0, goes = 0, stands = 0 }
+	local out = { over = -FOREVER, held = 0, drawn = 0, between = 0, turned = 0, rough = 0, goes = 0, stands = 0 }
 	CrowdUnits.FROM, NetClient.hears = from, FarUnits.catch
+	local frames, last = first or 0, ticks[1].at
+	-- By unit, when it was first gone through, and the time that its steps had since.
+	local came, had = {}, {}
+	local step = UnitSteps.step
+	UnitSteps.step = function(unit: any, ...)
+		had[unit] = (had[unit] or 0) + Time.delta
+		return step(unit, ...)
+	end
 	for i, tick in ticks do
-		if i > 1 then
+		-- Some frames are two ticks long and some three, so that a way ends in the midst of any kind of frame.
+		if i > 1 and i % 5 ~= 0 and i % 7 > 1 then
 			table.insert(moments, {
 				sent = {},
 				look = function()
-					Time.globalTime, Time.delta = tick.at, 1
+					Time.globalTime, Time.delta = tick.at, tick.at - last
+					for _, unit in Groups.unit do
+						came[unit] = came[unit] or last
+					end
+					last = tick.at
+					frames += 1
 					if Core.camera == nil then
 						Core.camera = Camera.new()
 						Core.camera.position:set(400, 240)
@@ -198,7 +212,7 @@ local function roughly(ticks: { Tick }, from: number?, catches: boolean?): { [st
 						-- Nobody points at a unit.
 						Core.input = { mouseWorldX = nowhere, mouseWorldY = nowhere }
 					end
-					local draws = i % 2 == 1
+					local draws = frames % 2 == 1
 					FarUnits.update(draws)
 					for _, unit in Groups.unit do
 						local x, y, rotation, base = unit.x, unit.y, unit.rotation, unit.baseRotation
@@ -208,6 +222,7 @@ local function roughly(ticks: { Tick }, from: number?, catches: boolean?): { [st
 							local wayX, wayY = unit.x_TARGET_ - unit.x_LAST_, unit.y_TARGET_ - unit.y_LAST_
 							off -= math.max(math.abs(wayX), math.abs(wayY)) / unit.updateSpacing
 						end
+						out.over = math.max(out.over, (had[unit] or 0) - (tick.at - came[unit]))
 						out.held += 1
 						if draws then
 							out.drawn = math.max(out.drawn, off)
@@ -249,7 +264,7 @@ local function bytes(ticks: { Tick }): number
 	return all
 end
 
-local MODULES = { Vars, EntityIO, Steady, Time, Core, CrowdUnits, FarUnits, NetClient }
+local MODULES = { Vars, EntityIO, Steady, Time, Core, CrowdUnits, FarUnits, NetClient, UnitSteps }
 
 -- A unit alone, for what makes it go at once.
 local function alone(kind: string, run: (unit: any, passes: () -> boolean, tick: (x: number?) -> ()) -> ())
@@ -351,11 +366,13 @@ return keep(MODULES, {
 			end),
 		}
 		for name, ticks in cases do
-			for _, crowd in { 1, FOREVER } do
-				local got = roughly(ticks, crowd, name == "two seconds lost" or crowd == FOREVER)
+			-- A crowd, and strollers that are carried in every other frame, now in the one kind and now in the other.
+			for _, case in { { 1, 0 }, { FOREVER, 0 }, { FOREVER, 1 } } do
+				local crowd = case[1]
+				local got = roughly(ticks, crowd, name == "two seconds lost" or crowd == FOREVER, case[2])
 				local where = `{name}, a crowd from {crowd} on`
-				assert.truthy(got.held > 20000, `{where}: {got.held} held`)
-				assert.truthy(got.goes > 2000, `{where}: {got.goes} went on by themselves`)
+				assert.truthy(got.held > 15000, `{where}: {got.held} held`)
+				assert.truthy(got.goes > 1500, `{where}: {got.goes} went on by themselves`)
 				assert.truthy(
 					(got.rough > got.held / 2) == (crowd == 1),
 					`{where}: {got.rough} of {got.held} went roughly`
@@ -363,6 +380,7 @@ return keep(MODULES, {
 				assert.truthy(got.drawn <= 0.1, `{where}: {got.drawn} off`)
 				assert.truthy(got.between <= 0.1, `{where}: {got.between} off in a frame that draws nothing`)
 				assert.truthy(got.turned <= 0.5, `{where}: turned {got.turned} off`)
+				assert.truthy(got.over < 1e-3, `{where}: a unit had steps for {got.over} ticks more than went by`)
 				assert.truthy(got.stands > 0 or name ~= "two seconds lost", where)
 			end
 		end

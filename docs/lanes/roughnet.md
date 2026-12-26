@@ -86,8 +86,9 @@ has to be the unit's own speed. And not its `vel`, which says how fast it means 
 
 **Every way in which a client moves a unit has to know `goesOn`.** There are four: `EntityIO.interpolate`, `UnitSteps.glide`, `UnitSteps.stroll` (whom `FarUnits` carries by `vx` and `vy` in the frames between) and
 `CrowdUnits`' `look()`. The last two came with #735 beside this step, went on along the old way for two spacings and then stood, and git showed no conflict. With both on a unit was up to 33 world units off with nothing lost,
-and 49 after one lost snapshot. Now both go to the end of the way in one spacing, on at `goesX` and `goesY`, and stand after `EntityIO.GOES`; `Rough.till` and `Owed.till` are when that changes. The most is 0.07 units
-(`net/Steady`: "a client's crowd and its strollers go on as EntityIO has them", nothing lost, one snapshot, two seconds, and the switch turned). The specs of either alone couldn't see it. `tools/mirror crowd=1 steady=4` plays both.
+and 49 after one lost snapshot. Now both go to the end of the way in one spacing, on at `goesX` and `goesY`, and stand after `EntityIO.GOES`; `Rough.till` and `Owed.till` are when that changes. The most is 0.08 units
+(`net/Steady`: "a client's crowd and its strollers go on as EntityIO has them", nothing lost, one snapshot, two seconds, and the switch turned, in frames of one to three ticks: with even ones each way ends on a frame's edge, and four of the new rules could be
+taken out unseen). The specs of either alone couldn't see it. `tools/mirror crowd=1 steady=4` plays both.
 
 **Not done.** Insects' legs on a server (2 in 100 of `walk`): their feet count, for what drowns and what splashes.
 
