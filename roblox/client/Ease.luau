@@ -19,11 +19,12 @@ Ease.LEAST = 0
 
 -- How long frames are looked at before anything is decided, in seconds, and the longest that one counts for.
 local LOOKED, LONGEST = 1, 0.25
--- There is much to do if the game has this part of the time, or if fewer frames a second come and it has that part. Where Roblox has most of
--- it, or the screen shows no more, the interface needn't spare anything.
-local MUCH, LATE, SOME = 0.5, 50, 0.3
--- There is room if it has less than this, and that many frames come, or less than that part.
-local ROOM, FINE, LITTLE = 0.35, 56, 0.2
+-- There is much to do if the game would have this part of the time with 60 of its frames a second at most, or if fewer frames than that come, the
+-- screen's or its own, and it has that part: in slices (Pace) it never has much more. Where Roblox has most of the time, or the screen shows no
+-- more, the interface needn't spare anything.
+local MOSTLY, MUCH, LATE, SOME = 60, 0.6, 46, 0.3
+-- There is room if it has less than this, and that many of both come, or less than that part.
+local ROOM, FINE, LITTLE = 0.45, 54, 0.2
 -- For how many seconds there has to be room for a step back.
 local WAITS = 3
 
@@ -43,7 +44,9 @@ function Ease.frame(took: number, typical: number, apart: number)
 	local rate, looked = frames / seconds, seconds
 	seconds, frames = 0, 0
 	-- Pace doesn't count more than so much for one.
-	local part = if typical > 0 then typical / math.max(apart, typical) else 0
+	local own = 1 / math.max(apart, typical, 0.001)
+	local part = typical * math.min(own, MOSTLY)
+	rate = math.min(rate, own)
 	if part >= MUCH or (rate < LATE and part >= SOME) then
 		room = 0
 		level = math.min(level + 1, Ease.MOST)
