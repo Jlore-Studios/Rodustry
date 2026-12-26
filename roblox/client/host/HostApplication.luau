@@ -97,6 +97,9 @@ function HostApplication.new(parent: Instance, assets: Assets.Assets, files: Hos
 			end
 		end
 	end)
+	self.pace.died = function()
+		self:recovers("it took so long that Roblox ended it")
+	end
 	Core.app = self
 	-- The game's clock goes on by the frames from here (Time.updateGlobal). Files and saves have dates.
 	Time.setMillis(DateTime.now().UnixTimestampMillis)
@@ -213,6 +216,11 @@ function HostApplication.guarded(self: HostApplication, seconds: number)
 		self.failures = 0
 		return
 	end
+	self:recovers(fault)
+end
+
+-- After a frame that failed with this.
+function HostApplication.recovers(self: HostApplication, fault: string)
 	self:failed(fault)
 	-- Or the next frame would hear the same key again, and fail as this one did.
 	self.input:postUpdate()

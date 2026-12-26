@@ -53,6 +53,7 @@ the server have it, doesn't do it: `roblox/client/init.client.luau` turns it on 
 | Lights are worked out in every other frame | `LIGHTS_EVERY = 1` in `WorldView` |
 | What the fog lets through is worked out every sixth frame | `FOG_EVERY = 0` in `WorldView` |
 | A sprite nearer than an eighth of a pixel to its place stays | `STILL = 0` in `WorldView` |
+| From far up, in a flight, the map is a picture (`Overview`) | don't call it in `Stage.draw` |
 | After a jump only some of the sprites come in each frame | `WorldView.comes = nil` (default) |
 | The floor that a jump shows is baked first | `WorldView.jumps = false` (default) |
 | A unit's body is one part (`Groups`) | `PartBackend.createGroup = nil` |
@@ -223,10 +224,17 @@ each of the fixes 4 to 7 below was taken out: every one was told of.
     have none, and that font isn't ours to ship (LICENSES.md). Each rune is the letters now that look most like it (`Letters.of`).
 17. The white that a landing begins with, and a launch ends with, is an image of the interface that fills the scene, and the scene ends below Roblox's
     top bar: a strip of 58 pixels above it showed the world. It covers the window now (`Fitting`). The clouds themselves were right.
+18. Seen in Studio: a landing on a sector of 600 by 600 tiles with 14,000 buildings froze the client, 1.5 to 3 seconds for each of its 160 ticks, and
+    a frame of 28 seconds ended the main loop for good. The camera begins with all of the map in view: 122,000 commands and 69,000 sprites a frame, most
+    of them a third of a pixel large. Now the map is a picture then, with a pixel to a tile (`Overview`), and only a box around the camera's middle is
+    drawn as ever (`Camera.detail`), which grows by a side of the floor's squares in a frame. A frame that Roblox ended is followed by the
+    next one (`Pace`), and so is work beside the frames (`Breaks.beside`).
+    The first version looked right by its times, and `land-wide` and `start-wide` found five faults in it: no walls, no ores, shadows over all
+    of the map, old squares of the floor over the picture, and none of it at all while the ground was still being made.
 
 ### The world
 
-55 scenes with upstream's sprites, 772 looks, no difference that stays. 12 looks had a patch that was gone some frames later: squares of the
+57 scenes with upstream's sprites, 788 looks, no difference that stays. 12 looks had a patch that was gone some frames later: squares of the
 floor after a jump, a walk, a zoom or a changed tile. A quarter of an hour for all, four processes at once (`play-1` runs `play-10` to `12` as well).
 
 | Scenes | Looks | What they show |
@@ -238,6 +246,7 @@ floor after a jump, a walk, a zoom or a changed tile. A quarter of an hour for a
 | `doing` | 25 | Units that build, take down, mine, carry, rise, fall and die |
 | `bullets`, `effects-1` to `3` | 27 | Every bullet and effect |
 | `weather`, `fog`, `light`, `around`, `ground`, `vents`, `core` | 80 | Weathers, fog and what was seen before, dusk and night, what is around each planet's ground, every floor, cores that land and start |
+| `land-wide`, `start-wide` | 16 | A core that lands and one that starts over a map of 300 by 300 with a base of a thousand buildings, water, walls, ores and boulders |
 | `pods` | 18 | Pods that leave launch pads and come down on landing pads, in view and from out of it |
 | `fight-1`, `-2`, `far` | 32 | Fights, 54 bodies and up to 157 effects from sheets at once, and from as far as a player can zoom out |
 | `whole` | 1 | A map eight squares of the floor wide and five high, all in view: each has an image, and a smaller one than near |

@@ -150,6 +150,8 @@ function host.new(): World
 				end,
 			},
 			os = world.os,
+			-- Luau's own, unless a test has one that doesn't catch all.
+			xpcall = world.xpcall or xpcall,
 			print = function() end,
 			warn = function(...: any)
 				table.insert(world.warnings, table.concat({ ... } :: { any }, " "))
