@@ -63,6 +63,8 @@
 --                             to }, each the place in the code where one could (Breaks.rest) or a frame's edge
 --   measure(name, n, each)    plays n ticks and prints what their frames took, best under tools/frame/client (FRAME=1). each, if there
 --                             is one, is called before each frame, as for a mouse that moves.
+--                             TRIAL=path plays another script right before, with tools/frame/pair.sh in the new one of the two clients alone:
+--                             one that turns something off says how much that costs.
 --                             With FPS=15 the client has that many frames a second meanwhile, in place of 60. FPS=real is
 --                             below
 --   spikes(name, run)         plays run and says what its longest frames did: tools/frame/spikes.luau, with FRAME=1 SPIKES=1
@@ -1697,7 +1699,8 @@ end
 
 local quitting = false
 -- kept is what a script leaves for the next one, which has its own globals.
-local environment: any = {
+local environment: any
+environment = {
 	kept = {},
 	Vars = Vars,
 	Core = Core,
@@ -1749,6 +1752,9 @@ local environment: any = {
 	stretches = stretches,
 	pace = pace,
 	measure = function(name: string, count: number, each: (() -> ())?)
+		if process.env.TRIAL ~= nil and (meter.side == nil or meter.side == "now") then
+			environment.include(process.env.TRIAL)
+		end
 		if spikes.on then
 			measureSpikes(name, function()
 				for _ = 1, if each ~= nil then count else 1 do
