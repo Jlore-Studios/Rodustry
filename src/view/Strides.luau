@@ -164,20 +164,32 @@ local sway = Vec2.new()
 
 type Cells = { { Sheets.Piece } }
 
--- What a type of mech draws at each place of its step, or nil if a sheet can't have it, and how long its step is.
-local function mechs(self: Strides, kind: any): (Cells?, number)
+-- What a type of mech draws at each of so many places of its step, or nil if a sheet can't have it, and how long its step is. shade: how much of its
+-- shadow it has, 1 for all, nil for none. swayed hears where its body is at each of them, turned upward.
+local function mechs(
+	sheets: Sheets.Sheets,
+	kind: any,
+	steps: number,
+	shade: number?,
+	swayed: ((step: number, x: number, y: number) -> ())?
+): (Cells?, number)
 	local cells: Cells = {}
 	local mech, period = standIn(kind), kind.mechStride * 4
 	mech.walkExtend = MechComp.walkExtend
-	for step = 0, STEPS - 1 do
-		mech.walkTime = Num.f32((step + 0.5) / STEPS * period)
-		local pieces = self.sheets:draw(function()
+	for step = 0, steps - 1 do
+		mech.walkTime = Num.f32((step + 0.5) / steps * period)
+		local pieces = sheets:draw(function()
 			kind:drawMech(mech)
 			kind:sway(mech, sway)
-			kind:drawUnitSoftShadow(sway.x, sway.y, 90, 1)
+			if shade ~= nil then
+				kind:drawUnitSoftShadow(sway.x, sway.y, 90, shade)
+			end
 		end)
 		if pieces == nil then
 			return nil, 0
+		end
+		if swayed ~= nil then
+			swayed(step, sway.x, sway.y)
 		end
 		cells[step + 1] = pieces
 		Threads.rest()
@@ -186,7 +198,7 @@ local function mechs(self: Strides, kind: any): (Cells?, number)
 end
 
 -- The same of a type of insect: what it draws at each place of a round, once it has walked straight on for some, and how long that is.
-local function insects(self: Strides, kind: any): (Cells?, number)
+local function insects(sheets: Sheets.Sheets, kind: any, steps: number, shade: number?): (Cells?, number)
 	local unit = standIn(kind)
 	unit.legs, unit.curMoveOffset = {}, Vec2.new()
 	unit.totalLength, unit.moveSpace, unit.speedMultiplier = 0, 0, 1
@@ -236,19 +248,21 @@ local function insects(self: Strides, kind: any): (Cells?, number)
 	unit.totalLength = 0
 	-- A tick at a time, or shorter where that is more than half a cell.
 	local ticks = period / kind.speed
-	local parts = 2 * ceil(ticks / STEPS / 2)
+	local parts = 2 * ceil(ticks / steps / 2)
 	local cells: Cells = {}
-	for n = 1, ROUNDS * STEPS * parts do
-		walk(period / STEPS / parts, ticks / STEPS / parts)
+	for n = 1, ROUNDS * steps * parts do
+		walk(period / steps / parts, ticks / steps / parts)
 		-- In the middle of a cell.
-		if n > (ROUNDS - 1) * STEPS * parts and n % parts == parts // 2 then
+		if n > (ROUNDS - 1) * steps * parts and n % parts == parts // 2 then
 			for _, leg in unit.legs do
 				-- A lifted foot's shadow doesn't turn with the insect.
 				leg.moving = false
 			end
-			local pieces = self.sheets:draw(function()
+			local pieces = sheets:draw(function()
 				kind:drawLegs(unit)
-				kind:drawUnitSoftShadow(0, 0, 90, 1)
+				if shade ~= nil then
+					kind:drawUnitSoftShadow(0, 0, 90, shade)
+				end
 			end)
 			if pieces == nil then
 				return nil, 0
@@ -260,13 +274,15 @@ local function insects(self: Strides, kind: any): (Cells?, number)
 	return cells, period
 end
 
+Strides.mechs, Strides.insects = mechs, insects
+
 -- Has a type's sheet made, if it can have one. It takes some hundredths of a second, so it runs beside the frames.
 local function ask(self: Strides, its: Kind, kind: any)
 	local cells: Cells?, period
 	if its.insect then
-		cells, period = insects(self, kind)
+		cells, period = insects(self.sheets, kind, STEPS, 1)
 	else
-		cells, period = mechs(self, kind)
+		cells, period = mechs(self.sheets, kind, STEPS, 1)
 	end
 	if cells == nil or self.kinds[kind] ~= its then
 		return

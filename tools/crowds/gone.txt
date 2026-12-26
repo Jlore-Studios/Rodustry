@@ -1,0 +1,69 @@
+-- For tools/play: one type of a crowd that is one sprite a unit (src/view/Wholes) dies out, and others go on for longer than its sprites are kept
+-- (roblox/client/render/Herd). It says how many pictures there were, and what the client warned of, as of a frame that failed: nothing is right.
+-- `KINDS=dagger,mace,horizon,zenith FRAME=1 MODE=towerDefense WINDOW=911x416 sh tools/play/run.sh tools/crowds/gone.txt`
+env.QUIET = "1"
+local Wholes = load("src/view/Wholes")
+Wholes.on, Wholes.always, Wholes.STEP = true, true, 1
+include("tools/crowds/wave.txt")
+-- To the middle of those that walk, or of all.
+local function follow(walk)
+	local x, y, n = 0, 0, 0
+	for _, unit in Groups.unit do
+		if not unit:isPlayer() and not (walk and unit.type.flying) then
+			x += unit.x
+			y += unit.y
+			n += 1
+		end
+	end
+	if n > 0 then
+		look(x / n / 8, y / n / 8, 0.75)
+	end
+end
+play(120)
+for _ = 1, 40 do
+	follow(true)
+	play(5)
+end
+local Herd = load("roblox/client/render/Herd")
+local own, pictures, most = Herd.finish, 0, 0
+Herd.finish = function(self, frame)
+	pictures += 1
+	most = math.max(most, self:count())
+	return own(self, frame)
+end
+server([[
+local rules = Vars.state.rules
+rules.canGameOver = false
+rules.teams:get(rules.defaultTeam).blockHealthMultiplier = 1e6
+Call.setRules(rules)
+for i = Groups.unit.array.size - 1, 0, -1 do
+	local unit = Groups.unit:index(i)
+	if not unit:isPlayer() and not unit.type.flying then
+		unit:kill()
+	end
+end
+]])
+local ticks = 0
+while pictures < 720 and ticks < 3000 do
+	play(10)
+	ticks += 10
+	if ticks % 200 == 0 then
+		server([[
+			local x, y = 0, 0
+			for _, unit in Groups.unit do
+				if unit:isPlayer() then
+					x, y = unit.x, unit.y
+				end
+			end
+			if Groups.unit:size() < 60 then
+				for i = 0, 29 do
+					Vars.content:unit("horizon"):spawn(Vars.state.rules.waveTeam, x + 300 + i % 6 * 20, y + 200 + i // 6 * 20)
+				end
+			end
+		]])
+	end
+	if ticks % 50 == 0 then
+		follow(false)
+	end
+end
+print("GONE", pictures, "pictures, up to", most, "sprites,", #warnings(), "warnings")

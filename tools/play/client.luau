@@ -62,7 +62,7 @@
 --   stretches(run, least)     what of run took more than so many seconds in which no frame could go by: { seconds, from,
 --                             to }, each the place in the code where one could (Breaks.rest) or a frame's edge
 --   measure(name, n, each)    plays n ticks and prints what their frames took, best under tools/frame/client (FRAME=1). each, if there
---                             is one, is called before each frame, as for a mouse that moves.
+--                             is one, is called before each frame, as for a mouse that moves, and with FPS=real before every ten.
 --                             TRIAL=path plays another script right before, with tools/frame/pair.sh in the new one of the two clients alone:
 --                             one that turns something off says how much that costs.
 --                             With FPS=15 the client has that many frames a second meanwhile, in place of 60. FPS=real is
@@ -1614,7 +1614,7 @@ return table.concat(all, " ")
 ]]
 
 -- What a player's computer has of it, for so many ticks of the server.
-local function measureReal(name: string, count: number)
+local function measureReal(name: string, count: number, each: (() -> ())?)
 	local budget = tonumber(process.env.PACE)
 	pace(budget)
 	-- It has to find its pace, and its step (roblox/client/Slow): SETTLE is for how many ticks.
@@ -1632,6 +1632,9 @@ local function measureReal(name: string, count: number)
 	budgets.begin()
 	meter.measure(name, count, function()
 		for _ = 1, count // 10 do
+			if each ~= nil then
+				each()
+			end
 			play(10)
 			local places: { [string]: { number } } = {}
 			for id, x, y in string.gmatch(server(WHERE), "(%d+):([-%d.]+):([-%d.]+)") do
@@ -1790,7 +1793,7 @@ environment = {
 		end
 		if process.env.FPS == "real" then
 			-- Six seconds of a game say how often a frame is long.
-			measureReal(name, count * 3)
+			measureReal(name, count * 3, each)
 			return
 		end
 		apart = math.max(1, math.round(60 / (tonumber(process.env.FPS) or 60)))

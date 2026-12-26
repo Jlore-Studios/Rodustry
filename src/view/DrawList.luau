@@ -142,6 +142,9 @@ export type File = {
 	reaches: { number },
 	-- The texture of the last run.
 	texture: any,
+	-- Whether each is a unit (apart), and how many times as far as others they may be off.
+	whole: boolean,
+	slack: number,
 }
 
 -- room: for how many records it has room at first, 256 without it. One that is full takes twice as much.
@@ -197,6 +200,8 @@ function DrawList.new(room: number?): DrawList
 	-- Who was asked already whether it is one of a crowd, and isn't (Pictures.group).
 	self.asked = nil :: any
 	self.fileOf = {} :: { [number]: File }
+	-- Those that are for units alone (apart), by their layer too, and what lies over them.
+	self.wholeOf, self.overOf = {} :: { [number]: File }, {} :: { [number]: File }
 	self.files = {} :: { File }
 	self.fileCount = 0
 	return self
@@ -221,6 +226,8 @@ function DrawList.begin(self: DrawList)
 		end
 		self.fileCount = 0
 		table.clear(self.fileOf)
+		table.clear(self.wholeOf)
+		table.clear(self.overOf)
 	end
 	if self.board ~= nil then
 		self.board:next()
@@ -357,8 +364,9 @@ local PLAIN = 0xfeffffff
 DrawList.PLAIN = PLAIN
 
 -- The file of a layer in this frame. One is only drawn into while the list sorts.
-function DrawList.file(self: DrawList, z: number): File
-	local file = self.fileOf[z]
+function DrawList.file(self: DrawList, z: number, among: { [number]: File }?): File
+	local files = among or self.fileOf
+	local file = files[z]
 	if file ~= nil then
 		return file
 	end
@@ -381,16 +389,25 @@ function DrawList.file(self: DrawList, z: number): File
 			heights = {},
 			reaches = {},
 			texture = nil,
+			whole = false,
+			slack = 1,
 		}
 		self.files[count] = file
 	end
 	file.z = z
-	self.fileOf[z] = file
+	files[z], file.whole, file.slack = file, false, 1
 	local before, key, owner = self.zField, self.intZ, self.owner
 	self.zField, self.intZ, self.owner = z, keyOf(z), 0
 	submit(self, record(self, DrawList.CELLS, file))
 	self.zField, self.intZ, self.owner = before, key, owner
 	return file
+end
+
+-- The file of the units on a layer that are one cell each (Wholes), which a renderer may show a little off, and one for what lies over them.
+function DrawList.apart(self: DrawList, z: number): (File, File)
+	local whole = self:file(z, self.wholeOf)
+	whole.whole = true
+	return whole, self:file(z, self.overOf)
 end
 
 -- Has the file's next cells be of a texture, a size and a reach.

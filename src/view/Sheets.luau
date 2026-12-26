@@ -57,6 +57,10 @@ export type Piece = {
 -- there anything is that was painted, however a cell is turned, and how many pixels it has of ALL (free).
 export type Sheet = { regions: { any }, reach: number, radius: number, pixels: number }
 
+-- What lies over all else in the cells, and how far from the middle of each, by its number.
+-- under: what lies under all else there, painted once too.
+export type Top = { pieces: { Piece }, under: { Piece }, xs: { [number]: number }, ys: { [number]: number } }
+
 -- What asks for a sheet has of it: the sheet once it is there, what it takes of ALL, how many sprites each unit saves with it, how many units
 -- the last picture had and which one that was, and whether it was asked for.
 export type Asked = {
@@ -194,9 +198,12 @@ local function decoded(pixels: Pixels): Decoded
 	return { colors = colors, alphas = alphas }
 end
 
+-- The first and the last column of each row of a cell that may have something, from 1, by the row's number.
+type Spans = { low: { number }, high: { number } }
+
 -- Puts a sprite under what a cell has already, whose middle is at middleX, middleY of the image. The cell goes `half` pixels to each side.
 -- A sheet has a million pixels, so what most of them need comes first: nothing where something hides them or the sprite is clear, and the
--- sprite's own pixel where there is nothing yet. `turned` keeps what decoded made. empty: nothing was painted into the cell yet.
+-- sprite's own pixel where there is nothing yet. `turned` keeps what decoded made, and `spans` where it was. empty: nothing was painted into the cell yet.
 local function paint(
 	into: buffer,
 	wide: number,
@@ -207,7 +214,8 @@ local function paint(
 	piece: Piece,
 	pixels: Pixels,
 	turned: { [Pixels]: Decoded },
-	empty: boolean
+	empty: boolean,
+	spans: Spans?
 )
 	local data, columns, rows = pixels.data, pixels.width, pixels.height
 	-- In pixels of the image, whose y goes down.
@@ -276,12 +284,17 @@ local function paint(
 				continue
 			end
 			local from = place // 1 * (if along then columns * 4 else 4)
-			if empty and from == before then
+			if empty and from == before and spans == nil then
 				-- A shadow is a small sprite drawn large, so some rows have the same.
 				buffer.copy(into, at, into, at - wide * 4, (x2 - x1 + 1) * 4)
 				continue
 			end
 			before = from
+			if spans ~= nil then
+				local row = y + half + 1
+				spans.low[row], spans.high[row] =
+					min(spans.low[row], x1 + half + 1), max(spans.high[row], x2 + half + 1)
+			end
 			for i = 1, x2 - x1 + 1 do
 				local old = readu32(into, at)
 				if old < FULL then
@@ -339,6 +352,11 @@ local function paint(
 			end
 		end
 		at += (first - x1) * 4
+		if spans ~= nil and first <= last then
+			local row = y + half + 1
+			spans.low[row], spans.high[row] =
+				min(spans.low[row], first + half + 1), max(spans.high[row], last + half + 1)
+		end
 		-- The column and the row of the sprite for the first of a pixel's four places, how far on the next pixel's are, and the other places'.
 		local px, py = 0.25 - left, y + 0.25 - top
 		local column, row = (px * dy - py * dx) / size * columns, (py * ax - px * ay) / size * rows
@@ -410,6 +428,86 @@ local function unmask(pixels: buffer, wide: number, x: number, y: number, side: 
 	end
 end
 
+-- Copies a cell of its own to where another one's top left pixel is, so many pixels to the right and down of its place there.
+local function copy(
+	into: buffer,
+	wide: number,
+	x: number,
+	y: number,
+	from: buffer,
+	side: number,
+	dx: number,
+	dy: number
+)
+	local count = (side - abs(dx)) * 4
+	for row = max(0, dy), side - 1 + min(0, dy) do
+		buffer.copy(into, ((y + row) * wide + x + max(0, dx)) * 4, from, ((row - dy) * side + max(0, -dx)) * 4, count)
+	end
+end
+
+-- The same, but under what is there, which is within spans.
+local function slip(
+	into: buffer,
+	wide: number,
+	x: number,
+	y: number,
+	from: buffer,
+	side: number,
+	dx: number,
+	dy: number,
+	spans: Spans
+)
+	local left, right = max(0, dx), side - 1 + min(0, dx)
+	for row = max(0, dy), side - 1 + min(0, dy) do
+		local to, own = ((y + row) * wide + x) * 4, ((row - dy) * side - dx) * 4
+		local low, high = max(spans.low[row + 1] - 1, left), min(spans.high[row + 1] - 1, right)
+		if low > high then
+			buffer.copy(into, to + left * 4, from, own + left * 4, (right - left + 1) * 4)
+			continue
+		end
+		if low > left then
+			buffer.copy(into, to + left * 4, from, own + left * 4, (low - left) * 4)
+		end
+		if high < right then
+			buffer.copy(into, to + (high + 1) * 4, from, own + (high + 1) * 4, (right - high) * 4)
+		end
+		for at = low * 4, high * 4, 4 do
+			local old = readu32(into, to + at)
+			if old < FULL then
+				local pixel = readu32(from, own + at)
+				if old == 0 then
+					writeu32(into, to + at, pixel)
+				elseif pixel >= SEEN then
+					local over = old // SEEN / 255
+					local under = pixel // SEEN / 255 * (1 - over)
+					local alpha = over + under
+					local part = under / alpha
+					local all = vector.create(old % 256, old // 256 % 256, old // 65536 % 256) * (1 - part)
+						+ vector.create(pixel % 256, pixel // 256 % 256, pixel // 65536 % 256) * part
+						+ HALF
+					writeu32(
+						into,
+						to + at,
+						all.x // 1 + all.y // 1 * 256 + all.z // 1 * 65536 + (alpha * 255 + 0.5) // 1 * SEEN
+					)
+				end
+			end
+		end
+	end
+end
+
+-- How far from the middle of a cell anything can be at most that is within spans.
+local function reached(spans: Spans, side: number): number
+	local half, far = side / 2, 0
+	for row = 1, side do
+		local low, high = spans.low[row], spans.high[row]
+		if low <= high then
+			far = max(far, max(half - low + 1, high - half) ^ 2 + max(half - row + 1, row - half) ^ 2)
+		end
+	end
+	return math.sqrt(far)
+end
+
 -- How far from the middle of a cell whose top left pixel is at x, y anything is that isn't clear, in pixels.
 local function radiusOf(pixels: buffer, wide: number, x: number, y: number, side: number): number
 	local half, far = side / 2, 0
@@ -454,15 +552,34 @@ end
 
 -- Paints cells into an image, and gives `asked` the sheet once it can be shown. What that needs is taken from ALL at once. There is no sheet if
 -- a cell would go further than `furthest`, or it would be too large. `masks` are those that are masks (unmask), by their numbers.
+-- sharpest: how many pixels a unit has at most, if that is less than SHARPEST. top: what lies over all else in every cell that has a place for it.
 function Sheets.bake(
 	self: Sheets,
 	cells: { { Piece } },
 	furthest: number,
 	name: string,
 	asked: Asked,
-	masks: { [number]: boolean }?
+	masks: { [number]: boolean }?,
+	sharpest: number?,
+	top: Top?
 )
 	local reach = 0
+	if top ~= nil then
+		local far = 0
+		local all = table.clone(top.pieces)
+		table.move(top.under, 1, #top.under, #all + 1, all)
+		for _, piece in all do
+			for _, x in { 0, piece.acrossX, piece.downX, piece.acrossX + piece.downX } do
+				far = max(far, abs(piece.x + x))
+			end
+			for _, y in { 0, piece.acrossY, piece.downY, piece.acrossY + piece.downY } do
+				far = max(far, abs(piece.y + y))
+			end
+		end
+		for n, x in top.xs do
+			reach = max(reach, far + max(abs(x), abs(top.ys[n])))
+		end
+	end
 	for _, pieces in cells do
 		for _, piece in pieces do
 			for _, x in
@@ -477,7 +594,7 @@ function Sheets.bake(
 			end
 		end
 	end
-	local side, across, rows, sharp = 0, nil :: number?, 0, SHARPEST
+	local side, across, rows, sharp = 0, nil :: number?, 0, sharpest or SHARPEST
 	while across == nil do
 		if sharp < LEAST then
 			return
@@ -505,7 +622,13 @@ function Sheets.bake(
 
 	local known: { [string]: Pixels }, wanted, list = {}, 0, {}
 	local seen: { [string]: boolean } = {}
-	for _, pieces in cells do
+	for n = 1, #cells + 2 do
+		local pieces: { Piece } = {}
+		if n <= #cells then
+			pieces = cells[n]
+		elseif top ~= nil then
+			pieces = if n == #cells + 1 then top.pieces else top.under
+		end
 		for _, piece in pieces do
 			local key = keyOf(piece.region)
 			if not seen[key] then
@@ -520,8 +643,38 @@ function Sheets.bake(
 		local texture = { name = name, width = wide, height = high, object = nil :: any }
 		local regions, radius = {}, 0
 		local turned: { [Pixels]: Decoded } = {}
+		-- Those are painted once, and copied to the nearest pixel.
+		local function once(pieces: { Piece }): (buffer, Spans)
+			local one, spans =
+				buffer.create(side * side * 4), { low = table.create(side, side + 1), high = table.create(side, 0) }
+			for i = #pieces, 1, -1 do
+				local own = known[keyOf(pieces[i].region)]
+				paint(one, side, side / 2, side / 2, side / 2, sharp, pieces[i], own, turned, i == #pieces, spans)
+			end
+			return one, spans
+		end
+		local over: buffer?, under: buffer?, overSpans: Spans?, underFar = nil, nil, nil, 0
+		if top ~= nil then
+			local spans
+			over, overSpans = once(top.pieces)
+			under, spans = once(top.under)
+			underFar = reached(spans, side)
+		end
 		for n, pieces in cells do
 			local x, y = (n - 1) % columns * side, (n - 1) // columns * side
+			local spans: Spans?, dx, dy = nil, 0, 0
+			if top ~= nil and top.xs[n] ~= nil and overSpans ~= nil then
+				dx, dy = floor(top.xs[n] * sharp + 0.5), floor(-top.ys[n] * sharp + 0.5)
+				copy(pixels, wide, x, y, over :: buffer, side, dx, dy)
+				local own = { low = table.create(side, side + 1), high = table.create(side, 0) }
+				for row = max(1, 1 + dy), min(side, side + dy) do
+					local first, last = overSpans.low[row - dy], overSpans.high[row - dy]
+					if first <= last then
+						own.low[row], own.high[row] = max(1, first + dx), min(side, last + dx)
+					end
+				end
+				spans = own
+			end
 			for i = #pieces, 1, -1 do
 				paint(
 					pixels,
@@ -533,10 +686,14 @@ function Sheets.bake(
 					pieces[i],
 					known[keyOf(pieces[i].region)],
 					turned,
-					i == #pieces
+					i == #pieces and spans == nil,
+					spans
 				)
 			end
-			if masks ~= nil and masks[n] then
+			if spans ~= nil then
+				radius = max(radius, reached(spans, side), underFar + abs(dx) + abs(dy))
+				slip(pixels, wide, x, y, under :: buffer, side, dx, dy, spans)
+			elseif masks ~= nil and masks[n] then
 				unmask(pixels, wide, x, y, side)
 			else
 				radius = max(radius, radiusOf(pixels, wide, x, y, side))

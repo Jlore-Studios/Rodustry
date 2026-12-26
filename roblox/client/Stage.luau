@@ -43,6 +43,7 @@ local Pictures = require(rodustry:WaitForChild("view"):WaitForChild("Pictures"))
 local Lasers = require(rodustry:WaitForChild("view"):WaitForChild("Lasers")) :: any
 local Load = require(rodustry:WaitForChild("view"):WaitForChild("Load")) :: any
 local Space = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitForChild("Space")) :: any
+local Rough = require(rodustry:WaitForChild("view"):WaitForChild("Rough")) :: any
 local DrawList = require(rodustry:WaitForChild("view"):WaitForChild("DrawList")) :: any
 local TextureAtlas = require(graphics:WaitForChild("g2d"):WaitForChild("TextureAtlas")) :: any
 local Time = require(arc:WaitForChild("util"):WaitForChild("Time")) :: any
@@ -319,6 +320,11 @@ local function draw(self: Stage, renderer: any)
 		bodies:begin()
 	end
 	self.list.pictures.bodies = bodies
+	local wholes = if self.view ~= nil then self.view.wholes else nil
+	if wholes ~= nil then
+		wholes:begin()
+	end
+	self.list.pictures.wholes = wholes
 	self.list.bursts = if self.view ~= nil then self.view.bursts else nil
 	self.list.lasers = self.list.lasers or Lasers.new()
 	self.list.filed = Stage.FILES
@@ -399,6 +405,7 @@ function Stage.between(self: Stage, seconds: number, at: number)
 			Slow.cost(not self.rests, pace.cost)
 		end
 		Slow.frame(seconds, typical, apart)
+		Rough.frame(seconds, typical / apart, apart)
 		Longer.frame(apart)
 		Ease.frame(seconds, typical, apart)
 		Turrets.late = Longer.longest() == Longer.LONGEST or Load.level >= Stage.LATE
