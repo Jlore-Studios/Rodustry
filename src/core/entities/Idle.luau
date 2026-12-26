@@ -19,6 +19,10 @@
 --   catchUp(self, idle, from, to)
 --     Does what the updates of the passes from + 1 to `to` would have done: timers and counters that go by themselves
 --     (idle.deltas and idle.times have each pass's Time.delta and Time.time). Nothing outside of the building.
+--   lapse(self): number, for one whose rests end by its own clock for a single update and begin again after it, as a mender's pulse does
+--     Does what updateTile does, and says as idleFor how long it can rest from then on, or 0. It goes on resting meanwhile: whoever it watches
+--     and its power graph hear nothing of it. All that updateConsumption works out has to stand as the last update left it, for as long as nothing
+--     wakes the building. Only on a server.
 --   wakeLinked(self), of which few have need
 --     Only where other buildings' updates depend on this one itself, as a bridge's on the one it leads to: wakes them.
 --
@@ -1584,6 +1588,36 @@ function Idle.boostLeft(build: any, left: number)
 		-- in no pass, as snapshots come between them
 		idle.untils[place] = math.min(idle.untils[place], ends(build, idle.clock))
 	end
+end
+
+-- The one update of a building whose own time is up, in its turn, if it has a lapse. It is settled up to the last pass. False if it has to have an
+-- update as any other: its boost may be over in this pass, or it is asked again whatever it said (SOON).
+function Idle.lapse(idle: Idle, build: any, place: number): boolean
+	local lapse, untils, clock = build.lapse, idle.untils, idle.clock
+	if
+		not lapse
+		or untils[place] == SOON
+		or idle.owns[place] > clock
+		or (build.timeScale ~= 1 and build.timeScaleDuration - Time.delta <= 0.5)
+	then
+		return false
+	end
+	-- What it does may wake it, and then it owes nothing of this pass.
+	idle.at, idle.since[place] = place, idle.pass
+	countBoost(idle, build, place, idle.pass)
+	local ticks = lapse(build)
+	if builds().array.items[place] ~= build then
+		return true
+	elseif untils[place] <= 0 then
+		-- it is asked right after its next update, as one whose rest ended by its clock
+		untils[place] = -2
+	elseif ticks <= 0 then
+		stand(idle, place, true)
+	else
+		idle.owns[place], idle.paces[place] = clock + ticks, build.timeScale
+		untils[place] = math.min(idle.owns[place], ends(build, clock))
+	end
+	return true
 end
 
 -- Whether one whose time is up can rest on. It is settled up to the last pass, so this one's delta is to come.
