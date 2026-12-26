@@ -200,10 +200,10 @@ tests["how the player's unit is, and that the core is attacked, is there as soon
 )
 
 tests["once nothing changes, the picture is the same as ever"] = eased(ingame(function(shown)
-	local function same(label: string)
+	local function same(when: string)
 		shown.frame(90)
 		local kept = pictures.of(shown.player)
-		assert.truthy(#kept > 0, label)
+		assert.truthy(#kept > 0, when)
 		Panes.KEEPS = false
 		local without: { string } = {}
 		for _ = 1, 15 do
@@ -214,7 +214,7 @@ tests["once nothing changes, the picture is the same as ever"] = eased(ingame(fu
 			end
 		end
 		Panes.KEEPS = true
-		assert.equal(without, {}, label)
+		assert.equal(without, {}, when)
 	end
 	same("the game")
 	Vars.control.input.block = Vars.content:block("conveyor")
