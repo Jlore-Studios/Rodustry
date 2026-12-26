@@ -53,12 +53,33 @@ In sector 27 the frames are about as long and there are fewer of them. By the me
 A force field comes from `Fill.poly` as a quad for every two sides, and each quad was cut out of every other: nine times the pairs of a hexagon's. The armies, which have 17 fields, at 911x416, three runs: 0.97, 0.95, 0.95 (`Shields.fill`
 2.46 ms a frame → 0.85, `Shields.draw` 0.54 → 0.24). With step 1 at a load of 1 they are 0.76, 0.76 and 0.79, where step 1 alone is 0.81. A fight without fields is as it was. No fields at all would be 0.91.
 
-## Step 4, in numbers
+## Step 4, and all steps again with the sheets painted
 
-The usual fight in the rain, a sandstorm or snow (`tools/play/rain.txt`), 911x416, three runs, steps 1 and 4 at a load of 1 against `main`: rain 0.71, 0.71, 0.72; sand 0.85, 0.86, 0.87; snow 0.89, 0.92, 0.87. With step 1 alone, one run
-each: 0.80, 0.96, 0.95. With no weather drawn at all (`trials/noweather.txt`, without step 1): rain 0.92, sand 0.87. Rain gains most from step 1, since every wet unit drips (`Fx.wet`, 211 of the 485 parts).
+**Measured wrongly at first.** `pass(n)` in `tools/play` plays without drawing, so the `WARM` of `tools/bases/fight.txt` made no sheets, and the usual fight had 40 drawn ticks: what was measured was a client's first pictures, in which effects are
+still many parts each. `DRAWN=600` draws that many ticks first. And a tree that has merged `main` must not be measured against an older `main`: other lanes' work counts as this one's then. So the other side is now the same code with
+`Load.on = false` in `init.client.luau` (`sh tools/before.sh HEAD build/x`, then that line). The load at 1 against none, 911x416, three runs, the middle ratio, with `DRAWN=600` where a scene has it:
+
+| | steps 1 and 4 | step 1 alone, one run | what was said before |
+|---|---|---|---|
+| two armies | 0.79, 0.79, 0.81 | the same, no weather | 0.80 to 0.81 |
+| crowd of 401 | 0.94, 0.94, 0.93 | the same | 0.92 to 0.94 |
+| usual fight | 0.98, 0.93, 0.93 | the same | 0.95 |
+| sector 27 | 0.95, 0.98, 0.95 | the same | 0.92 to 0.94 |
+| rain | 0.84, 0.83, 0.84 | 0.93 | 0.71 to 0.72 |
+| sandstorm | 0.86, 0.85, 0.83 | 1.00 | 0.85 to 0.87 |
+| snow | 0.92, 0.88, 0.89 | 0.93 | 0.87 to 0.92 |
+
+The same with the load at 0 on both sides, one run each: sector 27 1.03, usual fight 0.97, rain 1.01. So sector 27's gain is hardly more than the noise.
+
+On a phone's model (`FPS=real`, 800x360), against `main` at `69e2c9f7a`: at `SLOW=3` one run each, script a frame 5.7 ms to 4.8 (fight), 12.0 to 7.4 (rain), 39.6 to 33.7 (armies), the last two with other lanes' work in them. At `SLOW=6` the
+usual fight gains nothing (191 and 187 frames of the screen's, six runs), and the armies show what a press does after 259 ms in place of 286 (three runs). In Studio, by the coordinator, the usual fight with the load at 0 and 1 in turns: 17.0 ms of script a frame and
+13.3, 15.9 15.3 19.9 frames a second and 20.6 21.4 21.4.
 
 ## Tried, and left out
+
+- **Shadows**: with none at all, armies 0.97, crowd 1.01, sector 27 0.96 to 1.00 (`trials/noshadows.txt`, one run each). In a crowd they are on the units' sheets.
+- **Sounds of a kind played once**: with no sound asked for at all, armies 1.01, usual fight 1.02, sector 27 0.95 (`trials/nosounds.txt`, one run each). This is the script's time only. What Roblox needs for them isn't in it.
+- **Parts of the screen twice as large** (`ACROSS=5`): armies 0.73 in place of 0.76, sector 27 the same. Too little for what is seen of it.
 
 - **Lights**: with none at all, sector 27 is 0.98 and the usual fight at night 0.96. The light map is made in every second picture as it is.
 - **Fewer pictures on an effect's sheet.** To paint the sheets takes 1.2 s of script once in each scene, 0.1 to 0.6 of it for effects (`Bursts`) and the rest for units (`Sheets`, `Strides`, `Bodies`). A late client gives that 15 to 35 in 100 of
