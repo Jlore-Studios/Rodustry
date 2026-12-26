@@ -347,6 +347,8 @@ return keep({ Core, Vars }, {
 			do
 				guis[string.match(fs.readFile(path), 'gui%.Name = "(Rodustry%w*)"') :: string] = true
 			end
+			guis[string.match(fs.readFile("roblox/client/render/ScreenBackend.luau"), 'LAYER = "(%w+)"') :: string] =
+				true
 			guis[string.match(fs.readFile("roblox/first/init.client.luau"), 'ATTRIBUTE = "(%w+)"') :: string] = true
 			guis[it.place.server.load("roblox/server/Packs").FOLDER] = true
 			assert.equal(found(client :: string, "`(Rodustry%w*)`"), sorted(guis))

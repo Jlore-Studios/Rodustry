@@ -27,6 +27,9 @@ its sprites are destroyed in there, 45 a frame (`SpriteFrame.release`), and the 
 | the same in the game's own gui | 70 to 86 ms |
 | 9,700 destroyed with their ScreenGui | 1.1 s |
 
+**In Studio** (the coordinator, 1920 by 1080): no frame takes over 125 ms as the loading screen goes, for 3,690 with the first try. While it is cleared, 95 in 100 of 437 frames are within 34 ms and the longest has 92.
+The gui has 1,439 objects for 20,986. The usual fight went from 33.7 to 36.8 frames a second, together with #748, and 95 in 100 frames from within 51 ms to within 34.
+
 ### Each layer has a ScreenGui of its own
 
 A layer is what the sprites of one pane are in: a part of the HUD, a dialog, the small map. It was a frame in the interface's gui, and is now a ScreenGui beside it (`ScreenBackend.layer`), called `RodustryLayer`, with the

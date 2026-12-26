@@ -108,9 +108,8 @@ ScreenBackend.runs = true
 -- The name of a layer's ScreenGui.
 ScreenBackend.LAYER = "RodustryLayer"
 
-local function newGui(name: string, order: number): ScreenGui
+local function newGui(order: number): ScreenGui
 	local gui = Instance.new("ScreenGui")
-	gui.Name = name
 	gui.ResetOnSpawn = false
 	-- The game's screen is all of the window: its margins keep clear of Roblox's own buttons (HostGraphics).
 	gui.ScreenInsets = Enum.ScreenInsets.None
@@ -136,7 +135,8 @@ end
 
 -- order: what the gui is in front of, among other interfaces of the game's.
 function ScreenBackend.new(assets: Assets.Assets, parent: Instance, order: number?): ScreenBackend
-	local gui = newGui("Rodustry", (order or 0) - BEHIND)
+	local gui = newGui((order or 0) - BEHIND)
+	gui.Name = "Rodustry"
 	gui.Parent = parent
 	return wrap(assets, gui, nil)
 end
@@ -151,7 +151,8 @@ end
 function ScreenBackend.layer(self: ScreenBackend): ScreenBackend
 	if self.whole == nil then
 		local own = self.gui :: ScreenGui
-		local gui = newGui(ScreenBackend.LAYER, own.DisplayOrder + 1)
+		local gui = newGui(own.DisplayOrder + 1)
+		gui.Name = ScreenBackend.LAYER
 		gui.Enabled = false
 		gui.Parent = own.Parent
 		return wrap(self.assets, gui, self)

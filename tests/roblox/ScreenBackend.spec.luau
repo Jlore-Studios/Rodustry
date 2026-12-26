@@ -693,7 +693,7 @@ local tests = {
 		label.Parent, theirs.Parent = root, other
 		-- A layer has a gui of its own.
 		local layer, within = roblox.Instance.new("ScreenGui"), roblox.Instance.new("TextLabel")
-		layer.Name, layer.Parent = world.load("roblox/client/render/ScreenBackend").LAYER, parent
+		layer.Name, layer.Parent = "RodustryLayer", parent
 		within.TextSize, within.Parent = 20, layer
 		TextSize.follow(parent)
 		for i, name in { "Large", "Larger", "Largest", "Medium" } do
