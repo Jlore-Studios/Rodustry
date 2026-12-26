@@ -3,6 +3,7 @@
 -- When a slow client draws its world less often, and when as often as ever again (roblox/client/Slow). That Stage does so is
 -- WorldView.spec's.
 local assert = require("../assert")
+local CrowdUnits = require("../../src/view/CrowdUnits")
 local Core = require("../../src/core/arc/Core") :: any
 local host = require("./host")
 local keep = require("../keep")
@@ -186,6 +187,57 @@ return keep({ Core, Vars }, {
 			Vars.control.input[name] = value
 			assert.equal(Slow.waits(), 0, name)
 		end
+	end,
+
+	["the picture of a crowd waits, the longer the larger it is, and not for long while the player shoots or turns"] = function()
+		local Slow = host.new().load("roblox/client/Slow")
+		Slow.reset()
+		local dead = false
+		local player: any = { shooting = false, unit = { rotation = 350 } }
+		function player.dead(): boolean
+			return dead
+		end
+		local before = CrowdUnits.FROM
+		Vars.player = player
+		Slow.pictured()
+		local function waits(seen: number): number
+			CrowdUnits.many(seen)
+			return Slow.waits()
+		end
+		local ok, why = pcall(function()
+			CrowdUnits.FROM = nil
+			assert.equal(waits(400), 0)
+			CrowdUnits.FROM = 40
+			assert.equal({ waits(39), waits(40), waits(100), waits(160), waits(400) }, { 0, 4, 5, 6, 6 })
+			-- It turned past 0 by 2 degrees, and by 14.
+			player.unit.rotation = 352
+			assert.equal(waits(400), 6)
+			player.unit.rotation = 4
+			assert.equal(waits(400), 4)
+			Slow.pictured()
+			assert.equal(waits(400), 6)
+			player.shooting = true
+			assert.equal(waits(400), 4)
+			dead = true
+			assert.equal(waits(400), 6)
+			player.shooting = false
+			-- One that is late waits for longer, and one with something in hand doesn't.
+			costs(Slow, 0.04, 0.02)
+			for _ = 1, 20 do
+				Slow.frame(1 / 15, 0.6 * APART, APART)
+			end
+			assert.equal(waits(400), 9)
+			Vars.control = { input = { block = {}, selectPlans = { size = 0 }, linePlans = { size = 0 } } }
+			assert.equal(waits(400), 0)
+			Vars.control = nil
+			Slow.reset()
+			-- The switch.
+			Slow.CROWD = 0
+			assert.equal(waits(400), 0)
+		end)
+		CrowdUnits.FROM = before
+		CrowdUnits.many(0)
+		assert.truthy(ok, tostring(why))
 	end,
 
 	["who drags something is to see it at once, and who shoots isn't dragging"] = function()

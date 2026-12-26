@@ -7,13 +7,18 @@
 --
 -- Whoever handles something in the world, as plans of blocks, has it drawn as often as ever (waits).
 --
+-- So does a crowd (src/view/CrowdUnits), however fast the client is: its picture is most of a frame, and nobody looks at a single unit's legs. The
+-- more there are the longer, up to CROWD ticks, and no longer than ACTIVE while the player shoots or turns, who is to see that at once.
+--
 -- A step is taken after frames were late for a while, and only if it saves something: what a frame of the game's that draws the world
 -- costs over one that doesn't says how much (cost). Who looks away from a large fight is late as well, but not for the picture. It is
 -- taken back once frames come so fast, or the game has so small a part of them, that there is room for what it spares, or once it spares
 -- nothing. If that was wrong, the next try comes after twice the time: so nothing goes back and forth.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local core = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core")
+local rodustry = ReplicatedStorage:WaitForChild("Rodustry")
+local core = rodustry:WaitForChild("core")
+local CrowdUnits = require(rodustry:WaitForChild("view"):WaitForChild("CrowdUnits")) :: any
 local PlaceMode = require(core:WaitForChild("input"):WaitForChild("PlaceMode")) :: any
 local Vars = require(core:WaitForChild("Vars")) :: any
 
@@ -22,6 +27,10 @@ local Slow = {}
 -- For how many ticks at most the world isn't drawn, by step. A late client's frames have four ticks, so that is every third one and
 -- every fourth.
 Slow.STEPS = { 9, 13 }
+-- And in a crowd. 0: as ever. It can change while the game runs.
+Slow.CROWD, Slow.ACTIVE = 6, 4
+-- By how many degrees the player's unit has turned since the last picture if it is turning.
+local TURNS = 3
 
 -- How long frames are looked at before anything is decided, in seconds, and the longest that one counts for: one that loads isn't late.
 local LOOKED, LONGEST = 1, 0.25
@@ -133,9 +142,35 @@ function Slow.busy(held: boolean): boolean
 	return Slow.handles() or (held and not (player ~= nil and player.shooting))
 end
 
+-- How the player's unit was turned in the last picture.
+local faced = 0
+
+-- The world is drawn in this frame.
+function Slow.pictured()
+	local player = Vars.player
+	local unit = if player ~= nil then player.unit else nil
+	faced = if unit ~= nil then unit.rotation or 0 else 0
+end
+
+local function active(): boolean
+	local player = Vars.player
+	if player == nil or player:dead() then
+		return false
+	end
+	return player.shooting or math.abs((player.unit.rotation - faced + 180) % 360 - 180) > TURNS
+end
+
 -- For how many ticks the world may wait now. 0: for its turn only.
 function Slow.waits(): number
-	return if step == 0 or Slow.handles() then 0 else Slow.STEPS[step]
+	if Slow.handles() then
+		return 0
+	end
+	local waits, much = if step == 0 then 0 else Slow.STEPS[step], CrowdUnits.much()
+	if much == nil or Slow.CROWD <= waits then
+		return waits
+	end
+	local least = math.min(Slow.ACTIVE, Slow.CROWD)
+	return math.max(waits, if active() then least else least + (Slow.CROWD - least) * much)
 end
 
 return Slow

@@ -347,9 +347,30 @@ The switch in turns within one run, as main has it (`FROM = nil`, `CALM = 0`) ag
 
 The frame gains more than the units' part: there is a third less dust (213 effects for 338 in the crowd). The longest frame of a round is about the same, 14 to 20 ms.
 
+## A crowd's picture waits
+
+`lane/smallclient-09-stage`. With a crowd rough, `Stage.game` is 5.6 of a crowd's 10.7 ms, nearly all of it the frames that draw the world, every other one. `Slow` already has a late client draw less often, while the camera and all that goes
+glide on in each frame. Now a crowd does the same however fast the client is: the picture comes every 4 ticks with 40 units in view, up to every 6 with 160 (`Slow.CROWD`, 0 is as before, while the game runs). While the player shoots, or their unit
+turns by more than 3 degrees, it is 4 (`Slow.ACTIVE`), and with something in hand every other frame as ever.
+
+What a player can notice: legs, turrets, effects and the turning of units have 10 to 15 pictures a second and not 30. Where things are goes on in each frame.
+
+The switch in turns, five rounds of 80 frames, 1920x1080, with rough units both ways, ms a frame:
+
+| | all, before | now | in 100 | `Stage.game`, before | now |
+|---|---|---|---|---|---|
+| crowd of 401, 25 fps | 10.69 | 9.00 | 16 | 5.60 | 3.69 |
+| crowd of 401, 60 fps | 8.62 | 6.15 | 29 | 5.03 | 2.21 |
+| usual fight, 60 fps | 4.95 | 3.34 | 33 | 2.88 | 1.04 |
+| a fight in survival where nearly all shoot, 60 fps | 6.32 | 3.96 | 37 | 4.31 | 1.66 |
+
+The last one's rounds go down as units die, 10.9 to 2.8 and 5.3 to 1.8, so its mean is worth less. A frame that draws costs what it did, so the longest frame is the same.
+
+At other lengths, one run of four rounds each: 4 ticks 7.6 ms and 9 ticks 6.1 at 60 fps, for 9.2 and 6.5 with 6.
+
 ## Where it stands
 
-In main, or on the way there: the two bundles (#707, #713), the first minutes of a crowd (#719), the order of dear sheets (#724) and the icons (#726). `lane/smallclient-08-rough` has the units, with `lane/smallclient-06-entities` in it. There is no third bundle: with both in, a profile by function of the crowd has nothing left
+In main, or on the way there: the two bundles (#707, #713), the first minutes of a crowd (#719), the order of dear sheets (#724) and the icons (#726). `lane/smallclient-08-rough` (#735) has the units, with `lane/smallclient-06-entities` in it, and `lane/smallclient-09-stage` the picture. There is no third bundle: with both in, a profile by function of the crowd has nothing left
 above 0.7 in 100 that a small change could take, and of sector 27 only what the table above says.
 
 `tools/bases/flight.txt` is the flight over sector 27 for `tools/frame/pair.sh`.

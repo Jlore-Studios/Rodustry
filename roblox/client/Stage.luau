@@ -278,6 +278,7 @@ local function draw(self: Stage, renderer: any)
 	self.rests = false
 	-- It may have come unexpected.
 	FarUnits.settle()
+	Slow.pictured()
 	-- As far as it will go until the next frame, and as far again. Drawing so much more costs less than drawing it again, up to
 	-- a quarter of the view's height.
 	local far = (math.max(math.abs(x - self.x), math.abs(y - self.y)) + math.max(0, camera.width - self.width) / 2) * 2
