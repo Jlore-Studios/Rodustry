@@ -15,11 +15,13 @@
 -- shoots, was hit, healed or shielded, has a status, or its repair field is due (UnitSteps.calm, stirred). So has one that the player points at
 -- or has selected, one with an insect's legs, and any weapon that doesn't rest.
 --
--- Where every other frame draws the world, a calm unit strolls: in the frame that draws, it goes and walks, for both frames, and in the one between
--- nothing is done with it at all. Where it is only goes by the clock, so it is where it always was in each picture. It has the rest of its
--- update every CALM ticks, or as soon as something happens to it. So has one that is far, every SPAN ticks. Who asks for one's place in between
--- without a picture (a turret that aims, the small map) has that of the last. Two have to know better, and have it catch up before: a snapshot, from
--- whose place on it glides (catch, NetClient.hears), and a picture that nobody expected, as after a press (settle, Stage).
+-- Where every other frame draws the world, a calm unit strolls: in the frame that draws, it goes and walks, for both frames. In the one between
+-- it is only carried on as fast as it went, since what is on the screen glides on in that too (src/view/Glides). Where it is only goes by the
+-- clock, so it is where it always was in each picture. It has the rest of its update every CALM ticks, or as soon as something happens to it. So has
+-- one that is far, every SPAN ticks. Two have it catch up before: a snapshot, from whose place on it glides (catch, NetClient.hears), and a
+-- picture that nobody expected, as after a press (settle, Stage).
+--
+-- With many in view all of this is rougher (src/view/CrowdUnits), however often the world is drawn.
 --
 -- One that shoots may wait for one frame, as a turret does (src/view/Turrets), but is never far: its shot comes in the next, and
 -- it shoots as often. Always updated: what builds, mines or falls, a player's own unit, all units of a server or of a world of
@@ -27,6 +29,7 @@
 -- unit has a long frame in parts (src/view/LongFrames).
 local Angles = require("../core/arc/math/Angles")
 local Core = require("../core/arc/Core") :: any
+local CrowdUnits = require("./CrowdUnits")
 local Groups = require("../core/gen/Groups") :: any
 local LongFrames = require("./LongFrames")
 local Mathf = require("../core/arc/math/Mathf")
@@ -66,6 +69,9 @@ type Owed = {
 	late: boolean,
 	walked: number,
 	passes: number,
+	-- How far it was carried in the frame that passed over it.
+	carriedX: number,
+	carriedY: number,
 }
 
 -- What the far units haven't had yet, and the tables of those that have.
@@ -87,6 +93,12 @@ local strolling, serial = false, 0
 -- Whether this update and the one before passed over those, and for how long that was.
 local passing, passTicks = false, 0
 local passed, passedTicks = false, 0
+-- How long the last frame was, and this one.
+local lastDelta = 1
+-- How many units were in view when that was last counted, when it was, and whether they are a crowd in this frame.
+local inSight, counted, crowded = 0, -math.huge, false
+-- How often they are counted, in ticks.
+local COUNTED = 20
 
 local function busy(unit: any): boolean
 	return unit.isShooting
@@ -163,6 +175,8 @@ local function owedOf(unit: any): Owed
 			late = false,
 			walked = 0,
 			passes = -9,
+			carriedX = 0,
+			carriedY = 0,
 		} :: Owed
 		owes[unit] = owed
 	end
@@ -221,7 +235,13 @@ end
 local function stop(unit: any, owed: Owed, delta: number)
 	owed.ticks += since(owed, delta) - delta
 	dust(unit, owed.strolls, owed)
-	owed.strolls, owed.late, owed.x, owed.y = nil, false, -unit.deltaX, -unit.deltaY
+	owed.strolls, owed.late = nil, false
+	if passed and owed.passes == serial - 2 then
+		-- Where it was carried to it didn't walk.
+		owed.x, owed.y = 0, 0
+	else
+		owed.x, owed.y = -unit.deltaX, -unit.deltaY
+	end
 end
 
 -- Whether a unit strolls from here on: it does nothing, and isn't heard by itself, which it would have to say in each frame.
@@ -237,7 +257,8 @@ end
 local function stroll(unit: any, kind: any, owed: Owed, delta: number)
 	local span = since(owed, delta)
 	local ticks = owed.ticks + span
-	owed.walked += UnitSteps.stroll(unit, kind, delta / span)
+	owed.walked += UnitSteps.stroll(unit, kind, delta / span, owed.carriedX, owed.carriedY)
+	owed.carriedX, owed.carriedY = 0, 0
 	local x, y, half = unit.x, unit.y, kind.half
 	local inView = x + half > left and x - half < right and y + half > bottom and y - half < top
 	local period = if inView then FarUnits.CALM else FarUnits.SPAN
@@ -263,6 +284,10 @@ local function stroll(unit: any, kind: any, owed: Owed, delta: number)
 	local resting = UnitSteps.step(unit, kind, true)
 	Time.delta, unit.deltaX, unit.deltaY = delta, dx, dy
 	owed.ticks, owed.off, owed.calm = 0, false, inView and UnitSteps.calm(unit, kind, resting)
+	if crowded and CrowdUnits.begin(unit, kind, clock, false) then
+		owed.strolls, owed.calm, owed.x, owed.y = nil, false, 0, 0
+		return
+	end
 	begin(unit, kind, owed, inView)
 	if owed.strolls == nil then
 		-- As in stop().
@@ -272,22 +297,33 @@ end
 
 -- Before a unit takes its place from a snapshot, or is shown: if it was passed over in the last update, it is where it would have been without that.
 function FarUnits.catch(unit: any)
-	if not passing then
+	local rough = CrowdUnits.roughs[unit]
+	if rough ~= nil then
+		CrowdUnits.catch(unit, rough, clock)
+		return
+	elseif not passing then
 		return
 	end
 	local owed = owes[unit]
 	if owed ~= nil and owed.strolls ~= nil and owed.passes == serial - 1 then
 		owed.passes = -9
 		owed.ticks += passTicks
-		owed.walked += UnitSteps.stroll(unit, owed.strolls, 1)
+		owed.walked += UnitSteps.stroll(unit, owed.strolls, 1, owed.carriedX, owed.carriedY)
+		owed.carriedX, owed.carriedY = 0, 0
 	end
 end
 
 -- The same for all, before a picture in a frame of which nobody knew that it would have one.
 function FarUnits.settle()
-	if passing then
+	local roughs = CrowdUnits.roughs
+	if passing or next(roughs) ~= nil then
 		for _, unit in Groups.unit do
-			FarUnits.catch(unit)
+			local rough = roughs[unit]
+			if rough ~= nil then
+				CrowdUnits.turn(unit, rough, clock)
+			else
+				FarUnits.catch(unit)
+			end
 		end
 	end
 end
@@ -330,7 +366,11 @@ local function steps(unit: any, kind: any, due: boolean, waits: boolean?, rests:
 			owed.ticks, owed.x, owed.y = 0, 0, 0
 		end
 		local resting = UnitSteps.step(unit, kind)
-		if rests ~= nil and kind.calm then
+		if crowded and CrowdUnits.begin(unit, kind, clock, true) then
+			if owed ~= nil then
+				owed.calm, owed.off = false, false
+			end
+		elseif rests ~= nil and kind.calm then
 			local own = owed or owedOf(unit)
 			own.calm, own.far, own.off = inView and UnitSteps.calm(unit, kind, resting), not inView, not turn
 		elseif
@@ -412,8 +452,8 @@ end
 
 -- Logic.updateUnits: Groups.unit:update(), but for the far ones on a client. waits: whether those in view wait for the next
 -- frame too. None does twice in a row. rests: whether those of them that are calm go without in this frame, however long they have, or nil
--- if they are to be updated as the others are.
-function FarUnits.update(waits: boolean?, rests: boolean?)
+-- if they are to be updated as the others are. draws: whether this frame draws the world, if that is another question than waits.
+function FarUnits.update(waits: boolean?, rests: boolean?, draws: boolean?)
 	local units = Groups.unit
 	if not Vars.net:client() then
 		units:update()
@@ -437,12 +477,48 @@ function FarUnits.update(waits: boolean?, rests: boolean?)
 	serial += 1
 	passed, passedTicks = passing, passTicks
 	passing, passTicks = strolling and turn, delta
+	if CrowdUnits.FROM ~= nil and clock - counted >= COUNTED then
+		counted, inSight = clock, 0
+		for _, unit in units do
+			if near(unit) then
+				inSight += 1
+			end
+		end
+	end
+	crowded = CrowdUnits.many(inSight)
+	-- One that isn't known to be undrawn may be drawn.
+	local seen = if draws ~= nil then draws elseif rests ~= nil then true else waits ~= false
+	local roughs, own = CrowdUnits.roughs, Vars.player.unit
+	local goesOn = delta / lastDelta
+	lastDelta = delta
 	UnitSteps.begin(FarUnits.ONCE)
 	-- EntityGroup.update: one that is removed meanwhile moves the group's index back.
 	local array = units.array
 	units.indexField = 0
 	while units.indexField < array.size do
 		local unit = array.items[units.indexField + 1]
+		local rough = roughs[unit]
+		if rough ~= nil then
+			if
+				not seen
+				and clock < rough.due
+				and clock < rough.till
+				and unit.isShooting == rough.shoots
+				and unit ~= own
+			then
+				unit.x += rough.vx * delta
+				unit.y += rough.vy * delta
+			elseif CrowdUnits.go(unit, rough, clock, delta, seen, turn, unit == own) then
+				if roughs[unit] == nil then
+					-- The way of this frame, which the exact update walks in the next, is walked.
+					local owed = owedOf(unit)
+					owed.x, owed.y = unit.lastX - unit.x, unit.lastY - unit.y
+				end
+				Threads.slice()
+			end
+			units.indexField += 1
+			continue
+		end
 		local owed = owes[unit]
 		if
 			passing
@@ -452,6 +528,10 @@ function FarUnits.update(waits: boolean?, rests: boolean?)
 			and not unit.isShooting
 			and unit.statuses.size == 0
 		then
+			local wayX, wayY = unit.deltaX * goesOn, unit.deltaY * goesOn
+			owed.carriedX, owed.carriedY = wayX, wayY
+			unit.x += wayX
+			unit.y += wayY
 			units.indexField += 1
 			continue
 		end

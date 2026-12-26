@@ -113,6 +113,8 @@ export type Kind = {
 	rests: { boolean },
 	-- Whether one that does nothing may wait for the next picture (UnitSteps.calm): all its weapons rest, and it has no ability but to repair.
 	calm: boolean,
+	-- Whether one in a crowd may have it seldom, and be carried by its speed between (src/view/CrowdUnits).
+	rough: boolean,
 }
 
 local kinds: { [any]: Kind } = setmetatable({}, { __mode = "k" }) :: any
@@ -281,7 +283,21 @@ local function kindOf(unit: any): Kind
 		stride = if kind.emitWalkEffect and not kind.hovering then f32(7 + f32(kind.hitSize / 8)) else nil,
 		rests = rests,
 		calm = calm,
+		rough = knows
+			and not eager
+			and not loudWeapons
+			and kind.loopSound == Sounds.none
+			and kind.moveSound == Sounds.none
+			and (components.MechComp == true or components.LegsComp == true)
+			and components.CrawlComp ~= true
+			and components.TankComp ~= true
+			and components.PayloadComp ~= true,
 	}
+end
+
+-- The time that this frame's units are at, in ms.
+function UnitSteps.now(): number
+	return now
 end
 
 -- Before a frame's units: what is the same for all. once: whether who is hurt is asked once for all repair fields.
@@ -389,10 +405,10 @@ local function walk(unit: any)
 end
 
 -- glide() of a unit that strolls (src/view/FarUnits), with a mech's legs, whose footfalls wait for its next step. What a turret takes for its speed is
--- `share` of the way: one frame's. Returns how far it went.
-function UnitSteps.stroll(unit: any, kind: Kind, share: number): number
+-- `share` of the way: one frame's. It was carried so far already (carriedX, carriedY), by its speed. Returns how far it went.
+function UnitSteps.stroll(unit: any, kind: Kind, share: number, carriedX: number, carriedY: number): number
 	local since, spacing = unit.lastUpdated, unit.updateSpacing
-	local x, y = unit.x, unit.y
+	local x, y = unit.x - carriedX, unit.y - carriedY
 	local atX, atY
 	if since == 0 or spacing == 0 then
 		unit:interpolate()
@@ -540,6 +556,25 @@ local function rests(mount: any): boolean
 	return true
 end
 
+-- Whether nothing of a unit's weapons cools down, reloads or holds a shot.
+function UnitSteps.idle(unit: any): boolean
+	for _, mount in unit.mounts do
+		if
+			mount.reload ~= 0
+			or mount.recoil ~= 0
+			or mount.heat ~= 0
+			or mount.charging
+			or mount.warmup > COLD
+			or mount.smoothReload > COLD
+			or mount.bullet ~= nil
+			or mount.sound ~= nil
+		then
+			return false
+		end
+	end
+	return true
+end
+
 -- Whether a unit that has just had its step does nothing that a player sees or hears until something happens to it: nothing fades or
 -- cools down on it, no status or shield lasts, and it builds nothing. stirred() says whether something did. resting is what the step said.
 function UnitSteps.calm(unit: any, kind: Kind, resting: boolean): boolean
@@ -553,21 +588,8 @@ function UnitSteps.calm(unit: any, kind: Kind, resting: boolean): boolean
 	then
 		return false
 	end
-	if not resting then
-		for _, mount in unit.mounts do
-			if
-				mount.reload ~= 0
-				or mount.recoil ~= 0
-				or mount.heat ~= 0
-				or mount.charging
-				or mount.warmup > COLD
-				or mount.smoothReload > COLD
-				or mount.bullet ~= nil
-				or mount.sound ~= nil
-			then
-				return false
-			end
-		end
+	if not (resting or UnitSteps.idle(unit)) then
+		return false
 	end
 	for _, ability in unit.abilities do
 		if getmetatable(ability) ~= RepairFieldAbility then

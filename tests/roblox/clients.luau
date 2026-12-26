@@ -4,6 +4,7 @@
 -- player's window (players.luau), and does what a player does.
 
 local Arrivals = require("../../src/view/Arrivals") :: any
+local CrowdUnits = require("../../src/view/CrowdUnits")
 local assert = require("../assert")
 local Base64Coder = require("../../src/core/arc/util/serialization/Base64Coder")
 local BlockRenderer = require("../../src/core/graphics/BlockRenderer") :: any
@@ -285,7 +286,7 @@ function clients.playing(phone: boolean, test: (shown: Shown) -> (), ready: ((pl
 		Logic.updateGraphs, Logic.updateBullets, Logic.updateEffects, Logic.updateAll = nil, nil, nil, nil
 		DrawList.sees, Schematics.room, MapObjectives.drawText = nil, nil, nil
 		NetClient.hears = nil
-		Arrivals.MOST = nil
+		Arrivals.MOST, CrowdUnits.FROM = nil, nil
 		NetClient.randomBytes, Links.links, UI.printed = bytes, links, nil
 		Control.DesktopInput, Control.MobileInput = desktop, mobile
 		-- what a sprite's pixel is in the world, which the atlas tells the game as it loads
