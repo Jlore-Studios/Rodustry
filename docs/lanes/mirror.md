@@ -60,6 +60,15 @@ clients, changes of team and players who come and go. Six each of survival, sand
 `attack`. 688 looks. 22 games had nothing, and what the other 14 had is in the list below. One of those is left, and is older than the two.
 `pvp` and `attack` need `maps=veins`, `glacier` or `passage`: without one they stop at once.
 
+The two scenes of lane smallclient, 2026-12-26. The `circle-shadow` (`mode=sandbox players=2 minutes=3 every=1 plain=1 seed=23 zoo=1 delay=6`, tick 11790) was the tool's mistake and nothing
+that a player sees: it is the shadow under the gun of a vanquish that is alive, and it ends 3.4 units below the view. The tool took the box of a round sprite by its turn, so a kept picture's, which is
+turned with its unit, reached further than the same one drawn straight. A camera that shakes was another: only one of the two pictures was shaken (`framebuffer`). `tests/tools/Seen.spec.luau` has the
+first. The conveyor's items were real, and are the last two of the table below.
+
+Then 20 games of 6 minutes, `zoo=1 every=1`, seeds 2301 to 2310, each in the sandbox and in Serpulo's campaign, with 2 or 3 players, delays of 0 to 12 ticks, up to 5 in 100 lost, some with `plain=1` or a fog, and 3 on
+Erekir, seeds 2321 to 2323: 1029 looks, no picture that differs, and in 17 of the 23 nothing at all. What the other six had was traced, and is in the list below. In four of the sandbox's games some looks weren't compared, as a round had just ended.
+The sandbox of seed 2305 showed in a first run that a belt which is read loses its last item. It has nothing any more.
+
 What it doesn't look at: `WorldView`'s own sheets for crowds (`Strides`, `Bodies`, `Bursts`), `Glides`, the floor's baked images, and
 the interface.
 
@@ -75,7 +84,9 @@ the interface.
 | In PvP with fog the round ends for everyone, and a new one begins: a player had left while the server waited for the other team | In a pause a team still has who was in it as the pause began, so the server wrote a snapshot for one who was gone, into a list that the host had taken already | #674 |
 | Once a payload conveyor has been in view for about half a minute, no unit flashes white or green any more until they rejoin, and the client gets slower the longer such a conveyor is seen | Its top is cut elsewhere in each frame, and each cut got a pool, a part and a white image of its own. The white images reached their 8 MB, and the pools were never let go of. All cuts of an image from the sixteenth on now share one pool, whose sprites are told their part | #690 |
 | On Erekir a bore, a crusher or a furnace stands still and dark, with its beams faded, though it runs on the server, if it is supplied over beam nodes that were built or changed beyond the screen, or in a sector that has just begun. The same of whatever a diode out of view feeds | A beam node ties itself to those it reaches in its own update, and a diode moves power in its own, and out of view they had none. Nodes out of view look around once a tile has changed, eight a frame, and diodes are always live | #702 |
-| A belt from a drill that they come to fills up to its end, up to ten items more than there are, though on the server it is all but empty | The drill's belt was blocked when they last saw it, so it stood still out of view with ten items, which it then put onto the belt. The server's had long been rid of them. Only drills on a pipe were asked for | `lane/mirror-10-looks` |
+| A belt from a drill that they come to fills up to its end, up to ten items more than there are, though on the server it is all but empty | The drill's belt was blocked when they last saw it, so it stood still out of view with ten items, which it then put onto the belt. The server's had long been rid of them. Only drills on a pipe were asked for | #716 |
+| A belt that is blocked has an item less than the server's, or one more, or two on the same spot, from when they come to it until it moves | `Conveyor.read` ends with an update, as upstream's does, and that gave the item at the belt's end to the next one. Upstream's clients read belts only as a world loads, where none has a next one yet. Ours read them as they come into view, and the next one is told by the server what it holds: if it was told after that, the item was gone, and if before, it was there twice. One that rested didn't even hear of it, and moved all its items on as if nothing held them. A belt now hands nothing on as it is read | `lane/mirror-11-shadow` |
+| The items on a belt run on into a full one that has just been read, for up to half a second, and then jump back, some onto the same spot | The belt behind relies on the next one to be told. While a snapshot is read nobody is woken, and the next one forgot whom to tell (`Idle.changed`, `wakeLinked`) | `lane/mirror-11-shadow` |
 
 ## Looked at and found right, or known
 
@@ -124,7 +135,16 @@ the interface.
 - Units far from the view are 60 to 72 ticks behind the server with a delay of 6 (seeds 242 and 243), as `EntityDeltas.FAR` has it. Those in view are 18 behind, which is the delay and one snapshot.
 - A turret that comes into view first ends the reload that it stood still in, and drinks for that. Pipes behind it that hardly fill, as their extractors have too little power, are a fifth
   lower for a minute (seed 237).
-- Left: an item or two too many on a belt that is blocked (seed 241). Where more than `Asks.MOST` come live at once, the rest are asked for 12 to 36 ticks later, and what one of those had gets
+- Items that a player drops onto a belt are missing for another whose packet was lost (`transferItemTo` is unreliable), until the belt moves or they come to it anew (the campaign of seed
+  2301, 121, 62: two items): upstream too.
+- Lightning (`bullet 1`) in one of a few looks at a client and not at the server (the campaign of seed 2304). It lives for 10 ticks and comes every 140. Counted from tick 3600 to 5700 the server had 18 volleys, and the
+  clients 18, 16 and 17.
+- A belt before a duo with an item more than the server's (the campaign of seed 2306, 131, 54): the client's duo took its items at another time, as each side's turrets shoot for themselves.
+- A belt that stays blocked before a mass driver, though the server's is empty (the sandbox of seed 2308, 21, 30). The player had just linked the driver, and a snapshot from before that took the link back on their client. The server's
+  driver took ten items meanwhile, theirs has them from the next snapshot, and their belts still have those ten: upstream too.
+- A processor that two players set within a moment shows each of them the other's code (the campaign of seed 2309): upstream too. Here the server also has code with texts of a player's own wait for the text filter, so the moment is
+  longer. 950 ticks went by there.
+- Left: an item or two too many on a belt that is blocked (seed 241). Looked at again: the last one there is the 0.702 of above. Where more than `Asks.MOST` come live at once, the rest are asked for 12 to 36 ticks later, and what one of those had gets
   onto a belt that has been told already. To keep them still until their answer is there would need to know which never get one.
 - A sprite of less than a tenth of a unit whose turn is old: too small to see (seed 207).
 - A liquid source that still holds some of what it was set to before: nothing shows it, and it gives only what it is set to.

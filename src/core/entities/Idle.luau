@@ -541,7 +541,8 @@ end
 -- The building itself is about to change, not just what it holds: its team, its place, its config, whether it is enabled. Wakes it,
 -- and all whose updates may depend on it.
 function Idle.changed(build: any)
-	if making then
+	-- While it is hushed nobody would hear, and those that are forgotten once they are told (wakeLinked) not later either (Idle.rouse).
+	if making or hushed then
 		return
 	end
 	wake(build)
@@ -670,6 +671,17 @@ function Idle.quiet(run: () -> ())
 	hushed = true
 	local ok, err = (pcall :: any)(run)
 	hushed = false
+	if not ok then
+		error(err, 0)
+	end
+end
+
+-- Within that: what is no part of a read, but an update that comes with it (Conveyor.read). Whoever goes by how it moves has to hear of it.
+function Idle.aloud(run: (any) -> (), build: any)
+	local before = hushed
+	hushed = false
+	local ok, err = (pcall :: any)(run, build)
+	hushed = before
 	if not ok then
 		error(err, 0)
 	end
