@@ -347,9 +347,50 @@ The switch in turns within one run, as main has it (`FROM = nil`, `CALM = 0`) ag
 
 The frame gains more than the units' part: there is a third less dust (213 effects for 338 in the crowd). The longest frame of a round is about the same, 14 to 20 ms.
 
+## A crowd's picture waits, by the load
+
+`lane/smallclient-09-stage` (#738). `Slow` already has a client with fewer than 28 frames a second draw the world less often, while the camera and all that goes glide on in each frame. A crowd now does so before that: the picture comes up to every 6 ticks
+with 40 units in view and every 9 with 160 (`Slow.CROWD`, 0 is as before, while the game runs), each times `Load.level`. So a client with frames in time draws every other frame as ever, and it comes and goes over seconds. While the player shoots, or
+their unit turns by more than 3 degrees, it is 6 at the most (`Slow.ACTIVE`), and with something in hand every other frame.
+
+The lengths in turns within one run, a crowd of 401, 1920x1080, `FPS=real PACE=6`, `Load.forced = 1`, `Slow.STEPS` off, some two seconds each:
+
+| at most | SLOW=3 (six each): frames a second | script in each, ms | the game's frames | SLOW=2 (three each): frames a second | the game's frames |
+|---|---|---|---|---|---|
+| 0 | 31.8 | 15.1 | 16.5 | 59.5 | 24.7 |
+| 6 | 32.8 | 14.5 | 16.3 | 59.3 | 28.7 |
+| 9 | 40.4 | 11.3 | 17.3 | 59.3 | 34.5 |
+| 12 | 44.9 | 9.9 | 17.2 | 59.3 | 35.5 |
+
+What a player can notice then: legs, turrets, effects and how units are turned have some 6 pictures a second and not 8.
+
+Two things that went wrong first:
+
+- 6 ticks, by the size of the crowd alone, took 16 to 37 in 100 off a frame at a fixed 25 or 60 fps. That was the fast client's gain, which needs none. On a slow one the game's frames are 3.5 ticks apart, 6 ticks are every other one, and nothing
+  changed. Measure what is for a slow client with `FPS=real SLOW=3`.
+- What the game's frames cost, as if every other one drew, as a second sign beside `Load.level`: in six runs it never was the larger one. With slices of 6 ms the game's frames are far apart, which `Load` counts, before they cost much. Taken out.
+
+**Turrets look less often by the load too** (`Stage.LATE`, `math.huge` is as before). A late client's turrets look for a better target every 60 ticks (`Turrets.late`), but only while its frames hold more time (`Longer`), and that comes and goes at its
+border: in five runs of a crowd at half of the load or more it was off at 16 of 44 looks. From half of the load on it is on now. The buildings' update, ms, in turns within one run, six rounds each: 1.39 to 1.05, 1.45 to 1.20 and 1.64 to 1.36, of a game's frame of 8 to 13.
+Frames a second didn't show it.
+
+## What is left of a picture
+
+`Stage` of a crowd of 401 on a late client, sparing on, a picture every 9 ticks, `FPS=15`: 4.0 ms of a game's frame of 12.1. Without the units 1.6, without effects 2.9, without gliding 2.9, without turrets 3.7 (they overlap, and a run differs from the next by a tenth).
+There is no single large thing in it. Looked at and left:
+
+| Idea | Why not |
+|---|---|
+| A unit that walks straight on as one part, legs and body in one cell | It would halve what glides, but only 8 in 100 of a crowd's mechs are within 5 degrees of their legs and 33 within 20: their bodies aim. Cells for each angle are four times the sheets to paint, in a crowd's first seconds |
+| Legs glide in every second frame of the screen, by the load | Built, `lane/smallclient-10-trails-trial`. 23 in 100 fewer parts are moved (760 to 587), the glide takes 2.1 to 2.2 ms either way, and units are 0.50 px off an even way for 0.42. Whether Roblox gains, Studio has said both ways (#554 no, #586 3 ms for half of all) |
+| Bodies redrawn in every second picture, legs in each | Not built. Some 2 to 3 in 100 at best, and a unit that dies or comes has to have its file drawn at once |
+| Turrets look every 120 ticks, not 60 | 0.01 to 0.2 ms |
+
+A trap: whatever is measured just after the units were left out pays for all of them coming back. That made it look as if leaving the effects out was dearer than drawing them.
+
 ## Where it stands
 
-In main, or on the way there: the two bundles (#707, #713), the first minutes of a crowd (#719), the order of dear sheets (#724) and the icons (#726). `lane/smallclient-08-rough` has the units, with `lane/smallclient-06-entities` in it. There is no third bundle: with both in, a profile by function of the crowd has nothing left
+In main, or on the way there: the two bundles (#707, #713), the first minutes of a crowd (#719), the order of dear sheets (#724) and the icons (#726). `lane/smallclient-08-rough` (#735) has the units, with `lane/smallclient-06-entities` in it, and `lane/smallclient-09-stage` the picture. There is no third bundle: with both in, a profile by function of the crowd has nothing left
 above 0.7 in 100 that a small change could take, and of sector 27 only what the table above says.
 
 `tools/bases/flight.txt` is the flight over sector 27 for `tools/frame/pair.sh`.

@@ -3,9 +3,11 @@
 -- When a slow client draws its world less often, and when as often as ever again (roblox/client/Slow). That Stage does so is
 -- WorldView.spec's.
 local assert = require("../assert")
+local CrowdUnits = require("../../src/view/CrowdUnits")
 local Core = require("../../src/core/arc/Core") :: any
 local host = require("./host")
 local keep = require("../keep")
+local Load = require("../../src/view/Load") :: any
 local Rand = require("../../src/core/arc/math/Rand") :: any
 local Vars = require("../../src/core/Vars") :: any
 
@@ -38,6 +40,18 @@ local function setup(): (any, (fps: number, part: number, seconds: number) -> st
 			end
 			return steps
 		end
+end
+
+-- With what goes by the load on, and all as it was after it.
+local function loads(run: () -> ())
+	local from, on, forced = CrowdUnits.FROM, Load.on, Load.forced
+	Load.reset()
+	Load.on = true
+	local ok, why = pcall(run)
+	CrowdUnits.FROM, Load.on, Load.forced = from, on, forced
+	CrowdUnits.many(0)
+	Load.reset()
+	assert.truthy(ok, tostring(why))
 end
 
 return keep({ Core, Vars }, {
@@ -186,6 +200,107 @@ return keep({ Core, Vars }, {
 			Vars.control.input[name] = value
 			assert.equal(Slow.waits(), 0, name)
 		end
+	end,
+
+	["the picture of a crowd waits by the load, the longer the larger it is, and not for long while the player shoots or turns"] = function()
+		local Slow = host.new().load("roblox/client/Slow")
+		Slow.reset()
+		local dead = false
+		local player: any = { shooting = false, unit = { rotation = 350 } }
+		function player.dead(): boolean
+			return dead
+		end
+		local client = true
+		Vars.player = player
+		Vars.net = {
+			client = function(): boolean
+				return client
+			end,
+		}
+		Slow.pictured()
+		local function waits(seen: number, forced: number?): number
+			Load.forced = forced or 1
+			Load.frame(1 / 60, 1 / 60)
+			CrowdUnits.many(seen)
+			return Slow.waits()
+		end
+		loads(function()
+			CrowdUnits.FROM = nil
+			assert.equal(waits(400), 0)
+			CrowdUnits.FROM = 40
+			assert.equal({ waits(39), waits(40), waits(100), waits(160), waits(400) }, { 0, 6, 7.5, 9, 9 })
+			-- By how much there is to do. Up to every other frame it is as ever.
+			assert.equal({ waits(400, 0), waits(400, 0.2), waits(400, 0.5), waits(400, 0.75) }, { 0, 0, 4.5, 6.75 })
+			-- It turned past 0 by 2 degrees, and by 14.
+			player.unit.rotation = 352
+			assert.equal(waits(400), 9)
+			player.unit.rotation = 4
+			assert.equal({ waits(400), waits(400, 0.5), waits(400, 0.25) }, { 6, 3, 0 })
+			Slow.pictured()
+			assert.equal(waits(400), 9)
+			player.shooting = true
+			assert.equal(waits(400), 6)
+			dead = true
+			assert.equal(waits(400), 9)
+			player.shooting = false
+			-- A game of one's own has no such units.
+			client = false
+			assert.equal(waits(400), 0)
+			client = true
+			-- One that is late waits for longer, and one with something in hand doesn't.
+			costs(Slow, 0.04, 0.02)
+			for _ = 1, 40 do
+				Slow.frame(1 / 15, 0.6 * APART, APART)
+			end
+			assert.equal(waits(400), 13)
+			Vars.control = { input = { block = {}, selectPlans = { size = 0 }, linePlans = { size = 0 } } }
+			assert.equal(waits(400), 0)
+			Vars.control = nil
+			Slow.reset()
+			-- The switches.
+			Load.on = false
+			assert.equal(waits(400), 0)
+			Load.on = true
+			Slow.CROWD = 0
+			assert.equal(waits(400), 0)
+		end)
+	end,
+
+	["a crowd waits before the screen's frames are late, not on a fast computer, and it comes and goes slowly"] = function()
+		local Slow = host.new().load("roblox/client/Slow")
+		Slow.reset()
+		Vars.player = nil
+		Vars.net = {
+			client = function(): boolean
+				return true
+			end,
+		}
+		loads(function()
+			CrowdUnits.FROM = 40
+			CrowdUnits.many(400)
+			-- So many seconds with that many frames of the screen's, and of the game's. What the wait is then, and how much it changed at once.
+			local function run(fps: number, own: number, seconds: number): (number, number)
+				local most, last = 0, Slow.waits()
+				for _ = 1, seconds * fps do
+					Load.frame(1 / fps, 1 / own)
+					local waits = Slow.waits()
+					-- Up to 2 ticks are every other frame, so it begins and ends there.
+					most, last = math.max(most, math.abs(math.max(waits, 2) - math.max(last, 2))), waits
+				end
+				return Slow.waits(), most
+			end
+			assert.equal((run(60, 60, 30)), 0)
+			assert.equal((run(60, 40, 30)), 0)
+			-- The screen has 60, and the game 20.
+			local waits, most = run(60, 20, 2)
+			assert.near(waits, 4.5, 0.1)
+			assert.truthy(most < 0.04, tostring(most))
+			assert.equal((run(60, 20, 10)), 9)
+			assert.equal((run(60, 60, Load.WAIT)), 9)
+			waits, most = run(60, 60, Load.DOWN / 2)
+			assert.truthy(waits > 4 and waits < 6 and most < 0.04, waits .. " " .. most)
+			assert.equal((run(60, 60, Load.DOWN)), 0)
+		end)
 	end,
 
 	["who drags something is to see it at once, and who shoots isn't dragging"] = function()
