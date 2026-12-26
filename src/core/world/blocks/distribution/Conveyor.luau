@@ -774,7 +774,7 @@ function ConveyorBuild.read(self: any, read: any, revision: number)
 	end
 
 	--this updates some state
-	self:updateTile()
+	Idle.aloud(self.updateTile, self)
 end
 
 function ConveyorBuild.sense(self: any, sensor: any): number

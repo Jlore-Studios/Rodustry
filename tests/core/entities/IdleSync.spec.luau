@@ -322,4 +322,52 @@ return {
 			end
 		end)
 	end,
+
+	["a belt that reads that its item is at its end hands it on, and the next one, which rests, takes it as from any other"] = function()
+		local function played(rests: boolean): { any }
+			local out = {}
+			keep({ Idle, Time, Vars }, {
+				run = function()
+					Idle.on = rests
+					local blocks: { any } = { { block = "core-shard", x = 30, y = 30, team = "sharded" } }
+					for x = 5, 7 do
+						table.insert(blocks, { block = "conveyor", x = x, y = 5, rotation = 0, team = "sharded" })
+					end
+					local world = Api.createWorld(
+						{ map = { width = 40, height = 40, blocks = blocks }, mode = "survival", seed = 1 } :: any
+					)
+					-- as on a client, whose belts are in no flow
+					Vars.headless = false
+					local ok, err = pcall(function()
+						local lead = Vars.content:item("lead")
+						local first, second, last =
+							Vars.world:build(5, 5), Vars.world:build(6, 5), Vars.world:build(7, 5)
+						last:handleStack(lead, 3, nil)
+						second:handleStack(lead, 1, nil)
+						world:step(200)
+						assert.equal(last.len, 3)
+						assert.equal(Idle.rests(second), rests)
+						-- The server's has one at its end.
+						first:handleStack(lead, 1, nil)
+						first.ys[1] = 1
+						local bytes = sent(first)
+						first:removeStack(lead, 1)
+						world:step(20)
+						get(first, bytes)
+						assert.equal({ first.len, second.len }, { 0, 2 }, "it is handed on")
+						for _ = 1, 40 do
+							world:step(1)
+							Idle.settled(second)
+							table.insert(out, table.concat(second.ys, " ", 1, second.len))
+						end
+					end)
+					Vars.headless = true
+					world:close()
+					assert.truthy(ok, err)
+				end,
+			}).run()
+			return out
+		end
+		assert.equal(played(true), played(false))
+	end,
 }

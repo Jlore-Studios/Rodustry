@@ -671,6 +671,17 @@ function Idle.quiet(run: () -> ())
 	end
 end
 
+-- Within that: what is no part of a read, but an update that comes with it (Conveyor.read). Whoever it gives an item to has to hear of it.
+function Idle.aloud(run: (any) -> (), build: any)
+	local before = hushed
+	hushed = false
+	local ok, err = (pcall :: any)(run, build)
+	hushed = before
+	if not ok then
+		error(err, 0)
+	end
+end
+
 -- What run would have done: wakes a building, and all that wait for something of it.
 function Idle.rouse(build: any)
 	Idle.changed(build)
