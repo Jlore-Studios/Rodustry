@@ -16,6 +16,7 @@ local WorldView = require("@self/render/WorldView")
 local Breaks = require("@self/Breaks")
 local ChatNames = require("@self/ChatNames")
 local Detail = require("@self/Detail")
+local Ease = require("@self/Ease")
 local Files = require("@self/Files")
 local Friends = require("@self/Friends")
 local PlayerStats = require("@self/PlayerStats")
@@ -81,6 +82,7 @@ local LongFrames = require(view:WaitForChild("LongFrames")) :: any
 local Pictures = require(view:WaitForChild("Pictures")) :: any
 local PowerGraphs = require(view:WaitForChild("PowerGraphs")) :: any
 local DrawList = require(view:WaitForChild("DrawList")) :: any
+local Panes = require(view:WaitForChild("Panes")) :: any
 local UnitSteps = require(view:WaitForChild("UnitSteps")) :: any
 local Reach = require(view:WaitForChild("Reach")) :: any
 local Load = require(view:WaitForChild("Load")) :: any
@@ -193,6 +195,10 @@ WorldView.comes = 400
 -- Units that nothing announced, in a view that stands still.
 Arrivals.MOST = 32
 SettingsMenuDialog.once = true
+-- With so many units on the small map, those that lie on each other there are one dot. A dot is three pixels wide.
+Panes.SPECKS = 60
+-- While the client has much to do, what hardly changes in the interface may take up to half a second.
+Ease.MOST = 2
 -- Between two entities that draw, nothing is half done.
 DrawList.sees = function(entity: any): boolean
 	Breaks.slice()
@@ -209,6 +215,7 @@ Load.on = true
 Effect.spares = function(effect: any, x: number, y: number): boolean
 	return Detail.spares(effect) or Sparing.spares(effect, x, y)
 end
+Ease.reset()
 Logic.updateUnits, Logic.updateBuildings, Logic.updateTeamStats =
 	Turns.updateUnits, Turns.updateBuildings, Turns.updateTeamStats
 Logic.updateBullets, Logic.updateEffects, Logic.updateAll = Turns.updateBullets, Turns.updateEffects, Turns.updateAll

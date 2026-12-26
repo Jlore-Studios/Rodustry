@@ -90,6 +90,9 @@ export type ScreenBackend = typeof(setmetatable(
 		-- Whether a layer is seen, and which it is.
 		seen: boolean,
 		order: number,
+		-- Where slide has it.
+		slidX: number,
+		slidY: number,
 		-- The image of a right triangle, once one is asked for: nil if Roblox makes none.
 		triangle: Content?,
 		triangleMade: boolean,
@@ -117,6 +120,8 @@ function ScreenBackend.new(assets: Assets.Assets, parent: Instance, order: numbe
 		whole = nil :: any,
 		seen = true,
 		order = 0,
+		slidX = 0,
+		slidY = 0,
 		triangle = nil :: Content?,
 		triangleMade = false,
 		changed = {},
@@ -139,6 +144,8 @@ function ScreenBackend.layer(self: ScreenBackend): ScreenBackend
 		whole = self :: any,
 		seen = false,
 		order = 0,
+		slidX = 0,
+		slidY = 0,
 		triangle = nil :: Content?,
 		triangleMade = false,
 		changed = {},
@@ -163,6 +170,14 @@ function ScreenBackend.lift(self: ScreenBackend, level: number)
 	if self.order ~= level then
 		self.order = level;
 		(self.gui :: Frame).ZIndex = level
+	end
+end
+
+-- Moves a layer with all that is in it, in whole pixels to the right and up.
+function ScreenBackend.slide(self: ScreenBackend, x: number, y: number)
+	if self.slidX ~= x or self.slidY ~= y then
+		self.slidX, self.slidY = x, y;
+		(self.gui :: Frame).Position = UDim2.fromOffset(x, -y)
 	end
 end
 

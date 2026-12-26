@@ -71,6 +71,8 @@ export type MinimapRenderer = typeof(setmetatable(
 		-- How often updates was emptied, which BlockRenderer.recacheWall asks.
 		emptied: number,
 		updateCounter: number,
+		-- Whether so many units were on the small map that a host has one dot for those that lie on each other (src/view/Specks).
+		crowded: boolean,
 		-- With `later`: how many rows of the picture were gone through, or nil if it is whole, the row that was the first, and the colors that
 		-- tiles of the same kind have (colors).
 		made: number?,
@@ -91,6 +93,7 @@ function MinimapRenderer.new(): MinimapRenderer
 		updates = IntSet.new(),
 		emptied = 0,
 		updateCounter = 0,
+		crowded = false,
 		made = nil :: number?,
 		first = 0,
 		known = {},
@@ -350,7 +353,18 @@ function MinimapRenderer.drawEntities(
 	local world, state, renderer = Vars.world, Vars.state, Vars.renderer
 	local rules, units, rect = state.rules, self.units, self.rect
 
-	if not fullView then
+	-- The port's: a host may take a crowd's units as one step of its list, without a look at each.
+	local specks: any, many = nil, math.huge
+	if not fullView and Core.batch.specks ~= nil then
+		specks, many = Core.batch:specks()
+	end
+	if not (specks ~= nil and self.crowded) then
+		specks = nil
+	end
+
+	if specks ~= nil then
+		units:clear()
+	elseif not fullView then
 		self:updateUnitArray()
 	else
 		units:clear()
@@ -385,16 +399,42 @@ function MinimapRenderer.drawEntities(
 
 	scaleFactor = f32(1 / scaleFactor)
 
-	-- The port's: a host may take them all in one step of its list (src/view/Dots). The first has the color of what came before it.
 	local batch = Core.batch
+	local size = f32(f32(Scl.scl(1) * tilesize) * 3)
+	if specks ~= nil then
+		local array, scale = Groups.unit.array, trans.val[1]
+		if specks:fits(size * scale) and scale == trans.val[5] then
+			local half = tilesize / 2
+			local there = specks:gather(
+				array.items,
+				array.size,
+				rect.x - half,
+				rect.y - half,
+				rect.width,
+				scale,
+				size,
+				Vars.player.team,
+				rules.fog
+			)
+			self.crowded = there >= many * 0.75
+			batch:call(specks)
+		else
+			-- One look closer has icons.
+			specks = nil
+			self:updateUnitArray()
+		end
+	end
+
+	-- The port's: a host may take them all in one step of its list (src/view/Dots). The first has the color of what came before it.
 	local dots = if not fullView
+			and specks == nil
 			and batch.dots ~= nil
 			and batch.colorPacked == Color.whiteFloatBits
 			and trans.val[1] == trans.val[5]
 		then batch:dots()
 		else nil
 	if dots ~= nil then
-		local viewer, width = Vars.player.team, f32(f32(Scl.scl(1) * tilesize) * 3)
+		local viewer, width = Vars.player.team, size
 		local team: any, color = nil, 0
 		for _, unit in units do
 			if (rules.fog and unit:inFogTo(viewer)) or not unit.type.drawMinimap then
@@ -409,6 +449,7 @@ function MinimapRenderer.drawEntities(
 			local height = f32(f32(width * region.height) / region.width)
 			dots:add(unit, region, unit.x, unit.y, width, height, f32(unit.rotation - 90), color)
 		end
+		self.crowded = units.size >= many
 		units:clear()
 		Draw.reset()
 		batch:call(dots)
