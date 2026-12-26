@@ -15,6 +15,7 @@
 -- Not this way: a player's unit, one that builds, mines, falls or carries, tanks, ships, crawlers, whatever draws a trail, holds a beam, is heard by
 -- itself, or reloads so fast that shots would be swallowed, one with a shield, or an ability other than to repair or to be plated, and an insect whose own legs are drawn.
 local Angles = require("../core/arc/math/Angles")
+local EntityIO = require("../core/entities/EntityIO") :: any
 local ArmorPlateAbility = require("../core/entities/abilities/ArmorPlateAbility") :: any
 local RepairFieldAbility = require("../core/entities/abilities/RepairFieldAbility") :: any
 local Time = require("../core/arc/util/Time") :: any
@@ -28,7 +29,8 @@ CrowdUnits.FROM = nil :: number?
 CrowdUnits.LEAST, CrowdUnits.MOST = 12, 48
 CrowdUnits.SHOOTS = 8
 
--- A snapshot that is late has a unit go on for this long after it, and then stand (SyncComp.interpolate): twice its spacing.
+-- A snapshot that is late has a unit go on for this long after it, and then stand (SyncComp.interpolate): twice its spacing. One that a server may pass over
+-- (goesOn) goes that way for one spacing only, and from then on at its own speed (EntityIO.beyond).
 local TWICE = 2
 -- What `till` is once a snapshot has come.
 local HEARD = -math.huge
@@ -114,7 +116,26 @@ end
 -- Where a unit is, how it is turned, and how fast that changes until its next snapshot, as SyncComp.interpolate has it.
 local function look(unit: any, rough: Rough, clock: number)
 	local spacing = unit.updateSpacing
-	local alpha = (UnitSteps.now() - unit.lastUpdated) / spacing
+	local since = UnitSteps.now() - unit.lastUpdated
+	local alpha = since / spacing
+	local goesOn = unit.goesOn
+	if goesOn and alpha >= 1 then
+		local vx, vy, left = unit.goesX, unit.goesY, (spacing * EntityIO.GOES - since) * 60 / 1000
+		if not (left > 0) then
+			vx, vy, left = 0, 0, math.huge
+		end
+		unit.x, unit.y = EntityIO.beyond(unit, since)
+		unit.rotation = unit.rotation_TARGET_
+		rough.vx, rough.vy, rough.turns, rough.speed = vx, vy, 0, sqrt(vx * vx + vy * vy)
+		if rough.kind.mech then
+			unit.baseRotation = unit.baseRotation_TARGET_
+			rough.base = 0
+		elseif rough.speed > 0 then
+			rough.base = deg(atan2(vy, vx))
+		end
+		rough.till = clock + left
+		return
+	end
 	-- Snapshots count milliseconds.
 	local rate = 1000 / 60 / spacing
 	if not (alpha < TWICE) then
@@ -136,7 +157,7 @@ local function look(unit: any, rough: Rough, clock: number)
 	elseif rough.speed > 0 then
 		rough.base = deg(atan2(wayY, wayX))
 	end
-	rough.till = if rate > 0 then clock + (TWICE - alpha) / rate else math.huge
+	rough.till = if rate > 0 then clock + ((if goesOn then 1 else TWICE) - alpha) / rate else math.huge
 end
 
 -- A unit walks for so many ticks at its speed.

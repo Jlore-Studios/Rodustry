@@ -31,8 +31,10 @@ local Core = require(arc:WaitForChild("Core")) :: any
 local Events = require(arc:WaitForChild("Events")) :: any
 local EventType = require(core:WaitForChild("game"):WaitForChild("EventType")) :: any
 local Draw = require(arc:WaitForChild("graphics"):WaitForChild("g2d"):WaitForChild("Draw")) :: any
+local Dialog = require(arc:WaitForChild("scene"):WaitForChild("ui"):WaitForChild("Dialog")) :: any
 local DrawList = require(rodustry:WaitForChild("view"):WaitForChild("DrawList")) :: any
 local HostFonts = require(rodustry:WaitForChild("view"):WaitForChild("HostFonts")) :: any
+local Obj = require(core:WaitForChild("java"):WaitForChild("Obj")) :: any
 local Panes = require(rodustry:WaitForChild("view"):WaitForChild("Panes")) :: any
 local Vars = require(core:WaitForChild("Vars")) :: any
 
@@ -202,14 +204,25 @@ function Screen.into(self: Screen, run: () -> ())
 	end
 end
 
--- Whether something was pressed in this frame, or a finger is on the interface.
-local function touched(): boolean
+-- Whether a dialog is up, or whatever else has the keyboard.
+local function opened(): boolean
 	local scene = Core.scene
-	return Turns.pressed()
-		or scene.touchFocuses.size > 0
-		-- A field is written in, or a dialog is up.
-		or scene:getKeyboardFocus() ~= nil
-		or scene:getDialog() ~= nil
+	return scene:getKeyboardFocus() ~= nil or scene:getDialog() ~= nil
+end
+
+-- Whether the player does something with the interface: something was pressed in this frame, a finger is on it, or a field is written in. In a dialog
+-- that is something held as well, or what is drawn anew by itself.
+local function touched(self: any): boolean
+	local scene = Core.scene
+	if Turns.pressed() or scene.touchFocuses.size > 0 then
+		return true
+	elseif not opened() then
+		return false
+	end
+	local focus = scene:getKeyboardFocus()
+	return (focus ~= nil and not Obj.instanceOf(focus, Dialog))
+		or Core.input:getKeyboard().pressed.size > 0
+		or self.panes:works()
 end
 
 -- Whether something in the interface moves under the pointer: the mouse over it, or what was held or scrolled a moment ago.
@@ -317,7 +330,7 @@ function Screen.turn(self: Screen, draw: () -> (), rests: boolean?)
 	self.rested = rests == true
 	local scene, panes = Core.scene, self.panes
 	local moved = scene ~= nil and lively(self, seconds)
-	self.calm = if moved or (scene ~= nil and touched()) then 0 else self.calm + seconds
+	self.calm = if moved or (scene ~= nil and touched(self)) then 0 else self.calm + seconds
 	self.ease = if self.calm < BRISK or Vars.state:isMenu() then 0 else math.min(Ease.level(), #EASED)
 	local eased = EASED[self.ease]
 	local stands = if eased ~= nil and not self.follows then eased.stands else STANDS
@@ -329,6 +342,8 @@ function Screen.turn(self: Screen, draw: () -> (), rests: boolean?)
 		and not panes:moves(scene.root)
 		and not Vars.state:isMenu()
 		and self.calm > 0
+		-- A dialog is what the player looks at, so it has every frame unless the client has much to do.
+		and (self.ease > 0 or not opened())
 	then
 		self.stood = true
 		return
