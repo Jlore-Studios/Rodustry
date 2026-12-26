@@ -129,6 +129,21 @@ As step 1's table, 72 updates, the middle of three runs in turns, both with step
 **What went wrong on the way.** The rules of both steps were taken out one at a time to see a spec fail, and the first such run was worth nothing: one of the specs failed before anything was taken out, so each looked caught.
 Five of step 1's were not. Run the specs on the unchanged code first.
 
+With main as of 383eed746 again: `crowd` 33.30 against 28.96 (all updates 27.54, 27.84), a client reads 5.32 against 1.96; `walk` 26.48 against 25.58 (25.23, 25.62), 1.62 against 0.54.
+
+## What is left, and why the lane stops
+
+With both steps on (`STEADY=60 PARTS=3`), in 100 of an update of two ticks:
+
+| | an update, ms | snapshots | insects' legs | what players send |
+|---|---|---|---|---|
+| `walk` | 31.8 | 3.0 | 2.2 | 0.1 |
+| `crowd` | 32.1 | 4.1 | 1.3 | 0.6 |
+| `hex` | 11.1 | 4.0 | 0 | 2.0 |
+
+`snapshots` has to name `NetServer.writeEntitySnapshotsAll` too, since the later parts aren't written within `NetServer.sync`. All of a snapshot is less than 5 in 100 in each scene now, so nothing that is done to it can take that much off
+an update. The rest of an update is the game. What a client reads is 2 ms in one frame of four in a brawl, and half a millisecond in a crowd that walks.
+
 ## Not done
 
 Insects' legs on a server (2 in 100 of `walk`): their feet count, for what drowns and what splashes.
