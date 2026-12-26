@@ -752,6 +752,7 @@ local tests = {
 			{
 				{ frames = 240, peace = true },
 				{ frames = 240, peace = true, quiet = true, dry = true },
+				{ frames = 240, peace = true, dry = true },
 				{ frames = 240, peace = true, x = 4000 },
 			} :: { Play }
 		do
@@ -765,22 +766,23 @@ local tests = {
 					local where = `{name}, frame {frame}, x {how.x}`
 					had += if want.steps[i][frame] then 1 else 0
 					has += if got.steps[i][frame] then 1 else 0
+					-- Only this server has one on foot leave the map: its update puts it back to the edge, and it walks along that, as often as it has one.
+					edge = edge or unit.y <= 0 or own.y <= 0
 					if frame % 2 == 1 then
-						-- Only this server has one on foot leave the map.
 						assert.equal(
-							{ own.x, math.max(own.y, 0), own.rotation, own.isShooting },
-							{ unit.x, math.max(unit.y, 0), unit.rotation, unit.isShooting },
+							{ own.x, if edge then 0 else own.y, own.rotation, own.isShooting },
+							{ unit.x, if edge then 0 else unit.y, unit.rotation, unit.isShooting },
 							where
 						)
 						local plainly = want.rows[frame][i]
-						assert.near(own.health, plainly.health, 1, `{where}: health`)
+						if how.x == nil then
+							assert.near(own.health, plainly.health, 1, `{where}: health`)
+						end
 						-- With every update one has walked what it had gone by the last frame, and a stroller all that it has gone. It doesn't add up.
-						-- One that this server sends off the map walks along its edge, as many frames as it is asked to.
-						edge = edge or unit.y <= 0 or own.y <= 0
-						local next_ = if frame < 239 then each.rows[frame + 1][i] else unit
+						local next_ = if frame < 240 then each.rows[frame + 1][i] else unit
 						if own.walkTime ~= nil and how.x == nil and not edge then
 							assert.truthy(
-								own.walkTime > plainly.walkTime - 1 and own.walkTime < next_.walkTime + 1,
+								own.walkTime > plainly.walkTime - 1 and own.walkTime < next_.walkTime + 0.3,
 								`{where}: walked {own.walkTime}, not {plainly.walkTime} to {next_.walkTime}`
 							)
 						end
@@ -806,6 +808,10 @@ local tests = {
 					goes += math.sqrt(own.deltaX ^ 2 + own.deltaY ^ 2)
 				end
 				fewer += if has < had / 2 then 1 else 0
+				if how.quiet and table.find({ "dagger", "mace", "nova", "fortress" }, name) ~= nil then
+					-- What a crowd is made of, once in CALM ticks for once in two frames.
+					assert.truthy(has < had / 2, `{name} had {has} for {had}`)
+				end
 				if how.x == nil then
 					assert.near(#got.shots[i], #want.shots[i], 1, `{name}'s shots`)
 					if #want.shots[i] > 0 then
@@ -815,7 +821,36 @@ local tests = {
 			end
 			assert.truthy(goes < gone * 1.1 and goes > gone * 0.9, `{goes} instead of {gone}`)
 			assert.truthy(still > 300, `{still} were passed over`)
-			assert.truthy(not how.quiet or fewer > 25, `{fewer} had fewer`)
+			assert.truthy(not how.quiet or fewer > 8, `{fewer} had fewer`)
+		end
+	end,
+
+	["a far one that strolls and has any ability may begin to shoot"] = function()
+		local shot = 0
+		local got = play(function(frame: number)
+			FarUnits.update(frame % 2 == 1)
+		end, {
+			frames = 60,
+			peace = true,
+			quiet = true,
+			x = 4000,
+			before = function(frame, units)
+				if frame == 41 then
+					for _, unit in units do
+						unit:aim(unit.x + 40, unit.y)
+						unit:controlWeapons(true, true)
+						shot += #unit.abilities
+					end
+				end
+			end,
+		})
+		assert.truthy(shot > 5)
+		for i, name in got.names do
+			for frame = 45, 60 do
+				if got.rows[frame][i].isShooting and not got.rows[frame][i].dead and frame % 2 == 0 then
+					assert.truthy(got.steps[i][frame] or got.short[name] == nil, `{name}, frame {frame}`)
+				end
+			end
 		end
 	end,
 

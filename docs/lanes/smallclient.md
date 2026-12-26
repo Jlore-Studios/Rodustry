@@ -246,6 +246,27 @@ takes. `Breaks.DEAR = math.huge` is as before, while the game runs. `EACH=1 SECO
 
 On the laptop's model (`SLOW=1`, one run) it is at 60 after two seconds, not three. The second second is a little slower for it. A part of 50 in 100 (80 ms) and of 70 (120 ms) were done after 2.9 and 2.2 s, but with frames of 136 and 171 ms.
 
+### Built: the one long frame as a crowd comes
+
+Studio had one frame of 160 to 290 ms in the second second after 280 unseen units, with sheets or without. `SPIKES=1` over that moment says what it is: **4,921 new parts in one frame**, 3,251 of them in one piece without a break and 1,410 in
+another, each a `Part` and a `Decal` with some thirteen properties. A unit that draws itself is 17 sprites, and all 280 begin to in the same picture. The frame after it had 391 new `ImageLabel`s: the same units on the small map.
+`WorldView.comes`, which limits new sprites, is for a camera that jumps and saw nothing here.
+
+`src/view/Arrivals.luau` (`lane/smallclient-07-arrivals`): a picture takes in 32 units at most that this client has never shown, whole ones. Not held back: whoever was shown once, whoever a sheet draws, a player's unit, and the first picture of
+a world. The small map takes 64 more in each frame (`MinimapRenderer.comes`). Both are nil unless a host sets them, and are read in every frame: `Arrivals.MOST = nil` and `MinimapRenderer.comes = nil` are as before.
+
+`comes.txt` with `EARLY = false`, `WAIT=3 EACH=1 SLOW=3 PACE=6 FPS=real FRAME=1 MODE=towerDefense WINDOW=1920x1080`, three runs each:
+
+| | longest frame, ms | frames in the 1st second | all units stand, s after the scene begins |
+|---|---|---|---|
+| before | 236 229 228 | 11 10 8 | with that frame |
+| 32 | 72 59 56 | 16 18 18 | 0.80 0.58 0.57 |
+| before, a laptop (`SLOW=1`, one run) | 77 | 32 | |
+| 32, a laptop | 18 | 39 | 0.38 |
+
+The most new parts in a frame: 4,921 before, 818 now. Fewer are made in all, since the sheets are there before the last units need parts. By the number, one run each: 16 has 36 ms and all after 1.08 s, 32 44 ms and 0.73, 64 65 ms and 0.47.
+A player sees the crowd fill up over 4 or 5 pictures in place of a picture that stands still.
+
 ### Looked at and left
 
 - **The order by what a sheet costs too**, not only by what it saves: 118, 106 and 123 frames in six seconds, for 116, 117 and 126 without. Nothing.
@@ -271,7 +292,8 @@ On the laptop's model (`SLOW=1`, one run) it is at 60 after two seconds, not thr
 
 ## Where it stands
 
-The two bundles are in main (#707, #713). The first minutes of a crowd are in batch 46 (#719), and `lane/smallclient-05-dear` has what came after it. There is no third bundle: with both in, a profile by function of the crowd has nothing left
+The two bundles are in main (#707, #713). The first minutes of a crowd are in batch 46 (#719), and `lane/smallclient-05-dear` (#724, batch 47) and `lane/smallclient-07-arrivals` have what came after it. `lane/smallclient-06-entities` is the other half of the last question, units
+that need no update in a frame that draws nothing. There is no third bundle: with both in, a profile by function of the crowd has nothing left
 above 0.7 in 100 that a small change could take, and of sector 27 only what the table above says.
 
 `tools/bases/flight.txt` is the flight over sector 27 for `tools/frame/pair.sh`.

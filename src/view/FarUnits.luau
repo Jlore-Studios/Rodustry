@@ -252,8 +252,8 @@ local function stroll(unit: any, kind: any, owed: Owed, delta: number)
 		end
 		return
 	end
-	if stirs and not comes and ticks ~= turnTicks then
-		-- As in steps().
+	if stirs and inView and not comes and ticks ~= turnTicks then
+		-- As in steps(). One that is far has all the time that went by, and may have any ability.
 		UnitSteps.wake(unit, ticks - turnTicks)
 		ticks = turnTicks
 	end

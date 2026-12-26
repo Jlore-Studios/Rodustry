@@ -58,6 +58,8 @@ local MinimapRenderer = {}
 MinimapRenderer.__index = MinimapRenderer
 
 MinimapRenderer.later = false
+-- How many units more than in the last frame the small map may show, or nil for all: a host's to say. Not upstream's.
+MinimapRenderer.comes = nil :: number?
 
 export type MinimapRenderer = typeof(setmetatable(
 	{} :: {
@@ -672,12 +674,17 @@ function MinimapRenderer.updateUnitArray(self: MinimapRenderer)
 	local sz = f32(baseSize * self.zoom)
 	local dx, dy = center(sz)
 
+	-- The port's: how many it may have now. A crowd that is there all at once would have a picture made for each in one frame.
+	local most = if MinimapRenderer.comes ~= nil then units.size + MinimapRenderer.comes else math.huge
 	units:clear()
 	if Core.scene ~= nil and Core.scene.panes ~= nil then
 		-- The port's: a host that keeps what it shows has the same sprite for a unit as before, if they come in the same order. The
 		-- tree's changes as they move.
 		local x, y, size = f32(f32(dx - sz) * tilesize), f32(f32(dy - sz) * tilesize), f32(f32(sz * 2) * tilesize)
 		for _, unit in Groups.unit do
+			if units.size >= most then
+				break
+			end
 			local half = unit.hitSize / 2
 			if unit.x + half > x and unit.x - half < x + size and unit.y + half > y and unit.y - half < y + size then
 				units:add(unit)
