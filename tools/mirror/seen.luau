@@ -45,6 +45,10 @@ local function sprite(
 	color: number,
 	mix: number
 )
+	if string.sub(name, 1, 6) == "circle" then
+		-- It is the same however it is turned, and so is the box around it.
+		turn = 0
+	end
 	-- A box around it, however it is turned.
 	local half = if turn == 0 then math.abs(width) / 2 else math.sqrt(width * width + height * height) / 2
 	local up = if turn == 0 then math.abs(height) / 2 else half
@@ -66,10 +70,6 @@ local function sprite(
 		then
 			return
 		end
-	end
-	if string.sub(name, 1, 6) == "circle" then
-		-- It is the same however it is turned.
-		turn = 0
 	end
 	local numbers = { x, y, width, height, math.sin(math.rad(turn)), math.cos(math.rad(turn)) }
 	colors(numbers, color)
