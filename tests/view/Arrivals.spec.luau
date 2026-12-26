@@ -236,6 +236,32 @@ return keep({ Core, Vars, Time }, {
 		end, true)
 	end,
 
+	["once a type's sheets are there, so many of its units change over in each picture, and all of them do"] = function()
+		world(function(one)
+			local before = Arrivals.CHANGES
+			Arrivals.MOST, Arrivals.CHANGES = 4, 5
+			local ok, why = pcall(function()
+				picture(one)
+				local many = spawn(20, X)
+				local last, pictures = 0, 0
+				repeat
+					picture(one)
+					pictures += 1
+					local changed = 0
+					for _, unit in many do
+						changed += if Arrivals.of(unit) then 1 else 0
+					end
+					assert.truthy(changed - last <= 5, `{changed - last} changed at once`)
+					last = changed
+				until changed == 20 or pictures > 60
+				assert.equal(last, 20)
+				assert.truthy(pictures >= 5)
+			end)
+			Arrivals.CHANGES = before
+			assert.truthy(ok, tostring(why))
+		end, true)
+	end,
+
 	["a player's unit and a boss are as they are"] = function()
 		world(function(one)
 			picture(one)

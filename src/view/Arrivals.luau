@@ -19,17 +19,22 @@ local Arrivals = {}
 Arrivals.MOST = nil :: number?
 Arrivals.GROWS = 8
 Arrivals.LAST = 360
+-- So many in a picture change over from their icon to their sheets, once those are there: each is new sprites, and a sheet is there for all of its type at once.
+Arrivals.CHANGES = 32
 
 -- true for one that was drawn as it is, and for one that stands in when it began to.
 local known: { [any]: boolean | number } = setmetatable({}, { __mode = "k" }) :: any
 local world: { tiles: any } = setmetatable({}, { __mode = "v" }) :: any
-local grows = 0
+local grows, changes = 0, 0
+-- How many stood in, in the last picture and so far in this one.
+local stood, standing = 0, 0
 
 -- Before a picture's units. Returns how many new ones may draw themselves, or nil if all may.
 function Arrivals.begin(): number?
 	local tiles = if Vars.world ~= nil then Vars.world.tiles else nil
 	local first = world.tiles ~= tiles
-	world.tiles, grows = tiles, Arrivals.GROWS
+	world.tiles, grows, changes = tiles, Arrivals.GROWS, Arrivals.CHANGES
+	stood, standing = standing, 0
 	return if first then nil else Arrivals.MOST
 end
 
@@ -46,6 +51,21 @@ function Arrivals.note(unit: any)
 	end
 end
 
+-- Whether a unit that stands in may change over to its sheets in this picture.
+function Arrivals.changes(): boolean
+	return changes > 0 or Arrivals.MOST == nil
+end
+
+-- One did.
+function Arrivals.changed()
+	changes -= 1
+end
+
+-- Whether it has to be asked of each unit whether it stood in, in the last picture.
+function Arrivals.some(): boolean
+	return stood > 0
+end
+
 -- Whether a unit stands in for itself in this picture. waits: whether its sheets are still to come.
 function Arrivals.stands(unit: any, waits: boolean): boolean
 	local since = known[unit]
@@ -60,6 +80,7 @@ function Arrivals.stands(unit: any, waits: boolean): boolean
 		grows -= 1
 		return false
 	end
+	standing += 1
 	return true
 end
 
