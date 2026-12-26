@@ -40,6 +40,7 @@ local Reach = require("./Reach")
 local Rect = require("../core/arc/math/geom/Rect") :: any
 local StatusEffect = require("../core/type/StatusEffect") :: any
 local Strides = require("./Strides")
+local Team = require("../core/game/Team") :: any
 local Time = require("../core/arc/util/Time") :: any
 local Treads = require("./Treads")
 local UnitType = require("../core/type/UnitType") :: any
@@ -1037,8 +1038,13 @@ local function stand(self: Pictures, list: any, unit: any): boolean
 	list.owned, list.owner = owned, owned
 	list.entities[owned], list.entityX[owned], list.entityY[owned] = unit, unit.x, unit.y
 	Draw.z(kind:bodyLayer(unit))
+	kind:applyColor(unit)
 	Draw.rect(kind.fullIcon, unit.x, unit.y, unit.rotation - 90)
 	Draw.reset()
+	if kind.drawCell and (unit.team ~= Team.sharded or unit:damaged()) and kind.cellRegion:found() then
+		-- An icon has the cell in the color of sharded. Whose a unit is has to be seen.
+		kind:drawUnitCell(unit)
+	end
 	list.owner = 0
 	return true
 end

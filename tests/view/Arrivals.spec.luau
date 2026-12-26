@@ -1,7 +1,7 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- Units that a client has never shown (src/view/Arrivals): however many come at once, each is in the first picture where the server says, few of them as
--- they are and many as one sprite, until their sheets are there, and no longer than so many ticks.
+-- they are and many as their icon, until their sheets are there, and no longer than so many ticks.
 local Arrivals: any = require("../../src/view/Arrivals")
 local Bodies: any = require("../../src/view/Bodies")
 local Core: any = require("../../src/core/arc/Core")
@@ -55,6 +55,13 @@ local function spawn(count: number, x: number): { any }
 	return units
 end
 
+-- As a record has it.
+local function colorOf(color: any): number
+	local bits = buffer.create(4)
+	buffer.writef32(bits, 0, color:toFloatBits())
+	return buffer.readu32(bits, 0)
+end
+
 local function world(run: (one: any) -> (), joins: boolean?)
 	local most = Arrivals.MOST
 	local ok, why = pcall(sheetworld.world, function(sheets: any)
@@ -76,10 +83,11 @@ local function world(run: (one: any) -> (), joins: boolean?)
 	assert.truthy(ok, tostring(why))
 end
 
--- How many of the list's records are each unit's, and whether one is alone and lies where the unit is.
-local function records(one: any): ({ [any]: number }, { [any]: boolean })
+-- How many of the list's records are each unit's, whether the last lies where the unit is, and what color that has.
+local function records(one: any): ({ [any]: number }, { [any]: boolean }, { [any]: number })
 	local list = one.list
 	local counts: { [any]: number }, there: { [any]: boolean } = {}, {}
+	local colors: { [any]: number } = {}
 	for r = 0, list.records - 1 do
 		local owner = list.owners[r + 1]
 		local unit = if owner ~= 0 then list.entities[owner] else nil
@@ -87,16 +95,18 @@ local function records(one: any): ({ [any]: number }, { [any]: boolean })
 			counts[unit] = (counts[unit] or 0) + 1
 			if list:kind(r) == list.SPRITE then
 				local x0, y0 = list:corner(r, 0)
+				local _, _, color = list:corner(r, 1)
+				colors[unit] = color
 				local x2, y2 = list:corner(r, 2)
 				there[unit] = math.abs((x0 + x2) / 2 - unit.x) < 0.01 and math.abs((y0 + y2) / 2 - unit.y) < 0.01
 			end
 		end
 	end
-	return counts, there
+	return counts, there, colors
 end
 
 return keep({ Core, Vars, Time }, {
-	["many that are new are all there at once, as one sprite each where they are, and few are as ever"] = function()
+	["many that are new are all there at once where they are, as an icon with the cell of its team, and few are as ever"] = function()
 		world(function(one)
 			Arrivals.MOST = 4
 			spawn(6, X)
@@ -107,10 +117,13 @@ return keep({ Core, Vars, Time }, {
 			assert.equal(#picture(one), before + 4)
 			local many = spawn(20, X)
 			assert.equal(#picture(one), before + 4)
-			local counts, there = records(one)
+			local counts, there, colors = records(one)
+			local red = colorOf(Team.crux.color)
 			for _, unit in many do
-				assert.equal(counts[unit], 1)
+				assert.equal(counts[unit], 2)
 				assert.equal(there[unit], true)
+				-- Whose it is.
+				assert.equal(colors[unit], red)
 			end
 			assert.truthy(counts[few[1]] ~= 1)
 			-- They go on as they go.
@@ -122,7 +135,7 @@ return keep({ Core, Vars, Time }, {
 			counts, there = records(one)
 			local stand = 0
 			for _, unit in many do
-				if counts[unit] == 1 then
+				if counts[unit] == 2 then
 					stand += 1
 					assert.equal(there[unit], true)
 				else
@@ -133,6 +146,22 @@ return keep({ Core, Vars, Time }, {
 			-- The switch, while the game runs.
 			Arrivals.MOST = nil
 			assert.equal(#picture(one), before + 24)
+		end)
+	end,
+
+	["one of the team whose color an icon has is one sprite, and has its cell too once it is hurt"] = function()
+		world(function(one)
+			picture(one)
+			Arrivals.MOST = 0
+			local units = {}
+			for i = 1, 4 do
+				units[i] = Vars.content:unit("dagger"):spawn(Team.sharded, X + i * 8, Y)
+			end
+			units[4].health /= 2
+			picture(one)
+			local counts, _, colors = records(one)
+			assert.equal({ counts[units[1]], counts[units[3]], counts[units[4]] }, { 1, 1, 2 })
+			assert.truthy(colors[units[4]] ~= colorOf(Team.sharded.color))
 		end)
 	end,
 

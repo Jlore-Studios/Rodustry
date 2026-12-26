@@ -4,7 +4,7 @@
 -- picture to the next, as a sandbox or an enemy's base sends it, had 4,900 parts made in one frame, which then took 160 to 290 ms, and the seconds until
 -- its sheets (Strides, Bodies) were painted were slow.
 --
--- So if more than MOST are new in one picture, each of them is there at once as one sprite, its icon (Pictures.stand), until the sheets of its type
+-- So if more than MOST are new in one picture, each of them is there at once as its icon with the cell in its team's color on it (Pictures.stand), until the sheets of its type
 -- are. Its legs stand meanwhile and its weapons don't turn, but it is where it is and nobody is missing. Where no sheet will come, as for one that flies, GROWS
 -- of them in each picture begin to draw themselves, and so does whoever stood in for LAST ticks.
 --
