@@ -245,8 +245,11 @@ local function handle(self: HostNet, packet: any)
 	elseif packet.call == "entitySnapshot" then
 		-- They don't come as evenly as they were sent, and two of them often in one frame.
 		EntityIO.leastSpacing = self.link:interval()
+		-- Of a server that doesn't tell of each unit each time (src/net/Steady).
+		EntityIO.spacing = packet.spacing
 	end
 	Vars.net:handleClientReceived(packet)
+	EntityIO.spacing = nil
 end
 
 -- A packet that can't be read or handled is shown, and ends the connection, as ArcNetProvider's listener has it.
