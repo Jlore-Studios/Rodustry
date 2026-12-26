@@ -75,6 +75,24 @@ On a phone's model (`FPS=real`, 800x360), against `main` at `69e2c9f7a`: at `SLO
 usual fight gains nothing (191 and 187 frames of the screen's, six runs), and the armies show what a press does after 259 ms in place of 286 (three runs). In Studio, by the coordinator, the usual fight with the load at 0 and 1 in turns: 17.0 ms of script a frame and
 13.3, 15.9 15.3 19.9 frames a second and 20.6 21.4 21.4.
 
+## What is left, and why it stops here
+
+With `DRAWN=600`. No effects at all, against the load at 0: armies 0.69, crowd 0.89, usual fight 0.91, sector 27 0.94 and 0.90. Sparing has 0.80, 0.94, 0.95 and 0.96 of it. To get 5 in 100 more, hits and explosions would have to go.
+The ceilings of earlier steps in this file that don't name `DRAWN` are of a client's first pictures, so sector 27's 0.70 without effects is wrong.
+
+What bullets, puddles and beams could still give in sector 27, against the same code with the load at 1 on both sides (`sh tools/before.sh HEAD`), where nothing changed at all gives 1.00 and 0.98, and by sums 1.04 and 0.99:
+
+| | the middle ratio | parts moved, of 750 |
+|---|---|---|
+| no bullets drawn, one run | 0.91 | 505 |
+| no puddles and fires drawn, one run | 0.96 | 698 |
+| no shrapnel and lasers drawn (`trials/noteeth.txt`, `NOTEETH=all`) | 0.93, 0.92 | 557 |
+| shrapnel without its teeth (`trials/noteeth.txt`) | 0.94, 0.99, 0.99 | 694 |
+| beams with ends of 8 slices, not 13 (`trials/divisions.txt`) | 1.01, 0.96 | 713 |
+| beams with ends of 5 slices, whose corners can be seen, one run | 0.96 | 673 |
+
+None is 5 in 100 that can be told from the noise and still shows the bullet. The next best is a sheet for shrapnel and lasers: at most the 7 or 8 in 100 of the third row, less what the sheet's sprites and the lights cost, in this scene only.
+
 ## Tried, and left out
 
 - **Shadows**: with none at all, armies 0.97, crowd 1.01, sector 27 0.96 to 1.00 (`trials/noshadows.txt`, one run each). In a crowd they are on the units' sheets.
