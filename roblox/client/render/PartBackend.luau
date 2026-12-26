@@ -445,7 +445,14 @@ end
 
 -- Seen from above with north up, turning counterclockwise is turning around +Y. Each frame is one call with the numbers of
 -- its matrix, by rows: it costs less than making it of three.
-function PartBackend.move(self: PartBackend, sprites: { PartSprite }, placements: { number }, count: number)
+function PartBackend.move(
+	self: PartBackend,
+	sprites: { PartSprite },
+	placements: { number },
+	count: number,
+	hidden: { PartSprite }?,
+	hides: number?
+)
 	local parts, frames = self.parts, self.frames
 	local newFrame, cos, sin, rad = CFrame.new, math.cos, math.sin, math.rad
 	local at = 0
@@ -470,6 +477,12 @@ function PartBackend.move(self: PartBackend, sprites: { PartSprite }, placements
 		else
 			frames[i] = newFrame(x, y, z, c, 0, s, 0, 1, 0, -s, 0, c)
 		end
+	end
+	if hidden ~= nil and hides ~= nil then
+		for i = 1, hides do
+			parts[count + i], frames[count + i] = hidden[i].part, AWAY
+		end
+		count += hides
 	end
 	send(self, count)
 end

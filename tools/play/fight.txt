@@ -72,5 +72,7 @@ photo("a")
 play(20)
 photo("b")
 print("units", Groups.unit:size(), "bullets", Groups.bullet:size(), "scale", Vars.renderer.camerascale)
+-- DRAWN: more ticks that are drawn first, in which a client makes its sheets and images.
+play(tonumber(env.DRAWN or "") or 0)
 measure("the fight", 120)
 print("units", Groups.unit:size(), "bullets", Groups.bullet:size(), "effects", Groups.draw:size())

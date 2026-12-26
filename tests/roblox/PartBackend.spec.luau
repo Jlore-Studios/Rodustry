@@ -237,6 +237,34 @@ return {
 		assert.truthy(c.part.CFrame.Y < -1000, "only as many as asked")
 	end,
 
+	["those that go away do so in the call that moves others"] = function()
+		local backend, world = setup()
+		local calls, sent = 0, 0
+		local bulk = world.workspace.BulkMoveTo
+		world.workspace.BulkMoveTo = function(self: any, parts: { any }, frames: { any })
+			calls += 1
+			sent = #parts
+			bulk(self, parts, frames)
+		end
+		local all = {}
+		for i = 1, 4 do
+			all[i] = backend:create(look("rect"))
+			backend:setSize(all[i], 4, 4)
+		end
+		local places = { 1, 2, 3, 0, 5, 6, 3, 0, 9, 10, 3, 0, 13, 14, 3, 0 }
+		backend:move(all, places, 4)
+		calls = 0
+		backend:move(all, places, 2, { all[3], all[4], all[1] }, 2)
+		assert.equal({ calls, sent }, { 1, 4 })
+		pointAt(all[1].part, 0, 0, 0, 1, 2, "the first")
+		pointAt(all[2].part, 0, 0, 0, 5, 6, "the second")
+		assert.truthy(all[3].part.CFrame.Y < -1000 and all[4].part.CFrame.Y < -1000)
+		-- Fewer after that: none of the last call's is sent again.
+		backend:move(all, places, 1, {}, 0)
+		assert.equal({ calls, sent }, { 2, 1 })
+		assert.truthy(all[3].part.CFrame.Y < -1000)
+	end,
+
 	["a wedge is the right triangle Shapes names, flipped or not, at any turn"] = function()
 		local backend = setup()
 		for _, flipped in { false, true } do
