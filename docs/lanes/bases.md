@@ -213,6 +213,9 @@ A building is asked whether it can rest once in 8 ticks, and rests if it could t
 | before | 357 | 218 | 213 | 180 | 167 | 154 | 146 | 149 | 99 | 78 | 1,761 |
 | now | 238 to 255 | 209 | 237 | 204 | 190 | 112 | 79 | 75 | 68 | 59 | 1,471 |
 
+A client that plays the sector itself, 1920 by 1080, two runs each: the longest tick 387 and 396 before, 306 and 309 now, and the first twelve 1,962 and 2,117
+before, 1,781 and 1,824 now.
+
 - Which items a turret takes was worked out for each neighbor of each. It goes by the block alone (`itemsTaken`): 80 ms of the first tick.
 - In the first 11 passes a building is asked once in 4 ticks, and not at all in the very first (`Idle.NEW`, `Idle.NEWLY`). Once in 2 is less in all, but its longest tick is 351.
 - **What is left can't be spread.** Each of the 14,800 has its first update in the first tick, as upstream's do, and that is 12 microseconds each. A part of them a tick later would be another world. Nor can it be
