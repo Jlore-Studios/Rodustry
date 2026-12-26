@@ -36,6 +36,7 @@ local Element = require("../core/arc/scene/Element") :: any
 local Group = require("../core/arc/scene/Group") :: any
 local Num = require("../core/java/Num")
 local Obj = require("../core/java/Obj")
+local Specks = require("./Specks")
 local Time = require("../core/arc/util/Time") :: any
 local WidgetGroup = require("../core/arc/scene/ui/layout/WidgetGroup") :: any
 
@@ -48,6 +49,9 @@ Panes.__index = Panes
 Panes.KEEPS = true
 -- Whether the small map's units are one step of its list, which the host shows by a shorter way (Dots).
 Panes.DOTS = true
+-- From how many units on it on the small map has one dot for those that lie on each other (Specks), or nil: never. It has one for each again
+-- under three quarters of that.
+Panes.SPECKS = nil :: number?
 
 -- In seconds. A dialog is what a player looks at, so it waits no longer than SHORT.
 local SHORT, LONG = 1 / 30, 1 / 5
@@ -177,9 +181,7 @@ local function blends(list: any): boolean
 end
 
 function PaneList.call(self: any, what: any)
-	if what.name == "dots" then
-		what:finish()
-	elseif what.name ~= "scissor" then
+	if what.name ~= "dots" and what.name ~= "scissor" then
 		self.restless = true
 	end
 	DrawList.call(self, what)
@@ -195,8 +197,21 @@ function PaneList.dots(self: any): Dots.Dots?
 		dots = Dots.new()
 		self.units = dots
 	end
-	dots:begin()
 	return dots
+end
+
+-- The same for a crowd, and from how many units on.
+function PaneList.specks(self: any): (Specks.Specks?, number)
+	local many = Panes.SPECKS
+	if many == nil or not Panes.DOTS then
+		return nil, math.huge
+	end
+	local specks = self.crowd
+	if specks == nil then
+		specks = Specks.new()
+		self.crowd = specks
+	end
+	return specks, many
 end
 
 function PaneList.draw(self: any, ...: any)
@@ -217,6 +232,27 @@ function PaneList.drawVertices(self: any, texture: any, vertices: { number }, of
 	end
 	if seen then
 		DrawList.drawVertices(self, texture, vertices, offset, count)
+	end
+end
+
+function PaneList.begin(self: any)
+	DrawList.begin(self)
+	if self.units ~= nil then
+		self.units:begin()
+	end
+	if self.crowd ~= nil then
+		self.crowd:begin()
+	end
+end
+
+-- The one of the two that isn't in the list this time holds on to nobody either.
+function PaneList.finish(self: any)
+	DrawList.finish(self)
+	if self.units ~= nil then
+		self.units:finish()
+	end
+	if self.crowd ~= nil then
+		self.crowd:finish()
 	end
 end
 

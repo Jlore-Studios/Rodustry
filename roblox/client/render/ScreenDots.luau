@@ -10,6 +10,9 @@
 -- A unit is its team's color all over (Draw.mixcol), so its label has its icon's white image (Whites), and the icon itself, tinted, until
 -- that is there.
 --
+-- Of a crowd there is a dot for each square with units in it (src/view/Specks). It keeps its label for as long as somebody is there, and all of them go
+-- with the map as one frame that is moved: so Roblox hears of those squares alone that somebody came to.
+--
 --   dots:begin()          before a pane is shown
 --   sprites.onStep        hands it the step
 --   dots:finish()         after: takes them off the screen if there was none
@@ -21,6 +24,7 @@ local SpriteFrame = require("./SpriteFrame")
 local view = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("view")
 local Dots = require(view:WaitForChild("Dots")) :: any
 local DrawList = require(view:WaitForChild("DrawList")) :: any
+local Specks = require(view:WaitForChild("Specks")) :: any
 
 local readf32, readu32 = buffer.readf32, buffer.readu32
 local STRIDE = Dots.STRIDE
@@ -46,7 +50,9 @@ export type ScreenDots = typeof(setmetatable(
 	{} :: {
 		sprites: SpriteFrame.SpriteFrame,
 		backend: ScreenBackend.ScreenBackend,
+		-- By their unit, or by their square's key if they are Specks', then at so many pixels a unit of the world. 0: by their unit.
 		of: { [any]: Dot },
+		scale: number,
 		-- Those that no unit has, by their look.
 		free: { [any]: { Dot } },
 		looks: { [any]: any },
@@ -59,6 +65,10 @@ export type ScreenDots = typeof(setmetatable(
 		-- What the backend is told.
 		moved: { any },
 		placements: { number },
+		-- Which of a crowd's dots are new.
+		fresh: { number },
+		-- The labels that nobody has any more, until the new ones have theirs.
+		left: { Dot },
 	},
 	ScreenDots
 ))
@@ -68,6 +78,7 @@ function ScreenDots.new(layer: ScreenBackend.ScreenBackend, sprites: SpriteFrame
 		sprites = sprites,
 		backend = layer:layer(),
 		of = {},
+		scale = 0,
 		free = {},
 		looks = {},
 		made = 0,
@@ -76,6 +87,8 @@ function ScreenDots.new(layer: ScreenBackend.ScreenBackend, sprites: SpriteFrame
 		stepped = false,
 		moved = {},
 		placements = {},
+		fresh = {},
+		left = {},
 	}, ScreenDots)
 	return self
 end
@@ -101,14 +114,18 @@ local function take(self: ScreenDots, region: any, look: any): Dot
 	return dot
 end
 
-local function give(self: ScreenDots, dot: Dot)
-	self.backend:hide(dot.sprite)
+local function release(self: ScreenDots, dot: Dot)
 	local free = self.free[dot.look]
 	if free == nil then
 		free = {}
 		self.free[dot.look] = free
 	end
 	table.insert(free, dot)
+end
+
+local function give(self: ScreenDots, dot: Dot)
+	self.backend:hide(dot.sprite)
+	release(self, dot)
 end
 
 local function lookOf(self: ScreenDots, region: any): any
@@ -124,6 +141,92 @@ function ScreenDots.begin(self: ScreenDots)
 	self.stepped = false
 end
 
+local function giveAll(self: ScreenDots)
+	for key, dot in self.of do
+		-- In no order: they only go off the screen.
+		self.of[key] = nil
+		give(self, dot)
+	end
+	self.held = 0
+end
+
+-- A crowd's dots (Specks). m: the map's place and scale.
+local function showSpecks(self: ScreenDots, specks: any, m: { number })
+	local backend, of = self.backend, self.of
+	local scale, viewer = m[1], specks.viewer
+	if self.scale ~= scale then
+		giveAll(self)
+		self.scale = scale
+	end
+	backend:slide(math.round(m[7]), math.round(m[8]))
+	local showing = self.showing
+	local keys, units, count = specks.keys, specks.units, specks.count
+	local fresh, new = self.fresh, 0
+	for i = 1, count do
+		local dot = of[keys[i]]
+		if dot ~= nil then
+			dot.seen = showing
+		else
+			new += 1
+			fresh[new] = i
+		end
+	end
+	local left = self.left
+	if self.held + new > count then
+		for key, dot in of do
+			-- In no order: any label will do for what is new, and those that nothing takes go off the screen.
+			if dot.seen ~= showing then
+				of[key] = nil
+				release(self, dot)
+				table.insert(left, dot)
+			end
+		end
+	end
+	self.held = count
+	local moved, placements, moves = self.moved, self.placements, 0
+	for n = 1, new do
+		local key, unit = keys[fresh[n]], units[fresh[n]]
+		local region = unit:icon()
+		local dot = take(self, region, lookOf(self, region))
+		of[key] = dot
+		dot.seen = showing
+		local sprite = dot.sprite
+		local width = specks.width * scale
+		local height = width * region.height / region.width
+		if dot.width ~= width or dot.height ~= height then
+			dot.width, dot.height = width, height
+			backend:setSize(sprite, width, height)
+		end
+		if dot.cut then
+			dot.cut = false
+			backend:setCut(sprite, 0, 0, 0, 0)
+		end
+		local color = unit.team.color
+		local packed = color:toFloatBits()
+		if dot.color ~= packed then
+			dot.color = packed
+			backend:setColor(sprite, color.r, color.g, color.b, 1)
+		end
+		-- The viewer's team lies over the others.
+		local level = if unit.team == viewer then 2 else 1
+		dot.level = level
+		local x, y = specks:at(key)
+		local to = moves * 4
+		moves += 1
+		moved[moves] = sprite
+		placements[to + 1], placements[to + 2] = x * scale, y * scale
+		placements[to + 3], placements[to + 4] = level, (unit.rotation - 90) % 360
+	end
+	for i, dot in left do
+		if dot.seen ~= showing then
+			backend:hide(dot.sprite)
+		end
+		left[i] = nil :: any
+	end
+	backend:move(moved, placements, moves)
+	backend:finish()
+end
+
 function ScreenDots.show(self: ScreenDots, dots: any)
 	self.stepped = true
 	local sprites, backend, of = self.sprites :: any, self.backend, self.of
@@ -136,11 +239,23 @@ function ScreenDots.show(self: ScreenDots, dots: any)
 		for _, dot in of do
 			dot.region = nil
 		end
+		if self.scale ~= 0 then
+			-- A crowd's asks no more what they look like.
+			giveAll(self)
+		end
 	end
 	local showing = self.showing + 1
 	self.showing = showing
 	-- The map's place and its scale, and what it is cut to.
 	local m = sprites.transform
+	if Specks.is(dots) then
+		showSpecks(self, dots, m)
+		return
+	elseif self.scale ~= 0 then
+		giveAll(self)
+		self.scale = 0
+		backend:slide(0, 0)
+	end
 	local scaleX, scaleY, moveX, moveY = m[1], m[5], m[7], m[8]
 	local clip = sprites.clip
 	local left, bottom, right, top = clip[1], clip[2], clip[3], clip[4]
@@ -240,11 +355,7 @@ end
 -- Of a pane that was shown.
 function ScreenDots.finish(self: ScreenDots)
 	if not self.stepped then
-		for unit, dot in self.of do
-			self.of[unit] = nil
-			give(self, dot)
-		end
-		self.held = 0
+		giveAll(self)
 	end
 end
 

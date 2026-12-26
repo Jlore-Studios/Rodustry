@@ -84,7 +84,8 @@ end
 
 function Dots.same(self: Dots, other: Dots): boolean
 	local count = self.count
-	if count ~= other.count then
+	-- The other may be a Specks.
+	if getmetatable(other :: any) ~= Dots or count ~= other.count then
 		return false
 	end
 	for i = 1, count do

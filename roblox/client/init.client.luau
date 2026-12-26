@@ -77,6 +77,7 @@ local LongFrames = require(view:WaitForChild("LongFrames")) :: any
 local Pictures = require(view:WaitForChild("Pictures")) :: any
 local PowerGraphs = require(view:WaitForChild("PowerGraphs")) :: any
 local DrawList = require(view:WaitForChild("DrawList")) :: any
+local Panes = require(view:WaitForChild("Panes")) :: any
 local UnitSteps = require(view:WaitForChild("UnitSteps")) :: any
 local Reach = require(view:WaitForChild("Reach")) :: any
 
@@ -185,6 +186,8 @@ FloorRenderer.jumps, WorldView.jumps = true, true
 -- Fewer take longer, and no value took more of the long frames away.
 WorldView.comes = 400
 SettingsMenuDialog.once = true
+-- With so many units on the small map, those that lie on each other there are one dot. A dot is three pixels wide.
+Panes.SPECKS = 60
 -- Between two entities that draw, nothing is half done.
 DrawList.sees = function(entity: any): boolean
 	Breaks.slice()
