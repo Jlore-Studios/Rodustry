@@ -12,7 +12,10 @@
 -- Never left out: a kind that isn't in KINDS (warnings, beams, what a block or a click shows, what is as large as what it hurts), and
 -- what is NEAR the player's own unit.
 --
+-- Of the weather's flakes, drops and splashes there are fewer by the load too, down to FEWEST of them.
+--
 --   Effect.spares = Sparing.spares     which a host sets
+--   Weather.share = Sparing.weather
 local Core = require("../core/arc/Core") :: any
 local Fx = require("../core/content/Fx") :: any
 local Load = require("./Load")
@@ -33,6 +36,9 @@ local COVERS = 0.4
 local WIDE = 65536
 -- After how many ticks what is known of the parts is forgotten: more than any of these effects lasts.
 local KEPT = 600
+-- Which share of the weather there is at the least.
+local FEWEST = 0.3
+Sparing.FEWEST = FEWEST
 Sparing.NEAR, Sparing.ACROSS, Sparing.SMALLEST = NEAR, ACROSS, SMALLEST
 
 -- share: of its life, at full load, before a part has the next. fine: how many parts of its own each part has to a side. covers: it
@@ -258,6 +264,11 @@ function Sparing.spares(effect: any, x: number, y: number): boolean
 		covered[part] = now + effect.lifetime * COVERS * level
 	end
 	return false
+end
+
+-- Weather.share
+function Sparing.weather(): number
+	return 1 - (1 - FEWEST) * Load.level
 end
 
 return Sparing
