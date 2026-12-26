@@ -246,12 +246,31 @@ takes. `Breaks.DEAR = math.huge` is as before, while the game runs. `EACH=1 SECO
 
 On the laptop's model (`SLOW=1`, one run) it is at 60 after two seconds, not three. The second second is a little slower for it. A part of 50 in 100 (80 ms) and of 70 (120 ms) were done after 2.9 and 2.2 s, but with frames of 136 and 171 ms.
 
+### Built: the one long frame as a crowd comes, and a unit as its icon until its sheets are there
+
+The frame that Studio had at 283 to 292 ms in the second second, taken apart: 4,921 new parts in one frame, since a unit that draws itself is some 17 sprites and all of them begin in the same picture. The frame after it makes 391 `ImageLabel`s,
+the same units on the small map.
+
+`src/view/Arrivals.luau` (`lane/smallclient-07-arrivals`): if more than `MOST` units that this client has never shown are new in one picture, each is there at once as its `fullIcon`, where it is and turned as it is, until both sheets
+of its type are. An icon has the cell in the color of team sharded, so any other team's cell lies on it as a second sprite, and so does that of one that is hurt: whose a unit is has to be seen. `MOST` is nil unless a host sets it (the client: 32), and is read in each picture. As they are: few at a time, a player's, a boss, one with a status that is drawn, and all in the first picture of a world. Who was drawn as it is
+once never goes back. Where no sheet comes (one that flies), 8 more in each picture begin to draw themselves, and so does whoever stood in for 360 ticks. Those that stand in count as drawn for the sheets, which are painted in the same order.
+
+What a player can see: legs that stand and weapons that don't turn, for at most those seconds. It flashes as it is hit, and its cell darkens as it is hurt. The owner's word for it: caching may be lossy with what doesn't matter.
+
+A first way held the units back instead, 32 in a picture. In Studio the last came after 1.94 s, and an enemy that nobody can see for two seconds isn't unimportant, so it is gone, and `MinimapRenderer.comes` with it.
+
+`comes.txt` with `EARLY = false`, `SLOW=3`, 1920x1080, three runs each beside each other:
+
+| | longest frame of the 1st second, ms | of the 2nd | frames in the 1st second | 2nd | 3rd | the last icon goes after |
+|---|---|---|---|---|---|---|
+| `MOST = nil` | 242 240 206 | 72 84 62 | 8 10 11 | 23 16 22 | 26 23 28 | |
+| 32 | 46 49 42 | 36 44 47 | 19 19 17 | 25 20 20 | 30 29 26 | 2.0 1.9 1.7 s |
+
+From the third second on both are the same within what runs differ by: the sheets are there. On a computer that paints them slower they stand in for longer, and that is where seconds 2 to 6 gain. The small map's 391 labels are still made in one frame.
+
 ### Looked at and left
 
 - **The order by what a sheet costs too**, not only by what it saves: 118, 106 and 123 frames in six seconds, for 116, 117 and 126 without. Nothing.
-- **A unit as one picture of its icon until its sheet is there.** The most that it could give, with a script that drew `fullIcon` and a cell over it: 69 frames in the first four seconds for 49, and the longest 71 ms for 258, since 280 units don't
-  have all their parts made in one frame. Not drawing them at all has 70. But the icon has its legs in it: all of a crowd slides on legs that stand for up to three seconds, then falls into step, and no weapon draws back and nobody
-  darkens as they are hurt meanwhile. Whoever looks at it sees that, and it is only for units that appear in view all at once and that no team has, no wave brings and no factory makes. Not built.
 - **`Logic.updateEntities` isn't most of a settled crowd's frame.** It has places where the game's frame waits for Roblox's next one (`Threads.slice`), 0.4 to 0.8 times in each of the game's frames in the model, and a clock around it counts
   what Roblox does meanwhile. By a clock that stands between the slices it takes 5.2 of 14.5 ms (`SLOW=1`) and 6.6 of 15.4 (`SLOW=3`), so 36 to 42 in 100. To ask Studio: `Pace.BUDGET = math.huge` has frames without
   slices, and then a clock around a stage is right; or `app.pace.cost`.
@@ -271,7 +290,8 @@ On the laptop's model (`SLOW=1`, one run) it is at 60 after two seconds, not thr
 
 ## Where it stands
 
-The two bundles are in main (#707, #713). The first minutes of a crowd are in batch 46 (#719), and `lane/smallclient-05-dear` has what came after it. There is no third bundle: with both in, a profile by function of the crowd has nothing left
+The two bundles are in main (#707, #713). The first minutes of a crowd are in batch 46 (#719), and `lane/smallclient-05-dear` (#724, batch 47) and `lane/smallclient-07-arrivals` have what came after it. `lane/smallclient-06-entities` is the other half of the last question, units
+that need no update in a frame that draws nothing. There is no third bundle: with both in, a profile by function of the crowd has nothing left
 above 0.7 in 100 that a small change could take, and of sector 27 only what the table above says.
 
 `tools/bases/flight.txt` is the flight over sector 27 for `tools/frame/pair.sh`.
