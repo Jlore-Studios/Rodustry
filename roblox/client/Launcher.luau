@@ -472,7 +472,7 @@ function Launcher.update(self: Launcher)
 			Fill.crect(0, 0, Core.graphics:getWidth(), Core.graphics:getHeight())
 			Draw.color()
 			self.loader:draw()
-		end)
+		end, true)
 		-- Core.assets:update(1000 / LOADING_FPS), but for the clock: the game's own stands still while a frame runs.
 		local before = os.clock()
 		local most = math.max(1 / LOADING_FPS, (before - began) * LOADS)

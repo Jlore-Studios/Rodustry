@@ -181,6 +181,12 @@ function ScreenBackend.slide(self: ScreenBackend, x: number, y: number)
 	end
 end
 
+-- Takes a layer out of the gui for good, with all that is in it, before its sprites are destroyed one by one. Roblox lays out a whole ScreenGui again when
+-- anything in it goes, moves or hides, and what is hidden counts as well: this way that is once, and without them.
+function ScreenBackend.leave(self: ScreenBackend)
+	(self.gui :: Frame).Parent = nil
+end
+
 -- Of a layer whose sprites are destroyed.
 function ScreenBackend.destroyLayer(self: ScreenBackend)
 	self.gui:Destroy()

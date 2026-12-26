@@ -3947,6 +3947,27 @@ function SpriteFrame.wedges(self: SpriteFrame, shapes: { { number } }, color: nu
 	end
 end
 
+-- Destroys at most so many sprites of one that shows nothing any more, for a host that has thousands to let go of. Gives how many more it could have:
+-- above 0 they are all gone, and destroy() has only the rest to do.
+function SpriteFrame.release(self: SpriteFrame, most: number): number
+	local backend = self.backend
+	for _, pool in self.order do
+		local slots = pool.slots
+		while #slots > 0 do
+			if most <= 0 then
+				return 0
+			end
+			backend:destroy((table.remove(slots) :: Slot).sprite)
+			self.made -= 1
+			most -= 1
+		end
+	end
+	for _, key in self.keptOrder do
+		most = self.kept[key].frame:release(most)
+	end
+	return most
+end
+
 -- Destroys every sprite. spares: others will be made soon (Backend.spare).
 function SpriteFrame.destroy(self: SpriteFrame, spares: boolean?)
 	local backend = self.backend

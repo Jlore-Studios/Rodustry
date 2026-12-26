@@ -60,6 +60,8 @@ local EASED: { Eased } = {
 local BRISK = 1 / 2
 -- How many layers that no pane has any more are kept for the next ones: a dialog that opens finds its letters made.
 local SPARES = 4
+-- How many sprites of a picture that is over go in a frame.
+local GOES = 200
 
 -- What a pane is shown with. dots: the small map's units, once there were some.
 type Layer = {
@@ -77,6 +79,9 @@ export type Screen = typeof(setmetatable(
 		left: boolean,
 		-- Whether the list had anything in the last frame.
 		filled: boolean,
+		-- What shows a picture that will never come again (frame's passes), and those of them that are over, whose sprites go by and by.
+		passing: Layer?,
+		over: { Layer },
 		panes: any,
 		-- Those that no pane has, the one that was left last at the end.
 		spares: { Layer },
@@ -156,6 +161,8 @@ function Screen.new(assets: Assets.Assets, parent: Instance, images: Images.Imag
 		sprites = SpriteFrame.new(backend :: any, options),
 		options = options,
 		filled = false,
+		passing = nil :: Layer?,
+		over = {},
 		panes = Panes.new(),
 		spares = {},
 		width = 0,
@@ -305,10 +312,25 @@ local function warn(self: any)
 	end
 end
 
+local function destroy(layer: Layer)
+	layer.sprites:destroy()
+	layer.backend:destroyLayer()
+end
+
+-- Lets go of some of what a picture had that is over.
+local function clear(self: any)
+	local layer = self.over[1]
+	if layer ~= nil and layer.sprites:release(GOES) > 0 then
+		table.remove(self.over, 1)
+		destroy(layer)
+	end
+end
+
 -- frame, of the game's interface: not in every one of the game's frames. While it stands, what it last drew stays on the
 -- screen. When its turn comes, Time.delta and the frame's length are those of all the frames since its last. rests: whether
 -- the world is not drawn in this frame. If they take turns, the interface waits for one of those.
 function Screen.turn(self: Screen, draw: () -> (), rests: boolean?)
+	clear(self)
 	local graphics = Core.graphics
 	local seconds, ticks = graphics.deltaTime, Time.delta
 	self.seconds += seconds
@@ -353,11 +375,6 @@ function Screen.turn(self: Screen, draw: () -> (), rests: boolean?)
 	end
 	self:frame(draw)
 	graphics.deltaTime, Time.delta = seconds, ticks
-end
-
-local function destroy(layer: Layer)
-	layer.sprites:destroy()
-	layer.backend:destroyLayer()
 end
 
 -- Once a world was left: a layer that isn't seen has its images until something else is shown in it.
@@ -433,8 +450,9 @@ local function stack(self: any)
 	end
 end
 
--- Shows a frame of what draw draws, in pixels from the bottom left of the screen.
-function Screen.frame(self: Screen, draw: () -> ())
+-- Shows a frame of what draw draws, in pixels from the bottom left of the screen. passes: whether that is a picture that never comes again once a frame
+-- without this was shown, as the loading screen. It has up to 20,000 sprites on a large window, more than all else together.
+function Screen.frame(self: Screen, draw: () -> (), passes: boolean?)
 	local list = self.list
 	local width, height = Core.graphics:getWidth(), Core.graphics:getHeight()
 	if width ~= self.width or height ~= self.height then
@@ -462,7 +480,21 @@ function Screen.frame(self: Screen, draw: () -> ())
 	end)
 	-- From here on it is shown, all at once.
 	Breaks.slice("the interface")
-	if list.count > 0 or self.filled then
+	local passing = self.passing
+	if passes then
+		if passing == nil then
+			passing = newLayer(self.backend:layer(), self.options)
+			self.passing = passing
+		end
+		local layer = passing :: Layer
+		layer.sprites:show(list, 0, 0, width, height)
+		layer.backend:stack(true, 0)
+	elseif passing ~= nil then
+		self.passing = nil
+		passing.backend:leave()
+		table.insert(self.over, passing)
+	end
+	if not passes and (list.count > 0 or self.filled) then
 		self.filled = list.count > 0
 		self.sprites:show(list, 0, 0, width, height)
 	end
