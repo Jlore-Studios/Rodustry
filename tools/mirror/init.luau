@@ -5,12 +5,13 @@
 --   lune run tools/mirror                                       two players in survival, 6 minutes of the game
 --   lune run tools/mirror mode=sandbox players=3 plain=1 plots=20 minutes=20 loss=5 delay=6
 --
--- mode, maps, players, seed, minutes, length, uneven, every, round, build, zoo, plots, loss, delay, fill, turnover, as, sector and planets are
+-- mode, maps, players, seed, minutes, length, uneven, every, round, build, zoo, plots, loss, delay, fill, steady, turnover, as, sector and planets are
 -- the soak's (tools/soak/init.luau). And besides:
 --
 -- plain     how many of the players have no screen and leave nothing out: what they have wrong as well is no fault of a client's shortcuts
 -- width     and height: the screen, in pixels
 -- waits     for how many ticks at most the world isn't drawn, as on a slow client: one for each player, with commas (9 and 13 are Slow's)
+-- crowd     from how many units in view on they go as a crowd (src/view/CrowdUnits.FROM; the place has 40), or 0 for never
 -- fog       1: the world has a fog, and what nobody has seen yet is dark
 -- grown     1: after each hold, where each side has more than after the first one (grown.luau)
 -- teams     1: after each hold one of the players is put into another team that has a core
@@ -44,10 +45,12 @@ local given: { [string]: string } = {
 	width = "1280",
 	height = "720",
 	waits = "0",
+	crowd = "0",
 	places = "2",
 	fog = "0",
 	grown = "0",
 	teams = "0",
+	steady = "0",
 	turnover = "5400",
 	as = "native",
 }
@@ -98,10 +101,12 @@ local mirror = Mirror.new({
 	loss = number("loss"),
 	delay = number("delay"),
 	fill = number("fill"),
+	steady = number("steady"),
 	turnover = number("turnover"),
 	width = number("width"),
 	height = number("height"),
 	waits = waits,
+	crowd = if tonumber(given.crowd) == 0 then nil else tonumber(given.crowd),
 	places = number("places"),
 	as = given.as,
 	planets = if given.planets ~= "" then string.split(given.planets, ",") else nil,

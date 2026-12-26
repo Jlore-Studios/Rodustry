@@ -1,16 +1,21 @@
 --!strict
 --!native
 -- Rodustry: original file (GPL-3.0).
--- A unit's snapshot, read in one go. A client hears of every unit some five times a second, and nearly every time in the same form: numbers, and
+-- A unit's snapshot, read and written in one go. A client hears of every unit some five times a second, and nearly every time in the same form: numbers, and
 -- whatever else the unit has just as the client has it. EntityIO goes through a snapshot field by field, as upstream's readSync does, and asks of each
 -- what it is. Here the fields stand at their places, for the two forms that nearly all units have: that of most, and that of mechs, which have
 -- a baseRotation too. Whoever holds anything else (a status, plans, another team, a player in it) is left to EntityIO, as it was.
 --
 -- The fields come in the order of their names, as Java's reflection gives them to upstream's generator. fits() holds what an entity has against the form
 -- here, so one that gets another field in a later version is read by EntityIO alone.
+--
+-- A server writes as many, and there each number took three calls. write() has the same bytes in some ten. What is rare in a unit (a status, plans, orders
+-- of more than one place) goes through its own writer at its place, so nothing is left to EntityIO there.
+local ByteArrayOutputStream = require("../java/ByteArrayOutputStream")
+
 local UnitSync = {}
 
--- For the tests, and to compare while a game runs: whether snapshots are read here at all.
+-- For the tests, and to compare while a game runs: whether snapshots are read and written here at all.
 UnitSync.on = true
 
 -- The form: each field and its Java type, in turn. baseRotation is a mech's alone.
@@ -50,7 +55,9 @@ local MOST = 16
 local UNIT, MECH_UNIT, MOUNT, REST = ">ffBfdfBi4B", ">fffBfdfBi4B", ">Bff", ">i4ffBI2i4i4BI2Bffff"
 local UNIT_BYTES, MECH_BYTES, MOUNT_BYTES, REST_BYTES = 31, 35, 9, 43
 
-local unpack = string.unpack
+local pack, unpack = string.pack, string.unpack
+local round = math.round
+local bytesWrite, room = ByteArrayOutputStream.write, ByteArrayOutputStream.room
 
 -- Whether an entity with these fields, of these types in a snapshot, has the form: "unit", "mech" or nil. glides: those that it goes to.
 function UnitSync.fits(fields: { { name: string, type: string } }, glides: { [string]: any }): string?
@@ -142,6 +149,171 @@ function UnitSync.read(
 	local vel = unit.vel
 	vel.x, vel.y = velX, velY
 	return at + all
+end
+
+-- What a snapshot says of a controller, by its class: nothing but that some AI has the unit (AI), the orders of a CommandAI (COMMAND), or something else,
+-- as whose player's it is (OTHER). Classes only.
+UnitSync.OTHER, UnitSync.AI, UnitSync.COMMAND = 0, 1, 2
+local OTHER, AI, COMMAND = UnitSync.OTHER, UnitSync.AI, UnitSync.COMMAND
+local minds: { [any]: number } = {}
+
+function UnitSync.mind(controller: any): number
+	local class = getmetatable(controller)
+	local mind = minds[class]
+	if mind == nil then
+		local from = require :: any
+		if from("../ai/types/CommandAI").instanceOf(controller) then
+			mind = COMMAND
+		elseif
+			not from("./units/AIController").instanceOf(controller)
+			or from("../ai/types/LogicAI").instanceOf(controller)
+			or from("../ai/types/AssemblerAI").instanceOf(controller)
+		then
+			mind = OTHER
+		else
+			mind = AI
+		end
+		minds[class] = mind
+	end
+	return mind
+end
+
+local function add(out: any, text: string)
+	local at = room(out, #text)
+	buffer.writestring(out.buf, at, text)
+end
+
+-- As TypeIO.writeController, of one that isn't AI. Most CommandAIs have one place to go to at most, and nothing else.
+local function writeController(out: any, write: any, control: any, mind: number)
+	if mind == COMMAND and control.attackTarget == nil and control.commandQueueField.size == 0 then
+		local at, command = control.targetPos, control.commandField
+		local none = at == nil or at.x + at.y == at.x + at.y
+		for _, word in control.stances.bits do
+			none = none and word == 0
+		end
+		if none then
+			local id = if command == nil then 255 else command.id
+			if at == nil then
+				add(out, string.char(9, 0, 0, id, 0, 0))
+			else
+				add(out, pack(">BBBffBBB", 9, 0, 1, at.x, at.y, id, 0, 0))
+			end
+			return
+		end
+	end
+	(require :: any)("../io/TypeIO").writeController(write, control)
+end
+
+-- Writes what EntityIO.writeSync writes of a unit that has the form. The steps to 1 of its places, angles and speed, or nil: as they are.
+-- speedX and speedY stand in place of its vel if they are there. Returns false if this can't: then nothing was written.
+function UnitSync.write(
+	unit: any,
+	write: any,
+	mech: boolean,
+	place: number?,
+	angle: number,
+	speed: number,
+	speedX: number?,
+	speedY: number?
+): boolean
+	local output = write.output
+	local out = output.out
+	if type(out) ~= "table" or out.write ~= bytesWrite or unit.controller == nil then
+		return false
+	end
+	local aimX, aimY, base, rotation, x, y =
+		unit.aimX, unit.aimY, if mech then unit.baseRotation else 0, unit.rotation, unit.x, unit.y
+	local vel, elevation, health, shield, flag = unit.vel, unit.elevation, unit.health, unit.shield, unit.flag
+	local velX, velY = vel.x, vel.y
+	local any = aimX + aimY + base + rotation + x + y + velX + velY + elevation + health + shield + flag
+	if any ~= any then
+		-- Java has one NaN, and C many.
+		return false
+	end
+	if place ~= nil then
+		-- Never -0, which has other bytes than 0.
+		aimX, aimY = round(aimX * place) / place + 0, round(aimY * place) / place + 0
+		x, y = round(x * place) / place + 0, round(y * place) / place + 0
+		base, rotation = round(base * angle) / angle + 0, round(rotation * angle) / angle + 0
+		if speedX ~= nil then
+			velX, velY = speedX, speedY :: number
+		else
+			velX, velY = round(velX * speed) / speed + 0, round(velY * speed) / speed + 0
+		end
+	end
+
+	local before, own = out.count, output.written
+	local abilities, controller, tile, mounts = unit.abilities, unit.controller, unit.mineTile, unit.mounts
+	if #abilities == 0 then
+		add(out, "\0")
+	else
+		add(out, string.char(#abilities))
+		for _, ability in abilities do
+			output:writeFloat(ability.data)
+		end
+	end
+	local mind = UnitSync.mind(controller)
+	local mine = if tile == nil then -1 else tile:pos()
+	local shooting = if unit.isShooting then 1 else 0
+	if mind == AI then
+		if mech then
+			add(out, pack(MECH_UNIT, aimX, aimY, base, 2, elevation, flag, health, shooting, mine, #mounts))
+		else
+			add(out, pack(UNIT, aimX, aimY, 2, elevation, flag, health, shooting, mine, #mounts))
+		end
+	else
+		add(out, if mech then pack(">fff", aimX, aimY, base) else pack(">ff", aimX, aimY))
+		writeController(out, write, controller, mind)
+		add(out, pack(">fdfBi4B", elevation, flag, health, shooting, mine, #mounts))
+	end
+	for _, mount in mounts do
+		local toX, toY = mount.aimX, mount.aimY
+		local does = (if mount.shoot then 1 else 0) + (if mount.rotate then 2 else 0)
+		if toX ~= toX or toY ~= toY then
+			output:writeByte(does)
+			output:writeFloat(if place ~= nil then round(toX * place) / place + 0 else toX)
+			output:writeFloat(if place ~= nil then round(toY * place) / place + 0 else toY)
+		elseif place ~= nil then
+			add(out, pack(MOUNT, does, round(toX * place) / place + 0, round(toY * place) / place + 0))
+		else
+			add(out, pack(MOUNT, does, toX, toY))
+		end
+	end
+	local stack, item, statuses, team = unit.stack, unit.stack.item, unit.statuses, unit.team
+	local itemId, teamId = if item == nil then 65535 else item.id, if team == nil then 0 else team.id
+	local byCore, building = if unit.spawnedByCore then 1 else 0, if unit.updateBuilding then 1 else 0
+	if unit.plans.size == 0 and statuses.size == 0 then
+		add(
+			out,
+			pack(
+				REST,
+				0,
+				rotation,
+				shield,
+				byCore,
+				itemId,
+				stack.amount,
+				0,
+				teamId,
+				unit.type.id,
+				building,
+				velX,
+				velY,
+				x,
+				y
+			)
+		)
+	else
+		local typeIO = (require :: any)("../io/TypeIO")
+		typeIO.writePlansQueueNet(write, unit.plans)
+		add(out, pack(">ffBI2i4i4", rotation, shield, byCore, itemId, stack.amount, statuses.size))
+		for i = 0, statuses.size - 1 do
+			typeIO.writeStatus(write, statuses:get(i))
+		end
+		add(out, pack(">BI2Bffff", teamId, unit.type.id, building, velX, velY, x, y))
+	end
+	output.written = own + out.count - before
+	return true
 end
 
 return UnitSync

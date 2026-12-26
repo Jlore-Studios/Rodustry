@@ -8,7 +8,9 @@
 --   UNITS=400 sh bench/native-falls.sh crowd 60 spent                everything interpreted: each function's own time, and with what it calls
 --   UNITS=400 sh bench/native-falls.sh crowd 60 spent MechComp.update,Weapon.update     the same of what these call
 --
--- The last two put no clock into the game, unlike the profile (Profiler), which takes a small function for three times what it is. They look
+--   GROUPS='sent=NetServer.sync,Connections.send;legs=LegsComp.update' ... spent      and what groups of them take together, the outermost of a stack
+--
+-- The last three put no clock into the game, unlike the profile (Profiler), which takes a small function for three times what it is. They look
 -- at the stack of calls five times a millisecond. Run nothing else meanwhile. A scene may be a path, as tools/bullets/heavy.
 --
 -- A native function stands on guesses: that `a + b` adds numbers, that `t.x` is a table's field. Where one is wrong it leaves, and
@@ -164,10 +166,30 @@ local function printSpent()
 	local count, own: { [string]: number }, whole: { [string]: number } = 0, {}, {}
 	local plains: { [string]: string } = {}
 	local all = 0
+	local groups: { [string]: string }, grouped: { [string]: number } = {}, {}
+	for _, group in string.split(host.env("GROUPS") or "", ";") do
+		local title, names = string.match(group, "^(.-)=(.*)$")
+		if title ~= nil and names ~= nil then
+			grouped[title] = 0
+			for _, name in string.split(names, ",") do
+				groups[name] = title
+			end
+		end
+	end
 	host.stacks(function(text: string)
 		all += 1
 		local names = string.split(text, "\n")
 		local last = #names
+		if next(groups) ~= nil then
+			for i = last, 1, -1 do
+				plains[names[i]] = plains[names[i]] or plain(names[i])
+				local title = groups[(string.gsub(plains[names[i]], ":%d+$", ""))]
+				if title ~= nil then
+					grouped[title] += 1
+					break
+				end
+			end
+		end
 		if arguments[4] ~= nil then
 			last = 0
 			for i, name in names do
@@ -205,6 +227,9 @@ local function printSpent()
 			world:hash()
 		)
 	)
+	for _, title in sorted(grouped) do
+		print(string.format("%8.3f  %5.1f in 100  %s", took * grouped[title] / all, grouped[title] / all * 100, title))
+	end
 	for _, part in { { title = "with what it calls", of = whole }, { title = "its own", of = own } } do
 		print(`\n{part.title}, ms a tick:`)
 		for i, key in sorted(part.of) do

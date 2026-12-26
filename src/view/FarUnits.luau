@@ -72,6 +72,8 @@ type Owed = {
 	-- How far it goes in a tick, and was carried in the frame that passed over it.
 	vx: number,
 	vy: number,
+	-- Until when it goes like that.
+	till: number,
 	carriedX: number,
 	carriedY: number,
 }
@@ -177,6 +179,7 @@ local function owedOf(unit: any): Owed
 			passes = -9,
 			vx = 0,
 			vy = 0,
+			till = 0,
 			carriedX = 0,
 			carriedY = 0,
 		} :: Owed
@@ -261,11 +264,18 @@ local function roughly(unit: any, kind: any, unwalked: boolean): boolean
 	return crowded and not (player ~= nil and player.unit == unit) and CrowdUnits.begin(unit, kind, clock, unwalked)
 end
 
+-- A unit whose way takes a turn before this frame ends isn't passed over in it.
+local function bends(owed: Owed): boolean
+	owed.passes = -9
+	return false
+end
+
 -- The frame of a unit that strolls, unless it is passed over.
 local function stroll(unit: any, kind: any, owed: Owed, delta: number)
 	local span = since(owed, delta)
 	local ticks = owed.ticks + span
-	local far, vx, vy = UnitSteps.stroll(unit, kind, delta / span, owed.carriedX, owed.carriedY)
+	local far, vx, vy, holds = UnitSteps.stroll(unit, kind, delta / span, owed.carriedX, owed.carriedY)
+	owed.till = clock + holds
 	owed.walked += far
 	owed.vx, owed.vy, owed.carriedX, owed.carriedY = vx, vy, 0, 0
 	local x, y, half = unit.x, unit.y, kind.half
@@ -538,6 +548,7 @@ function FarUnits.update(waits: boolean?, rests: boolean?, draws: boolean?)
 			-- Its first shot isn't a picture late, nor what a status does.
 			and not unit.isShooting
 			and unit.statuses.size == 0
+			and (clock <= owed.till or bends(owed))
 		then
 			local wayX, wayY = owed.vx * delta, owed.vy * delta
 			owed.carriedX, owed.carriedY = wayX, wayY
