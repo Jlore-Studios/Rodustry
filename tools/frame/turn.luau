@@ -50,6 +50,8 @@ end
 local measuring = false
 local meter = client.meter
 meter.told = nil
+-- TRIAL is for the new one alone.
+meter.side = me
 function meter.frame(seconds: number)
 	if measuring then
 		ask("frame", { took = seconds * 1000, pulse = pulse(), told = table.clone(standins.told) })
