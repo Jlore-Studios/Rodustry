@@ -7,6 +7,7 @@ local clients = require("./clients")
 local Core = require("../../src/core/arc/Core") :: any
 local ingame = require("./ingame")
 local keep = require("../keep")
+local LoadRenderer = require("../../src/core/graphics/LoadRenderer") :: any
 local players = require("./players")
 local roblox = require("@lune/roblox")
 local Vars = require("../../src/core/Vars") :: any
@@ -15,6 +16,8 @@ local Vars = require("../../src/core/Vars") :: any
 local MENU, GAME = { 4000, 4000 }, { 600, 300 }
 -- How many guis there may be, those that are off among them.
 local GUIS = 45
+-- And how many the loading screen has: some 1,500 where triangles are seen, too.
+local LOADING = 1500
 -- How many go in a frame at most (Screen's GOES).
 local GOES = 45
 
@@ -59,6 +62,8 @@ tests["the loading screen has a gui of its own, which is off once it is over and
 	false,
 	function(shown)
 		local player = shown.player
+		-- With the lattice drawn as upstream does, there are thousands to clear.
+		LoadRenderer.stripes = false
 		local ScreenBackend = player.world.load("roblox/client/render/ScreenBackend")
 		local passing: any = nil
 		local function apart(): any
@@ -117,6 +122,17 @@ tests["the loading screen has a gui of its own, which is off once it is over and
 	end,
 	wide
 )
+
+tests["the loading screen itself has no thousands"] = clients.playing(false, function(shown)
+	assert.truthy(LoadRenderer.stripes, "a host asks for it")
+	local most, frames = 0, 0
+	repeat
+		shown.frame(1)
+		frames += 1
+		most = math.max(most, (count(shown.player)))
+	until Vars.clientLoaded or frames > 1000
+	assert.truthy(most > 100 and most <= LOADING, `{most} objects`)
+end, wide)
 
 tests["neither does a dialog of the menu"] = clients.playing(false, function(shown)
 	shown.load()
