@@ -238,3 +238,4 @@ above 0.7 in 100 that a small change could take, and of sector 27 only what the 
 
 Seen by the way, on main too, and left to the lane mirror: with `plain=1 every=1`, `mode=towerDefense players=2 minutes=4 seed=31 delay=6` and `mode=survival players=3 minutes=4 seed=32 plots=10 fog=1 waits=13` have
 a few buildings (a conveyor's items, the health of three) that a client with its shortcuts shows otherwise than the server for a look or two.
+So has `mode=sandbox players=2 minutes=3 seed=23 zoo=1 delay=6`: at tick 11790 a `circle-shadow` at 61.3, 15.3 is drawn from what was kept only.
