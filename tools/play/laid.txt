@@ -1,0 +1,103 @@
+-- For tools/play and MODE=towerDefense, WINDOW=1920x1080: how much of the interface Roblox lays out again in the usual fight. It does so with a whole ScreenGui as soon as anything in it
+-- moves, comes, goes or hides (docs/lanes/roughscreen.md). This compares all that is in those that are on from one frame to the next.
+server([[
+local TowerMaps = module("modes/TowerMaps")
+local rules, state = Vars.state.rules, Vars.state
+rules.waveTimer, rules.canGameOver = false, false
+rules.teams:get(rules.waveTeam).unitHealthMultiplier = 10000
+Call.setRules(rules)
+local path = TowerMaps[1].path
+-- A place on the path, so far along it, in tiles, and which way it goes there.
+local function along(far)
+	for i = 2, #path do
+		local a, b = path[i - 1], path[i]
+		local long = math.abs(b[1] - a[1]) + math.abs(b[2] - a[2])
+		if far <= long then
+			return a[1] + (b[1] - a[1]) * far / long, a[2] + (b[2] - a[2]) * far / long
+		end
+		far -= long
+	end
+	return nil
+end
+local TURRETS = { "lancer", "scatter", "duo", "arc", "ripple", "hail", "wave", "cyclone", "salvo" }
+local put, armed = 0, {}
+for _, y in { 41, 49, 37, 53 } do
+	for x = 32, 64, 4 do
+		if put < 36 then
+			put += 1
+			local block = Vars.content:block(TURRETS[(put - 1) % #TURRETS + 1])
+			Vars.world:tile(x, y):setNet(block, Team.sharded, 0)
+			local build = Vars.world:build(x, y)
+			if put % 3 == 0 then
+				table.insert(armed, build)
+			end
+		end
+	end
+end
+-- One in three shoots, and never runs out.
+local ticks = 0
+module("arc/Events").run(module("game/EventType").Trigger.update, function()
+	ticks += 1
+	if ticks % 20 == 1 then
+		for _, build in armed do
+			local item = Vars.content:item("graphite")
+			local room = build:acceptStack(item, 20, nil)
+			if room > 0 then
+				build:handleStack(item, room, nil)
+			end
+		end
+	end
+end)
+local KINDS = { "dagger", "nova", "mace", "dagger", "atrax", "dagger", "fortress", "nova" }
+for i = 0, 119 do
+	local far = 80 + i * 0.7
+	local x, y = along(far)
+	local unit = Vars.content:unit(KINDS[i % #KINDS + 1]):spawn(rules.waveTeam, (x + i % 3 - 1) * 8, (y + i % 5 / 2 - 1) * 8)
+	unit.health = unit.maxHealth
+	-- The mode has it walk the path from there.
+	module("arc/Events").fire(module("game/EventType").UnitSpawnEvent.new(unit))
+	unit.controller.along, unit.controller.mark = far * 8, far * 8
+end
+]])
+look(48, 43)
+scroll(-1)
+pass(30)
+-- A client hears of the ammo every six seconds, or now.
+server("Vars.netServer:writeBlockSnapshots()")
+pass(60)
+play(100)
+local function snap()
+	local out = {}
+	for _, gui in player.parent:GetChildren() do
+		if gui.ClassName == "ScreenGui" and gui.Enabled and (gui.Name == "Rodustry" or gui.Name == "RodustryLayer") then
+			local all, n = {}, 0
+			for _, o in gui:GetDescendants() do
+				if o:IsA("GuiObject") then n += 1 all[o] = `{o.Position}{o.Size}{o.Rotation}{o.Visible}` end
+			end
+			out[gui] = { all, n }
+		end
+	end
+	return out
+end
+local before = snap()
+local frames, times, objects, longest, still = 80, 0, 0, 0, 0
+for _ = 1, frames do
+	play(1)
+	local now, own = snap(), 0
+	for gui, one in now do
+		local last = before[gui]
+		local differs = last == nil or last[2] ~= one[2]
+		if not differs then
+			for o, text in one[1] do
+				if last[1][o] ~= text then differs = true break end
+			end
+		end
+		if differs then times += 1 own += one[2] end
+	end
+	before = now
+	objects += own longest = math.max(longest, own)
+	still += if own == 0 then 1 else 0
+end
+local all, most = 0, 0
+for _, one in before do all += one[2] most = math.max(most, one[2]) end
+print(string.format("%d objects on, the most in one %d. In %d frames %d layouts, %.0f objects a frame, at most %d, %d frames without", all, most, frames, times, objects / frames, longest, still))

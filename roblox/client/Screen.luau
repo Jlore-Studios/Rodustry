@@ -62,7 +62,7 @@ local EASED: { Eased } = {
 local BRISK = 1 / 2
 -- How many layers that no pane has any more are kept for the next ones: a dialog that opens finds its letters made.
 local SPARES = 4
--- How many sprites of a picture that is over go in a frame: 200 took Roblox up to 12 ms.
+-- How many sprites of layers that are over go in a frame: 200 took Roblox up to 12 ms.
 local GOES = 45
 
 -- What a pane is shown with. dots: the small map's units, once there were some.
@@ -81,7 +81,7 @@ export type Screen = typeof(setmetatable(
 		left: boolean,
 		-- Whether the list had anything in the last frame.
 		filled: boolean,
-		-- What shows a picture that will never come again (frame's passes), and those of them that are over, whose sprites go by and by.
+		-- What shows a picture that will never come again (frame's passes), and the layers that are over, whose sprites go by and by.
 		passing: Layer?,
 		over: { Layer },
 		panes: any,
@@ -325,17 +325,30 @@ local function warn(self: any)
 	end
 end
 
-local function destroy(layer: Layer)
-	layer.sprites:destroy()
-	layer.backend:destroyLayer()
+-- A layer that nothing will be shown in any more. It is off, and its sprites go by and by.
+local function drop(self: any, layer: Layer)
+	layer.backend:stack(false, 0)
+	if layer.dots ~= nil then
+		layer.dots:leave()
+	end
+	table.insert(self.over, layer)
 end
 
--- Lets go of some of what a picture had that is over.
+-- Lets go of some of what such layers had.
 local function clear(self: any)
-	local layer = self.over[1]
-	if layer ~= nil and layer.sprites:release(GOES) > 0 then
-		table.remove(self.over, 1)
-		destroy(layer)
+	local over, most = self.over, GOES
+	while #over > 0 do
+		local layer: Layer = over[1]
+		if layer.dots ~= nil then
+			most = layer.dots:release(most)
+		end
+		most = layer.sprites:release(most)
+		if most <= 0 then
+			break
+		end
+		layer.sprites:destroy()
+		layer.backend:destroyLayer()
+		table.remove(over, 1)
 	end
 end
 
@@ -396,12 +409,12 @@ end
 local function letGo(self: any)
 	for _, pane in self.panes.panes do
 		if pane.view ~= nil and not pane.seen then
-			destroy(pane.view)
+			drop(self, pane.view)
 			pane.view = nil
 		end
 	end
 	for _, layer in self.spares do
-		destroy(layer)
+		drop(self, layer)
 	end
 	table.clear(self.spares)
 	self.panes:release()
@@ -431,7 +444,7 @@ local function stack(self: any)
 		end
 	end
 	while #spares > SPARES do
-		destroy(table.remove(spares, 1) :: Layer)
+		drop(self, table.remove(spares, 1) :: Layer)
 	end
 	for _, pane in panes.changed do
 		local list, layer = pane.list, pane.view
@@ -498,15 +511,15 @@ function Screen.frame(self: Screen, draw: () -> (), passes: boolean?)
 	local passing = self.passing
 	if passes then
 		if passing == nil then
-			passing = newLayer(self.backend:apart(), self.options)
+			passing = newLayer(self.backend:layer(), self.options)
 			self.passing = passing
 		end
 		local layer = passing :: Layer
 		layer.sprites:show(list, 0, 0, width, height)
+		layer.backend:stack(true, 0)
 	elseif passing ~= nil then
 		self.passing = nil
-		passing.backend:close()
-		table.insert(self.over, passing)
+		drop(self, passing)
 	end
 	if not passes and (list.count > 0 or self.filled) then
 		self.filled = list.count > 0

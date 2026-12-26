@@ -14,7 +14,7 @@ With 396 left it takes 0.27 ms. No measurement of ours in Lune can show that: no
 **The pile was the loading screen's** (`LoadRenderer`), not the menu's background: 18,965 sprites in a window of 1920 by 1080, 4,219 in one of 911 by 416. Its lattice is 627 diamonds there, and each is 28 sprites, since every side of
 one is a line with mitred ends. All are seen while it loads. After that the gui's own list was never shown again, and `SpriteFrame` lets go of what is idle only as it shows something.
 
-**Now** `Launcher` says that this picture never comes again (`Screen.frame`'s `passes`). It has a ScreenGui of its own beside the interface's (`ScreenBackend.apart`), which is switched off in the first frame without it (`close`), and
+**Now** `Launcher` says that this picture never comes again (`Screen.frame`'s `passes`). It has a layer, and so a ScreenGui, of its own (below), which is switched off in the first frame without it, and
 its sprites are destroyed in there, 45 a frame (`SpriteFrame.release`), and the gui once it is empty. `tests/roblox/ScreenPile.spec` counts what is in the interface's gui after the loading screen, in the menu, after dialogs and in a game.
 
 **What Roblox takes for each way to be rid of 19,500 sprites**, measured by the coordinator in Studio:
@@ -27,7 +27,35 @@ its sprites are destroyed in there, 45 a frame (`SpriteFrame.release`), and the 
 | the same in the game's own gui | 70 to 86 ms |
 | 9,700 destroyed with their ScreenGui | 1.1 s |
 
-Left: hidden layers and the spares of dialogs, which are still in the gui, and what moves in each frame, which has all of it laid out.
+**In Studio** (the coordinator, 1920 by 1080): no frame takes over 125 ms as the loading screen goes, for 3,690 with the first try. While it is cleared, 95 in 100 of 437 frames are within 34 ms and the longest has 92.
+The gui has 1,439 objects for 20,986. The usual fight went from 33.7 to 36.8 frames a second, together with #748, and 95 in 100 frames from within 51 ms to within 34.
+
+### Each layer has a ScreenGui of its own
+
+A layer is what the sprites of one pane are in: a part of the HUD, a dialog, the small map. It was a frame in the interface's gui, and is now a ScreenGui beside it (`ScreenBackend.layer`), called `RodustryLayer`, with the
+same insets and ZIndexBehavior. Its DisplayOrder says which it is from the back. So what moves in one has only that one laid out, and one that is closed, or spare, is `Enabled = false` and isn't laid out at all.
+Nothing is ever taken out by its `Parent`. A layer that is over for good is switched off, and its sprites go 45 a frame like the loading screen's (`Screen`'s `drop` and `clear`). The dots of the small map stay a frame
+within their map's layer, since they lie among its sprites and are cut by it.
+
+`tools/play/laid.txt` compares what is in the guis that are on from one frame to the next, and so counts what Roblox has to lay out again. The usual fight, 1920 by 1080, 80 frames:
+
+| | before | after |
+|---|---|---|
+| objects in guis that are on | 1,433 | 858 |
+| the most in one | 1,433 | 440 |
+| frames with a layout | 8 | 8 |
+| objects laid out in such a frame, at most | 1,433 | 135 |
+| objects laid out a frame, on average | 143 | 14 |
+
+To open a dialog or a category, or the chat, takes as long as before (`tools/play/open.txt`, two runs of each in turns: the differences are smaller than those between two runs of the same).
+
+**What a builder of a place could notice**: the interface's guis have a DisplayOrder from -1000 up, where the one there was had 0. A ScreenGui of theirs with 0 or more is in front of it, always. One with a DisplayOrder just below 0
+was behind it and is in front now.
+
+`tests/roblox/ScreenPile.spec` bounds it, in the menu and in a game: nothing outside a layer, at most 300 objects in one gui of a game's and 600 in those that are on, at most 45 guis. `tests/roblox/guis` gives the specs and the
+tools the interface as one tree.
+
+**What moves in each frame, apart from what stands still**, was to be a step of its own. This is that step too: the dots, the HUD's parts and the dialogs each have only their own laid out, and what is left is 14 objects a frame.
 
 ## Where it goes
 
@@ -137,7 +165,9 @@ turns by itself.
 - **The small map's rows that nobody sees yet, slower**, and **fewer copies of its picture on a large map**: [arrive.md](arrive.md) and [overlays.md](overlays.md).
 - **The letters of the chat as it fades** (`Letters.color`): 0.28 ms a frame at the most, and only for the seconds in which lines fade.
 
-## Why the lane stops here
+## What is left of the script
+
+This is about the script's time alone. What Roblox takes to lay the interface out was found after it was written, and is at the top.
 
 With `Ease` at 2 the whole interface, `Screen.turn`, is what follows (a container, interpreted, on `main` at 7e0c7883 with step 3). Another 5 in 100 of a frame would take half to four fifths of that away in the crowd,
 and what remains is what a player reads and presses.

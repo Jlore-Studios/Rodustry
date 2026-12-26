@@ -23,6 +23,7 @@ local TextureRegion: any = require("../../src/core/arc/graphics/g2d/TextureRegio
 local Time: any = require("../../src/core/arc/util/Time")
 local Vars: any = require("../../src/core/Vars")
 local scenes = require("../scenes") :: any
+local guis = require("./guis")
 
 local WIDE, TALL = 500, 400
 -- The map on the screen, from the bottom left, and the world in tiles, of which the map shows 128 by 128 around the camera.
@@ -95,7 +96,7 @@ local function shown(self: Side): { Dot }
 			end
 		end
 	end
-	gather(self.parent:FindFirstChild("Rodustry"), 0, 0)
+	gather(guis.of(self.parent), 0, 0)
 	return out
 end
 
