@@ -112,3 +112,16 @@ turns by itself.
 - **The marks around the player's unit for enemies out of view** (`OverlayRenderer.drawTop`): 0.45 ms a frame in the crowd of some 20, 2 in 100, if they were gone altogether.
 - **The small map's rows that nobody sees yet, slower**, and **fewer copies of its picture on a large map**: [arrive.md](arrive.md) and [overlays.md](overlays.md).
 - **The letters of the chat as it fades** (`Letters.color`): 0.28 ms a frame at the most, and only for the seconds in which lines fade.
+
+## Why the lane stops here
+
+With `Ease` at 2 the whole interface, `Screen.turn`, is what follows (a container, interpreted, on `main` at 7e0c7883 with step 3). Another 5 in 100 of a frame would take half to four fifths of that away in the crowd,
+and what remains is what a player reads and presses.
+
+| | `Screen.turn`, ms | the frame, ms | in 100 |
+|---|---|---|---|
+| the crowd, 10 frames a second | 1.49 | 15.8 | 9 |
+| the crowd, 30 | 0.67 | 11.2 | 6 |
+| the fight, 30 | 0.61 | 6.7 | 9 |
+
+What is dear still is a mouse that goes over a large dialog: 6.4 ms of 9.4 with the database, in each frame. That is what the player does at that moment, so it stays exact.
