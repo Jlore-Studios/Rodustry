@@ -47,6 +47,18 @@ Fields that work while the game runs:
 | `Herd.STILL`, `Herd.STILL_TURN` | how far off a sprite may be: 0 tells each in every picture |
 | `Rough.now` | whether it is so at the moment, to read |
 
+## In Studio
+
+At 9fc3ece08, off and on in turns, 10 rounds of 4 seconds each, 1920x1080, as the coordinator measured it:
+
+| | 400 that walk | 280 that fly, some 250 in view |
+|---|---|---|
+| frames a second | 28.8 → 34.4 | 19.9 → 30.6 |
+| script, ms | 12.3 → 8.6 | 19.9 → 9.3 |
+| 95 in 100 within, ms | 49 → 42 | 92 → 60 |
+
+So for those that walk it is worth more there than here, as the parts moved said.
+
 ## What it saves
 
 Interpreted, 911x416, at the zoom of a small screen, on main at 383eed746 with this merged. Both ways by turns within one game
@@ -112,6 +124,12 @@ it went over. Its numbers differ by a tenth from run to run.
 - **A soft shadow is a third as dark** (`SHADE`). It lies on the neighbors here, and in a dense crowd a whole one made them dark.
 - **2 pixels.** In one run 1/8 of a pixel had 475 parts move, 2 pixels 323 and 3 pixels 281, and 3 took no less time than 2.
 - **Levels by number, never by place.** A unit's level going by its row in the pool made two that touch swap.
+- **Two bands of levels.** With a unit as one sprite, one's legs can lie over the next one's body, where all legs were under all bodies. The larger types (a cell
+  of 28 units and more: fortress, atrax, horizon, zenith) have 24 levels of their own over the 24 of the others, so a small one's legs are never over them. It
+  costs one addition for each type, and two of different sizes can't have the same level any more. More levels aren't free: the camera is a perspective one.
+  Within a type it stays as it is. Legs under every body would take the second sprite back.
+- **What moved is sent before sprites go for good** (`Herd.finish`). A type that had been gone for 600 pictures cleared the list of what moved, for all types: in Studio
+  a frame failed once. `tests/roblox/Herd.spec` has it, and `tools/crowds/gone.txt` plays it with the whole client.
 - **The count of units is of a whole picture.** The renderer flushes more than once in one, and the count of the last flush was mostly 0: then nothing ever
   went over. `tests/view/Wholes.spec` has it.
 - **A gate of its own.** Another lane's (`src/view/Load`, for effects) gives a level from 0 to 1 by the frames alone. This is on or off, by the frames and by
@@ -136,5 +154,5 @@ it went over. Its numbers differ by a tenth from run to run.
 
 Nothing that is known to be worth it can be done without Studio, so the lane stops here until there are numbers from it:
 
-- Whether the first seconds of a crowd that walks pay for the painting (step 4 of the pull request). If not: fewer cells for the first sheet.
+- The first seconds of a crowd that comes all at once, by themselves (step 4 of the pull request). If they are bad: fewer cells for the first sheet.
 - An `EditableMesh` for a crowd (docs/lanes/objects.md), one object in place of hundreds of parts. It needs Studio and a permission.

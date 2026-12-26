@@ -183,6 +183,91 @@ return {
 		end
 	end,
 
+	["a type that is gone lets go of its sprites while another keeps moving"] = function()
+		local rig = setup()
+		local other = { object = { name = "another sheet" } }
+		local own = { texture = other, u = 0, v = 0, u2 = 1, v2 = 1 }
+		local walkers, fliers = {}, {}
+		for n = 1, 20 do
+			walkers[n], fliers[n] = unitAt(n * 10 - 100, 0), unitAt(n * 10 - 100, 50)
+		end
+		-- Two sheets in one file, as two types on a layer are.
+		local function both(units: { any }, more: { any })
+			local list, count = rig.list, 0
+			rig.frame += 1
+			list:begin()
+			list:setSort(true)
+			local _, file = list:apart(1), list:apart(2)
+			for _, crowd in { { units, rig.texture, rig.regions[1] }, { more, other, own } } :: { any } do
+				if #crowd[1] > 0 then
+					DrawList.run(file, crowd[2], WIDTH, WIDTH, REACH)
+				end
+				for _, unit in crowd[1] do
+					count += 1
+					list.entities[count], list.entityX[count], list.entityY[count] = unit, unit.x, unit.y
+					file.count = count
+					file.regions[count], file.xs[count], file.ys[count], file.turns[count] = crowd[3], unit.x, unit.y, 0
+					file.colors[count], file.owners[count] = DrawList.PLAIN, count
+				end
+			end
+			list.owned = count
+			rig.herd:begin(rig.frame, PIXELS)
+			rig.herd:show(file, list, 0, -900, -900, 900, 900, math.huge)
+			rig.herd:finish(rig.frame)
+			list:setSort(false)
+			list:finish()
+		end
+		both(walkers, fliers)
+		assert.equal(rig.herd:count(), 40)
+		for _ = 1, 700 do
+			for _, unit in fliers do
+				-- Further than a sprite may be off, in each picture.
+				unit.x += 0.6
+			end
+			both({}, fliers)
+			local pen = rig.herd.pens[other.object]
+			for _, unit in fliers do
+				assert.near(pen.of[unit].sprite.x, unit.x, 1e-9)
+			end
+		end
+		assert.equal({ rig.herd:count(), #rig.backend.visible() }, { 20, 20 })
+	end,
+
+	["a large type lies over a small one, whoever came first"] = function()
+		for _, order in { { 24, 36 }, { 36, 24 } } do
+			local rig = setup()
+			local lowest, highest = { [24] = math.huge, [36] = math.huge }, { [24] = -math.huge, [36] = -math.huge }
+			local list = rig.list
+			list:begin()
+			list:setSort(true)
+			local file = list:apart(1)
+			for k, width in order do
+				local texture = { object = { name = `sheet {width}` } }
+				DrawList.run(file, texture, width, width, width / 2)
+				for n = 1, 40 do
+					local at = (k - 1) * 40 + n
+					list.entities[at], list.entityX[at], list.entityY[at] = {}, 0, 0
+					file.count, list.owned = at, at
+					file.regions[at] = { texture = texture, u = 0, v = 0, u2 = 1, v2 = 1 }
+					file.xs[at], file.ys[at], file.turns[at] = 0, 0, 0
+					file.colors[at], file.owners[at] = DrawList.PLAIN, at
+				end
+			end
+			rig.herd:begin(1, PIXELS)
+			rig.herd:show(file, list, 100, -200, -200, 200, 200, math.huge)
+			rig.herd:finish(1)
+			for _, sprite in rig.backend.visible() do
+				local width = sprite.width
+				lowest[width], highest[width] =
+					math.min(lowest[width], sprite.level), math.max(highest[width], sprite.level)
+			end
+			assert.truthy(lowest[36] > highest[24], `{lowest[36]} over {highest[24]}`)
+			assert.truthy(lowest[24] >= 100 and highest[36] < 100 + Herd.TALL)
+			list:setSort(false)
+			list:finish()
+		end
+	end,
+
 	["who is nowhere has no sprite, and what has to wait comes in the next picture"] = function()
 		local rig = setup()
 		rig.units = { unitAt(0, 0), unitAt(0 / 0, 0), unitAt(20, 0) }

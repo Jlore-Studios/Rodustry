@@ -8,7 +8,7 @@
 --                    is off never adds up. Between two pictures too (glide)
 --                    A shadow that lies apart from its unit may be off by more (slack)
 --   its level        never: the whole crowd has so many (TALL), and each sprite one of them for good. So of two units that touch the same one is
---                    always on top
+--                    always on top, and that is the larger one if their types are of different sizes
 --
 -- Only what can be off by so little is here. The player's own unit isn't (Pictures).
 local Backend = require("./Backend")
@@ -18,9 +18,10 @@ Herd.__index = Herd
 
 -- How far a sprite may be from its unit, in the screen's pixels, and how far it may be turned from it, in degrees. A host may set them.
 Herd.STILL, Herd.STILL_TURN = 2, 3
--- How many levels a crowd has.
-local TALL = 32
-Herd.TALL = TALL
+-- How many levels a crowd has: so many for its small types, and as many over them for those whose cells are at least LARGE wide, in the list's units. So
+-- the legs of a small unit are never over a large one, and the two never have the same level.
+local HALF, LARGE = 24, 28
+Herd.TALL = HALF * 2
 -- For how many frames one that no unit has is kept.
 local KEEP = 600
 
@@ -150,6 +151,7 @@ function Herd.show(
 		local least, most, lowest, highest = left - reach, right + reach, bottom - reach, top + reach
 		local pen = penOf(self, regions[from].texture, shades)
 		local of, seen = pen.of, 0
+		local floor = if width >= LARGE then base + HALF else base
 		for i = from, to do
 			local x, y = xs[i], ys[i]
 			if not (x >= least and x <= most and y >= lowest and y <= highest) then
@@ -217,7 +219,7 @@ function Herd.show(
 				slot.region = region
 				backend:setPart(slot.sprite, region.u, region.v, region.u2, region.v2)
 			end
-			local level, turn = base + slot.number % TALL, turns[i] % 360
+			local level, turn = floor + slot.number % HALF, turns[i] % 360
 			local dx, dy, turned = x - slot.x, y - slot.y, turn - slot.rotation
 			if
 				dx > still
@@ -247,6 +249,11 @@ function Herd.finish(self: Herd, frame: number)
 	if self.shown ~= frame then
 		self.moves, self.casts = 0, 0
 		table.clear(self.sole)
+	end
+	-- Before any sprite goes for good: `moved` is one list for all pens.
+	if self.moves > 0 then
+		backend:move(self.moved, self.placements, self.moves)
+		self.moves = 0
 	end
 	for _, pen in self.order do
 		local all, free = pen.all, pen.free
@@ -282,7 +289,7 @@ function Herd.finish(self: Herd, frame: number)
 				backend:destroy(slot.sprite)
 			end
 			table.clear(free)
-			-- Its last frame may have one of them.
+			-- It may have one of them, and what is in it was sent.
 			table.clear(self.moved)
 		end
 	end
@@ -297,9 +304,6 @@ function Herd.finish(self: Herd, frame: number)
 				self.shades[object] = nil :: any
 			end
 		end
-	end
-	if self.moves > 0 then
-		backend:move(self.moved, self.placements, self.moves)
 	end
 end
 
