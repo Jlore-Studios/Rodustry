@@ -215,7 +215,18 @@ local function step(unit: any, rough: Rough, clock: number, delta: number): bool
 	local shoots = unit.isShooting
 	rough.shoots = shoots
 	local rests = not shoots and unit.statuses.size == 0 and unit.drownTime == 0 and (resting or UnitSteps.idle(unit))
-	rough.due = after(unit, clock, if rests then period else math.min(CrowdUnits.SHOOTS, period))
+	local due = after(unit, clock, if rests then period else math.min(CrowdUnits.SHOOTS, period))
+	if shoots then
+		-- As soon as a weapon has reloaded, or half, when the other of its pair may take its turn.
+		for _, mount in unit.mounts do
+			local left = mount.reload
+			if left > 0 then
+				local half = left - mount.weapon.reload / 2
+				due = math.min(due, clock + (if half > 0 then half else left))
+			end
+		end
+	end
+	rough.due = due
 	return true
 end
 

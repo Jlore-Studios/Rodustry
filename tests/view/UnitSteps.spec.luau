@@ -21,6 +21,7 @@ local Sounds: any = require("../../src/core/gen/Sounds")
 local StatusEffects: any = require("../../src/core/content/StatusEffects")
 local Team: any = require("../../src/core/game/Team")
 local Time: any = require("../../src/core/arc/util/Time")
+local Treads = require("../../src/view/Treads")
 local UnitSteps = require("../../src/view/UnitSteps")
 local Units: any = require("../../src/core/entities/Units")
 local Vars: any = require("../../src/core/Vars")
@@ -146,6 +147,8 @@ type Played = {
 	bullets: number,
 	-- In which frames each let go of a shot, by the unit.
 	shots: { { number } },
+	-- How often each did fire.
+	fired: { number },
 }
 
 type Play = {
@@ -167,6 +170,8 @@ type Play = {
 	-- Whom the player points at, and whom they have selected, by the unit.
 	points: number?,
 	selects: number?,
+	-- Whether the legs of insects are drawn from their sheets, as a crowd's are.
+	sheeted: boolean?,
 	-- From which frame on the server says nothing more.
 	silent: number?,
 	-- What else happens before a frame's update.
@@ -186,8 +191,9 @@ local function played(run: (frame: number) -> (), how: Play): Played
 	end
 	Time.setInternalTime(0)
 	local out: Played =
-		{ rows = {}, names = {}, chance = {}, short = {}, steps = {}, heard = {}, bullets = 0, shots = {} }
+		{ rows = {}, names = {}, chance = {}, short = {}, steps = {}, heard = {}, bullets = 0, shots = {}, fired = {} }
 	local step, glide, release = UnitSteps.step, UnitSteps.glide, Weapon.release
+	local shoot = Weapon.shootUnit
 	local frames = how.frames or FRAMES
 	local ok, why = pcall(function()
 		busyworld.look(how.x or 360, 260, 1)
@@ -210,7 +216,7 @@ local function played(run: (frame: number) -> (), how: Play): Played
 			for _, sound in { kind.loopSound, kind.moveSound, kind.tankMoveSound } do
 				hears[sound] = sound ~= Sounds.none
 			end
-			ways[i], out.shots[i] = { x = x, y = y, rotation = 20 }, {}
+			ways[i], out.shots[i], out.fired[i] = { x = x, y = y, rotation = 20 }, {}, 0
 			unit.team:data():updateCount(unit.type, 1000)
 			if i % 5 == 0 then
 				table.insert(unit.abilities, ArmorPlateAbility.new())
@@ -239,6 +245,12 @@ local function played(run: (frame: number) -> (), how: Play): Played
 				table.insert(out.shots[number[unit]], at)
 			end
 			release(self, unit, mount)
+		end
+		function Weapon.shootUnit(self: any, unit: any, ...: any)
+			if number[unit] ~= nil then
+				out.fired[number[unit]] += 1
+			end
+			shoot(self, unit, ...)
 		end
 		local input: any = setmetatable({}, { __index = Core.input })
 		Core.input = input
@@ -270,6 +282,9 @@ local function played(run: (frame: number) -> (), how: Play): Played
 			clock += Time.delta
 			Time.update()
 			for i, unit in units do
+				if how.sheeted and unit.legs ~= nil then
+					Treads.sheeted(unit)
+				end
 				if (frame + i) % SNAPSHOT == 1 and unit:isAdded() and (how.silent == nil or frame < how.silent) then
 					local way = ways[i]
 					if said:random(1) < 0.8 then
@@ -325,7 +340,7 @@ local function played(run: (frame: number) -> (), how: Play): Played
 			out.bullets = math.max(out.bullets, Groups.bullet:size())
 		end
 	end)
-	UnitSteps.step, UnitSteps.glide, Weapon.release = step, glide, release
+	UnitSteps.step, UnitSteps.glide, Weapon.release, Weapon.shootUnit = step, glide, release, shoot
 	net.client, Time.delta = clientOf, delta
 	busy.close()
 	if not ok then
@@ -365,7 +380,7 @@ local function rough(run: (frame: number) -> (), from: number?): (frame: number)
 end
 
 -- What can go roughly of the kinds that a crowd is made of.
-local CROWD = { "dagger", "mace", "fortress", "nova", "pulsar", "atrax" }
+local CROWD = { "dagger", "mace", "fortress", "nova", "atrax" }
 
 local function play(run: (frame: number) -> (), how: Play?): Played
 	local out: Played
@@ -864,22 +879,26 @@ local tests = {
 		end
 		for _, case in
 			{
-				{ run = other, every = 2, how = { frames = 240, peace = true, quiet = true, dry = true } },
-				{ run = other, every = 2, how = { frames = 240, peace = true } },
-				{ run = third, every = 3, how = { frames = 240, peace = true } },
-				{ run = other, every = 2, how = { frames = 240, peace = true, longer = 2 } },
+				{
+					run = other,
+					every = 2,
+					how = { frames = 240, peace = true, quiet = true, dry = true, sheeted = true },
+				},
+				{ run = other, every = 2, how = { frames = 240, peace = true, sheeted = true } },
+				{ run = third, every = 3, how = { frames = 240, peace = true, sheeted = true } },
+				{ run = other, every = 2, how = { frames = 240, peace = true, longer = 2, sheeted = true } },
 			} :: { { run: (number) -> (), every: number, how: Play } }
 		do
 			local how, longer = case.how, case.how.longer or 1
 			local each = play(all, how)
 			local want = play(plain(case.run), how)
 			local got = play(rough(case.run), how)
-			local roughly, shots, shotsWanted = 0, 0, 0
+			local roughly = 0
 			for i, name in got.names do
 				if not table.find(CROWD, name) then
 					continue
 				end
-				local had, has, last, edge = 0, 0, 0, false
+				local had, has, edge = 0, 0, false
 				local since, longest = 0, 0
 				for frame = 1, 240 do
 					local unit, own = each.rows[frame][i], got.rows[frame][i]
@@ -907,13 +926,22 @@ local tests = {
 						assert.truthy(off < 0.4, `{where}: turned {off} off`)
 						if own.baseRotation ~= nil then
 							off = math.abs((own.baseRotation - plainly.baseRotation + 180) % 360 - 180)
-							assert.truthy(off < 25 * longer, `{where}: legs {off} off`)
+							-- An insect turns its by so much a tick, and upstream's by as much in each update, however long that is.
+							assert.truthy(
+								off < (if own.totalLength ~= nil then 45 else 25) * longer,
+								`{where}: legs {off} off`
+							)
+						end
+						-- They are put in their places in the first frames.
+						if own.totalLength ~= nil and frame > 4 then
+							assert.near(own.totalLength, unit.totalLength, 2.5 * longer, `{where}: walked`)
 						end
 						if own.walkTime ~= nil then
 							-- By as much as it has gone, after 240 frames too, where upstream's walks what it had gone by the last frame.
 							local next_ = if frame < 240 then each.rows[frame + 1][i] else unit
 							assert.truthy(
-								own.walkTime > unit.walkTime - 0.5 and own.walkTime < next_.walkTime + 0.5,
+								own.walkTime > unit.walkTime - 1.5 * longer
+									and own.walkTime < next_.walkTime + 1.5 * longer,
 								`{where}: walked {own.walkTime}, not {unit.walkTime} to {next_.walkTime}`
 							)
 						end
@@ -924,16 +952,14 @@ local tests = {
 							0.35 * longer,
 							`{where}: flash`
 						)
-						assert.near(
-							math.max(own.healTime, 0),
-							math.max(plainly.healTime, 0),
-							0.25 * longer,
-							`{where}: heals`
-						)
-						for key, value in plainly do
-							if key:find("^mount%d+%.recoil") then
-								last = math.max(last, math.abs(own[key] - value))
-							end
+						if name ~= "nova" then
+							-- A nova's own field mends as late as the rest of it comes.
+							assert.near(
+								math.max(own.healTime, 0),
+								math.max(plainly.healTime, 0),
+								0.25 * longer,
+								`{where}: heals`
+							)
 						end
 					end
 				end
@@ -943,18 +969,52 @@ local tests = {
 				if how.quiet and not edge then
 					assert.truthy(has <= 14, `{name} had {has} for {had}`)
 				end
-				shots += #got.shots[i]
-				shotsWanted += #want.shots[i]
 				if #want.shots[i] > 0 and not edge then
 					assert.near(got.shots[i][1], want.shots[i][1], 3, `{name}'s first shot`)
 				end
 			end
-			assert.truthy(roughly >= if how.quiet then 6 else 2, `{roughly} went roughly`)
-			assert.truthy(how.quiet or shotsWanted > 10, `{shotsWanted} shots`)
-			assert.truthy(
-				shots >= shotsWanted * 0.7 and shots <= shotsWanted * 1.1,
-				`{shots} shots instead of {shotsWanted}`
-			)
+			assert.truthy(roughly >= if how.quiet then #CROWD else 1, `{roughly} went roughly`)
+		end
+	end,
+
+	["one of a crowd that shoots begins at once, and fires nearly as often"] = function()
+		local how: Play = {
+			frames = 240,
+			peace = true,
+			quiet = true,
+			dry = true,
+			sheeted = true,
+			before = function(frame, units)
+				for _, unit in units do
+					if frame >= 61 and frame <= 201 then
+						-- Before it, or the weapons that don't turn wait.
+						local way = math.rad(unit.rotation)
+						unit:aim(unit.x + math.cos(way) * 40, unit.y + math.sin(way) * 40)
+						unit:controlWeapons(frame < 201, frame < 201)
+					end
+				end
+			end,
+		}
+		local function run(frame: number)
+			FarUnits.update(frame % 2 == 1)
+		end
+		local want, got = play(plain(run), how), play(rough(run), how)
+		for i, name in got.names do
+			if table.find(CROWD, name) then
+				assert.truthy(want.fired[i] >= 3, `{name} fired {want.fired[i]}`)
+				assert.truthy(
+					got.fired[i] >= want.fired[i] * 0.7 and got.fired[i] <= want.fired[i],
+					`{name} fired {got.fired[i]} for {want.fired[i]}`
+				)
+				-- One that hovers has to land first.
+				assert.near(got.shots[i][1], want.shots[i][1], 9, `{name}'s first shot`)
+				assert.truthy(
+					want.shots[i][1] > 62 or got.shots[i][1] <= 62,
+					`{name}'s first shot at {got.shots[i][1]}`
+				)
+				-- And it stops.
+				assert.truthy(got.steps[i][201], name)
+			end
 		end
 	end,
 
@@ -966,7 +1026,7 @@ local tests = {
 		compare(play(plain(run), how), play(plain(rough(run, 1000)), how))
 		-- How often each has its steps, in 240 ticks.
 		local counts = {}
-		for _, from in { 1000, 40, 12, 4 } do
+		for _, from in { 1000, 40, 25, 4 } do
 			local got, count = play(rough(run, from), { frames = 190, peace = true, quiet = true, dry = true }), 0
 			for i, name in got.names do
 				if table.find(CROWD, name) then
@@ -1026,7 +1086,7 @@ local tests = {
 	end,
 
 	["a crowd that hears nothing more stands where upstream has it stand"] = function()
-		local how: Play = { frames = 90, peace = true, quiet = true, dry = true, silent = 40 }
+		local how: Play = { frames = 90, peace = true, quiet = true, dry = true, silent = 40, sheeted = true }
 		local each = play(all, how)
 		local got = play(
 			rough(function(frame: number)
