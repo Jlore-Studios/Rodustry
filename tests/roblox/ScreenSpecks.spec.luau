@@ -57,6 +57,7 @@ local function side(world: any, assets: any, map: any, specks: boolean): Side
 		frame = function()
 			Core.scene = scene
 			Panes.SPECKS = if specks then MANY else nil
+			screen.panes.eased = specks
 			screen.panes:next(1 / 30, 2)
 			screen.panes:hurry(picture, 0)
 			screen:frame(function()

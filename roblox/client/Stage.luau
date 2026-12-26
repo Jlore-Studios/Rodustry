@@ -18,6 +18,7 @@ local CameraRig = require("./render/CameraRig")
 local PartBackend = require("./render/PartBackend")
 local SpriteFrame = require("./render/SpriteFrame")
 local Detail = require("./Detail")
+local Ease = require("./Ease")
 local Longer = require("./Longer")
 local Slow = require("./Slow")
 local Turns = require("./Turns")
@@ -390,6 +391,7 @@ function Stage.between(self: Stage, seconds: number, at: number)
 		end
 		Slow.frame(seconds, typical, apart)
 		Longer.frame(apart)
+		Ease.frame(seconds, typical, apart)
 		Turrets.late = Longer.longest() == Longer.LONGEST
 		if pace ~= nil and pace.longest ~= nil then
 			pace.longest = Longer.longest()

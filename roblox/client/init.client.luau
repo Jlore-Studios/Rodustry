@@ -16,6 +16,7 @@ local WorldView = require("@self/render/WorldView")
 local Breaks = require("@self/Breaks")
 local ChatNames = require("@self/ChatNames")
 local Detail = require("@self/Detail")
+local Ease = require("@self/Ease")
 local Files = require("@self/Files")
 local Friends = require("@self/Friends")
 local PlayerStats = require("@self/PlayerStats")
@@ -188,6 +189,8 @@ WorldView.comes = 400
 SettingsMenuDialog.once = true
 -- With so many units on the small map, those that lie on each other there are one dot. A dot is three pixels wide.
 Panes.SPECKS = 60
+-- While the client has much to do, what hardly changes in the interface may take up to half a second.
+Ease.MOST = 2
 -- Between two entities that draw, nothing is half done.
 DrawList.sees = function(entity: any): boolean
 	Breaks.slice()
@@ -198,6 +201,7 @@ DrawList.rests = function()
 end
 Renderer.drawGroup = Pictures.group
 Detail.reset()
+Ease.reset()
 Effect.spares = Detail.spares
 Logic.updateUnits, Logic.updateBuildings, Logic.updateTeamStats =
 	Turns.updateUnits, Turns.updateBuildings, Turns.updateTeamStats

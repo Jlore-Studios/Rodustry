@@ -28,6 +28,8 @@ local Specks = require(view:WaitForChild("Specks")) :: any
 
 local readf32, readu32 = buffer.readf32, buffer.readu32
 local STRIDE = Dots.STRIDE
+-- How far the turn of a crowd's dot may be off as somebody comes to its square, in degrees.
+local TURNS = 45
 
 local ScreenDots = {}
 ScreenDots.__index = ScreenDots
@@ -215,7 +217,12 @@ local function showSpecks(self: ScreenDots, specks: any, m: { number })
 		moves += 1
 		moved[moves] = sprite
 		placements[to + 1], placements[to + 2] = x * scale, y * scale
-		placements[to + 3], placements[to + 4] = level, (unit.rotation - 90) % 360
+		-- Of so small a dot nobody sees how it is turned to within that.
+		local turn, was = (unit.rotation - 90) % 360, sprite.rotation
+		if math.abs((turn - was + 180) % 360 - 180) <= TURNS then
+			turn = was
+		end
+		placements[to + 3], placements[to + 4] = level, turn
 	end
 	for i, dot in left do
 		if dot.seen ~= showing then
