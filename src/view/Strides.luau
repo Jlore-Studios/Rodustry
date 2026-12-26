@@ -51,21 +51,15 @@ local ROUNDS = 4
 
 local WHITE, CLEAR = Color.whiteFloatBits, Color.clearFloatBits
 
-type Kind = {
+type Kind = Sheets.Asked & {
 	-- What it goes by (looks).
 	look: { any },
 	insect: boolean,
 	-- Whether its type can have a sheet at all.
 	able: boolean,
-	drawn: number,
-	asked: boolean,
-	-- What it has of the pixels that all sheets may have.
-	pixels: number,
-	sheet: Sheets.Sheet?,
 	-- How far one walks in a round (walkTime or totalLength).
 	period: number,
-	-- The picture that this was last looked at in, how many there were in it until now, and whether there were many in the last one.
-	picture: number,
+	-- How many there were until now in the picture that this was last looked at in, and whether there were many in the last one.
 	count: number,
 	many: boolean,
 }
@@ -82,6 +76,7 @@ end
 -- Before each picture.
 function Strides.begin(self: Strides)
 	self.picture += 1
+	self.sheets.picture = self.picture
 end
 
 -- What a type's sheet goes by. It is made again when one of these is another.
@@ -277,9 +272,21 @@ local function ask(self: Strides, its: Kind, kind: any)
 		return
 	end
 	its.period = period
-	its.pixels = self.sheets:bake(cells, if its.insect then INSECT else MECH, "\0stride", function(sheet: Sheets.Sheet)
-		its.sheet = sheet
-	end) or 0
+	self.sheets:bake(cells, if its.insect then INSECT else MECH, "\0stride", its)
+end
+
+-- Has it made when it is its turn.
+local function order(self: Strides, its: Kind, kind: any)
+	its.asked = true
+	Threads.beside(
+		function()
+			ask(self, its, kind)
+		end,
+		Sheets.SHARE,
+		function(): number
+			return self.sheets:worth(its)
+		end
+	)
 end
 
 -- Whether units of a type can have a sheet at all.
@@ -303,7 +310,7 @@ local function kindOf(self: Strides, kind: any, insect: boolean): Kind
 	local its = self.kinds[kind]
 	if its == nil or its.insect ~= insect or not same(its.look, looks(kind, insect)) then
 		if its ~= nil then
-			self.sheets:free(its.pixels)
+			self.sheets:free(its)
 		end
 		its = {
 			look = looks(kind, insect),
@@ -313,6 +320,11 @@ local function kindOf(self: Strides, kind: any, insect: boolean): Kind
 			asked = false,
 			pixels = 0,
 			sheet = nil,
+			-- A mech has two legs, a base and a shadow. A leg of an insect has a joint, a foot, a shadow and two parts.
+			saves = if insect then 5 * kind.legCount + 1 else 3,
+			last = 0,
+			early = nil,
+			wanted = 0,
 			period = 0,
 			picture = self.picture,
 			count = 0,
@@ -327,8 +339,20 @@ local function kindOf(self: Strides, kind: any, insect: boolean): Kind
 			its.many = false
 		end
 	end
-	its.picture, its.count = self.picture, 0
+	its.picture, its.last, its.count = self.picture, its.count, 0
 	return its
+end
+
+-- Has a type's sheet made that nobody has seen yet, as the nth of those, if it can have one. Whether it asked for one now.
+function Strides.prepare(self: Strides, kind: any, insect: boolean, nth: number): boolean
+	local its = self.kinds[kind] or kindOf(self, kind, insect)
+	its.wanted = self.picture
+	if its.asked or not its.able or its.insect ~= insect then
+		return false
+	end
+	its.early = nth
+	order(self, its, kind)
+	return true
 end
 
 -- What a crowd's legs are drawn from in this picture (Pictures.join): what is known of a type, if all of its units on dry ground have their
@@ -359,11 +383,11 @@ function Strides.again(self: Strides, list: any, unit: any): boolean
 	local sheet = its.sheet
 	if sheet == nil then
 		its.drawn += 1
-		if its.drawn >= WORTH and not its.asked then
-			its.asked = true
-			Threads.beside(function()
-				ask(self, its, kind)
-			end, Sheets.SHARE)
+		if its.drawn >= WORTH then
+			its.early = nil
+			if not its.asked then
+				order(self, its, kind)
+			end
 		end
 		return false
 	end

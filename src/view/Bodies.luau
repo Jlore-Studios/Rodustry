@@ -46,15 +46,10 @@ local WHITE, CLEAR = Color.whiteFloatBits, Color.clearFloatBits
 -- As a piece has it: white, mixed all over.
 local ALL_WHITE, ALL_BLACK = 0xfeffffff, 0xfe000000
 
-type Its = {
+type Its = Sheets.Asked & {
 	look: { any },
 	-- How many places each weapon has, by its number, or nil if there is no sheet of this type.
 	levels: { number }?,
-	drawn: number,
-	asked: boolean,
-	pixels: number,
-	sheet: Sheets.Sheet?,
-	picture: number,
 	count: number,
 	many: boolean,
 }
@@ -71,6 +66,7 @@ end
 -- Before each picture.
 function Bodies.begin(self: Bodies)
 	self.picture += 1
+	self.sheets.picture = self.picture
 end
 
 -- What a sheet goes by. It is made again when one of these is another.
@@ -223,9 +219,21 @@ local function ask(self: Bodies, its: Its, kind: any, team: any, cells: { [any]:
 	if ofTeams == nil or ofTeams[team] ~= its then
 		return
 	end
-	its.pixels = self.sheets:bake(painted, FURTHEST, "\0body", function(sheet: Sheets.Sheet)
-		its.sheet = sheet
-	end, masks) or 0
+	self.sheets:bake(painted, FURTHEST, "\0body", its, masks)
+end
+
+-- Has the sheet made when it is its turn. It takes some hundredths of a second, so it runs beside the frames.
+local function order(self: Bodies, its: Its, kind: any, team: any, cells: { [any]: boolean })
+	its.asked = true
+	Threads.beside(
+		function()
+			ask(self, its, kind, team, cells)
+		end,
+		Sheets.SHARE,
+		function(): number
+			return self.sheets:worth(its)
+		end
+	)
 end
 
 -- What is known of a type in a team, as it is in this picture.
@@ -239,7 +247,7 @@ local function itsOf(self: Bodies, kind: any, team: any): Its
 		its = known
 	else
 		if known ~= nil then
-			self.sheets:free(known.pixels)
+			self.sheets:free(known)
 		end
 		its = {
 			look = look,
@@ -248,15 +256,34 @@ local function itsOf(self: Bodies, kind: any, team: any): Its
 			asked = false,
 			pixels = 0,
 			sheet = nil,
+			-- Its outline, its cell, and each weapon with its outline.
+			saves = 2 + 2 * kind.weapons.size,
+			last = 0,
+			early = nil,
+			wanted = 0,
 			picture = self.picture,
 			count = 0,
 			many = false,
-		}
+		} :: Its
 		ofTeams[team] = its
 	end
 	its.many = its.count >= (if its.many then FEW else MANY) and self.picture - its.picture <= 1
-	its.picture, its.count = self.picture, 0
+	its.picture, its.last, its.count = self.picture, its.count, 0
 	return its
+end
+
+-- Has the sheet of a type and team made that nobody has seen yet, as the nth of those, if it can have one. Whether it asked for one now.
+function Bodies.prepare(self: Bodies, kind: any, team: any, cells: { [any]: boolean }, nth: number): boolean
+	local ofTeams = self.kinds[kind]
+	local known: Its? = if ofTeams ~= nil then ofTeams[team] else nil
+	local its: Its = known or itsOf(self, kind, team)
+	its.wanted = self.picture
+	if its.asked or its.levels == nil then
+		return false
+	end
+	its.early = nth
+	order(self, its, kind, team, cells)
+	return true
 end
 
 -- What a crowd's bodies are drawn from in this picture (Pictures.join): what is known of a type in a team, if its units are cells of its sheet.
@@ -284,11 +311,11 @@ function Bodies.of(self: Bodies, unit: any, cells: { [any]: boolean }): Sheets.S
 	end
 	if its.sheet == nil then
 		its.drawn += 1
-		if its.drawn >= WORTH and not its.asked then
-			its.asked = true
-			Threads.beside(function()
-				ask(self, its, kind, team, cells)
-			end, Sheets.SHARE)
+		if its.drawn >= WORTH then
+			its.early = nil
+			if not its.asked then
+				order(self, its, kind, team, cells)
+			end
 		end
 	end
 	return its.sheet

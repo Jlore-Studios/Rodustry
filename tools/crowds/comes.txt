@@ -1,12 +1,25 @@
 -- For tools/play, with MODE=towerDefense: the crowd of wave.txt comes into the view of a client that has never seen any of it, and this is
 -- how its first two minutes go. `SLOW=1 PACE=6 FPS=real FRAME=1 MODE=towerDefense WINDOW=911x416 sh tools/play/run.sh tools/crowds/comes.txt`
--- (tools/frame/minute.luau), SLOW=4 for a phone. SECONDS=30 plays less.
+-- (tools/frame/minute.luau), SLOW=4 for a phone. SECONDS=30 plays less, and WAIT=20 has the player in the world for so long before.
 server([[
 local TowerMaps = module("modes/TowerMaps")
 local rules, state = Vars.state.rules, Vars.state
 rules.waveTimer, rules.canGameOver = false, false
 rules.teams:get(rules.waveTeam).unitHealthMultiplier = 10000
 Call.setRules(rules)
+]])
+look(48, 43)
+scroll(-1)
+local wait = tonumber(env.WAIT) or 0
+if wait > 0 then
+	pass(30)
+	-- As a player's client has it.
+	load("roblox/client/render/WorldView").jumps = true
+	minute("before it comes", wait)
+end
+server([[
+local TowerMaps = module("modes/TowerMaps")
+local rules = Vars.state.rules
 local path = TowerMaps[1].path
 -- A place on the path, so far along it, in tiles, and which way it goes there.
 local function along(far)
@@ -59,7 +72,5 @@ for i = 0, 399 do
 	unit.controller.along, unit.controller.mark = far * 8, far * 8
 end
 ]])
-look(48, 43)
-scroll(-1)
 pass(30)
 minute("a crowd comes", tonumber(env.SECONDS) or 120)

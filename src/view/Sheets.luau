@@ -3,8 +3,9 @@
 -- Sheets of what upstream draws again and again, for what shows it as one sprite: Strides. What a cell has is drawn by upstream's own methods
 -- into a draw list (draw), and those sprites are painted into an image, a cell for each of several looks (bake).
 --
--- It takes some hundredths of a second, so whoever asks does it beside the frames (Threads.beside). The host gives the pixels of sprites and
--- makes the image. All sheets together have so many pixels at most (ALL).
+-- It takes some hundredths of a second, so whoever asks does it beside the frames (Threads.beside), the sheet that saves the picture most
+-- sprites first (worth). The host gives the pixels of sprites and makes the image. All sheets together have so many pixels at most (ALL), and
+-- stay for the next world. Where there is no room for another, those go that nobody has seen for long.
 local Core = require("../core/arc/Core") :: any
 local DrawList = require("./DrawList") :: any
 local Num = require("../core/java/Num")
@@ -22,7 +23,13 @@ local SHARPEST, LEAST = 4, 2
 local LARGEST = 1024
 -- What all sheets have together, at most: 32 MB, as Roblox holds them.
 local ALL = 8000000
--- What a sheet may take of each frame while it is made, in seconds.
+-- And how many of these those may take that are painted before anyone has seen their type (Strides.prepare, Bodies.prepare).
+local EARLY = 6000000
+-- For how many pictures nobody has seen a sheet before it can go, and for how many what was counted in the last one holds.
+local UNSEEN, LATELY = 1800, 30
+-- How often a type is drawn after there was no room for its sheet, before that is asked for again.
+local LATER = 20000
+-- What a sheet may take of each frame while it is made, in seconds, where a host has no better measure (Breaks.PART).
 Sheets.SHARE = 0.001
 
 -- The pixels of a part of a sprite, four bytes each from its top left, and how many there are across and down.
@@ -50,7 +57,25 @@ export type Piece = {
 -- there anything is that was painted, however a cell is turned, and how many pixels it has of ALL (free).
 export type Sheet = { regions: { any }, reach: number, radius: number, pixels: number }
 
-export type Sheets = typeof(setmetatable({} :: { read: Read, make: Make, pixels: number, list: any }, Sheets))
+-- What asks for a sheet has of it: the sheet once it is there, what it takes of ALL, how many sprites each unit saves with it, how many units
+-- the last picture had and which one that was, and whether it was asked for.
+export type Asked = {
+	sheet: Sheet?,
+	pixels: number,
+	saves: number,
+	last: number,
+	picture: number,
+	asked: boolean,
+	drawn: number,
+	-- Its place among those that are painted before they are seen, until they are, and the picture in which it was last said to be coming.
+	early: number?,
+	wanted: number,
+}
+
+export type Sheets = typeof(setmetatable(
+	{} :: { read: Read, make: Make, pixels: number, list: any, kept: { Asked }, picture: number },
+	Sheets
+))
 
 function Sheets.new(read: Read, make: Make): Sheets
 	return setmetatable({
@@ -59,7 +84,49 @@ function Sheets.new(read: Read, make: Make): Sheets
 		pixels = 0,
 		-- What is drawn, to be looked at.
 		list = DrawList.new(64),
+		-- All that have a part of the pixels, and which picture this is.
+		kept = {},
+		picture = 0,
 	}, Sheets)
+end
+
+-- What a sheet is worth now: how many sprites fewer the last picture would have had with it. What nobody has seen yet comes after all of
+-- those, in its order.
+function Sheets.worth(self: Sheets, asked: Asked): number
+	if asked.last > 0 and self.picture - asked.picture <= LATELY then
+		return asked.last * asked.saves
+	end
+	return -(asked.early or 0)
+end
+
+-- Gives back what a sheet had of ALL.
+function Sheets.free(self: Sheets, asked: Asked)
+	self.pixels -= asked.pixels
+	asked.pixels = 0
+	local at = table.find(self.kept, asked)
+	if at ~= nil then
+		table.remove(self.kept, at)
+	end
+end
+
+-- Lets those go that were not seen for longest, until there is room for so many pixels. Whether there is.
+local function room(self: Sheets, count: number, most: number): boolean
+	while self.pixels + count > most do
+		local oldest, seen = nil :: number?, self.picture - UNSEEN
+		for i, asked in self.kept do
+			local picture = max(asked.picture, asked.wanted)
+			if asked.sheet ~= nil and picture < seen then
+				oldest, seen = i, picture
+			end
+		end
+		if oldest == nil then
+			return false
+		end
+		local asked = self.kept[oldest]
+		asked.sheet, asked.asked, asked.drawn = nil, false, 0
+		self:free(asked)
+	end
+	return true
 end
 
 -- What a list has, the first the furthest below, or nil if a cell can't have it: something without a sprite, or a quad that is no rectangle.
@@ -385,17 +452,16 @@ local function layout(side: number, cells: number): (number?, number)
 	return across, rows
 end
 
--- Paints cells into an image. `ready` is told the sheet once it can be shown. What that needs is taken from ALL at once: how much that is, or nil
--- if there is no sheet of that, since a cell would go further than `furthest`, or it would be too large. `masks` are those that are masks
--- (unmask), by their numbers.
+-- Paints cells into an image, and gives `asked` the sheet once it can be shown. What that needs is taken from ALL at once. There is no sheet if
+-- a cell would go further than `furthest`, or it would be too large. `masks` are those that are masks (unmask), by their numbers.
 function Sheets.bake(
 	self: Sheets,
 	cells: { { Piece } },
 	furthest: number,
 	name: string,
-	ready: (Sheet) -> (),
+	asked: Asked,
 	masks: { [number]: boolean }?
-): number?
+)
 	local reach = 0
 	for _, pieces in cells do
 		for _, piece in pieces do
@@ -414,7 +480,7 @@ function Sheets.bake(
 	local side, across, rows, sharp = 0, nil :: number?, 0, SHARPEST
 	while across == nil do
 		if sharp < LEAST then
-			return nil
+			return
 		end
 		-- A clear pixel around it, for its edge to be mixed with.
 		side = ceil(reach * sharp + 1) * 2
@@ -426,10 +492,16 @@ function Sheets.bake(
 	local columns = across :: number
 	local wide, high = side * columns, side * rows
 	local count = wide * high
-	if reach > furthest or self.pixels + count > ALL then
-		return nil
+	if reach > furthest then
+		return
+	elseif not room(self, count, if asked.early ~= nil then EARLY else ALL) then
+		-- One that was to be early can still come once it is seen, and any once others have gone.
+		asked.asked, asked.drawn = false, if asked.early ~= nil then 0 else -LATER
+		return
 	end
 	self.pixels += count
+	asked.pixels = count
+	table.insert(self.kept, asked)
 
 	local known: { [string]: Pixels }, wanted, list = {}, 0, {}
 	local seen: { [string]: boolean } = {}
@@ -479,7 +551,9 @@ function Sheets.bake(
 		end
 		self.make(wide, high, pixels, function(object: any)
 			texture.object = object
-			ready({ regions = regions, reach = side / 2 / sharp, radius = radius / sharp, pixels = count })
+			if asked.pixels > 0 then
+				asked.sheet = { regions = regions, reach = side / 2 / sharp, radius = radius / sharp, pixels = count }
+			end
 		end)
 	end
 	for _, one in list do
@@ -491,16 +565,12 @@ function Sheets.bake(
 			known[one.key] = pixels
 			wanted -= 1
 			if wanted == 0 then
-				Threads.beside(all, Sheets.SHARE)
+				Threads.beside(all, Sheets.SHARE, function(): number
+					return self:worth(asked)
+				end)
 			end
 		end)
 	end
-	return count
-end
-
--- Gives back what a sheet had of ALL.
-function Sheets.free(self: Sheets, pixels: number)
-	self.pixels -= pixels
 end
 
 return Sheets

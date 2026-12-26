@@ -629,6 +629,8 @@ if jump.on then
 		return thread
 	end
 end
+-- How many of the server's ticks go by from one frame to the next: 1, but in measure().
+local apart, behind = 1, 0
 function player.world.task.wait()
 	if aside or jump.wait() then
 		return
@@ -636,12 +638,11 @@ function player.world.task.wait()
 	local thread = coroutine.running()
 	if table.find(besides, thread) ~= nil then
 		coroutine.yield()
-		return
+		-- How long Roblox's last frame took, as its own says.
+		return apart / 60
 	end
 	timed()
 end
--- How many of the server's ticks go by from one frame to the next: 1, but in measure().
-local apart, behind = 1, 0
 local function step(seconds: number)
 	local first = if lengths ~= nil then #lengths else 0
 	local moved = partsMoved()
