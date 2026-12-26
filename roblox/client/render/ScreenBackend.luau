@@ -158,7 +158,8 @@ end
 function ScreenBackend.apart(self: ScreenBackend): ScreenBackend
 	local gui = self.gui :: ScreenGui
 	local one = ScreenBackend.new(self.assets, gui.Parent :: Instance, gui.DisplayOrder)
-	(one.gui :: ScreenGui).Name = ScreenBackend.APART
+	local beside = one.gui :: ScreenGui
+	beside.Name = ScreenBackend.APART
 	-- They have the triangle's image together.
 	one.whole = self
 	return one
