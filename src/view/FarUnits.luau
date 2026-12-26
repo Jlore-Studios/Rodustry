@@ -469,7 +469,6 @@ end
 function FarUnits.update(waits: boolean?, rests: boolean?, draws: boolean?)
 	local units = Groups.unit
 	if not Vars.net:client() then
-		CrowdUnits.many(0)
 		units:update()
 		return
 	end

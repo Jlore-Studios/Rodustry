@@ -347,26 +347,28 @@ The switch in turns within one run, as main has it (`FROM = nil`, `CALM = 0`) ag
 
 The frame gains more than the units' part: there is a third less dust (213 effects for 338 in the crowd). The longest frame of a round is about the same, 14 to 20 ms.
 
-## A crowd's picture waits
+## A crowd's picture waits, by the load
 
-`lane/smallclient-09-stage`. With a crowd rough, `Stage.game` is 5.6 of a crowd's 10.7 ms, nearly all of it the frames that draw the world, every other one. `Slow` already has a late client draw less often, while the camera and all that goes
-glide on in each frame. Now a crowd does the same however fast the client is: the picture comes every 4 ticks with 40 units in view, up to every 6 with 160 (`Slow.CROWD`, 0 is as before, while the game runs). While the player shoots, or their unit
-turns by more than 3 degrees, it is 4 (`Slow.ACTIVE`), and with something in hand every other frame as ever.
+`lane/smallclient-09-stage` (#738). `Slow` already has a client with fewer than 28 frames a second draw the world less often, while the camera and all that goes glide on in each frame. A crowd now does so before that: the picture comes up to every 6 ticks
+with 40 units in view and every 9 with 160 (`Slow.CROWD`, 0 is as before, while the game runs), each times `Load.level`. So a client with frames in time draws every other frame as ever, and it comes and goes over seconds. While the player shoots, or
+their unit turns by more than 3 degrees, it is 6 at the most (`Slow.ACTIVE`), and with something in hand every other frame.
 
-What a player can notice: legs, turrets, effects and the turning of units have 10 to 15 pictures a second and not 30. Where things are goes on in each frame.
+The lengths in turns within one run, a crowd of 401, 1920x1080, `FPS=real PACE=6`, `Load.forced = 1`, `Slow.STEPS` off, some two seconds each:
 
-The switch in turns, five rounds of 80 frames, 1920x1080, with rough units both ways, ms a frame:
-
-| | all, before | now | in 100 | `Stage.game`, before | now |
+| at most | SLOW=3 (six each): frames a second | script in each, ms | the game's frames | SLOW=2 (three each): frames a second | the game's frames |
 |---|---|---|---|---|---|
-| crowd of 401, 25 fps | 10.69 | 9.00 | 16 | 5.60 | 3.69 |
-| crowd of 401, 60 fps | 8.62 | 6.15 | 29 | 5.03 | 2.21 |
-| usual fight, 60 fps | 4.95 | 3.34 | 33 | 2.88 | 1.04 |
-| a fight in survival where nearly all shoot, 60 fps | 6.32 | 3.96 | 37 | 4.31 | 1.66 |
+| 0 | 31.8 | 15.1 | 16.5 | 59.5 | 24.7 |
+| 6 | 32.8 | 14.5 | 16.3 | 59.3 | 28.7 |
+| 9 | 40.4 | 11.3 | 17.3 | 59.3 | 34.5 |
+| 12 | 44.9 | 9.9 | 17.2 | 59.3 | 35.5 |
 
-The last one's rounds go down as units die, 10.9 to 2.8 and 5.3 to 1.8, so its mean is worth less. A frame that draws costs what it did, so the longest frame is the same.
+What a player can notice then: legs, turrets, effects and how units are turned have some 6 pictures a second and not 8.
 
-By length, one run of four rounds each, the crowd at 60 fps: every other frame 9.2 ms, 4 ticks 7.6, 6 ticks 6.5, 9 ticks 6.1. Past 6 there is little left to win.
+Two things that went wrong first:
+
+- 6 ticks, by the size of the crowd alone, took 16 to 37 in 100 off a frame at a fixed 25 or 60 fps. That was the fast client's gain, which needs none. On a slow one the game's frames are 3.5 ticks apart, 6 ticks are every other one, and nothing
+  changed. Measure what is for a slow client with `FPS=real SLOW=3`.
+- What the game's frames cost, as if every other one drew, as a second sign beside `Load.level`: in six runs it never was the larger one. With slices of 6 ms the game's frames are far apart, which `Load` counts, before they cost much. Taken out.
 
 ## Where it stands
 

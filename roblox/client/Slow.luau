@@ -7,8 +7,10 @@
 --
 -- Whoever handles something in the world, as plans of blocks, has it drawn as often as ever (waits).
 --
--- So does a crowd (src/view/CrowdUnits), however fast the client is: its picture is most of a frame, and nobody looks at a single unit's legs. The
--- more there are the longer, up to CROWD ticks, and no longer than ACTIVE while the player shoots or turns, who is to see that at once.
+-- A crowd (src/view/CrowdUnits) waits before that, since nobody looks at a single unit's legs in it: the longer the more units there are, up to
+-- CROWD ticks, and no longer than ACTIVE while the player shoots or turns, who is to see that at once. How much of that it is goes by the load
+-- (src/view/Load), from none for a client with time to spare. That begins while the screen still has all of its frames, once the game's own are far
+-- apart.
 --
 -- A step is taken after frames were late for a while, and only if it saves something: what a frame of the game's that draws the world
 -- costs over one that doesn't says how much (cost). Who looks away from a large fight is late as well, but not for the picture. It is
@@ -18,7 +20,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local rodustry = ReplicatedStorage:WaitForChild("Rodustry")
 local core = rodustry:WaitForChild("core")
-local CrowdUnits = require(rodustry:WaitForChild("view"):WaitForChild("CrowdUnits")) :: any
+local view = rodustry:WaitForChild("view")
+local CrowdUnits = require(view:WaitForChild("CrowdUnits")) :: any
+local Load = require(view:WaitForChild("Load")) :: any
 local PlaceMode = require(core:WaitForChild("input"):WaitForChild("PlaceMode")) :: any
 local Vars = require(core:WaitForChild("Vars")) :: any
 
@@ -27,10 +31,12 @@ local Slow = {}
 -- For how many ticks at most the world isn't drawn, by step. A late client's frames have four ticks, so that is every third one and
 -- every fourth.
 Slow.STEPS = { 9, 13 }
--- And in a crowd. 0: as ever. It can change while the game runs.
-Slow.CROWD, Slow.ACTIVE = 6, 4
+-- And in a crowd at most. 0: as ever. It can change while the game runs. A late client's frames are so far apart that 6 would be every other one.
+Slow.CROWD, Slow.ACTIVE = 9, 6
 -- By how many degrees the player's unit has turned since the last picture if it is turning.
 local TURNS = 3
+-- Every other of the game's frames draws the world at least so often, in ticks: a shorter wait is none.
+local OTHER = 2
 
 -- How long frames are looked at before anything is decided, in seconds, and the longest that one counts for: one that loads isn't late.
 local LOOKED, LONGEST = 1, 0.25
@@ -165,12 +171,14 @@ function Slow.waits(): number
 	if Slow.handles() then
 		return 0
 	end
-	local waits, much = if step == 0 then 0 else Slow.STEPS[step], CrowdUnits.much()
-	if much == nil or Slow.CROWD <= waits then
+	local waits, much = if step == 0 then 0 else Slow.STEPS[step], if Vars.net:client() then CrowdUnits.much() else nil
+	local load = Load.level
+	if much == nil or load == 0 or Slow.CROWD <= waits then
 		return waits
 	end
 	local least = math.min(Slow.ACTIVE, Slow.CROWD)
-	return math.max(waits, if active() then least else least + (Slow.CROWD - least) * much)
+	local crowd = (if active() then least else least + (Slow.CROWD - least) * much) * load
+	return if crowd <= OTHER then waits else math.max(waits, crowd)
 end
 
 return Slow
