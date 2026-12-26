@@ -774,7 +774,12 @@ function ConveyorBuild.read(self: any, read: any, revision: number)
 	end
 
 	--this updates some state
-	self:updateTile()
+	-- As in a world that is being read, it hands nothing on. A client also reads belts that are at work (src/view/Asks), and the next one is told
+	-- by the server what it holds: it would have the item twice or not at all.
+	local next = self.nextField
+	self.nextField = nil
+	Idle.aloud(self.updateTile, self)
+	self.nextField = next
 end
 
 function ConveyorBuild.sense(self: any, sensor: any): number

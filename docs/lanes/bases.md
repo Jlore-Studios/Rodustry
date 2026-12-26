@@ -223,6 +223,35 @@ before, 1,781 and 1,824 now.
   neighbors that could be made before are some 30 ms.
 - `Pace` doesn't cut a tick of one's own world into slices. It would give up here anyway, as its frames are more than 65 ms apart.
 
+**After the first minute** of sector 27 (`tools/bases/long --length 3 --minutes 1 --keep`, then `battle`, `late`, `without` and `pair` from what it kept), some 2,000 of the 14,833 are awake and an update of 2 ticks takes 24 to 30 ms here:
+
+| what | of an update | what it could give |
+|---|---|---|
+| the walk over the buildings (`EntityGroup.updateAwake`), without what it calls | 10 in 100, the most of any function | 2.7 in 100 with a perfect list (docs/lanes/walk.md, which tried three) |
+| overdrive projectors and domes, with what they boost (`without`) | 14 | most of it is the boosts, each building's own |
+| bridges (`without`) | 11 | 2, by docs/lanes/works.md |
+| menders (`without`) | 7 | all but the pulses themselves |
+
+`without` is rough: some 3 in 100 from run to run.
+
+**A pulse ends no rest** (`Idle.lapse`). A mender or an overdrive projector rested until just before its charge was full, was woken, had three to five updates of its own (it was awake early, pulsed, and had to say
+twice that it can rest) and rested again. Now it does its `updateTile` in its turn, in the tick in which the charge is full, and rests on. Nothing it watches is let go, and `updateConsumption`, whose answers hold as long as nothing
+wakes it, isn't asked. One whose boost ends in that tick, or that something woke, has an update as before. A class takes part with `lapse(self)`, which says how long it can rest from there.
+
+`pair` with 100 pairs, the same hash on both sides each time (old code first, then `--swap 1`):
+
+| ticks an update | the middle one | the mean |
+|---|---|---|
+| 1 | 0.970, 0.945 | 0.975, 0.946 |
+| 2 | 0.969, 0.955 | 0.966, 0.953 |
+| 3 | 0.969, 0.958 | 0.970, 0.963 |
+| 4 | 0.951, 0.937 | 0.954, 0.935 |
+| 2, a sector 200 ticks old | 0.961 | 0.960 |
+| 2, this code against a copy of itself | 1.007, 1.001 | 1.009, 1.000 |
+
+So 3 to 6 in 100, some 4.5 in the middle. `lane/works-03-projectors` had fewer updates for menders too and gained 1: it still ended each rest. `--check` holds what is made up for, not the lapses, as nothing rests in it: those are held by `IdlePulses.spec`, tick by tick
+against a world in which nothing rests, and by the hashes.
+
 **The net under a forgotten wake.** `tidy` also has those it settles asked again, so each is within `Idle.NET` ticks (1,200). Who rests rightly says the same again. One whose surroundings
 changed without anybody telling it would stand still for ever; so it does for 20 seconds at the most. That can hide a missing wake in play, but not from `--check`,
 which has no net. It costs about 1 % (`IdleNet.spec.luau`).

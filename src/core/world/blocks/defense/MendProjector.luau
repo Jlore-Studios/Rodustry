@@ -40,6 +40,8 @@ end
 
 -- Closer than this to where it goes, the light a projector gives is drawn the same.
 local NEAR = 0.002
+-- How many ticks before its charge is full a mender's rest ends.
+local EARLY = 0.05
 
 local MendProjector = setmetatable({}, Block)
 MendProjector.__index = MendProjector
@@ -183,8 +185,8 @@ function MendBuild.updateTile(self: any)
 	end
 end
 
--- Rests while it charges (Idle.luau), once what it draws by has all but come to where it goes.
-function MendBuild.idleFor(self: any): number
+-- How long it only charges from here on, or 0 if it does more: what it draws by has to have all but come to where it goes.
+local function charges(self: any): number
 	local block, efficiency, boost = self.block, self.efficiency, self.optionalEfficiency
 	local heat = if efficiency > 0 then 1 else 0
 	if
@@ -197,15 +199,28 @@ function MendBuild.idleFor(self: any): number
 	then
 		return 0
 	end
-	local most = Idle.steady(self, false, true)
+	local most = math.huge
 	local rate = math.max(self.heat, heat) * self.timeScale
 	if rate > 0 then
-		most = math.min(most, (block.reload - self.charge) / rate - 0.5)
+		most = (block.reload - self.charge) / rate
 	end
 	if boost > 0 then
-		most = math.min(most, Idle.left(self, block.timerUse, block.useTime / self.timeScale) - 0.5)
+		most = math.min(most, Idle.left(self, block.timerUse, block.useTime / self.timeScale))
 	end
-	return most
+	-- a little sooner, for what is rounded on the way, but never 0
+	return math.max(most - EARLY, 0.001)
+end
+
+-- Rests while it charges (Idle.luau).
+function MendBuild.idleFor(self: any): number
+	local most = charges(self)
+	return if most > 0 then math.min(most, Idle.steady(self, false, true)) else 0
+end
+
+-- Its pulse, and the item that it uses up.
+function MendBuild.lapse(self: any): number
+	self:updateTile()
+	return charges(self)
 end
 
 function MendBuild.catchUp(self: any, idle: any, from: number, to: number)
