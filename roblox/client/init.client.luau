@@ -181,8 +181,6 @@ Teams.COUNT = 25
 UnitSteps.RANKS = 30
 -- A world is there before all of its floor and of its small map are, and the game before the planets.
 FloorRenderer.dynamic, MinimapRenderer.later, Planet.later, EffectsDialog.later = true, true, true, true
--- Rows of the small map that nobody looks at yet take their time, and so does a block that is built on a large map.
-MinimapRenderer.unseen, MinimapRenderer.changes = 150, 20
 -- The camera can be put anywhere in it.
 FloorRenderer.jumps, WorldView.jumps = true, true
 -- Fewer take longer, and no value took more of the long frames away.

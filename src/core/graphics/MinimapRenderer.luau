@@ -60,11 +60,6 @@ local MinimapRenderer = {}
 MinimapRenderer.__index = MinimapRenderer
 
 MinimapRenderer.later = false
--- How many tiles a frame makes for each tick once all rows that somebody sees are there, or nil: as many. And for how many ticks what changed on a
--- map of more than LARGE tiles waits for the next, since the picture is copied whole each time, or nil: as on any other.
-MinimapRenderer.unseen = nil :: number?
-MinimapRenderer.changes = nil :: number?
-local LARGE = 200 * 200
 
 export type MinimapRenderer = typeof(setmetatable(
 	{} :: {
@@ -82,8 +77,6 @@ export type MinimapRenderer = typeof(setmetatable(
 		-- tiles of the same kind have (painter).
 		made: number?,
 		first: number,
-		-- How many tiles it is behind, of less than a row.
-		owed: number,
 		known: { [number]: number },
 	},
 	MinimapRenderer
@@ -102,7 +95,6 @@ function MinimapRenderer.new(): MinimapRenderer
 		updateCounter = 0,
 		made = nil :: number?,
 		first = 0,
-		owed = 0,
 		known = {},
 	}, MinimapRenderer)
 
@@ -308,19 +300,6 @@ local function makeRows(self: MinimapRenderer, most: number)
 	end
 end
 
--- Whether the rows that are in the picture are all that the small map shows, and the large one isn't open. Half of them are on each side.
-local function covers(self: MinimapRenderer): boolean
-	local fragment = Vars.ui.minimapfrag
-	if fragment ~= nil and fragment:shown() then
-		return false
-	end
-	local half, height = baseSize * self.zoom + 1, Vars.world:height()
-	local at = Mathf.clamp(Core.camera.position.y / tilesize, half, height - half)
-	local made = (self.made :: number) // SHOWS * SHOWS // 2 - 1
-	return (at - half >= self.first - made or self.first - made <= 0)
-		and (at + half <= self.first + made or self.first + made >= height - 1)
-end
-
 -- update(): once a frame. update(tile): the tile, and what is about it, changed.
 function MinimapRenderer.update(self: MinimapRenderer, tile: any?)
 	if tile ~= nil then
@@ -330,25 +309,13 @@ function MinimapRenderer.update(self: MinimapRenderer, tile: any?)
 
 	if self.made ~= nil then
 		-- Long frames are few, and a large map would take a minute of them.
-		local tiles, unseen = TILES, MinimapRenderer.unseen
-		if unseen ~= nil and covers(self) then
-			tiles = unseen
-		end
-		self.owed += tiles * Mathf.clamp(Time.delta, 1, LONG)
-		if self.owed >= Vars.world:width() or tiles == TILES then
-			makeRows(self, self.owed)
-			self.owed = 0
-		end
+		makeRows(self, TILES * Mathf.clamp(Time.delta, 1, LONG))
 	end
 
 	--updates are batched to occur every 2 frames
 	self.updateCounter = f32(self.updateCounter + Time.delta)
-	local interval, changes, map = updateInterval, MinimapRenderer.changes, self.pixmap
-	if changes ~= nil and map ~= nil and map.width * map.height > LARGE then
-		interval = changes
-	end
-	if self.updateCounter >= interval then
-		self.updateCounter = math.fmod(self.updateCounter, interval)
+	if self.updateCounter >= updateInterval then
+		self.updateCounter = math.fmod(self.updateCounter, updateInterval)
 
 		local pixmap, changed = self.pixmap, false
 		self.updates:each(function(pos: number)
@@ -701,7 +668,7 @@ function MinimapRenderer.updateAll(self: MinimapRenderer)
 	end
 	table.clear(self.known)
 	if MinimapRenderer.later then
-		self.made, self.owed = 0, 0
+		self.made = 0
 		self.first = Mathf.clamp(Core.camera.position.y // tilesize, 0, Vars.world:height() - 1)
 		return
 	end
