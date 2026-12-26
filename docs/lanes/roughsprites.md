@@ -124,9 +124,17 @@ it went over. Its numbers differ by a tenth from run to run.
 - **Fewer directions for the body** and **groups of units as one object**: not tried. The body turns with its part, which moves anyway, and a crowd's units
   don't keep their places to each other, so neither looked worth it.
 
+- **Dots, or one small sprite a unit, zoomed far out.** With all 401 units in view at 1.5 pixels a unit, what is built takes the parts moved from 1,002 to 282
+  a frame, and the time by turns to 0.84 (three rounds). About half of those 282 are units, and a dot has to move as often as a sprite, to be within 2
+  pixels. It would save its cell's changes only.
+- **Sector 27, standing at the core:** 4 parts move a frame, and the middle frame takes 1 ms. Nothing of it is sprites.
+- **Sector 27 under attack** (`tools/bases/fight.txt`): some 720 parts move a frame, nearly all of them triangles, circles, lasers and bullets, which are the
+  effects' lane. 28 units of eight kinds and two teams are in view, too few of each for a sheet. What is built takes 30 parts off, and its time by turns
+  was 0.83, 0.90 and 1.03 of it: noise.
+
 ## Next
 
-- Zoomed far out, one small sprite a unit from a sheet of 1 pixel a unit, or dots.
-- `Bodies` alone for small turns of a turret.
-- An `EditableMesh` for a crowd (docs/lanes/objects.md), which needs Studio and a permission.
-- What Studio says of the numbers above, first of all.
+Nothing that is known to be worth it can be done without Studio, so the lane stops here until there are numbers from it:
+
+- Whether the first seconds of a crowd that walks pay for the painting (step 4 of the pull request). If not: fewer cells for the first sheet.
+- An `EditableMesh` for a crowd (docs/lanes/objects.md), one object in place of hundreds of parts. It needs Studio and a permission.
