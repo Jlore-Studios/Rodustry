@@ -1,0 +1,12 @@
+-- TRIAL: shrapnel's lines have no teeth (NOTEETH unset), or shrapnel and lasers aren't drawn at all (NOTEETH=all).
+local Shrapnel = module("entities/bullet/ShrapnelBulletType")
+for _, type in module("Vars").content:bullets() do
+	if getmetatable(type) == Shrapnel then
+		type.serrations = 0
+	end
+end
+if env.NOTEETH == "all" then
+	for _, name in { "ShrapnelBulletType", "LaserBulletType", "ContinuousLaserBulletType" } do
+		module("entities/bullet/" .. name).draw = function() end
+	end
+end

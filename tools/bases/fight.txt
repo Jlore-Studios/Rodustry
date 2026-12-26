@@ -22,8 +22,10 @@ for i = 0, 99 do
 end
 ]])
 look(520, 54)
--- WARM: more ticks before it is measured, for the sheets and images that a client makes at the start.
+-- WARM: more ticks before it is measured, for the fight to spread. Nothing is drawn in them. DRAWN: ticks after those that are drawn, in which a
+-- client makes its sheets and images: some 600 until it has those of the usual effects.
 pass(tonumber(env.WARM or "") or 90)
+play(tonumber(env.DRAWN or "") or 0)
 print("units", Groups.unit:size(), "bullets", Groups.bullet:size(), "effects", Groups.effect:size(), "all", Groups.all:size(), "live", #(Groups.build.idle.only or {}))
 measure("the fight in the base", 60)
 print("units", Groups.unit:size(), "bullets", Groups.bullet:size(), "effects", Groups.effect:size(), "all", Groups.all:size(), "live", #(Groups.build.idle.only or {}))

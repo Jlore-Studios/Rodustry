@@ -1,0 +1,4 @@
+-- TRIAL: units have no shadows. The most that cheaper ones could gain.
+local UnitType = module("type/UnitType")
+UnitType.drawShadow = function() end
+UnitType.drawUnitSoftShadow = function() end

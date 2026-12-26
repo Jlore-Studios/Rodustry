@@ -5,6 +5,7 @@
 local process = require("@lune/process") :: any
 
 local loader = require("../../bench/loader")
+local calls = require("./calls")
 local images = require("../play/images")
 local clock = require("./clock")
 local recorder = require("./recorder")
@@ -102,6 +103,10 @@ return function(
 					end
 				end
 			end
+		end
+		if calls.on then
+			source = calls.rewrite(path, source)
+			environment[calls.NAME] = calls.counter(tell)
 		end
 		local names, values = {}, {}
 		for name in environment do
