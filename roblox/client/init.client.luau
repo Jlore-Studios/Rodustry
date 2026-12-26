@@ -79,6 +79,8 @@ local PowerGraphs = require(view:WaitForChild("PowerGraphs")) :: any
 local DrawList = require(view:WaitForChild("DrawList")) :: any
 local UnitSteps = require(view:WaitForChild("UnitSteps")) :: any
 local Reach = require(view:WaitForChild("Reach")) :: any
+local Load = require(view:WaitForChild("Load")) :: any
+local Sparing = require(view:WaitForChild("Sparing")) :: any
 
 print(`Rodustry client, built on Mindustry {Rodustry.upstream.MINDUSTRY_TAG} by Anuke and contributors`)
 
@@ -195,7 +197,12 @@ DrawList.rests = function()
 end
 Renderer.drawGroup = Pictures.group
 Detail.reset()
-Effect.spares = Detail.spares
+-- While a client is late the same effect many times in one place is there once.
+Sparing.reset()
+Load.on = true
+Effect.spares = function(effect: any, x: number, y: number): boolean
+	return Detail.spares(effect) or Sparing.spares(effect, x, y)
+end
 Logic.updateUnits, Logic.updateBuildings, Logic.updateTeamStats =
 	Turns.updateUnits, Turns.updateBuildings, Turns.updateTeamStats
 Logic.updateBullets, Logic.updateEffects, Logic.updateAll = Turns.updateBullets, Turns.updateEffects, Turns.updateAll

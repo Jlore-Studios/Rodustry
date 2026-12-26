@@ -1,0 +1,6 @@
+-- TRIAL: effects are left out as on the latest client (src/view/Sparing, Load at 1).
+local Load, Sparing = module("../view/Load"), module("../view/Sparing")
+Sparing.reset()
+Load.on, Load.forced = true, 1
+Load.frame(1 / 60)
+module("entities/Effect").spares = Sparing.spares
