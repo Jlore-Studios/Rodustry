@@ -310,6 +310,11 @@ local function draw(self: Stage, renderer: any)
 		bodies:begin()
 	end
 	self.list.pictures.bodies = bodies
+	local wholes = if self.view ~= nil then self.view.wholes else nil
+	if wholes ~= nil then
+		wholes:begin()
+	end
+	self.list.pictures.wholes = wholes
 	self.list.bursts = if self.view ~= nil then self.view.bursts else nil
 	self.list.lasers = self.list.lasers or Lasers.new()
 	self.list.filed = Stage.FILES

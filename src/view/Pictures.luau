@@ -45,10 +45,11 @@ local UnitType = require("../core/type/UnitType") :: any
 local Vars = require("../core/Vars") :: any
 local Vec2 = require("../core/arc/math/geom/Vec2") :: any
 local Weapon = require("../core/type/Weapon") :: any
+local Wholes = require("./Wholes") :: any
 
 local f32 = Num.f32
 local readf32, writef32, readu8, readu32 = buffer.readf32, buffer.writef32, buffer.readu8, buffer.readu32
-local floor, max, min, sin, cos, rad = math.floor, math.max, math.min, math.sin, math.cos, math.rad
+local floor, ceil, max, min, sin, cos, rad = math.floor, math.ceil, math.max, math.min, math.sin, math.cos, math.rad
 local TURN = math.pi * 2
 
 local Pictures = {}
@@ -178,6 +179,8 @@ export type Pictures = typeof(setmetatable(
 		strides: any,
 		-- What has the bodies of a crowd as one sprite each (Bodies.new), if a host gave it.
 		bodies: any,
+		-- What has each unit of a large crowd as one sprite (Wholes.new), if a host gave it.
+		wholes: any,
 		-- By type and team, and those of this picture that have someone.
 		crowds: { [any]: { [any]: Crowd } },
 		gathered: { Crowd },
@@ -227,6 +230,7 @@ function Pictures.new(): Pictures
 			requests = 0,
 			strides = nil,
 			bodies = nil,
+			wholes = nil,
 			crowds = {},
 			gathered = {},
 		} :: any,
@@ -1037,6 +1041,37 @@ local function open(list: any, z: number, sheet: any): any
 	return file
 end
 
+-- Draws all of a crowd with a sprite for each.
+local function drawWhole(list: any, crowd: Crowd, its: any)
+	local kind, units, owners, count, mech = crowd.kind, crowd.units, crowd.owners, crowd.count, crowd.mech
+	local strides, bodies = crowd.strides, crowd.bodies
+	strides.count += count
+	bodies.count += count
+	local z = kind:bodyLayer(units[1])
+	local file = open(list, z, its.sheet)
+	local cells, xs, ys, turns = file.regions, file.xs, file.ys, file.turns
+	local colors, by, n = file.colors, file.owners, file.count
+	local regions, STEPS, TURNS, HURT = its.sheet.regions, Wholes.STEPS, Wholes.TURNS, Wholes.HURT
+	local span, period, plain = its.span, strides.period, DrawList.PLAIN
+	for i = 1, count do
+		local unit = units[i]
+		local rotation = unit.rotation
+		local walked = if mech then unit.walkTime else unit.totalLength
+		if not mech then
+			Treads.sheeted(unit)
+		end
+		n += 1
+		cells[n] = regions[floor((rotation - unit.baseRotation) % span / span * TURNS + 0.5) % TURNS * STEPS + min(
+			floor(walked % period / period * STEPS),
+			STEPS - 1
+		) + 1]
+		xs[n], ys[n], turns[n], by[n] = unit.x, unit.y, rotation - 90, owners[i]
+		local health = unit.health / unit.maxHealth
+		colors[n] = if health >= 1 then plain else HURT[max(1, ceil(health * 4))]
+	end
+	file.count = n
+end
+
 -- Draws all of a crowd, as drawCell does one.
 local function drawCrowd(list: any, crowd: Crowd)
 	local kind, units, owners, count, mech = crowd.kind, crowd.units, crowd.owners, crowd.count, crowd.mech
@@ -1162,7 +1197,14 @@ function Pictures.spread(self: Pictures, list: any)
 			DrawList.rests()
 		end
 		if crowd.count > 0 then
-			drawCrowd(list, crowd)
+			local its = if self.wholes ~= nil and Wholes.on
+				then self.wholes:crowd(crowd.kind, crowd.team, not crowd.mech, crowd.strides, crowd.bodies, crowd.count)
+				else nil
+			if its ~= nil then
+				drawWhole(list, crowd, its)
+			else
+				drawCrowd(list, crowd)
+			end
 			table.clear(crowd.units)
 			crowd.count = 0
 		end
