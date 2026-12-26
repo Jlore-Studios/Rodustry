@@ -911,7 +911,7 @@ Everything else under `roblox` and `src` is Rodustry's own and changes without n
 `RodustryShared` and `RodustryClient`, the fields of what `start` returns, and what goes over the remotes.
 
 These names are taken: in ReplicatedStorage `RodustryRemotes`, `RodustryFiles`, `RodustryPacks`, `RodustryPrinted`, `RodustryKept`, `RodustryKeep` and `RodustryInvite`, which the
-server makes there, in a player's PlayerGui `Rodustry`, `RodustryArriving`, `RodustryPacks`, `RodustryPrompt`, `RodustryTyping` and `RodustryWaiting`, and on a `Player` the attributes
+server makes there, in a player's PlayerGui `Rodustry`, `RodustryArriving`, `RodustryLayer`, `RodustryPacks`, `RodustryPrompt`, `RodustryTyping` and `RodustryWaiting`, and on a `Player` the attributes
 `RodustryNameStyle`, `RodustryTitle`, `RodustryName` and `RodustryHeld`. `leaderstats` under it is there if you call `setStats`.
 
 ## The API by itself

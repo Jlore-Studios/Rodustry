@@ -42,7 +42,7 @@ local LONG = {
 	"core/world/blocks/defense/turrets/AimRest",
 	"roblox/ScreensEditorPhone",
 	"roblox/PanesEased",
-	"tools/MadeSounds",
+	"MadeSounds",
 	"roblox/ScreensFull",
 	"roblox/PanesBeyond",
 	"upstream/mindustry/ApplicationTests",

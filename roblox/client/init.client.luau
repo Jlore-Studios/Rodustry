@@ -64,6 +64,7 @@ local PlayerListFragment =
 local Planet = require(core:WaitForChild("type"):WaitForChild("Planet")) :: any
 local Logic = require(core:WaitForChild("core"):WaitForChild("Logic")) :: any
 local NetClient = require(core:WaitForChild("core"):WaitForChild("NetClient")) :: any
+local LoadRenderer = require(core:WaitForChild("graphics"):WaitForChild("LoadRenderer")) :: any
 local OverlayRenderer = require(core:WaitForChild("graphics"):WaitForChild("OverlayRenderer")) :: any
 local SettingsMenuDialog =
 	require(core:WaitForChild("ui"):WaitForChild("dialogs"):WaitForChild("SettingsMenuDialog")) :: any
@@ -88,6 +89,7 @@ local UnitSteps = require(view:WaitForChild("UnitSteps")) :: any
 local Reach = require(view:WaitForChild("Reach")) :: any
 local Load = require(view:WaitForChild("Load")) :: any
 local Sparing = require(view:WaitForChild("Sparing")) :: any
+local Wholes = require(view:WaitForChild("Wholes")) :: any
 
 print(`Rodustry client, built on Mindustry {Rodustry.upstream.MINDUSTRY_TAG} by Anuke and contributors`)
 
@@ -193,9 +195,13 @@ FloorRenderer.dynamic, MinimapRenderer.later, Planet.later, EffectsDialog.later 
 FloorRenderer.jumps, WorldView.jumps = true, true
 -- Fewer take longer, and no value took more of the long frames away.
 WorldView.comes = 400
+-- A crowd that is too large for it has each unit as one sprite, and a little off (src/view/Rough).
+Wholes.on = true
 -- Units that nothing announced, in a view that stands still.
 Arrivals.MOST = 32
 SettingsMenuDialog.once = true
+-- The loading screen's lattice: a hundred sprites in place of 17,500.
+LoadRenderer.stripes = true
 -- With so many units on the small map, those that lie on each other there are one dot. A dot is three pixels wide.
 Panes.SPECKS = 60
 -- While the client has much to do, what hardly changes in the interface may take up to half a second.

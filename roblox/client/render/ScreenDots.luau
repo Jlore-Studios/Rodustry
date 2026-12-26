@@ -139,10 +139,6 @@ local function lookOf(self: ScreenDots, region: any): any
 	return look
 end
 
-function ScreenDots.begin(self: ScreenDots)
-	self.stepped = false
-end
-
 local function giveAll(self: ScreenDots)
 	for key, dot in self.of do
 		-- In no order: they only go off the screen.
@@ -150,6 +146,32 @@ local function giveAll(self: ScreenDots)
 		give(self, dot)
 	end
 	self.held = 0
+end
+
+-- Lets go of the units, for a layer that is over. Its labels are free then, for release.
+function ScreenDots.leave(self: ScreenDots)
+	giveAll(self)
+	table.clear(self.moved)
+	table.clear(self.left)
+end
+
+-- Destroys at most so many of the free labels, as SpriteFrame.release.
+function ScreenDots.release(self: ScreenDots, most: number): number
+	for _, free in self.free do
+		-- In no order: all of them go.
+		while #free > 0 do
+			if most <= 0 then
+				return 0
+			end
+			self.backend:destroy((table.remove(free) :: Dot).sprite)
+			most -= 1
+		end
+	end
+	return most
+end
+
+function ScreenDots.begin(self: ScreenDots)
+	self.stepped = false
 end
 
 -- A crowd's dots (Specks). m: the map's place and scale.

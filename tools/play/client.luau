@@ -62,7 +62,7 @@
 --   stretches(run, least)     what of run took more than so many seconds in which no frame could go by: { seconds, from,
 --                             to }, each the place in the code where one could (Breaks.rest) or a frame's edge
 --   measure(name, n, each)    plays n ticks and prints what their frames took, best under tools/frame/client (FRAME=1). each, if there
---                             is one, is called before each frame, as for a mouse that moves.
+--                             is one, is called before each frame, as for a mouse that moves, and with FPS=real before every ten.
 --                             TRIAL=path plays another script right before, with tools/frame/pair.sh in the new one of the two clients alone:
 --                             one that turns something off says how much that costs.
 --                             With FPS=15 the client has that many frames a second meanwhile, in place of 60. FPS=real is
@@ -138,6 +138,7 @@ local Time = require("../../src/core/arc/util/Time") :: any
 local Touchable = require("../../src/core/arc/scene/event/Touchable") :: any
 local Vars = require("../../src/core/Vars") :: any
 local Vec2 = require("../../src/core/arc/math/geom/Vec2") :: any
+local guis = require("../../tests/roblox/guis")
 
 -- The screen, and what a phone's edges take of it: left, top, right, bottom.
 local WIDTH, HEIGHT = 960, 600
@@ -1445,7 +1446,7 @@ function capture(name: string)
 		contents[content.Uri] = image
 	end
 	pictures = {}
-	local shown: any = { screen = screen(player.parent:FindFirstChild("Rodustry")), parts = {}, images = pictures }
+	local shown: any = { screen = screen(guis.of(player.parent)), parts = {}, images = pictures }
 	shown.window = { WIDTH, HEIGHT }
 	local prompt = player.parent:FindFirstChild("RodustryPrompt")
 	if prompt ~= nil then
@@ -1492,9 +1493,17 @@ end
 local function reads(): string
 	local lines: { [number]: { { x: number, text: string } } } = {}
 	local rows: { number } = {}
-	for _, object in player.parent:FindFirstChild("Rodustry"):GetDescendants() do
-		local layer = object:FindFirstAncestor("Layer")
-		local seen = object.ClassName == "TextLabel" and object.Visible and (layer == nil or layer.Visible)
+	local objects: { any } = {}
+	for _, child in guis.of(player.parent):GetChildren() do
+		if child.Visible then
+			table.insert(objects, child)
+			for _, object in child:GetDescendants() do
+				table.insert(objects, object)
+			end
+		end
+	end
+	for _, object in objects do
+		local seen = object.ClassName == "TextLabel" and object.Visible
 		local place = if seen then object.Position else nil
 		-- From the bottom left, down: what is off the screen isn't read, and neither is what is clear.
 		if
@@ -1614,7 +1623,7 @@ return table.concat(all, " ")
 ]]
 
 -- What a player's computer has of it, for so many ticks of the server.
-local function measureReal(name: string, count: number)
+local function measureReal(name: string, count: number, each: (() -> ())?)
 	local budget = tonumber(process.env.PACE)
 	pace(budget)
 	-- It has to find its pace, and its step (roblox/client/Slow): SETTLE is for how many ticks.
@@ -1632,6 +1641,9 @@ local function measureReal(name: string, count: number)
 	budgets.begin()
 	meter.measure(name, count, function()
 		for _ = 1, count // 10 do
+			if each ~= nil then
+				each()
+			end
 			play(10)
 			local places: { [string]: { number } } = {}
 			for id, x, y in string.gmatch(server(WHERE), "(%d+):([-%d.]+):([-%d.]+)") do
@@ -1790,7 +1802,7 @@ environment = {
 		end
 		if process.env.FPS == "real" then
 			-- Six seconds of a game say how often a frame is long.
-			measureReal(name, count * 3)
+			measureReal(name, count * 3, each)
 			return
 		end
 		apart = math.max(1, math.round(60 / (tonumber(process.env.FPS) or 60)))

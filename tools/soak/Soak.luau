@@ -52,6 +52,8 @@ export type Options = {
 	fresh: number?,
 	-- From how many entities on the server doesn't tell of units that go on as they went (src/net/Steady); 0 for never.
 	steady: number?,
+	-- In how many parts it writes each snapshot (Connections.PARTS), however few entities there are; 1 for whole.
+	parts: number?,
 	-- Every how many ticks a campaign's owner asks for something besides (owner.luau); 0 for never.
 	owner: number?,
 	-- Every how many ticks somebody leaves, or comes back.
@@ -139,6 +141,10 @@ function Soak.serve(self: Soak, load: (string) -> any, stores: any)
 	self:watch("the server", load)
 	if (self.options.steady or 0) > 0 then
 		load("src/net/Steady").FROM = self.options.steady
+	end
+	if (self.options.parts or 1) > 1 then
+		local Connections = load("src/api/Connections")
+		Connections.PARTS, Connections.PARTS_FROM = self.options.parts, 1
 	end
 end
 

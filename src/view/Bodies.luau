@@ -142,10 +142,9 @@ local function back(weapon: any, recoil: number): number
 	return if weapon.recoilPow == 1 then recoil else Mathf.pow(recoil, weapon.recoilPow)
 end
 
--- Has a type's sheet made for a team. `cells` are the textures of its cells.
-local function ask(self: Bodies, its: Its, kind: any, team: any, cells: { [any]: boolean })
-	local levels = its.levels :: { number }
-	local mounts, all = {}, 1
+-- A unit of a type and a team as a sheet has it: at the middle of the world, turned upward so that its sprites are upright, with its weapons at rest.
+local function standIn(kind: any, team: any): any
+	local mounts = {}
 	for i = 0, kind.weapons.size - 1 do
 		mounts[i + 1] = {
 			weapon = kind.weapons:get(i),
@@ -157,10 +156,8 @@ local function ask(self: Bodies, its: Its, kind: any, team: any, cells: { [any]:
 			smoothReload = 0,
 			charge = 0,
 		}
-		all *= levels[i + 1]
 	end
-	-- At the middle of the world, turned upward so that its sprites are upright.
-	local unit = {
+	return {
 		type = kind,
 		team = team,
 		mounts = mounts,
@@ -175,6 +172,49 @@ local function ask(self: Bodies, its: Its, kind: any, team: any, cells: { [any]:
 			return 1
 		end,
 	}
+end
+
+-- What it draws, or nil if no sheet can have it. flies: with its engines, and so much of its soft shadow.
+local function drawn(sheets: Sheets.Sheets, unit: any, flies: number?): { Sheets.Piece }?
+	local kind = unit.type
+	return sheets:draw(function()
+		-- As UnitType.draw has them.
+		if flies ~= nil and kind.drawSoftShadow then
+			kind:drawUnitSoftShadow(0, 0, 90, flies)
+		end
+		kind:drawOutline(unit)
+		kind:drawWeaponOutlines(unit)
+		if flies ~= nil and kind.engines.size > 0 then
+			-- Halfway between their smallest and their largest.
+			local now = Time.time
+			Time.time = 0
+			kind:drawEngines(unit)
+			Time.time = now
+		end
+		kind:drawUnitBody(unit)
+		if kind.drawCell then
+			kind:drawUnitCell(unit)
+		end
+		kind:drawWeapons(unit)
+	end)
+end
+
+-- What a body at rest is drawn from, for Wholes: of one that flies with all that goes along with it, but for the shadow that it casts, and so much of
+-- its soft one.
+function Bodies.rest(sheets: Sheets.Sheets, kind: any, team: any, flies: number?): { Sheets.Piece }?
+	local unit = standIn(kind, team)
+	unit.elevation = if flies ~= nil then 1 else 0
+	return drawn(sheets, unit, flies)
+end
+
+-- Has a type's sheet made for a team. `cells` are the textures of its cells.
+local function ask(self: Bodies, its: Its, kind: any, team: any, cells: { [any]: boolean })
+	local levels = its.levels :: { number }
+	local unit, all = standIn(kind, team), 1
+	local mounts = unit.mounts
+	for _, count in levels do
+		all *= count
+	end
 	local painted: { { Sheets.Piece } }, masks: { [number]: boolean } = {}, {}
 	for state = 0, all - 1 do
 		local left = state
@@ -186,16 +226,7 @@ local function ask(self: Bodies, its: Its, kind: any, team: any, cells: { [any]:
 			end
 			left //= count
 		end
-		local pieces = self.sheets:draw(function()
-			-- As UnitType.draw has them.
-			kind:drawOutline(unit)
-			kind:drawWeaponOutlines(unit)
-			kind:drawUnitBody(unit)
-			if kind.drawCell then
-				kind:drawUnitCell(unit)
-			end
-			kind:drawWeapons(unit)
-		end)
+		local pieces = drawn(self.sheets, unit)
 		if pieces == nil then
 			return
 		end
@@ -294,6 +325,16 @@ function Bodies.crowd(self: Bodies, kind: any, team: any): Its?
 		its = itsOf(self, kind, team)
 	end
 	return if (its :: Its).many and (its :: Its).sheet ~= nil then its else nil
+end
+
+-- What is known of a type in a team now, for Wholes: the same table until it looks otherwise.
+function Bodies.known(self: Bodies, kind: any, team: any): Its
+	local ofTeams = self.kinds[kind]
+	local its: Its? = if ofTeams ~= nil then ofTeams[team] else nil
+	if its == nil or its.picture ~= self.picture then
+		its = itsOf(self, kind, team)
+	end
+	return its :: Its
 end
 
 -- Whether a type's bodies in a team are to have a sheet, going by what the last picture had of them: true if it is there, false if it is to

@@ -68,17 +68,16 @@ local function kindOf(entity: any): number
 	return kind
 end
 
--- What clients have of an entity. x and y are where it was when it was last written, atX and atY where it was at the last snapshot, written or not.
+-- What clients have of an entity. x and y are where it was when it was last written, atX and atY where it was at the last snapshot, written or not, and at when that was.
 -- From 1 on, three numbers for each of its mounts: what it does, and where it aims.
 type Had = { [any]: any }
 
 export type Steady = typeof(setmetatable(
 	{} :: {
 		had: { [number]: Had },
-		-- how many snapshots there were, when the last one was, and the one before
+		-- how many snapshots there were, and when this one, or this part of it, is written
 		count: number,
 		now: number,
-		before: number,
 		-- whether any may be passed over in this one, and the bounds
 		on: boolean,
 		away: number,
@@ -86,7 +85,7 @@ export type Steady = typeof(setmetatable(
 		legs: number,
 		aim: number,
 		waits: number,
-		-- how many snapshots all are to be written in
+		-- up to which snapshot all are to be written
 		all: number,
 		-- the speed of the unit that is to be written, in world units a tick, or nil: as its vel has it
 		speedX: number?,
@@ -103,7 +102,6 @@ function Steady.new(): Steady
 		had = {},
 		count = 0,
 		now = 0,
-		before = 0,
 		on = false,
 		away = 0,
 		turn = 0,
@@ -118,7 +116,7 @@ function Steady.new(): Steady
 	}, Steady) :: any
 end
 
--- A snapshot of so many entities begins, the count-th, at `now` in milliseconds. may: whether every client who gets it can go on by itself.
+-- A snapshot of so many entities begins, the count-th, at `now` in milliseconds, or another part of it (Connections.PARTS). may: whether every client who gets it can go on by itself.
 function Steady.begin(self: Steady, count: number, now: number, entities: number, may: boolean)
 	local on = may and entities >= Steady.FROM
 	if not on then
@@ -128,21 +126,14 @@ function Steady.begin(self: Steady, count: number, now: number, entities: number
 		end
 		return
 	end
-	if not self.on then
-		self.on, self.before = true, now
-	else
-		self.before = self.now
-	end
-	self.count, self.now = count, now
-	if self.all > 0 then
-		self.all -= 1
-	end
+	local first = count ~= self.count
+	self.on, self.count, self.now = true, count, now
 	local share = math.clamp((entities - Steady.FROM) / math.max(Steady.FULL - Steady.FROM, 1), 0, 1)
 	-- A sixteenth of a unit is what a place is rounded to in any case.
 	self.away = 1 / 16 + share * (Steady.MOST_AWAY - 1 / 16)
 	self.turn, self.legs, self.aim = share * Steady.MOST_TURN, share * Steady.MOST_LEGS, share * Steady.MOST_AIM
 	self.waits = math.floor(share * Steady.WAITS)
-	if count % 32 == 0 then
+	if first and count % 32 == 0 then
 		for id, one in self.had do
 			if count - one.seen > 1 then
 				self.had[id] = nil
@@ -157,10 +148,9 @@ function Steady.clear(self: Steady)
 	self.on, self.all = false, 0
 end
 
--- The next `count` snapshots have everybody, for a client that has just come or looks elsewhere.
-function Steady.everyone(self: Steady, count: number)
-	-- begin() takes one off before the first of them
-	self.all = math.max(self.all, count + 1)
+-- The snapshots up to the one of this number have everybody, for a client that has just come or looks elsewhere.
+function Steady.everyone(self: Steady, last: number)
+	self.all = math.max(self.all, last)
 end
 
 local function apart(a: number, b: number): number
@@ -304,7 +294,7 @@ function Steady.passes(self: Steady, entity: any): boolean
 	end
 	local id, count = entity.id, self.count
 	local had = self.had[id]
-	local due = (id + count) % Steady.EVERY == 0 or self.all > 0
+	local due = (id + count) % Steady.EVERY == 0 or count <= self.all
 	if kind >= FIRE then
 		self.speedX = nil
 		if had == nil then
@@ -326,10 +316,9 @@ function Steady.passes(self: Steady, entity: any): boolean
 
 	local x, y = entity.x, entity.y
 	local now = self.now
-	local ticks = (now - self.before) / TICK
 	local controller = entity.controller
 	local mind = UnitSync.mind(controller)
-	local again = had ~= nil and had.seen == count - 1 and ticks > 0
+	local again = had ~= nil and had.seen == count - 1 and now > had.at
 	if again and not due and had.times >= 2 and mind ~= OTHER and mind == had.mind then
 		local since = (now - had.time) / TICK
 		local away, turn, legs = self.away, self.turn, self.legs
@@ -347,7 +336,7 @@ function Steady.passes(self: Steady, entity: any): boolean
 			and same(self, entity, had, waits)
 			and (mind == AI or sameOrders(controller, had))
 		then
-			had.seen, had.atX, had.atY = count, x, y
+			had.seen, had.at, had.atX, had.atY = count, now, x, y
 			self.passed += 1
 			return true
 		end
@@ -356,6 +345,7 @@ function Steady.passes(self: Steady, entity: any): boolean
 	-- How fast it went from the last snapshot to this one, or if nobody looked then, how fast it means to go.
 	local speedX, speedY = entity.vel.x, entity.vel.y
 	if again then
+		local ticks = (now - had.at) / TICK
 		speedX, speedY = (x - had.atX) / ticks, (y - had.atY) / ticks
 	end
 	self.speedX, self.speedY = math.round(speedX * STEPS) / STEPS + 0, math.round(speedY * STEPS) / STEPS + 0
@@ -364,7 +354,7 @@ function Steady.passes(self: Steady, entity: any): boolean
 		self.had[id] = had
 	end
 	had.times += 1
-	had.seen, had.atX, had.atY = count, x, y
+	had.seen, had.at, had.atX, had.atY = count, now, x, y
 	keep(self, entity, had, kind == MECH, mind)
 	self.written += 1
 	return false

@@ -9,6 +9,7 @@ local assert = require("../assert")
 local Base64Coder = require("../../src/core/arc/util/serialization/Base64Coder")
 local BlockRenderer = require("../../src/core/graphics/BlockRenderer") :: any
 local FloorRenderer = require("../../src/core/graphics/FloorRenderer") :: any
+local LoadRenderer = require("../../src/core/graphics/LoadRenderer") :: any
 local Logic = require("../../src/core/core/Logic") :: any
 local Control = require("../../src/core/core/Control") :: any
 local Core = require("../../src/core/arc/Core") :: any
@@ -36,6 +37,7 @@ local UI = require("../../src/core/core/UI") :: any
 local UnitSteps = require("../../src/view/UnitSteps") :: any
 local Vars = require("../../src/core/Vars") :: any
 local Version = require("../../src/core/core/Version") :: any
+local guis = require("./guis")
 
 local clients = {}
 
@@ -149,13 +151,7 @@ function clients.interface(player: players.Player): { any }
 			end
 		end
 	end
-	for _, name in { "Rodustry", "RodustryPassing" } do
-		-- The loading screen has one of its own, which is off once it is over.
-		local gui = (player.parent :: any):FindFirstChild(name)
-		if gui ~= nil and gui.Enabled then
-			gather(gui)
-		end
-	end
+	gather(guis.of(player.parent))
 	return out
 end
 
@@ -288,6 +284,7 @@ function clients.playing(phone: boolean, test: (shown: Shown) -> (), ready: ((pl
 		BlockRenderer.joins, BlockRenderer.later, OverlayRenderer.apart = false, false, nil
 		Teams.LOOKS, Teams.COUNT, UnitSteps.RANKS = 0, 10, 0
 		SettingsMenuDialog.once, MenuFragment.black = false, nil
+		LoadRenderer.stripes = false
 		Logic.updateUnits, Logic.updateBuildings, Logic.updateTeamStats, Effect.spares = nil, nil, nil, nil
 		Logic.updateGraphs, Logic.updateBullets, Logic.updateEffects, Logic.updateAll = nil, nil, nil, nil
 		DrawList.sees, Schematics.room, MapObjectives.drawText = nil, nil, nil

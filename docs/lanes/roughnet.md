@@ -90,6 +90,62 @@ and 49 after one lost snapshot. Now both go to the end of the way in one spacing
 (`net/Steady`: "a client's crowd and its strollers go on as EntityIO has them", nothing lost, one snapshot, two seconds, and the switch turned, in frames of one to three ticks: with even ones each way ends on a frame's edge, and four of the new rules could be
 taken out unseen). The specs of either alone couldn't see it. `tools/mirror crowd=1 steady=4` plays both.
 
-**Not done.** Insects' legs on a server (2 in 100 of `walk`): their feet count, for what drowns and what splashes.
+**In Studio** (the coordinator's run of #734: 400 units, `Steady.FROM` off and on in turns of 7 s, `CrowdUnits.FROM` at 40): units heard 12727 and 12864 against 6829 and 6689, packets 257 against 165, reading 20.9 against 12.1 ms a
+second. Against the server's way half of the places were within 0.46 units and then 0.57, 95 in 100 within 1.37 and 1.53. No unit stopped and jumped. The server's time wasn't measured.
+
+## Step 2: a snapshot of many units is written in three updates (`lane/roughnet-02-parts`, on step 1)
+
+In a brawl step 1 has nothing to pass over, and all of a snapshot still was in one update of six and one frame of twelve. Now a server writes a third of the units (by their ids) in each of three updates, one after
+another (`Connections.PARTS`, `Provider.beginParts`). Each unit goes as often as before and always at the same time of its own round, so what a client shows of it is what it showed before.
+
+- As many parts as there are updates between two snapshots less one, so that they are through before the next. What isn't goes with the next one's first part.
+- Whole, as before: fewer than 60 synced entities (`Connections.PARTS_FROM`), fog, a client without deltas.
+- `Steady` counts by the time of each unit's own last snapshot (`had.at`), and `Game.pace` by the bytes of all parts.
+- Off in `src`. `roblox/server/init.luau` sets 3. Switch: `Connections.PARTS = 1` on the server, at any time.
+
+What a player could see: units that appear or begin to shoot in the very same moment do so within two updates of each other, some 0.07 s, and not in one frame. Where each is doesn't change: it is
+shown as it was one snapshot ago, whenever its own part comes.
+
+As step 1's table, 72 updates, the middle of three runs in turns, both with step 1 (`WAYS=steady,parts`):
+
+| ms | in one update | in three |
+|---|---|---|
+| `crowd`: an update that writes any of it | 32.14 | **27.93** (-13 in 100) |
+| all updates | 26.35 | 26.62 |
+| a client reads what came in a frame | 4.92 | **1.90** (-61) |
+| `hex`: an update that writes any | 10.32 | 9.35 (-9) |
+| all updates | 8.91 | 9.14 |
+| a client reads | 1.31 | 0.50 (-62) |
+| `walk`: an update that writes any | 23.88 | 23.71 (-1) |
+| all updates | 23.19 | 23.77 |
+| a client reads | 1.39 | 0.52 (-63) |
+| `fight`: an update that writes any | 7.23 | 6.92 (-4) |
+| all updates | 6.64 | 6.78 |
+| a client reads | 0.50 | 0.21 (-58) |
+
+**It costs a little**: all updates together are 1 to 3 in 100 longer in these runs, in every scene, since each part has its own packets. It is for the long ones. The world's hash is the same both ways in each scene
+(without `READS=1`: with it the client's units take ids and chances of the same process, and a unit's first snapshot comes in another update).
+
+**What went wrong on the way.** The rules of both steps were taken out one at a time to see a spec fail, and the first such run was worth nothing: one of the specs failed before anything was taken out, so each looked caught.
+Five of step 1's were not. Run the specs on the unchanged code first.
+
+With main as of 383eed746 again: `crowd` 33.30 against 28.96 (all updates 27.54, 27.84), a client reads 5.32 against 1.96; `walk` 26.48 against 25.58 (25.23, 25.62), 1.62 against 0.54.
+
+## What is left, and why the lane stops
+
+With both steps on (`STEADY=60 PARTS=3`), in 100 of an update of two ticks:
+
+| | an update, ms | snapshots | insects' legs | what players send |
+|---|---|---|---|---|
+| `walk` | 31.8 | 3.0 | 2.2 | 0.1 |
+| `crowd` | 32.1 | 4.1 | 1.3 | 0.6 |
+| `hex` | 11.1 | 4.0 | 0 | 2.0 |
+
+`snapshots` has to name `NetServer.writeEntitySnapshotsAll` too, since the later parts aren't written within `NetServer.sync`. All of a snapshot is less than 5 in 100 in each scene now, so nothing that is done to it can take that much off
+an update. The rest of an update is the game. What a client reads is 2 ms in one frame of four in a brawl, and half a millisecond in a crowd that walks.
+
+## Not done
+
+Insects' legs on a server (2 in 100 of `walk`): their feet count, for what drowns and what splashes.
 
 `lane/network-12-lossy` (of another lane, without a pull request) has ways for a bad connection in the same places, `EntityIO.readSync` and `UnitSteps.glide`. Whoever takes it up: a unit that `goesOn` needs none of them.

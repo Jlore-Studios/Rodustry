@@ -5,7 +5,7 @@
 -- with the border and the shadow its font asks for. An image that repeats is an ImageLabel of whole images in a Frame that
 -- clips it. Roblox clips nothing that is turned, so a turned one begins with a whole image, whatever part it is to show.
 --
--- Everything lies in one ScreenGui, side by side, placed from its bottom edge, and a ZIndex is a level. Offsets are whole pixels in Roblox, so a sprite
+-- Everything lies side by side in a ScreenGui, or in that of its layer, placed from its bottom edge, and a ZIndex is a level. Offsets are whole pixels in Roblox, so a sprite
 -- that isn't turned has its edges rounded, each by itself: sprites that touch still do.
 --
 -- Only Roblox Studio can show whether these hold (docs/lanes/ui.md lists them): that an ImageLabel with an ImageRectSize
@@ -25,8 +25,10 @@ local TRIANGLE = 64
 
 -- Texture coordinates that span less than this, in images, span this.
 local NARROWEST = 1 / 1024
--- What the ZIndex of the layers begins at: no level is as high.
+-- What the ZIndex of a layer within another begins at: no level is as high.
 local FRONT = 1000000
+-- How far the ScreenGuis are behind those of whoever builds a place, whose DisplayOrder is 0 or more. No interface has as many layers.
+local BEHIND = 1000
 -- How far one turns before Roblox is told, in degrees by its longer side in pixels: its edge is a quarter of a pixel off at most.
 local TURNS = 0.25 * 360 / math.pi
 -- No sprite is there.
@@ -103,24 +105,25 @@ export type ScreenBackend = typeof(setmetatable(
 ))
 
 ScreenBackend.runs = true
--- The name of a ScreenGui beside the interface's own (apart).
-ScreenBackend.APART = "RodustryPassing"
+-- The name of a layer's ScreenGui.
+ScreenBackend.LAYER = "RodustryLayer"
 
--- order: what the gui is in front of, among other ScreenGuis.
-function ScreenBackend.new(assets: Assets.Assets, parent: Instance, order: number?): ScreenBackend
+local function newGui(order: number): ScreenGui
 	local gui = Instance.new("ScreenGui")
-	gui.Name = "Rodustry"
 	gui.ResetOnSpawn = false
 	-- The game's screen is all of the window: its margins keep clear of Roblox's own buttons (HostGraphics).
 	gui.ScreenInsets = Enum.ScreenInsets.None
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-	gui.DisplayOrder = order or 0
-	gui.Parent = parent
+	gui.DisplayOrder = order
+	return gui
+end
+
+local function wrap(assets: Assets.Assets, gui: ScreenGui | Frame, whole: any): ScreenBackend
 	return setmetatable({
 		assets = assets,
-		gui = gui :: ScreenGui | Frame,
-		whole = nil :: any,
-		seen = true,
+		gui = gui,
+		whole = whole,
+		seen = whole == nil,
 		order = 0,
 		slidX = 0,
 		slidY = 0,
@@ -130,9 +133,30 @@ function ScreenBackend.new(assets: Assets.Assets, parent: Instance, order: numbe
 	}, ScreenBackend)
 end
 
--- One whose sprites are in a frame of their own as large as the screen: they come and go together, before and behind the others.
--- What isn't in a frame is behind them all.
+-- order: what the gui is in front of, among other interfaces of the game's.
+function ScreenBackend.new(assets: Assets.Assets, parent: Instance, order: number?): ScreenBackend
+	local gui = newGui((order or 0) - BEHIND)
+	gui.Name = "Rodustry"
+	gui.Parent = parent
+	return wrap(assets, gui, nil)
+end
+
+-- One whose sprites come and go together, before and behind the others. What isn't in a layer is behind them all.
+--
+-- It is a ScreenGui beside the interface's. Roblox lays out a whole ScreenGui again when anything in it goes, moves or hides, and what is hidden counts as
+-- much as what isn't: so each layer has only itself laid out. One that isn't seen is switched off, which costs nothing, and then it isn't laid out
+-- at all, while to take it out by its parent takes 0.2 ms for each object in it.
+--
+-- A layer within a layer is a frame in it, which lies among its sprites (lift) and moves as a whole (slide).
 function ScreenBackend.layer(self: ScreenBackend): ScreenBackend
+	if self.whole == nil then
+		local own = self.gui :: ScreenGui
+		local gui = newGui(own.DisplayOrder + 1)
+		gui.Name = ScreenBackend.LAYER
+		gui.Enabled = false
+		gui.Parent = own.Parent
+		return wrap(self.assets, gui, self)
+	end
 	local frame = Instance.new("Frame")
 	frame.Name = "Layer"
 	frame.BackgroundTransparency = 1
@@ -140,48 +164,27 @@ function ScreenBackend.layer(self: ScreenBackend): ScreenBackend
 	frame.Size = UDim2.fromScale(1, 1)
 	frame.Visible = false
 	frame.Parent = self.gui
-	return setmetatable({
-		assets = self.assets,
-		gui = frame :: ScreenGui | Frame,
-		whole = self :: any,
-		seen = false,
-		order = 0,
-		slidX = 0,
-		slidY = 0,
-		triangle = nil :: Content?,
-		triangleMade = false,
-		changed = {},
-	}, ScreenBackend)
-end
-
--- One with a ScreenGui of its own beside this one's, like it in all but its name, for a picture of thousands of sprites that will be over (close).
-function ScreenBackend.apart(self: ScreenBackend): ScreenBackend
-	local gui = self.gui :: ScreenGui
-	local one = ScreenBackend.new(self.assets, gui.Parent :: Instance, gui.DisplayOrder)
-	local beside = one.gui :: ScreenGui
-	beside.Name = ScreenBackend.APART
-	-- They have the triangle's image together.
-	one.whole = self
-	return one
-end
-
--- Its picture is over. Roblox lays out a whole ScreenGui again when anything in it goes, moves or hides, and what is hidden counts as much as what isn't,
--- but never one that is switched off, and to switch it off costs nothing. To take 19,500 sprites out of the game by their parent took 3.7 seconds.
--- Now its sprites can be destroyed, some in each frame, and then what they were in (destroyLayer).
-function ScreenBackend.close(self: ScreenBackend)
-	(self.gui :: ScreenGui).Enabled = false
+	return wrap(self.assets, frame, self)
 end
 
 -- Whether a layer is seen, and which of them it is, from the back.
 function ScreenBackend.stack(self: ScreenBackend, visible: boolean, order: number)
-	local frame = self.gui :: Frame
+	local gui, within = self.gui, self.whole.whole ~= nil
 	if self.seen ~= visible then
 		self.seen = visible
-		frame.Visible = visible
+		if within then
+			(gui :: Frame).Visible = visible
+		else
+			(gui :: ScreenGui).Enabled = visible
+		end
 	end
 	if self.order ~= order then
 		self.order = order
-		frame.ZIndex = FRONT + order
+		if within then
+			(gui :: Frame).ZIndex = FRONT + order
+		else
+			(gui :: ScreenGui).DisplayOrder = self.whole.gui.DisplayOrder + 1 + order
+		end
 	end
 end
 
@@ -193,7 +196,7 @@ function ScreenBackend.lift(self: ScreenBackend, level: number)
 	end
 end
 
--- Moves a layer with all that is in it, in whole pixels to the right and up.
+-- Moves such a one with all that is in it, in whole pixels to the right and up.
 function ScreenBackend.slide(self: ScreenBackend, x: number, y: number)
 	if self.slidX ~= x or self.slidY ~= y then
 		self.slidX, self.slidY = x, y;
@@ -201,7 +204,7 @@ function ScreenBackend.slide(self: ScreenBackend, x: number, y: number)
 	end
 end
 
--- Of a layer, or one apart, whose sprites are destroyed.
+-- Of a layer whose sprites are destroyed: with 9,700 of them in it this took Roblox 1.1 seconds.
 function ScreenBackend.destroyLayer(self: ScreenBackend)
 	self.gui:Destroy()
 end

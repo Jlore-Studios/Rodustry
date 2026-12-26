@@ -17,6 +17,7 @@ local serving = require("./serving")
 local Time = require("../../src/core/arc/util/Time") :: any
 local UI = require("../../src/core/core/UI") :: any
 local Vars = require("../../src/core/Vars") :: any
+local guis = require("./guis")
 
 local picture, differs = pictures.of, pictures.differs
 
@@ -29,8 +30,8 @@ local function strays(player: players.Player): number
 		end
 	end
 	local count = 0
-	for _, object in (player.parent :: any):FindFirstChild("Rodustry"):GetChildren() do
-		if object.Name == "Layer" and object.Visible and not shows[object] then
+	for _, object in guis.of(player.parent):GetChildren() do
+		if object.Name == "Layer" and object.Visible and not shows[object.gui] then
 			count += 1
 		end
 	end

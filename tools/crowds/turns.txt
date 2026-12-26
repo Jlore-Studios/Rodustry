@@ -1,0 +1,139 @@
+-- For tools/play: the ways to draw a crowd by turns within one game, so that nothing but the way differs. SCENE is the script that makes the crowd,
+-- tools/crowds/wave.txt without it, WAYS which of those below, ROUNDS how many rounds (8) and TURN how many frames each has in a round (24).
+-- `FRAME=1 MODE=towerDefense WINDOW=911x416 sh tools/play/run.sh tools/crowds/turns.txt` prints, for each way, ms of script a frame, its part of the
+-- first one's in each round, and what Roblox was told a frame (docs/lanes/roughsprites.md). ALL=1 follows a crowd that flies too.
+env.QUIET = "1"
+include(env.SCENE or "tools/crowds/wave.txt")
+local meter = load("tools/frame/meter")
+local Wholes = load("src/view/Wholes")
+local Herd = load("roblox/client/render/Herd")
+-- At once.
+Wholes.STEP, Wholes.always = 1, true
+local WAYS = {
+	exact = function()
+		Wholes.on = false
+	end,
+	wholes = function()
+		Wholes.on, Herd.STILL = true, 2
+	end,
+	-- The same, with each where it is.
+	told = function()
+		Wholes.on, Herd.STILL = true, 0.125
+	end,
+	far = function()
+		Wholes.on, Herd.STILL = true, 3
+	end,
+}
+local names = string.split(env.WAYS or "exact,wholes", ",")
+local frames, rounds = tonumber(env.TURN or "24"), tonumber(env.ROUNDS or "8")
+local sums, told, ratios, lengths = {}, {}, {}, {}
+for _, name in names do
+	sums[name], told[name], ratios[name], lengths[name] = 0, {}, {}, {}
+end
+-- The crowd walks on, so the camera goes where most of them are: the middle one's place, each way.
+local function follow()
+	local xs, ys = {}, {}
+	for _, unit in Groups.unit do
+		if unit.baseRotation ~= nil or env.ALL ~= nil then
+			table.insert(xs, unit.x)
+			table.insert(ys, unit.y)
+		end
+	end
+	table.sort(xs)
+	table.sort(ys)
+	look(xs[#xs // 2 + 1] / 8, ys[#ys // 2 + 1] / 8, tonumber(env.ZOOM or "0.75"))
+	play(10)
+end
+-- What the last way needs is made meanwhile.
+WAYS[names[#names]]()
+follow()
+play(tonumber(env.SETTLE or "120"))
+local seen = 0
+for round = 1, rounds do
+	local took = {}
+	follow()
+	local at = Core.camera
+	for _, unit in Groups.unit do
+		if math.abs(unit.x - at.position.x) < at.width / 2 and math.abs(unit.y - at.position.y) < at.height / 2 then
+			seen += 1 / rounds
+		end
+	end
+	for i = 1, #names do
+		-- The order turns too, so that none gains by where it is in a round.
+		local name = names[(i + round) % #names + 1]
+		WAYS[name]()
+		play(4)
+		local all, own, before, was = 0, told[name], meter.frame, table.clone(meter.told)
+		meter.frame = function(seconds)
+			all += seconds
+			table.insert(lengths[name], seconds * 1000)
+		end
+		play(frames)
+		meter.frame = before
+		for what, n in meter.told do
+			own[what] = (own[what] or 0) + n - (was[what] or 0)
+		end
+		took[name] = all / frames * 1000
+		sums[name] += took[name]
+	end
+	for _, name in names do
+		table.insert(ratios[name], took[name] / took[names[1]])
+	end
+end
+print(string.format("TURNS %.0f of %d units in view, %.2f pixels a unit", seen, Groups.unit:size(), Vars.renderer.camerascale))
+local whats = {}
+if env.WHO ~= nil then
+	-- What moves with the last way, by what it shows.
+	local PartBackend = load("roblox/client/render/PartBackend")
+	WAYS[names[#names]]()
+	play(8)
+	local move, by = PartBackend.move, {}
+	PartBackend.move = function(own, sprites, placements, count)
+		for i = 1, count do
+			local look = sprites[i].look
+			local what = if look.cells then `a cell of {tostring(look.object.Size and look.object.Size.X)}x{tostring(look.object.Size and look.object.Size.Y)}` else look.image or look.kind
+			by[what] = (by[what] or 0) + 1
+		end
+		return move(own, sprites, placements, count)
+	end
+	play(60)
+	PartBackend.move = move
+	local list = {}
+	for what in by do
+		table.insert(list, what)
+	end
+	table.sort(list, function(a, b)
+		return by[a] > by[b]
+	end)
+	for i = 1, math.min(#list, 25) do
+		print(string.format("WHO %7.1f  %s", by[list[i]] / 60, list[i]))
+	end
+end
+for _, name in names do
+	table.sort(ratios[name])
+	local list = {}
+	for _, ratio in ratios[name] do
+		table.insert(list, string.format("%.2f", ratio))
+	end
+	print(string.format("TURNS %-10s %6.2f ms, the middle ratio %.3f of %s", name, sums[name] / rounds, ratios[name][(rounds + 1) // 2], table.concat(list, " ")))
+	local each = lengths[name]
+	table.sort(each)
+	print(string.format("TURNS %-10s 95 in 100 within %.2f ms, 99 within %.2f, the longest %.2f", name, each[math.ceil(#each * 0.95)], each[math.ceil(#each * 0.99)], each[#each]))
+	for what in told[name] do
+		if table.find(whats, what) == nil then
+			table.insert(whats, what)
+		end
+	end
+end
+table.sort(whats)
+for _, what in whats do
+	local line, most = "", 0
+	for _, name in names do
+		local n = (told[name][what] or 0) / frames / rounds
+		most = math.max(most, n)
+		line ..= string.format("%9.1f", n)
+	end
+	if most >= 1 then
+		print(`TOLD {line}  {what}`)
+	end
+end

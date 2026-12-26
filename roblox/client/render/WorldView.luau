@@ -45,6 +45,8 @@ local Sheets = require(rodustry:WaitForChild("view"):WaitForChild("Sheets")) :: 
 local Coming = require(rodustry:WaitForChild("view"):WaitForChild("Coming")) :: any
 local Strides = require(rodustry:WaitForChild("view"):WaitForChild("Strides")) :: any
 
+local Wholes = require(rodustry:WaitForChild("view"):WaitForChild("Wholes")) :: any
+
 local WorldView = {}
 WorldView.__index = WorldView
 
@@ -120,6 +122,7 @@ export type WorldView = typeof(setmetatable(
 		-- For what keeps units' pictures, which has their legs and a crowd's bodies by these (Pictures.strides, Pictures.bodies).
 		strides: any,
 		bodies: any,
+		wholes: any,
 		-- Which of those are made before they are seen.
 		coming: any,
 	},
@@ -231,6 +234,7 @@ function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ()
 		bursts = Bursts.new(Cells.make),
 		strides = Strides.new(sheets),
 		bodies = Bodies.new(sheets),
+		wholes = Wholes.new(sheets),
 		coming = nil :: any,
 	}
 	self.coming = Coming.new(self.strides, self.bodies)

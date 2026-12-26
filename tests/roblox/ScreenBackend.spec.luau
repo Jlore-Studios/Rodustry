@@ -691,6 +691,10 @@ local tests = {
 		local label, theirs = roblox.Instance.new("TextLabel"), roblox.Instance.new("TextLabel")
 		label.TextSize, theirs.TextSize = 20, 20
 		label.Parent, theirs.Parent = root, other
+		-- A layer has a gui of its own.
+		local layer, within = roblox.Instance.new("ScreenGui"), roblox.Instance.new("TextLabel")
+		layer.Name, layer.Parent = "RodustryLayer", parent
+		within.TextSize, within.Parent = 20, layer
 		TextSize.follow(parent)
 		for i, name in { "Large", "Larger", "Largest", "Medium" } do
 			gui.PreferredTextSize = { Name = name }
@@ -702,6 +706,7 @@ local tests = {
 			assert.near(face.advance(65 + i, 20), 12, 1e-4)
 			assert.near(faces(world).text(roblox.Enum.Font.Michroma).advance(65, 20), 12, 1e-4)
 			assert.near(shown(label.TextSize), 20, 0.05, name)
+			assert.near(shown(within.TextSize), 20, 0.05, name)
 			assert.equal(theirs.TextSize, 20)
 			assert.truthy(TextSize.of(1000) >= 100)
 			assert.truthy(TextSize.of(1) >= 0)

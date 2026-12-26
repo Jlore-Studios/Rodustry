@@ -19,11 +19,13 @@
 -- SETTLE  updates before the scene is given out: 60
 -- STEADY  from how many units on some are passed over (src/net/Steady.FROM), or none are
 --
+-- PARTS   in how many parts each snapshot is written (Connections.PARTS)
 -- READS   1: the first client reads what it is sent of units, into units that are in no world (reads)
 --
 -- What a client would do is done in `client`, whose time isn't a server's: take it off.
 local process = require("@lune/process") :: any
 local Api = require("../../src/api")
+local Connections: any = require("../../src/api/Connections")
 local DataInputStream: any = require("../../src/core/java/DataInputStream")
 local EntityDeltas = require("../../src/net/EntityDeltas")
 local EntityIO: any = require("../../src/core/entities/EntityIO")
@@ -333,6 +335,7 @@ return table.freeze({
 	warm = 0,
 	start = function(_seed: number): any
 		Steady.FROM = number("STEADY", Steady.FROM)
+		Connections.PARTS = number("PARTS", Connections.PARTS)
 		world = start()
 		for _ = 1, SETTLE do
 			act()
