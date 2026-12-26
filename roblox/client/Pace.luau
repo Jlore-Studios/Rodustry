@@ -25,8 +25,9 @@
 --
 --   pace:hurry()              the player pressed something: the game has all of its budget until the frame that hears it is over
 --   pace.eager                whether it has that now anyway. The host sets it
---   pace.died                 what is to be done after Roblox ended a frame's thread, as it does with one that runs for many seconds
---                             ("Script timeout"): nothing in the thread can catch that. The next one begins all the same. The host sets it
+--   pace.died                 what is to be done after Roblox ended a frame, as it does with one that runs for many seconds ("Script
+--                             timeout"). Whatever catches that has no time left either, so what is to be done after a frame that failed
+--                             is done before the next one, which begins all the same. The host sets it
 local Breaks = require("./Breaks")
 local Share = require("./Share")
 
@@ -90,6 +91,8 @@ export type Pace = typeof(setmetatable(
 		share: Share.Share,
 		used: number,
 		ended: number,
+		-- Whether a frame began and didn't come to its end.
+		broken: boolean,
 		-- Whether a press waits to be heard, or its frame is under way.
 		hurries: "asked" | "heard" | nil,
 		eager: (() -> boolean)?,
@@ -127,6 +130,7 @@ function Pace.new(run: (seconds: number) -> (), between: (seconds: number, at: n
 		share = Share.new(),
 		used = 0,
 		ended = 0,
+		broken = false,
 		hurries = nil :: any,
 		eager = nil :: any,
 		died = nil :: any,
@@ -192,9 +196,9 @@ function Pace.step(self: Pace, seconds: number)
 	self.time += seconds
 	self.seconds = seconds
 	self.sliced = Pace.BUDGET ~= math.huge
-	if self.thread ~= nil and coroutine.status(self.thread) == "dead" then
-		-- A frame that is over has said so (frame). This one can't have.
-		self.thread, self.hurries = nil, nil
+	if if self.thread ~= nil then coroutine.status(self.thread) == "dead" else self.broken then
+		-- A frame that is over has said so (frame). This one can't have, or what it runs failed too as it saw to its fault.
+		self.thread, self.hurries, self.broken = nil, nil, false
 		if self.died ~= nil then
 			self.died()
 		end
@@ -282,7 +286,10 @@ function Pace.frame(self: Pace)
 		self.hurries = "heard"
 	end
 	Breaks.begin()
+	-- Said before, since there may be no time to say it after.
+	self.broken = true
 	local ok, fault = xpcall(self.run :: (number) -> any, traced, seconds - left)
+	self.broken = not ok
 	-- Whatever went wrong, the next one begins.
 	self.thread = nil
 	if self.hurries == "heard" then
