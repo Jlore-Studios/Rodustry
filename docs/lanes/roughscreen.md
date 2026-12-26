@@ -73,7 +73,8 @@ the crowd there, with 50 of the game's frames a second, stay at 0.
 
 ## Step 3: a dialog that only stands there
 
-(Step 2 is the small map's picture after a landing, which is exact: [arrive.md](arrive.md).)
+(Step 2 is the small map's picture after a landing, which is exact: [arrive.md](arrive.md). In Studio the coordinator had sector 27's whole map
+painted in 611 ms for 893, all 360,000 tiles the same.)
 
 Until now a dialog that was up had the whole interface in every frame, at any load: 3.7 ms of the 8.4 of a fight's frame with the database open, 2.6 of 7.1 with the settings. At steps 1 and 2 it now has the passes that
 the rest of the interface has, 15 and 10 a second, as long as nothing happens in it. It has every frame, as before, in the frame of any of these and for half a second (`BRISK`) after it: a press, the pointer that moves

@@ -204,10 +204,10 @@ tests["a dialog that stands there is drawn ten times a second, and in every fram
 		shown.frame(20)
 		assert.truthy(turns(60) <= 60 // 6 + 1, "it stands again")
 		-- Something that is never done, as a planet.
-		local pane = hud:find(Vars.ui.settings)
-		pane.restless = true
+		local dialog = hud:find(Vars.ui.settings)
+		dialog.restless = true
 		assert.equal(turns(1), 1, "what turns by itself")
-		pane.restless = false
+		dialog.restless = false
 		shown.frame(BRISK + 10)
 		assert.truthy(turns(30) <= 30 // 6 + 1, "it is done")
 		assert.equal(hud.eased, true)
