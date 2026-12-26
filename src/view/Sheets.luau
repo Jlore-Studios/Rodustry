@@ -454,13 +454,15 @@ end
 
 -- Paints cells into an image, and gives `asked` the sheet once it can be shown. What that needs is taken from ALL at once. There is no sheet if
 -- a cell would go further than `furthest`, or it would be too large. `masks` are those that are masks (unmask), by their numbers.
+-- sharpest: how many pixels a unit has at most, if that is less than SHARPEST.
 function Sheets.bake(
 	self: Sheets,
 	cells: { { Piece } },
 	furthest: number,
 	name: string,
 	asked: Asked,
-	masks: { [number]: boolean }?
+	masks: { [number]: boolean }?,
+	sharpest: number?
 )
 	local reach = 0
 	for _, pieces in cells do
@@ -477,7 +479,7 @@ function Sheets.bake(
 			end
 		end
 	end
-	local side, across, rows, sharp = 0, nil :: number?, 0, SHARPEST
+	local side, across, rows, sharp = 0, nil :: number?, 0, sharpest or SHARPEST
 	while across == nil do
 		if sharp < LEAST then
 			return

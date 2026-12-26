@@ -1,0 +1,294 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- The units of a large crowd that are one sprite each (src/view/Wholes), on the screen. SpriteFrame gives any other sprite of a frame the one that was
+-- as far down its pool in the last one, so when a unit comes into view or leaves it, all after it change places, and all are told anew. Here a unit
+-- keeps its sprite for as long as it is seen, and that is told as little as can be:
+--
+--   where it is      once it is off by STILL of the screen's pixels, or turned by STILL_TURN degrees. Then it goes to where the unit is, so what it
+--                    is off never adds up. Between two pictures too (glide)
+--   its level        never: the whole crowd has so many (TALL), and each sprite one of them for good. So of two units that touch the same one is
+--                    always on top
+--
+-- Only what can be off by so little is here. The player's own unit isn't (Pictures).
+local Backend = require("./Backend")
+
+local Herd = {}
+Herd.__index = Herd
+
+-- How far a sprite may be from its unit, in the screen's pixels, and how far it may be turned from it, in degrees. A host may set them.
+Herd.STILL, Herd.STILL_TURN = 2, 3
+-- How many levels a crowd has.
+local TALL = 32
+Herd.TALL = TALL
+-- For how many frames one that no unit has is kept.
+local KEEP = 600
+
+export type Slot = {
+	sprite: Backend.Sprite,
+	-- Its own number, for its level.
+	number: number,
+	unit: any,
+	-- The frame that had it last.
+	seen: number,
+	x: number,
+	y: number,
+	level: number,
+	rotation: number,
+	region: any,
+	color: number,
+	width: number,
+	height: number,
+}
+
+-- The sprites of a sheet: those that a unit has, by it and in no order, and the others, which are hidden.
+type Pen = { look: Backend.Look, of: { [any]: Slot }, all: { Slot }, free: { Slot }, seen: number, idle: number }
+
+export type Herd = typeof(setmetatable(
+	{} :: {
+		backend: Backend.Backend,
+		pens: { [any]: Pen },
+		order: { Pen },
+		-- The last picture that had some.
+		shown: number,
+		number: number,
+		-- What moves.
+		moved: { Backend.Sprite },
+		placements: { number },
+		moves: number,
+		-- By the number that a unit has in the list that is shown.
+		sole: { [number]: Slot },
+		-- STILL in the list's units.
+		still: number,
+	},
+	Herd
+))
+
+function Herd.new(backend: Backend.Backend): Herd
+	return setmetatable({
+		backend = backend,
+		pens = {} :: any,
+		order = {},
+		shown = 0,
+		number = 0,
+		moved = {},
+		placements = {},
+		moves = 0,
+		sole = {},
+		still = 0,
+	}, Herd)
+end
+
+-- Before each picture that has some. frame: its number. pixels: how many of the screen's go to one of the list's units.
+function Herd.begin(self: Herd, frame: number, pixels: number)
+	self.shown = frame
+	self.moves = 0
+	self.still = Herd.STILL / pixels
+	table.clear(self.sole)
+end
+
+local function penOf(self: Herd, texture: any): Pen
+	local pen = self.pens[texture.object]
+	if pen == nil then
+		pen = {
+			look = { kind = "image", object = texture.object, u = 0, v = 0, u2 = 1, v2 = 1, cells = true } :: Backend.Look,
+			of = {} :: any,
+			all = {},
+			free = {},
+			seen = 0,
+			idle = 0,
+		}
+		self.pens[texture.object] = pen
+		table.insert(self.order, pen)
+	end
+	return pen
+end
+
+-- Shows a file (DrawList.File) of units, whose numbers go by `entities`, on the levels from `base`: those whose middle is in the box or so near it that
+-- they reach into it. At most `left` sprites are made. Returns how many of those are left, and whether one had to wait.
+function Herd.show(
+	self: Herd,
+	file: any,
+	entities: { any },
+	base: number,
+	left: number,
+	bottom: number,
+	right: number,
+	top: number,
+	may: number
+): (number, boolean)
+	local backend, frame, still, turnStill = self.backend, self.shown, self.still, Herd.STILL_TURN
+	local moved, placements, moves, sole = self.moved, self.placements, self.moves, self.sole
+	local regions, xs, ys, turns = file.regions, file.xs, file.ys, file.turns
+	local colors, owners = file.colors, file.owners
+	local waits = false
+	for n = 1, file.runs do
+		local from, to = file.starts[n], if n < file.runs then file.starts[n + 1] - 1 else file.count
+		local width, height, reach = file.widths[n], file.heights[n], file.reaches[n]
+		local least, most, lowest, highest = left - reach, right + reach, bottom - reach, top + reach
+		local pen = penOf(self, regions[from].texture)
+		local of, seen = pen.of, 0
+		for i = from, to do
+			local x, y = xs[i], ys[i]
+			if not (x >= least and x <= most and y >= lowest and y <= highest) then
+				continue
+			end
+			local owner = owners[i]
+			local unit = entities[owner]
+			local slot = of[unit]
+			local fresh = slot == nil
+			if fresh then
+				slot = table.remove(pen.free) :: any
+				if slot == nil then
+					if may <= 0 then
+						waits = true
+						continue
+					end
+					may -= 1
+					self.number += 1
+					slot = {
+						sprite = backend:create(pen.look),
+						number = self.number,
+						unit = unit,
+						seen = 0,
+						x = 0,
+						y = 0,
+						level = 0,
+						rotation = 0,
+						region = nil,
+						color = -1,
+						width = -1,
+						height = -1,
+					}
+				end
+				slot.unit = unit
+				of[unit] = slot
+				table.insert(pen.all, slot)
+			end
+			seen += 1
+			slot.seen, sole[owner] = frame, slot
+			if slot.width ~= width or slot.height ~= height then
+				slot.width, slot.height = width, height
+				backend:setSize(slot.sprite, width, height)
+			end
+			local color, region = colors[i], regions[i]
+			if slot.color ~= color then
+				slot.color = color
+				backend:setColor(
+					slot.sprite,
+					color % 256 / 255,
+					color // 256 % 256 / 255,
+					color // 65536 % 256 / 255,
+					color // 16777216 / 254
+				)
+			end
+			if slot.region ~= region then
+				slot.region = region
+				backend:setPart(slot.sprite, region.u, region.v, region.u2, region.v2)
+			end
+			local level, turn = base + slot.number % TALL, turns[i] % 360
+			local dx, dy, turned = x - slot.x, y - slot.y, turn - slot.rotation
+			if
+				dx > still
+				or dx < -still
+				or dy > still
+				or dy < -still
+				or ((turned > turnStill or turned < -turnStill) and turned < 360 - turnStill and turned > turnStill - 360)
+				or slot.level ~= level
+				or fresh
+			then
+				slot.x, slot.y, slot.level, slot.rotation = x, y, level, turn
+				moves += 1
+				moved[moves] = slot.sprite
+				local at = moves * 4
+				placements[at - 3], placements[at - 2], placements[at - 1], placements[at] = x, y, level, turn
+			end
+		end
+		pen.seen += seen
+	end
+	self.moves = moves
+	return may, waits
+end
+
+-- After each picture: what no unit in it has goes, and what moved is sent there.
+function Herd.finish(self: Herd, frame: number)
+	local backend = self.backend
+	if self.shown ~= frame then
+		self.moves = 0
+		table.clear(self.sole)
+	end
+	for _, pen in self.order do
+		local all, free = pen.all, pen.free
+		if pen.seen < #all then
+			local gone: { Backend.Sprite } = {}
+			for n = #all, 1, -1 do
+				local slot = all[n]
+				if slot.seen ~= frame then
+					if pen.of[slot.unit] == slot then
+						pen.of[slot.unit] = nil
+					end
+					slot.unit = nil
+					all[n] = all[#all]
+					all[#all] = nil
+					table.insert(free, slot)
+					table.insert(gone, slot.sprite)
+				end
+			end
+			local hideAll = backend.hideAll
+			if hideAll ~= nil then
+				hideAll(backend, gone, #gone)
+			else
+				for _, sprite in gone do
+					backend:hide(sprite)
+				end
+			end
+		end
+		pen.seen = 0
+		pen.idle = if #free > 0 then pen.idle + 1 else 0
+		if pen.idle > KEEP then
+			pen.idle = 0
+			for _, slot in free do
+				backend:destroy(slot.sprite)
+			end
+			table.clear(free)
+			-- Its last frame may have one of them.
+			table.clear(self.moved)
+		end
+	end
+	for n = #self.order, 1, -1 do
+		local pen = self.order[n]
+		if #pen.all == 0 and #pen.free == 0 then
+			table.remove(self.order, n)
+			self.pens[pen.look.object] = nil
+		end
+	end
+	if self.moves > 0 then
+		backend:move(self.moved, self.placements, self.moves)
+	end
+end
+
+-- How many sprites there are.
+function Herd.count(self: Herd): number
+	local count = 0
+	for _, pen in self.order do
+		count += #pen.all + #pen.free
+	end
+	return count
+end
+
+function Herd.destroy(self: Herd)
+	for _, pen in self.order do
+		for _, slot in pen.all do
+			self.backend:destroy(slot.sprite)
+		end
+		for _, slot in pen.free do
+			self.backend:destroy(slot.sprite)
+		end
+	end
+	table.clear(self.order)
+	table.clear(self.pens)
+	table.clear(self.sole)
+	table.clear(self.moved)
+	self.moves = 0
+end
+
+return Herd

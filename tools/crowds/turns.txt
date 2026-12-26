@@ -2,16 +2,26 @@
 -- tools/crowds/wave.txt without it, WAYS which of those below, ROUNDS how many rounds (8) and TURN how many frames each has in a round (24).
 -- `FRAME=1 MODE=towerDefense WINDOW=911x416 sh tools/play/run.sh tools/crowds/turns.txt` prints, for each way, ms of script a frame, its part of the
 -- first one's in each round, and what Roblox was told a frame (docs/lanes/roughsprites.md).
-measure = function() end
+env.QUIET = "1"
 include(env.SCENE or "tools/crowds/wave.txt")
 local meter = load("tools/frame/meter")
 local Wholes = load("src/view/Wholes")
+local Herd = load("roblox/client/render/Herd")
+-- At once.
+Wholes.STEP, Wholes.always = 1, true
 local WAYS = {
 	exact = function()
 		Wholes.on = false
 	end,
 	wholes = function()
-		Wholes.on = true
+		Wholes.on, Herd.STILL = true, 2
+	end,
+	-- The same, with each where it is.
+	told = function()
+		Wholes.on, Herd.STILL = true, 0.125
+	end,
+	far = function()
+		Wholes.on, Herd.STILL = true, 3
 	end,
 }
 local names = string.split(env.WAYS or "exact,wholes", ",")

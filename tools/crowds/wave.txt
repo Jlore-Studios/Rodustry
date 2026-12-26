@@ -75,4 +75,6 @@ for _, unit in Groups.unit do
 	end
 end
 print(`WAVE {Groups.unit:size()} units, {seen} in view, {Groups.bullet:size()} bullets, {Groups.effect:size()} effects`)
-measure("the wave", 120)
+if env.QUIET == nil then
+	measure("the wave", 120)
+end

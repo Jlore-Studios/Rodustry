@@ -28,6 +28,7 @@
 -- step gives another table or its level changes. What isn't on the screen of it is made too: the camera moves. But one
 -- whose step names no place in the world (spot), as the menu's background, is cut to what is seen, and stays.
 local Backend = require("./Backend")
+local Herd = require("./Herd")
 local Levels = require("./Levels")
 local Shapes = require("./Shapes")
 local Shields = require("./Shields")
@@ -383,6 +384,8 @@ export type SpriteFrame = typeof(setmetatable(
 		-- How far each goes in a glide.
 		wentX: { number },
 		wentY: { number },
+		-- The units that are one sprite each, once there were any.
+		herd: Herd.Herd?,
 		-- How far outside the frame's box sprites are shown too.
 		beside: number,
 		triangles: { Shapes.RightTriangle },
@@ -482,6 +485,7 @@ local CUTS = 1
 -- How many parts of a texture have pools, sprites and white images of their own. A region that is cut elsewhere in each frame, as the top of
 -- a payload conveyor, would have new ones in each. From here on all parts share a pool, and each sprite is told its own (Look.cuts).
 local PARTS = 16
+local NONE: { [number]: Herd.Slot } = table.freeze({}) :: any
 -- A group shows what is in it.
 local GROUP: Backend.Look = table.freeze({ kind = "image", u = 0, v = 0, u2 = 1, v2 = 1 }) :: any
 -- A sprite's bytes in the draw list's data, which DrawList.luau lays out. Reading them here is several calls less for each.
@@ -539,6 +543,7 @@ function SpriteFrame.new(backend: Backend.Backend, options: Options?): SpriteFra
 		entityY = {},
 		wentX = {},
 		wentY = {},
+		herd = nil :: Herd.Herd?,
 		beside = 0,
 		triangles = {},
 		edge = 0,
@@ -2175,6 +2180,11 @@ function SpriteFrame.glide(self: SpriteFrame, xs: { number }?, ys: { number }?)
 	local entities, fromX, fromY, still = self.entities, self.entityX, self.entityY, self.still
 	local ways, ups = self.wentX, self.wentY
 	local went = false
+	local herd = self.herd
+	local sole: { [number]: Herd.Slot } = if herd ~= nil then herd.sole else NONE
+	local herdStill = if herd ~= nil then herd.still else 0
+	local moved, placements = self.moved, self.placements
+	local moves, at = 0, 0
 	for n = 1, self.entityCount do
 		local x, y
 		if xs ~= nil and ys ~= nil then
@@ -2182,6 +2192,24 @@ function SpriteFrame.glide(self: SpriteFrame, xs: { number }?, ys: { number }?)
 		else
 			local entity = entities[n]
 			x, y = entity.x, entity.y
+		end
+		local slot = sole[n]
+		if slot ~= nil then
+			-- One of a large crowd stays where it is until it is far enough from there, and so does what lies over it.
+			local dx, dy = x - slot.x, y - slot.y
+			if (dx > herdStill or dx < -herdStill or dy > herdStill or dy < -herdStill) and (dx + dy) * 0 == 0 then
+				slot.x, slot.y = x, y
+				ways[n], ups[n], went = x - fromX[n], y - fromY[n], true
+				fromX[n], fromY[n] = x, y
+				moves += 1
+				moved[moves] = slot.sprite
+				placements[at + 1], placements[at + 2], placements[at + 3], placements[at + 4] =
+					x, y, slot.level, slot.rotation
+				at += 4
+			else
+				ways[n], ups[n] = 0, 0
+			end
+			continue
 		end
 		local dx, dy = x - fromX[n], y - fromY[n]
 		if dx > still or dx < -still or dy > still or dy < -still then
@@ -2195,8 +2223,7 @@ function SpriteFrame.glide(self: SpriteFrame, xs: { number }?, ys: { number }?)
 	if not went then
 		return
 	end
-	local slots, by, moved, placements = self.ownedSlots, self.ownedBy, self.moved, self.placements
-	local moves, at = 0, 0
+	local slots, by = self.ownedSlots, self.ownedBy
 	for _, shot in self.shotOrder do
 		local dx, dy = ways[shot.owner] or 0, ups[shot.owner] or 0
 		if (dx ~= 0 or dy ~= 0) and (dx + dy) * 0 == 0 then
@@ -3007,6 +3034,31 @@ local function showFile(self: SpriteFrame, file: any, left: number, bottom: numb
 	self.moves, self.ownedCount = moves, owned
 end
 
+-- Shows a file whose cells are units.
+local function showHerd(
+	self: SpriteFrame,
+	list: any,
+	file: any,
+	left: number,
+	bottom: number,
+	right: number,
+	top: number,
+	pixels: number
+)
+	if file.count == 0 then
+		return
+	end
+	local herd = self.herd or Herd.new(self.backend)
+	self.herd = herd
+	if herd.shown ~= self.frame then
+		herd:begin(self.frame, pixels)
+	end
+	local waits
+	self.left, waits =
+		herd:show(file, list.entities, self.levels:over(Herd.TALL, file.z), left, bottom, right, top, self.left)
+	self.pending = self.pending or waits
+end
+
 -- Shows a list's commands: those in the box, and all steps.
 function run(self: SpriteFrame, list: any, left: number, bottom: number, right: number, top: number, pixels: number)
 	local levels, box = self.levels, self.box
@@ -3227,7 +3279,12 @@ function run(self: SpriteFrame, list: any, left: number, bottom: number, right: 
 					levels:over(nil, self.runLayer, true)
 					self.runLayer = nil
 				end
-				showFile(self, sources[r + 1], left, bottom, right, top)
+				local file = sources[r + 1]
+				if file.whole and self.standing == nil then
+					showHerd(self, list, file, left, bottom, right, top, pixels)
+				else
+					showFile(self, file, left, bottom, right, top)
+				end
 			else
 				local past = self.past
 				self.past = 0
@@ -3437,6 +3494,9 @@ function SpriteFrame.draw(
 
 	if self.moves > 0 then
 		backend:move(self.moved, self.placements, self.moves)
+	end
+	if self.herd ~= nil then
+		self.herd:finish(self.frame)
 	end
 	if self.made < made then
 		-- A frame that moved more than this one left its sprites there, and those that went are among them.
@@ -3953,6 +4013,9 @@ function SpriteFrame.destroy(self: SpriteFrame, spares: boolean?)
 	local destroy: any = if spares then backend.spare or backend.destroy else backend.destroy
 	if self.boards ~= nil then
 		self.boards:destroy()
+	end
+	if self.herd ~= nil then
+		self.herd:destroy()
 	end
 	for _, pool in self.order do
 		for _, slot in pool.slots do

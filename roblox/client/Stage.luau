@@ -40,6 +40,7 @@ local Turrets = require(rodustry:WaitForChild("view"):WaitForChild("Turrets")) :
 local Pictures = require(rodustry:WaitForChild("view"):WaitForChild("Pictures")) :: any
 local Lasers = require(rodustry:WaitForChild("view"):WaitForChild("Lasers")) :: any
 local Space = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitForChild("Space")) :: any
+local Rough = require(rodustry:WaitForChild("view"):WaitForChild("Rough")) :: any
 local DrawList = require(rodustry:WaitForChild("view"):WaitForChild("DrawList")) :: any
 local TextureAtlas = require(graphics:WaitForChild("g2d"):WaitForChild("TextureAtlas")) :: any
 local Time = require(arc:WaitForChild("util"):WaitForChild("Time")) :: any
@@ -394,6 +395,7 @@ function Stage.between(self: Stage, seconds: number, at: number)
 			Slow.cost(not self.rests, pace.cost)
 		end
 		Slow.frame(seconds, typical, apart)
+		Rough.frame(seconds, typical / apart)
 		Longer.frame(apart)
 		Turrets.late = Longer.longest() == Longer.LONGEST
 		if pace ~= nil and pace.longest ~= nil then

@@ -79,6 +79,7 @@ local PowerGraphs = require(view:WaitForChild("PowerGraphs")) :: any
 local DrawList = require(view:WaitForChild("DrawList")) :: any
 local UnitSteps = require(view:WaitForChild("UnitSteps")) :: any
 local Reach = require(view:WaitForChild("Reach")) :: any
+local Wholes = require(view:WaitForChild("Wholes")) :: any
 
 print(`Rodustry client, built on Mindustry {Rodustry.upstream.MINDUSTRY_TAG} by Anuke and contributors`)
 
@@ -184,6 +185,8 @@ FloorRenderer.dynamic, MinimapRenderer.later, Planet.later, EffectsDialog.later 
 FloorRenderer.jumps, WorldView.jumps = true, true
 -- Fewer take longer, and no value took more of the long frames away.
 WorldView.comes = 400
+-- A crowd that is too large for it has each unit as one sprite, and a little off (src/view/Rough).
+Wholes.on = true
 SettingsMenuDialog.once = true
 -- Between two entities that draw, nothing is half done.
 DrawList.sees = function(entity: any): boolean

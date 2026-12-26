@@ -38,6 +38,7 @@ local Num = require("../core/java/Num")
 local Reach = require("./Reach")
 local Rect = require("../core/arc/math/geom/Rect") :: any
 local StatusEffect = require("../core/type/StatusEffect") :: any
+local Rough = require("./Rough")
 local Strides = require("./Strides")
 local Time = require("../core/arc/util/Time") :: any
 local Treads = require("./Treads")
@@ -1041,37 +1042,6 @@ local function open(list: any, z: number, sheet: any): any
 	return file
 end
 
--- Draws all of a crowd with a sprite for each.
-local function drawWhole(list: any, crowd: Crowd, its: any)
-	local kind, units, owners, count, mech = crowd.kind, crowd.units, crowd.owners, crowd.count, crowd.mech
-	local strides, bodies = crowd.strides, crowd.bodies
-	strides.count += count
-	bodies.count += count
-	local z = kind:bodyLayer(units[1])
-	local file = open(list, z, its.sheet)
-	local cells, xs, ys, turns = file.regions, file.xs, file.ys, file.turns
-	local colors, by, n = file.colors, file.owners, file.count
-	local regions, STEPS, TURNS, HURT = its.sheet.regions, Wholes.STEPS, Wholes.TURNS, Wholes.HURT
-	local span, period, plain = its.span, strides.period, DrawList.PLAIN
-	for i = 1, count do
-		local unit = units[i]
-		local rotation = unit.rotation
-		local walked = if mech then unit.walkTime else unit.totalLength
-		if not mech then
-			Treads.sheeted(unit)
-		end
-		n += 1
-		cells[n] = regions[floor((rotation - unit.baseRotation) % span / span * TURNS + 0.5) % TURNS * STEPS + min(
-			floor(walked % period / period * STEPS),
-			STEPS - 1
-		) + 1]
-		xs[n], ys[n], turns[n], by[n] = unit.x, unit.y, rotation - 90, owners[i]
-		local health = unit.health / unit.maxHealth
-		colors[n] = if health >= 1 then plain else HURT[max(1, ceil(health * 4))]
-	end
-	file.count = n
-end
-
 -- Draws all of a crowd, as drawCell does one.
 local function drawCrowd(list: any, crowd: Crowd)
 	local kind, units, owners, count, mech = crowd.kind, crowd.units, crowd.owners, crowd.count, crowd.mech
@@ -1176,6 +1146,68 @@ local function drawCrowd(list: any, crowd: Crowd)
 	under.count, over.count = n, m
 end
 
+-- Draws all of a crowd with a sprite for each.
+local function drawWhole(list: any, crowd: Crowd, its: any)
+	local kind, units, owners, count, mech = crowd.kind, crowd.units, crowd.owners, crowd.count, crowd.mech
+	local strides, bodies = crowd.strides, crowd.bodies
+	local z = kind:bodyLayer(units[1])
+	local file, over = list:apart(layered(z))
+	local sheet, flash = its.sheet, bodies.sheet
+	DrawList.run(file, sheet.regions[1].texture, sheet.reach * 2, sheet.reach * 2, sheet.radius)
+	local cells, xs, ys, turns = file.regions, file.xs, file.ys, file.turns
+	local colors, by, n = file.colors, file.owners, file.count
+	local regions, STEPS, TURNS, HURT = its.sheet.regions, Wholes.STEPS, Wholes.TURNS, Wholes.HURT
+	local span, period, plain, lit = its.span, strides.period, DrawList.PLAIN, crowd.lit
+	local own = if Vars.player ~= nil then Vars.player.unit else nil
+	-- Those that go over to it aren't all there yet (Wholes.STEP).
+	local share, rest = its.share * 16, nil :: any
+	for i = 1, count do
+		local unit = units[i]
+		if unit == own or (share < 16 and unit.id % 16 >= share) then
+			-- The player's own is as ever.
+			rest = rest or { units = {}, owners = {} }
+			table.insert(rest.units, unit)
+			table.insert(rest.owners, owners[i])
+			continue
+		end
+		local rotation = unit.rotation
+		local walked = if mech then unit.walkTime else unit.totalLength
+		if not mech then
+			Treads.sheeted(unit)
+		end
+		n += 1
+		cells[n] = regions[floor((rotation - unit.baseRotation) % span / span * TURNS + 0.5) % TURNS * STEPS + min(
+			floor(walked % period / period * STEPS),
+			STEPS - 1
+		) + 1]
+		xs[n], ys[n], turns[n], by[n] = unit.x, unit.y, rotation - 90, owners[i]
+		local health = unit.health / unit.maxHealth
+		colors[n] = if health >= 1 then plain else HURT[max(1, ceil(health * 4))]
+		if unit.hitTime > 0 or unit.healTime > 0 then
+			-- As drawCrowd has it, with the weapons at rest.
+			kind:applyColor(unit)
+			writef32(bits, 0, Core.batch.mixColorPacked)
+			DrawList.run(over, flash.regions[1].texture, flash.reach * 2, flash.reach * 2, flash.radius)
+			local m = over.count + 1
+			over.count = m
+			over.regions[m], over.xs[m], over.ys[m] = flash.regions[3], unit.x, unit.y
+			over.turns[m], over.colors[m], over.owners[m] = rotation - 90, readu32(bits, 0), owners[i]
+			Draw.reset()
+		end
+		if lit then
+			kind:drawLight(unit)
+		end
+	end
+	strides.count += n - file.count
+	bodies.count += n - file.count
+	file.count = n
+	if rest ~= nil then
+		local others = table.clone(crowd)
+		others.units, others.owners, others.count = rest.units, rest.owners, #rest.units
+		drawCrowd(list, others)
+	end
+end
+
 local function before(one: Crowd, other: Crowd): boolean
 	if one.kind ~= other.kind then
 		return one.kind.id < other.kind.id
@@ -1186,8 +1218,12 @@ end
 -- Before the list sorts what it has: draws the crowds that `join` gathered.
 function Pictures.spread(self: Pictures, list: any)
 	local gathered = self.gathered
+	Rough.units = 0
 	if #gathered == 0 then
 		return
+	end
+	for _, crowd in gathered do
+		Rough.units += crowd.count
 	end
 	-- What lies on one layer lies as it did in the last picture, whoever was the first in this one.
 	table.sort(gathered, before)
@@ -1197,7 +1233,7 @@ function Pictures.spread(self: Pictures, list: any)
 			DrawList.rests()
 		end
 		if crowd.count > 0 then
-			local its = if self.wholes ~= nil and Wholes.on
+			local its = if self.wholes ~= nil
 				then self.wholes:crowd(crowd.kind, crowd.team, not crowd.mech, crowd.strides, crowd.bodies, crowd.count)
 				else nil
 			if its ~= nil then
