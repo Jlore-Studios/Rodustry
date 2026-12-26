@@ -189,8 +189,10 @@ tests["a dialog that stands there is drawn ten times a second, and in every fram
 			end
 			return count
 		end
+		-- Nobody pressed anything for a while, as when the server opens one. It fades in as ever.
+		shown.frame(BRISK + 10)
+		assert.equal(hud.eased, true)
 		Vars.ui.settings:show()
-		-- It fades in as ever.
 		assert.truthy(turns(6) >= 5, "it opens")
 		shown.frame(60)
 		assert.truthy(turns(60) <= 60 // 6 + 1, "it stands")
@@ -205,6 +207,10 @@ tests["a dialog that stands there is drawn ten times a second, and in every fram
 		local pane = hud:find(Vars.ui.settings)
 		pane.restless = true
 		assert.equal(turns(1), 1, "what turns by itself")
+		pane.restless = false
+		shown.frame(BRISK + 10)
+		assert.truthy(turns(30) <= 30 // 6 + 1, "it is done")
+		assert.equal(hud.eased, true)
 		Vars.ui.settings:hide()
 		assert.truthy(turns(6) >= 5, "it closes")
 	end

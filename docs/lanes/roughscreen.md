@@ -27,7 +27,7 @@ In slices (`Pace`) the game never has much more than a third of the time, howeve
 | the small map, while the camera stands and while it moves | 1/7, 1/15 s | 1/5, 1/12 | 1/4, 1/10 |
 | 60 units or more on the small map | a dot each | one for each 2 pixels and team | the same |
 
-**What never waits**: whatever the player does (a press, the pointer moving over the interface, a finger, a field that is written in, a dialog) has all of it as ever in that frame and for half a second after it
+**What never waits**: whatever the player does (a press, the pointer moving over the interface, a finger, a field that is written in) has all of it as ever in that frame and for half a second after it
 (`BRISK`). So does whatever has an action. A building's options and what is in it keep their 1/30 s. The health and shield of the player's unit, the attack on the core and a text that a mode shows are there
 with the next pass (`warn`), and the warning of a spawner is asked for as often as before.
 
@@ -71,14 +71,43 @@ the crowd there, with 50 of the game's frames a second, stay at 0.
   whose bars and words were still coming.
 - `tests/roblox/ScreenSpecks.spec`: over random units, teams, fog, deaths and cameras each unit has a dot of its team within 2 pixels and each dot a unit; exact again with fewer, or zoomed in; nobody that is gone is held.
 
+## Step 3: a dialog that only stands there
+
+(Step 2 is the small map's picture after a landing, which is exact: [arrive.md](arrive.md).)
+
+Until now a dialog that was up had the whole interface in every frame, at any load: 3.7 ms of the 8.4 of a fight's frame with the database open, 2.6 of 7.1 with the settings. At steps 1 and 2 it now has the passes that
+the rest of the interface has, 15 and 10 a second, as long as nothing happens in it. It has every frame, as before, in the frame of any of these and for half a second (`BRISK`) after it: a press, the pointer that moves
+over it, a finger, a wheel or a flick (and the second in which it rolls on), a key or a button that is held, a field that is written in, and a pane with a step that is never done, as the planet (`Panes.works`).
+Whatever has an action, as one that opens or closes, has every frame until it is done (`Panes.moves`). With `Ease` at 0 nothing changed.
+
+**What a player could see**: what moves by itself in a dialog, without an action and with nobody touching anything, goes in ten steps a second: the dots of "searching", a bar that fills, the numbers that count up when
+the game is over.
+
+`EASE=2 FPS=30 PARTS=Screen.turn MODE=towerDefense WINDOW=911x416 sh tools/frame/pair.sh build/before <script>`, against `main` at 254926a9, interpreted, the second run with the new one first. The scripts are `busy.txt`'s
+fight up to its first `move`, then the dialog's `show()`, `play(120)` and `measure(name, 60)`.
+
+| | the middle ratio | by the means | `Screen.turn`, ms | less of the frame, in 100 | 95 in 100 within, ms |
+|---|---|---|---|---|---|
+| the database is open | 0.66, 0.69, 0.67 | 0.66, 0.67, 0.66 | 3.73 to 0.93 | 33.4, 33.6, 33.4 | 13.0 to 9.3, 13.3 to 9.4, 13.0 to 9.2 |
+| the settings are open | 0.72, 0.73, 0.70 | 0.72, 0.72, 0.71 | 2.63 to 0.63 | 28.2, 27.5, 28.2 | 11.6 to 8.8, 11.4 to 8.9, 12.0 to 9.4 |
+
+One run each: at 60 frames a second 27.9 and 23.4 in 100 less. With the mouse going over the dialog, and without `EASE=2`, the same as before within 1.5 in 100. The fight
+without a dialog, three runs: 1.018, 1.009 and 0.985 by the middle ratio, with `Screen.turn` at 0.6 ms in both.
+
+`PanesEased.spec` has the bound: a dialog opens and closes in every frame though nobody pressed anything, stands with at most 11 passes in 60 frames, and has every frame while a key is held, right after it, and while something in it
+turns by itself.
+
+**Switch**: `Ease.MOST = 0` and 2, with a dialog open.
+
 ## Notes for whoever measures
 
 - `tools/frame/pair.sh` runs the game's frames whole: `Pace` counts nothing then, and `Slow`, `Longer` and `Ease` stay where they are. `EASE=2` forces the step.
 - In `tools/play`'s scripts `pass(n)` lets the server go on, and `play(n)` plays the client's frames. `tools/bases/client.txt` measures right after the landing, while the small map's picture is still made (below).
 - `tests/roblox/ingame` has no server behind it: after some 11 seconds the client leaves the game, and what a spec sees then is the menu.
 
-## What is left
+## What was looked at and isn't worth it
 
-- **The small map's picture right after a landing.** `MinimapRenderer.later` makes 600 tiles a tick, so sector 27's 360,000 take ten seconds, and 2.3 ms of each frame at 30 a second: 17 in 100. After that
-  `MinimapRenderer.update` is 0.01 ms.
-- `OverlayRenderer.drawTop`, 0.45 ms a frame in the crowd: the marks around the player's unit for enemies out of view.
+- **Bars, status icons and names over units and buildings**: under 0.1 ms of a frame of the crowd, all together (`tools/play`, `BY=function`).
+- **The marks around the player's unit for enemies out of view** (`OverlayRenderer.drawTop`): 0.45 ms a frame in the crowd of some 20, 2 in 100, if they were gone altogether.
+- **The small map's rows that nobody sees yet, slower**, and **fewer copies of its picture on a large map**: [arrive.md](arrive.md) and [overlays.md](overlays.md).
+- **The letters of the chat as it fades** (`Letters.color`): 0.28 ms a frame at the most, and only for the seconds in which lines fade.
