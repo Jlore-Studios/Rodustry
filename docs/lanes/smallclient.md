@@ -229,9 +229,49 @@ third column, is from the table above for units, from seven kinds that were time
 | `Shields`, `Sources`, `Images` | nothing | | | | | `Images` only sweeps, `Shields` is drawn as a whole, `Sources` reads up to six pages side by side |
 | What `SpriteFrame` keeps (`WAIT`, `keep`), `KEEP`, `AGAIN` | frames until it goes | | | | | longer on a slow client, which only keeps more |
 
+## A crowd that nothing announced, and what is left of a settled one
+
+Studio had #719 at 33 frames a second 5 seconds after 280 units came, where main had 9.8. With types that nobody announced (`WorldView.EARLY = false`) it was 9.7 at 5 seconds and settled after 11. `SLOW=3` is close to that computer:
+11.4 frames a second in the first five seconds and 24.4 in the next.
+
+### Built: a sheet that is worth much has more of a frame
+
+`Breaks.DEAR` (`lane/smallclient-05-dear`): a sheet that would save the last picture 200 sprites or more has 35 in 100 of a frame in place of 15, 50 ms at most in place of 20. It pays for itself: the frames after it are shorter by more than it
+takes. `Breaks.DEAR = math.huge` is as before, while the game runs. `EACH=1 SECONDS=8 SLOW=3 PACE=6 FPS=real FRAME=1 MODE=towerDefense WINDOW=1920x1080 sh tools/play/run.sh`, with `comes.txt` and `EARLY = false`, frames a second in each second, three runs:
+
+| | 1st | 2nd | 3rd | 4th | 5th | 6th | 7th | 8th | the ninth sheet after | longest frame after the first second |
+|---|---|---|---|---|---|---|---|---|---|---|
+| before | 7 7 7 | 18 18 18 | 12 12 13 | 11 10 11 | 12 13 13 | 24 20 22 | 18 19 19 | 23 19 19 | 7.7 7.8 7.7 s | 89 98 87 ms |
+| now | 7 7 7 | 14 14 16 | 11 11 12 | 21 19 20 | 31 28 36 | 31 36 34 | 27 32 28 | 30 26 24 | 4.1 4.2 4.0 s | 93 93 84 ms |
+
+On the laptop's model (`SLOW=1`, one run) it is at 60 after two seconds, not three. The second second is a little slower for it. A part of 50 in 100 (80 ms) and of 70 (120 ms) were done after 2.9 and 2.2 s, but with frames of 136 and 171 ms.
+
+### Looked at and left
+
+- **The order by what a sheet costs too**, not only by what it saves: 118, 106 and 123 frames in six seconds, for 116, 117 and 126 without. Nothing.
+- **A unit as one picture of its icon until its sheet is there.** The most that it could give, with a script that drew `fullIcon` and a cell over it: 69 frames in the first four seconds for 49, and the longest 71 ms for 258, since 280 units don't
+  have all their parts made in one frame. Not drawing them at all has 70. But the icon has its legs in it: all of a crowd slides on legs that stand for up to three seconds, then falls into step, and no weapon draws back and nobody
+  darkens as they are hurt meanwhile. Whoever looks at it sees that, and it is only for units that appear in view all at once and that no team has, no wave brings and no factory makes. Not built.
+- **`Logic.updateEntities` isn't most of a settled crowd's frame.** It has places where the game's frame waits for Roblox's next one (`Threads.slice`), 0.4 to 0.8 times in each of the game's frames in the model, and a clock around it counts
+  what Roblox does meanwhile. By a clock that stands between the slices it takes 5.2 of 14.5 ms (`SLOW=1`) and 6.6 of 15.4 (`SLOW=3`), so 36 to 42 in 100. To ask Studio: `Pace.BUDGET = math.huge` has frames without
+  slices, and then a clock around a stage is right; or `app.pace.cost`.
+- **What of it a client needs.** `wave.txt` at 25 frames a second and 1920x1080, each way in turns in one run, three rounds of 32 of the game's frames, ms a frame:
+
+  | | rounds | mean | |
+  |---|---|---|---|
+  | as it is | 12.33 12.00 12.87 | 12.4 | |
+  | calm units only glide and walk: no dust, no footfalls, no repairs, no weapon that rests | 11.71 11.02 11.68 | 11.5 | 7 in 100 less |
+  | all units only glide | 12.06 9.41 11.04 | 10.8 | 13 less: no legs, no shots seen |
+  | no units' update at all, they stand | 9.05 8.02 8.75 | 8.6 | 31 less, much of it since nothing moves on the screen |
+  | no turrets | 14.95 11.86 12.87 | 13.2 | nothing |
+
+  So a client needs nearly all that is left. The 7 in 100 are what is seen and heard, and a way that keeps that has been built twice: under 1 in 100 (clientunits) and 3 (thin). By function, of 17.5 ms with the profile on: `UnitSteps.step` 2.6 with
+  all it calls for 227 units, `FarUnits.update` by itself 0.5, `UnitSteps.of` 0.24, gliding 0.16. The rest of the update is turrets that look for a target, 0.9, and without them the next one who asks pays for the same lists.
+- A round differs from the next by up to 7 in 100 here, so of these rows only what is far apart says something.
+
 ## Where it stands
 
-The two bundles are in main (#707, #713). The first minutes of a crowd are on `lane/smallclient-04-minute` (#719). There is no third bundle: with both in, a profile by function of the crowd has nothing left
+The two bundles are in main (#707, #713). The first minutes of a crowd are in batch 46 (#719), and `lane/smallclient-05-dear` has what came after it. There is no third bundle: with both in, a profile by function of the crowd has nothing left
 above 0.7 in 100 that a small change could take, and of sector 27 only what the table above says.
 
 `tools/bases/flight.txt` is the flight over sector 27 for `tools/frame/pair.sh`.

@@ -6,9 +6,12 @@
 --
 -- It prints a row for every EACH seconds: frames a second, what our script took of one, how many parts it moved, and how many sheets
 -- were made by then.
+local process = require("@lune/process") :: any
+
 local minute = {}
 
-minute.EACH = 5
+-- EACH=1 has a row for every second.
+minute.EACH = tonumber(process.env.EACH) or 5
 
 type Row = { frames: number, took: number, longest: number, moved: number }
 
