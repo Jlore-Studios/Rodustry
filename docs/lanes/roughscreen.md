@@ -37,7 +37,7 @@ somebody of the team is in its square. A dot larger than 6 pixels (zoomed in, or
 **What a player could see**: with much going on, a number is up to a quarter of a second old, a button greys out up to half a second late, bars and fading lines of chat move in ten steps a second in place of
 fifteen to thirty, and the dots of a crowd on the small map sit up to 2 pixels off and move four times a second.
 
-**Switches**, while the game runs, in the client's command bar in Studio: `Ease.MOST = 0` turns all of it off and 2 on again. `Ease.LEAST = 2` has it on a fast computer too. `Panes.SPECKS = nil` turns off the dots alone.
+**Switches**, fields of the running client's own modules, as `Pace.BUDGET` is (the command bar may have a copy of a module for itself, which wasn't tried here): `Ease.MOST = 0` turns all of it off and 2 on again. `Ease.LEAST = 2` has it on a fast computer too. `Panes.SPECKS = nil` turns off the dots alone.
 
 ### What it gains
 
@@ -66,6 +66,7 @@ the crowd there, with 50 of the game's frames a second, stay at 0.
 - `tests/roblox/PanesEased.spec`, the whole client at step 2: each pane has its turn within half a second and a pass, a number within a quarter and a pass, after a press all panes are acted in that frame and
   the next half second is as ever, the player's health and the core's warning come with the next pass, and once nothing changes the picture is the same as with nothing kept. It also runs all of
   `PanesBeyond.spec` at that step (what an element does besides its picture), except for its steps of a text, which by design may be a quarter of a second late here.
+- `lune run tools/sight/interface game window` tells 99 of 190 looks apart in this container, and the very same ones on `main`.
 - `EASE=2 LATE=90 lune run tools/sight/faces game window` and `game phone`: 152 looks at screens with things changing behind them, and none differs once a second and a half went by. After 0.75 s two did,
   whose bars and words were still coming.
 - `tests/roblox/ScreenSpecks.spec`: over random units, teams, fog, deaths and cameras each unit has a dot of its team within 2 pixels and each dot a unit; exact again with fewer, or zoomed in; nobody that is gone is held.
