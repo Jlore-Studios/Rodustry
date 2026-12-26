@@ -7,10 +7,12 @@
 --   whites:get(name, u, v, u2, v2)     the image, or nil: it isn't here yet, or can't be had. And of a sprite of nearly one
 --                                      color its darkest and lightest red, green and blue, for which it may need none
 --
--- Each is made when it is first asked for, one after another, and stays. No two are made in one frame: a volley that hits for the first
--- time hits many kinds of units, and each of a kind's parts takes as long as a piece of the game's frame. They count toward the 80 MB that a client has for
--- what it can edit, so there are at most LIMIT pixels of them. The sprites after those only have the tint.
+-- Each is made when it is first asked for, one after another, and stays. A frame has one, or as many as go into a part of it (Breaks.shareOf):
+-- a volley that hits for the first time hits many kinds of units, and each of a kind's parts takes as long as a piece of the game's frame.
+-- They count toward the 80 MB that a client has for what it can edit, so there are at most LIMIT pixels of them. The sprites after those only
+-- have the tint.
 -- made counts those that are there: whoever shows again only what changed (Screen) sees by it that there are more.
+local Breaks = require("../Breaks")
 local Sources = require("./Sources")
 
 local Whites = {}
@@ -79,6 +81,7 @@ local function whiten(image: EditableImage): Range?
 end
 
 local function work(self: Whites)
+	local since, length = os.clock(), 0
 	while #self.waiting > 0 do
 		local kept = table.remove(self.waiting, 1) :: Kept
 		if self.pixels >= LIMIT then
@@ -90,8 +93,11 @@ local function work(self: Whites)
 			kept.range = whiten(image)
 			kept.image = image
 			self.made += 1
-			-- Whoever asks in this frame waits for the next one.
-			task.wait()
+			if os.clock() - since >= Breaks.shareOf(0, length) then
+				-- Whoever asks in this frame waits for the next one.
+				length = task.wait() or 0
+				since = os.clock()
+			end
 		end
 	end
 	self.busy = false

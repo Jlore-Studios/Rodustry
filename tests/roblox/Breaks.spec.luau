@@ -1,0 +1,124 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- What runs beside the game's frames (Breaks.beside): that it has a part of the time and not of each frame, so that it is done as soon where
+-- frames are long, that no frame gets much longer for it, and that what is worth most comes first.
+local assert = require("../assert")
+local host = require("./host")
+
+type Rig =
+	{ Breaks: any, work: (seconds: number) -> (), run: (length: number, most: number) -> (number, number, number) }
+
+-- A player whose clock goes on by work(), and by run(), which has frames so long until nothing is left to do: how many there were, how long
+-- that took, and how much longer the longest frame was for it.
+local function player(): Rig
+	local world = host.new()
+	local clock = 0
+	world.os = {
+		clock = function(): number
+			return clock
+		end,
+	}
+	local waiting: { thread } = {}
+	world.task.wait = function(): number
+		local since = clock
+		table.insert(waiting, coroutine.running())
+		coroutine.yield()
+		return clock - since
+	end
+	world.task.spawn = function(what: () -> ())
+		assert.truthy(coroutine.resume(coroutine.create(what)))
+	end
+	return {
+		Breaks = world.load("roblox/client/Breaks"),
+		work = function(seconds: number)
+			clock += seconds
+		end,
+		run = function(length: number, most: number): (number, number, number)
+			local frames, since, longest = 0, clock, 0
+			while #waiting > 0 do
+				frames += 1
+				assert.truthy(frames <= most, "it ends")
+				clock += length
+				local now, began = waiting, clock
+				waiting = {}
+				for _, thread in now do
+					assert.truthy(coroutine.resume(thread))
+				end
+				longest = math.max(longest, clock - began)
+			end
+			return frames, clock - since, longest
+		end,
+	}
+end
+
+-- So much work in pieces of a fifth of a millisecond.
+local function pieces(it: Rig, seconds: number): () -> ()
+	return function()
+		for _ = 1, math.round(seconds / 0.0002) do
+			it.work(0.0002)
+			it.Breaks.rest()
+		end
+	end
+end
+
+return {
+	["it takes as long at 8 frames a second as at 60, and no frame is a fifth longer for it"] = function()
+		local took = {}
+		for _, length in { 1 / 60, 1 / 20, 1 / 8 } do
+			local it = player()
+			it.Breaks.beside(pieces(it, 0.3), 0.001)
+			local _, seconds, longest = it.run(length, 1000)
+			assert.truthy(longest <= math.max(length * 0.2, 0.0012), `{longest} in {length}`)
+			table.insert(took, seconds)
+		end
+		for _, seconds in took do
+			assert.truthy(seconds > 1.5 and seconds < 3, tostring(seconds))
+		end
+	end,
+
+	["without a part of the time it has its seconds of each frame, and a long frame gives it no more than some"] = function()
+		local it = player()
+		it.Breaks.PART = 0
+		it.Breaks.beside(pieces(it, 0.1), 0.001)
+		local frames = it.run(1 / 8, 1000)
+		assert.truthy(frames > 80 and frames <= 101, tostring(frames))
+		it = player()
+		it.Breaks.beside(pieces(it, 0.1), 0.001)
+		local _, _, longest = it.run(3, 1000)
+		assert.truthy(longest <= it.Breaks.MOST + 0.0003, tostring(longest))
+	end,
+
+	["what is worth most is next, by what it is worth then, and what says nothing comes before"] = function()
+		local it = player()
+		local done: { string }, worth = {}, { a = 1, b = 5, c = 3 }
+		for _, name in { "a", "b", "c" } do
+			it.Breaks.beside(
+				function()
+					table.insert(done, name)
+					it.work(1)
+					-- By now there are more of them in the picture.
+					worth.a = 4
+				end,
+				0.001,
+				function(): number
+					return (worth :: any)[name]
+				end
+			)
+		end
+		it.Breaks.beside(function()
+			table.insert(done, "first")
+		end)
+		it.run(1 / 60, 10)
+		assert.equal(done, { "first", "b", "a", "c" })
+	end,
+
+	["short works share a frame"] = function()
+		local it = player()
+		for _ = 1, 20 do
+			it.Breaks.beside(function()
+				it.work(0.0001)
+			end)
+		end
+		assert.equal((it.run(1 / 60, 30)), 1)
+	end,
+}
