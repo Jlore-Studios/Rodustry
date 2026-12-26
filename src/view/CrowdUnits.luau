@@ -63,13 +63,21 @@ CrowdUnits.roughs = roughs
 -- For how many ticks one that rests goes without a step now, or nil if there is no crowd.
 local period: number? = nil
 
+-- How large the crowd is, from 0 to 1, or nil if there is none.
+local much: number? = nil
+
+function CrowdUnits.much(): number?
+	return much
+end
+
 -- Before a frame's units: how many are in view. Whether there is a crowd.
 function CrowdUnits.many(seen: number): boolean
 	local from = CrowdUnits.FROM
 	if from == nil or seen < from then
-		period = nil
+		period, much = nil, nil
 		return false
 	end
+	much = math.min((seen / math.max(from, 1) - 1) / (CrowdUnits.MOST / CrowdUnits.LEAST - 1), 1)
 	period = math.min(CrowdUnits.LEAST * seen / math.max(from, 1), CrowdUnits.MOST)
 	return true
 end
