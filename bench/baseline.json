@@ -33,10 +33,10 @@
 		"opening": 13.451,
 		"memory": 124.794,
 		"start": 1.183,
-		"buildings": 522.000,
-		"units": 4.000,
+		"buildings": 551.000,
+		"units": 7.000,
 		"speed": 1.972,
-		"hash": "683f0847-195e1"
+		"hash": "ea38f615-19d17"
 	},
 	"logic": {
 		"mean": 14.165,
@@ -111,10 +111,10 @@
 		"opening": 10.100,
 		"memory": 183.302,
 		"start": 1.823,
-		"buildings": 966.000,
-		"units": 25.000,
+		"buildings": 860.000,
+		"units": 28.000,
 		"speed": 2.583,
-		"hash": "165612b7-1ecf6"
+		"hash": "358e8f27-1e3b6"
 	},
 	"tower20": {
 		"mean": 1.651,
@@ -124,10 +124,10 @@
 		"opening": 5.105,
 		"memory": 166.924,
 		"start": 1.638,
-		"buildings": 456.000,
+		"buildings": 416.000,
 		"units": 12.000,
 		"speed": 2.423,
-		"hash": "65496e43-1967b"
+		"hash": "b3494a10-191f0"
 	},
 	"tower40": {
 		"mean": 5.844,
@@ -137,10 +137,10 @@
 		"opening": 9.701,
 		"memory": 185.364,
 		"start": 1.780,
-		"buildings": 736.000,
-		"units": 43.000,
+		"buildings": 651.000,
+		"units": 45.000,
 		"speed": 2.450,
-		"hash": "8c0fd643-1d0dd"
+		"hash": "85856076-1c926"
 	},
 	"hex5": {
 		"mean": 8.587,

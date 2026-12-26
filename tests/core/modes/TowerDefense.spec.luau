@@ -132,6 +132,7 @@ return modegames.games({
 				local tile = Vars.world:tile(x, y)
 				row[x + 1] = if tile.build ~= nil
 					then "@"
+					elseif tile:block().name == "dark-metal" then "|"
 					elseif tile:block() ~= Blocks.air then "#"
 					elseif tile:overlay() == Blocks.spawn then "X"
 					elseif tile:floor().name == "metal-floor" then "="
@@ -145,21 +146,21 @@ return modegames.games({
 			"##############################",
 			"#............................#",
 			"#............................#",
-			"#............................#",
-			"#......===================...#",
-			"#.....=@@@=================..#",
-			"#.....=@@@=================..#",
-			"#.....=@@@=================..#",
-			"#......====================..#",
-			"#.............c...s...=====..#",
-			"#.........#..ccc.sss..=====..#",
-			"#.............c...s...=====..#",
-			"#...=======================..#",
-			"#..========================.##",
-			"#..==X=====================###",
-			"#..========================.##",
-			"#...======================...#",
-			"#............................#",
+			"#..........||||||||||||||||..#",
+			"#......===================||.#",
+			"#.....=@@@=================|.#",
+			"#.....=@@@=================|.#",
+			"#.....=@@@=================|.#",
+			"#......====================|.#",
+			"#..........|||||||||||=====|.#",
+			"#.........#..ccc.sss.|=====|.#",
+			"#..|||||||||||||||||||=====|.#",
+			"#.||=======================|.#",
+			"#.|========================|##",
+			"#.|==X=====================|##",
+			"#.|========================|##",
+			"#.||======================||.#",
+			"#..||||||||||||||||||||||||..#",
 			"#............................#",
 			"##############################",
 		})
@@ -257,6 +258,85 @@ return modegames.games({
 		end
 	end,
 
+	["a wall goes along both sides of every map's path, and leaves the core open"] = function(logic)
+		for _, sides in { false, true } do
+			-- What could be built right at the core without the walls.
+			local free: { [string]: boolean } = {}
+			for _, wall in { "air", "dark-metal" } do
+				local mode = TowerDefense.new(logic, TowerConfig.with({ coreSides = sides, pathWall = wall }))
+				for index, map in TowerMaps do
+					mode:start(index)
+					local world, team, path = Vars.world, Vars.state.rules.defaultTeam, mode.path
+					local core = mode:core()
+					local size = core.block.size
+					-- Where the path's walls end: a tile before the first enemy is at the core.
+					local last = path.length - size * 8 / 2 - 8
+					local walls, wrong = 0, {}
+					for _, tile in world.tiles do
+						local x, y = tile.x, tile.y
+						if tile:block().name == "dark-metal" then
+							walls += 1
+							if mode:onPath(x, y) or Build.validPlace(Blocks.duo, team, x, y, 0) then
+								table.insert(wrong, `a wall at {x}, {y}`)
+							end
+						elseif wall ~= "air" and mode:onPath(x, y) then
+							-- Who leaves the path meets a wall, at its corners too, but for where the core is.
+							for by = 0, 8 do
+								local toX, toY = x + by % 3 - 1, y + by // 3 - 1
+								if
+									not mode:onPath(toX, toY)
+									and path:nearest(x * 8, y * 8, 0, path.length) < last - 8
+									and world:tile(toX, toY):block().name ~= "dark-metal"
+								then
+									table.insert(wrong, `no wall at {toX}, {toY}`)
+								end
+							end
+						end
+					end
+					assert.equal({ map.name, wrong } :: { any }, { map.name, {} } :: { any })
+					assert.equal(walls > 200, wall ~= "air", `{map.name}: {walls} walls`)
+
+					local first = core.block.sizeOffset
+					for x = core.tile.x + first - 1, core.tile.x + first + size do
+						for y = core.tile.y + first - 1, core.tile.y + first + size do
+							local at, fits = `{map.name}: {x}, {y}`, Build.validPlace(Blocks.conveyor, team, x, y, 0)
+							if wall == "air" then
+								free[at] = fits
+							else
+								assert.equal(fits, free[at], at)
+							end
+						end
+					end
+				end
+				mode:stop()
+			end
+		end
+	end,
+
+	["a late wave gets by between the walls as it did without them"] = function(logic)
+		local ways: { { number } } = {}
+		for i, wall in { "air", "dark-metal" } do
+			local mode = TowerDefense.new(
+				logic,
+				TowerConfig.with({ pathWall = wall, coreDamage = 0, firstWave = 5, waveSpacing = 1e6, stuckTicks = 1e6 }),
+				{ bend }
+			)
+			mode:start()
+			Vars.state.wave = 45
+			local reached = heard(ModeEvents.CoreReachedEvent)
+			local count = #wave(logic, mode)
+			assert.truthy(count > 50, `{count} came`)
+			local last = untilTrue(logic, 6000, function()
+				return #mode.enemies == 0
+			end)
+			assert.equal(#reached, count, `{wall}: not all of them got to the core`)
+			ways[i] = { count, last }
+			mode:stop()
+		end
+		assert.equal(ways[2][1], ways[1][1])
+		assert.truthy(ways[2][2] <= ways[1][2] * 1.05, `{ways[2][2]} ticks for {ways[1][2]}`)
+	end,
+
 	["the rules of a round"] = function(logic)
 		local mode = TowerDefense.new(logic)
 		mode:start()
@@ -301,14 +381,42 @@ return modegames.games({
 			return Build.validPlace(block, team, x, y, 0)
 		end
 		assert.equal(
-			{ fits(Blocks.duo, 14, 5), fits(Blocks.duo, 14, 7), fits(Blocks.duo, 14, 8) },
+			{ fits(Blocks.duo, 14, 5), fits(Blocks.duo, 14, 7), fits(Blocks.duo, 14, 8), fits(Blocks.duo, 14, 9) },
+			{ false, false, false, true }
+		)
+		assert.equal(
+			{ fits(Blocks.conveyor, 14, 7), fits(Blocks.conveyor, 14, 2), fits(Blocks.conveyor, 14, 1) },
 			{ false, false, true }
 		)
-		assert.equal({ fits(Blocks.conveyor, 14, 7), fits(Blocks.conveyor, 14, 2) }, { false, true })
 		-- A lancer's tiles are its own and the ones up and right of it.
-		assert.equal({ fits(Blocks.lancer, 12, 7), fits(Blocks.lancer, 12, 8) }, { false, true })
-		assert.equal({ fits(Blocks.lancer, 12, 2), fits(Blocks.lancer, 12, 1) }, { false, true })
+		assert.equal(
+			{ fits(Blocks.lancer, 12, 15), fits(Blocks.lancer, 12, 16), fits(Blocks.lancer, 12, 17) },
+			{ false, false, true }
+		)
 		assert.equal(Build.validPlace(Blocks.duo, team, 14, 5, 0, false), false, "nor put down there")
+		assert.equal(Build.validPlace(Blocks.duo, team, 14, 8, 0, false), false, "nor on the wall")
+
+		-- Nothing at all, turned any way: no block may have one of its tiles on the path or on a wall.
+		local tried = 0
+		for _, block in Vars.content:blocks() do
+			if not block:isPlaceable() or not block:isVisible() then
+				continue
+			end
+			for y = 1, 10 do
+				local from = y + block.sizeOffset
+				if from <= 8 and from + block.size - 1 >= 2 then
+					for rotation = 0, 3 do
+						tried += 1
+						assert.truthy(
+							not Build.validPlace(block, team, 14, y, rotation)
+								and not Build.validPlace(block, team, 14, y, rotation, false),
+							`{block.name} at {y}`
+						)
+					end
+				end
+			end
+		end
+		assert.truthy(tried > 4000, `{tried} tried`)
 		-- It is the rules' tag that closes the floor.
 		Vars.state.rules.tags:remove(Build.closedFloorTag)
 		assert.equal(fits(Blocks.duo, 14, 5), true)
@@ -403,7 +511,8 @@ return modegames.games({
 	end,
 
 	["an enemy pushed over to a later part of the path goes on from where it was"] = function(logic)
-		local mode = started(logic)
+		-- Without walls, which nobody is pushed through.
+		local mode = started(logic, { pathWall = "air" })
 		local unit = wave(logic, mode)[1]
 		untilTrue(logic, 600, function()
 			return unit.x > 12 * 8

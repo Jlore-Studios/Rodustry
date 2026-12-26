@@ -14,7 +14,8 @@
 --   - An enemy at the core is gone, and the core loses its size (UnitType.hitSize) times TowerConfig.coreDamage.
 --   - A wave is cleared once none of it is left, whether it was destroyed or got through. Waves that end in the frame the
 --     core falls don't count.
---   - The path's floor can't be built on, by a tag of the rules that Build reads (Build.closedFloorTag).
+--   - The path's floor can't be built on, by a tag of the rules that Build reads (Build.closedFloorTag). A wall that nobody
+--     can take down goes along both of its sides (TowerConfig.pathWall), up to the core.
 local Build = require("../world/Build")
 local BuildGuard = require("./BuildGuard")
 local Events = require("../arc/Events")
@@ -57,8 +58,10 @@ type Fields = {
 export type TowerDefense = typeof(setmetatable({} :: Fields, TowerDefense))
 
 -- Required on first use: these modules' own requires reach Vars, which a host may load after this one.
+local Vars: any
 local function vars(): any
-	return (require :: any)("../Vars")
+	Vars = Vars or (require :: any)("../Vars")
+	return Vars
 end
 
 function TowerDefense.new(logic: any, config: TowerConfig.TowerConfig?, maps: { TowerMaps.TowerMap }?): TowerDefense
@@ -173,7 +176,36 @@ function TowerDefense.onPath(self: TowerDefense, x: number, y: number): boolean
 	return true
 end
 
--- The round's tiles: rock around the edge, the ground and its patches, and the path over them.
+-- The tiles beside the path, by x + y * width: all that touch it, at a corner too, but for those by the core, where what is built has to reach it.
+function TowerDefense.besidePath(self: TowerDefense, map: TowerMaps.TowerMap): { [number]: boolean }
+	local on: { [number]: boolean }, beside: { [number]: boolean } = {}, {}
+	local width, height = map.width, map.height
+	for y = 0, height - 1 do
+		for x = 0, width - 1 do
+			on[x + y * width] = self:onPath(x, y)
+		end
+	end
+	local path, tilesize = self.path, vars().tilesize
+	-- As near as the least of the enemies comes: the core's corners stay free as well.
+	local last = path.length - vars().content:block(self.config.core).size * tilesize / 2 - tilesize
+	for y = 1, height - 2 do
+		for x = 1, width - 2 do
+			local at = x + y * width
+			if on[at] then
+				continue
+			end
+			for i = at - width - 1, at + width - 1, width do
+				if on[i] or on[i + 1] or on[i + 2] then
+					beside[at] = path:nearest(x * tilesize, y * tilesize, 0, path.length) < last
+					break
+				end
+			end
+		end
+	end
+	return beside
+end
+
+-- The round's tiles: rock around the edge, the ground and its patches, and the path and its walls over them.
 function TowerDefense.generate(self: TowerDefense, tiles: any, map: TowerMaps.TowerMap)
 	local content, config = vars().content, self.config
 	local function block(name: string): any
@@ -181,6 +213,7 @@ function TowerDefense.generate(self: TowerDefense, tiles: any, map: TowerMaps.To
 		return found
 	end
 	local ground, pathFloor, wall = block(map.floor), block(config.pathFloor), block(config.wall)
+	local pathWall, beside = block(config.pathWall), self:besidePath(map)
 
 	tiles:fill()
 	for _, tile in tiles do
@@ -194,6 +227,10 @@ function TowerDefense.generate(self: TowerDefense, tiles: any, map: TowerMaps.To
 			continue
 		end
 		tile:setFloor(ground)
+		if beside[x + y * map.width] then
+			tile:setBlock(pathWall)
+			continue
+		end
 		for _, patch in map.patches do
 			if (x - patch.x) ^ 2 + (y - patch.y) ^ 2 <= patch.radius ^ 2 then
 				if patch.kind == "ore" then
@@ -215,7 +252,7 @@ end
 
 -- Starts a round with everyone who is connected, on the next map in turn, or on the one named by its place.
 function TowerDefense.start(self: TowerDefense, mapIndex: number?)
-	local Vars = vars()
+	vars()
 	self.mapIndex = mapIndex or self.mapIndex % #self.maps + 1
 	local map = assert(self.maps[self.mapIndex], "no such map")
 	self.path = TowerPath.new(map.path)
