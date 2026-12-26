@@ -19,7 +19,7 @@ local Loader = require("../../bench/loader") :: any
 local UPDATES, RUNS = tonumber(process.args[1]) or 90, tonumber(process.args[2]) or 3
 local WAYS = string.split(process.env.WAYS or "plain,quick,steady,parts", ",")
 
-type Times = { snapshot: { number }, other: { number }, read: { number }, bytes: number, snapshots: number }
+type Times = { snapshot: { number }, other: { number }, read: { number }, bytes: number }
 
 local function run(way: string): (Times, string)
 	local load = Loader.new("none")
@@ -33,7 +33,7 @@ local function run(way: string): (Times, string)
 	load("src/api/Connections").PARTS = if way == "parts" then 3 else 1
 	Steady.FROM = if way == "steady" or way == "parts" then tonumber(process.env.FROM or "") or 100 else math.huge
 	local world = share.start(1)
-	local times: Times = { snapshot = {}, other = {}, read = {}, bytes = 0, snapshots = 0 }
+	local times: Times = { snapshot = {}, other = {}, read = {}, bytes = 0 }
 	local provider = load("src/core/Vars").net.provider
 	for i = 1, UPDATES do
 		share.act(world, i)

@@ -108,7 +108,7 @@ function Steady.new(): Steady
 		legs = 0,
 		aim = 0,
 		waits = 0,
-		all = -1,
+		all = 0,
 		speedX = 0,
 		speedY = 0,
 		written = 0,
@@ -145,7 +145,7 @@ end
 -- Another world: nothing that was known counts.
 function Steady.clear(self: Steady)
 	table.clear(self.had)
-	self.on, self.all = false, -1
+	self.on, self.all = false, 0
 end
 
 -- The snapshots up to the one of this number have everybody, for a client that has just come or looks elsewhere.
