@@ -136,6 +136,7 @@ local Time = require("../../src/core/arc/util/Time") :: any
 local Touchable = require("../../src/core/arc/scene/event/Touchable") :: any
 local Vars = require("../../src/core/Vars") :: any
 local Vec2 = require("../../src/core/arc/math/geom/Vec2") :: any
+local guis = require("../../tests/roblox/guis")
 
 -- The screen, and what a phone's edges take of it: left, top, right, bottom.
 local WIDTH, HEIGHT = 960, 600
@@ -1432,7 +1433,7 @@ function capture(name: string)
 		contents[content.Uri] = image
 	end
 	pictures = {}
-	local shown: any = { screen = screen(player.parent:FindFirstChild("Rodustry")), parts = {}, images = pictures }
+	local shown: any = { screen = screen(guis.of(player.parent)), parts = {}, images = pictures }
 	shown.window = { WIDTH, HEIGHT }
 	local prompt = player.parent:FindFirstChild("RodustryPrompt")
 	if prompt ~= nil then
@@ -1479,9 +1480,17 @@ end
 local function reads(): string
 	local lines: { [number]: { { x: number, text: string } } } = {}
 	local rows: { number } = {}
-	for _, object in player.parent:FindFirstChild("Rodustry"):GetDescendants() do
-		local layer = object:FindFirstAncestor("Layer")
-		local seen = object.ClassName == "TextLabel" and object.Visible and (layer == nil or layer.Visible)
+	local objects: { any } = {}
+	for _, child in guis.of(player.parent):GetChildren() do
+		if child.Visible then
+			table.insert(objects, child)
+			for _, object in child:GetDescendants() do
+				table.insert(objects, object)
+			end
+		end
+	end
+	for _, object in objects do
+		local seen = object.ClassName == "TextLabel" and object.Visible
 		local place = if seen then object.Position else nil
 		-- From the bottom left, down: what is off the screen isn't read, and neither is what is clear.
 		if

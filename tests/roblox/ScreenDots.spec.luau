@@ -25,6 +25,7 @@ local TextureRegion: any = require("../../src/core/arc/graphics/g2d/TextureRegio
 local Time: any = require("../../src/core/arc/util/Time")
 local Vars: any = require("../../src/core/Vars")
 local scenes = require("../scenes") :: any
+local guis = require("./guis")
 
 local WIDE, TALL = 400, 300
 -- The map's picture on the screen, from the bottom left.
@@ -70,7 +71,7 @@ local function painted(parent: any): { Shown }
 			})
 		end
 	end
-	gather(parent:FindFirstChild("Rodustry"))
+	gather(guis.of(parent))
 	return out
 end
 
@@ -335,7 +336,7 @@ local function marks(parent: any, world: any, service: any): { string }
 			end
 		end
 	end
-	gather(parent:FindFirstChild("Rodustry"))
+	gather(guis.of(parent))
 	table.sort(out, function(a: any, b: any)
 		return a.x < b.x
 	end)
@@ -516,7 +517,7 @@ return keep({ Core, Groups, Panes, Time, Vars }, {
 		end
 		play.compare("ten")
 		local function labels(): number
-			return #play.step.parent:FindFirstChild("Rodustry"):GetDescendants()
+			return #guis.of(play.step.parent):GetDescendants()
 		end
 		-- Those of the ones that go are free once the next ones are there.
 		for i = 1, 10 do

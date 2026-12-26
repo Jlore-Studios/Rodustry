@@ -23,6 +23,7 @@ local Panes = require("../../src/view/Panes") :: any
 local Scl = require("../../src/core/arc/scene/ui/layout/Scl") :: any
 local Time = require("../../src/core/arc/util/Time") :: any
 local Vars = require("../../src/core/Vars") :: any
+local guis = require("../../tests/roblox/guis")
 
 local Window = {}
 
@@ -162,7 +163,7 @@ function Window.playing(
 				end
 				local function look(acts: boolean): Look
 					local width, height = Core.graphics:getWidth(), Core.graphics:getHeight()
-					local screen = (shown.player.parent :: any):FindFirstChild("Rodustry")
+					local screen = guis.of(shown.player.parent)
 					local own = gui.items(screen, width, height, {
 						image = function(object: any): paint.Pixels?
 							local named, uri = pcall(function(): any

@@ -36,6 +36,7 @@ local UI = require("../../src/core/core/UI") :: any
 local UnitSteps = require("../../src/view/UnitSteps") :: any
 local Vars = require("../../src/core/Vars") :: any
 local Version = require("../../src/core/core/Version") :: any
+local guis = require("./guis")
 
 local clients = {}
 
@@ -149,13 +150,7 @@ function clients.interface(player: players.Player): { any }
 			end
 		end
 	end
-	for _, name in { "Rodustry", "RodustryPassing" } do
-		-- The loading screen has one of its own, which is off once it is over.
-		local gui = (player.parent :: any):FindFirstChild(name)
-		if gui ~= nil and gui.Enabled then
-			gather(gui)
-		end
-	end
+	gather(guis.of(player.parent))
 	return out
 end
 
