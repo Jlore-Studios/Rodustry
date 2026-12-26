@@ -601,13 +601,21 @@ end
 -- A calm unit that something happened to has a step of so many ticks less than went by since its last, or more if that is negative. What counts on
 -- in one has them here.
 function UnitSteps.wake(unit: any, ticks: number)
+	-- One that burns flashes again once these are far enough below 0.
+	if unit.hitTime <= 0 then
+		unit.hitTime = f32(unit.hitTime - f32(ticks / HIT_DURATION))
+	end
+	if unit.healTime <= 0 then
+		unit.healTime = f32(unit.healTime - f32(ticks / 20))
+	end
 	for _, ability in unit.abilities do
 		ability.healTimer = f32(ability.healTimer + ticks)
 	end
 end
 
 -- A unit's update, with Time.delta, deltaX and deltaY those of all the time since its last. Returns whether all its weapons rested.
-function UnitSteps.step(unit: any, kind: Kind): boolean
+-- there: whether it is already where it goes in this frame (stroll).
+function UnitSteps.step(unit: any, kind: Kind, there: boolean?): boolean
 	if kind.builds and (unit.lastActive ~= nil or unit.buildAlpha ~= 0 or unit.buildCounter < 10) then
 		BuilderComp.update(unit)
 	end
@@ -637,7 +645,9 @@ function UnitSteps.step(unit: any, kind: Kind): boolean
 		StatusComp.update(unit)
 	end
 
-	glide(unit, kind)
+	if not there then
+		glide(unit, kind)
+	end
 
 	if kind.rolls ~= nil then
 		kind.rolls(unit)

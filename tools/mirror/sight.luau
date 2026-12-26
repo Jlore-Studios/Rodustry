@@ -24,7 +24,9 @@ local FloorRenderer = require("../../src/core/graphics/FloorRenderer") :: any
 local Fonts = require("../../src/core/ui/Fonts") :: any
 local FogRenderer = require("../../src/core/graphics/FogRenderer") :: any
 local Groups = require("../../src/core/gen/Groups") :: any
+local FarUnits = require("../../src/view/FarUnits") :: any
 local Horizon = require("../../src/view/Horizon") :: any
+local NetClient = require("../../src/core/core/NetClient") :: any
 local Icon = require("../../src/core/gen/Icon") :: any
 local Idle = require("../../src/core/entities/Idle") :: any
 local Lasers = require("../../src/view/Lasers") :: any
@@ -200,6 +202,7 @@ function sight.begin(given: Options)
 	Logic.updateBullets, Logic.updateEffects, Logic.updateAll =
 		Turns.updateBullets, Turns.updateEffects, Turns.updateAll
 	Logic.updateGraphs = PowerGraphs.update
+	NetClient.hears = FarUnits.catch
 	Horizon.ask = function(places: { number })
 		Vars.net:send({ call = Asks.INTENT, intent = { type = Asks.INTENT, places = places } }, true)
 	end
