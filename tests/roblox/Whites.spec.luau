@@ -6,8 +6,11 @@ local host = require("./host")
 local pixels = require("./pixels")
 local Assets = require("../../roblox/client/render/Assets")
 
-local function setup(count: number): (any, any, any)
+local function setup(count: number, clock: (() -> number)?): (any, any, any)
 	local world = host.new()
+	if clock ~= nil then
+		world.os = { clock = clock }
+	end
 	local service = pixels.service()
 	world.services.AssetService = service
 	service.world = world
@@ -123,6 +126,41 @@ return {
 		coroutine.resume(table.remove(frames) :: thread)
 		assert.truthy(whites:get("s1", 0, 0, 0.5, 1) ~= nil)
 		assert.equal(#frames, 1)
+	end,
+
+	["where frames are long there are as many in one as go into a part of it"] = function()
+		local now = 0
+		local whites, service = setup(40, function(): number
+			return now
+		end)
+		local read = service.CreateEditableImageAsync
+		-- Each takes 2 ms.
+		service.CreateEditableImageAsync = function(...: any): any
+			now += 0.002
+			return read(...)
+		end
+		local frames: { thread } = {}
+		service.world.task.wait = function(): number
+			table.insert(frames, coroutine.running())
+			coroutine.yield()
+			return 1 / 8
+		end
+		for n = 1, 40 do
+			whites:get(`s{n}`, 0, 0, 1, 1)
+		end
+		assert.equal(whites.made, 1)
+		local count = 0
+		while #frames > 0 do
+			local before, began = whites.made, now
+			coroutine.resume(table.remove(frames) :: thread)
+			count += 1
+			if whites.made < 40 then
+				assert.truthy(whites.made - before > 3, "some of them")
+			end
+			assert.truthy(now - began < 0.03, "and no more than the frame has for it")
+		end
+		assert.equal(whites.made, 40)
+		assert.truthy(count <= 10, tostring(count))
 	end,
 
 	["there are at most 8 MB of them"] = function()

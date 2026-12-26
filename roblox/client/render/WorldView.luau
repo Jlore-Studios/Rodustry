@@ -42,6 +42,7 @@ local Vars = require(core:WaitForChild("Vars")) :: any
 local Bursts = require(rodustry:WaitForChild("view"):WaitForChild("Bursts")) :: any
 local Bodies = require(rodustry:WaitForChild("view"):WaitForChild("Bodies")) :: any
 local Sheets = require(rodustry:WaitForChild("view"):WaitForChild("Sheets")) :: any
+local Coming = require(rodustry:WaitForChild("view"):WaitForChild("Coming")) :: any
 local Strides = require(rodustry:WaitForChild("view"):WaitForChild("Strides")) :: any
 
 local WorldView = {}
@@ -55,6 +56,9 @@ WorldView.comes = nil :: number?
 -- Whether a sprite takes a part that has its size already, before one that must be told a new one (SpriteFrame's ofSize): read in every
 -- frame. False as to compare.
 WorldView.SIZES = true
+
+-- Whether the sheets of the types that come are painted before they are seen (src/view/Coming), with WorldView.jumps: read in every frame.
+WorldView.EARLY = true
 
 -- A tile's sprites start half a tile before it, so cells that do too are fewer to a sprite (Levels.new).
 local HALF_TILE = 4
@@ -116,6 +120,8 @@ export type WorldView = typeof(setmetatable(
 		-- For what keeps units' pictures, which has their legs and a crowd's bodies by these (Pictures.strides, Pictures.bodies).
 		strides: any,
 		bodies: any,
+		-- Which of those are made before they are seen.
+		coming: any,
 	},
 	WorldView
 ))
@@ -225,7 +231,9 @@ function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ()
 		bursts = Bursts.new(Cells.make),
 		strides = Strides.new(sheets),
 		bodies = Bodies.new(sheets),
+		coming = nil :: any,
 	}
+	self.coming = Coming.new(self.strides, self.bodies)
 	self.backend.ready = READY
 	local canvases = FloorBaker.canvases(if WorldView.jumps then CANVASES else nil)
 	local ground = FloorBaker.new(assets, parent, sources, canvases)
@@ -387,6 +395,10 @@ function WorldView.show(self: WorldView, list: any, width: number, margin: numbe
 		and not self.sprites.pending
 	if self.settled and WorldView.jumps and not self.calm then
 		foresee(self)
+	end
+	if WorldView.EARLY and Vars.world ~= nil and self.foreseen.tiles == Vars.world.tiles and Vars.state:isGame() then
+		-- The world has been there as a whole.
+		self.coming:next(Vars.state, Vars.content)
 	end
 	self.background:next()
 	return seen
