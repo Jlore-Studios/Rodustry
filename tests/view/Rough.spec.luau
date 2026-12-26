@@ -67,6 +67,17 @@ return keep({ Rough }, {
 		Rough.reset()
 	end,
 
+	["what it needs is made while a crowd takes much of the time, and not for less"] = function()
+		Rough.reset()
+		run(60, 0.5, 2, 100)
+		assert.equal({ Rough.soon, Rough.now }, { true, false })
+		run(60, 0.2, 2, 100)
+		assert.equal(Rough.soon, false)
+		run(60, 0.5, 2, 10)
+		assert.equal(Rough.soon, false)
+		Rough.reset()
+	end,
+
 	["a frame that loads doesn't count as many"] = function()
 		Rough.reset()
 		Rough.units = 100

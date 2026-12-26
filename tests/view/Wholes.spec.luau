@@ -466,6 +466,59 @@ return keep({ Core, Vars, DrawList, Draw, Reach, Rough, Wholes }, {
 		end)
 	end,
 
+	["the sheets are there by the time that a crowd is late, and nothing shows them before"] = function()
+		world(function(rough, plain)
+			for _, name in { "dagger", "horizon" } do
+				local units = spawn(name, 12)
+				for _, unit in units do
+					unit.shadowAlpha = 1
+				end
+				Wholes.on, Rough.now, Rough.soon = true, false, true
+				for _ = 1, 40 do
+					draw(plain, units)
+					draw(rough, units)
+				end
+				local its = rough.list.pictures.wholes.kinds[units[1].type][Team.crux]
+				assert.truthy(its.sheet ~= nil, name)
+				assert.equal({ whole(rough, units), shows.differ(plain, rough) }, { 0, nil } :: { any }, name)
+				Rough.now = true
+				Wholes.STEP = 1
+				draw(rough, units)
+				assert.equal(whole(rough, units), 12, name)
+				Rough.now = false
+				draw(rough, units)
+				remove(units)
+			end
+		end)
+	end,
+
+	["without room for it a sheet isn't asked for again and again before it is needed"] = function()
+		world(function(rough, _plain, sheets)
+			local units = spawn("dagger", 12)
+			Wholes.on, Rough.soon = true, true
+			local asked, bake = 0, sheets.bake
+			sheets.bake = function(own: any, cells: any, furthest: any, name: string, ...: any)
+				if name == "\0whole" then
+					asked += 1
+				end
+				return bake(own, cells, furthest, name, ...)
+			end
+			sheets.pixels = 6000000
+			for _ = 1, 60 do
+				draw(rough, units)
+			end
+			assert.equal(asked, 1)
+			Rough.now = true
+			for _ = 1, 60 do
+				draw(rough, units)
+			end
+			sheets.bake = nil
+			assert.equal(asked, 2)
+			assert.truthy(whole(rough, units) > 0)
+			remove(units)
+		end)
+	end,
+
 	["without a host's word nothing is rough, however late it is"] = function()
 		world(function(rough, plain)
 			local units = spawn("dagger", 12)

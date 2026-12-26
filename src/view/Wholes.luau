@@ -60,6 +60,8 @@ export type Its = Sheets.Asked & {
 	span: number,
 	-- Whether it casts a shadow, which is the last cell then.
 	casts: boolean,
+	-- Whether it was asked for before it was wanted.
+	ahead: boolean,
 	-- Whether there can be one.
 	able: boolean,
 	-- What part of the units are drawn so now.
@@ -180,7 +182,11 @@ export type Way = "mech" | "insect" | "flier"
 -- have of them (Pictures.join).
 function Wholes.crowd(self: Wholes, kind: any, team: any, way: Way, strides: any, bodies: any, count: number): Its?
 	local ofTeams, wanted = self.kinds[kind], Wholes.wanted()
-	if not wanted and (ofTeams == nil or ofTeams[team] == nil or ofTeams[team].share <= 0) then
+	if
+		not wanted
+		and not (Wholes.on and Rough.soon)
+		and (ofTeams == nil or ofTeams[team] == nil or ofTeams[team].share <= 0)
+	then
 		return nil
 	end
 	if ofTeams == nil then
@@ -204,6 +210,7 @@ function Wholes.crowd(self: Wholes, kind: any, team: any, way: Way, strides: any
 			share = 0,
 			drawn = 0,
 			asked = false,
+			ahead = false,
 			pixels = 0,
 			sheet = nil,
 			saves = 1,
@@ -220,10 +227,17 @@ function Wholes.crowd(self: Wholes, kind: any, team: any, way: Way, strides: any
 	else
 		known.share = math.clamp(known.share + (if wanted then Wholes.STEP else -Wholes.STEP), 0, 1)
 	end
-	if known.sheet == nil and known.able and count >= MANY then
+	if wanted then
+		known.early = nil
+	end
+	if known.sheet == nil and known.able and count >= MANY and (wanted or not known.ahead) then
 		known.drawn += 1
 		if known.drawn >= WORTH and not known.asked then
 			known.asked = true
+			if not wanted then
+				-- Not yet, but soon. It has less room, and doesn't ask for that twice.
+				known.ahead, known.early = true, 1
+			end
 			Threads.beside(
 				function()
 					if way == "flier" then

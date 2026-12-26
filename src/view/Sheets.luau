@@ -57,10 +57,11 @@ export type Piece = {
 -- there anything is that was painted, however a cell is turned, and how many pixels it has of ALL (free).
 export type Sheet = { regions: { any }, reach: number, radius: number, pixels: number }
 
--- What asks for a sheet has of it: the sheet once it is there, what it takes of ALL, how many sprites each unit saves with it, how many units
--- the last picture had and which one that was, and whether it was asked for.
 -- What lies over all else in the cells, and how far from the middle of each, by its number.
 export type Top = { pieces: { Piece }, xs: { [number]: number }, ys: { [number]: number } }
+
+-- What asks for a sheet has of it: the sheet once it is there, what it takes of ALL, how many sprites each unit saves with it, how many units
+-- the last picture had and which one that was, and whether it was asked for.
 export type Asked = {
 	sheet: Sheet?,
 	pixels: number,

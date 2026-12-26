@@ -24,6 +24,8 @@ local GONE, SOON, SELDOM, WRONG = 2, 5, 80, 20
 Rough.units, Rough.counted = 0, 0
 -- Whether it is so now.
 Rough.now = false
+-- Whether it could soon be: a crowd takes much of the time. What it needs can be made then (Wholes).
+Rough.soon = false
 
 local seconds, frames = 0, 0
 local least = 0
@@ -36,6 +38,7 @@ end
 
 function Rough.reset()
 	Rough.units, Rough.counted, Rough.now = 0, 0, false
+	Rough.soon = false
 	seconds, frames, least = 0, 0, 0
 	few, room, patience, since = 0, 0, SOON, math.huge
 end
@@ -51,6 +54,7 @@ function Rough.frame(took: number, part: number, apart: number)
 	local rate, games, looked, units = frames / seconds, 1 / apart, seconds, Rough.units
 	seconds, frames = 0, 0
 	since += looked
+	Rough.soon = Rough.now or part >= MUCH and units >= Rough.LATE[1][3]
 	if not Rough.now then
 		if part < MUCH then
 			return
