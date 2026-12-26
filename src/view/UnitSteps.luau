@@ -405,11 +405,19 @@ local function walk(unit: any)
 end
 
 -- glide() of a unit that strolls (src/view/FarUnits), with a mech's legs, whose footfalls wait for its next step. What a turret takes for its speed is
--- `share` of the way: one frame's. It was carried so far already (carriedX, carriedY), by its speed. Returns how far it went.
-function UnitSteps.stroll(unit: any, kind: Kind, share: number, carriedX: number, carriedY: number): number
+-- `share` of the way: one frame's. It was carried so far already (carriedX, carriedY), by its speed. Returns how far it went, and
+-- how far it goes in a tick from here on.
+function UnitSteps.stroll(
+	unit: any,
+	kind: Kind,
+	share: number,
+	carriedX: number,
+	carriedY: number
+): (number, number, number)
 	local since, spacing = unit.lastUpdated, unit.updateSpacing
 	local x, y = unit.x - carriedX, unit.y - carriedY
 	local atX, atY
+	local vx, vy = 0, 0
 	if since == 0 or spacing == 0 then
 		unit:interpolate()
 		atX, atY = unit.x, unit.y
@@ -420,6 +428,11 @@ function UnitSteps.stroll(unit: any, kind: Kind, share: number, carriedX: number
 		local at = last + way * alpha
 		atX, atY = at.x, at.y
 		unit.x, unit.y = atX, atY
+		if alpha < 2 then
+			-- Snapshots count milliseconds.
+			local rate = 1000 / 60 / spacing
+			vx, vy = way.x * rate, way.y * rate
+		end
 		-- Mathf.slerp
 		local turn = math.fmod(f32(f32(way.z + 360) + 180), 360) - 180
 		unit.rotation = math.fmod(f32(f32(last.z + f32(turn * alpha)) + 360), 360)
@@ -436,7 +449,7 @@ function UnitSteps.stroll(unit: any, kind: Kind, share: number, carriedX: number
 	end
 	dx, dy = f32(dx * share), f32(dy * share)
 	unit.deltaX, unit.deltaY, unit.lastX, unit.lastY = dx, dy, atX - dx, atY - dy
-	return far
+	return far, vx, vy
 end
 
 -- The loops that UnitComp.update plays.

@@ -13,8 +13,9 @@
 -- crowd crosses without a spark. Health, team, place and who is there are a snapshot's, and never late.
 --
 -- Not this way: a player's unit, one that builds, mines, falls or carries, tanks, ships, crawlers, whatever draws a trail, holds a beam, is heard by
--- itself, or reloads so fast that shots would be swallowed, one with a shield, or an ability other than to repair, and an insect whose own legs are drawn.
+-- itself, or reloads so fast that shots would be swallowed, one with a shield, or an ability other than to repair or to be plated, and an insect whose own legs are drawn.
 local Angles = require("../core/arc/math/Angles")
+local ArmorPlateAbility = require("../core/entities/abilities/ArmorPlateAbility") :: any
 local RepairFieldAbility = require("../core/entities/abilities/RepairFieldAbility") :: any
 local Time = require("../core/arc/util/Time") :: any
 local UnitSteps = require("./UnitSteps")
@@ -29,6 +30,8 @@ CrowdUnits.SHOOTS = 8
 
 -- A snapshot that is late has a unit go on for this long after it, and then stand (SyncComp.interpolate): twice its spacing.
 local TWICE = 2
+-- What `till` is once a snapshot has come.
+local HEARD = -math.huge
 -- HealthComp's hitDuration and what UnitComp takes for healing.
 local HIT, HEAL = 9, 20
 
@@ -89,9 +92,11 @@ local function simple(unit: any, kind: UnitSteps.Kind): boolean
 	return true
 end
 
-local function mends(unit: any): boolean
+-- Whether a unit's abilities may come late: a field that mends, and a plate that glows in while it shoots.
+local function patient(unit: any): boolean
 	for _, ability in unit.abilities do
-		if getmetatable(ability) ~= RepairFieldAbility then
+		local class = getmetatable(ability)
+		if class ~= RepairFieldAbility and class ~= ArmorPlateAbility then
 			return false
 		end
 	end
@@ -126,30 +131,24 @@ local function look(unit: any, rough: Rough, clock: number)
 	rough.till = if rate > 0 then clock + (TWICE - alpha) / rate else math.huge
 end
 
--- What a picture shows of a unit besides where it is, up to now.
-function CrowdUnits.turn(unit: any, rough: Rough, clock: number)
-	local ticks = clock - rough.turned
-	if ticks <= 0 then
+-- A unit walks for so many ticks at its speed.
+local function walk(unit: any, rough: Rough, ticks: number)
+	local speed = rough.speed
+	if speed <= 0 then
 		return
 	end
-	rough.turned = clock
-	local turns, speed = rough.turns, rough.speed
-	if turns ~= 0 then
-		unit.rotation = (unit.rotation + turns * ticks) % 360
+	local far = speed * ticks
+	rough.walked += far
+	if rough.kind.mech then
+		unit.walkTime += far
+	else
+		unit.totalLength += far
+		unit.baseRotation = Angles.moveToward(unit.baseRotation, rough.base, unit.type.rotateSpeed * ticks)
 	end
-	if speed > 0 then
-		local far = speed * ticks
-		rough.walked += far
-		if rough.kind.mech then
-			unit.walkTime += far
-			if rough.base ~= 0 then
-				unit.baseRotation = (unit.baseRotation + rough.base * ticks) % 360
-			end
-		else
-			unit.totalLength += far
-			unit.baseRotation = Angles.moveToward(unit.baseRotation, rough.base, unit.type.rotateSpeed * ticks)
-		end
-	end
+end
+
+-- What flashes on it fades.
+local function fade(unit: any, ticks: number)
 	if unit.hitTime > 0 then
 		unit.hitTime -= ticks / HIT
 	end
@@ -164,6 +163,22 @@ function CrowdUnits.turn(unit: any, rough: Rough, clock: number)
 	end
 end
 
+-- What a picture shows of a unit besides where it is, up to now.
+function CrowdUnits.turn(unit: any, rough: Rough, clock: number)
+	local ticks = clock - rough.turned
+	if ticks <= 0 then
+		return
+	end
+	rough.turned = clock
+	if rough.turns ~= 0 then
+		unit.rotation = (unit.rotation + rough.turns * ticks) % 360
+	end
+	if rough.base ~= 0 and rough.kind.mech then
+		unit.baseRotation = (unit.baseRotation + rough.base * ticks) % 360
+	end
+	walk(unit, rough, ticks)
+	fade(unit, ticks)
+end
 local turn = CrowdUnits.turn
 
 -- The rest of a unit's update. It goes on roughly after it, or not: then it has had all until now.
@@ -210,7 +225,7 @@ function CrowdUnits.begin(unit: any, kind: UnitSteps.Kind, clock: number, unwalk
 		not kind.rough
 		or period == nil
 		or not simple(unit, kind)
-		or not mends(unit)
+		or not patient(unit)
 		or unit.lastUpdated == 0
 		or unit.updateSpacing == 0
 	then
@@ -257,7 +272,13 @@ function CrowdUnits.go(
 	steps: boolean,
 	leaves: boolean
 ): boolean
-	if clock >= rough.till then
+	if rough.till == HEARD then
+		-- It went from where the snapshot found it, since then.
+		fade(unit, clock - rough.turned)
+		look(unit, rough, clock)
+		walk(unit, rough, math.min((UnitSteps.now() - unit.lastUpdated) * 0.06, delta))
+		rough.turned = clock
+	elseif clock >= rough.till then
 		turn(unit, rough, clock)
 		look(unit, rough, clock)
 	else
@@ -280,7 +301,7 @@ end
 -- Before a unit takes its place from a snapshot: it is turned as it was in the last frame, and the next looks anew how it goes.
 function CrowdUnits.catch(unit: any, rough: Rough, clock: number)
 	turn(unit, rough, clock)
-	rough.till = clock
+	rough.till = HEARD
 end
 
 return CrowdUnits

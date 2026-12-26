@@ -6,6 +6,7 @@ local Api = require("../../src/api")
 local ArmorPlateAbility: any = require("../../src/core/entities/abilities/ArmorPlateAbility")
 local Blocks: any = require("../../src/core/content/Blocks")
 local Core: any = require("../../src/core/arc/Core")
+local CrowdUnits = require("../../src/view/CrowdUnits")
 local EntityGroup: any = require("../../src/core/entities/EntityGroup")
 local EntityIO: any = require("../../src/core/entities/EntityIO")
 local Env: any = require("../../src/core/world/meta/Env")
@@ -166,6 +167,8 @@ type Play = {
 	-- Whom the player points at, and whom they have selected, by the unit.
 	points: number?,
 	selects: number?,
+	-- From which frame on the server says nothing more.
+	silent: number?,
 	-- What else happens before a frame's update.
 	before: ((frame: number, units: { any }) -> ())?,
 }
@@ -267,7 +270,7 @@ local function played(run: (frame: number) -> (), how: Play): Played
 			clock += Time.delta
 			Time.update()
 			for i, unit in units do
-				if (frame + i) % SNAPSHOT == 1 and unit:isAdded() then
+				if (frame + i) % SNAPSHOT == 1 and unit:isAdded() and (how.silent == nil or frame < how.silent) then
 					local way = ways[i]
 					if said:random(1) < 0.8 then
 						way.rotation = (way.rotation + said:range(80) + 360) % 360
@@ -347,6 +350,22 @@ local function plain(run: (frame: number) -> ()): (frame: number) -> ()
 		end
 	end
 end
+
+-- With so many units in view being a crowd: with 1, all go as roughly as any do.
+local function rough(run: (frame: number) -> (), from: number?): (frame: number) -> ()
+	return function(frame: number)
+		local before = CrowdUnits.FROM
+		CrowdUnits.FROM = from or 1
+		local ok, why = pcall(run, frame)
+		CrowdUnits.FROM = before
+		if not ok then
+			error(why, 0)
+		end
+	end
+end
+
+-- What can go roughly of the kinds that a crowd is made of.
+local CROWD = { "dagger", "mace", "fortress", "nova", "pulsar", "atrax" }
 
 local function play(run: (frame: number) -> (), how: Play?): Played
 	local out: Played
@@ -743,7 +762,7 @@ local tests = {
 		assert.truthy(few > 30, `{few} kinds waited`)
 	end,
 
-	["one that strolls is in each picture as with every unit gone through in each frame, and not touched in between"] = function()
+	["one that strolls is in each picture as with every unit gone through in each frame, and only carried on in between"] = function()
 		-- Every other frame draws the world.
 		local function some(frame: number)
 			FarUnits.update(frame % 2 == 1)
@@ -800,8 +819,17 @@ local tests = {
 							end
 						end
 					elseif frame > 1 then
+						-- What is on the screen glides on in this one too, so nobody may stand in it.
 						local last = got.rows[frame - 1][i]
-						still += if last.x == own.x and unit.x ~= own.x then 1 else 0
+						if not edge then
+							assert.near(own.x, unit.x, 0.6, `{where}: carried`)
+							assert.near(own.y, unit.y, 0.6, `{where}: carried`)
+						end
+						still += if last.x ~= own.x
+								and last.walkTime == own.walkTime
+								and last.rotation == own.rotation
+							then 1
+							else 0
 					end
 					-- What a turret takes for its speed is no more than ever.
 					gone += math.sqrt(unit.deltaX ^ 2 + unit.deltaY ^ 2)
@@ -823,6 +851,232 @@ local tests = {
 			assert.truthy(still > 300, `{still} were passed over`)
 			assert.truthy(not how.quiet or fewer > 8, `{fewer} had fewer`)
 		end
+	end,
+
+	["in a crowd a unit is where it is in every frame, within half a pixel, with its health, and the rest comes as late as it may"] = function()
+		-- As a computer has the frames, and as a late client does.
+		local function other(frame: number)
+			FarUnits.update(frame % 2 == 1)
+		end
+		local function third(frame: number)
+			local since = (frame - 1) % 3
+			FarUnits.update(since ~= 1, since ~= 2, since == 0)
+		end
+		for _, case in
+			{
+				{ run = other, every = 2, how = { frames = 240, peace = true, quiet = true, dry = true } },
+				{ run = other, every = 2, how = { frames = 240, peace = true } },
+				{ run = third, every = 3, how = { frames = 240, peace = true } },
+				{ run = other, every = 2, how = { frames = 240, peace = true, longer = 2 } },
+			} :: { { run: (number) -> (), every: number, how: Play } }
+		do
+			local how, longer = case.how, case.how.longer or 1
+			local each = play(all, how)
+			local want = play(plain(case.run), how)
+			local got = play(rough(case.run), how)
+			local roughly, shots, shotsWanted = 0, 0, 0
+			for i, name in got.names do
+				if not table.find(CROWD, name) then
+					continue
+				end
+				local had, has, last, edge = 0, 0, 0, false
+				local since, longest = 0, 0
+				for frame = 1, 240 do
+					local unit, own = each.rows[frame][i], got.rows[frame][i]
+					local where = `{name}, frame {frame} of every {case.every}`
+					edge = edge or unit.y <= 0 or own.y <= 0
+					if edge or own.dead then
+						break
+					end
+					-- The way of a frame is some 0.5 for the fastest.
+					assert.near(own.x, unit.x, 0.05, `{where}: x`)
+					assert.near(own.y, unit.y, 0.05, `{where}: y`)
+					assert.equal(own.isShooting, unit.isShooting, where)
+					assert.equal(own.shield, unit.shield, where)
+					assert.near(own.health, unit.health, 1, `{where}: health`)
+					since += f32((1 + frame % 3 * 0.25) * longer)
+					had += if want.steps[i][frame] then 1 else 0
+					if got.steps[i][frame] then
+						has += 1
+						longest, since = math.max(longest, since), 0
+					end
+					if (frame - 1) % case.every == 0 then
+						local plainly = want.rows[frame][i]
+						local off = math.abs((own.rotation - unit.rotation + 180) % 360 - 180)
+						-- The clock has whole milliseconds, and it turns by some 5 in a tick.
+						assert.truthy(off < 0.4, `{where}: turned {off} off`)
+						if own.baseRotation ~= nil then
+							off = math.abs((own.baseRotation - plainly.baseRotation + 180) % 360 - 180)
+							assert.truthy(off < 25 * longer, `{where}: legs {off} off`)
+						end
+						if own.walkTime ~= nil then
+							-- By as much as it has gone, after 240 frames too, where upstream's walks what it had gone by the last frame.
+							local next_ = if frame < 240 then each.rows[frame + 1][i] else unit
+							assert.truthy(
+								own.walkTime > unit.walkTime - 0.5 and own.walkTime < next_.walkTime + 0.5,
+								`{where}: walked {own.walkTime}, not {unit.walkTime} to {next_.walkTime}`
+							)
+						end
+						-- A flash is as long.
+						assert.near(
+							math.max(own.hitTime, 0),
+							math.max(plainly.hitTime, 0),
+							0.35 * longer,
+							`{where}: flash`
+						)
+						assert.near(
+							math.max(own.healTime, 0),
+							math.max(plainly.healTime, 0),
+							0.25 * longer,
+							`{where}: heals`
+						)
+						for key, value in plainly do
+							if key:find("^mount%d+%.recoil") then
+								last = math.max(last, math.abs(own[key] - value))
+							end
+						end
+					end
+				end
+				-- The longest that anything of it is late.
+				assert.truthy(longest <= CrowdUnits.MOST + 6 * longer, `{name} had nothing for {longest} ticks`)
+				roughly += if has < had / 3 then 1 else 0
+				if how.quiet and not edge then
+					assert.truthy(has <= 14, `{name} had {has} for {had}`)
+				end
+				shots += #got.shots[i]
+				shotsWanted += #want.shots[i]
+				if #want.shots[i] > 0 and not edge then
+					assert.near(got.shots[i][1], want.shots[i][1], 3, `{name}'s first shot`)
+				end
+			end
+			assert.truthy(roughly >= if how.quiet then 6 else 2, `{roughly} went roughly`)
+			assert.truthy(how.quiet or shotsWanted > 10, `{shotsWanted} shots`)
+			assert.truthy(
+				shots >= shotsWanted * 0.7 and shots <= shotsWanted * 1.1,
+				`{shots} shots instead of {shotsWanted}`
+			)
+		end
+	end,
+
+	["with fewer units in view than a crowd has all is as without, and it gets rougher with more"] = function()
+		local how: Play = { frames = 90, peace = true }
+		local function run(frame: number)
+			FarUnits.update(frame % 2 == 1)
+		end
+		compare(play(plain(run), how), play(plain(rough(run, 1000)), how))
+		-- How often each has its steps, in 240 ticks.
+		local counts = {}
+		for _, from in { 1000, 40, 12, 4 } do
+			local got, count = play(rough(run, from), { frames = 190, peace = true, quiet = true, dry = true }), 0
+			for i, name in got.names do
+				if table.find(CROWD, name) then
+					for _ in got.steps[i] do
+						count += 1
+					end
+				end
+			end
+			table.insert(counts, count)
+		end
+		assert.truthy(counts[2] <= counts[1], `{table.concat(counts, " ")}`)
+		assert.truthy(counts[3] < counts[2] and counts[4] < counts[3], `{table.concat(counts, " ")}`)
+	end,
+
+	["a crowd that is one no more is exact again within MOST ticks, and all of it doesn't have its update in one frame"] = function()
+		local how: Play = { frames = 240, peace = true, quiet = true, dry = true }
+		local function run(frame: number)
+			FarUnits.update(frame % 2 == 1)
+		end
+		local each = play(all, how)
+		local want = play(plain(run), how)
+		local got = play(function(frame: number)
+			rough(run, if frame < 100 then 1 else 1000)(frame)
+		end, how)
+		local together = 0
+		for frame = 100, 103 do
+			-- Whoever has it goes on with one in each second frame.
+			local count = 0
+			for i, name in got.names do
+				count += if got.steps[i][frame]
+						and not got.steps[i][frame - 2]
+						and table.find(CROWD, name)
+					then 1
+					else 0
+			end
+			together = math.max(together, count)
+		end
+		assert.truthy(together <= #CROWD / 2 + 1, `{together} at once`)
+		for i, name in got.names do
+			if not table.find(CROWD, name) then
+				continue
+			end
+			for frame = 151, 239, 2 do
+				local own, plainly = got.rows[frame][i], want.rows[frame][i]
+				assert.near(own.x, plainly.x, 0.05, `{name}, frame {frame}`)
+				assert.near(own.rotation, plainly.rotation, 0.4, `{name}, frame {frame}`)
+				if own.walkTime ~= nil and plainly.y > 0 then
+					assert.near(
+						own.walkTime,
+						plainly.walkTime,
+						2.5,
+						`{name}, frame {frame}: walked {each.rows[frame][i].walkTime}`
+					)
+				end
+			end
+		end
+	end,
+
+	["a crowd that hears nothing more stands where upstream has it stand"] = function()
+		local how: Play = { frames = 90, peace = true, quiet = true, dry = true, silent = 40 }
+		local each = play(all, how)
+		local got = play(
+			rough(function(frame: number)
+				FarUnits.update(frame % 2 == 1)
+			end),
+			how
+		)
+		local stood = 0
+		for i, name in got.names do
+			if table.find(CROWD, name) then
+				for frame = 40, 90 do
+					local own, unit = got.rows[frame][i], each.rows[frame][i]
+					assert.near(own.x, unit.x, 0.05, `{name}, frame {frame}`)
+					assert.near(own.y, unit.y, 0.05, `{name}, frame {frame}`)
+				end
+				stood += if each.rows[90][i].x == each.rows[80][i].x and got.rows[90][i].x == got.rows[80][i].x
+					then 1
+					else 0
+			end
+		end
+		assert.equal(stood, #CROWD)
+	end,
+
+	["one of a crowd that is a player's from now on is exact in the next frame"] = function()
+		local taken
+		local got = play(
+			rough(function(frame: number)
+				FarUnits.update(frame % 2 == 1)
+			end),
+			{
+				frames = 90,
+				peace = true,
+				quiet = true,
+				dry = true,
+				before = function(frame, units)
+					if frame == 60 then
+						for i, unit in units do
+							if unit.type.name == "mace" then
+								taken = i
+								assert.truthy(CrowdUnits.roughs[unit] ~= nil)
+								Vars.player.unit = unit
+							end
+						end
+					elseif frame > 61 and taken ~= nil then
+						assert.equal(CrowdUnits.roughs[units[taken]], nil)
+					end
+				end,
+			}
+		)
+		assert.equal(got.steps[taken][60], true)
 	end,
 
 	["a far one that strolls and has any ability may begin to shoot"] = function()

@@ -69,7 +69,9 @@ type Owed = {
 	late: boolean,
 	walked: number,
 	passes: number,
-	-- How far it was carried in the frame that passed over it.
+	-- How far it goes in a tick, and was carried in the frame that passed over it.
+	vx: number,
+	vy: number,
 	carriedX: number,
 	carriedY: number,
 }
@@ -93,8 +95,6 @@ local strolling, serial = false, 0
 -- Whether this update and the one before passed over those, and for how long that was.
 local passing, passTicks = false, 0
 local passed, passedTicks = false, 0
--- How long the last frame was, and this one.
-local lastDelta = 1
 -- How many units were in view when that was last counted, when it was, and whether they are a crowd in this frame.
 local inSight, counted, crowded = 0, -math.huge, false
 -- How often they are counted, in ticks.
@@ -175,6 +175,8 @@ local function owedOf(unit: any): Owed
 			late = false,
 			walked = 0,
 			passes = -9,
+			vx = 0,
+			vy = 0,
 			carriedX = 0,
 			carriedY = 0,
 		} :: Owed
@@ -253,12 +255,19 @@ local function begin(unit: any, kind: any, owed: Owed, inView: boolean)
 	owed.late, owed.walked = false, 0
 end
 
+-- Has a unit that has just had its update go on roughly, if there is a crowd and it can.
+local function roughly(unit: any, kind: any, unwalked: boolean): boolean
+	local player = Vars.player
+	return crowded and not (player ~= nil and player.unit == unit) and CrowdUnits.begin(unit, kind, clock, unwalked)
+end
+
 -- The frame of a unit that strolls, unless it is passed over.
 local function stroll(unit: any, kind: any, owed: Owed, delta: number)
 	local span = since(owed, delta)
 	local ticks = owed.ticks + span
-	owed.walked += UnitSteps.stroll(unit, kind, delta / span, owed.carriedX, owed.carriedY)
-	owed.carriedX, owed.carriedY = 0, 0
+	local far, vx, vy = UnitSteps.stroll(unit, kind, delta / span, owed.carriedX, owed.carriedY)
+	owed.walked += far
+	owed.vx, owed.vy, owed.carriedX, owed.carriedY = vx, vy, 0, 0
 	local x, y, half = unit.x, unit.y, kind.half
 	local inView = x + half > left and x - half < right and y + half > bottom and y - half < top
 	local period = if inView then FarUnits.CALM else FarUnits.SPAN
@@ -284,7 +293,7 @@ local function stroll(unit: any, kind: any, owed: Owed, delta: number)
 	local resting = UnitSteps.step(unit, kind, true)
 	Time.delta, unit.deltaX, unit.deltaY = delta, dx, dy
 	owed.ticks, owed.off, owed.calm = 0, false, inView and UnitSteps.calm(unit, kind, resting)
-	if crowded and CrowdUnits.begin(unit, kind, clock, false) then
+	if roughly(unit, kind, false) then
 		owed.strolls, owed.calm, owed.x, owed.y = nil, false, 0, 0
 		return
 	end
@@ -301,14 +310,18 @@ function FarUnits.catch(unit: any)
 	if rough ~= nil then
 		CrowdUnits.catch(unit, rough, clock)
 		return
-	elseif not passing then
-		return
 	end
 	local owed = owes[unit]
-	if owed ~= nil and owed.strolls ~= nil and owed.passes == serial - 1 then
-		owed.passes = -9
+	if owed == nil or owed.strolls == nil then
+		return
+	end
+	-- It goes another way from here on, so the next frame doesn't carry it either.
+	local passes = owed.passes
+	owed.passes = -9
+	if passing and passes == serial - 1 then
 		owed.ticks += passTicks
-		owed.walked += UnitSteps.stroll(unit, owed.strolls, 1, owed.carriedX, owed.carriedY)
+		local far = UnitSteps.stroll(unit, owed.strolls, 1, owed.carriedX, owed.carriedY)
+		owed.walked += far
 		owed.carriedX, owed.carriedY = 0, 0
 	end
 end
@@ -366,7 +379,7 @@ local function steps(unit: any, kind: any, due: boolean, waits: boolean?, rests:
 			owed.ticks, owed.x, owed.y = 0, 0, 0
 		end
 		local resting = UnitSteps.step(unit, kind)
-		if crowded and CrowdUnits.begin(unit, kind, clock, true) then
+		if roughly(unit, kind, true) then
 			if owed ~= nil then
 				owed.calm, owed.off = false, false
 			end
@@ -488,9 +501,7 @@ function FarUnits.update(waits: boolean?, rests: boolean?, draws: boolean?)
 	crowded = CrowdUnits.many(inSight)
 	-- One that isn't known to be undrawn may be drawn.
 	local seen = if draws ~= nil then draws elseif rests ~= nil then true else waits ~= false
-	local roughs, own = CrowdUnits.roughs, Vars.player.unit
-	local goesOn = delta / lastDelta
-	lastDelta = delta
+	local roughs, own = CrowdUnits.roughs, if Vars.player ~= nil then Vars.player.unit else nil
 	UnitSteps.begin(FarUnits.ONCE)
 	-- EntityGroup.update: one that is removed meanwhile moves the group's index back.
 	local array = units.array
@@ -528,7 +539,7 @@ function FarUnits.update(waits: boolean?, rests: boolean?, draws: boolean?)
 			and not unit.isShooting
 			and unit.statuses.size == 0
 		then
-			local wayX, wayY = unit.deltaX * goesOn, unit.deltaY * goesOn
+			local wayX, wayY = owed.vx * delta, owed.vy * delta
 			owed.carriedX, owed.carriedY = wayX, wayY
 			unit.x += wayX
 			unit.y += wayY
