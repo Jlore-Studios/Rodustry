@@ -415,28 +415,6 @@ return keep({ Core, Vars, Time, Fonts, Icon, MinimapRenderer }, {
 			buffer.fill(map.pixmap.pixels, 0, 0)
 			map:updateAll()
 			assert.equal(pixels() == some, true)
-			-- A host that says how many units may come has no more of them in a frame than that, in the order of the group.
-			local many = {}
-			for i = 1, 7 do
-				many[i] = { x = 40, y = 40, hitSize = 8 }
-			end
-			local scene, group, comes = Core.scene, Groups.unit, MinimapRenderer.comes
-			Core.scene, Groups.unit, map.units = { panes = {} }, many, Seq.new()
-			Core.camera.position:set(40, 40)
-			local came = {}
-			for _, most in { 3, 3, 3, 3 } do
-				MinimapRenderer.comes = most
-				map:updateUnitArray()
-				table.insert(came, map.units.size)
-				assert.equal(map.units:get(map.units.size - 1) == many[map.units.size], true)
-			end
-			MinimapRenderer.comes = nil
-			map.units:clear()
-			map:updateUnitArray()
-			table.insert(came, map.units.size)
-			map.units:clear()
-			Core.scene, Groups.unit, MinimapRenderer.comes = scene, group, comes
-			assert.equal(came, { 3, 6, 7, 7, 7 })
 			-- Another world on its way isn't painted over this one's picture.
 			MinimapRenderer.later = true
 			map:updateAll()

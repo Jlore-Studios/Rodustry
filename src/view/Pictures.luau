@@ -994,6 +994,58 @@ function Pictures.join(self: Pictures, list: any, unit: any): boolean
 	return true
 end
 
+-- What is known of a type, with the sprites that there are now.
+local function knownOf(self: Pictures, kind: any): Kind
+	if self.atlas ~= Core.atlas or self.scale ~= Draw.sclField then
+		-- Other sprites: nothing that was kept is right.
+		self.atlas, self.scale, self.kinds = Core.atlas, Draw.sclField, {}
+		self.epoch += 1
+	end
+	return self.kinds[kind] or kindOf(self, kind)
+end
+
+-- One of many that nobody has shown yet, in place of itself: its icon, until its sheets are there (Arrivals). Whether it did; if not, it draws itself.
+local function stand(self: Pictures, list: any, unit: any): boolean
+	local kind = unit.type
+	if not kind.fullIcon:found() or unit:isPlayer() or (unit.statuses.size > 0 and (unit:isBoss() or marked(unit))) then
+		return false
+	elseif unit:inFogTo(Vars.player.team) or (DrawList.sees ~= nil and not DrawList.sees(unit)) then
+		return true
+	end
+	local components, known = unit.components, knownOf(self, kind)
+	local insect = components.LegsComp == true
+	local waits = false
+	if known.plain and (insect or components.MechComp) and not kind.flying then
+		local body, legs = self.bodies:awaits(kind, unit.team), self.strides:awaits(kind, insect)
+		if body and legs then
+			return false
+		end
+		waits = body ~= nil and legs ~= nil
+	end
+	if not Arrivals.stands(unit, waits) then
+		return false
+	end
+	if waits then
+		-- They are made as if it drew itself.
+		self.bodies:of(unit, known.cells)
+		self.strides:of(unit)
+		if insect then
+			Treads.sheeted(unit)
+		end
+	end
+	local owned = list.owned + 1
+	list.owned, list.owner = owned, owned
+	list.entities[owned], list.entityX[owned], list.entityY[owned] = unit, unit.x, unit.y
+	Draw.z(kind:bodyLayer(unit))
+	Draw.rect(kind.fullIcon, unit.x, unit.y, unit.rotation - 90)
+	Draw.reset()
+	list.owner = 0
+	return true
+end
+
+-- Those of a picture that are new.
+local news: { any } = {}
+
 -- EntityGroup.draw for what a client draws: those of a crowd have no box to ask for first. Any other is drawn as there, if its box is in view.
 function Pictures.group(group: any, draw: (any) -> ())
 	local list = Core.batch
@@ -1007,7 +1059,8 @@ function Pictures.group(group: any, draw: (any) -> ())
 	local left, bottom = viewport.x, viewport.y
 	local right, top = left + viewport.width, bottom + viewport.height
 	local array, rests, count = group.array, DrawList.rests, 0
-	Arrivals.begin()
+	local most = if pictures.strides ~= nil then Arrivals.begin() else nil
+	table.clear(news)
 	group.indexField = 0
 	while group.indexField < array.size do
 		local item = array.items[group.indexField + 1]
@@ -1025,17 +1078,31 @@ function Pictures.group(group: any, draw: (any) -> ())
 			list.asked = item
 		end
 		local half, x, y = item:clipSize() / 2, item.x, item.y
-		if
-			x + half > left
-			and x - half < right
-			and y + half > bottom
-			and y - half < top
-			and (not unit or Arrivals.takes(item))
-		then
-			draw(item)
+		if x + half > left and x - half < right and y + half > bottom and y - half < top then
+			local was = if unit then Arrivals.of(item) else true
+			if was == nil and most ~= nil then
+				table.insert(news, item)
+			elseif was ~= false or not stand(pictures, list, item) then
+				if unit then
+					Arrivals.note(item)
+				end
+				draw(item)
+			end
 		end
 		group.indexField += 1
 	end
+	local many = #news > (most or 0)
+	for i, unit in news do
+		if i % 16 == 0 and rests ~= nil then
+			rests()
+		end
+		list.asked = unit
+		if not many or not stand(pictures, list, unit) then
+			Arrivals.note(unit)
+			draw(unit)
+		end
+	end
+	table.clear(news)
 	list.asked = nil
 end
 
@@ -1186,13 +1253,8 @@ end
 -- DrawList.own, before a unit draws itself: whether the list has all of it already. If not, take() has to come after it.
 function Pictures.again(self: Pictures, list: any, unit: any): boolean
 	self.unit = nil
-	if self.atlas ~= Core.atlas or self.scale ~= Draw.sclField then
-		-- Other sprites: nothing that was kept is right.
-		self.atlas, self.scale, self.kinds = Core.atlas, Draw.sclField, {}
-		self.epoch += 1
-	end
 	local kind = unit.type
-	local known = self.kinds[kind] or kindOf(self, kind)
+	local known = knownOf(self, kind)
 	if not known.plain or odd(unit) then
 		unit.pictured = nil
 		return false

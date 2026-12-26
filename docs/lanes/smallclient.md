@@ -246,33 +246,31 @@ takes. `Breaks.DEAR = math.huge` is as before, while the game runs. `EACH=1 SECO
 
 On the laptop's model (`SLOW=1`, one run) it is at 60 after two seconds, not three. The second second is a little slower for it. A part of 50 in 100 (80 ms) and of 70 (120 ms) were done after 2.9 and 2.2 s, but with frames of 136 and 171 ms.
 
-### Built: the one long frame as a crowd comes
+### Built: the one long frame as a crowd comes, and a unit as its icon until its sheets are there
 
-Studio had one frame of 160 to 290 ms in the second second after 280 unseen units, with sheets or without. `SPIKES=1` over that moment says what it is: **4,921 new parts in one frame**, 3,251 of them in one piece without a break and 1,410 in
-another, each a `Part` and a `Decal` with some thirteen properties. A unit that draws itself is 17 sprites, and all 280 begin to in the same picture. The frame after it had 391 new `ImageLabel`s: the same units on the small map.
-`WorldView.comes`, which limits new sprites, is for a camera that jumps and saw nothing here.
+The frame that Studio had at 283 to 292 ms in the second second, taken apart: 4,921 new parts in one frame, since a unit that draws itself is some 17 sprites and all of them begin in the same picture. The frame after it makes 391 `ImageLabel`s,
+the same units on the small map.
 
-`src/view/Arrivals.luau` (`lane/smallclient-07-arrivals`): a picture takes in 32 units at most that this client has never shown, whole ones. Not held back: whoever was shown once, whoever a sheet draws, a player's unit, and the first picture of
-a world. The small map takes 64 more in each frame (`MinimapRenderer.comes`). Both are nil unless a host sets them, and are read in every frame: `Arrivals.MOST = nil` and `MinimapRenderer.comes = nil` are as before.
+`src/view/Arrivals.luau` (`lane/smallclient-07-arrivals`): if more than `MOST` units that this client has never shown are new in one picture, each is there at once as ONE sprite, its `fullIcon`, where it is and turned as it is, until both sheets
+of its type are. `MOST` is nil unless a host sets it (the client: 32), and is read in each picture. As they are: few at a time, a player's, a boss, one with a status that is drawn, and all in the first picture of a world. Who was drawn as it is
+once never goes back. Where no sheet comes (one that flies), 8 more in each picture begin to draw themselves, and so does whoever stood in for 360 ticks. Those that stand in count as drawn for the sheets, which are painted in the same order.
 
-`comes.txt` with `EARLY = false`, `WAIT=3 EACH=1 SLOW=3 PACE=6 FPS=real FRAME=1 MODE=towerDefense WINDOW=1920x1080`, three runs each:
+What a player can see: legs that stand, weapons that don't turn, no flash as one is hit and no darker cell as one is hurt, for at most those seconds. The owner's word for it: caching may be lossy with what doesn't matter.
 
-| | longest frame, ms | frames in the 1st second | all units stand, s after the scene begins |
-|---|---|---|---|
-| before | 236 229 228 | 11 10 8 | with that frame |
-| 32 | 72 59 56 | 16 18 18 | 0.80 0.58 0.57 |
-| before, a laptop (`SLOW=1`, one run) | 77 | 32 | |
-| 32, a laptop | 18 | 39 | 0.38 |
+A first way held the units back instead, 32 in a picture. In Studio the last came after 1.94 s, and an enemy that nobody can see for two seconds isn't unimportant, so it is gone, and `MinimapRenderer.comes` with it.
 
-The most new parts in a frame: 4,921 before, 818 now. Fewer are made in all, since the sheets are there before the last units need parts. By the number, one run each: 16 has 36 ms and all after 1.08 s, 32 44 ms and 0.73, 64 65 ms and 0.47.
-A player sees the crowd fill up over 4 or 5 pictures in place of a picture that stands still.
+`comes.txt` with `EARLY = false`, `SLOW=3`, 1920x1080, three runs each beside each other:
+
+| | longest frame of the 1st second, ms | of the 2nd | frames in the 1st second | 2nd | 3rd | the last icon goes after |
+|---|---|---|---|---|---|---|
+| `MOST = nil` | 242 240 206 | 72 84 62 | 8 10 11 | 23 16 22 | 26 23 28 | |
+| 32 | 46 49 42 | 36 44 47 | 19 19 17 | 25 20 20 | 30 29 26 | 2.0 1.9 1.7 s |
+
+From the third second on both are the same within what runs differ by: the sheets are there. On a computer that paints them slower they stand in for longer, and that is where seconds 2 to 6 gain. The small map's 391 labels are still made in one frame.
 
 ### Looked at and left
 
 - **The order by what a sheet costs too**, not only by what it saves: 118, 106 and 123 frames in six seconds, for 116, 117 and 126 without. Nothing.
-- **A unit as one picture of its icon until its sheet is there.** The most that it could give, with a script that drew `fullIcon` and a cell over it: 69 frames in the first four seconds for 49, and the longest 71 ms for 258, since 280 units don't
-  have all their parts made in one frame. Not drawing them at all has 70. But the icon has its legs in it: all of a crowd slides on legs that stand for up to three seconds, then falls into step, and no weapon draws back and nobody
-  darkens as they are hurt meanwhile. Whoever looks at it sees that, and it is only for units that appear in view all at once and that no team has, no wave brings and no factory makes. Not built.
 - **`Logic.updateEntities` isn't most of a settled crowd's frame.** It has places where the game's frame waits for Roblox's next one (`Threads.slice`), 0.4 to 0.8 times in each of the game's frames in the model, and a clock around it counts
   what Roblox does meanwhile. By a clock that stands between the slices it takes 5.2 of 14.5 ms (`SLOW=1`) and 6.6 of 15.4 (`SLOW=3`), so 36 to 42 in 100. To ask Studio: `Pace.BUDGET = math.huge` has frames without
   slices, and then a clock around a stage is right; or `app.pace.cost`.

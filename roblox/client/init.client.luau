@@ -188,7 +188,7 @@ FloorRenderer.jumps, WorldView.jumps = true, true
 -- Fewer take longer, and no value took more of the long frames away.
 WorldView.comes = 400
 -- Units that nothing announced, in a view that stands still.
-Arrivals.MOST, MinimapRenderer.comes = 32, 64
+Arrivals.MOST = 32
 SettingsMenuDialog.once = true
 -- Between two entities that draw, nothing is half done.
 DrawList.sees = function(entity: any): boolean

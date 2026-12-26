@@ -1,6 +1,7 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- Units that a client has never shown (src/view/Arrivals): only so many are in a picture that weren't in one before, whole ones, and all of them are soon.
+-- Units that a client has never shown (src/view/Arrivals): however many come at once, each is in the first picture where the server says, few of them as
+-- they are and many as one sprite, until their sheets are there, and no longer than so many ticks.
 local Arrivals: any = require("../../src/view/Arrivals")
 local Bodies: any = require("../../src/view/Bodies")
 local Core: any = require("../../src/core/arc/Core")
@@ -8,8 +9,10 @@ local Draw: any = require("../../src/core/arc/graphics/g2d/Draw")
 local DrawList: any = require("../../src/view/DrawList")
 local Groups: any = require("../../src/core/gen/Groups")
 local Pictures: any = require("../../src/view/Pictures")
+local StatusEffects: any = require("../../src/core/content/StatusEffects")
 local Strides: any = require("../../src/view/Strides")
 local Team: any = require("../../src/core/game/Team")
+local Time: any = require("../../src/core/arc/util/Time")
 local Vars: any = require("../../src/core/Vars")
 local assert = require("../assert")
 local busyworld = require("../roblox/busyworld")
@@ -73,67 +76,151 @@ local function world(run: (one: any) -> (), joins: boolean?)
 	assert.truthy(ok, tostring(why))
 end
 
-return keep({ Core, Vars }, {
-	["a picture takes in so many that were never shown, and keeps whoever was"] = function()
+-- How many of the list's records are each unit's, and whether one is alone and lies where the unit is.
+local function records(one: any): ({ [any]: number }, { [any]: boolean })
+	local list = one.list
+	local counts: { [any]: number }, there: { [any]: boolean } = {}, {}
+	for r = 0, list.records - 1 do
+		local owner = list.owners[r + 1]
+		local unit = if owner ~= 0 then list.entities[owner] else nil
+		if unit ~= nil and unit.mounts ~= nil then
+			counts[unit] = (counts[unit] or 0) + 1
+			if list:kind(r) == list.SPRITE then
+				local x0, y0 = list:corner(r, 0)
+				local x2, y2 = list:corner(r, 2)
+				there[unit] = math.abs((x0 + x2) / 2 - unit.x) < 0.01 and math.abs((y0 + y2) / 2 - unit.y) < 0.01
+			end
+		end
+	end
+	return counts, there
+end
+
+return keep({ Core, Vars, Time }, {
+	["many that are new are all there at once, as one sprite each where they are, and few are as ever"] = function()
 		world(function(one)
 			Arrivals.MOST = 4
-			local first = spawn(6, X)
-			local before = Groups.unit:size()
-			-- The first of a world has all.
-			local all = #picture(one)
-			assert.truthy(all >= 6)
-			local units = spawn(10, X)
-			assert.equal(Groups.unit:size(), before + 10)
-			local seen: { [any]: boolean } = {}
-			for _, count in { 4, 8, 10, 10 } do
-				local drawn = picture(one)
-				assert.equal(#drawn, all + count)
-				local now = {}
-				for _, unit in drawn do
-					now[unit] = true
+			spawn(6, X)
+			-- The first picture of a world has all as they are.
+			local before = #picture(one)
+			assert.truthy(before >= 6)
+			local few = spawn(4, X)
+			assert.equal(#picture(one), before + 4)
+			local many = spawn(20, X)
+			assert.equal(#picture(one), before + 4)
+			local counts, there = records(one)
+			for _, unit in many do
+				assert.equal(counts[unit], 1)
+				assert.equal(there[unit], true)
+			end
+			assert.truthy(counts[few[1]] ~= 1)
+			-- They go on as they go.
+			for i, unit in many do
+				unit.x += i
+				unit.rotation = i * 10
+			end
+			picture(one)
+			counts, there = records(one)
+			local stand = 0
+			for _, unit in many do
+				if counts[unit] == 1 then
+					stand += 1
+					assert.equal(there[unit], true)
+				else
+					assert.truthy(counts[unit] ~= nil)
 				end
-				for unit in seen do
-					assert.equal(now[unit], true)
-				end
-				seen = now
 			end
-			-- Out of view and back, all at once.
-			for _, unit in units do
-				unit.y += 4000
-			end
-			assert.equal(#picture(one), all)
-			for _, unit in units do
-				unit.y -= 4000
-			end
-			assert.equal(#picture(one), all + 10)
-			-- One out of view isn't counted, and is new when it comes.
-			local far = spawn(9, X + 4000)
-			local near = spawn(3, X)
-			assert.equal(#picture(one), all + 13)
-			for _, unit in far do
-				unit.x -= 4000
-			end
-			assert.equal(#picture(one), all + 17)
+			assert.truthy(stand >= 10, `{stand}`)
 			-- The switch, while the game runs.
 			Arrivals.MOST = nil
-			assert.equal(#picture(one), all + 22)
-			assert.truthy(first ~= nil and near ~= nil)
+			assert.equal(#picture(one), before + 24)
 		end)
 	end,
 
-	["a player's unit is there at once, and one that a sheet had is never held back"] = function()
+	["those that no sheet will have begin to draw themselves, so many in each picture"] = function()
+		world(function(one)
+			Arrivals.MOST = 4
+			local before = #picture(one)
+			for i = 1, 30 do
+				Vars.content:unit("flare"):spawn(Team.crux, X + i % 6 * 8, Y + i // 6 * 8)
+			end
+			for i = 1, 6 do
+				assert.equal(#picture(one), before + math.min(30, Arrivals.GROWS * i))
+			end
+		end)
+	end,
+
+	["nobody stands in for longer than LAST ticks, whatever becomes of the sheets"] = function()
+		world(function(one)
+			Arrivals.MOST = 4
+			local before = #picture(one)
+			-- They are asked for and never come.
+			function one.list.pictures.strides.awaits(): boolean
+				return false
+			end
+			function one.list.pictures.bodies.awaits(): boolean
+				return false
+			end
+			local global = Time.globalTime
+			spawn(20, X)
+			for i = 0, 5 do
+				Time.globalTime = global + Arrivals.LAST / 5 * i
+				assert.equal(#picture(one), before)
+			end
+			for i = 1, 3 do
+				Time.globalTime = global + Arrivals.LAST + i
+				assert.equal(#picture(one), before + math.min(20, Arrivals.GROWS * i))
+			end
+			Time.globalTime = global
+		end)
+	end,
+
+	["once its sheets are there a unit is drawn from them, and never as its icon again"] = function()
+		world(function(one)
+			Arrivals.MOST = 4
+			picture(one)
+			local many = spawn(20, X)
+			local pictures = 0
+			local stand
+			repeat
+				picture(one)
+				pictures += 1
+				stand = 0
+				for _, unit in many do
+					stand += if Arrivals.of(unit) == false then 1 else 0
+				end
+			until stand == 0 or pictures > 60
+			assert.truthy(stand == 0 and pictures > 1, `{stand} after {pictures}`)
+			assert.equal(one.list.pictures.crowds[many[1].type][Team.crux].bodies ~= nil, true)
+			-- Whatever happens to them then: new ones beside them, and out of view and back.
+			for _, unit in many do
+				unit.y += 4000
+			end
+			picture(one)
+			for _, unit in many do
+				unit.y -= 4000
+			end
+			spawn(20, X)
+			picture(one)
+			for _, unit in many do
+				assert.equal(Arrivals.of(unit), true)
+			end
+		end, true)
+	end,
+
+	["a player's unit and a boss are as they are"] = function()
 		world(function(one)
 			picture(one)
 			Arrivals.MOST = 0
-			local before = #picture(one)
 			local units = spawn(3, X)
 			units[2].isPlayer = function(): boolean
 				return true
 			end
-			Arrivals.note(units[3])
-			local drawn = picture(one)
-			assert.equal(#drawn, before + 2)
-			assert.equal(table.find(drawn, units[1]), nil)
+			units[3]:apply(StatusEffects.boss, 1000)
+			local before = {}
+			for _, unit in picture(one) do
+				before[unit] = true
+			end
+			assert.equal({ before[units[1]] == nil, before[units[2]], before[units[3]] }, { true, true, true })
 		end)
 	end,
 
