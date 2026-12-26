@@ -370,6 +370,9 @@ Two things that went wrong first:
   changed. Measure what is for a slow client with `FPS=real SLOW=3`.
 - What the game's frames cost, as if every other one drew, as a second sign beside `Load.level`: in six runs it never was the larger one. With slices of 6 ms the game's frames are far apart, which `Load` counts, before they cost much. Taken out.
 
+**In Studio it shows no gain** (2026-12-26, the coordinator, `CROWD` 0 and 9 in turns). `Slow` had taken steps of its own there: step 1 in the fight of 121 (some 30 frames a second, script 8.4 and 9.1 ms), step 2 with 400 units (18, 20.8 and
+19.0 ms). With `Slow.STEPS` 0 for the trial it was 28.1 and 25.6 ms with 400, no more than the noise. It harms nothing, and is in main for the clients in between. The 30 to 41 frames above are the model's alone.
+
 **Turrets look less often by the load too** (`Stage.LATE`, `math.huge` is as before). A late client's turrets look for a better target every 60 ticks (`Turrets.late`), but only while its frames hold more time (`Longer`), and that comes and goes at its
 border: in five runs of a crowd at half of the load or more it was off at 16 of 44 looks. From half of the load on it is on now. The buildings' update, ms, in turns within one run, six rounds each: 1.39 to 1.05, 1.45 to 1.20 and 1.64 to 1.36, of a game's frame of 8 to 13.
 Frames a second didn't show it.
@@ -382,15 +385,43 @@ There is no single large thing in it. Looked at and left:
 | Idea | Why not |
 |---|---|
 | A unit that walks straight on as one part, legs and body in one cell | It would halve what glides, but only 8 in 100 of a crowd's mechs are within 5 degrees of their legs and 33 within 20: their bodies aim. Cells for each angle are four times the sheets to paint, in a crowd's first seconds |
-| Legs glide in every second frame of the screen, by the load | Built, `lane/smallclient-10-trails-trial`. 23 in 100 fewer parts are moved (760 to 587), the glide takes 2.1 to 2.2 ms either way, and units are 0.50 px off an even way for 0.42. Whether Roblox gains, Studio has said both ways (#554 no, #586 3 ms for half of all) |
+| Legs glide in every second frame of the screen, by the load | Built, `lane/smallclient-10-trails-trial`. 23 in 100 fewer parts are moved (760 to 587), the glide takes 2.1 to 2.2 ms either way, and units are 0.50 px off an even way for 0.42. Whether Roblox gains, Studio has said both ways (#554 no, #586 3 ms for half of all). Not to be tried any more: roughsprites (#740) has one sprite for a unit, which moves less than half as many |
 | Bodies redrawn in every second picture, legs in each | Not built. Some 2 to 3 in 100 at best, and a unit that dies or comes has to have its file drawn at once |
 | Turrets look every 120 ticks, not 60 | 0.01 to 0.2 ms |
 
 A trap: whatever is measured just after the units were left out pays for all of them coming back. That made it look as if leaving the effects out was dearer than drawing them.
 
+## Which methods of Roblox's a frame calls
+
+A profile of the fight of 121 in Studio (2026-12-26): 31 to 33 ms a frame, of which Roblox's own `Present` 12.3, our script with its calls 9.0, and 2.9 of these are 105 property writes and 31 method calls. The calls alone take 1.9 ms, 60 us each, in one
+row (`namecall`) that doesn't say which.
+
+**What says it.** `CALLS=1 FRAME=1 sh tools/play/run.sh ...` counts them by the line that makes them, with the parts or the pixels they hand over (`CALLS=chain`: and through which functions). `lune run tools/namecalls` makes a place that does the same in
+Studio, with the time of each. `SOUNDS=1` gives the model all of the game's sounds: without a pack a client starts none, so no lane had ever seen what they cost.
+
+A frame of the game, `FPS=30 SOUNDS=1 WINDOW=911x416`, before and after:
+
+| | fight of 121 | crowd of 401 |
+|---|---|---|
+| method calls | 13.3 → 8.9 | 17.5 → 10.6 |
+| of these `BulkMoveTo` | 4.0 → 1.0 | 6.0 → 1.0 |
+| parts in them | 202 → 202 | 526 → 526 |
+| property writes | 181 → 173 | 593 → 583 |
+| of these for sounds | 17.4 → 9.4 | 22.2 → 12.4 |
+| objects made or destroyed | 6.4 → 3.7 | 4.3 → 0.6 |
+
+- **What a frame shows no more goes in the call that moves the rest.** Each pool of sprites hid its own by a call, for some two parts each.
+- **A sound that plays again keeps its point.** Each start made an `Attachment` and each end destroyed it, and its Sound changed its parent twice. Now both leave and come back together. A Sound is told only what is another than last time.
+- **The filter of a pause is told only when it changes.** The game fades it in every frame, which wrote its four values each time.
+
+What is left, a frame of the fight: `BulkMoveTo` 1.0, a sound's `Play` and `Stop` 1.4 each, `GetInsetArea` 2.0, `IsFocused` 1.0, `GetAttribute` 1.3 and `FireServer` 0.5, and an image now and then.
+
+**What isn't known.** The model finds 13 calls where Studio counted 31. Those that are missing aren't in the client's own files as far as the model runs them: it may be Roblox's own scripts in the place (`PlayerModule` is there, nothing takes it out), or something
+that only a real window does. Nor is the time explained: 200 parts at the 2.5 us that Studio once took for each (docs/lanes/speed.md) are 0.5 of the 1.9 ms, and fewer calls don't change that part. `tools/namecalls` in Studio answers both.
+
 ## Where it stands
 
-In main, or on the way there: the two bundles (#707, #713), the first minutes of a crowd (#719), the order of dear sheets (#724) and the icons (#726). `lane/smallclient-08-rough` (#735) has the units, with `lane/smallclient-06-entities` in it, and `lane/smallclient-09-stage` the picture. There is no third bundle: with both in, a profile by function of the crowd has nothing left
+In main, or on the way there: the two bundles (#707, #713), the first minutes of a crowd (#719), the order of dear sheets (#724) and the icons (#726). `lane/smallclient-08-rough` (#735) has the units, with `lane/smallclient-06-entities` in it, and `lane/smallclient-09-stage` (#738) the picture. `lane/smallclient-12-calls` has the calls of Roblox's methods. There is no third bundle: with both in, a profile by function of the crowd has nothing left
 above 0.7 in 100 that a small change could take, and of sector 27 only what the table above says.
 
 `tools/bases/flight.txt` is the flight over sector 27 for `tools/frame/pair.sh`.

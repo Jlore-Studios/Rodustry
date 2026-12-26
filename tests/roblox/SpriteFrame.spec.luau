@@ -298,6 +298,7 @@ return {
 			calls += 1
 			assert.equal(#gone, count)
 			for _, sprite in gone do
+				assert.truthy(sprite.alive, "destroyed before it is hidden")
 				backend:hide(sprite)
 			end
 		end
