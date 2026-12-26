@@ -174,13 +174,23 @@ local function standIn(kind: any, team: any): any
 	}
 end
 
--- What it draws, or nil if no sheet can have it.
-local function drawn(sheets: Sheets.Sheets, unit: any): { Sheets.Piece }?
+-- What it draws, or nil if no sheet can have it. flies: with its engines, and so much of its soft shadow.
+local function drawn(sheets: Sheets.Sheets, unit: any, flies: number?): { Sheets.Piece }?
 	local kind = unit.type
 	return sheets:draw(function()
 		-- As UnitType.draw has them.
+		if flies ~= nil and kind.drawSoftShadow then
+			kind:drawUnitSoftShadow(0, 0, 90, flies)
+		end
 		kind:drawOutline(unit)
 		kind:drawWeaponOutlines(unit)
+		if flies ~= nil and kind.engines.size > 0 then
+			-- Halfway between their smallest and their largest.
+			local now = Time.time
+			Time.time = 0
+			kind:drawEngines(unit)
+			Time.time = now
+		end
 		kind:drawUnitBody(unit)
 		if kind.drawCell then
 			kind:drawUnitCell(unit)
@@ -189,9 +199,12 @@ local function drawn(sheets: Sheets.Sheets, unit: any): { Sheets.Piece }?
 	end)
 end
 
--- What a body at rest is drawn from, for Wholes.
-function Bodies.rest(sheets: Sheets.Sheets, kind: any, team: any): { Sheets.Piece }?
-	return drawn(sheets, standIn(kind, team))
+-- What a body at rest is drawn from, for Wholes: of one that flies with all that goes along with it, but for the shadow that it casts, and so much of
+-- its soft one.
+function Bodies.rest(sheets: Sheets.Sheets, kind: any, team: any, flies: number?): { Sheets.Piece }?
+	local unit = standIn(kind, team)
+	unit.elevation = if flies ~= nil then 1 else 0
+	return drawn(sheets, unit, flies)
 end
 
 -- Has a type's sheet made for a team. `cells` are the textures of its cells.
@@ -312,6 +325,16 @@ function Bodies.crowd(self: Bodies, kind: any, team: any): Its?
 		its = itsOf(self, kind, team)
 	end
 	return if (its :: Its).many and (its :: Its).sheet ~= nil then its else nil
+end
+
+-- What is known of a type in a team now, for Wholes: the same table until it looks otherwise.
+function Bodies.known(self: Bodies, kind: any, team: any): Its
+	local ofTeams = self.kinds[kind]
+	local its: Its? = if ofTeams ~= nil then ofTeams[team] else nil
+	if its == nil or its.picture ~= self.picture then
+		its = itsOf(self, kind, team)
+	end
+	return its :: Its
 end
 
 -- The sheet of a unit's body, if it is to be one of its cells in this picture. `cells` are the textures of its type's cells.

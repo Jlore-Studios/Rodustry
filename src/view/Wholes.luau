@@ -12,15 +12,20 @@
 --   its weapons           aren't drawn back as they shoot
 --   its health            all of it is darker, in 4 steps, where a small crowd's cell pulses
 --   a hit's flash         as ever: a second sprite over it, for as long
+--   a flier               has two sprites, one for the shadow that it casts, where it can have six and more. Its engines don't pulse. As it is hit it
+--                         is drawn as ever
 --   who lies on whom      one unit is over another with its legs too, where all bodies are over all legs
 --
 -- Turned by half a turn, a mech's legs are the same: the one that was in front is behind on the other side. So its turns go over half a turn only.
 local Bodies = require("./Bodies")
 local Draw = require("../core/arc/graphics/g2d/Draw") :: any
+local Pal = require("../core/graphics/Pal") :: any
 local Rough = require("./Rough")
 local Sheets = require("./Sheets")
 local Strides = require("./Strides")
 local Threads = require("../core/arc/util/Threads") :: any
+
+local UnitType = require("../core/type/UnitType") :: any
 
 local floor, cos, sin, rad = math.floor, math.cos, math.sin, math.rad
 
@@ -83,6 +88,38 @@ local function turned(piece: Sheets.Piece, c: number, s: number, x: number, y: n
 	return other
 end
 
+-- Whether one that flies can be a cell with its weapons at rest. One that turns and is large would be seen to aim elsewhere.
+local function soars(kind: any): boolean
+	if kind.cellColor ~= UnitType.cellColor or not kind.drawBody or not kind.region:found() then
+		return false
+	end
+	for _, weapon in kind.weapons do
+		if
+			weapon.layerOffset ~= 0
+			or weapon.shadow > 0
+			or (weapon.rotate and weapon.region.width * weapon.region:scl() * 2 > kind.region.width * kind.region:scl())
+		then
+			return false
+		end
+	end
+	return true
+end
+
+-- One that flies: its first cell is all of it, and the second the shadow that it casts.
+local function askFlier(self: Wholes, its: Its, kind: any, team: any)
+	local body = Bodies.rest(self.sheets, kind, team, Wholes.SHADE)
+	local shadow = self.sheets:draw(function()
+		-- As UnitType.drawShadow has it.
+		Draw.color(Pal.shadow, Pal.shadow.a)
+		Draw.rect(kind.shadowRegion, 0, 0, 0)
+		Draw.color()
+	end)
+	local ofTeams = self.kinds[kind]
+	if body ~= nil and shadow ~= nil and ofTeams ~= nil and ofTeams[team] == its then
+		self.sheets:bake({ body, shadow }, FURTHEST, "\0whole", its, nil, SHARP)
+	end
+end
+
 local function ask(self: Wholes, its: Its, kind: any, team: any, insect: boolean)
 	local swayX, swayY = table.create(STEPS, 0), table.create(STEPS, 0)
 	local legs: { { Sheets.Piece } }?
@@ -124,17 +161,11 @@ function Wholes.wanted(): boolean
 	return Wholes.on and (Wholes.always or Rough.now)
 end
 
+export type Way = "mech" | "insect" | "flier"
+
 -- What a crowd of `count` units is drawn from, if some of them are one sprite each (share). strides and bodies are what those
 -- have of them (Pictures.join).
-function Wholes.crowd(
-	self: Wholes,
-	kind: any,
-	team: any,
-	insect: boolean,
-	strides: any,
-	bodies: any,
-	count: number
-): Its?
+function Wholes.crowd(self: Wholes, kind: any, team: any, way: Way, strides: any, bodies: any, count: number): Its?
 	local ofTeams, wanted = self.kinds[kind], Wholes.wanted()
 	if not wanted and (ofTeams == nil or ofTeams[team] == nil or ofTeams[team].share <= 0) then
 		return nil
@@ -154,8 +185,9 @@ function Wholes.crowd(
 		known = {
 			strides = strides,
 			bodies = bodies,
-			span = if insect then 360 else 180,
-			able = kind.drawSoftShadow and Draw.sclField > 0 and kind.shadowElevation <= 0,
+			span = if way == "insect" then 360 else 180,
+			able = Draw.sclField > 0
+				and (if way == "flier" then soars(kind) else (kind.drawSoftShadow and kind.shadowElevation <= 0)),
 			share = 0,
 			drawn = 0,
 			asked = false,
@@ -181,7 +213,11 @@ function Wholes.crowd(
 			known.asked = true
 			Threads.beside(
 				function()
-					ask(self, known, kind, team, insect)
+					if way == "flier" then
+						askFlier(self, known, kind, team)
+					else
+						ask(self, known, kind, team, way == "insect")
+					end
 				end,
 				Sheets.SHARE,
 				function(): number

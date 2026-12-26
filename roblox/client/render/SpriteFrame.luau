@@ -2220,6 +2220,11 @@ function SpriteFrame.glide(self: SpriteFrame, xs: { number }?, ys: { number }?)
 			ways[n], ups[n] = 0, 0
 		end
 	end
+	if herd ~= nil and herd.casts > 0 then
+		local before = moves
+		moves = herd:glide(entities, xs, ys, moved, placements, moves)
+		at, went = moves * 4, went or moves > before
+	end
 	if not went then
 		return
 	end
@@ -3048,14 +3053,13 @@ local function showHerd(
 	if file.count == 0 then
 		return
 	end
-	local herd = self.herd or Herd.new(self.backend)
+	local herd: any = self.herd or Herd.new(self.backend)
 	self.herd = herd
 	if herd.shown ~= self.frame then
 		herd:begin(self.frame, pixels)
 	end
 	local waits
-	self.left, waits =
-		herd:show(file, list.entities, self.levels:over(Herd.TALL, file.z), left, bottom, right, top, self.left)
+	self.left, waits = herd:show(file, list, self.levels:over(Herd.TALL, file.z), left, bottom, right, top, self.left)
 	self.pending = self.pending or waits
 end
 

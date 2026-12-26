@@ -111,6 +111,10 @@ type Crowd = {
 	plans: boolean,
 	payloads: boolean,
 	mech: boolean,
+	-- Whether they fly. Only those that are to be one sprite each (Wholes) are a crowd then, and which those are. How many there were in view.
+	flies: boolean,
+	whole: any,
+	seen: number,
 	-- Whether each gives light.
 	lit: boolean,
 	-- The unit that is pointed at.
@@ -185,6 +189,8 @@ export type Pictures = typeof(setmetatable(
 		-- By type and team, and those of this picture that have someone.
 		crowds: { [any]: { [any]: Crowd } },
 		gathered: { Crowd },
+		-- How many units that fly this picture has so far.
+		soaring: number,
 	},
 	Pictures
 ))
@@ -214,6 +220,8 @@ local DRAWS = {
 }
 
 -- The records of any picture, in order, from 0, and nothing, for what none of them has.
+-- How many times as far off as a unit its shadow may be (Wholes).
+local SLACK = 3
 local numbers: { number } = {}
 local NONE = table.freeze({})
 
@@ -234,6 +242,7 @@ function Pictures.new(): Pictures
 			wholes = nil,
 			crowds = {},
 			gathered = {},
+			soaring = 0,
 		} :: any,
 		Pictures
 	)
@@ -852,6 +861,9 @@ local function newCrowd(kind: any, team: any): Crowd
 		plans = false,
 		payloads = false,
 		mech = false,
+		flies = false,
+		whole = nil,
+		seen = 0,
 		lit = false,
 		selected = nil,
 		player = nil,
@@ -872,6 +884,8 @@ end
 -- asked again for each picture, so nothing here can be out of date.
 local function look(self: Pictures, crowd: Crowd, unit: any)
 	crowd.picture, crowd.able, crowd.count = self.bodies.picture, false, 0
+	local seen = crowd.seen
+	crowd.flies, crowd.whole, crowd.seen = false, nil, 0
 	-- Of a picture that never came to its end.
 	table.clear(crowd.units)
 	local kind, team = crowd.kind, crowd.team
@@ -892,23 +906,40 @@ local function look(self: Pictures, crowd: Crowd, unit: any)
 	end
 	local components = unit.components
 	local mech, insect = components.MechComp == true, unit.legs ~= nil
-	if mech == insect or components.TankComp or (kind.engines.size > 0 and not kind.useEngineElevation) then
+	if (mech and insect) or components.TankComp or (kind.engines.size > 0 and not kind.useEngineElevation) then
 		return
 	end
 	local reach = Reach.of(kind)
-	local bodies = self.bodies:crowd(kind, team)
-	local strides = if bodies ~= nil and reach ~= nil then self.strides:crowd(kind, insect) else nil
-	if strides == nil then
+	if reach == nil then
 		return
 	end
-	crowd.able, crowd.mech, crowd.components, crowd.bodies, crowd.strides = true, mech, components, bodies, strides
+	local far = reach
+	if not mech and not insect then
+		if not kind.flying or self.wholes == nil then
+			return
+		end
+		local whole = self.wholes:crowd(kind, team, "flier", nil, self.bodies:known(kind, team), seen)
+		crowd.flies, crowd.whole, crowd.able = true, whole, whole ~= nil
+		if whole ~= nil then
+			-- And its shadow.
+			far = math.max(far, whole.sheet.reach * 1.5 + 20)
+		end
+	else
+		local bodies = self.bodies:crowd(kind, team)
+		local strides = if bodies ~= nil then self.strides:crowd(kind, insect) else nil
+		if strides == nil then
+			return
+		end
+		crowd.able, crowd.mech, crowd.bodies, crowd.strides = true, mech, bodies, strides
+		far = math.max(far, strides.sheet.reach * 1.5)
+	end
+	crowd.components = components
 	crowd.plans, crowd.payloads = components.BuilderComp == true, components.PayloadComp == true
 	local overlays = if renderer ~= nil then renderer.overlays else nil
 	crowd.selected = if overlays ~= nil and overlays.unitFade > 0.001 then overlays.lastSelect else nil
 	crowd.player = player
 	crowd.lit = rules.lighting and rules.unitLight and kind.lightRadius > 0
 	Core.camera:bounds(view)
-	local far = math.max(reach :: number, strides.sheet.reach * 1.5)
 	crowd.left, crowd.bottom = view.x - far, view.y - far
 	crowd.right, crowd.top = view.x + view.width + far, view.y + view.height + far
 	crowd.beyond = math.max(0, kind.clipSize / 2 - far)
@@ -939,10 +970,15 @@ function Pictures.join(self: Pictures, list: any, unit: any): boolean
 		look(self, crowd :: Crowd, unit)
 	end
 	local its = crowd :: Crowd
+	local x, y, flies = unit.x, unit.y, its.flies
+	if flies and x >= its.left and x <= its.right and y >= its.bottom and y <= its.top then
+		its.seen += 1
+		self.soaring += 1
+	end
 	if not its.able then
 		return false
 	end
-	local x, y, beyond = unit.x, unit.y, its.beyond
+	local beyond = its.beyond
 	if
 		(x < its.left - beyond or x > its.right + beyond or y < its.bottom - beyond or y > its.top + beyond)
 		and unit.mineTile == nil
@@ -957,7 +993,7 @@ function Pictures.join(self: Pictures, list: any, unit: any): boolean
 		unit.dead
 		or not unit.added
 		or unit.components ~= its.components
-		or unit.elevation ~= 0
+		or unit.elevation ~= (if flies then 1 else 0)
 		or unit.shieldAlpha > 0
 		or unit.itemTime > 0.01
 		or unit.drownTime > 0
@@ -972,7 +1008,12 @@ function Pictures.join(self: Pictures, list: any, unit: any): boolean
 	then
 		return false
 	end
-	if its.mech then
+	if flies then
+		-- Those that go over to it aren't all there yet (Wholes.STEP).
+		if unit.hitTime > 0 or unit.healTime > 0 or unit.id % 16 >= its.whole.share * 16 then
+			return false
+		end
+	elseif its.mech then
 		-- On what is liquid its legs have the floor's color.
 		local column, row = floor(x / 8 + 0.5), floor(y / 8 + 0.5)
 		if column >= 0 and row >= 0 and column < its.wide and row < its.high then
@@ -1158,13 +1199,11 @@ local function drawWhole(list: any, crowd: Crowd, its: any)
 	local colors, by, n = file.colors, file.owners, file.count
 	local regions, STEPS, TURNS, HURT = its.sheet.regions, Wholes.STEPS, Wholes.TURNS, Wholes.HURT
 	local span, period, plain, lit = its.span, strides.period, DrawList.PLAIN, crowd.lit
-	local own = if Vars.player ~= nil then Vars.player.unit else nil
 	-- Those that go over to it aren't all there yet (Wholes.STEP).
 	local share, rest = its.share * 16, nil :: any
 	for i = 1, count do
 		local unit = units[i]
-		if unit == own or (share < 16 and unit.id % 16 >= share) then
-			-- The player's own is as ever.
+		if share < 16 and unit.id % 16 >= share then
 			rest = rest or { units = {}, owners = {} }
 			table.insert(rest.units, unit)
 			table.insert(rest.owners, owners[i])
@@ -1208,6 +1247,49 @@ local function drawWhole(list: any, crowd: Crowd, its: any)
 	end
 end
 
+-- The same of one that flies.
+local function drawSoaring(list: any, crowd: Crowd, its: any)
+	local kind, units, owners, count = crowd.kind, crowd.units, crowd.owners, crowd.count
+	local z = kind:bodyLayer(units[1])
+	local under, file = list:apart(shadowOf(z)), list:apart(layered(z))
+	-- A shadow is far below it: who sees it come a little later.
+	under.slack = SLACK
+	local sheet, HURT, plain, lit = its.sheet, Wholes.HURT, DrawList.PLAIN, crowd.lit
+	local body, shadow, reach = sheet.regions[1], sheet.regions[2], sheet.reach
+	DrawList.run(under, body.texture, reach * 2, reach * 2, sheet.radius)
+	DrawList.run(file, body.texture, reach * 2, reach * 2, sheet.radius)
+	-- As UnitType.drawShadow has it.
+	local e = math.clamp(1, kind.shadowElevation, 1) * kind.shadowElevationScl
+	local offX, offY = UnitType.shadowTX * e, UnitType.shadowTY * e
+	local tiles, wide, high = crowd.tiles, crowd.wide, crowd.high
+	local n, m = file.count, under.count
+	for i = 1, count do
+		local unit = units[i]
+		local x, y, turn, owner = unit.x, unit.y, unit.rotation - 90, owners[i]
+		n += 1
+		file.regions[n], file.xs[n], file.ys[n], file.turns[n], file.owners[n] = body, x, y, turn, owner
+		local health = unit.health / unit.maxHealth
+		file.colors[n] = if health >= 1 then plain else HURT[max(1, ceil(health * 4))]
+		local toX, toY = x + offX, y + offY
+		local column, row = floor(toX / 8 + 0.5), floor(toY / 8 + 0.5)
+		local tile = if column >= 0
+				and row >= 0
+				and column < wide
+				and row < high
+			then tiles[row * wide + column + 1]
+			else nil
+		if tile ~= nil and tile.floorField.canShadow then
+			m += 1
+			under.regions[m], under.xs[m], under.ys[m], under.turns[m] = shadow, toX, toY, turn
+			under.colors[m], under.owners[m] = plain, owner
+		end
+		if lit then
+			kind:drawLight(unit)
+		end
+	end
+	file.count, under.count = n, m
+end
+
 local function before(one: Crowd, other: Crowd): boolean
 	if one.kind ~= other.kind then
 		return one.kind.id < other.kind.id
@@ -1218,12 +1300,15 @@ end
 -- Before the list sorts what it has: draws the crowds that `join` gathered.
 function Pictures.spread(self: Pictures, list: any)
 	local gathered = self.gathered
-	Rough.units = 0
+	-- One that flies has as many sprites as two that walk.
+	Rough.units, self.soaring = self.soaring * 2, 0
 	if #gathered == 0 then
 		return
 	end
 	for _, crowd in gathered do
-		Rough.units += crowd.count
+		if not crowd.flies then
+			Rough.units += crowd.count
+		end
 	end
 	-- What lies on one layer lies as it did in the last picture, whoever was the first in this one.
 	table.sort(gathered, before)
@@ -1233,19 +1318,23 @@ function Pictures.spread(self: Pictures, list: any)
 			DrawList.rests()
 		end
 		if crowd.count > 0 then
-			local its = if self.wholes ~= nil
-				then self.wholes:crowd(crowd.kind, crowd.team, not crowd.mech, crowd.strides, crowd.bodies, crowd.count)
-				else nil
-			if its ~= nil then
-				drawWhole(list, crowd, its)
-			else
+			local way = if crowd.flies then "flier" elseif crowd.mech then "mech" else "insect"
+			local its = crowd.whole
+			if its == nil and self.wholes ~= nil then
+				its = self.wholes:crowd(crowd.kind, crowd.team, way, crowd.strides, crowd.bodies, crowd.count)
+			end
+			if its == nil then
 				drawCrowd(list, crowd)
+			elseif crowd.flies then
+				drawSoaring(list, crowd, its)
+			else
+				drawWhole(list, crowd, its)
 			end
 			table.clear(crowd.units)
 			crowd.count = 0
 		end
 		-- Nobody joins what is drawn.
-		crowd.able, crowd.selected, crowd.player, crowd.tiles = false, nil, nil, nil
+		crowd.able, crowd.selected, crowd.player, crowd.tiles, crowd.whole = false, nil, nil, nil, nil
 	end
 	table.clear(gathered)
 	list:z(z)

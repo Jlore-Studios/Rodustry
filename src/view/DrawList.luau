@@ -142,8 +142,9 @@ export type File = {
 	reaches: { number },
 	-- The texture of the last run.
 	texture: any,
-	-- Whether each is a unit, and all there is of it (apart).
+	-- Whether each is a unit (apart), and how many times as far as others they may be off.
 	whole: boolean,
+	slack: number,
 }
 
 -- room: for how many records it has room at first, 256 without it. One that is full takes twice as much.
@@ -389,11 +390,12 @@ function DrawList.file(self: DrawList, z: number, among: { [number]: File }?): F
 			reaches = {},
 			texture = nil,
 			whole = false,
+			slack = 1,
 		}
 		self.files[count] = file
 	end
 	file.z = z
-	files[z], file.whole = file, false
+	files[z], file.whole, file.slack = file, false, 1
 	local before, key, owner = self.zField, self.intZ, self.owner
 	self.zField, self.intZ, self.owner = z, keyOf(z), 0
 	submit(self, record(self, DrawList.CELLS, file))

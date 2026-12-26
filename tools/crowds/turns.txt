@@ -1,7 +1,7 @@
 -- For tools/play: the ways to draw a crowd by turns within one game, so that nothing but the way differs. SCENE is the script that makes the crowd,
 -- tools/crowds/wave.txt without it, WAYS which of those below, ROUNDS how many rounds (8) and TURN how many frames each has in a round (24).
 -- `FRAME=1 MODE=towerDefense WINDOW=911x416 sh tools/play/run.sh tools/crowds/turns.txt` prints, for each way, ms of script a frame, its part of the
--- first one's in each round, and what Roblox was told a frame (docs/lanes/roughsprites.md).
+-- first one's in each round, and what Roblox was told a frame (docs/lanes/roughsprites.md). ALL=1 follows a crowd that flies too.
 env.QUIET = "1"
 include(env.SCENE or "tools/crowds/wave.txt")
 local meter = load("tools/frame/meter")
@@ -34,7 +34,7 @@ end
 local function follow()
 	local xs, ys = {}, {}
 	for _, unit in Groups.unit do
-		if unit.baseRotation ~= nil then
+		if unit.baseRotation ~= nil or env.ALL ~= nil then
 			table.insert(xs, unit.x)
 			table.insert(ys, unit.y)
 		end
@@ -84,6 +84,8 @@ local whats = {}
 if env.WHO ~= nil then
 	-- What moves with the last way, by what it shows.
 	local PartBackend = load("roblox/client/render/PartBackend")
+	WAYS[names[#names]]()
+	play(8)
 	local move, by = PartBackend.move, {}
 	PartBackend.move = function(own, sprites, placements, count)
 		for i = 1, count do

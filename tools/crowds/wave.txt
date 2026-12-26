@@ -1,7 +1,9 @@
 -- For tools/play, with MODE=towerDefense: a crowd like the one that was measured in Studio on 2026-12-24, 400 enemies on the path of
 -- which some 280 are in view, 36 turrets around it of which all shoot, and the usual zoom's step out. Few effects, some 190: what it costs is its units.
--- `FRAME=1 MODE=towerDefense WINDOW=911x416 sh tools/play/run.sh tools/crowds/wave.txt` measures it (docs/lanes/crowds.md).
-server([[
+-- `FRAME=1 MODE=towerDefense WINDOW=911x416 sh tools/play/run.sh tools/crowds/wave.txt` measures it (docs/lanes/crowds.md). KINDS=flare,horizon has units of
+-- those types in place of the usual ones.
+local KINDS = env.KINDS or "mace,nova,mace,atrax,mace,nova,dagger,fortress,mace,nova,dagger"
+local crowd = string.gsub([[
 local TowerMaps = module("modes/TowerMaps")
 local rules, state = Vars.state.rules, Vars.state
 rules.waveTimer, rules.canGameOver = false, false
@@ -48,7 +50,7 @@ module("arc/Events").run(module("game/EventType").Trigger.update, function()
 	end
 end)
 -- Studio's 277 in view: mace 106, nova 68, dagger 38, atrax 33, fortress 32.
-local KINDS = { "mace", "nova", "mace", "atrax", "mace", "nova", "dagger", "fortress", "mace", "nova", "dagger" }
+local KINDS = string.split("THESE", ",")
 for i = 0, 399 do
 	local far = 84 + i * 0.16
 	local x, y = along(far)
@@ -58,7 +60,8 @@ for i = 0, 399 do
 	module("arc/Events").fire(module("game/EventType").UnitSpawnEvent.new(unit))
 	unit.controller.along, unit.controller.mark = far * 8, far * 8
 end
-]])
+]], "THESE", KINDS)
+server(crowd)
 look(48, 43)
 scroll(-1)
 pass(30)

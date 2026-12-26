@@ -6,6 +6,7 @@
 --
 --   where it is      once it is off by STILL of the screen's pixels, or turned by STILL_TURN degrees. Then it goes to where the unit is, so what it
 --                    is off never adds up. Between two pictures too (glide)
+--                    A shadow that lies apart from its unit may be off by more (slack)
 --   its level        never: the whole crowd has so many (TALL), and each sprite one of them for good. So of two units that touch the same one is
 --                    always on top
 --
@@ -38,6 +39,9 @@ export type Slot = {
 	color: number,
 	width: number,
 	height: number,
+	-- Of a shadow, how far from its unit it is.
+	offX: number,
+	offY: number,
 }
 
 -- The sprites of a sheet: those that a unit has, by it and in no order, and the others, which are hidden.
@@ -46,7 +50,9 @@ type Pen = { look: Backend.Look, of: { [any]: Slot }, all: { Slot }, free: { Slo
 export type Herd = typeof(setmetatable(
 	{} :: {
 		backend: Backend.Backend,
+		-- By their image, those of units and those of shadows.
 		pens: { [any]: Pen },
+		shades: { [any]: Pen },
 		order: { Pen },
 		-- The last picture that had some.
 		shown: number,
@@ -57,6 +63,11 @@ export type Herd = typeof(setmetatable(
 		moves: number,
 		-- By the number that a unit has in the list that is shown.
 		sole: { [number]: Slot },
+		-- The shadows, whose each is, and how far one may be off.
+		cast: { Slot },
+		castBy: { number },
+		casts: number,
+		castStill: number,
 		-- STILL in the list's units.
 		still: number,
 	},
@@ -67,6 +78,7 @@ function Herd.new(backend: Backend.Backend): Herd
 	return setmetatable({
 		backend = backend,
 		pens = {} :: any,
+		shades = {} :: any,
 		order = {},
 		shown = 0,
 		number = 0,
@@ -74,6 +86,10 @@ function Herd.new(backend: Backend.Backend): Herd
 		placements = {},
 		moves = 0,
 		sole = {},
+		cast = {},
+		castBy = {},
+		casts = 0,
+		castStill = 0,
 		still = 0,
 	}, Herd)
 end
@@ -81,13 +97,14 @@ end
 -- Before each picture that has some. frame: its number. pixels: how many of the screen's go to one of the list's units.
 function Herd.begin(self: Herd, frame: number, pixels: number)
 	self.shown = frame
-	self.moves = 0
+	self.moves, self.casts = 0, 0
 	self.still = Herd.STILL / pixels
 	table.clear(self.sole)
 end
 
-local function penOf(self: Herd, texture: any): Pen
-	local pen = self.pens[texture.object]
+local function penOf(self: Herd, texture: any, shades: boolean): Pen
+	local pens = if shades then self.shades else self.pens
+	local pen = pens[texture.object]
 	if pen == nil then
 		pen = {
 			look = { kind = "image", object = texture.object, u = 0, v = 0, u2 = 1, v2 = 1, cells = true } :: Backend.Look,
@@ -97,18 +114,18 @@ local function penOf(self: Herd, texture: any): Pen
 			seen = 0,
 			idle = 0,
 		}
-		self.pens[texture.object] = pen
+		pens[texture.object] = pen
 		table.insert(self.order, pen)
 	end
 	return pen
 end
 
--- Shows a file (DrawList.File) of units, whose numbers go by `entities`, on the levels from `base`: those whose middle is in the box or so near it that
+-- Shows a file (DrawList.File) of units, whose numbers are a list's, on the levels from `base`: those whose middle is in the box or so near it that
 -- they reach into it. At most `left` sprites are made. Returns how many of those are left, and whether one had to wait.
 function Herd.show(
 	self: Herd,
 	file: any,
-	entities: { any },
+	list: any,
 	base: number,
 	left: number,
 	bottom: number,
@@ -116,16 +133,22 @@ function Herd.show(
 	top: number,
 	may: number
 ): (number, boolean)
-	local backend, frame, still, turnStill = self.backend, self.shown, self.still, Herd.STILL_TURN
+	local slack = file.slack
+	local shades = slack ~= 1
+	local backend, frame, still, turnStill = self.backend, self.shown, self.still * slack, Herd.STILL_TURN * slack
+	local entityX, entityY, cast, castBy, casts = list.entityX, list.entityY, self.cast, self.castBy, self.casts
+	if shades then
+		self.castStill = still
+	end
 	local moved, placements, moves, sole = self.moved, self.placements, self.moves, self.sole
 	local regions, xs, ys, turns = file.regions, file.xs, file.ys, file.turns
 	local colors, owners = file.colors, file.owners
-	local waits = false
+	local entities, waits = list.entities, false
 	for n = 1, file.runs do
 		local from, to = file.starts[n], if n < file.runs then file.starts[n + 1] - 1 else file.count
 		local width, height, reach = file.widths[n], file.heights[n], file.reaches[n]
 		local least, most, lowest, highest = left - reach, right + reach, bottom - reach, top + reach
-		local pen = penOf(self, regions[from].texture)
+		local pen = penOf(self, regions[from].texture, shades)
 		local of, seen = pen.of, 0
 		for i = from, to do
 			local x, y = xs[i], ys[i]
@@ -158,6 +181,8 @@ function Herd.show(
 						color = -1,
 						width = -1,
 						height = -1,
+						offX = 0,
+						offY = 0,
 					}
 				end
 				slot.unit = unit
@@ -165,7 +190,14 @@ function Herd.show(
 				table.insert(pen.all, slot)
 			end
 			seen += 1
-			slot.seen, sole[owner] = frame, slot
+			slot.seen = frame
+			if shades then
+				casts += 1
+				cast[casts], castBy[casts] = slot, owner
+				slot.offX, slot.offY = x - entityX[owner], y - entityY[owner]
+			else
+				sole[owner] = slot
+			end
 			if slot.width ~= width or slot.height ~= height then
 				slot.width, slot.height = width, height
 				backend:setSize(slot.sprite, width, height)
@@ -205,7 +237,7 @@ function Herd.show(
 		end
 		pen.seen += seen
 	end
-	self.moves = moves
+	self.moves, self.casts = moves, casts
 	return may, waits
 end
 
@@ -213,7 +245,7 @@ end
 function Herd.finish(self: Herd, frame: number)
 	local backend = self.backend
 	if self.shown ~= frame then
-		self.moves = 0
+		self.moves, self.casts = 0, 0
 		table.clear(self.sole)
 	end
 	for _, pen in self.order do
@@ -258,12 +290,50 @@ function Herd.finish(self: Herd, frame: number)
 		local pen = self.order[n]
 		if #pen.all == 0 and #pen.free == 0 then
 			table.remove(self.order, n)
-			self.pens[pen.look.object] = nil
+			local object = pen.look.object
+			if self.pens[object] == pen then
+				self.pens[object] = nil :: any
+			else
+				self.shades[object] = nil :: any
+			end
 		end
 	end
 	if self.moves > 0 then
 		backend:move(self.moved, self.placements, self.moves)
 	end
+end
+
+-- Between two pictures: moves the shadows, whose units are at xs and ys now, or where they are without those. SpriteFrame moves the units (glide). moved and placements have so many
+-- already. Returns how many they have then.
+function Herd.glide(
+	self: Herd,
+	entities: { any },
+	xs: { number }?,
+	ys: { number }?,
+	moved: { Backend.Sprite },
+	placements: { number },
+	moves: number
+): number
+	local still, castBy = self.castStill, self.castBy
+	for n = 1, self.casts do
+		local slot, owner = self.cast[n], castBy[n]
+		local x, y
+		if xs ~= nil and ys ~= nil then
+			x, y = xs[owner] + slot.offX, ys[owner] + slot.offY
+		else
+			local unit = entities[owner]
+			x, y = unit.x + slot.offX, unit.y + slot.offY
+		end
+		local dx, dy = x - slot.x, y - slot.y
+		if (dx > still or dx < -still or dy > still or dy < -still) and (dx + dy) * 0 == 0 then
+			slot.x, slot.y = x, y
+			moves += 1
+			moved[moves] = slot.sprite
+			local at = moves * 4
+			placements[at - 3], placements[at - 2], placements[at - 1], placements[at] = x, y, slot.level, slot.rotation
+		end
+	end
+	return moves
 end
 
 -- How many sprites there are.
@@ -286,9 +356,11 @@ function Herd.destroy(self: Herd)
 	end
 	table.clear(self.order)
 	table.clear(self.pens)
+	table.clear(self.shades)
+	table.clear(self.cast)
 	table.clear(self.sole)
 	table.clear(self.moved)
-	self.moves = 0
+	self.moves, self.casts = 0, 0
 end
 
 return Herd
