@@ -1110,6 +1110,32 @@ local tests = {
 		assert.equal(stood, #CROWD)
 	end,
 
+	["a crowd is turned as it goes in a picture that nobody expected"] = function()
+		local how: Play = { frames = 120, peace = true, quiet = true, dry = true, sheeted = true }
+		local each = play(all, how)
+		local function off(settles: boolean): number
+			local got = play(
+				rough(function(frame: number)
+					FarUnits.update(frame % 2 == 1)
+					if settles then
+						FarUnits.settle()
+					end
+				end),
+				how
+			)
+			local worst = 0
+			for i, name in got.names do
+				for frame = 1, if table.find(CROWD, name) then 120 else 0 do
+					local own, unit = got.rows[frame][i], each.rows[frame][i]
+					worst = math.max(worst, math.abs((own.rotation - unit.rotation + 180) % 360 - 180))
+				end
+			end
+			return worst
+		end
+		assert.truthy(off(false) > 2)
+		assert.truthy(off(true) < 0.5)
+	end,
+
 	["one of a crowd that is a player's from now on is exact in the next frame"] = function()
 		local taken
 		local got = play(
