@@ -1,0 +1,2 @@
+-- TRIAL: the weather isn't drawn, but does all else. The most that a cheaper picture of it could gain.
+Core.settings:put("showweather", false)
