@@ -11,6 +11,7 @@ It builds on [sparks.md](sparks.md) (an effect is one cell of a sheet), [light.m
 |---|---|---|
 | 1 | `src/view/Load`: how late a client is, from 0 to 1. `src/view/Sparing`: of each small kind of effect, a part of the screen has a new one only when the last one there is a share of its life old | `Load.on = false`. `Load.forced = 1` has it all the way, whatever the frames do |
 | 2 | `roblox/client/render/Shields`: the quads of a force field are one shape again before others are cut out of it, in one pass for each side. Nothing looks different | none: it is the same picture |
+| 4 | `Weather.share`, which `Sparing.weather` answers: of the drops, flakes and splashes down to 30 in 100. The first ones stay, in their places, and the last 12 fade | `Weather.share = nil` |
 
 **Load** goes up while the screen's frames are longer than 1/50 s or the game's own (`Pace.apart`) further apart than 1/27 s, by all of it in 4 s, and stays while they are neither late nor fast. It goes down once they were shorter
 than 1/56 s and 1/36 s for 2 s, by all of it in 16 s. If they are late again after that, it waits twice as long the next time, up to 32 s, so that a client whose effects are what makes it late doesn't swing. A screen that never has more
@@ -51,6 +52,11 @@ In sector 27 the frames are about as long and there are fewer of them. By the me
 
 A force field comes from `Fill.poly` as a quad for every two sides, and each quad was cut out of every other: nine times the pairs of a hexagon's. The armies, which have 17 fields, at 911x416, three runs: 0.97, 0.95, 0.95 (`Shields.fill`
 2.46 ms a frame → 0.85, `Shields.draw` 0.54 → 0.24). With step 1 at a load of 1 they are 0.76, 0.76 and 0.79, where step 1 alone is 0.81. A fight without fields is as it was. No fields at all would be 0.91.
+
+## Step 4, in numbers
+
+The usual fight in the rain, a sandstorm or snow (`tools/play/rain.txt`), 911x416, three runs, steps 1 and 4 at a load of 1 against `main`: rain 0.71, 0.71, 0.72; sand 0.85, 0.86, 0.87; snow 0.89, 0.92, 0.87. With step 1 alone, one run
+each: 0.80, 0.96, 0.95. With no weather drawn at all (`trials/noweather.txt`, without step 1): rain 0.92, sand 0.87. Rain gains most from step 1, since every wet unit drips (`Fx.wet`, 211 of the 485 parts).
 
 ## Tried, and left out
 
