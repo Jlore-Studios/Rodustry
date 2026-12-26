@@ -81,7 +81,7 @@ module("arc/Events").run(module("game/EventType").Trigger.update, function()
 	for i = 0, 399 do
 		local unit = units[i]
 		if unit.controller.along > TO * 8 then
-			unit:remove()
+			Call.unitDespawn(unit)
 			come(i, FROM)
 		end
 	end

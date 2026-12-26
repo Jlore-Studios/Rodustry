@@ -158,6 +158,25 @@ sprites, and a sheet had 1 ms of each **frame** to be painted. The longer frames
 - **Sheets stay for the next world.** They did already: they belong to the view, which stays. New is that they make room: where there is none, those go that nobody has seen or waited for in 1,800 pictures. A type for
   which there was no room asks again later, where it used to do without for good.
 
+### Before and after
+
+`tools/crowds/comes.txt` with `minute` (`tools/frame/minute.luau`) is the first two minutes: 400 units walk into the view of a client that never saw any of them, and as many stay in it. Each frame lasts as long as it would on the player's
+computer, so the clock goes on by what frames cost. `SLOW=4 PACE=6 FPS=real FRAME=1 MODE=towerDefense WINDOW=1920x1080 sh tools/play/run.sh tools/crowds/comes.txt`, frames a second and ms of script:
+
+| Seconds after they come | main, 4 times as slow as the laptop | now | now, 20 s in the world before | main, the laptop | now | now, 20 s before |
+|---|---|---|---|---|---|---|
+| 0 to 5 | 8.8, 86 ms | 10.6, 71 | 19.0, 35 | 28, 15.6 ms | 43, 8.5 | 53, 6.9 |
+| 5 to 10 | 8.2, 103 | 12.2, 64 | 16.6, 44 | 30, 15.4 | 57, 6.7 | 57, 6.7 |
+| 10 to 15 | 6.4, 132 | 18.2, 39 | 18.4, 38 | 36, 12.9 | 59, 6.5 | 59, 6.3 |
+| 20 to 25 | 7.6, 113 | 17.4, 41 | 18.6, 38 | 32, 13.9 | 56, 7.1 | 56, 6.9 |
+| 30 to 35 | 7.2, 121 | 19.6, 35 | 19.2, 36 | 40, 10.3 | 56, 7.0 | 56, 6.8 |
+| 55 to 60 | 6.4, 138 | 19.2, 36 | 19.8, 35 | 60, 6.2 | 57, 6.8 | 60, 6.1 |
+| 115 to 120 | 7.6, 116 | | 17.6, 42 | | | |
+| The last sheet that is needed after | more than 120 s: 4 of 18 | 18.5 s | 15 s | 36 s, one more at 46 | 12 s, one more at 36 | 10 s |
+
+On the laptop's model it ends at the same frame in all three. Where a few tenths are between them, other checks ran beside it on this machine. Of this crowd the next waves have dagger, mace, atrax and fortress, but no nova, and the
+effects of the fight come only with it: that is what is left to paint in the last column.
+
 ### What a sheet costs
 
 Interpreted, on this container's computer, ms. 14 sheets of a wave, whose pieces were written down from the client and painted by the old code and the new. Every body's and mech's image is the same to the byte. The atrax' has 131 of
@@ -212,8 +231,8 @@ third column, is from the table above for units, from seven kinds that were time
 
 ## Where it stands
 
-Bundle 1 is pull request #707, bundle 2 is on top of it on `lane/smallclient-03-passes`. Both are checked and ready. There is no third bundle: with both in, a profile by function of the crowd has nothing left
-above 0.7 in 100 that a small change could take, and of sector 27 only what the table above says. The lane ends with this.
+The two bundles are in main (#707, #713). The first minutes of a crowd are on `lane/smallclient-04-minute` (#719). There is no third bundle: with both in, a profile by function of the crowd has nothing left
+above 0.7 in 100 that a small change could take, and of sector 27 only what the table above says.
 
 `tools/bases/flight.txt` is the flight over sector 27 for `tools/frame/pair.sh`.
 
