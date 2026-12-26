@@ -51,13 +51,14 @@ return keep({ Core, Vars }, {
 	["calm units have their update once for each picture, in the frame before it"] = function()
 		local Turns = host.new().load("roblox/client/Turns")
 		local update = FarUnits.update
-		local out = ""
-		function FarUnits.update(_: any, rests: boolean?)
+		local out, said = "", ""
+		function FarUnits.update(_: any, rests: boolean?, draws: boolean?)
 			out ..= if rests == nil then "." elseif rests then "0" else "1"
+			said ..= if draws == nil then "." elseif draws then "1" else "0"
 		end
 		-- What they do in some frames, of which those with a 1 draw the world. waits: for how long it may go undrawn (Slow, Behind).
 		local function frames(pictures: string, delta: number, waits: number): string
-			out = ""
+			out, said = "", ""
 			local ticks = 0
 			Turns.next(true, 0, 1, 0)
 			for i = 1, #pictures do
@@ -70,12 +71,15 @@ return keep({ Core, Vars }, {
 		end
 		-- As Stage draws with frames of 4 ticks and Slow's steps, and a dialog over it with short ones.
 		assert.equal(frames("1001001001", 4, 9):sub(5), "010010")
+		-- And they are told which frame it is.
+		assert.equal(said:sub(4), "1001001")
 		assert.equal(frames("1000100010001", 4, 13):sub(6), "00100010")
 		assert.equal(frames("1000000010000000100000001", 1, 8):sub(10), "0000001000000010")
 		-- A frame longer than the wait.
 		assert.equal(frames("1010101", 12, 9):sub(4), "1010")
 		-- Every other frame draws: they go as the others do.
 		assert.equal(frames("101010", 4, 0), "......")
+		assert.equal(said, "......")
 		-- The world is drawn in each, as while the player drags something: they don't go without for two pictures.
 		local each = frames("1111111111", 4, 9):sub(3)
 		assert.equal(each:find("00"), nil, each)

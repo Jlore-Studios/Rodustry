@@ -113,6 +113,8 @@ export type Kind = {
 	rests: { boolean },
 	-- Whether one that does nothing may wait for the next picture (UnitSteps.calm): all its weapons rest, and it has no ability but to repair.
 	calm: boolean,
+	-- Whether one in a crowd may have it seldom, and be carried by its speed between (src/view/CrowdUnits).
+	rough: boolean,
 }
 
 local kinds: { [any]: Kind } = setmetatable({}, { __mode = "k" }) :: any
@@ -281,7 +283,21 @@ local function kindOf(unit: any): Kind
 		stride = if kind.emitWalkEffect and not kind.hovering then f32(7 + f32(kind.hitSize / 8)) else nil,
 		rests = rests,
 		calm = calm,
+		rough = knows
+			and not eager
+			and not loudWeapons
+			and kind.loopSound == Sounds.none
+			and kind.moveSound == Sounds.none
+			and (components.MechComp == true or components.LegsComp == true)
+			and components.CrawlComp ~= true
+			and components.TankComp ~= true
+			and components.PayloadComp ~= true,
 	}
+end
+
+-- The time that this frame's units are at, in ms.
+function UnitSteps.now(): number
+	return now
 end
 
 -- Before a frame's units: what is the same for all. once: whether who is hurt is asked once for all repair fields.
@@ -395,6 +411,54 @@ local function walk(unit: any)
 		return
 	end
 	unit.walkTime, unit.walkExtension, unit.walked = walked, extension, false
+end
+
+-- glide() of a unit that strolls (src/view/FarUnits), with a mech's legs, whose footfalls wait for its next step. What a turret takes for its speed is
+-- `share` of the way: one frame's. It was carried so far already (carriedX, carriedY), by its speed. Returns how far it went, and
+-- how far it goes in a tick from here on.
+function UnitSteps.stroll(
+	unit: any,
+	kind: Kind,
+	share: number,
+	carriedX: number,
+	carriedY: number
+): (number, number, number)
+	local since, spacing = unit.lastUpdated, unit.updateSpacing
+	local x, y = unit.x - carriedX, unit.y - carriedY
+	local atX, atY
+	local vx, vy = 0, 0
+	if since == 0 or spacing == 0 then
+		unit:interpolate()
+		atX, atY = unit.x, unit.y
+	else
+		local alpha = math.min(f32(f32(now - since) / f32(spacing)), 2)
+		local last = vector.create(unit.x_LAST_, unit.y_LAST_, unit.rotation_LAST_)
+		local way = vector.create(unit.x_TARGET_, unit.y_TARGET_, unit.rotation_TARGET_) - last
+		local at = last + way * alpha
+		atX, atY = at.x, at.y
+		unit.x, unit.y = atX, atY
+		if alpha < 2 then
+			-- Snapshots count milliseconds.
+			local rate = 1000 / 60 / spacing
+			vx, vy = way.x * rate, way.y * rate
+		end
+		-- Mathf.slerp
+		local turn = math.fmod(f32(f32(way.z + 360) + 180), 360) - 180
+		unit.rotation = math.fmod(f32(f32(last.z + f32(turn * alpha)) + 360), 360)
+		if kind.mech then
+			local from = unit.baseRotation_LAST_
+			turn = math.fmod(f32(f32(f32(unit.baseRotation_TARGET_ - from) + 360) + 180), 360) - 180
+			unit.baseRotation = math.fmod(f32(f32(from + f32(turn * alpha)) + 360), 360)
+		end
+	end
+	local dx, dy = atX - x, atY - y
+	local far = f32(math.sqrt(dx * dx + dy * dy))
+	if kind.mech then
+		unit.walkTime = f32(unit.walkTime + far)
+	end
+	dx, dy = f32(dx * share), f32(dy * share)
+	unit.deltaX, unit.deltaY, unit.lastX, unit.lastY = dx, dy, atX - dx, atY - dy
+	return far, vx, vy
 end
 
 -- The loops that UnitComp.update plays.
@@ -514,6 +578,25 @@ local function rests(mount: any): boolean
 	return true
 end
 
+-- Whether nothing of a unit's weapons cools down, reloads or holds a shot.
+function UnitSteps.idle(unit: any): boolean
+	for _, mount in unit.mounts do
+		if
+			mount.reload ~= 0
+			or mount.recoil ~= 0
+			or mount.heat ~= 0
+			or mount.charging
+			or mount.warmup > COLD
+			or mount.smoothReload > COLD
+			or mount.bullet ~= nil
+			or mount.sound ~= nil
+		then
+			return false
+		end
+	end
+	return true
+end
+
 -- Whether a unit that has just had its step does nothing that a player sees or hears until something happens to it: nothing fades or
 -- cools down on it, no status or shield lasts, and it builds nothing. stirred() says whether something did. resting is what the step said.
 function UnitSteps.calm(unit: any, kind: Kind, resting: boolean): boolean
@@ -527,21 +610,8 @@ function UnitSteps.calm(unit: any, kind: Kind, resting: boolean): boolean
 	then
 		return false
 	end
-	if not resting then
-		for _, mount in unit.mounts do
-			if
-				mount.reload ~= 0
-				or mount.recoil ~= 0
-				or mount.heat ~= 0
-				or mount.charging
-				or mount.warmup > COLD
-				or mount.smoothReload > COLD
-				or mount.bullet ~= nil
-				or mount.sound ~= nil
-			then
-				return false
-			end
-		end
+	if not (resting or UnitSteps.idle(unit)) then
+		return false
 	end
 	for _, ability in unit.abilities do
 		if getmetatable(ability) ~= RepairFieldAbility then
@@ -575,13 +645,21 @@ end
 -- A calm unit that something happened to has a step of so many ticks less than went by since its last, or more if that is negative. What counts on
 -- in one has them here.
 function UnitSteps.wake(unit: any, ticks: number)
+	-- One that burns flashes again once these are far enough below 0.
+	if unit.hitTime <= 0 then
+		unit.hitTime = f32(unit.hitTime - f32(ticks / HIT_DURATION))
+	end
+	if unit.healTime <= 0 then
+		unit.healTime = f32(unit.healTime - f32(ticks / 20))
+	end
 	for _, ability in unit.abilities do
 		ability.healTimer = f32(ability.healTimer + ticks)
 	end
 end
 
 -- A unit's update, with Time.delta, deltaX and deltaY those of all the time since its last. Returns whether all its weapons rested.
-function UnitSteps.step(unit: any, kind: Kind): boolean
+-- there: whether it is already where it goes in this frame (stroll).
+function UnitSteps.step(unit: any, kind: Kind, there: boolean?): boolean
 	if kind.builds and (unit.lastActive ~= nil or unit.buildAlpha ~= 0 or unit.buildCounter < 10) then
 		BuilderComp.update(unit)
 	end
@@ -611,7 +689,9 @@ function UnitSteps.step(unit: any, kind: Kind): boolean
 		StatusComp.update(unit)
 	end
 
-	glide(unit, kind)
+	if not there then
+		glide(unit, kind)
+	end
 
 	if kind.rolls ~= nil then
 		kind.rolls(unit)

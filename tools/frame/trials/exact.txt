@@ -1,0 +1,3 @@
+-- TRIAL: nothing is rough, however late the frames are: this checkout against itself, for how far a result can be trusted.
+module("../view/Load").on = false
+module("../view/Load").level = 0

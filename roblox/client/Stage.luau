@@ -18,6 +18,7 @@ local CameraRig = require("./render/CameraRig")
 local PartBackend = require("./render/PartBackend")
 local SpriteFrame = require("./render/SpriteFrame")
 local Detail = require("./Detail")
+local Ease = require("./Ease")
 local Longer = require("./Longer")
 local Slow = require("./Slow")
 local Turns = require("./Turns")
@@ -34,11 +35,13 @@ local ArcCamera = require(graphics:WaitForChild("Camera")) :: any
 local Core = require(arc:WaitForChild("Core")) :: any
 local Draw = require(graphics:WaitForChild("g2d"):WaitForChild("Draw")) :: any
 local Overview = require(rodustry:WaitForChild("view"):WaitForChild("Overview")) :: any
+local FarUnits = require(rodustry:WaitForChild("view"):WaitForChild("FarUnits")) :: any
 local Glides = require(rodustry:WaitForChild("view"):WaitForChild("Glides")) :: any
 local Board = require(rodustry:WaitForChild("view"):WaitForChild("Board")) :: any
 local Turrets = require(rodustry:WaitForChild("view"):WaitForChild("Turrets")) :: any
 local Pictures = require(rodustry:WaitForChild("view"):WaitForChild("Pictures")) :: any
 local Lasers = require(rodustry:WaitForChild("view"):WaitForChild("Lasers")) :: any
+local Load = require(rodustry:WaitForChild("view"):WaitForChild("Load")) :: any
 local Space = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitForChild("Space")) :: any
 local DrawList = require(rodustry:WaitForChild("view"):WaitForChild("DrawList")) :: any
 local TextureAtlas = require(graphics:WaitForChild("g2d"):WaitForChild("TextureAtlas")) :: any
@@ -275,6 +278,8 @@ local function draw(self: Stage, renderer: any)
 		return
 	end
 	self.rests = false
+	-- It may have come unexpected.
+	FarUnits.settle()
 	-- As far as it will go until the next frame, and as far again. Drawing so much more costs less than drawing it again, up to
 	-- a quarter of the view's height.
 	local far = (math.max(math.abs(x - self.x), math.abs(y - self.y)) + math.max(0, camera.width - self.width) / 2) * 2
@@ -383,6 +388,7 @@ function Stage.between(self: Stage, seconds: number, at: number)
 	Detail.frame(seconds)
 	local pace = self.pace
 	local typical, apart = if pace ~= nil then pace.typical else nil, if pace ~= nil then pace.apart else nil
+	Load.frame(seconds, apart)
 	if typical ~= nil and apart ~= nil and apart > 0 then
 		if pace ~= nil and pace.cost ~= nil and pace.cost ~= self.cost then
 			self.cost = pace.cost
@@ -390,6 +396,7 @@ function Stage.between(self: Stage, seconds: number, at: number)
 		end
 		Slow.frame(seconds, typical, apart)
 		Longer.frame(apart)
+		Ease.frame(seconds, typical, apart)
 		Turrets.late = Longer.longest() == Longer.LONGEST
 		if pace ~= nil and pace.longest ~= nil then
 			pace.longest = Longer.longest()

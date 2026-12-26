@@ -31,6 +31,8 @@ meter.sparks = process.env.SPARKS == "1"
 -- The profiler, and what Roblox was told, if tools/frame/client is what loaded this.
 meter.profiler = nil :: Profiler.Profiler?
 meter.told = nil :: { [string]: number }?
+-- Which of tools/frame/pair's two clients this is, "before" or "now".
+meter.side = nil :: string?
 -- What writes it all down (recorder.luau), if RECORD says where.
 meter.recorder = nil :: any
 -- Which objects there are, with CENSUS=1 (standins.census), for tools/memory.

@@ -107,6 +107,10 @@ local function side(name: string, at: string, profiler: Profiler.Profiler?): Sid
 
 	-- A server's word: they walk up and down.
 	local function tell(unit: any, i: number)
+		-- As NetClient does. A checkout may not have it yet.
+		if FarUnits.catch ~= nil then
+			FarUnits.catch(unit)
+		end
 		local x, y = placeOf(i)
 		y += math.abs((frames * options.length * 0.4 + i) % 200 - 100)
 		local before = { unit.x, unit.y, unit.rotation }
