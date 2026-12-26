@@ -5,3 +5,4 @@ Sparing.ACROSS = tonumber(env.ACROSS or "") or Sparing.ACROSS
 Load.on, Load.forced = true, 1
 Load.frame(1 / 60)
 module("entities/Effect").spares = Sparing.spares
+module("type/Weather").share = if env.WEATHERS == "0" then nil else Sparing.weather
