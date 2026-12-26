@@ -414,22 +414,29 @@ local function walk(unit: any)
 end
 
 -- glide() of a unit that strolls (src/view/FarUnits), with a mech's legs, whose footfalls wait for its next step. What a turret takes for its speed is
--- `share` of the way: one frame's. It was carried so far already (carriedX, carriedY), by its speed. Returns how far it went, and
--- how far it goes in a tick from here on.
+-- `share` of the way: one frame's. It was carried so far already (carriedX, carriedY), by its speed. Returns how far it went,
+-- how far it goes in a tick from here on, and for how many ticks, if a server may pass it over (EntityIO.beyond).
 function UnitSteps.stroll(
 	unit: any,
 	kind: Kind,
 	share: number,
 	carriedX: number,
 	carriedY: number
-): (number, number, number)
+): (number, number, number, number)
 	local since, spacing = unit.lastUpdated, unit.updateSpacing
 	local x, y = unit.x - carriedX, unit.y - carriedY
 	local atX, atY
-	local vx, vy = 0, 0
+	local vx, vy, holds = 0, 0, math.huge
 	if since == 0 or spacing == 0 then
 		unit:interpolate()
 		atX, atY = unit.x, unit.y
+	elseif unit.goesOn and now - since > spacing then
+		glide(unit, kind)
+		atX, atY = unit.x, unit.y
+		local left = spacing * EntityIO.GOES - (now - since)
+		if left > 0 then
+			vx, vy, holds = unit.goesX, unit.goesY, left * 60 / 1000
+		end
 	else
 		local alpha = math.min(f32(f32(now - since) / f32(spacing)), 2)
 		local last = vector.create(unit.x_LAST_, unit.y_LAST_, unit.rotation_LAST_)
@@ -441,6 +448,9 @@ function UnitSteps.stroll(
 			-- Snapshots count milliseconds.
 			local rate = 1000 / 60 / spacing
 			vx, vy = way.x * rate, way.y * rate
+			if unit.goesOn then
+				holds = (1 - alpha) / rate
+			end
 		end
 		-- Mathf.slerp
 		local turn = math.fmod(f32(f32(way.z + 360) + 180), 360) - 180
@@ -458,7 +468,7 @@ function UnitSteps.stroll(
 	end
 	dx, dy = f32(dx * share), f32(dy * share)
 	unit.deltaX, unit.deltaY, unit.lastX, unit.lastY = dx, dy, atX - dx, atY - dy
-	return far, vx, vy
+	return far, vx, vy, holds
 end
 
 -- The loops that UnitComp.update plays.
