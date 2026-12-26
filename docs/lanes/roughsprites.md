@@ -32,7 +32,7 @@ payload, one that drowns, lands or takes off, a flier that is hit, and what has 
 ### What a player could see
 
 In a crowd of more than some 40 units on a machine that is late: weapons don't kick back, legs swing in 8 steps in place of 32 and may be
-turned 15 degrees otherwise than they are (30 for an insect), engines glow evenly, and a hurt unit is evenly darker, in four steps, where it pulsed.
+turned 15 degrees otherwise than they are (30 for an insect), shadows are fainter, an insect's feet have none, engines glow evenly, and a hurt unit is evenly darker, in four steps, where it pulsed.
 Each unit is within 2 pixels of its place. Side by side, still pictures of 220 units look nearly the same.
 
 ### The switches
@@ -49,17 +49,39 @@ Fields that work while the game runs:
 
 ## What it saves
 
-Interpreted, 911x416, both ways by turns within one game (`tools/crowds/turns.txt`), three runs of each:
+Interpreted, 911x416, at the zoom of a small screen, both ways by turns within one game (`tools/crowds/turns.txt`), five runs of each. Each run has 72
+frames of either way, so its 99 in 100 is about its longest, and the ranges are over the runs that wrote it down (three and two):
 
-| scene | ms a frame | the middle ratio | parts moved a frame |
+| | a crowd that walks, 228 of 401 in view | one that flies, 136 of 363 in view |
+|---|---|---|
+| ms a frame, on average | 15.5 → 13.4 | 12.6 → 9.8 |
+| the middle ratio of each run | 0.90, 0.87, 0.88, 0.88, 0.89 | 0.76, 0.77, 0.76, 0.82, 0.83 |
+| parts moved a frame | 718 → 314 | 881 → 367 |
+| 95 in 100 within, ms | 22.6 to 27.1 → 21.0 to 21.1 | 24.8 to 27.1 → 15.0 to 15.6 |
+| the longest, ms | 26.1 to 32.0 → 22.3 to 28.7 | 26.4 to 30.9 → 18.7 to 19.4 |
+
+Against main, frame by frame (`tools/frame/pair.sh`), where there is no such crowd and it isn't used: the usual fight takes 0.99, 1.00 and 0.98 of the
+time (three runs), sector 27 1.00 (one run), and Roblox is told exactly as much in both.
+
+### On a slow client, when the crowd comes all at once
+
+`tools/crowds/late.txt`: a client three times as slow as the laptop, with its real pacing, and 400 units from one moment to the next, so that its sheets are
+painted while it is late already. Script, ms a frame, in the first 15 seconds and in the 15 after them. Every run:
+
+| | the first 15 s | the next 15 s | parts moved a frame, later |
 |---|---|---|---|
-| a crowd that walks, 228 of 401 in view | 14.8 → 12.9 | 0.90, 0.87, 0.88 | 718 → 314 |
-| one that flies, 136 of 363 in view | 12.5 → 9.6 | 0.76, 0.77, 0.76 | 881 → 367 |
-@LONG@
+| as before | 16.6, 16.8, 16.2, 16.6 | 13.5, 13.5, 13.2, 13.2 | 449 to 464 |
+| rough, as it was first built | 20.6, 19.6 | 12.6, 12.5 | 229 |
+| rough, shadows painted once | 17.8, 18.2 | 12.2, 11.7 | 224 to 234 |
+| rough, as it is now, no shadows of feet | 17.6, 18.1 | 12.8, 13.5 | 230 to 235 |
 
-Against main, frame by frame (`tools/frame/pair.sh`), where it isn't used: @PAIR@
+So **at first it costs some 8 in 100 more script**, for the painting, and what it saves later is between 11 in 100 and nothing in this measure, which is
+not finer than that. What is sure is that half as many parts move. A stand-in costs nothing to move in Lune, and in Studio 2.5 to 3.5 µs on a laptop, so 220
+fewer should be 0.5 to 0.8 ms a frame there and three times that on such a phone. That is worked out, not measured: **Studio has to say
+whether it pays from the first second**. In a settled crowd of 280 in Studio `Stage` is the largest part of a frame, with 8.3 ms, before Renderer (3.0),
+Screen (3.1) and Logic.updateUnits (6.5), so the parts are the right thing to save.
 
-@PHONE@
+A sheet is painted once for a type and a team, and stays for the next wave and the next world. A crowd that grows has its sheets before it is late.
 
 ## How to measure
 
@@ -71,15 +93,20 @@ PACE=6 TICKS=200 SLOW=3 FPS=real FRAME=1 MODE=towerDefense WINDOW=911x416 sh too
 ```
 
 `wave.txt`'s crowd walks on, so a script that measures has to move the camera with it. `late.txt` has the pacing of a real client, and says when
-it went over. Its numbers differ by a fifth from run to run: only whether and when is to be read from it.
+it went over. Its numbers differ by a tenth from run to run.
 
 ## Decisions, and what they came from
 
 - **One sheet for legs and body, not fewer cells in two.** A unit that is two sprites is told twice, however few cells there are.
-- **8 steps and 6 turns.** With 8 turns at 4 pixels a unit a sheet took 0.19 s to paint and a third more memory, and looked the same at a small screen's
-  zoom. Half of a turn is enough for a mech, whose legs look the same turned by half a turn.
+- **8 steps and 6 turns, 3 pixels a unit.** 8 turns at 4 pixels were tried first and took more to paint and to hold. Half of a turn is enough for a
+  mech, whose legs look the same turned by half a turn.
+- **What is the same in all cells is painted once.** The body copied to its place, and the soft shadow under it, blended only where something may lie on it.
+  Painting the shadow into each of 48 cells was most of the work: a mech's sheet went from 68 to 160 ms to 22 to 50, interpreted. An insect's
+  went from 290 to 250, and to 105 without the four large shadows of its feet.
+- **Never dear.** `Breaks` gives work that is worth 200 sprites a third of a long frame. These sheets come when frames are late already, so they say 150
+  at most.
 - **A soft shadow is a third as dark** (`SHADE`). It lies on the neighbors here, and in a dense crowd a whole one made them dark.
-- **2 pixels.** With 3 there were few parts fewer, and 1/8 has all move in each picture.
+- **2 pixels.** In one run 1/8 of a pixel had 475 parts move, 2 pixels 323 and 3 pixels 281, and 3 took no less time than 2.
 - **Levels by number, never by place.** A unit's level going by its row in the pool made two that touch swap.
 - **The count of units is of a whole picture.** The renderer flushes more than once in one, and the count of the last flush was mostly 0: then nothing ever
   went over. `tests/view/Wholes.spec` has it.
@@ -90,8 +117,8 @@ it went over. Its numbers differ by a fifth from run to run: only whether and wh
 ## Left out
 
 - **The small fight** (58 units in view): 13 ms a frame, mostly effects and bullets, and 309 parts. Units are a small part of it.
-- **Fewer directions for the body.** Turning a part costs nothing beside moving it, which it does anyway.
-- **Groups of units as one object.** Units of a crowd don't keep their places to each other: within a second they are more than 2 pixels off.
+- **Fewer directions for the body** and **groups of units as one object**: not tried. The body turns with its part, which moves anyway, and a crowd's units
+  don't keep their places to each other, so neither looked worth it.
 
 ## Next
 
