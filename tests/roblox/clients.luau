@@ -149,7 +149,13 @@ function clients.interface(player: players.Player): { any }
 			end
 		end
 	end
-	gather((player.parent :: any):FindFirstChild("Rodustry"))
+	for _, name in { "Rodustry", "RodustryPassing" } do
+		-- The loading screen has one of its own, which is off once it is over.
+		local gui = (player.parent :: any):FindFirstChild(name)
+		if gui ~= nil and gui.Enabled then
+			gather(gui)
+		end
+	end
 	return out
 end
 
