@@ -366,7 +366,7 @@ The switch in turns, five rounds of 80 frames, 1920x1080, with rough units both 
 
 The last one's rounds go down as units die, 10.9 to 2.8 and 5.3 to 1.8, so its mean is worth less. A frame that draws costs what it did, so the longest frame is the same.
 
-At other lengths, one run of four rounds each: 4 ticks 7.6 ms and 9 ticks 6.1 at 60 fps, for 9.2 and 6.5 with 6.
+By length, one run of four rounds each, the crowd at 60 fps: every other frame 9.2 ms, 4 ticks 7.6, 6 ticks 6.5, 9 ticks 6.1. Past 6 there is little left to win.
 
 ## Where it stands
 
