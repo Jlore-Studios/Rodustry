@@ -19,13 +19,20 @@
 -- SETTLE  updates before the scene is given out: 60
 -- STEADY  from how many units on some are passed over (src/net/Steady.FROM), or none are
 --
+-- READS   1: the first client reads what it is sent of units, into units that are in no world (reads)
+--
 -- What a client would do is done in `client`, whose time isn't a server's: take it off.
 local process = require("@lune/process") :: any
 local Api = require("../../src/api")
+local DataInputStream: any = require("../../src/core/java/DataInputStream")
 local EntityDeltas = require("../../src/net/EntityDeltas")
+local EntityIO: any = require("../../src/core/entities/EntityIO")
+local EntityMapping: any = require("../../src/core/gen/EntityMapping")
 local Frames = require("../../roblox/shared/Frames")
 local Groups: any = require("../../src/core/gen/Groups")
 local Plain = require("../../roblox/shared/Plain")
+local Reads: any = require("../../src/core/arc/util/io/Reads")
+local ReusableByteInStream: any = require("../../src/core/arc/util/io/ReusableByteInStream")
 local Steady = require("../../src/net/Steady")
 local players: any = require("../../bench/players")
 local Team: any = require("../../src/core/game/Team")
@@ -40,6 +47,7 @@ local HEX = SCENE == "hex" or SCENE == "round"
 local PLAYERS = number("PLAYERS", if HEX then 8 else 1)
 local LENGTH = number("LENGTH", 1)
 local SETTLE = number("SETTLE", 60)
+local READS = number("READS", 0) == 1
 -- Ticks until the server hears that a packet came: 100 ms.
 local ANSWER = 6
 
@@ -61,6 +69,37 @@ local function join(it: any, id: string, team: string?)
 end
 players.join = join
 
+-- What NetClient.entitySnapshot does with the units of a snapshot, and what is before it: the part of a client's frame that goes into reading.
+local reader: any = nil
+-- For tools/wire/long: the seconds it took, and the bytes.
+local spent = { reads = 0, bytes = 0 }
+local ghosts: { [number]: any } = {}
+local input = ReusableByteInStream.new()
+local bytes = DataInputStream.new(input)
+local reading = Reads.new(bytes)
+local function reads(data: buffer)
+	reader = reader or Api.packetReader()
+	local packet = reader:read(data)
+	if packet == nil or packet.call ~= "entitySnapshot" then
+		return
+	end
+	EntityIO.spacing = packet.spacing
+	input:setBytes(packet.data)
+	for _ = 1, packet.amount do
+		local id, class = bytes:readInt(), bytes:readUnsignedByte()
+		local ghost = ghosts[id]
+		if ghost == nil then
+			ghost = EntityMapping.mapInt(class)()
+			ghosts[id] = ghost
+			ghost:readSync(reading)
+			ghost:snapSync()
+		else
+			ghost:readSync(reading)
+		end
+	end
+	EntityIO.spacing = nil
+end
+
 -- What a client does with what came, as far as the server hears of it.
 local function client(one: Client, bundles: { buffer }, stream: { buffer })
 	local ranges: { number } = {}
@@ -69,6 +108,12 @@ local function client(one: Client, bundles: { buffer }, stream: { buffer })
 		one.bytes += buffer.len(bundle)
 		for _, data in Frames.open(bundle) do
 			if EntityDeltas.is(data) then
+				if READS and one == clients[1] then
+					local from = os.clock()
+					reads(data)
+					spent.reads += os.clock() - from
+					spent.bytes += buffer.len(data)
+				end
 				local n = buffer.readu16(data, 1)
 				if #ranges > 0 and (n - ranges[#ranges]) % 65536 == 1 then
 					ranges[#ranges] = n
@@ -284,6 +329,7 @@ end
 
 return table.freeze({
 	seed = 1,
+	spent = spent,
 	warm = 0,
 	start = function(_seed: number): any
 		Steady.FROM = number("STEADY", Steady.FROM)

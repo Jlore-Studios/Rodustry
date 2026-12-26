@@ -26,3 +26,57 @@ On `main` at c593d9ec, an update of two ticks, in 100 of the update:
 
 Snapshots go by the clock, five a second, and a server that is late has fewer and longer updates. So their share grows with the length of an update: `walk` has 3.9 with one tick, 6.4 with two.
 **They come in lumps**: one update in six has all of it, some 13 ms in `walk`.
+
+**On a client** (`READS=1`, the first client's units are read as `NetClient.entitySnapshot` does): a snapshot of `walk` takes 3.9 ms of one frame in twelve, of the usual fight 1.2, of the
+bench's brawl 5.7, of Hex PvP 2.1. That is 2 to 3 in 100 of a crowd's frames, but a quarter more for the one that has it, which is the one that comes late at 60 frames a second.
+
+So it is over 5 in 100 in a crowd and in Hex PvP, and under it in sector 27. The lane went on for the first two.
+
+## Step 1: a unit that goes on as it went isn't sent each time (`lane/roughnet-01-share`)
+
+Two things, each with its own switch.
+
+**A unit's bytes are written in one go** (`UnitSync.write`, as `UnitSync.read` reads them since smallclient). They are the same to the bit; nobody can see anything. Each number took three calls
+before. Switch: `UnitSync.on = false` on the server, or on a client for the reading.
+
+**A unit that a client works out by itself isn't written** (`src/net/Steady.luau`, whose header has all of it). The server's snapshot says how fast each unit has really gone since the last one, and
+clients go on at that speed once they are where it was (`EntityIO.beyond`). The server reckons what they show, and passes a unit over while that is right:
+
+| | the most that it is off, with 300 units | with 100 |
+|---|---|---|
+| where it is | 1.5 world units on each axis, a fifth of a tile | 1/16, what places are rounded to |
+| turned | 8 degrees; up to 60 for 2 snapshots (0.4 s) if it doesn't shoot. 4 if it does | none |
+| legs of a mech | 16 degrees; any for 0.4 s | none |
+| where it aims | 4 world units as it shoots; anywhere for 0.4 s if a gun only looks | none |
+| health, shield | 1/50 of its most | the same |
+| all else: that it shoots, its statuses, orders, items, team, boost | at once | at once |
+
+Below 100 synced entities (`Steady.FROM`) all is as before. Each unit goes at every fifth snapshot in any case, a new one twice, and all go when a client comes or its view jumps. What a player controls
+always goes. Nothing is passed over in fog, or while a client without deltas is served. Off in `src`: `roblox/server/init.luau` sets `Steady.FROM = 100`. Switch: `Steady.FROM = math.huge` on the server, at any time.
+
+Updates of two ticks, by the clock, everything interpreted, the middle of three runs in turns (`READS=1 SCENE=walk LENGTH=2 lune run tools/wire/long 100 3`; `FROM=60` for the fight and Hex). Each scene had the same world hash all three ways:
+
+| ms | before | in one go | and passed over |
+|---|---|---|---|
+| `walk`: an update with a snapshot | 30.53 | 26.44 | **23.98** (-21 in 100) |
+| the others | 23.11 | 23.19 | 23.23 |
+| all updates | 24.39 | 23.74 | 23.36 (-4) |
+| a client reads one | 3.88 | 4.05 | **1.36** (-65) |
+| KB of one | 4.54 | 4.54 | 1.90 (-58) |
+| `fight`: with a snapshot | 9.25 | 8.02 | 7.31 (-21) |
+| a client reads one | 1.20 | 1.25 | 0.53 (-56) |
+| `crowd`, the bench's brawl: with a snapshot | 36.15 | 33.12 | 31.73 (-12) |
+| a client reads one | 5.72 | 6.10 | 5.16 |
+| `hex`: with a snapshot | 12.78 | 10.76 | 10.49 (-18) |
+| a client reads one | 2.06 | 2.04 | 1.44 (-30) |
+
+With 120 units and from 100 on, as the place has it, the fight's bounds are a tenth of the way to their most. With frames as long as in the real app the share is larger, since snapshots go by the clock.
+
+**In a brawl hardly any unit is passed over** (14 to 20 in 100): they turn, push and aim at something else all the time, and all of that is what a player looks at.
+
+**What was wrong on the way.** Going on along the line from where a unit is *shown* to where it was told to be swings to and fro, whatever the bound: a client is behind, and the line is that of its own way. It
+has to be the unit's own speed. And not its `vel`, which says how fast it means to go: in a crowd most are held up by others.
+
+**Not done.** Insects' legs on a server (2 in 100 of `walk`): their feet count, for what drowns and what splashes.
+
+`lane/network-12-lossy` (of another lane, without a pull request) has ways for a bad connection in the same places, `EntityIO.readSync` and `UnitSteps.glide`. Whoever takes it up: a unit that `goesOn` needs none of them.
