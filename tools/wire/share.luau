@@ -75,8 +75,8 @@ local reader: any = nil
 local spent = { reads = 0, bytes = 0 }
 local ghosts: { [number]: any } = {}
 local input = ReusableByteInStream.new()
-local bytes = DataInputStream.new(input)
-local reading = Reads.new(bytes)
+local source = DataInputStream.new(input)
+local reading = Reads.new(source)
 local function reads(data: buffer)
 	reader = reader or Api.packetReader()
 	local packet = reader:read(data)
@@ -86,7 +86,7 @@ local function reads(data: buffer)
 	EntityIO.spacing = packet.spacing
 	input:setBytes(packet.data)
 	for _ = 1, packet.amount do
-		local id, class = bytes:readInt(), bytes:readUnsignedByte()
+		local id, class = source:readInt(), source:readUnsignedByte()
 		local ghost = ghosts[id]
 		if ghost == nil then
 			ghost = EntityMapping.mapInt(class)()

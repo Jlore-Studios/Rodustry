@@ -459,7 +459,7 @@ local function start(options: Options): Server
 	})
 	current = playing
 	-- With as many units, clients aren't told in each snapshot of one that goes on as it went. math.huge turns it off, while the game runs too.
-	Steady.FROM = 100
+	Steady.FROM = 60
 	-- With a world the content is there, and from here on nothing changes a class.
 	Api.settleClasses()
 	Packs.new(

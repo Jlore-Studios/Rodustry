@@ -42,7 +42,7 @@ before. Switch: `UnitSync.on = false` on the server, or on a client for the read
 **A unit that a client works out by itself isn't written** (`src/net/Steady.luau`, whose header has all of it). The server's snapshot says how fast each unit has really gone since the last one, and
 clients go on at that speed once they are where it was (`EntityIO.beyond`). The server reckons what they show, and passes a unit over while that is right:
 
-| | the most that it is off, with 300 units | with 100 |
+| | the most that it is off, with 300 units | with 60 |
 |---|---|---|
 | where it is | 1.5 world units on each axis, a fifth of a tile | 1/16, what places are rounded to |
 | turned | 8 degrees; up to 60 for 2 snapshots (0.4 s) if it doesn't shoot. 4 if it does | none |
@@ -51,10 +51,10 @@ clients go on at that speed once they are where it was (`EntityIO.beyond`). The 
 | health, shield | 1/50 of its most | the same |
 | all else: that it shoots, its statuses, orders, items, team, boost | at once | at once |
 
-Below 100 synced entities (`Steady.FROM`) all is as before. Each unit goes at every fifth snapshot in any case, a new one twice, and all go when a client comes or its view jumps. What a player controls
-always goes. Nothing is passed over in fog, or while a client without deltas is served. Off in `src`: `roblox/server/init.luau` sets `Steady.FROM = 100`. Switch: `Steady.FROM = math.huge` on the server, at any time.
+Below 60 synced entities (`Steady.FROM`; players, fires and puddles count too) all is as before. Each unit goes at every fifth snapshot in any case, a new one twice, and all go when a client comes or its view jumps. What a player controls
+always goes. Nothing is passed over in fog, or while a client without deltas is served. Off in `src`: `roblox/server/init.luau` sets `Steady.FROM = 60`. Switch: `Steady.FROM = math.huge` on the server, at any time.
 
-Updates of two ticks, by the clock, everything interpreted, the middle of three runs in turns (`READS=1 SCENE=walk LENGTH=2 lune run tools/wire/long 100 3`; `FROM=60` for the fight and Hex). Each scene had the same world hash all three ways:
+Updates of two ticks, by the clock, everything interpreted, the middle of three runs in turns (`READS=1 SCENE=walk LENGTH=2 lune run tools/wire/long 100 3`; `FROM=60` for the fight and Hex, as the place has it; the others are at the most either way). Each scene had the same world hash all three ways:
 
 | ms | before | in one go | and passed over |
 |---|---|---|---|
@@ -70,7 +70,7 @@ Updates of two ticks, by the clock, everything interpreted, the middle of three 
 | `hex`: with a snapshot | 12.78 | 10.76 | 10.49 (-18) |
 | a client reads one | 2.06 | 2.04 | 1.44 (-30) |
 
-With 120 units and from 100 on, as the place has it, the fight's bounds are a tenth of the way to their most. With frames as long as in the real app the share is larger, since snapshots go by the clock.
+With 120 units the fight's bounds are a quarter of the way to their most, and a turn never waits. With updates as long as in the real app the share is larger, since snapshots go by the clock.
 
 **In a brawl hardly any unit is passed over** (14 to 20 in 100): they turn, push and aim at something else all the time, and all of that is what a player looks at.
 
