@@ -290,6 +290,76 @@ return {
 		cleanup()
 	end,
 
+	["what a frame shows no more goes in the call that moves the rest, or in one of its own"] = function()
+		local list, sprites, backend = setup()
+		local calls = 0
+		local move = backend.move
+		function backend.hideAll(_self: any, gone: { any }, count: number)
+			calls += 1
+			assert.equal(#gone, count)
+			for _, sprite in gone do
+				backend:hide(sprite)
+			end
+		end
+		function backend.move(
+			self: any,
+			moved: { any },
+			placements: { number },
+			count: number,
+			gone: { any },
+			hides: number
+		)
+			move(self, moved, placements, count)
+			calls += 1
+			assert.equal(#gone, hides)
+			for _, sprite in gone do
+				-- What is after the first count is an earlier frame's.
+				assert.truthy(sprite.alive and (table.find(moved, sprite) or math.huge) > count)
+				backend:hide(sprite)
+			end
+		end
+		local many, x = 4, 0
+		local function draw()
+			Draw.rect("plain", x, 0)
+			for i = 1, many do
+				Draw.rect("plain", i * 40, 0)
+				Draw.rect("wide", i * 40, 100)
+				Fill.rect(i * 40, 200, 8, 8)
+			end
+		end
+		frame(list, sprites, draw)
+		assert.equal(calls, 1)
+		assert.equal(#backend.visible(), 13)
+		-- Three pools have some that go, and one moves.
+		calls, many, x = 0, 2, 5
+		frame(list, sprites, draw)
+		assert.equal(calls, 1)
+		assert.equal(backend.calls.hide, 6)
+		assert.equal(#backend.visible(), 7)
+		-- Nothing moves.
+		calls, many = 0, 1
+		frame(list, sprites, draw)
+		assert.equal(calls, 1)
+		assert.equal(#backend.visible(), 4)
+		calls = 0
+		frame(list, sprites, draw)
+		assert.equal(calls, 0)
+		-- One that goes for good in the frame that hides it is hidden while it is still there (hideAll and move look).
+		sprites.keep, many = 0, 0
+		frame(list, sprites, draw)
+		assert.equal(#backend.visible(), 1)
+		assert.equal(backend.calls.hide, 12)
+		assert.truthy(backend.calls.destroy > 0)
+		-- All of it.
+		many = 2
+		frame(list, sprites, draw)
+		calls = 0
+		sprites:hide()
+		assert.equal(calls, 1)
+		assert.equal(#backend.visible(), 0)
+		cleanup()
+	end,
+
 	["a frame like the last sends nothing, and one that differs sends the difference"] = function()
 		local list, sprites, backend = setup()
 		local x, extra = 0, false
