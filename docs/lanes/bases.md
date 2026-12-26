@@ -252,6 +252,15 @@ wakes it, isn't asked. One whose boost ends in that tick, or that something woke
 So 3 to 6 in 100, some 4.5 in the middle. `lane/works-03-projectors` had fewer updates for menders too and gained 1: it still ended each rest. `--check` holds what is made up for, not the lapses, as nothing rests in it: those are held by `IdlePulses.spec`, tick by tick
 against a world in which nothing rests, and by the hashes.
 
+**What was left after that** (same game, 2 ticks an update, 21 to 24 ms here). Nothing on the table is worth 3 in 100 any more:
+
+| what | of an update | what it could give |
+|---|---|---|
+| boosts and their ends: some 400 boosts and 115 ends an update | 2.25 ms of 21.4, 10 in 100 | 0.79 ms is each building's own catching up. One whose boost ends is settled twice in one turn; settled once, 99 times an update, it took 1.005 and 0.994 (`pair`, both orders, same hash), so it was left out |
+| bridges that are blocked or empty and whose arrows still run: 84 updates | 0.50 ms of 20.9, 2.4 in 100, and with the asking 3 at most | less, since a bridge that moves something every few ticks would be settled, woken and asked each time. Not built |
+| asking whether one can rest: 171 times | 1.0 ms, 4.7 in 100 | 115 say no, 0.45 ms, spread over many kinds, 37 of them bridges. Asking at another time was tried before (docs/lanes/update27.md) |
+| the walk, unloaders, liquids | 2.3, 1.1 and 1.1 of 24.1 ms by themselves | tried by the walk and smallserver lanes |
+
 **The net under a forgotten wake.** `tidy` also has those it settles asked again, so each is within `Idle.NET` ticks (1,200). Who rests rightly says the same again. One whose surroundings
 changed without anybody telling it would stand still for ever; so it does for 20 seconds at the most. That can hide a missing wake in play, but not from `--check`,
 which has no net. It costs about 1 % (`IdleNet.spec.luau`).

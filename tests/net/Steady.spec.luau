@@ -4,9 +4,14 @@
 -- as told again right after whatever a player can see of a unit changed, and that all is as ever with few units.
 local Api = require("../../src/api")
 local CommandAI: any = require("../../src/core/ai/types/CommandAI")
+local Camera: any = require("../../src/core/arc/graphics/Camera")
+local Core: any = require("../../src/core/arc/Core")
+local CrowdUnits: any = require("../../src/view/CrowdUnits")
 local EntityIO: any = require("../../src/core/entities/EntityIO")
+local FarUnits: any = require("../../src/view/FarUnits")
 local Groups: any = require("../../src/core/gen/Groups")
 local Items: any = require("../../src/core/content/Items")
+local NetClient: any = require("../../src/core/core/NetClient")
 local StatusEffects: any = require("../../src/core/content/StatusEffects")
 local Steady = require("../../src/net/Steady")
 local Team: any = require("../../src/core/game/Team")
@@ -166,6 +171,88 @@ local function show(ticks: { Tick }, look: (n: number, unit: any, had: any) -> (
 	end)
 end
 
+local function nowhere(): number
+	return -1e6
+end
+
+-- Plays them to a client whose units go as roblox/client has them go (src/view/FarUnits): those of a crowd from so many in view on
+-- (src/view/CrowdUnits), or else they stroll, and every other frame draws. Each is held to EntityIO.interpolate in every frame. Returns how many were, how far off the worst
+-- was in a frame that draws and in one that doesn't, and how many of them went roughly, went on by themselves, and stood since they heard nothing for too long.
+-- catches: the clock has whole milliseconds, and one that catches up, or a stroller that is carried by its speed from one of them, may be as far off as it goes in
+-- one: that isn't counted.
+local function roughly(ticks: { Tick }, from: number?, catches: boolean?, first: number?): { [string]: number }
+	local reader: any = nil
+	local moments: { any } = {}
+	local out = { over = -FOREVER, held = 0, drawn = 0, between = 0, turned = 0, rough = 0, goes = 0, stands = 0 }
+	CrowdUnits.FROM, NetClient.hears = from, FarUnits.catch
+	local frames, last = first or 0, ticks[1].at
+	-- By unit, when it was first gone through, and the time that its steps had since.
+	local came, had = {}, {}
+	local step = UnitSteps.step
+	UnitSteps.step = function(unit: any, ...)
+		had[unit] = (had[unit] or 0) + Time.delta
+		return step(unit, ...)
+	end
+	for i, tick in ticks do
+		-- Some frames are two ticks long and some three, so that a way ends in the midst of any kind of frame.
+		if i > 1 and i % 5 ~= 0 and i % 7 > 1 then
+			table.insert(moments, {
+				sent = {},
+				look = function()
+					Time.globalTime, Time.delta = tick.at, tick.at - last
+					for _, unit in Groups.unit do
+						came[unit] = came[unit] or last
+					end
+					last = tick.at
+					frames += 1
+					if Core.camera == nil then
+						Core.camera = Camera.new()
+						Core.camera.position:set(400, 240)
+						Core.camera:resize(4000, 2000)
+						-- Nobody points at a unit.
+						Core.input = { mouseWorldX = nowhere, mouseWorldY = nowhere }
+					end
+					local draws = frames % 2 == 1
+					FarUnits.update(draws)
+					for _, unit in Groups.unit do
+						local x, y, rotation, base = unit.x, unit.y, unit.rotation, unit.baseRotation
+						unit:interpolate()
+						local off = math.max(math.abs(unit.x - x), math.abs(unit.y - y))
+						if catches then
+							local wayX, wayY = unit.x_TARGET_ - unit.x_LAST_, unit.y_TARGET_ - unit.y_LAST_
+							off -= math.max(math.abs(wayX), math.abs(wayY)) / unit.updateSpacing
+						end
+						out.over = math.max(out.over, (had[unit] or 0) - (tick.at - came[unit]))
+						out.held += 1
+						if draws then
+							out.drawn = math.max(out.drawn, off)
+							out.turned = math.max(out.turned, away(unit.rotation, rotation))
+						else
+							out.between = math.max(out.between, off)
+						end
+						out.rough += if CrowdUnits.roughs[unit] ~= nil then 1 else 0
+						local since = (EntityIO.millis() - unit.lastUpdated) / unit.updateSpacing
+						if unit.goesOn and since > 1.1 then
+							out.goes += 1
+							out.stands += if since > EntityIO.GOES then 1 else 0
+						end
+						unit.x, unit.y, unit.rotation, unit.baseRotation = x, y, rotation, base
+					end
+				end,
+			})
+		end
+		table.insert(moments, { sent = tick.sent })
+	end
+	gameclient.play(moments, function() end, function(data: buffer): any
+		reader = reader or Api.packetReader()
+		local packet = reader:read(data)
+		EntityIO.leastSpacing = SPACING
+		EntityIO.spacing = if packet ~= nil then packet.spacing else nil
+		return packet or { call = "", handled = function() end }
+	end)
+	return out
+end
+
 -- How much the clients were sent of the units.
 local function bytes(ticks: { Tick }): number
 	local all = 0
@@ -177,7 +264,7 @@ local function bytes(ticks: { Tick }): number
 	return all
 end
 
-local MODULES = { Vars, EntityIO, Steady, Time }
+local MODULES = { Vars, EntityIO, Steady, Time, Core, CrowdUnits, FarUnits, NetClient, UnitSteps }
 
 -- A unit alone, for what makes it go at once.
 local function alone(kind: string, run: (unit: any, passes: () -> boolean, tick: (x: number?) -> ()) -> ())
@@ -257,6 +344,46 @@ return keep(MODULES, {
 			end
 		end)
 		assert.truthy(held > 1000, `{held}`)
+	end,
+
+	["a client's crowd and its strollers go on as EntityIO has them, also after a loss, and as the switch turns"] = function()
+		Steady.FROM, Steady.FULL = 20, 100
+		local from: number? = nil
+		local function losing(first: number, last: number): { Tick }
+			return serve(300, function(tick)
+				from = if tick >= first and tick < last then tick else nil
+			end, function(): boolean
+				return from ~= nil
+			end)
+		end
+		local cases: { [string]: { Tick } } = {
+			["nothing lost"] = serve(300),
+			["a snapshot lost"] = losing(144, 157),
+			-- Longer than any goes on by itself.
+			["two seconds lost"] = losing(120, 240),
+			["the switch turned"] = serve(300, function(tick)
+				Steady.FROM = if tick >= 100 and tick < 200 then FOREVER else 20
+			end),
+		}
+		for name, ticks in cases do
+			-- A crowd, and strollers that are carried in every other frame, now in the one kind and now in the other.
+			for _, case in { { 1, 0 }, { FOREVER, 0 }, { FOREVER, 1 } } do
+				local crowd = case[1]
+				local got = roughly(ticks, crowd, name == "two seconds lost" or crowd == FOREVER, case[2])
+				local where = `{name}, a crowd from {crowd} on`
+				assert.truthy(got.held > 15000, `{where}: {got.held} held`)
+				assert.truthy(got.goes > 1500, `{where}: {got.goes} went on by themselves`)
+				assert.truthy(
+					(got.rough > got.held / 2) == (crowd == 1),
+					`{where}: {got.rough} of {got.held} went roughly`
+				)
+				assert.truthy(got.drawn <= 0.1, `{where}: {got.drawn} off`)
+				assert.truthy(got.between <= 0.1, `{where}: {got.between} off in a frame that draws nothing`)
+				assert.truthy(got.turned <= 0.5, `{where}: turned {got.turned} off`)
+				assert.truthy(got.over < 1e-3, `{where}: a unit had steps for {got.over} ticks more than went by`)
+				assert.truthy(got.stands > 0 or name ~= "two seconds lost", where)
+			end
+		end
 	end,
 
 	["what is lost is made good within a second"] = function()

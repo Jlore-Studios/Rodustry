@@ -84,6 +84,12 @@ With 120 units the fight's bounds are a quarter of the way to their most, and a 
 **What was wrong on the way.** Going on along the line from where a unit is *shown* to where it was told to be swings to and fro, whatever the bound: a client is behind, and the line is that of its own way. It
 has to be the unit's own speed. And not its `vel`, which says how fast it means to go: in a crowd most are held up by others.
 
+**Every way in which a client moves a unit has to know `goesOn`.** There are four: `EntityIO.interpolate`, `UnitSteps.glide`, `UnitSteps.stroll` (whom `FarUnits` carries by `vx` and `vy` in the frames between) and
+`CrowdUnits`' `look()`. The last two came with #735 beside this step, went on along the old way for two spacings and then stood, and git showed no conflict. With both on a unit was up to 33 world units off with nothing lost,
+and 49 after one lost snapshot. Now both go to the end of the way in one spacing, on at `goesX` and `goesY`, and stand after `EntityIO.GOES`; `Rough.till` and `Owed.till` are when that changes. The most is 0.08 units
+(`net/Steady`: "a client's crowd and its strollers go on as EntityIO has them", nothing lost, one snapshot, two seconds, and the switch turned, in frames of one to three ticks: with even ones each way ends on a frame's edge, and four of the new rules could be
+taken out unseen). The specs of either alone couldn't see it. `tools/mirror crowd=1 steady=4` plays both.
+
 ## Step 2: a snapshot of many units is written in three updates (`lane/roughnet-02-parts`, on step 1)
 
 In a brawl step 1 has nothing to pass over, and all of a snapshot still was in one update of six and one frame of twelve. Now a server writes a third of the units (by their ids) in each of three updates, one after

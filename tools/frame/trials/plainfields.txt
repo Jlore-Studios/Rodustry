@@ -1,0 +1,2 @@
+-- TRIAL: force fields as upstream draws them without its setting "animatedshields".
+Vars.renderer.animateShields = false

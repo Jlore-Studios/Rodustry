@@ -1,0 +1,2 @@
+-- TRIAL: no unit's force field is drawn. The most that a cheaper way for them could gain.
+module("entities/abilities/ForceFieldAbility").draw = function() end

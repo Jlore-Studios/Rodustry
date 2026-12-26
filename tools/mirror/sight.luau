@@ -17,6 +17,7 @@ local BlockRenderer = require("../../src/core/graphics/BlockRenderer") :: any
 local Color = require("../../src/core/arc/graphics/Color") :: any
 local Core = require("../../src/core/arc/Core") :: any
 local Draw = require("../../src/core/arc/graphics/g2d/Draw") :: any
+local CrowdUnits = require("../../src/view/CrowdUnits") :: any
 local DrawList = require("../../src/view/DrawList") :: any
 local Effect = require("../../src/core/entities/Effect") :: any
 local Events = require("../../src/core/arc/Events") :: any
@@ -24,7 +25,9 @@ local FloorRenderer = require("../../src/core/graphics/FloorRenderer") :: any
 local Fonts = require("../../src/core/ui/Fonts") :: any
 local FogRenderer = require("../../src/core/graphics/FogRenderer") :: any
 local Groups = require("../../src/core/gen/Groups") :: any
+local FarUnits = require("../../src/view/FarUnits") :: any
 local Horizon = require("../../src/view/Horizon") :: any
+local NetClient = require("../../src/core/core/NetClient") :: any
 local Icon = require("../../src/core/gen/Icon") :: any
 local Idle = require("../../src/core/entities/Idle") :: any
 local Lasers = require("../../src/view/Lasers") :: any
@@ -56,6 +59,8 @@ export type Options = {
 	seed: number,
 	-- For how many ticks at most the world isn't drawn (roblox/client/Slow).
 	waits: number,
+	-- From how many units in view on they go as a crowd (src/view/CrowdUnits), or nil for never.
+	crowd: number?,
 	-- roblox/client's modules, in this set (tests/roblox/host).
 	load: (path: string) -> any,
 }
@@ -200,6 +205,8 @@ function sight.begin(given: Options)
 	Logic.updateBullets, Logic.updateEffects, Logic.updateAll =
 		Turns.updateBullets, Turns.updateEffects, Turns.updateAll
 	Logic.updateGraphs = PowerGraphs.update
+	NetClient.hears = FarUnits.catch
+	CrowdUnits.FROM = options.crowd
 	Horizon.ask = function(places: { number })
 		Vars.net:send({ call = Asks.INTENT, intent = { type = Asks.INTENT, places = places } }, true)
 	end
@@ -211,6 +218,7 @@ function sight.begin(given: Options)
 	input.isDroppingItem = no
 	input.config = { isShown = no }
 	input.logicCutscene = false
+	input.selectedUnits = { size = 0 }
 	silent(input)
 	Vars.ui.hudfrag = silent({
 		blockfrag = silent({}),

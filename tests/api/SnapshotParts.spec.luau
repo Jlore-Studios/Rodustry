@@ -152,16 +152,19 @@ return keep({ Vars, EntityIO, Steady, Time, Connections }, {
 			end),
 			20
 		)
-		assert.truthy(most <= UNITS / 2 + 5, `{most}`)
+		-- Two parts: a third would be written in the last update before the next snapshot.
+		assert.truthy(most <= UNITS / 2 + 5 and most >= UNITS / 2 - 5, `{most}`)
 		assert.truthy(with >= 45, `{with}`)
 		assert.equal({ longest, shortest }, { 3, 3 })
 	end,
 
 	["an entity is left out of no snapshot when updates get longer or shorter"] = function()
 		Steady.FROM = math.huge
-		Connections.PARTS = 3
+		-- More than there is time for when updates get longer: some are left then.
+		Connections.PARTS = 5
 		local updates = serve(400, function(i)
-			return if i // 7 % 3 == 0 then 4 elseif i // 5 % 2 == 0 then 1 else 3
+			-- A dozen from one snapshot to the next, and then three.
+			return if i // 30 % 2 == 1 then 4 else 1
 		end)
 		-- What each has been told of since the server began the last but one.
 		local since: { [number]: number } = {}
