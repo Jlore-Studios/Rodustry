@@ -18,6 +18,7 @@ local CameraRig = require("./render/CameraRig")
 local PartBackend = require("./render/PartBackend")
 local SpriteFrame = require("./render/SpriteFrame")
 local Detail = require("./Detail")
+local Ease = require("./Ease")
 local Longer = require("./Longer")
 local Slow = require("./Slow")
 local Turns = require("./Turns")
@@ -34,6 +35,7 @@ local ArcCamera = require(graphics:WaitForChild("Camera")) :: any
 local Core = require(arc:WaitForChild("Core")) :: any
 local Draw = require(graphics:WaitForChild("g2d"):WaitForChild("Draw")) :: any
 local Overview = require(rodustry:WaitForChild("view"):WaitForChild("Overview")) :: any
+local FarUnits = require(rodustry:WaitForChild("view"):WaitForChild("FarUnits")) :: any
 local Glides = require(rodustry:WaitForChild("view"):WaitForChild("Glides")) :: any
 local Board = require(rodustry:WaitForChild("view"):WaitForChild("Board")) :: any
 local Turrets = require(rodustry:WaitForChild("view"):WaitForChild("Turrets")) :: any
@@ -276,6 +278,8 @@ local function draw(self: Stage, renderer: any)
 		return
 	end
 	self.rests = false
+	-- It may have come unexpected.
+	FarUnits.settle()
 	-- As far as it will go until the next frame, and as far again. Drawing so much more costs less than drawing it again, up to
 	-- a quarter of the view's height.
 	local far = (math.max(math.abs(x - self.x), math.abs(y - self.y)) + math.max(0, camera.width - self.width) / 2) * 2
@@ -392,6 +396,7 @@ function Stage.between(self: Stage, seconds: number, at: number)
 		end
 		Slow.frame(seconds, typical, apart)
 		Longer.frame(apart)
+		Ease.frame(seconds, typical, apart)
 		Turrets.late = Longer.longest() == Longer.LONGEST
 		if pace ~= nil and pace.longest ~= nil then
 			pace.longest = Longer.longest()

@@ -7,6 +7,7 @@
 --                                                 hints, campaign
 --   lune run tools/sight/faces game phone         the sizes of tests/roblox/screens.luau
 --   PART=2/4 lune run tools/sight/faces blocks phone    the second of four parts of the list
+--   EASE=2 LATE=45 ...                            as on a client with much to do, at that step of roblox/client/Ease
 local process = require("@lune/process")
 
 local clients = require("../../tests/roblox/clients")
@@ -21,6 +22,15 @@ local Vars = require("../../src/core/Vars") :: any
 local LATE = tonumber(process.env.LATE) or 30
 -- How many lines to say of a screen.
 local MOST = tonumber(process.env.MOST) or 8
+
+if process.env.EASE ~= nil then
+	local entry = clients.entry
+	clients.entry = function(player: any): (any, { [string]: boolean })
+		local rendered, hidden = entry(player)
+		player.world.load("roblox/client/Ease").LEAST = assert(tonumber(process.env.EASE))
+		return rendered, hidden
+	end
+end
 
 local PROPERTIES = {
 	"Position",

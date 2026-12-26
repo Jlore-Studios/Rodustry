@@ -87,6 +87,8 @@
 -- prints how many frames there were, how much they differ, and how evenly what moves went (tools/frame/evenness.luau). SLOW=3 in place of
 -- SPEED is a phone three times as slow as the laptop of docs/lanes/phones.md (tools/frame/device.luau).
 --
+-- EASE=2 has the interface at that step of roblox/client/Ease, as on a client with much to do. Without PACE nothing tells it so by itself.
+--
 -- The first player is Ana. Others come with `local bo = friend("Bo")`, which waits for their client to load. Each is a
 -- client of its own, in a process of its own, that plays on by itself, a frame for each tick:
 --
@@ -553,6 +555,13 @@ local function pace(ms: number?)
 	local has, Pace = pcall(world.load, "roblox/client/Pace")
 	if has then
 		Pace.BUDGET = if ms == nil then math.huge else ms / 1000
+	end
+end
+-- EASE=2 has the interface take its time as if there were that much to do (roblox/client/Ease). Another checkout may have none.
+if process.env.EASE ~= nil then
+	local has, Ease = pcall(world.load, "roblox/client/Ease")
+	if has then
+		Ease.LEAST = assert(tonumber(process.env.EASE))
 	end
 end
 local bytes, ticks = 0, 0

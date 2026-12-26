@@ -19,6 +19,7 @@ local host = require("./host")
 local place = require("./place")
 local players = require("./players")
 local roblox: any = require("@lune/roblox")
+local CrowdUnits: any = require("../../src/view/CrowdUnits")
 local Core = require("../../src/core/arc/Core") :: any
 local Scl = require("../../src/core/arc/scene/ui/layout/Scl") :: any
 local Soloud = require("../../src/core/arc/audio/Soloud") :: any
@@ -419,6 +420,11 @@ local tests = {
 		assert.truthy((374 - 14) / Scl.scl(1) >= 500)
 		assert.truthy(shown.reads("Settings"))
 		assert.truthy(getmetatable(Vars.control.input) == require("../../src/core/input/MobileInput"))
+		-- A unit that was passed over goes where it belongs before a snapshot has it go on from there.
+		local NetClient: any, FarUnits: any =
+			(require :: any)("../../src/core/core/NetClient"), (require :: any)("../../src/view/FarUnits")
+		assert.truthy(NetClient.hears ~= nil and NetClient.hears == FarUnits.catch)
+		assert.truthy((CrowdUnits.FROM or 0) >= 20, "a crowd is many")
 	end),
 
 	["a place without upstream's files says how to get them"] = function()
