@@ -395,7 +395,7 @@ function Stage.between(self: Stage, seconds: number, at: number)
 			Slow.cost(not self.rests, pace.cost)
 		end
 		Slow.frame(seconds, typical, apart)
-		Rough.frame(seconds, typical / apart)
+		Rough.frame(seconds, typical / apart, apart)
 		Longer.frame(apart)
 		Turrets.late = Longer.longest() == Longer.LONGEST
 		if pace ~= nil and pace.longest ~= nil then

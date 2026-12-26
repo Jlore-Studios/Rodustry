@@ -70,6 +70,7 @@ local Teams = require(core:WaitForChild("game"):WaitForChild("Teams")) :: any
 local UI = require(core:WaitForChild("core"):WaitForChild("UI")) :: any
 local Vars = require(core:WaitForChild("Vars")) :: any
 local view = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("view")
+local Arrivals = require(view:WaitForChild("Arrivals")) :: any
 local Asks = require(view:WaitForChild("Asks")) :: any
 local Horizon = require(view:WaitForChild("Horizon")) :: any
 local OwnName = require(view:WaitForChild("OwnName")) :: any
@@ -187,6 +188,8 @@ FloorRenderer.jumps, WorldView.jumps = true, true
 WorldView.comes = 400
 -- A crowd that is too large for it has each unit as one sprite, and a little off (src/view/Rough).
 Wholes.on = true
+-- Units that nothing announced, in a view that stands still.
+Arrivals.MOST = 32
 SettingsMenuDialog.once = true
 -- Between two entities that draw, nothing is half done.
 DrawList.sees = function(entity: any): boolean
