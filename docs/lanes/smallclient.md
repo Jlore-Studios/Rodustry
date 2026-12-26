@@ -251,11 +251,11 @@ On the laptop's model (`SLOW=1`, one run) it is at 60 after two seconds, not thr
 The frame that Studio had at 283 to 292 ms in the second second, taken apart: 4,921 new parts in one frame, since a unit that draws itself is some 17 sprites and all of them begin in the same picture. The frame after it makes 391 `ImageLabel`s,
 the same units on the small map.
 
-`src/view/Arrivals.luau` (`lane/smallclient-07-arrivals`): if more than `MOST` units that this client has never shown are new in one picture, each is there at once as ONE sprite, its `fullIcon`, where it is and turned as it is, until both sheets
-of its type are. `MOST` is nil unless a host sets it (the client: 32), and is read in each picture. As they are: few at a time, a player's, a boss, one with a status that is drawn, and all in the first picture of a world. Who was drawn as it is
+`src/view/Arrivals.luau` (`lane/smallclient-07-arrivals`): if more than `MOST` units that this client has never shown are new in one picture, each is there at once as its `fullIcon`, where it is and turned as it is, until both sheets
+of its type are. An icon has the cell in the color of team sharded, so any other team's cell lies on it as a second sprite, and so does that of one that is hurt: whose a unit is has to be seen. `MOST` is nil unless a host sets it (the client: 32), and is read in each picture. As they are: few at a time, a player's, a boss, one with a status that is drawn, and all in the first picture of a world. Who was drawn as it is
 once never goes back. Where no sheet comes (one that flies), 8 more in each picture begin to draw themselves, and so does whoever stood in for 360 ticks. Those that stand in count as drawn for the sheets, which are painted in the same order.
 
-What a player can see: legs that stand, weapons that don't turn, no flash as one is hit and no darker cell as one is hurt, for at most those seconds. The owner's word for it: caching may be lossy with what doesn't matter.
+What a player can see: legs that stand and weapons that don't turn, for at most those seconds. It flashes as it is hit, and its cell darkens as it is hurt. The owner's word for it: caching may be lossy with what doesn't matter.
 
 A first way held the units back instead, 32 in a picture. In Studio the last came after 1.94 s, and an enemy that nobody can see for two seconds isn't unimportant, so it is gone, and `MinimapRenderer.comes` with it.
 
