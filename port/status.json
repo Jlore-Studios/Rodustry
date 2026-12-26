@@ -279,7 +279,7 @@
     {"upstream": "Mindustry", "path": "core/src/mindustry/graphics/LoadRenderer.java", "status": "tested", "luau": "src/core/graphics/LoadRenderer.luau", "tests": ["tests/core/graphics/LoadRenderer.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/graphics/Lod.java", "status": "tested", "luau": "src/core/graphics/Lod.luau", "tests": ["tests/core/graphics/Lod.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/graphics/MenuRenderer.java", "status": "tested", "luau": "src/core/graphics/MenuRenderer.luau", "tests": ["tests/core/graphics/MenuRenderer.spec.luau"]},
-    {"upstream": "Mindustry", "path": "core/src/mindustry/graphics/MinimapRenderer.java", "status": "tested", "luau": "src/core/graphics/MinimapRenderer.luau", "tests": ["tests/core/graphics/MinimapRenderer.spec.luau"]},
+    {"upstream": "Mindustry", "path": "core/src/mindustry/graphics/MinimapRenderer.java", "status": "tested", "luau": "src/core/graphics/MinimapRenderer.luau", "tests": ["tests/core/graphics/MinimapRenderer.spec.luau", "tests/core/graphics/MinimapRows.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/graphics/MultiPacker.java", "status": "tested", "luau": "src/core/graphics/MultiPacker.luau", "tests": ["tests/core/arc/graphics/g2d/PixmapPacker.spec.luau", "tests/core/ctype/CreateIcons.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/graphics/NvGpuInfo.java", "status": "skip", "reason": "gl-rendering"},
     {"upstream": "Mindustry", "path": "core/src/mindustry/graphics/OverlayRenderer.java", "status": "tested", "luau": "src/core/graphics/OverlayRenderer.luau", "tests": ["tests/core/graphics/OverlayRenderer.spec.luau"]},
