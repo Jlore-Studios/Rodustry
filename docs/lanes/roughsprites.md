@@ -49,37 +49,39 @@ Fields that work while the game runs:
 
 ## What it saves
 
-Interpreted, 911x416, at the zoom of a small screen, both ways by turns within one game (`tools/crowds/turns.txt`), five runs of each. Each run has 72
-frames of either way, so its 99 in 100 is about its longest, and the ranges are over the runs that wrote it down (three and two):
+Interpreted, 911x416, at the zoom of a small screen, both ways by turns within one game (`tools/crowds/turns.txt`), three runs of each, on main at
+254926a98 with this merged. A run has 72 frames of either way:
 
-| | a crowd that walks, 228 of 401 in view | one that flies, 136 of 363 in view |
+| | a crowd that walks, 228 of 401 in view | one that flies, 129 of 365 in view |
 |---|---|---|
-| ms a frame, on average | 15.5 → 13.4 | 12.6 → 9.8 |
-| the middle ratio of each run | 0.90, 0.87, 0.88, 0.88, 0.89 | 0.76, 0.77, 0.76, 0.82, 0.83 |
-| parts moved a frame | 718 → 314 | 881 → 367 |
-| 95 in 100 within, ms | 22.6 to 27.1 → 21.0 to 21.1 | 24.8 to 27.1 → 15.0 to 15.6 |
-| the longest, ms | 26.1 to 32.0 → 22.3 to 28.7 | 26.4 to 30.9 → 18.7 to 19.4 |
+| ms a frame, on average | 11.9 → 10.5 | 13.5 → 9.4 |
+| the middle ratio of each run | 0.92, 0.89, 0.85 | 0.67, 0.69, 0.70 |
+| parts moved a frame | 657 → 266 | 849 → 379 |
+| 95 in 100 within, ms | 16.8 to 19.4 → 15.7 to 17.2 | 25.2 to 26.2 → 14.4 to 15.2 |
+| the longest, ms | 21.2 to 23.9 → 17.6 to 20.2 | 28.3 to 30.3 → 16.1 to 17.7 |
 
 Against main, frame by frame (`tools/frame/pair.sh`), where there is no such crowd and it isn't used: the usual fight takes 0.99, 1.00 and 0.98 of the
-time (three runs), sector 27 1.00 (one run), and Roblox is told exactly as much in both.
+time (three runs), sector 27 1.00 (one run), and Roblox is told exactly as much in both. That was on main at fda39f99d.
 
 ### On a slow client, when the crowd comes all at once
 
 `tools/crowds/late.txt`: a client three times as slow as the laptop, with its real pacing, and 400 units from one moment to the next, so that its sheets are
-painted while it is late already. Script, ms a frame, in the first 15 seconds and in the 15 after them. Every run:
+painted while it is late already. Two runs each way, as before → rough:
 
-| | the first 15 s | the next 15 s | parts moved a frame, later |
-|---|---|---|---|
-| as before | 16.6, 16.8, 16.2, 16.6 | 13.5, 13.5, 13.2, 13.2 | 449 to 464 |
-| rough, as it was first built | 20.6, 19.6 | 12.6, 12.5 | 229 |
-| rough, shadows painted once | 17.8, 18.2 | 12.2, 11.7 | 224 to 234 |
-| rough, as it is now, no shadows of feet | 17.6, 18.1 | 12.8, 13.5 | 230 to 235 |
+| | the first 15 s | the next 15 s |
+|---|---|---|
+| script, ms a frame | 12.0, 12.8 → 10.6, 10.2 | 9.2, 10.1 → 7.5, 7.5 |
+| 95 in 100 within, ms | 19.1, 24.2 → 21.8, 21.1 | 16.8, 18.6 → 13.3, 12.6 |
+| 99 in 100 within, ms | 30.7, 32.1 → 33.2, 27.7 | 25.3, 26.1 → 17.2, 18.8 |
+| the screen's frames a second | 37.8, 36.3 → 43.5, 44.7 | 46.4, 43.5 → 54.6, 55.0 |
+| parts moved a frame | 590, 590 → 313, 310 | 430, 440 → 167, 168 |
 
-So **at first it costs some 8 in 100 more script**, for the painting, and what it saves later is between 11 in 100 and nothing in this measure, which is
-not finer than that. What is sure is that half as many parts move. A stand-in costs nothing to move in Lune, and in Studio 2.5 to 3.5 µs on a laptop, so 220
-fewer should be 0.5 to 0.8 ms a frame there and three times that on such a phone. That is worked out, not measured: **Studio has to say
-whether it pays from the first second**. In a settled crowd of 280 in Studio `Stage` is the largest part of a frame, with 8.3 ms, before Renderer (3.0),
-Screen (3.1) and Logic.updateUnits (6.5), so the parts are the right thing to save.
+The long frames of the first 15 seconds are no shorter: that is the painting. It was a cost and no gain at first. On main at fda39f99d, before the units
+of a crowd were rough too (`CrowdUnits`), the first 15 seconds took 8 in 100 more script with this than without, and 20 before the shadows were painted
+once. So whoever changes how sheets are painted should run this scene, and not `turns.txt` alone, which begins when they are there.
+
+A stand-in costs nothing to move in Lune, and in Studio 2.5 to 3.5 µs on a laptop, so Studio should show more. In a settled crowd of 280 there `Stage` is the
+largest part of a frame, with 8.3 ms, before Logic.updateUnits (6.5), Screen (3.1) and Renderer (3.0).
 
 A sheet is painted once for a type and a team, and stays for the next wave and the next world. A crowd that grows has its sheets before it is late.
 
@@ -113,6 +115,7 @@ it went over. Its numbers differ by a tenth from run to run.
 - **A gate of its own.** Another lane's (`src/view/Load`, for effects) gives a level from 0 to 1 by the frames alone. This is on or off, by the frames and by
   how many units there are, since it saves nothing without a crowd, and it stays while the crowd does. If both are there, one can have the
   other's measure of the frames; they don't work against each other, as neither ends because the other has begun, only because there is time.
+- **Beside #738**, which draws a crowd's world less often: both save on the frames that draw it, so what they save doesn't add up. Not measured together.
 
 ## Left out
 
