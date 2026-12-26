@@ -1,0 +1,10 @@
+-- TRIAL: no light is added or drawn. The most that cheaper lights could gain.
+module("../view/Load").on = false
+module("../view/Load").level = 0
+local LightRenderer = module("graphics/LightRenderer")
+LightRenderer.add = function() end
+LightRenderer.line = function() end
+LightRenderer.enabled = function()
+	return false
+end
+Vars.enableLight = false

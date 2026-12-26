@@ -11,6 +11,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Assets = require("./render/Assets")
 local Breaks = require("./Breaks")
 local Charts = require("./render/Charts")
+local Ease = require("./Ease")
 local Images = require("./render/Images")
 local Prints = require("./render/Prints")
 local Scene = require("./render/Scene")
@@ -49,6 +50,14 @@ local STANDS = 1 / 30
 local SETTLES = 1
 -- How long the small map stands, in seconds, while the camera does and while it moves.
 local MAP_STANDS, MAP_MOVES = 1 / 7, 1 / 15
+-- The same at each step of a client that has much to do (Ease), and how long a pane that shows the same waits at most and one whose numbers
+-- run at least. What the player does has all of it as soon as ever, and for BRISK seconds after that.
+type Eased = { stands: number, mapStands: number, mapMoves: number, longest: number, tells: number }
+local EASED: { Eased } = {
+	{ stands = 1 / 15, mapStands = 1 / 5, mapMoves = 1 / 12, longest = 1 / 3, tells = 1 / 6 },
+	{ stands = 1 / 10, mapStands = 1 / 4, mapMoves = 1 / 10, longest = 1 / 2, tells = 1 / 4 },
+}
+local BRISK = 1 / 2
 -- How many layers that no pane has any more are kept for the next ones: a dialog that opens finds its letters made.
 local SPARES = 4
 
@@ -99,6 +108,14 @@ export type Screen = typeof(setmetatable(
 		mouseX: number,
 		mouseY: number,
 		settles: number,
+		-- How long ago the player did something, the step of Ease that it is at, and whether something on the screen goes with the world.
+		calm: number,
+		ease: number,
+		follows: boolean,
+		-- What the player's unit had left, and whether the core was under attack, as the panes were last acted.
+		health: number,
+		attacked: boolean,
+		told: string,
 	},
 	Screen
 ))
@@ -160,6 +177,12 @@ function Screen.new(assets: Assets.Assets, parent: Instance, images: Images.Imag
 		mouseX = 0,
 		mouseY = 0,
 		settles = 0,
+		calm = 0,
+		ease = 0,
+		follows = false,
+		health = 0,
+		attacked = false,
+		told = "",
 	}, Screen)
 	Events.on(EventType.ResetEvent, function()
 		self.left = true
@@ -226,9 +249,13 @@ end
 local function follow(self: any)
 	local at, input = Core.camera.position, Vars.control.input
 	local still = at.x == self.cameraX and at.y == self.cameraY
+	local eased = EASED[self.ease]
+	local mapStands = if eased ~= nil then eased.mapStands else MAP_STANDS
+	local mapMoves = if eased ~= nil then eased.mapMoves else MAP_MOVES
+	self.follows = false
 	for _, pane in self.panes.panes do
 		if pane.element.name == "minimap/position" then
-			self.panes:slow(pane.element, if still then MAP_STANDS else MAP_MOVES)
+			self.panes:slow(pane.element, if still then mapStands else mapMoves)
 			break
 		end
 	end
@@ -241,6 +268,7 @@ local function follow(self: any)
 		for i = 1, children.size do
 			local element = children.items[i]
 			if element.visibleField then
+				self.follows = true
 				self.panes:hurry(element, STANDS)
 			end
 		end
@@ -250,6 +278,29 @@ local function follow(self: any)
 		local children = over.children
 		for i = 1, children.size do
 			self.panes:hurry(children.items[i], STANDS)
+		end
+	end
+end
+
+-- What may not wait though the client has much to do: how the player's unit is, and warnings.
+local function warn(self: any)
+	local unit, hud = Vars.player.unit, Vars.ui.hudfrag
+	local health = if unit ~= nil and not Vars.player:dead() then unit.health + unit.shield else 0
+	local hurt = health ~= self.health
+	self.health = health
+	local attacked, told = hud.coreAttackTime > 0, if hud.showHudText then hud.hudText else ""
+	local warned = attacked ~= self.attacked or told ~= self.told
+	self.attacked, self.told = attacked, told
+	if self.ease == 0 then
+		return
+	end
+	local panes = self.panes
+	for _, pane in panes.panes do
+		local name = pane.element.name
+		if name == "nearpoint" then
+			panes:hurry(pane.element, Panes.LONG)
+		elseif (hurt and name == "overlaymarker") or (warned and name == "coreinfo") then
+			panes:hurry(pane.element, 0)
 		end
 	end
 end
@@ -264,16 +315,20 @@ function Screen.turn(self: Screen, draw: () -> (), rests: boolean?)
 	self.ticks += ticks
 	local turns = self.rested and not rests
 	self.rested = rests == true
-	local due = self.seconds + seconds / 2 >= STANDS and self.stood and not turns
 	local scene, panes = Core.scene, self.panes
 	local moved = scene ~= nil and lively(self, seconds)
+	self.calm = if moved or (scene ~= nil and touched()) then 0 else self.calm + seconds
+	self.ease = if self.calm < BRISK or Vars.state:isMenu() then 0 else math.min(Ease.level(), #EASED)
+	local eased = EASED[self.ease]
+	local stands = if eased ~= nil and not self.follows then eased.stands else STANDS
+	local due = self.seconds + seconds / 2 >= stands and self.stood and not turns
 	if
 		not due
 		and scene ~= nil
 		and not moved
 		and not panes:moves(scene.root)
 		and not Vars.state:isMenu()
-		and not touched()
+		and self.calm > 0
 	then
 		self.stood = true
 		return
@@ -286,11 +341,14 @@ function Screen.turn(self: Screen, draw: () -> (), rests: boolean?)
 		panes.pressed, panes.lively = Turns.pressed(), moved
 		panes:next(graphics.deltaTime, Time.delta)
 		local playing = not Vars.state:isMenu()
-		panes.longest = if playing then Panes.LONG else Panes.SHORT
+		panes.longest = if not playing then Panes.SHORT elseif eased ~= nil then eased.longest else Panes.LONG
+		panes.tells = if eased ~= nil then eased.tells else 0
+		panes.eased = eased ~= nil
 		-- A screen may be there without a world to look at.
 		if playing and Core.camera ~= nil then
 			follow(self)
 			point(self)
+			warn(self)
 		end
 	end
 	self:frame(draw)
