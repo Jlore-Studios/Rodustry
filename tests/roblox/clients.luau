@@ -3,6 +3,7 @@
 -- The whole client under Lune, for the specs of the Roblox layer: runs its entry script (roblox/client/init.client) with a
 -- player's window (players.luau), and does what a player does.
 
+local Arrivals = require("../../src/view/Arrivals") :: any
 local assert = require("../assert")
 local Base64Coder = require("../../src/core/arc/util/serialization/Base64Coder")
 local BlockRenderer = require("../../src/core/graphics/BlockRenderer") :: any
@@ -283,6 +284,7 @@ function clients.playing(phone: boolean, test: (shown: Shown) -> (), ready: ((pl
 		Logic.updateUnits, Logic.updateBuildings, Logic.updateTeamStats, Effect.spares = nil, nil, nil, nil
 		Logic.updateGraphs, Logic.updateBullets, Logic.updateEffects, Logic.updateAll = nil, nil, nil, nil
 		DrawList.sees, Schematics.room, MapObjectives.drawText = nil, nil, nil
+		Arrivals.MOST = nil
 		NetClient.randomBytes, Links.links, UI.printed = bytes, links, nil
 		Control.DesktopInput, Control.MobileInput = desktop, mobile
 		-- what a sprite's pixel is in the world, which the atlas tells the game as it loads

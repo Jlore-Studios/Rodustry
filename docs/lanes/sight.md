@@ -323,3 +323,5 @@ Nothing is open. The next to run it: after a lane adds a short way, put it in th
 touches, or all of them (a quarter of an hour), and `faces game window` and `interface game window` for the interface (a minute). After a change to `Scene`, `Flat`, `Globe`, `Air` or `Fills` run `tools/sight/globe`,
 and after one to `SpriteFrame` or `Stage`'s camera `tools/sight/launch`. Read the counts of sheets at each
 scene's end before a zero is believed. A new difference is a fault unless it has a name and a reason in `allowed.luau`.
+
+A server in sector 27 after its first minute: what it spends, and a mender's pulse and a dome's boost that end no rest any more, are in docs/lanes/bases.md ("After the first minute").

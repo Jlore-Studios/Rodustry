@@ -296,6 +296,21 @@ function Bodies.crowd(self: Bodies, kind: any, team: any): Its?
 	return if (its :: Its).many and (its :: Its).sheet ~= nil then its else nil
 end
 
+-- Whether a type's bodies in a team are to have a sheet, going by what the last picture had of them: true if it is there, false if it is to
+-- come, and nil if there will be none.
+function Bodies.awaits(self: Bodies, kind: any, team: any): boolean?
+	local ofTeams = self.kinds[kind]
+	local its: Its? = if ofTeams ~= nil then ofTeams[team] else nil
+	if its == nil or its.picture ~= self.picture then
+		its = itsOf(self, kind, team)
+	end
+	local own = its :: Its
+	if own.levels == nil or not (own.many or own.last == 0) then
+		return nil
+	end
+	return own.many and own.sheet ~= nil
+end
+
 -- The sheet of a unit's body, if it is to be one of its cells in this picture. `cells` are the textures of its type's cells.
 function Bodies.of(self: Bodies, unit: any, cells: { [any]: boolean }): Sheets.Sheet?
 	local kind, team = unit.type, unit.team

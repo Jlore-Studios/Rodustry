@@ -365,8 +365,21 @@ function Strides.crowd(self: Strides, kind: any, insect: boolean): Kind?
 	return if its.insect == insect and its.able and its.many and its.sheet ~= nil then its else nil
 end
 
--- Draws what is under a unit's body, its soft shadow too, as one sprite on the list's layer. False if it has to draw that itself.
-function Strides.again(self: Strides, list: any, unit: any): boolean
+-- Whether the legs of a type are to have a sheet, as Bodies.awaits.
+function Strides.awaits(self: Strides, kind: any, insect: boolean): boolean?
+	local its = self.kinds[kind]
+	if its == nil or its.picture ~= self.picture then
+		its = kindOf(self, kind, insect)
+	end
+	if not its.able or not (its.many or its.last == 0) then
+		return nil
+	end
+	return its.many and its.sheet ~= nil
+end
+
+-- The sheet of what is under a unit's body, if it is to be one of its cells in this picture, and what is known of its type. It counts the unit, and has the
+-- sheet made if there are enough of them.
+function Strides.of(self: Strides, unit: any): (Sheets.Sheet?, Kind?)
 	local kind = unit.type
 	local insect = unit.legs ~= nil
 	local its = self.kinds[kind]
@@ -374,11 +387,11 @@ function Strides.again(self: Strides, list: any, unit: any): boolean
 		its = kindOf(self, kind, insect)
 	end
 	if not its.able then
-		return false
+		return nil
 	end
 	its.count += 1
 	if not its.many or unit.drownTime > 0 or not insect and (unit.elevation ~= 0 or unit:floorOn().isLiquid) then
-		return false
+		return nil
 	end
 	local sheet = its.sheet
 	if sheet == nil then
@@ -389,8 +402,17 @@ function Strides.again(self: Strides, list: any, unit: any): boolean
 				order(self, its, kind)
 			end
 		end
+	end
+	return sheet, its
+end
+
+-- Draws what is under a unit's body, its soft shadow too, as one sprite on the list's layer. False if it has to draw that itself.
+function Strides.again(self: Strides, list: any, unit: any): boolean
+	local sheet, its = self:of(unit)
+	if sheet == nil or its == nil then
 		return false
 	end
+	local insect = its.insect
 	if insect then
 		Treads.sheeted(unit)
 	end

@@ -247,8 +247,8 @@ return keep(MODULES, {
 		end)
 		local held = 0
 		show(ticks, function(n, unit, had)
-			-- The 21st is the first after it, and what it says is shown one snapshot later.
-			if n > 22 then
+			-- From the 21st look on, just before the second snapshot after it: what the first one says is shown by then, however long ago a unit was last written.
+			if n > 20 then
 				held += 1
 				-- A client's milliseconds are whole ones.
 				assert.near(unit.x, had.x, 1 / 4)
@@ -415,6 +415,24 @@ return keep(MODULES, {
 		end)
 	end,
 
+	["one that has more to say, a payload, is in each, with the vel that it has and not the speed of whoever went before it"] = function()
+		alone("dagger", function(dagger)
+			local steady = Steady.new()
+			local mega = Vars.content:unit("mega"):create(Team.sharded)
+			mega.controller, mega.id = dagger.controller, dagger.id + 1
+			for count = 1, 12 do
+				dagger.x += 5
+				steady:begin(count, count * SPACING, Steady.FULL, true)
+				steady:passes(dagger)
+				if count > 1 and count < 3 then
+					assert.near(steady.speedX :: number, 5 / (SPACING * 60 / 1000), 1 / 256)
+				end
+				assert.equal(steady:passes(mega), false)
+				assert.equal(steady.speedX, nil)
+			end
+		end)
+	end,
+
 	["one that goes on as it went is passed over, and its speed is what it really covers"] = function()
 		alone("dagger", function(unit, passes)
 			unit.vel:set(3, 0)
@@ -437,5 +455,13 @@ return keep(MODULES, {
 		steady.on, steady.all = true, 3
 		steady:clear()
 		assert.equal({ next(steady.had), steady.on, steady.all } :: any, { nil, false, 0 } :: any)
+
+		Steady.FROM, Steady.FULL = 20, 100
+		local left: any = nil
+		serve(60, function()
+			left = Vars.net.provider.steady
+		end)
+		assert.truthy(left.written > 0)
+		assert.equal({ next(left.had), left.on } :: any, { nil, false } :: any)
 	end,
 })

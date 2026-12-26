@@ -69,6 +69,13 @@ Updates of two ticks, by the clock, everything interpreted, the middle of three 
 | a client reads one | 5.72 | 6.10 | 5.16 |
 | `hex`: with a snapshot | 12.78 | 10.76 | 10.49 (-18) |
 | a client reads one | 2.06 | 2.04 | 1.44 (-30) |
+| `sector`: with a snapshot | 35.77 | 35.72 | 35.39 (-1) |
+| a client reads one | 1.00 | 0.99 | 0.98 |
+| `base`: with a snapshot | 58.27 | 57.53 | 58.08 |
+| the others | 52.72 | 52.90 | 53.84 |
+| a client reads one | 3.40 | 3.33 | 2.81 (-17) |
+
+In sector 27 a server gains nothing that shows: the runs of `base` differ from each other by 2 to 4 ms with the same way. Only the client's reading is less there.
 
 With 120 units the fight's bounds are a quarter of the way to their most, and a turn never waits. With updates as long as in the real app the share is larger, since snapshots go by the clock.
 
