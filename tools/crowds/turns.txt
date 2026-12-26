@@ -26,9 +26,9 @@ local WAYS = {
 }
 local names = string.split(env.WAYS or "exact,wholes", ",")
 local frames, rounds = tonumber(env.TURN or "24"), tonumber(env.ROUNDS or "8")
-local sums, told, ratios = {}, {}, {}
+local sums, told, ratios, lengths = {}, {}, {}, {}
 for _, name in names do
-	sums[name], told[name], ratios[name] = 0, {}, {}
+	sums[name], told[name], ratios[name], lengths[name] = 0, {}, {}, {}
 end
 -- The crowd walks on, so the camera goes where most of them are: the middle one's place, each way.
 local function follow()
@@ -66,6 +66,7 @@ for round = 1, rounds do
 		local all, own, before, was = 0, told[name], meter.frame, table.clone(meter.told)
 		meter.frame = function(seconds)
 			all += seconds
+			table.insert(lengths[name], seconds * 1000)
 		end
 		play(frames)
 		meter.frame = before
@@ -115,6 +116,9 @@ for _, name in names do
 		table.insert(list, string.format("%.2f", ratio))
 	end
 	print(string.format("TURNS %-10s %6.2f ms, the middle ratio %.3f of %s", name, sums[name] / rounds, ratios[name][(rounds + 1) // 2], table.concat(list, " ")))
+	local each = lengths[name]
+	table.sort(each)
+	print(string.format("TURNS %-10s 95 in 100 within %.2f ms, 99 within %.2f, the longest %.2f", name, each[math.ceil(#each * 0.95)], each[math.ceil(#each * 0.99)], each[#each]))
 	for what in told[name] do
 		if table.find(whats, what) == nil then
 			table.insert(whats, what)

@@ -363,7 +363,7 @@ return keep({ Core, Vars, DrawList, Draw, Reach, Rough, Wholes }, {
 				-- Two of 32 have each sixteenth.
 				assert.equal(most, 2)
 				Rough.now = false
-				for n = 1, 16 do
+				for _ = 1, 16 do
 					draw(rough, units)
 					local now = whole(rough, units)
 					assert.truthy(now <= last and last - now <= 2)

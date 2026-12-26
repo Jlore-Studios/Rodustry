@@ -10,6 +10,7 @@
 --   its body              where it is and turned as it is, as ever
 --   its legs              turned by up to 15 degrees otherwise (an insect's by up to 30), and in 8 places of a step in place of 32
 --   its weapons           aren't drawn back as they shoot
+--   its shadow            fainter, and an insect's feet have none of their own
 --   its health            all of it is darker, in 4 steps, where a small crowd's cell pulses
 --   a hit's flash         as ever: a second sprite over it, for as long
 --   what flies            has two sprites, one for the shadow that it casts, where it can have six and more. Its engines don't pulse, and as it is
@@ -27,7 +28,7 @@ local Threads = require("../core/arc/util/Threads") :: any
 
 local UnitType = require("../core/type/UnitType") :: any
 
-local floor, cos, sin, rad = math.floor, math.cos, math.sin, math.rad
+local floor, min, cos, sin, rad = math.floor, math.min, math.cos, math.sin, math.rad
 
 local Wholes = {}
 Wholes.__index = Wholes
@@ -48,6 +49,8 @@ Wholes.SHADE = 0.35
 local FURTHEST = 30
 -- How many of a type and team are in view for them to have a sheet, in how many pictures.
 local MANY, WORTH = 6, 20
+-- What it is worth at most, in the sprites that it saves.
+local MODEST = 150
 Wholes.MANY = MANY
 -- The colors of a hurt one, white being a whole one's, as a file has them (DrawList.File), by quarters of its health.
 Wholes.HURT = { 0xfe9c9c9c, 0xfebcbcbc, 0xfedadada, 0xfef0f0f0 }
@@ -133,15 +136,18 @@ local function ask(self: Wholes, its: Its, kind: any, team: any, insect: boolean
 	local swayX, swayY = table.create(STEPS, 0), table.create(STEPS, 0)
 	local legs: { { Sheets.Piece } }?
 	if insect then
-		legs = Strides.insects(self.sheets, kind, STEPS, Wholes.SHADE)
+		legs = Strides.insects(self.sheets, kind, STEPS)
 	else
-		legs = Strides.mechs(self.sheets, kind, STEPS, Wholes.SHADE, function(step: number, x: number, y: number)
+		legs = Strides.mechs(self.sheets, kind, STEPS, nil, function(step: number, x: number, y: number)
 			swayX[step + 1], swayY[step + 1] = x, y
 		end)
 	end
 	local body = Bodies.rest(self.sheets, kind, team)
+	local soft = self.sheets:draw(function()
+		kind:drawUnitSoftShadow(0, 0, 90, Wholes.SHADE)
+	end)
 	local ofTeams = self.kinds[kind]
-	if legs == nil or body == nil or ofTeams == nil or ofTeams[team] ~= its then
+	if legs == nil or body == nil or soft == nil or ofTeams == nil or ofTeams[team] ~= its then
 		return
 	end
 	-- The body is turned as the unit in all of them, and only sways.
@@ -153,7 +159,10 @@ local function ask(self: Wholes, its: Its, kind: any, team: any, insect: boolean
 		for step = 1, STEPS do
 			local all: { Sheets.Piece } = {}
 			for _, piece in legs[step] do
-				table.insert(all, turned(piece, c, s))
+				-- What is black and lets through what is under it is the shadow of a foot. An insect's are four large ones, and more work than all else.
+				if piece.color % 0x1000000 ~= 0 then
+					table.insert(all, turned(piece, c, s))
+				end
 			end
 			local x, y = swayX[step], swayY[step]
 			table.insert(cells, all)
@@ -168,7 +177,7 @@ local function ask(self: Wholes, its: Its, kind: any, team: any, insect: boolean
 		end
 		table.insert(cells, shadow)
 	end
-	self.sheets:bake(cells, FURTHEST, "\0whole", its, nil, SHARP, { pieces = body, xs = xs, ys = ys })
+	self.sheets:bake(cells, FURTHEST, "\0whole", its, nil, SHARP, { pieces = body, under = soft, xs = xs, ys = ys })
 end
 
 -- Whether a crowd's units are to be one sprite each now.
@@ -248,7 +257,8 @@ function Wholes.crowd(self: Wholes, kind: any, team: any, way: Way, strides: any
 				end,
 				Sheets.SHARE,
 				function(): number
-					return self.sheets:worth(known)
+					-- Never so much that a frame gives it a larger share (Breaks.DEAR): it is made while frames are late already.
+					return min(self.sheets:worth(known), MODEST)
 				end
 			)
 		end

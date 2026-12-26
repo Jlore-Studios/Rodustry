@@ -6,7 +6,7 @@ local Rough, Wholes = load("src/view/Rough"), load("src/view/Wholes")
 Wholes.on = env.ROUGH ~= "0"
 include("tools/crowds/wave.txt")
 local frame, said, was = 0, {}, nil
-measure("late", tonumber(env.TICKS or "900"), function()
+local function each()
 	if frame % 4 == 0 then
 		local xs, ys = {}, {}
 		for _, unit in Groups.unit do
@@ -24,5 +24,10 @@ measure("late", tonumber(env.TICKS or "900"), function()
 		was = Rough.now
 		table.insert(said, `{was} after {frame * 10} ticks with {Rough.units}`)
 	end
-end)
+end
+-- At first, as its sheets are painted, and then.
+for part = 1, tonumber(env.PARTS or "2") do
+	print("PART", part)
+	measure("late", tonumber(env.TICKS or "300"), each)
+end
 print("ROUGH", table.concat(said, ", "))

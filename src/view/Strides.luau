@@ -165,13 +165,12 @@ local sway = Vec2.new()
 type Cells = { { Sheets.Piece } }
 
 -- What a type of mech draws at each of so many places of its step, or nil if a sheet can't have it, and how long its step is. shade: how much of its
--- shadow it has, 1 for all. swayed hears where
--- its body is at each of them, turned upward.
+-- shadow it has, 1 for all, nil for none. swayed hears where its body is at each of them, turned upward.
 local function mechs(
 	sheets: Sheets.Sheets,
 	kind: any,
 	steps: number,
-	shade: number,
+	shade: number?,
 	swayed: ((step: number, x: number, y: number) -> ())?
 ): (Cells?, number)
 	local cells: Cells = {}
@@ -182,7 +181,9 @@ local function mechs(
 		local pieces = sheets:draw(function()
 			kind:drawMech(mech)
 			kind:sway(mech, sway)
-			kind:drawUnitSoftShadow(sway.x, sway.y, 90, shade)
+			if shade ~= nil then
+				kind:drawUnitSoftShadow(sway.x, sway.y, 90, shade)
+			end
 		end)
 		if pieces == nil then
 			return nil, 0
@@ -197,7 +198,7 @@ local function mechs(
 end
 
 -- The same of a type of insect: what it draws at each place of a round, once it has walked straight on for some, and how long that is.
-local function insects(sheets: Sheets.Sheets, kind: any, steps: number, shade: number): (Cells?, number)
+local function insects(sheets: Sheets.Sheets, kind: any, steps: number, shade: number?): (Cells?, number)
 	local unit = standIn(kind)
 	unit.legs, unit.curMoveOffset = {}, Vec2.new()
 	unit.totalLength, unit.moveSpace, unit.speedMultiplier = 0, 0, 1
@@ -259,7 +260,9 @@ local function insects(sheets: Sheets.Sheets, kind: any, steps: number, shade: n
 			end
 			local pieces = sheets:draw(function()
 				kind:drawLegs(unit)
-				kind:drawUnitSoftShadow(0, 0, 90, shade)
+				if shade ~= nil then
+					kind:drawUnitSoftShadow(0, 0, 90, shade)
+				end
 			end)
 			if pieces == nil then
 				return nil, 0
