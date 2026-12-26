@@ -6,7 +6,7 @@
 --
 -- The screen has parts, some ACROSS of them from side to side. Of each kind of effect in KINDS a part has a new one only when the last one
 -- there is so old: a share of its life that grows with the load. So the same effect many times in one place is there once, and one that is
--- alone in its place is always there. The small ones are left out too for the first moments of a large explosion in their part, which
+-- alone in its place is always there. A client that is very late has parts twice as wide. The small ones are left out too for the first moments of a large explosion in their part, which
 -- covers them.
 --
 -- Never left out: a kind that isn't in KINDS (warnings, beams, what a block or a click shows, what is as large as what it hurts), and
@@ -180,11 +180,15 @@ are(LARGE, {
 })
 Sparing.KINDS = KINDS
 
+-- Parts are twice as wide above the one level, until it is below the other.
+local COARSE, FINE = 0.6, 0.4
+local coarse = false
+
 -- What is known of a kind: when each part last had one.
 type Its = { kind: Kind, last: { [number]: number } }
 
--- By the effect. false: never left out.
-local known: { [any]: Its | false } = {}
+-- By the effect. One that isn't in it is never left out.
+local known: { [any]: Its } = {}
 -- Until when the small ones of a part are covered.
 local covered: { [number]: number } = {}
 -- The side of a part, and when what is known was last forgotten.
@@ -194,9 +198,7 @@ Sparing.asked, Sparing.left = 0, 0
 
 local function forget(now: number)
 	for _, its in known do
-		if its ~= false then
-			table.clear(its.last)
-		end
+		table.clear(its.last)
 	end
 	table.clear(covered)
 	since = now
@@ -208,12 +210,14 @@ function Sparing.reset()
 		known[Fx[name]] = { kind = kind, last = {} }
 	end
 	forget(0)
-	side, Sparing.asked, Sparing.left = 0, 0, 0
+	side, coarse, Sparing.asked, Sparing.left = 0, false, 0, 0
 end
 
 -- The side of a part while a camera is so wide.
 function Sparing.side(width: number): number
-	return SMALLEST * 2 ^ math.max(floor(math.log(math.max(width, 1) / ACROSS / SMALLEST, 2) + 0.5), 0)
+	return (if coarse then 2 else 1)
+		* SMALLEST
+		* 2 ^ math.max(floor(math.log(math.max(width, 1) / Sparing.ACROSS / SMALLEST, 2) + 0.5), 0)
 end
 
 -- Effect.spares: whether an effect at x, y is left out.
@@ -223,10 +227,11 @@ function Sparing.spares(effect: any, x: number, y: number): boolean
 		return false
 	end
 	local its = known[effect]
-	if not its then
+	if its == nil then
 		return false
 	end
 	Sparing.asked += 1
+	coarse = level > (if coarse then FINE else COARSE)
 	local now, wide = Time.time, Sparing.side(Core.camera.width)
 	if wide ~= side or now - since > KEPT or now < since then
 		side = wide
