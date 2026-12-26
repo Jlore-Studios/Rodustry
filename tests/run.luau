@@ -294,5 +294,11 @@ for i = 1, math.min(5, #times) do
 		print(string.format("slow: %s took %.0f s", times[i].spec, times[i].seconds))
 	end
 end
+-- The most memory that this process had, where the system says so (Linux, so CI). Four of them run at once on a machine with 16 GB.
+local known, status = pcall(fs.readFile, "/proc/self/status")
+local most = if known then tonumber(string.match(status, "VmHWM:%s*(%d+) kB")) else nil
+if most ~= nil then
+	print(string.format("memory: %.1f GB at most", most / 1048576))
+end
 print(`{#specs} specs: {passed} passed, {failed} failed`)
 process.exit(if failed == 0 then 0 else 1)
