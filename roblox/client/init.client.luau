@@ -70,6 +70,7 @@ local Teams = require(core:WaitForChild("game"):WaitForChild("Teams")) :: any
 local UI = require(core:WaitForChild("core"):WaitForChild("UI")) :: any
 local Vars = require(core:WaitForChild("Vars")) :: any
 local view = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("view")
+local Arrivals = require(view:WaitForChild("Arrivals")) :: any
 local Asks = require(view:WaitForChild("Asks")) :: any
 local Horizon = require(view:WaitForChild("Horizon")) :: any
 local OwnName = require(view:WaitForChild("OwnName")) :: any
@@ -184,6 +185,8 @@ FloorRenderer.dynamic, MinimapRenderer.later, Planet.later, EffectsDialog.later 
 FloorRenderer.jumps, WorldView.jumps = true, true
 -- Fewer take longer, and no value took more of the long frames away.
 WorldView.comes = 400
+-- Units that nothing announced, in a view that stands still.
+Arrivals.MOST, MinimapRenderer.comes = 32, 64
 SettingsMenuDialog.once = true
 -- Between two entities that draw, nothing is half done.
 DrawList.sees = function(entity: any): boolean

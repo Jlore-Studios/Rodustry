@@ -28,6 +28,7 @@
 -- tests/view/Pictures.spec.luau draws every unit of the content both ways. Whatever a unit's drawing comes to read has to be in one of
 -- those lists, or that spec fails.
 local Ability = require("../core/entities/abilities/Ability") :: any
+local Arrivals = require("./Arrivals")
 local Core = require("../core/arc/Core") :: any
 local Bodies = require("./Bodies")
 local Draw = require("../core/arc/graphics/g2d/Draw") :: any
@@ -1006,22 +1007,31 @@ function Pictures.group(group: any, draw: (any) -> ())
 	local left, bottom = viewport.x, viewport.y
 	local right, top = left + viewport.width, bottom + viewport.height
 	local array, rests, count = group.array, DrawList.rests, 0
+	Arrivals.begin()
 	group.indexField = 0
 	while group.indexField < array.size do
 		local item = array.items[group.indexField + 1]
-		if item.mounts ~= nil then
+		local unit = item.mounts ~= nil
+		if unit then
 			count += 1
 			if count % 16 == 0 and rests ~= nil then
 				rests()
 			end
 			if pictures:join(list, item) then
+				Arrivals.note(item)
 				group.indexField += 1
 				continue
 			end
 			list.asked = item
 		end
 		local half, x, y = item:clipSize() / 2, item.x, item.y
-		if x + half > left and x - half < right and y + half > bottom and y - half < top then
+		if
+			x + half > left
+			and x - half < right
+			and y + half > bottom
+			and y - half < top
+			and (not unit or Arrivals.takes(item))
+		then
 			draw(item)
 		end
 		group.indexField += 1
