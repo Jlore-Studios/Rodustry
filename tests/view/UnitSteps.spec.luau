@@ -759,7 +759,7 @@ local tests = {
 			local fewer, still = 0, 0
 			local gone, goes = 0, 0
 			for i, name in got.names do
-				local had, has = 0, 0
+				local had, has, edge = 0, 0, false
 				for frame = 1, 240 do
 					local unit, own = each.rows[frame][i], got.rows[frame][i]
 					local where = `{name}, frame {frame}, x {how.x}`
@@ -774,9 +774,15 @@ local tests = {
 						)
 						local plainly = want.rows[frame][i]
 						assert.near(own.health, plainly.health, 1, `{where}: health`)
-						if own.walkTime ~= nil and how.x == nil then
-							-- It is as far as it stands, where the others are up to two frames behind. It doesn't add up.
-							assert.near(own.walkTime, plainly.walkTime, 2.5, `{where}: walkTime`)
+						-- With every update one has walked what it had gone by the last frame, and a stroller all that it has gone. It doesn't add up.
+						-- One that this server sends off the map walks along its edge, as many frames as it is asked to.
+						edge = edge or unit.y <= 0 or own.y <= 0
+						local next_ = if frame < 239 then each.rows[frame + 1][i] else unit
+						if own.walkTime ~= nil and how.x == nil and not edge then
+							assert.truthy(
+								own.walkTime > plainly.walkTime - 1 and own.walkTime < next_.walkTime + 1,
+								`{where}: walked {own.walkTime}, not {plainly.walkTime} to {next_.walkTime}`
+							)
 						end
 						if own.baseRotation ~= nil and how.x == nil then
 							local off = math.abs((own.baseRotation - plainly.baseRotation + 180) % 360 - 180)
