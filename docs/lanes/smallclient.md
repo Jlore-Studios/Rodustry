@@ -370,6 +370,24 @@ Two things that went wrong first:
   changed. Measure what is for a slow client with `FPS=real SLOW=3`.
 - What the game's frames cost, as if every other one drew, as a second sign beside `Load.level`: in six runs it never was the larger one. With slices of 6 ms the game's frames are far apart, which `Load` counts, before they cost much. Taken out.
 
+**Turrets look less often by the load too** (`Stage.LATE`, `math.huge` is as before). A late client's turrets look for a better target every 60 ticks (`Turrets.late`), but only while its frames hold more time (`Longer`), and that comes and goes at its
+border: in five runs of a crowd at half of the load or more it was off at 16 of 44 looks. From half of the load on it is on now. The buildings' update, ms, in turns within one run, six rounds each: 1.39 to 1.05, 1.45 to 1.20 and 1.64 to 1.36, of a game's frame of 8 to 13.
+Frames a second didn't show it.
+
+## What is left of a picture
+
+`Stage` of a crowd of 401 on a late client, sparing on, a picture every 9 ticks, `FPS=15`: 4.0 ms of a game's frame of 12.1. Without the units 1.6, without effects 2.9, without gliding 2.9, without turrets 3.7 (they overlap, and a run differs from the next by a tenth).
+There is no single large thing in it. Looked at and left:
+
+| Idea | Why not |
+|---|---|
+| A unit that walks straight on as one part, legs and body in one cell | It would halve what glides, but only 8 in 100 of a crowd's mechs are within 5 degrees of their legs and 33 within 20: their bodies aim. Cells for each angle are four times the sheets to paint, in a crowd's first seconds |
+| Legs glide in every second frame of the screen, by the load | Built, `lane/smallclient-10-trails-trial`. 23 in 100 fewer parts are moved (760 to 587), the glide takes 2.1 to 2.2 ms either way, and units are 0.50 px off an even way for 0.42. Whether Roblox gains, Studio has said both ways (#554 no, #586 3 ms for half of all) |
+| Bodies redrawn in every second picture, legs in each | Not built. Some 2 to 3 in 100 at best, and a unit that dies or comes has to have its file drawn at once |
+| Turrets look every 120 ticks, not 60 | 0.01 to 0.2 ms |
+
+A trap: whatever is measured just after the units were left out pays for all of them coming back. That made it look as if leaving the effects out was dearer than drawing them.
+
 ## Where it stands
 
 In main, or on the way there: the two bundles (#707, #713), the first minutes of a crowd (#719), the order of dear sheets (#724) and the icons (#726). `lane/smallclient-08-rough` (#735) has the units, with `lane/smallclient-06-entities` in it, and `lane/smallclient-09-stage` the picture. There is no third bundle: with both in, a profile by function of the crowd has nothing left
