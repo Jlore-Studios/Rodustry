@@ -57,6 +57,9 @@ Stage.__index = Stage
 Stage.RESTS = true
 -- Whether cells of sheets are shown in files (DrawList.File): off, each is a sprite like any other.
 Stage.FILES = true
+-- From which load on (src/view/Load) a client counts as late for its turrets (Turrets.late) though its frames don't hold more time (Longer) yet, or just
+-- now: that comes and goes. math.huge: only while they do. It can change while the game runs.
+Stage.LATE = 0.5
 
 -- How the world was drawn: by which renderer and of which world, where the camera was and how large its view, and how far
 -- outside that it was drawn too, which is how far the camera may go before it is drawn again.
@@ -281,6 +284,7 @@ local function draw(self: Stage, renderer: any)
 	self.rests = false
 	-- It may have come unexpected.
 	FarUnits.settle()
+	Slow.pictured()
 	-- As far as it will go until the next frame, and as far again. Drawing so much more costs less than drawing it again, up to
 	-- a quarter of the view's height.
 	local far = (math.max(math.abs(x - self.x), math.abs(y - self.y)) + math.max(0, camera.width - self.width) / 2) * 2
@@ -404,7 +408,7 @@ function Stage.between(self: Stage, seconds: number, at: number)
 		Rough.frame(seconds, typical / apart, apart)
 		Longer.frame(apart)
 		Ease.frame(seconds, typical, apart)
-		Turrets.late = Longer.longest() == Longer.LONGEST
+		Turrets.late = Longer.longest() == Longer.LONGEST or Load.level >= Stage.LATE
 		if pace ~= nil and pace.longest ~= nil then
 			pace.longest = Longer.longest()
 		end

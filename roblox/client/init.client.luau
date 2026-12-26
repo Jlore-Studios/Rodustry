@@ -54,6 +54,7 @@ local FloorRenderer = require(core:WaitForChild("graphics"):WaitForChild("FloorR
 local MobileInput = require(core:WaitForChild("input"):WaitForChild("MobileInput")) :: any
 local MinimapRenderer = require(core:WaitForChild("graphics"):WaitForChild("MinimapRenderer")) :: any
 local Events = require(core:WaitForChild("arc"):WaitForChild("Events")) :: any
+local Weather = require(core:WaitForChild("type"):WaitForChild("Weather")) :: any
 local EventType = require(core:WaitForChild("game"):WaitForChild("EventType")) :: any
 local Effect = require(core:WaitForChild("entities"):WaitForChild("Effect")) :: any
 local NameStyles =
@@ -215,6 +216,7 @@ Detail.reset()
 -- While a client is late the same effect many times in one place is there once.
 Sparing.reset()
 Load.on = true
+Weather.share = Sparing.weather
 Effect.spares = function(effect: any, x: number, y: number): boolean
 	return Detail.spares(effect) or Sparing.spares(effect, x, y)
 end

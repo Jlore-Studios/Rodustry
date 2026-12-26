@@ -1,0 +1,4 @@
+-- For tools/play: fight.txt in the rain, which falls, splashes and wets every unit. WEATHER=sandstorm, snowing or sporestorm for another
+-- (docs/lanes/rougheffects.md).
+server(`Vars.content:getByName(module("ctype/ContentType").weather, "{env.WEATHER or "rain"}"):create(1, 100000)`)
+include("tools/play/fight.txt")

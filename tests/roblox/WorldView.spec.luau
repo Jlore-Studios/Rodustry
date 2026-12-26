@@ -26,11 +26,13 @@ local FarUnits = require("../../src/view/FarUnits") :: any
 local Fonts = require("../../src/core/ui/Fonts") :: any
 local gamefonts = require("../gamefonts")
 local Groups = require("../../src/core/gen/Groups") :: any
+local Load = require("../../src/view/Load") :: any
 local NetClient = require("../../src/core/core/NetClient") :: any
 local Team = require("../../src/core/game/Team") :: any
 local Texture = require("../../src/core/arc/graphics/Texture") :: any
 local Threads = require("../../src/core/arc/util/Threads")
 local Time: any = require("../../src/core/arc/util/Time")
+local Turrets = require("../../src/view/Turrets") :: any
 local Vars = require("../../src/core/Vars") :: any
 
 local WIDTH, HEIGHT = 1280, 720
@@ -998,6 +1000,28 @@ local tests = {
 				stage:between(0.01, 1.02)
 				Slow.cost = cost
 				assert.equal(heard, { true, 0.03, false, 0.02 })
+
+				-- Turrets look for better targets less often from half of the load on, and not only while frames hold more time (Longer).
+				local Stage, on, forced, was = getmetatable(stage).__index, Load.on, Load.forced, Turrets.late
+				local net = Vars.net
+				Vars.net = {
+					client = function(): boolean
+						return true
+					end,
+				}
+				local function looks(apart: number, level: number): boolean
+					Load.on, Load.forced, pace.apart = true, level, apart
+					stage:between(0.01, 1.03)
+					return Turrets.late
+				end
+				local seldom = { looks(0.03, 0), looks(0.03, 0.4), looks(0.03, 0.5), looks(0.03, 0.4), looks(0.05, 0) }
+				looks(0.02, 0)
+				Stage.LATE = math.huge
+				table.insert(seldom, looks(0.03, 1))
+				Stage.LATE = 0.5
+				Load.on, Load.forced, Turrets.late, Vars.net = on, forced, was, net
+				Load.reset()
+				assert.equal(seldom, { false, false, true, false, true, false })
 			end)
 			Slow.reset()
 			FarUnits.update, FarUnits.settle = update, settle
