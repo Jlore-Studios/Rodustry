@@ -134,6 +134,8 @@ local function defaults(class: string): any
 		Size = if string.find(class, "Part", 1, true) ~= nil then vector.create(4, 1, 2) else standins.UDim2.new(),
 		Position = standins.UDim2.new(),
 		CFrame = frame(0, 0, 0),
+		IsLoaded = class == "Sound",
+		IsPlaying = false,
 		Color3 = color(1, 1, 1),
 		-- Nobody fires one here: Roblox's own menu does.
 		Event = if class == "BindableEvent" then { Connect = function() end } else nil,
@@ -202,6 +204,10 @@ methods.FindFirstChildOfClass = methods.FindFirstChild
 function methods.IsA(self: any, class: string): boolean
 	return self.ClassName == class
 end
+-- A Sound has arrived, and is done when the engine's own clock says so.
+function methods.Play(_self: any) end
+methods.Stop, methods.Pause, methods.Resume, methods.SetListener =
+	methods.Play, methods.Play, methods.Play, methods.Play
 function methods.SetAttribute(_self: any, _name: string, _value: any) end
 
 standins.Instance = { new = make }

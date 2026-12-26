@@ -17,7 +17,7 @@
 # and SECTOR=serpulo-27 where it begins. More players come with friend() in a script, each a client of its own.
 #
 # FRAME=1 measures the client's frames as a player's computer runs them: tools/frame/client.luau says how. It takes no
-# picture.
+# picture. SOUNDS=1 gives the place all of the game's sounds, without which a client starts none.
 #
 # Needs upstream/ (sh tools/fetch-upstream.sh), its packed sprites (sh tools/sprites/run.sh) and the toolchain on PATH
 # (. tools/env.sh). A picture needs Node with Playwright and its Chromium too.
