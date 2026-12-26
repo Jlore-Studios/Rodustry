@@ -14,8 +14,18 @@ With 396 left it takes 0.27 ms. No measurement of ours in Lune can show that: no
 **The pile was the loading screen's** (`LoadRenderer`), not the menu's background: 18,965 sprites in a window of 1920 by 1080, 4,219 in one of 911 by 416. Its lattice is 627 diamonds there, and each is 28 sprites, since every side of
 one is a line with mitred ends. All are seen while it loads. After that the gui's own list was never shown again, and `SpriteFrame` lets go of what is idle only as it shows something.
 
-**Now** `Launcher` says that this picture never comes again (`Screen.frame`'s `passes`). It has a layer of its own, which leaves the gui as a whole in the first frame without it, and its sprites are destroyed out there, 200 a frame
-(`SpriteFrame.release`): 0.24 ms of script in each of 73 frames, in a container. `tests/roblox/ScreenPile.spec` counts what is in the gui after the loading screen, in the menu, after dialogs and in a game.
+**Now** `Launcher` says that this picture never comes again (`Screen.frame`'s `passes`). It has a ScreenGui of its own beside the interface's (`ScreenBackend.apart`), which is switched off in the first frame without it (`close`), and
+its sprites are destroyed in there, 45 a frame (`SpriteFrame.release`), and the gui once it is empty. `tests/roblox/ScreenPile.spec` counts what is in the interface's gui after the loading screen, in the menu, after dialogs and in a game.
+
+**What Roblox takes for each way to be rid of 19,500 sprites**, measured by the coordinator in Studio:
+
+| | |
+|---|---|
+| `Parent = nil` of the Frame they are in | 3.7 to 4.5 s in one frame, in or out, hidden or not: some 0.2 ms for each. The first try here did that |
+| `Enabled = false` of their ScreenGui | nothing, and no long frame after it |
+| 200 of them destroyed in a frame, in a ScreenGui that is off | up to 12 ms |
+| the same in the game's own gui | 70 to 86 ms |
+| 9,700 destroyed with their ScreenGui | 1.1 s |
 
 Left: hidden layers and the spares of dialogs, which are still in the gui, and what moves in each frame, which has all of it laid out.
 

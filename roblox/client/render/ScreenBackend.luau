@@ -103,6 +103,8 @@ export type ScreenBackend = typeof(setmetatable(
 ))
 
 ScreenBackend.runs = true
+-- The name of a ScreenGui beside the interface's own (apart).
+ScreenBackend.APART = "RodustryPassing"
 
 -- order: what the gui is in front of, among other ScreenGuis.
 function ScreenBackend.new(assets: Assets.Assets, parent: Instance, order: number?): ScreenBackend
@@ -152,6 +154,23 @@ function ScreenBackend.layer(self: ScreenBackend): ScreenBackend
 	}, ScreenBackend)
 end
 
+-- One with a ScreenGui of its own beside this one's, like it in all but its name, for a picture of thousands of sprites that will be over (close).
+function ScreenBackend.apart(self: ScreenBackend): ScreenBackend
+	local gui = self.gui :: ScreenGui
+	local one = ScreenBackend.new(self.assets, gui.Parent :: Instance, gui.DisplayOrder)
+	(one.gui :: ScreenGui).Name = ScreenBackend.APART
+	-- They have the triangle's image together.
+	one.whole = self
+	return one
+end
+
+-- Its picture is over. Roblox lays out a whole ScreenGui again when anything in it goes, moves or hides, and what is hidden counts as much as what isn't,
+-- but never one that is switched off, and to switch it off costs nothing. To take 19,500 sprites out of the game by their parent took 3.7 seconds.
+-- Now its sprites can be destroyed, some in each frame, and then what they were in (destroyLayer).
+function ScreenBackend.close(self: ScreenBackend)
+	(self.gui :: ScreenGui).Enabled = false
+end
+
 -- Whether a layer is seen, and which of them it is, from the back.
 function ScreenBackend.stack(self: ScreenBackend, visible: boolean, order: number)
 	local frame = self.gui :: Frame
@@ -181,13 +200,7 @@ function ScreenBackend.slide(self: ScreenBackend, x: number, y: number)
 	end
 end
 
--- Takes a layer out of the gui for good, with all that is in it, before its sprites are destroyed one by one. Roblox lays out a whole ScreenGui again when
--- anything in it goes, moves or hides, and what is hidden counts as well: this way that is once, and without them.
-function ScreenBackend.leave(self: ScreenBackend)
-	(self.gui :: Frame).Parent = nil
-end
-
--- Of a layer whose sprites are destroyed.
+-- Of a layer, or one apart, whose sprites are destroyed.
 function ScreenBackend.destroyLayer(self: ScreenBackend)
 	self.gui:Destroy()
 end

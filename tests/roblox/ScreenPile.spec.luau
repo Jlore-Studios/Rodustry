@@ -15,7 +15,7 @@ local Vars = require("../../src/core/Vars") :: any
 -- hidden in a game.
 local MOST, HIDDEN = 6000, 4000
 -- How many go in a frame at most (Screen's GOES).
-local GOES = 200
+local GOES = 45
 
 local tests = {}
 
@@ -56,49 +56,60 @@ local function wide(player: players.Player)
 	player.camera.ViewportSize = roblox.Vector2.new(1920, 1080)
 end
 
-tests["the loading screen leaves nothing in the gui, and what it had goes by and by"] = clients.playing(
+tests["the loading screen has a gui of its own, which is off once it is over and goes by and by"] = clients.playing(
 	false,
 	function(shown)
 		local player = shown.player
 		local ScreenBackend = player.world.load("roblox/client/render/ScreenBackend")
-		local destroy, leave = ScreenBackend.destroy, ScreenBackend.leave
-		local gone, inside, left = 0, 0, 0
+		local function apart(): any
+			return (player.parent :: any):FindFirstChild(ScreenBackend.APART)
+		end
+		local destroy, destroyLayer = ScreenBackend.destroy, ScreenBackend.destroyLayer
+		local gone, early, rest = 0, 0, nil :: number?
 		ScreenBackend.destroy = function(self: any, sprite: any)
-			gone += 1
-			-- Each that goes while it is in the gui has all of that laid out.
-			inside += if sprite.object:IsDescendantOf(guiOf(player)) then 1 else 0
+			local gui = apart()
+			if gui ~= nil and self.gui == gui then
+				gone += 1
+				-- It is laid out again as long as it is on.
+				early += if gui.Enabled then 1 else 0
+			end
 			destroy(self, sprite)
 		end
-		ScreenBackend.leave = function(self: any)
-			left += 1
-			leave(self)
+		ScreenBackend.destroyLayer = function(self: any)
+			if self.gui == apart() then
+				rest = #self.gui:GetDescendants()
+			end
+			destroyLayer(self)
 		end
-		local most, frames = 0, 0
+		local frames = 0
 		repeat
 			shown.frame(1)
 			frames += 1
-			most = math.max(most, (count(player)))
 		until Vars.clientLoaded or frames > 1000
-		assert.truthy(most > 5000, `the loading screen has {most}`)
-		assert.equal({ left, inside }, { 0, 0 })
+		local gui, own = apart(), guiOf(player)
+		assert.truthy(#gui:GetChildren() > 5000, "it has thousands")
+		assert.equal(
+			{ gui.Enabled, gui.ScreenInsets, gui.ZIndexBehavior, gui.DisplayOrder, gui.ResetOnSpawn },
+			{ true, own.ScreenInsets, own.ZIndexBehavior, own.DisplayOrder, own.ResetOnSpawn } :: { any }
+		)
+		assert.equal((count(player)), 0, "the interface's own has none of it")
 
-		gone = 0
+		gone, early = 0, 0
 		shown.frame(1)
-		assert.equal(left, 1, "it leaves at once, as a whole")
+		-- To take it out of the game by its parent took Roblox 3.7 seconds.
+		assert.equal({ gui.Enabled, gui.Parent == own.Parent }, { false, true })
 		check(player, "in the first frame after it")
-		local total, longest = gone, gone
-		for _ = 1, most // GOES + 5 do
+		local had = #gui:GetChildren()
+		for _ = 1, had // GOES + 5 do
+			assert.equal(rest, nil, "not before it is empty")
 			gone = 0
 			shown.frame(1)
-			total += gone
-			longest = math.max(longest, gone)
+			assert.truthy(gone <= GOES, `{gone} went in a frame`)
+			if apart() == nil then
+				break
+			end
 		end
-		assert.truthy(longest <= GOES + 100, `{longest} went in a frame`)
-		assert.truthy(total > 5000, `{total} of {most} went`)
-		gone = 0
-		shown.frame(30)
-		assert.truthy(gone < 100, `{gone} more`)
-		assert.truthy(inside < 100, `{inside} went in the gui`)
+		assert.equal({ apart() == nil, early, rest or -1 }, { true, 0, 0 } :: { any })
 		check(player, "in the menu")
 	end,
 	wide

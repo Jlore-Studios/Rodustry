@@ -60,8 +60,8 @@ local EASED: { Eased } = {
 local BRISK = 1 / 2
 -- How many layers that no pane has any more are kept for the next ones: a dialog that opens finds its letters made.
 local SPARES = 4
--- How many sprites of a picture that is over go in a frame.
-local GOES = 200
+-- How many sprites of a picture that is over go in a frame: 200 took Roblox up to 12 ms.
+local GOES = 45
 
 -- What a pane is shown with. dots: the small map's units, once there were some.
 type Layer = {
@@ -483,15 +483,14 @@ function Screen.frame(self: Screen, draw: () -> (), passes: boolean?)
 	local passing = self.passing
 	if passes then
 		if passing == nil then
-			passing = newLayer(self.backend:layer(), self.options)
+			passing = newLayer(self.backend:apart(), self.options)
 			self.passing = passing
 		end
 		local layer = passing :: Layer
 		layer.sprites:show(list, 0, 0, width, height)
-		layer.backend:stack(true, 0)
 	elseif passing ~= nil then
 		self.passing = nil
-		passing.backend:leave()
+		passing.backend:close()
 		table.insert(self.over, passing)
 	end
 	if not passes and (list.count > 0 or self.filled) then
