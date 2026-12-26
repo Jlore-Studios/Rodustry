@@ -101,7 +101,10 @@ another (`Connections.PARTS`, `Provider.beginParts`). Each unit goes as often as
 - As many parts as there are updates between two snapshots less one, so that they are through before the next. What isn't goes with the next one's first part.
 - Whole, as before: fewer than 60 synced entities (`Connections.PARTS_FROM`), fog, a client without deltas.
 - `Steady` counts by the time of each unit's own last snapshot (`had.at`), and `Game.pace` by the bytes of all parts.
-- Off in `src`. `roblox/server/init.luau` sets 3. Switch: `Connections.PARTS = 1` on the server, at any time.
+- **Off, on the host too**, since Studio showed no gain (below). To turn it on: `Connections.PARTS = 3` on the server, at any time.
+
+**In Studio** (the coordinator's run, `Connections.PARTS` at 1 against 3): a server's update 9.4 against 10.0 ms with 121 units, 26.8 against 26.8 with 401. 95 in 100 within 50.0 against 52.1 ms, the longest 70 against 66. The gain that
+Lune shows below, for the updates that write a snapshot, didn't come out there. What a client reads in a frame wasn't part of that run.
 
 What a player could see: units that appear or begin to shoot in the very same moment do so within two updates of each other, some 0.07 s, and not in one frame. Where each is doesn't change: it is
 shown as it was one snapshot ago, whenever its own part comes.
