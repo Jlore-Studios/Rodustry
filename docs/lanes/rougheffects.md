@@ -28,12 +28,12 @@ always there, and so is everything within 20 units of the player's own unit. `te
   and `undrawn.txt` say what a kind of thing costs at most, `sparing.txt` has the load at 1.
 - The client of `tools/play` runs `init.client.luau`, so with `FPS=20` the load goes up by itself, in seconds. At `FPS=60` it stays 0, however long the frames take.
 - In sector 27 the middle ratio says nothing. One of the game's frames that waits (`Breaks`) is counted as several, and when it waits goes by the real clock: 106 frames against 93 for the same ticks. `pair` now says how long all of them took
-  together, for the same ticks, and that is the number to go by. `WARM=390` lets the sheets be made first.
+  together, for the same ticks, and that is the number to go by. `DRAWN=600` lets the sheets be made first (`WARM` draws nothing, against what this said).
 - Pairs that begin together had the same ports. They don't any more: three at once are fine with 16 GB.
 
 ## What effects cost at most
 
-None made, updated or drawn, against `main`, one run each at 911x416: the usual fight 0.89, the crowd 0.90, the armies 0.70, sector 27 0.70 (all frames together). Updated but not drawn, the armies are 0.73: it is the drawing.
+(Of a first few pictures, without sheets. The right ones are under "What is left".) None made, updated or drawn, against `main`, one run each at 911x416: the usual fight 0.89, the crowd 0.90, the armies 0.70, sector 27 0.70 (all frames together). Updated but not drawn, the armies are 0.73: it is the drawing.
 
 ## Step 1, in numbers
 
