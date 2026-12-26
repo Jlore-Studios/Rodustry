@@ -1187,11 +1187,50 @@ local function drawCrowd(list: any, crowd: Crowd)
 	under.count, over.count = n, m
 end
 
+-- The shadows that a crowd's units cast, each a sprite, for those that are one sprite each.
+local function drawCast(list: any, crowd: Crowd, its: any, z: number)
+	local kind, units, owners = crowd.kind, crowd.units, crowd.owners
+	local file = list:apart(shadowOf(z))
+	-- It is far below: who sees it come a little later.
+	file.slack = SLACK
+	local sheet, plain = its.sheet, DrawList.PLAIN
+	local shadow, reach = sheet.regions[#sheet.regions], sheet.reach
+	DrawList.run(file, shadow.texture, reach * 2, reach * 2, sheet.radius)
+	-- As UnitType.drawShadow has it.
+	local e = math.clamp(if crowd.flies then 1 else 0, kind.shadowElevation, 1) * kind.shadowElevationScl
+	local offX, offY = UnitType.shadowTX * e, UnitType.shadowTY * e
+	local tiles, wide, high = crowd.tiles, crowd.wide, crowd.high
+	local share, n = its.share * 16, file.count
+	for i = 1, crowd.count do
+		local unit = units[i]
+		if share < 16 and unit.id % 16 >= share then
+			continue
+		end
+		local x, y = unit.x + offX, unit.y + offY
+		local column, row = floor(x / 8 + 0.5), floor(y / 8 + 0.5)
+		local tile = if column >= 0
+				and row >= 0
+				and column < wide
+				and row < high
+			then tiles[row * wide + column + 1]
+			else nil
+		if tile ~= nil and tile.floorField.canShadow then
+			n += 1
+			file.regions[n], file.xs[n], file.ys[n], file.turns[n] = shadow, x, y, unit.rotation - 90
+			file.colors[n], file.owners[n] = plain, owners[i]
+		end
+	end
+	file.count = n
+end
+
 -- Draws all of a crowd with a sprite for each.
 local function drawWhole(list: any, crowd: Crowd, its: any)
 	local kind, units, owners, count, mech = crowd.kind, crowd.units, crowd.owners, crowd.count, crowd.mech
 	local strides, bodies = crowd.strides, crowd.bodies
 	local z = kind:bodyLayer(units[1])
+	if its.casts then
+		drawCast(list, crowd, its, z)
+	end
 	local file, over = list:apart(layered(z))
 	local sheet, flash = its.sheet, bodies.sheet
 	DrawList.run(file, sheet.regions[1].texture, sheet.reach * 2, sheet.reach * 2, sheet.radius)
@@ -1247,47 +1286,28 @@ local function drawWhole(list: any, crowd: Crowd, its: any)
 	end
 end
 
--- The same of one that flies.
+-- The same of those that fly.
 local function drawSoaring(list: any, crowd: Crowd, its: any)
 	local kind, units, owners, count = crowd.kind, crowd.units, crowd.owners, crowd.count
 	local z = kind:bodyLayer(units[1])
-	local under, file = list:apart(shadowOf(z)), list:apart(layered(z))
-	-- A shadow is far below it: who sees it come a little later.
-	under.slack = SLACK
+	drawCast(list, crowd, its, z)
+	local file = list:apart(layered(z))
 	local sheet, HURT, plain, lit = its.sheet, Wholes.HURT, DrawList.PLAIN, crowd.lit
-	local body, shadow, reach = sheet.regions[1], sheet.regions[2], sheet.reach
-	DrawList.run(under, body.texture, reach * 2, reach * 2, sheet.radius)
+	local body, reach = sheet.regions[1], sheet.reach
 	DrawList.run(file, body.texture, reach * 2, reach * 2, sheet.radius)
-	-- As UnitType.drawShadow has it.
-	local e = math.clamp(1, kind.shadowElevation, 1) * kind.shadowElevationScl
-	local offX, offY = UnitType.shadowTX * e, UnitType.shadowTY * e
-	local tiles, wide, high = crowd.tiles, crowd.wide, crowd.high
-	local n, m = file.count, under.count
+	local n = file.count
 	for i = 1, count do
 		local unit = units[i]
-		local x, y, turn, owner = unit.x, unit.y, unit.rotation - 90, owners[i]
 		n += 1
-		file.regions[n], file.xs[n], file.ys[n], file.turns[n], file.owners[n] = body, x, y, turn, owner
+		file.regions[n], file.xs[n], file.ys[n] = body, unit.x, unit.y
+		file.turns[n], file.owners[n] = unit.rotation - 90, owners[i]
 		local health = unit.health / unit.maxHealth
 		file.colors[n] = if health >= 1 then plain else HURT[max(1, ceil(health * 4))]
-		local toX, toY = x + offX, y + offY
-		local column, row = floor(toX / 8 + 0.5), floor(toY / 8 + 0.5)
-		local tile = if column >= 0
-				and row >= 0
-				and column < wide
-				and row < high
-			then tiles[row * wide + column + 1]
-			else nil
-		if tile ~= nil and tile.floorField.canShadow then
-			m += 1
-			under.regions[m], under.xs[m], under.ys[m], under.turns[m] = shadow, toX, toY, turn
-			under.colors[m], under.owners[m] = plain, owner
-		end
 		if lit then
 			kind:drawLight(unit)
 		end
 	end
-	file.count, under.count = n, m
+	file.count = n
 end
 
 local function before(one: Crowd, other: Crowd): boolean

@@ -12,8 +12,8 @@
 --   its weapons           aren't drawn back as they shoot
 --   its health            all of it is darker, in 4 steps, where a small crowd's cell pulses
 --   a hit's flash         as ever: a second sprite over it, for as long
---   a flier               has two sprites, one for the shadow that it casts, where it can have six and more. Its engines don't pulse. As it is hit it
---                         is drawn as ever
+--   what flies            has two sprites, one for the shadow that it casts, where it can have six and more. Its engines don't pulse, and as it is
+--                         hit it is drawn as ever. A tall insect casts one too
 --   who lies on whom      one unit is over another with its legs too, where all bodies are over all legs
 --
 -- Turned by half a turn, a mech's legs are the same: the one that was in front is behind on the other side. So its turns go over half a turn only.
@@ -58,6 +58,8 @@ export type Its = Sheets.Asked & {
 	bodies: any,
 	-- Half a turn, or a whole one for an insect.
 	span: number,
+	-- Whether it casts a shadow, which is the last cell then.
+	casts: boolean,
 	-- Whether there can be one.
 	able: boolean,
 	-- What part of the units are drawn so now.
@@ -105,15 +107,19 @@ local function soars(kind: any): boolean
 	return true
 end
 
--- One that flies: its first cell is all of it, and the second the shadow that it casts.
-local function askFlier(self: Wholes, its: Its, kind: any, team: any)
-	local body = Bodies.rest(self.sheets, kind, team, Wholes.SHADE)
-	local shadow = self.sheets:draw(function()
+-- The shadow that a type casts where it is up in the air, or nil.
+local function castOf(self: Wholes, kind: any): { Sheets.Piece }?
+	return self.sheets:draw(function()
 		-- As UnitType.drawShadow has it.
 		Draw.color(Pal.shadow, Pal.shadow.a)
 		Draw.rect(kind.shadowRegion, 0, 0, 0)
 		Draw.color()
 	end)
+end
+
+-- One that flies: its first cell is all of it.
+local function askFlier(self: Wholes, its: Its, kind: any, team: any)
+	local body, shadow = Bodies.rest(self.sheets, kind, team, Wholes.SHADE), castOf(self, kind)
 	local ofTeams = self.kinds[kind]
 	if body ~= nil and shadow ~= nil and ofTeams ~= nil and ofTeams[team] == its then
 		self.sheets:bake({ body, shadow }, FURTHEST, "\0whole", its, nil, SHARP)
@@ -153,6 +159,13 @@ local function ask(self: Wholes, its: Its, kind: any, team: any, insect: boolean
 		end
 		Threads.rest()
 	end
+	if its.casts then
+		local shadow = castOf(self, kind)
+		if shadow == nil then
+			return
+		end
+		table.insert(cells, shadow)
+	end
 	self.sheets:bake(cells, FURTHEST, "\0whole", its, nil, SHARP)
 end
 
@@ -185,9 +198,9 @@ function Wholes.crowd(self: Wholes, kind: any, team: any, way: Way, strides: any
 		known = {
 			strides = strides,
 			bodies = bodies,
+			casts = way == "flier" or kind.shadowElevation > 0,
 			span = if way == "insect" then 360 else 180,
-			able = Draw.sclField > 0
-				and (if way == "flier" then soars(kind) else (kind.drawSoftShadow and kind.shadowElevation <= 0)),
+			able = Draw.sclField > 0 and (if way == "flier" then soars(kind) else kind.drawSoftShadow),
 			share = 0,
 			drawn = 0,
 			asked = false,
