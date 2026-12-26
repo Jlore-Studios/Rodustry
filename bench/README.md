@@ -6,7 +6,7 @@ How long the port takes for a tick (docs/PLAN.md, M17), on worlds of `src/api` t
 |---|---|
 | `serpulo` | A large map late in a game: 400 by 400 tiles, 16 bases with about 6,600 buildings, 316 units, 4 players |
 | `hex` | A round of Hex PvP: 37 hexes, 16 players, each with a base and an army of 14 |
-| `tower` | Wave 40 of Tower Defense: 44 enemies against 360 buildings along the path, 4 players |
+| `tower` | Wave 40 of Tower Defense: 44 enemies against 550 buildings along the path, 4 players |
 | `tower60` | Wave 60 of a round of 8 on Switchback: the units of three waves on the road, 136 turrets as eight players would have built them, their drills, smelters and power, and clients that are sent everything |
 | `tower20`, `tower40` | The same at waves 20 and 40, with 44 and 90 turrets. Only by name |
 | `fight` | 90 units against 40 and 36 turrets, 4 players who shoot, and hardly anything else. Nobody dies |

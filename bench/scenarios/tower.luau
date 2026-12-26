@@ -49,7 +49,7 @@ return table.freeze({
 			end
 		end
 		-- Turrets in rows, thinner away from the path, with power and menders between them.
-		for y = 2, map.height - 4, 4 do
+		for y = 1, map.height - 4, 4 do
 			for x = 2, map.width - 4, 4 do
 				if mode.path:covers(x + 1, y + 1, 8) then
 					base.turret(canvas, team.name, TURRETS[rand:randomInt(#TURRETS - 1) + 1], x, y)
@@ -66,7 +66,7 @@ return table.freeze({
 		end
 		for y = 1, map.height - 3, 2 do
 			for x = 1, map.width - 3, 2 do
-				if mode.path:covers(x, y, 4) then
+				if mode.path:covers(x, y, 6) then
 					canvas:put(team.name, "titanium-wall-large", x, y)
 				end
 			end
