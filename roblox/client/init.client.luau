@@ -61,6 +61,7 @@ local PlayerListFragment =
 	require(core:WaitForChild("ui"):WaitForChild("fragments"):WaitForChild("PlayerListFragment")) :: any
 local Planet = require(core:WaitForChild("type"):WaitForChild("Planet")) :: any
 local Logic = require(core:WaitForChild("core"):WaitForChild("Logic")) :: any
+local NetClient = require(core:WaitForChild("core"):WaitForChild("NetClient")) :: any
 local OverlayRenderer = require(core:WaitForChild("graphics"):WaitForChild("OverlayRenderer")) :: any
 local SettingsMenuDialog =
 	require(core:WaitForChild("ui"):WaitForChild("dialogs"):WaitForChild("SettingsMenuDialog")) :: any
@@ -72,6 +73,8 @@ local Vars = require(core:WaitForChild("Vars")) :: any
 local view = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("view")
 local Arrivals = require(view:WaitForChild("Arrivals")) :: any
 local Asks = require(view:WaitForChild("Asks")) :: any
+local CrowdUnits = require(view:WaitForChild("CrowdUnits")) :: any
+local FarUnits = require(view:WaitForChild("FarUnits")) :: any
 local Horizon = require(view:WaitForChild("Horizon")) :: any
 local OwnName = require(view:WaitForChild("OwnName")) :: any
 local LongFrames = require(view:WaitForChild("LongFrames")) :: any
@@ -210,6 +213,8 @@ Logic.updateUnits, Logic.updateBuildings, Logic.updateTeamStats =
 	Turns.updateUnits, Turns.updateBuildings, Turns.updateTeamStats
 Logic.updateBullets, Logic.updateEffects, Logic.updateAll = Turns.updateBullets, Turns.updateEffects, Turns.updateAll
 Logic.updateGraphs = PowerGraphs.update
+NetClient.hears = FarUnits.catch
+CrowdUnits.FROM = 40
 DesktopInput.updateMovement = LongFrames.moves(DesktopInput.updateMovement)
 MobileInput.updateMovement = LongFrames.moves(MobileInput.updateMovement)
 Horizon.ask = function(places: { number })
