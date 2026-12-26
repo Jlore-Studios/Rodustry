@@ -17,6 +17,10 @@
 -- short is not upstream's either: while a host has it on, writeSync rounds where a thing is, goes and turns to what no one can tell
 -- from it (SHORT). A float that is a multiple of 1/16 ends in bytes that are 0, which src/net/EntityDeltas needn't send.
 --
+-- speedX and speedY are how fast the unit that is being written really goes, in world units a tick, where a host's server knows (src/net/Steady): its
+-- snapshot has that in place of `vel`. A client whose host sets `spacing`, the milliseconds that such a server has between two snapshots, takes that long for the way to
+-- where a unit was, and then goes on at that speed until it hears of it again, for GOES such times at most. So it needn't hear of each in each snapshot.
+--
 -- A client hears of every unit some five times a second, and most of what it hears is numbers. So a snapshot that lies whole in a buffer is
 -- read from there (`quick`), and what holds anything rare (a status, plans, another team) by its own reader, as ever. Most units' come in
 -- one form, which UnitSync reads in one go.
@@ -33,7 +37,10 @@ local UnitSync = require("./UnitSync")
 
 local f32 = Num.f32
 
-local EntityIO = {}
+local EntityIO = {
+	speedX = nil :: number?,
+	speedY = nil :: number?,
+}
 
 export type SyncField = {
 	name: string,
@@ -201,6 +208,12 @@ local SHORT: { [string]: Write } = {
 	baseRotation = rounded(ANGLE),
 	-- a Vec2, as TypeIO.writeVec2
 	vel = function(write, value)
+		local speedX = EntityIO.speedX
+		if speedX ~= nil then
+			write:f(speedX)
+			write:f(EntityIO.speedY :: number)
+			return
+		end
 		write:f(nearest(value.x, SPEED))
 		write:f(nearest(value.y, SPEED))
 	end,
@@ -305,9 +318,27 @@ end
 
 EntityIO.leastSpacing = 0
 EntityIO.short = false
+-- One more than between two snapshots that each unit is in (Steady.EVERY).
+EntityIO.GOES = 6
+EntityIO.spacing = nil :: number?
 
 function EntityIO.millis(): number
 	return 1 + math.floor(Time.globalTime * 1000 / 60)
+end
+
+-- Where a unit that goes on by itself is, so many milliseconds after its last snapshot, which are more than its spacing.
+function EntityIO.beyond(unit: any, since: number): (number, number)
+	local spacing = unit.updateSpacing
+	local ticks = (math.min(since, spacing * EntityIO.GOES) - spacing) * 60 / 1000
+	return f32(unit.x_TARGET_ + unit.goesX * ticks), f32(unit.y_TARGET_ + unit.goesY * ticks)
+end
+
+local function goesOn(unit: any, goes: boolean)
+	if goes then
+		unit.goesOn, unit.goesX, unit.goesY = true, unit.vel.x, unit.vel.y
+	elseif unit.goesOn then
+		unit.goesOn = nil
+	end
 end
 
 -- Adds the generated methods to a class. Any body the components gave a method runs after the generated one, as Java's
@@ -401,7 +432,12 @@ function EntityIO.define(class: any, entity: Fields)
 		return
 	end
 
-	-- Whether it is a unit whose snapshots UnitSync reads, once the first came.
+	-- The form of its snapshots: "unit", "mech" or "other" (UnitSync.fits).
+	function class.syncForm(): string
+		return saved().form()
+	end
+
+	-- Whether it is a unit whose snapshots UnitSync reads and writes, once there was one.
 	local form: string? = nil
 
 	-- The same as readSync's loop below, of an entity that isn't the player's own, and of a snapshot that lies in `bytes`.
@@ -505,13 +541,18 @@ function EntityIO.define(class: any, entity: Fields)
 	function class.readSync(self: any, read: any)
 		local now = EntityIO.millis()
 		if self.lastUpdated ~= 0 then
-			self.updateSpacing = math.max(now - self.lastUpdated, EntityIO.leastSpacing)
+			-- One that goes on by itself was passed over since, and is where it was expected.
+			self.updateSpacing = EntityIO.spacing
+				or math.max(if self.goesOn then 1 else now - self.lastUpdated, EntityIO.leastSpacing)
 		end
 		self.lastUpdated = now
 		local islocal = self:isLocal()
+		-- vel is read below, and slows down by itself from then on (VelComp).
+		local goes = EntityIO.spacing ~= nil and self.vel ~= nil and not islocal
 		local bytes = if islocal then nil else plainOf(read)
 		if bytes ~= nil then
 			quick(self, read, bytes)
+			goesOn(self, goes)
 			self:afterSync()
 			return
 		end
@@ -532,11 +573,21 @@ function EntityIO.define(class: any, entity: Fields)
 				self[name] = step.kind.read(read, self[name])
 			end
 		end
+		goesOn(self, goes)
 		self:afterSync()
 	end
 
 	function class.writeSync(self: any, write: any)
 		local short = EntityIO.short
+		if form == nil then
+			form = saved().form()
+		end
+		if form ~= "other" and UnitSync.on then
+			local place = if short then PLACE else nil
+			if UnitSync.write(self, write, form == "mech", place, ANGLE, SPEED, EntityIO.speedX, EntityIO.speedY) then
+				return
+			end
+		end
 		for _, step in saved().sync() :: { Step } do
 			local writes = if short and step.short ~= nil then step.short else step.kind.write
 			writes(write, self[step.field])
@@ -563,6 +614,14 @@ function EntityIO.define(class: any, entity: Fields)
 	function class.interpolate(self: any)
 		if self.lastUpdated ~= 0 and self.updateSpacing ~= 0 then
 			local timeSinceUpdate = f32(EntityIO.millis() - self.lastUpdated)
+			if self.goesOn and timeSinceUpdate > self.updateSpacing then
+				-- as at the end of the way, and on
+				for i, name in names do
+					self[name] = self[targets[i]]
+				end
+				self.x, self.y = EntityIO.beyond(self, timeSinceUpdate)
+				return
+			end
 			local alpha = Num.min(f32(timeSinceUpdate / f32(self.updateSpacing)), 2)
 			for i, field in fields do
 				local move: any = if field.angle then Mathf.slerp else Mathf.lerp

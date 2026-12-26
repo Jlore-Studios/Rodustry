@@ -354,6 +354,15 @@ function UnitSteps.glide(unit: any, kind: Kind)
 		return
 	end
 	local alpha = math.min(f32(f32(now - since) / f32(spacing)), 2)
+	if alpha > 1 and unit.goesOn then
+		-- At the end of the way, and on (EntityIO.beyond).
+		unit.x, unit.y = EntityIO.beyond(unit, now - since)
+		unit.rotation = unit.rotation_TARGET_
+		if kind.mech then
+			unit.baseRotation = unit.baseRotation_TARGET_
+		end
+		return
+	end
 	local last = vector.create(unit.x_LAST_, unit.y_LAST_, unit.rotation_LAST_)
 	local way = vector.create(unit.x_TARGET_, unit.y_TARGET_, unit.rotation_TARGET_) - last
 	local at = last + way * alpha

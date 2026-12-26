@@ -11,11 +11,13 @@
 --         sector  sector 27 of Serpulo, one player at its core
 --         base    sector 27 with a hundred units at its most crowded place (tools/bases/battle), one player there
 --         hex     the bench's round of Hex PvP
+--         crowd   bench/crowd's fight, where all shoot: UNITS of them
 --         round   the played round of bench/rounds/full-5
 -- PLAYERS how many: 1, or 8 in Hex PvP
 -- LENGTH  how many ticks an update has: 1, or what the server's own are. Snapshots go by the clock, so the slower a server, the more of
 --         an update they are
 -- SETTLE  updates before the scene is given out: 60
+-- STEADY  from how many units on some are passed over (src/net/Steady.FROM), or none are
 --
 -- What a client would do is done in `client`, whose time isn't a server's: take it off.
 local process = require("@lune/process") :: any
@@ -24,6 +26,7 @@ local EntityDeltas = require("../../src/net/EntityDeltas")
 local Frames = require("../../roblox/shared/Frames")
 local Groups: any = require("../../src/core/gen/Groups")
 local Plain = require("../../roblox/shared/Plain")
+local Steady = require("../../src/net/Steady")
 local players: any = require("../../bench/players")
 local Team: any = require("../../src/core/game/Team")
 local Vars: any = require("../../src/core/Vars")
@@ -44,7 +47,7 @@ type Client = { id: string, intents: { { at: number, data: buffer } }, sent: num
 
 local clients: { Client } = {}
 local world: any
-local ticks = 0
+local ticks, began = 0, 0
 local bots: { any } = {}
 -- What a scene does by itself in a tick.
 local more: ((tick: number) -> ())? = nil
@@ -193,7 +196,7 @@ local function sector(units: number): any
 	if units > 0 then
 		x, y = 520 * 8, 54 * 8
 		require("../bases/scene")(function(name: string): any
-			assert(name == "src/core/Vars")
+			assert(name == "src/core/Vars", name)
 			return Vars
 		end, units)
 	end
@@ -218,6 +221,12 @@ local function start(): any
 			scene.act(world, tick)
 		end
 		return scene.start(scene.seed, PLAYERS)
+	elseif SCENE == "crowd" then
+		local scene: any = require("../../bench/crowd")
+		more = function(tick: number)
+			scene.act(world, tick)
+		end
+		return scene.start(scene.seed)
 	elseif SCENE == "round" then
 		local round: any = require("../../bench/round").start("full-5", { among = PLAYERS, clients = true })
 		more = round.act
@@ -258,13 +267,15 @@ function shown.hash(): string
 		sent += one.sent
 	end
 	return string.format(
-		"%s; %d units, %d buildings, %d players, %.0f bytes and %.1f events a second to one",
+		"%s; %d units, %d buildings, %d players, %.0f bytes and %.1f events a second to one; %d entities passed over, %d not",
 		world:hash(),
 		Groups.unit:size(),
 		Groups.build:size(),
 		PLAYERS,
-		bytes / math.max(#clients, 1) / (ticks / 60),
-		sent / math.max(#clients, 1) / (ticks / 60)
+		bytes / math.max(#clients, 1) / ((ticks - began) / 60),
+		sent / math.max(#clients, 1) / ((ticks - began) / 60),
+		Vars.net.provider.steady.passed,
+		Vars.net.provider.steady.written
 	)
 end
 function shown.close()
@@ -275,11 +286,13 @@ return table.freeze({
 	seed = 1,
 	warm = 0,
 	start = function(_seed: number): any
+		Steady.FROM = number("STEADY", Steady.FROM)
 		world = start()
 		for _ = 1, SETTLE do
 			act()
 			shown.step()
 		end
+		began = ticks
 		for _, one in clients do
 			one.bytes, one.sent = 0, 0
 		end
