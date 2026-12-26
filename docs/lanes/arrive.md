@@ -49,8 +49,8 @@ A container, ms of script, three runs each in turns (before and after `lane/arri
   never drawn, which saves its memory too. `Lod.disable` (a picture of the whole map) and the map editor get everything at once.
 - **The small map.** Tiles of one kind have one color: `painter` keeps it by all that `colorFor` goes by, and goes over a row in one flat loop. With `MinimapRenderer.later` it is
   painted 600 tiles a frame, from the camera's row outward: sector 27's is whole after some 8 seconds, what the corner shows after one.
-  On 2026-12-26, sector 27 right after a landing, 30 frames a second, interpreted, `tools/frame/pair`, three runs: that loop has `MinimapRenderer.update` take 1.3 ms a frame for 2.3, 7 in 100 of
-  the frame. `tests/core/graphics/MinimapRows.spec` holds it to each tile's own color. **Tried and left out**: rows that nobody sees yet at a quarter of the pace. From the third second to the tenth
+  On 2026-12-26, sector 27 right after a landing, 30 frames a second, interpreted, `tools/frame/pair`, three runs: that loop has `MinimapRenderer.update` take 1.3 to 1.6 ms a frame for 2.4, 7 to 8 in 100
+  of the frame, for the ten seconds that it takes. `tests/core/graphics/MinimapRows.spec` holds it to each tile's own color. **Tried and left out**: rows that nobody sees yet at a quarter of the pace. From the third second to the tenth
   a frame takes 9 in 100 less still, and for half a minute after that 3 to 5 in 100 more, since the work is the same.
 - **The block index.** `BlockRenderer.reload` asks each kind of block, floor and overlay once whether its tiles can be in a tree.
 - **Nobody is woken as a world is made** (`Idle.making`): of 1.88 million wakes in sector 27 not one had anybody to wake. This is a server's too.
