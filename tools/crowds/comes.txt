@@ -1,6 +1,6 @@
 -- For tools/play, with MODE=towerDefense: the crowd of wave.txt comes into the view of a client that has never seen any of it, and this is
 -- how its first two minutes go. `SLOW=1 PACE=6 FPS=real FRAME=1 MODE=towerDefense WINDOW=911x416 sh tools/play/run.sh tools/crowds/comes.txt`
--- (tools/frame/minute.luau), SLOW=4 for a phone. SECONDS=30 plays less, and WAIT=20 has the player in the world for so long before.
+-- (tools/frame/minute.luau), SLOW=4 for a phone. EACH=1 has a row for every second, SECONDS=30 plays less, and WAIT=20 has the player in the world for so long before.
 server([[
 local TowerMaps = module("modes/TowerMaps")
 local rules, state = Vars.state.rules, Vars.state

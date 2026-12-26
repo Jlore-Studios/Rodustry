@@ -76,6 +76,46 @@ return {
 		end
 	end,
 
+	["what is worth much is done in about half the time, and no frame is more than two fifths longer for it"] = function()
+		local took = {}
+		for _, worth in { 100, 10000 } do
+			for _, length in { 1 / 60, 1 / 20, 1 / 8 } do
+				local it = player()
+				it.Breaks.beside(pieces(it, 0.3), 0.001, function(): number
+					return worth
+				end)
+				-- One that isn't worth much has no more than ever after it.
+				it.Breaks.beside(pieces(it, 0.0002), 0.001)
+				local _, seconds, longest = it.run(length, 1000)
+				assert.truthy(longest <= math.max(length * 0.4, 0.0012), `{longest} in {length}`)
+				table.insert(took, seconds)
+			end
+		end
+		for i = 1, 3 do
+			assert.truthy(took[i + 3] < took[i] * 0.55, `{took[i + 3]} for {took[i]}`)
+		end
+	end,
+
+	["the work after one that is worth much has the usual part"] = function()
+		local it = player()
+		local worth = 10000
+		it.Breaks.beside(
+			function()
+				it.work(0.001)
+				worth = 1
+			end,
+			0.001,
+			function(): number
+				return worth
+			end
+		)
+		it.Breaks.beside(pieces(it, 0.1), 0.001, function(): number
+			return worth / 2
+		end)
+		local _, _, longest = it.run(1 / 10, 1000)
+		assert.truthy(longest <= 0.1 * it.Breaks.PART + 0.0013, tostring(longest))
+	end,
+
 	["without a part of the time it has its seconds of each frame, and a long frame gives it no more than some"] = function()
 		local it = player()
 		it.Breaks.PART = 0
