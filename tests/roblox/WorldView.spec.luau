@@ -856,6 +856,8 @@ local tests = {
 			local drawn: { number }, right = {}, true
 			-- In which frames calm units have their update: 1, or 0 for those in which they go without.
 			local units, update = "", FarUnits.update
+			-- Before each picture whoever was passed over goes where it belongs.
+			local settled, settle = 0, FarUnits.settle
 			local x, goes = 240, 0
 			local unit: any = nil
 			for _, other in Groups.unit do
@@ -871,6 +873,9 @@ local tests = {
 				function FarUnits.update(_: any, rests: boolean?)
 					units ..= if rests == nil then "." elseif rests then "0" else "1"
 				end
+				function FarUnits.settle()
+					settled += 1
+				end
 				class.draw = function(self: any)
 					table.insert(drawn, Time.delta)
 					draw(self)
@@ -883,11 +888,12 @@ local tests = {
 					local out = ""
 					for _ = 1, count do
 						x += goes
-						local before, awaited = #drawn, Turns.draws
+						local before, awaited, settledBefore = #drawn, Turns.draws, settled
 						Time.delta = 4
 						Turns.updateUnits()
 						stage:game()
 						assert.equal(stage.rests, #drawn == before)
+						assert.equal(settled > settledBefore, not stage.rests)
 						-- The camera is where it is now, whether the world is drawn or not.
 						assert.near((Space.toWorld(camera.CFrame.X, camera.CFrame.Z)), x, 1e-2)
 						-- What has its update as the world is drawn, as bullets, has it in that frame.
@@ -994,7 +1000,7 @@ local tests = {
 				assert.equal(heard, { true, 0.03, false, 0.02 })
 			end)
 			Slow.reset()
-			FarUnits.update = update
+			FarUnits.update, FarUnits.settle = update, settle
 			class.draw = draw
 			renderer.update, Time.delta, Core.input, Vars.control = nil, delta, input, control
 			if not ok then

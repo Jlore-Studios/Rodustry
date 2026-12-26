@@ -1064,7 +1064,8 @@ local function stand(self: Pictures, list: any, unit: any): boolean
 	local waits = false
 	if known.plain and (insect or components.MechComp) and not kind.flying then
 		local body, legs = self.bodies:awaits(kind, unit.team), self.strides:awaits(kind, insect)
-		if body and legs then
+		if body and legs and Arrivals.changes() then
+			Arrivals.changed()
 			return false
 		end
 		waits = body ~= nil and legs ~= nil
@@ -1113,6 +1114,7 @@ function Pictures.group(group: any, draw: (any) -> ())
 	local array, rests, count = group.array, DrawList.rests, 0
 	local most = if pictures.strides ~= nil then Arrivals.begin() else nil
 	table.clear(news)
+	local some = Arrivals.some()
 	group.indexField = 0
 	while group.indexField < array.size do
 		local item = array.items[group.indexField + 1]
@@ -1122,7 +1124,11 @@ function Pictures.group(group: any, draw: (any) -> ())
 			if count % 16 == 0 and rests ~= nil then
 				rests()
 			end
-			if pictures:join(list, item) then
+			local stood = some and Arrivals.of(item) == false
+			if (not stood or Arrivals.changes()) and pictures:join(list, item) then
+				if stood then
+					Arrivals.changed()
+				end
 				Arrivals.note(item)
 				group.indexField += 1
 				continue

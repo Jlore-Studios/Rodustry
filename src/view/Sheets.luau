@@ -668,9 +668,9 @@ function Sheets.bake(
 				copy(pixels, wide, x, y, over :: buffer, side, dx, dy)
 				local own = { low = table.create(side, side + 1), high = table.create(side, 0) }
 				for row = max(1, 1 + dy), min(side, side + dy) do
-					local low, high = overSpans.low[row - dy], overSpans.high[row - dy]
-					if low <= high then
-						own.low[row], own.high[row] = max(1, low + dx), min(side, high + dx)
+					local first, last = overSpans.low[row - dy], overSpans.high[row - dy]
+					if first <= last then
+						own.low[row], own.high[row] = max(1, first + dx), min(side, last + dx)
 					end
 				end
 				spans = own

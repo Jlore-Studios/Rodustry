@@ -284,14 +284,72 @@ From the third second on both are the same within what runs differ by: the sheet
   | no units' update at all, they stand | 9.05 8.02 8.75 | 8.6 | 31 less, much of it since nothing moves on the screen |
   | no turrets | 14.95 11.86 12.87 | 13.2 | nothing |
 
-  So a client needs nearly all that is left. The 7 in 100 are what is seen and heard, and a way that keeps that has been built twice: under 1 in 100 (clientunits) and 3 (thin). By function, of 17.5 ms with the profile on: `UnitSteps.step` 2.6 with
+  So a client needs nearly all that is left, but not in every frame: see "Units that stroll". The 7 in 100 are what is seen and heard, and a way that keeps that has been built twice: under 1 in 100 (clientunits) and 3 (thin). By function, of 17.5 ms with the profile on: `UnitSteps.step` 2.6 with
   all it calls for 227 units, `FarUnits.update` by itself 0.5, `UnitSteps.of` 0.24, gliding 0.16. The rest of the update is turrets that look for a target, 0.9, and without them the next one who asks pays for the same lists.
 - A round differs from the next by up to 7 in 100 here, so of these rows only what is far apart says something.
 
+## Units that stroll: what a client needs of the units' update
+
+`lane/smallclient-06-entities`. Of a settled crowd's 400 units all that aren't insects are calm: nothing fades or cools down on them, and all that they do in a frame is glide and walk. In a frame that draws nothing nobody sees that. So
+`FarUnits` only carries such a unit on in it, by its speed. In the frame that draws it goes and walks for both frames at once (`UnitSteps.stroll`). Where it is only goes by the clock, so it is where it always was in each picture.
+The first version left it where it was in a frame without a picture. That is wrong: `Glides` moves what is on the screen in each of the game's frames, to where the game has it in that one, so a crowd would have gone at half the rate. No spec
+saw it, since all compared pictures. Now one does.
+The rest of its update comes every 12 ticks (`FarUnits.CALM`), or in the next frame if something happened to it. Far units go the same way, every 24. `FarUnits.CALM = 0` is as before, while the game runs. Where fewer than every other
+frame draws (`Slow`, `Behind`) nothing changes, since calm units waited there already.
+
+What had to be right, each with a spec in `UnitSteps.spec` that fails without it:
+
+- **A snapshot** has a unit glide on from where it is: `NetClient.hears` has one that was passed over catch up first.
+- **A picture that nobody expected**, after a press: `Stage` has all of them catch up (`FarUnits.settle`).
+- **A turret's aim** takes `deltaX` for one frame's way. After a frame without any it would be two: `stroll` scales it.
+- **A first shot, and a status,** are asked for in the frame that passes over, or they come a picture later.
+- **The walk.** The others walk in a frame what they went in the last, a stroller what it goes now. So one that begins has a frame's way more to walk, and one that stops a frame's less, or it drifts, 4 units in 200 frames.
+- **`hitTime` below 0** is read after all (`damageContinuous`): `UnitSteps.wake` takes off what is owed. The way of before had that fault too: a unit that began to burn flashed late.
+- **Whether a unit is calm** isn't asked of one that shoots, and of the others once in `CALM` ticks. Asked after each step it made a fight's units 15 in 100 dearer.
+
+Before they were carried in between, and without what the next section has, the switch in turns within one run, 1920x1080, two runs beside each other with the order turned around, five rounds of 80 frames each. Every round's units are cheaper than each of the other way's:
+
+| ms a frame | the units, before | now | all, before | now |
+|---|---|---|---|---|
+| crowd of 401, 25 fps | 2.55 | 2.06 | 12.40 | 11.94 |
+| crowd of 401, 60 fps | 2.04 | 1.47 | 10.46 | 9.79 |
+| usual fight (121 units), 60 fps, four rounds | 0.60 | 0.44 | 4.66 | 4.31 |
+| a fight in survival where nearly all shoot, twelve rounds | 0.71 | 0.75 | 5.70 | 5.65 |
+
+Tried and left out: a calm unit that walks in every frame and has the rest every 12 ticks (2 to 3 in 100 of the units, 0.05 ms), and `CALM = 24` (0.2 ms more, but one on foot could cross a shock mine without its lightning).
+
+## A crowd is rough
+
+`lane/smallclient-08-rough`, on all of the above. The owner's word: caching may be lossy with what doesn't matter. `src/view/CrowdUnits.luau`, once `CrowdUnits.FROM` units are in view (the client: 40; nil unless a host sets it, and it can change while the game runs):
+
+- **Between two snapshots a unit goes straight, at one speed.** So that is worked out once for each snapshot, and a frame adds it up. It is within 0.05 units of where upstream has it in every frame (a pixel is 0.25), and turned within 0.4 degrees.
+- **In a frame that draws** it turns, walks, and its flash fades.
+- **All else comes now and then,** in one step with the time that went by: 12 ticks with 40 in view, 48 with 160 or more. While it shoots, or a weapon reloads, 8 ticks at the most, or as soon as the weapon has reloaded. It begins and stops to shoot at once.
+- It goes however often the world is drawn. Strolling only did where every other frame draws, and not on a client so late that `Slow` has it draw every third, which is what Studio's crowd is.
+
+What a player can notice: a third less dust and fewer footfalls, weapons that turn in steps of 8 ticks, a dagger that fires 8 times for 10, a repair field up to 48 ticks late, a mine without its spark. Exact as ever: whoever is a player's, builds, mines,
+falls, carries, flies or has a shield, tanks, ships, crawlers, beams, insects with their own legs, and everybody with fewer than 40 in view.
+
+What went wrong on the way, each with a spec now: legs that went on at the old speed in the frame of a snapshot, in which a unit doesn't move at all (7 in 100 too far); a step just before a weapon had reloaded, which cost it nearly a whole period (6 shots for 10);
+a whole crowd that had its update in one frame as the camera left it.
+
+**Icons change over 32 in a picture** (`Arrivals.CHANGES`). A sheet is there for all units of its type at once, so 224 icons went in one picture, with 446 sprites that were new. Now 143 at the most, and the last icon goes as soon.
+
+The switch in turns within one run, as main has it (`FROM = nil`, `CALM = 0`) against now, 1920x1080, five rounds of 80 frames each (four for the usual fight). Each round's units are cheaper than each of the other way's:
+
+| ms a frame | the units, main | now | all, main | now | in 100 |
+|---|---|---|---|---|---|
+| crowd of 401, 25 fps | 2.27 | 0.77 | 11.04 | 9.11 | 17 |
+| crowd of 401, 60 fps | 1.95 | 0.59 | 9.56 | 7.42 | 22 |
+| crowd of 401, 25 fps, drawn every 9 ticks (`Slow`) | 2.10 | 0.71 | 8.40 | 6.56 | 22 |
+| usual fight (121 units), 60 fps | 0.59 | 0.21 | 4.40 | 3.79 | 14 |
+| a fight in survival where nearly all shoot, 60 fps | 0.64 | 0.28 | 5.32 | 4.74 | 11 |
+
+The frame gains more than the units' part: there is a third less dust (213 effects for 338 in the crowd). The longest frame of a round is about the same, 14 to 20 ms.
+
 ## Where it stands
 
-The two bundles are in main (#707, #713). The first minutes of a crowd are in batch 46 (#719), and `lane/smallclient-05-dear` (#724, batch 47) and `lane/smallclient-07-arrivals` have what came after it. `lane/smallclient-06-entities` is the other half of the last question, units
-that need no update in a frame that draws nothing. There is no third bundle: with both in, a profile by function of the crowd has nothing left
+In main, or on the way there: the two bundles (#707, #713), the first minutes of a crowd (#719), the order of dear sheets (#724) and the icons (#726). `lane/smallclient-08-rough` has the units, with `lane/smallclient-06-entities` in it. There is no third bundle: with both in, a profile by function of the crowd has nothing left
 above 0.7 in 100 that a small change could take, and of sector 27 only what the table above says.
 
 `tools/bases/flight.txt` is the flight over sector 27 for `tools/frame/pair.sh`.

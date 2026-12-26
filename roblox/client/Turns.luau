@@ -35,12 +35,14 @@ Turns.draws = false
 Turns.rests = nil :: boolean?
 -- Whether they had it since the last picture.
 local had = false
+-- Whether this frame draws the world, as far as that is known, where not every other one does. nil: as `draws` says.
+Turns.pictures = nil :: boolean?
 
 -- After a frame: what the next one is. rested: whether the world wasn't drawn in this one, and ticks: for how long it hasn't been. delta: how long the
 -- next frame is taken to be, and waits: for how long the world may go undrawn, or 0 if every other frame draws it.
 function Turns.next(rested: boolean, ticks: number, delta: number, waits: number)
 	if waits <= 0 then
-		Turns.rests, had = nil, false
+		Turns.rests, Turns.pictures, had = nil, nil, false
 		return
 	end
 	-- A picture that came sooner, as after a press, may have been without. Then they have it at once.
@@ -51,7 +53,7 @@ function Turns.next(rested: boolean, ticks: number, delta: number, waits: number
 	-- As Stage's canRest has it, for the next frame and the one after.
 	local draws = rested and ticks + delta >= waits
 	local eve = not draws and ticks + 2 * delta >= waits
-	Turns.rests = had or not (missed or eve or draws)
+	Turns.rests, Turns.pictures = had or not (missed or eve or draws), draws
 end
 
 -- What the statistics were of last, and whether they waited in the last frame.
@@ -60,7 +62,7 @@ local waited = false
 
 -- Logic.updateUnits.
 function Turns.updateUnits()
-	FarUnits.update(Turns.draws, Turns.rests)
+	FarUnits.update(Turns.draws, Turns.rests, Turns.pictures)
 	had = had or not Turns.rests
 end
 

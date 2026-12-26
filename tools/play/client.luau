@@ -63,6 +63,8 @@
 --                             to }, each the place in the code where one could (Breaks.rest) or a frame's edge
 --   measure(name, n, each)    plays n ticks and prints what their frames took, best under tools/frame/client (FRAME=1). each, if there
 --                             is one, is called before each frame, as for a mouse that moves, and with FPS=real before every ten.
+--                             TRIAL=path plays another script right before, with tools/frame/pair.sh in the new one of the two clients alone:
+--                             one that turns something off says how much that costs.
 --                             With FPS=15 the client has that many frames a second meanwhile, in place of 60. FPS=real is
 --                             below
 --   spikes(name, run)         plays run and says what its longest frames did: tools/frame/spikes.luau, with FRAME=1 SPIKES=1
@@ -84,6 +86,8 @@
 -- many times as fast as this one. PACE=6 is what the game's frame may take of each, on that computer; without it, it runs whole. It
 -- prints how many frames there were, how much they differ, and how evenly what moves went (tools/frame/evenness.luau). SLOW=3 in place of
 -- SPEED is a phone three times as slow as the laptop of docs/lanes/phones.md (tools/frame/device.luau).
+--
+-- EASE=2 has the interface at that step of roblox/client/Ease, as on a client with much to do. Without PACE nothing tells it so by itself.
 --
 -- The first player is Ana. Others come with `local bo = friend("Bo")`, which waits for their client to load. Each is a
 -- client of its own, in a process of its own, that plays on by itself, a frame for each tick:
@@ -551,6 +555,13 @@ local function pace(ms: number?)
 	local has, Pace = pcall(world.load, "roblox/client/Pace")
 	if has then
 		Pace.BUDGET = if ms == nil then math.huge else ms / 1000
+	end
+end
+-- EASE=2 has the interface take its time as if there were that much to do (roblox/client/Ease). Another checkout may have none.
+if process.env.EASE ~= nil then
+	local has, Ease = pcall(world.load, "roblox/client/Ease")
+	if has then
+		Ease.LEAST = assert(tonumber(process.env.EASE))
 	end
 end
 local bytes, ticks = 0, 0
@@ -1700,7 +1711,8 @@ end
 
 local quitting = false
 -- kept is what a script leaves for the next one, which has its own globals.
-local environment: any = {
+local environment: any
+environment = {
 	kept = {},
 	Vars = Vars,
 	Core = Core,
@@ -1752,6 +1764,9 @@ local environment: any = {
 	stretches = stretches,
 	pace = pace,
 	measure = function(name: string, count: number, each: (() -> ())?)
+		if process.env.TRIAL ~= nil and (meter.side == nil or meter.side == "now") then
+			environment.include(process.env.TRIAL)
+		end
 		if spikes.on then
 			measureSpikes(name, function()
 				for _ = 1, if each ~= nil then count else 1 do

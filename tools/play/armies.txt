@@ -1,0 +1,31 @@
+-- For tools/play, with MODE=towerDefense: a big fight between two armies in the open. 100 units of each side, a third of them flyers, stand close to
+-- each other and shoot with all they have; nobody dies, so the frames stay alike. The camera is a step out from the usual zoom.
+-- `FRAME=1 MODE=towerDefense WINDOW=911x416 sh tools/play/run.sh tools/play/armies.txt` measures it (docs/lanes/rougheffects.md).
+server([[
+local rules, state = Vars.state.rules, Vars.state
+rules.waveTimer, rules.canGameOver = false, false
+for _, team in { rules.defaultTeam, rules.waveTeam } do
+	rules.teams:get(team).unitHealthMultiplier = 10000
+	rules.teams:get(team).blockHealthMultiplier = 10000
+end
+rules.unitCap = 1000
+Call.setRules(rules)
+local KINDS = { "dagger", "mace", "fortress", "nova", "pulsar", "atrax", "horizon", "zenith", "flare", "scepter", "dagger", "quasar" }
+for i = 0, 199 do
+	local mine = i % 2 == 0
+	local team = if mine then rules.defaultTeam else rules.waveTeam
+	local n = i // 2
+	local x = if mine then 47 - n % 10 * 1.5 else 50 + n % 10 * 1.5
+	local y = 34 + n // 10 * 2
+	local unit = Vars.content:unit(KINDS[n % #KINDS + 1]):spawn(team, x * 8, y * 8)
+	unit.health = unit.maxHealth
+end
+]])
+look(48.5, 43)
+scroll(-1)
+pass(90)
+-- The sheets of effects and legs are made meanwhile.
+play(200)
+print("units", Groups.unit:size(), "bullets", Groups.bullet:size(), "effects", Groups.effect:size(), "scale", Vars.renderer.camerascale)
+measure("the armies", 120)
+print("units", Groups.unit:size(), "bullets", Groups.bullet:size(), "effects", Groups.effect:size())

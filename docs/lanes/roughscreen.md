@@ -1,0 +1,84 @@
+# Lane: roughscreen
+
+See [LANES.md](../LANES.md). What the interface may show a little late, rounded or shared while a client has much to do, and what that saves. It goes on from [hud.md](hud.md) and
+[interface.md](interface.md), whose ways all show the very same picture. This lane needn't, for what is unimportant.
+
+It began on 2026-12-26, on `main` at c593d9ec.
+
+## Where it goes
+
+A container, interpreted, `tools/crowds/wave.txt` (401 units), 911 by 416, `FPS=10`: a frame has some 21 ms of script, and `Screen.turn` 4.7 of them, 22 in 100. One pass of the interface, which comes in every
+second frame, in ms: the small map 2.5 (0.96 drawing, 1.54 showing), the other panes that show the same again 2.4 (0.8 acting, 1.5 drawing), and the scene around them the rest of 6.7. The coordinator's 6 ms a pass in
+Studio is the same.
+
+## Step 1: the interface takes its time while there is much to do
+
+**What there is much of** is `roblox/client/Ease`: a step, 0 to `Ease.MOST`, that `Stage.between` tells the frames. It goes up by one a second while the game's own frames come less than 46 times a second and it has
+0.3 of the time, or whenever it has 0.6 of it with 60 frames a second. It goes down by one after three seconds with room. With 0 everything is as it was.
+In slices (`Pace`) the game never has much more than a third of the time, however late it is, so its part alone says nothing: a laptop with 60 pictures and 24 of the game's frames a second is one with much to do.
+
+**What each step does** is `EASED` in `roblox/client/Screen`:
+
+| | as ever | step 1 | step 2 |
+|---|---|---|---|
+| a pass of the interface, at most so often | 1/30 s | 1/15 | 1/10 |
+| a pane that shows the same waits at most | 1/5 s | 1/3 | 1/2 |
+| a label is asked whether it says something else | each pass | 1/6 s | 1/4 |
+| the small map, while the camera stands and while it moves | 1/7, 1/15 s | 1/5, 1/12 | 1/4, 1/10 |
+| 60 units or more on the small map | a dot each | one for each 2 pixels and team | the same |
+
+**What never waits**: whatever the player does (a press, the pointer moving over the interface, a finger, a field that is written in, a dialog) has all of it as ever in that frame and for half a second after it
+(`BRISK`). So does whatever has an action. A building's options and what is in it keep their 1/30 s. The health and shield of the player's unit, the attack on the core and a text that a mode shows are there
+with the next pass (`warn`), and the warning of a spawner is asked for as often as before.
+
+**The dots** (`src/view/Specks`, `ScreenDots.showSpecks`): the squares are the world's and not the screen's, so while the camera moves one frame moves with the map and no dot does. A dot keeps its label for as long as
+somebody of the team is in its square. A dot larger than 6 pixels (zoomed in, or the large map) is drawn exactly.
+
+**What a player could see**: with much going on, a number is up to a quarter of a second old, a button greys out up to half a second late, bars and fading lines of chat move in ten steps a second in place of
+fifteen to thirty, and the dots of a crowd on the small map sit up to 2 pixels off and move four times a second.
+
+**Switches**, fields of the running client's own modules, as `Pace.BUDGET` is (the command bar may have a copy of a module for itself, which wasn't tried here): `Ease.MOST = 0` turns all of it off and 2 on again. `Ease.LEAST = 2` has it on a fast computer too. `Panes.SPECKS = nil` turns off the dots alone.
+
+### What it gains
+
+`EASE=2 PARTS=Screen.turn sh tools/frame/pair.sh build/before <script>` against `main` at c593d9ec, interpreted, 911 by 416, three runs of each, the second with the new one first. `EASE=2` since frames that run whole
+tell `Ease` nothing.
+
+| scene | frames a second | the middle ratio | by the means | `Screen.turn`, ms | less of the frame, in 100 | 95 in 100 within, ms |
+|---|---|---|---|---|---|---|
+| the crowd, 401 units | 10 | 0.89, 0.92, 0.88 | 0.90, 0.94, 0.88 | 3.0 to 1.7 | 6.9, 6.4, 6.8 | 28.0 to 25.3, 25.9 to 25.1, 24.8 to 22.8 |
+| | 30 | 0.97, 0.97, 0.97 | 0.96, 0.96, 0.97 | 1.57 to 0.70 | 5.7, 5.7, 5.5 | 22.2 to 22.3, 23.0 to 22.6, 22.0 to 22.4 |
+| | 60 | 0.97, 0.95, 0.94 | 0.98, 0.94, 0.94 | 1.09 to 0.38 | 5.4, 5.4, 5.3 | 19.6 to 19.9, 19.7 to 18.8, 20.0 to 19.5 |
+| the fight, 121 units | 10 | 0.92, 0.94, 0.93 | 0.93, 0.93, 0.92 | 1.93 to 1.07 | 8.4, 8.7, 8.6 | 14.6 to 12.9, 14.8 to 12.9, 14.5 to 13.0 |
+| | 30 | 0.93, 0.94, 0.94 | 0.94, 0.92, 0.93 | 1.29 to 0.63 | 7.9, 7.7, 7.9 | 12.4 to 10.9, 12.8 to 11.6, 13.1 to 11.6 |
+| | 60 | 0.91, 0.94, 0.92 | 0.91, 0.93, 0.91 | 0.96 to 0.33 | 9.1, 8.6, 9.1 | 10.5 to 9.6, 10.0 to 9.5, 10.2 to 9.2 |
+| sector 27, settled: `tools/bases/client.txt` with `play(700)` before it measures | 30 | 0.93, 0.93, 0.94 | 0.95, 0.95, 0.96 | 0.56 to 0.31 | 5.1, 5.0, 4.8 | 7.4 to 7.9, 7.3 to 6.9, 7.4 to 7.1 |
+
+"Less of the frame" is what `Screen.turn` itself took less, which is steadier than the whole frame. In the crowd at 30 and 60 the longest frames are those that draw the world, so they stay.
+Roblox is told a third to a fifth as much in the crowd: labels moved 69.5 to 12.6 a frame at 30, 157 to 29 at 10.
+
+With real slices (`FPS=real PACE=6`, the script's own print): the crowd at `SPEED=1` (60 pictures, 24 of the game's frames) comes to step 2 by itself, and so does the fight at `SLOW=6`; the fight at `SPEED=1.8` and
+the crowd there, with 50 of the game's frames a second, stay at 0.
+
+### What proves it
+
+- `tests/roblox/Ease.spec`: when it comes and goes, never to and fro, and off unless a host turns it on.
+- `tests/roblox/PanesEased.spec`, the whole client at step 2: each pane has its turn within half a second and a pass, a number within a quarter and a pass, after a press all panes are acted in that frame and
+  the next half second is as ever, the player's health and the core's warning come with the next pass, and once nothing changes the picture is the same as with nothing kept. It also runs all of
+  `PanesBeyond.spec` at that step (what an element does besides its picture), except for its steps of a text, which by design may be a quarter of a second late here.
+- `lune run tools/sight/interface game window` tells 99 of 190 looks apart in this container, and the very same ones on `main`.
+- `EASE=2 LATE=90 lune run tools/sight/faces game window` and `game phone`: 152 looks at screens with things changing behind them, and none differs once a second and a half went by. After 0.75 s two did,
+  whose bars and words were still coming.
+- `tests/roblox/ScreenSpecks.spec`: over random units, teams, fog, deaths and cameras each unit has a dot of its team within 2 pixels and each dot a unit; exact again with fewer, or zoomed in; nobody that is gone is held.
+
+## Notes for whoever measures
+
+- `tools/frame/pair.sh` runs the game's frames whole: `Pace` counts nothing then, and `Slow`, `Longer` and `Ease` stay where they are. `EASE=2` forces the step.
+- In `tools/play`'s scripts `pass(n)` lets the server go on, and `play(n)` plays the client's frames. `tools/bases/client.txt` measures right after the landing, while the small map's picture is still made (below).
+- `tests/roblox/ingame` has no server behind it: after some 11 seconds the client leaves the game, and what a spec sees then is the menu.
+
+## What is left
+
+- **The small map's picture right after a landing.** `MinimapRenderer.later` makes 600 tiles a tick, so sector 27's 360,000 take ten seconds, and 2.3 ms of each frame at 30 a second: 17 in 100. After that
+  `MinimapRenderer.update` is 0.01 ms.
+- `OverlayRenderer.drawTop`, 0.45 ms a frame in the crowd: the marks around the player's unit for enemies out of view.

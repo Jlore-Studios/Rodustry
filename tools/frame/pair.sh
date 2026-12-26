@@ -13,8 +13,8 @@ export DATE="${DATE:-1766448000}"
 mkdir -p "$work"
 servers=
 trap 'kill $servers 2>/dev/null || true; rm -rf "$work"' EXIT
-# Below those that connections are given, as in tools/play/run.sh.
-port=$((20000 + $$ % 12000))
+# Below those that connections are given, as in tools/play/run.sh. Two for each, so that pairs begun together have their own.
+port=$((20000 + $$ * 2 % 12000))
 for i in 0 1; do
 	: >"$work/$i.txt"
 	lune run tools/play/server $((port + i)) >"$work/$i.txt" 2>&1 &
