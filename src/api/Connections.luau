@@ -273,6 +273,12 @@ export type Provider = any
 
 local Connections = {}
 
+-- In how many parts the entities of one snapshot are written, one in each of as many updates, if there are PARTS_FROM or more. A snapshot of hundreds of units
+-- takes a server as long as a third of a tick's work, and a client as long to read, so that every fifth update and every twelfth frame was late.
+-- Each entity goes as often as before and at its own time, always the same part of the way from one snapshot to the next, so a client shows just what it did.
+-- A host sets it, while the game runs too.
+Connections.PARTS, Connections.PARTS_FROM = 1, 60
+
 -- Whether whoever this is has loaded the world they are in now: a player, or one who watches.
 function Connections.isIn(con: Connection): boolean
 	return con.player ~= nil and (con.player:isAdded() or (con.watching ~= nil and con.watching.loaded))
@@ -318,6 +324,16 @@ function Connections.provider(): Provider
 		shared = nil :: { raw: buffer, marks: { number }, from: number, map: any }?,
 		-- the connections of those who watch and have loaded their world (Watchers)
 		watchers = {} :: { Connection },
+		-- of the snapshot being written in parts: in how many, those that wait, by the number that an entity's id leaves, and how many updates there
+		-- were since it began. Then what the pass that is being written has: nil for all.
+		parts = 1,
+		left = {} :: { [number]: boolean },
+		updates = 0,
+		-- which snapshot that is, by syncs
+		partsOf = -1,
+		writes = nil :: ((id: number) -> boolean)?,
+		-- how many times any of it was written
+		passes = 0,
 		-- what clients work out by themselves
 		steady = Steady.new(),
 	}, Provider)
@@ -359,15 +375,31 @@ function Provider.watch(self: Provider, server: any)
 		local write = server[name]
 		server[name] = function(...: any)
 			-- The others are for a few, and what is hidden from them comes and goes.
-			self:beginSteady(name == "writeEntitySnapshotsAll")
+			local all = name == "writeEntitySnapshotsAll"
+			self:beginSteady(all)
+			self:beginParts(all)
 			self:gather(write, ...)
-			self.steady.on = self.steady.on and name == "writeEntitySnapshotsAll"
+			self.writes = nil
+			self.steady.on = self.steady.on and all
+		end
+	end
+	local sync, writePart = server.sync, server.writeEntitySnapshotsAll
+	server.sync = function(other: any)
+		local syncs = self.syncs
+		sync(other)
+		self.updates += 1
+		if self.syncs == syncs and next(self.left) ~= nil then
+			writePart(other)
 		end
 	end
 	server.writeEntity = function(other: any, entity: any, dataStream: any)
 		local at = other.syncStream:size()
 		if at == 0 then
 			self.starts, self.places = {}, {}
+		end
+		local writes = self.writes
+		if writes ~= nil and not writes(entity.id) then
+			return
 		end
 		local steady = self.steady
 		if steady.on then
@@ -550,7 +582,10 @@ function Provider.beginSteady(self: Provider, may: boolean)
 		return
 	end
 	for _, con in self.connections do
-		if not con.hasConnected or con.viewWidth <= 0 then
+		if steady.count == self.syncs then
+			-- Another part of the same snapshot.
+			break
+		elseif not con.hasConnected or con.viewWidth <= 0 then
 			con.lookedX = nil
 		else
 			local x, y, width, height = con.viewX, con.viewY, con.viewWidth, con.viewHeight
@@ -562,7 +597,7 @@ function Provider.beginSteady(self: Provider, may: boolean)
 				or math.abs(y - con.lookedY) + (height - con.lookedHeight) / 2 > EntityDeltas.MARGIN
 			then
 				if new or self.syncs - con.lookedAt < Steady.EVERY then
-					steady:everyone(if new then 2 else 1)
+					steady:everyone(self.syncs + if new then 1 else 0)
 				end
 				con.lookedX, con.lookedY, con.lookedWidth, con.lookedHeight = x, y, width, height
 				con.lookedAt = self.syncs
@@ -570,6 +605,55 @@ function Provider.beginSteady(self: Provider, may: boolean)
 		end
 	end
 	steady:begin(self.syncs, Time.millis(), Groups.sync:size(), may and self:allDeltas())
+end
+
+-- Says which entities the pass has that is about to be written. A snapshot's first has the first part, and whatever is left of the last snapshot, if the updates
+-- were too few. may: whether it can be in parts at all.
+function Provider.beginParts(self: Provider, may: boolean)
+	local left = self.left
+	self.passes += 1
+	if self.partsOf == self.syncs and may then
+		-- The next part.
+		local part, parts = nil :: number?, self.parts
+		for i = 1, parts - 1 do
+			if left[i] then
+				part = i
+				break
+			end
+		end
+		if part ~= nil then
+			left[part] = nil
+			self.writes = function(id: number): boolean
+				return id % parts == part
+			end
+		end
+		return
+	elseif not may then
+		return
+	end
+	self.partsOf = self.syncs
+	-- One update fewer than the last one had, so that they are through before the next.
+	local parts = if Groups.sync:size() >= Connections.PARTS_FROM and self:allDeltas()
+		then math.clamp(self.updates - 1, 1, Connections.PARTS)
+		else 1
+	self.updates = 0
+	local rest, of = if next(left) ~= nil then table.clone(left) else nil, self.parts
+	table.clear(left)
+	self.parts = parts
+	if parts == 1 then
+		return
+	end
+	for i = 1, parts - 1 do
+		left[i] = true
+	end
+	self.writes = function(id: number): boolean
+		return id % parts == 0 or (rest ~= nil and rest[id % of] == true)
+	end
+end
+
+-- Whether some of the last snapshot has yet to be written.
+function Provider.writing(self: Provider): boolean
+	return next(self.left) ~= nil
 end
 
 -- Runs write, in which the server writes one snapshot of entities for the same players.
@@ -714,6 +798,7 @@ function Provider.closeServer(self: Provider)
 	self.blocks = {}
 	self.worlds:clear()
 	self.steady:clear()
+	table.clear(self.left)
 end
 
 function Provider.disconnectClient(_self: Provider) end

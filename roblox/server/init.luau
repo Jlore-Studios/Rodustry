@@ -18,6 +18,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local rodustry = ReplicatedStorage:WaitForChild("Rodustry")
 local core = rodustry:WaitForChild("core")
 local Api = require(rodustry:WaitForChild("api")) :: any
+local Connections = require(rodustry:WaitForChild("api"):WaitForChild("Connections")) :: any
 local Version = require(core:WaitForChild("core"):WaitForChild("Version")) :: any
 local Time = require(core:WaitForChild("arc"):WaitForChild("util"):WaitForChild("Time")) :: any
 local Admins = require("@self/Admins")
@@ -460,6 +461,8 @@ local function start(options: Options): Server
 	current = playing
 	-- With as many units, clients aren't told in each snapshot of one that goes on as it went. math.huge turns it off, while the game runs too.
 	Steady.FROM = 60
+	-- And what they are told comes in three updates, not all in one. 1 turns it off.
+	Connections.PARTS = 3
 	-- With a world the content is there, and from here on nothing changes a class.
 	Api.settleClasses()
 	Packs.new(

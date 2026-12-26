@@ -235,6 +235,9 @@ export type Game = typeof(setmetatable(
 		told: number,
 		-- When the world last wrote its snapshots.
 		synced: number,
+		-- how many times any part of one was written, and the bytes of this one so far
+		passes: number,
+		snapshotBytes: number,
 		enters: any,
 		-- How many have been sent the world as they came since the last tick, and when the first was. If no tick comes, for
 		-- the game stands still, a second is as good.
@@ -288,6 +291,8 @@ function Game.new(options: Options): Game
 		failures = 0,
 		told = 0,
 		synced = 0,
+		passes = 0,
+		snapshotBytes = 0,
 		enters = RateLimit.new(Game.ENTERS, Game.ENTERS_PER_SECOND),
 		quits = RateLimit.new(Game.QUITS, Game.QUITS_PER_SECOND),
 		acts = RateLimit.new(Game.ACT_BYTES, Game.ACT_BYTES_PER_SECOND),
@@ -1786,9 +1791,16 @@ local function update(self: Game, ticks: number)
 	for _, seat in self.seats do
 		most = math.max(most, flush(self, seat, enough))
 	end
-	if Vars.netServer.snapshotSyncTime ~= self.synced then
+	-- A snapshot of many units comes in parts.
+	local provider = Vars.net.provider
+	if provider.passes ~= self.passes then
+		self.passes = provider.passes
+		self.snapshotBytes += most
+	end
+	if Vars.netServer.snapshotSyncTime ~= self.synced and not provider:writing() then
 		self.synced = Vars.netServer.snapshotSyncTime
-		pace(most)
+		pace(self.snapshotBytes)
+		self.snapshotBytes = 0
 	end
 	hear(self)
 	sayWaiting(self)
