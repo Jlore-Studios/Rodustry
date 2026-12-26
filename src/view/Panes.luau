@@ -629,7 +629,7 @@ function Panes.act(self: Panes, root: any, delta: number)
 			pane.now = pane.now or pane.seen
 			continue
 		end
-		if not pane.now and not self.pressed and pane.seen and clock - pane.acted + late >= tells then
+		if not pane.now and not self.pressed and pane.seen and clock - pane.acted + self.seconds / 2 >= tells then
 			ask(pane)
 		end
 		-- One that isn't seen only has to be asked whether it is.

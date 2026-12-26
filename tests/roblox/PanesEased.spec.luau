@@ -91,91 +91,113 @@ for name, test in PanesBeyond do
 	end
 end
 
-tests["what changes is there within half a second, a number within a quarter, and what follows a press as soon as ever"] =
-	eased(ingame(function(shown)
-		shown.frame(120)
+-- Nothing answers the client in these, so it leaves its game after some seconds: each is shorter than that, and says so.
+local function game(test: (shown: clients.Shown, hud: any) -> ()): () -> ()
+	return eased(ingame(function(shown)
+		shown.frame(60)
 		local hud = Core.scene.panes
 		assert.equal({ hud.eased, hud.longest, hud.tells }, { true, 0.5, 0.25 } :: { any })
-
-		-- Each pane that is seen has its turn in that time, and isn't acted in each frame.
-		local last: { [any]: number } = {}
-		for frame = 1, 240 do
-			shown.frame(1)
-			for _, one in hud.panes do
-				if one.seen and one.holder.seen then
-					if one.acted == hud.clock then
-						last[one] = frame
-					end
-					assert.truthy(frame - (last[one] or 0) <= LONGEST, `{one.element.name} stands for too long`)
-				end
-			end
-		end
-
-		-- A number that changes now and then, and one that runs: for how long what is shown hasn't been so.
-		local number, core = label("coreinfo"), pane("coreinfo")
-		shown.frame(60)
-		local value, on = 0, 0
-		local since: { [number]: number } = {}
-		for _, every in { 41, 47, 53, 3, 1 } do
-			for frame = 1, 240 do
-				if frame % every == 0 then
-					value += 1
-					since[value], number.says = hud.clock, tostring(value)
-				end
-				shown.frame(1)
-				if not core.owed then
-					on = tonumber(number.text()) :: number
-				end
-				if on < value then
-					local late = (hud.clock - since[on + 1]) * 60
-					assert.truthy(late <= TELLS + 0.01, `a number that changes every {every} frames is {late} late`)
-				end
-			end
-		end
-
-		-- A press, however long the interface stood: all panes are acted in its frame, as without this. And what comes of it meanwhile is as soon.
-		for wait = 31, 43, 3 do
-			shown.frame(wait)
-			shown.player.uis.InputBegan:fire(players.event("Keyboard", "Semicolon"), false)
-			shown.frame(1)
-			assert.equal(hud.eased, false)
-			for _, one in hud.panes do
-				if one.seen and one.holder.seen then
-					assert.equal(one.acted, hud.clock, `{one.element.name} after {wait}`)
-				end
-			end
-			shown.player.uis.InputEnded:fire(players.event("Keyboard", "Semicolon"), false)
-			shown.frame(1)
-			for _ = 1, BRISK // 2 - 3 do
-				local clock = hud.clock
-				shown.frame(2)
-				assert.truthy(hud.clock > clock, "it stands after a press")
-				assert.equal({ hud.eased, hud.longest, hud.tells }, { false, 0.2, 0 } :: { any })
-			end
-		end
+		test(shown, hud)
+		assert.equal(Vars.state:isGame(), true)
 	end))
+end
 
-tests["how the player's unit is, and that the core is attacked, is there as soon as the interface is"] =
-	eased(ingame(function(shown)
-		shown.frame(120)
-		local hud, unit = Core.scene.panes, Vars.player.unit
+tests["what changes is there within half a second"] = game(function(shown, hud)
+	-- Each pane that is seen has its turn in that time, and isn't acted in each frame.
+	local last: { [any]: number } = {}
+	local acted, frames = 0, 0
+	for frame = 1, 180 do
+		shown.frame(1)
+		for _, one in hud.panes do
+			if one.seen and one.holder.seen then
+				frames += 1
+				if one.acted == hud.clock and last[one] ~= hud.clock then
+					last[one] = hud.clock
+					acted += 1
+				end
+			end
+		end
+		if frame > LONGEST then
+			for _, one in hud.panes do
+				if one.seen and one.holder.seen then
+					local stood = (hud.clock - one.acted) * 60
+					assert.truthy(stood <= LONGEST, `{one.element.name} stands for {stood} frames`)
+				end
+			end
+		end
+	end
+	assert.truthy(acted * STANDS < frames, `{acted} times in {frames}`)
+end)
+
+tests["a number that says something else is there within a quarter of a second"] = game(function(shown, hud)
+	-- One that changes now and then, and one that runs: for how long what is shown hasn't been so.
+	local number, core = label("coreinfo"), pane("coreinfo")
+	local value, on = 0, 0
+	local since: { [number]: number } = {}
+	for _, every in { 41, 29, 3, 1 } do
+		for frame = 1, 90 do
+			if frame % every == 0 then
+				value += 1
+				since[value], number.says = hud.clock, tostring(value)
+			end
+			shown.frame(1)
+			if not core.owed then
+				on = tonumber(number.text()) or 0
+			end
+			if on < value then
+				local late = (hud.clock - since[on + 1]) * 60
+				assert.truthy(late <= TELLS + 0.01, `a number that changes every {every} frames is {late} late`)
+			end
+		end
+	end
+end)
+
+tests["what follows a press is there as soon as ever"] = game(function(shown, hud)
+	for wait = 31, 43, 6 do
+		shown.frame(wait)
+		assert.equal(hud.eased, true)
+		shown.player.uis.InputBegan:fire(players.event("Keyboard", "Semicolon"), false)
+		shown.frame(1)
+		assert.equal(hud.eased, false)
+		for _, one in hud.panes do
+			if one.seen and one.holder.seen then
+				assert.equal(one.acted, hud.clock, `{one.element.name} after {wait}`)
+			end
+		end
+		shown.player.uis.InputEnded:fire(players.event("Keyboard", "Semicolon"), false)
+		shown.frame(1)
+		-- Every other frame, and one more if that draws the world.
+		for _ = 1, BRISK // 3 - 2 do
+			local clock = hud.clock
+			shown.frame(3)
+			assert.truthy(hud.clock > clock, "it stands after a press")
+			assert.equal({ hud.eased, hud.longest, hud.tells }, { false, 0.2, 0 } :: { any })
+		end
+	end
+end)
+
+tests["how the player's unit is, and that the core is attacked, is there as soon as the interface is"] = game(
+	function(shown, hud)
+		local unit = Vars.player.unit
 		local status, core = pane("overlaymarker"), pane("coreinfo")
-		for wait = 31, 43, 3 do
+		for wait = 31, 43, 6 do
 			shown.frame(wait)
 			unit.health -= 1
 			local since = hud.clock
-			assert.truthy(until_(shown, STANDS, function(): boolean
+			local took = until_(shown, STANDS + 1, function(): boolean
 				return status.drawn > since
-			end) <= STANDS, `its health after {wait}`)
+			end)
+			assert.truthy(took <= STANDS, `its health after {wait}`)
 			shown.frame(wait)
-			Vars.ui.hudfrag.coreAttackTime = 240
-			since = hud.clock
-			assert.truthy(until_(shown, STANDS, function(): boolean
+			Vars.ui.hudfrag.coreAttackTime, since = 240, hud.clock
+			took = until_(shown, STANDS + 1, function(): boolean
 				return core.drawn > since
-			end) <= STANDS, `the core after {wait}`)
+			end)
+			assert.truthy(took <= STANDS, `the core after {wait}`)
 			Vars.ui.hudfrag.coreAttackTime = 0
 		end
-	end))
+	end
+)
 
 tests["once nothing changes, the picture is the same as ever"] = eased(ingame(function(shown)
 	local function same(label: string)
