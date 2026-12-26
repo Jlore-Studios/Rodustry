@@ -251,6 +251,15 @@ local globals = require("./globals")
 
 local passed, failed = 0, 0
 local times: { { spec: string, seconds: number } } = {}
+
+-- The most memory that this process had so far, in GB, where the system says so (Linux, so CI). Four of them run at once on a machine with 16.
+local function memory(): number
+	local known, status = pcall(fs.readFile, "/proc/self/status")
+	return if known then (tonumber(string.match(status, "VmHWM:%s*(%d+) kB")) or 0) / 1048576 else 0
+end
+-- The spec that it grew with the most, and by how much.
+local most, grown, grew = memory(), 0, nil :: string?
+
 for _, spec in specs do
 	local started = os.clock()
 	globals.fresh()
@@ -297,6 +306,11 @@ for _, spec in specs do
 		globals.restore(before)
 	end
 	table.insert(times, { spec = spec, seconds = os.clock() - started })
+	local now = memory()
+	if now - most > grown then
+		grown, grew = now - most, spec
+	end
+	most = now
 end
 
 -- Where the time went, so that a slow spec is seen before it holds everyone up.
@@ -308,11 +322,8 @@ for i = 1, math.min(5, #times) do
 		print(string.format("slow: %s took %.0f s", times[i].spec, times[i].seconds))
 	end
 end
--- The most memory that this process had, where the system says so (Linux, so CI). Four of them run at once on a machine with 16 GB.
-local known, status = pcall(fs.readFile, "/proc/self/status")
-local most = if known then tonumber(string.match(status, "VmHWM:%s*(%d+) kB")) else nil
-if most ~= nil then
-	print(string.format("memory: %.1f GB at most", most / 1048576))
+if grew ~= nil then
+	print(string.format("memory: %.1f GB at most, %.1f of them came with %s", most, grown, grew))
 end
 print(`{#specs} specs: {passed} passed, {failed} failed`)
 process.exit(if failed == 0 then 0 else 1)
