@@ -1657,6 +1657,37 @@ return keep({ Core, Vars }, {
 		end)
 	end,
 
+	["they come as often when each is written in parts, as all of its bytes count"] = function()
+		local intervals = {}
+		for _, parts in { 1, 3 } do
+			setup(function(it)
+				it.start({ rounds = options })
+				local Connections = it.place.server.load("src/api/Connections")
+				Connections.PARTS, Connections.PARTS_FROM = parts, 1
+				it.enter("ana")
+				local Vars, Team = it.place.server.load("src/core/Vars"), it.place.server.load("src/core/game/Team")
+				for i = 1, 40 do
+					Vars.content:unit("flare"):spawn(Team.sharded, 60 + i % 8 * 20, 60 + i // 8 * 20)
+				end
+				local Game = it.place.server.load("roblox/server/Game")
+				local bytes = Game.SNAPSHOT_BYTES
+				Game.SNAPSHOT_BYTES = 1500
+				local all, times = 0, 0
+				it.beat(130)
+				-- What each asks for differs a little.
+				for _ = 1, 30 do
+					it.beat(20)
+					all += it.place.remotes.About:GetAttribute("Interval")
+					times += 1
+				end
+				Game.SNAPSHOT_BYTES = bytes
+				table.insert(intervals, all / times)
+			end)
+		end
+		assert.truthy(intervals[1] > 220 and intervals[1] < 1000, `{intervals[1]}`)
+		assert.near(intervals[2], intervals[1], intervals[1] * 0.2)
+	end,
+
 	["besides its world a server has its players' files, the filter and its name"] = function()
 		setup(function(it)
 			it.start({

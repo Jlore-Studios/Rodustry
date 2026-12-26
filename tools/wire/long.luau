@@ -8,13 +8,16 @@
 -- plain   each unit's fields are written one by one, and all units in each snapshot
 -- quick   a unit is written in one go (UnitSync.write)
 -- steady  and those that a client works out by itself aren't (net/Steady), from FROM units on: 100
+-- parts   and each snapshot is written in three parts, one update after another (Connections.PARTS)
+-- WAYS    which of them, with commas
 --
--- Run nothing else meanwhile.
+-- Run nothing else meanwhile. The hash is of the server's world. With READS=1 the client's units take ids and chances of the same process, so then only ways that
+-- send a unit's first snapshot in the same update have the same.
 local process = require("@lune/process") :: any
 local Loader = require("../../bench/loader") :: any
 
 local UPDATES, RUNS = tonumber(process.args[1]) or 90, tonumber(process.args[2]) or 3
-local WAYS = { "plain", "quick", "steady" }
+local WAYS = string.split(process.env.WAYS or "plain,quick,steady,parts", ",")
 
 type Times = { snapshot: { number }, other: { number }, read: { number }, bytes: number }
 
@@ -27,19 +30,20 @@ local function run(way: string): (Times, string)
 			return false
 		end
 	end
-	Steady.FROM = if way == "steady" then tonumber(process.env.FROM or "") or 100 else math.huge
+	load("src/api/Connections").PARTS = if way == "parts" then 3 else 1
+	Steady.FROM = if way == "steady" or way == "parts" then tonumber(process.env.FROM or "") or 100 else math.huge
 	local world = share.start(1)
 	local times: Times = { snapshot = {}, other = {}, read = {}, bytes = 0 }
-	local Vars = load("src/core/Vars")
+	local provider = load("src/core/Vars").net.provider
 	for i = 1, UPDATES do
 		share.act(world, i)
-		local before, reads, bytes = Vars.netServer.snapshotSyncTime, share.spent.reads, share.spent.bytes
+		local before, reads, bytes = provider.passes, share.spent.reads, share.spent.bytes
 		local began = os.clock()
 		world.step()
 		local read = share.spent.reads - reads
 		local took = os.clock() - began - read
 		times.bytes += share.spent.bytes - bytes
-		if Vars.netServer.snapshotSyncTime ~= before then
+		if provider.passes ~= before then
 			table.insert(times.snapshot, took * 1000)
 			table.insert(times.read, read * 1000)
 		else

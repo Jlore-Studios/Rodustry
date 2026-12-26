@@ -25,6 +25,7 @@
 -- fresh     from how many teams on a server looks for targets by its lists and squares, while whatever it keeps or finds on a short way is
 --           asked anew, on each side (fresh.luau); 0 for not
 -- steady    from how many entities on units that go on as they went aren't in each snapshot (src/net/Steady); 0 for never
+-- parts     in how many parts a snapshot is written (src/api/Connections.PARTS)
 -- loss      of a hundred unreliable events, how many are lost
 -- delay     ticks that everything is on its way
 -- fill      what the cores are filled up to of each item, so that there is something to build with; 0 for nothing
@@ -58,6 +59,7 @@ local given: { [string]: string } = {
 	watch = "0",
 	fresh = "0",
 	steady = "0",
+	parts = "1",
 	loss = "0",
 	delay = "0",
 	sector = "",
@@ -96,6 +98,7 @@ local soak = Soak.new({
 	delay = number("delay"),
 	fill = number("fill"),
 	steady = number("steady"),
+	parts = number("parts"),
 	as = given.as,
 	sector = if planet ~= nil
 		then { planet = planet, id = tonumber(id) }
