@@ -84,6 +84,44 @@ With 120 units the fight's bounds are a quarter of the way to their most, and a 
 **What was wrong on the way.** Going on along the line from where a unit is *shown* to where it was told to be swings to and fro, whatever the bound: a client is behind, and the line is that of its own way. It
 has to be the unit's own speed. And not its `vel`, which says how fast it means to go: in a crowd most are held up by others.
 
-**Not done.** Insects' legs on a server (2 in 100 of `walk`): their feet count, for what drowns and what splashes.
+## Step 2: a snapshot of many units is written in three updates (`lane/roughnet-02-parts`, on step 1)
+
+In a brawl step 1 has nothing to pass over, and all of a snapshot still was in one update of six and one frame of twelve. Now a server writes a third of the units (by their ids) in each of three updates, one after
+another (`Connections.PARTS`, `Provider.beginParts`). Each unit goes as often as before and always at the same time of its own round, so what a client shows of it is what it showed before.
+
+- As many parts as there are updates between two snapshots less one, so that they are through before the next. What isn't goes with the next one's first part.
+- Whole, as before: fewer than 60 synced entities (`Connections.PARTS_FROM`), fog, a client without deltas.
+- `Steady` counts by the time of each unit's own last snapshot (`had.at`), and `Game.pace` by the bytes of all parts.
+- Off in `src`. `roblox/server/init.luau` sets 3. Switch: `Connections.PARTS = 1` on the server, at any time.
+
+What a player could see: units that appear or begin to shoot in the very same moment do so within two updates of each other, some 0.07 s, and not in one frame. Where each is doesn't change: it is
+shown as it was one snapshot ago, whenever its own part comes.
+
+As step 1's table, 72 updates, the middle of three runs in turns, both with step 1 (`WAYS=steady,parts`):
+
+| ms | in one update | in three |
+|---|---|---|
+| `crowd`: an update that writes any of it | 32.14 | **27.93** (-13 in 100) |
+| all updates | 26.35 | 26.62 |
+| a client reads what came in a frame | 4.92 | **1.90** (-61) |
+| `hex`: an update that writes any | 10.32 | 9.35 (-9) |
+| all updates | 8.91 | 9.14 |
+| a client reads | 1.31 | 0.50 (-62) |
+| `walk`: an update that writes any | 23.88 | 23.71 (-1) |
+| all updates | 23.19 | 23.77 |
+| a client reads | 1.39 | 0.52 (-63) |
+| `fight`: an update that writes any | 7.23 | 6.92 (-4) |
+| all updates | 6.64 | 6.78 |
+| a client reads | 0.50 | 0.21 (-58) |
+
+**It costs a little**: all updates together are 1 to 3 in 100 longer in these runs, in every scene, since each part has its own packets. It is for the long ones. The world's hash is the same both ways in each scene
+(without `READS=1`: with it the client's units take ids and chances of the same process, and a unit's first snapshot comes in another update).
+
+**What went wrong on the way.** The rules of both steps were taken out one at a time to see a spec fail, and the first such run was worth nothing: one of the specs failed before anything was taken out, so each looked caught.
+Five of step 1's were not. Run the specs on the unchanged code first.
+
+## Not done
+
+Insects' legs on a server (2 in 100 of `walk`): their feet count, for what drowns and what splashes.
 
 `lane/network-12-lossy` (of another lane, without a pull request) has ways for a bad connection in the same places, `EntityIO.readSync` and `UnitSteps.glide`. Whoever takes it up: a unit that `goesOn` needs none of them.
