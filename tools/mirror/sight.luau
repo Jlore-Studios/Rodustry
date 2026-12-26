@@ -385,7 +385,11 @@ function sight.look(): { string }
 	lucky()
 	-- A node that is linked to one outside of the view has its laser there once the camera has moved by a tile, as upstream.
 	renderer.blocks.lastCamX = -99
+	-- A shaken camera is elsewhere in each picture (Renderer.update), and the one from nothing isn't shaken.
+	local shakeTime, shakeIntensity = renderer.shakeTime, renderer.shakeIntensity
+	renderer.shakeTime = 0
 	draw(0)
+	renderer.shakeTime, renderer.shakeIntensity = shakeTime, shakeIntensity
 	buffers:read(list)
 	local bounds = box()
 	local kept = seen.of(list, bounds, renderer)
