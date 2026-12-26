@@ -17,6 +17,7 @@ local BlockRenderer = require("../../src/core/graphics/BlockRenderer") :: any
 local Color = require("../../src/core/arc/graphics/Color") :: any
 local Core = require("../../src/core/arc/Core") :: any
 local Draw = require("../../src/core/arc/graphics/g2d/Draw") :: any
+local CrowdUnits = require("../../src/view/CrowdUnits") :: any
 local DrawList = require("../../src/view/DrawList") :: any
 local Effect = require("../../src/core/entities/Effect") :: any
 local Events = require("../../src/core/arc/Events") :: any
@@ -58,6 +59,8 @@ export type Options = {
 	seed: number,
 	-- For how many ticks at most the world isn't drawn (roblox/client/Slow).
 	waits: number,
+	-- From how many units in view on they go as a crowd (src/view/CrowdUnits), or nil for never.
+	crowd: number?,
 	-- roblox/client's modules, in this set (tests/roblox/host).
 	load: (path: string) -> any,
 }
@@ -203,6 +206,7 @@ function sight.begin(given: Options)
 		Turns.updateBullets, Turns.updateEffects, Turns.updateAll
 	Logic.updateGraphs = PowerGraphs.update
 	NetClient.hears = FarUnits.catch
+	CrowdUnits.FROM = options.crowd
 	Horizon.ask = function(places: { number })
 		Vars.net:send({ call = Asks.INTENT, intent = { type = Asks.INTENT, places = places } }, true)
 	end

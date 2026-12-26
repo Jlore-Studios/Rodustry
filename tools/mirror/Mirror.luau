@@ -55,6 +55,7 @@ export type Options = Soak.Options & {
 	height: number?,
 	-- By player, for how many ticks at most the world isn't drawn.
 	waits: { number }?,
+	crowd: number?,
 	-- How many places each one looks at in a hold.
 	places: number?,
 }
@@ -81,6 +82,7 @@ function Mirror.new(options: Options): Mirror
 			width = options.width or 1280,
 			height = options.height or 720,
 			waits = waits[i] or 0,
+			crowd = options.crowd,
 		}
 	end
 	local soak = Soak.new(given)

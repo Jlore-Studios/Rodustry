@@ -11,6 +11,7 @@ local Core = require("../core/arc/Core")
 local DataOutputStream = require("../core/java/DataOutputStream") :: any
 local EntityIO = require("../core/entities/EntityIO")
 local EntityProcess: any = require("../core/entities/EntityProcess")
+local Groups = require("../core/gen/Groups") :: any
 local Net = require("../core/net/Net")
 local NetConnection = require("../core/net/NetConnection")
 local EntityDeltas = require("../net/EntityDeltas")
@@ -19,6 +20,7 @@ local PacketCodec = require("../net/PacketCodec")
 local Packets = require("../core/net/Packets")
 local Point2 = require("../core/arc/math/geom/Point2") :: any
 local Seq = require("../core/arc/struct/Seq")
+local Steady = require("../net/Steady")
 local Time = require("../core/arc/util/Time")
 local Vars: any = require("../core/Vars")
 local WorldJobs = require("../net/WorldJobs")
@@ -316,6 +318,8 @@ function Connections.provider(): Provider
 		shared = nil :: { raw: buffer, marks: { number }, from: number, map: any }?,
 		-- the connections of those who watch and have loaded their world (Watchers)
 		watchers = {} :: { Connection },
+		-- what clients work out by themselves
+		steady = Steady.new(),
 	}, Provider)
 end
 
@@ -354,13 +358,24 @@ function Provider.watch(self: Provider, server: any)
 	for _, name in { "writeEntitySnapshotsAll", "writeEntitySnapshotsTeam", "writeCustomEntitySnapshot" } do
 		local write = server[name]
 		server[name] = function(...: any)
+			-- The others are for a few, and what is hidden from them comes and goes.
+			self:beginSteady(name == "writeEntitySnapshotsAll")
 			self:gather(write, ...)
+			self.steady.on = self.steady.on and name == "writeEntitySnapshotsAll"
 		end
 	end
 	server.writeEntity = function(other: any, entity: any, dataStream: any)
 		local at = other.syncStream:size()
 		if at == 0 then
 			self.starts, self.places = {}, {}
+		end
+		local steady = self.steady
+		if steady.on then
+			if steady:passes(entity) then
+				-- Each client that gets this snapshot knows where it is.
+				return
+			end
+			EntityIO.speedX, EntityIO.speedY = steady.speedX, steady.speedY
 		end
 		table.insert(self.starts, at)
 		local places, count = self.places, #self.starts * 3
@@ -374,6 +389,7 @@ function Provider.watch(self: Provider, server: any)
 			places[count - 2], places[count - 1], places[count] = NAN, NAN, NAN
 		end
 		writeEntity(other, entity, dataStream)
+		EntityIO.speedX = nil
 	end
 end
 
@@ -512,13 +528,48 @@ function Provider.entities(self: Provider, con: Connection, packet: any)
 		return
 	end
 	if self.lastSource == nil then
-		self.lastSource = EntityDeltas.source(self.syncs, packet.data, self.starts, self.places)
+		local source = EntityDeltas.source(self.syncs, packet.data, self.starts, self.places)
+		if self.steady.on then
+			source.spacing = Administration.Config.snapshotInterval:num()
+		end
+		self.lastSource = source
 	elseif fresh then
 		EntityDeltas.add(self.lastSource, packet.data, self.starts, self.places)
 	end
 	if table.find(self.to, con) == nil then
 		table.insert(self.to, con)
 	end
+end
+
+-- Before a snapshot of all entities is written for everybody: whether units may be passed over in it (Steady). Not for clients without deltas, who
+-- can't tell. Whoever has just come has to hear of all, and whoever looks somewhere else, since the far ones are heard of less
+-- (EntityDeltas.far).
+function Provider.beginSteady(self: Provider, may: boolean)
+	local steady = self.steady
+	if Steady.FROM == math.huge and not steady.on then
+		return
+	end
+	for _, con in self.connections do
+		if not con.hasConnected or con.viewWidth <= 0 then
+			con.lookedX = nil
+		else
+			local x, y, width, height = con.viewX, con.viewY, con.viewWidth, con.viewHeight
+			local new = con.lookedX == nil
+			if
+				new
+				or self.syncs - con.lookedAt >= Steady.EVERY
+				or math.abs(x - con.lookedX) + (width - con.lookedWidth) / 2 > EntityDeltas.MARGIN
+				or math.abs(y - con.lookedY) + (height - con.lookedHeight) / 2 > EntityDeltas.MARGIN
+			then
+				if new or self.syncs - con.lookedAt < Steady.EVERY then
+					steady:everyone(if new then 2 else 1)
+				end
+				con.lookedX, con.lookedY, con.lookedWidth, con.lookedHeight = x, y, width, height
+				con.lookedAt = self.syncs
+			end
+		end
+	end
+	steady:begin(self.syncs, Time.millis(), Groups.sync:size(), may and self:allDeltas())
 end
 
 -- Runs write, in which the server writes one snapshot of entities for the same players.
@@ -662,6 +713,7 @@ function Provider.closeServer(self: Provider)
 	self.last, self.lastBytes = nil, nil
 	self.blocks = {}
 	self.worlds:clear()
+	self.steady:clear()
 end
 
 function Provider.disconnectClient(_self: Provider) end
