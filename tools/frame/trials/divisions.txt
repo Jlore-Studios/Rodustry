@@ -1,0 +1,6 @@
+-- TRIAL: the round ends of beams and flames have DIVISIONS slices at most.
+local Drawf = module("graphics/Drawf")
+local was, most = Drawf.flameFront, tonumber(env.DIVISIONS or "8")
+Drawf.flameFront = function(x, y, divisions, ...)
+	return was(x, y, math.min(divisions, most), ...)
+end
