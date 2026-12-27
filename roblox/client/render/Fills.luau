@@ -8,8 +8,10 @@
 -- is of the one triangle that its middle is in, as it is for OpenGL.
 --
 --   fills:begin()
---   fills:add(ax, ay, bx, by, cx, cy, color)    a triangle, y up, and its color as a draw list has it
+--   fills:add(ax, ay, bx, by, cx, cy, color, under)    a triangle, y up, and its color as a draw list has it. One that
+--                                               is under those before it shows only where none of them is
 --   fills:finish(left, bottom, right, top)      the image and its box, less what is out of that box, or nil
+--   fills:covers(x, y)                          whether the last image has something there
 
 local Editable = require("./Editable")
 
@@ -21,7 +23,7 @@ local LARGEST = 512
 -- An image's sides are multiples of this, so that a planet that turns or grows seldom needs another.
 local STEP = 64
 -- A triangle's numbers.
-local STRIDE = 7
+local STRIDE = 8
 
 local ceil, floor, max, min = math.ceil, math.floor, math.max, math.min
 local readu32, writeu32 = buffer.readu32, buffer.writeu32
@@ -41,6 +43,8 @@ export type Fills = typeof(setmetatable(
 		wide: number,
 		high: number,
 		placed: Placed?,
+		-- Whether there was anything to show.
+		shown: boolean,
 		-- Whether there was no memory for an image.
 		failed: boolean,
 	},
@@ -58,18 +62,31 @@ function Fills.new(): Fills
 		wide = 0,
 		high = 0,
 		placed = nil :: Placed?,
+		shown = false,
 		failed = false,
 	}, Fills)
 end
 
 function Fills.begin(self: Fills)
 	self.count = 0
+	self.shown = false
 end
 
-function Fills.add(self: Fills, ax: number, ay: number, bx: number, by: number, cx: number, cy: number, color: number)
+function Fills.add(
+	self: Fills,
+	ax: number,
+	ay: number,
+	bx: number,
+	by: number,
+	cx: number,
+	cy: number,
+	color: number,
+	under: boolean?
+)
 	local new, at = self.new, self.count * STRIDE
 	new[at + 1], new[at + 2], new[at + 3], new[at + 4] = ax, ay, bx, by
 	new[at + 5], new[at + 6], new[at + 7] = cx, cy, color
+	new[at + 8] = if under then 1 else 0
 	self.count += 1
 end
 
@@ -115,7 +132,8 @@ local function fill(
 	by: number,
 	cx: number,
 	cy: number,
-	color: number
+	color: number,
+	below: boolean
 )
 	local first = max(0, ceil(min(ay, by, cy) - 0.5))
 	local last = min(high, ceil(max(ay, by, cy) - 0.5)) - 1
@@ -141,7 +159,7 @@ local function fill(
 			local was = readu32(pixels, i)
 			if was == 0 then
 				writeu32(pixels, i, color)
-			else
+			elseif not below then
 				if was ~= under then
 					under, mixed = was, over(color, was)
 				end
@@ -169,6 +187,7 @@ function Fills.finish(self: Fills, left: number, bottom: number, right: number, 
 		end
 	end
 	if same then
+		self.shown = true
 		return self.placed
 	end
 	box[1], box[2], box[3], box[4] = left, bottom, right, top
@@ -223,7 +242,8 @@ function Fills.finish(self: Fills, left: number, bottom: number, right: number, 
 				(maxY - new[at + 4]) / coarse,
 				(new[at + 5] - minX) / coarse,
 				(maxY - new[at + 6]) / coarse,
-				bit32.bor(bit32.band(color, 0xffffff), bit32.lshift(alpha, 24))
+				bit32.bor(bit32.band(color, 0xffffff), bit32.lshift(alpha, 24)),
+				new[at + 8] == 1
 			)
 		end
 	end
@@ -231,7 +251,22 @@ function Fills.finish(self: Fills, left: number, bottom: number, right: number, 
 	placed.width, placed.height = wide * coarse, high * coarse
 	placed.x, placed.y = minX + placed.width / 2, maxY - placed.height / 2
 	self.old, self.new, self.oldCount = new, self.old, count
+	self.shown = true
 	return placed
+end
+
+function Fills.covers(self: Fills, x: number, y: number): boolean
+	local placed = self.placed
+	if placed == nil or not self.shown then
+		return false
+	end
+	local column = floor((x - placed.x + placed.width / 2) / placed.width * self.wide)
+	local row = floor((placed.y + placed.height / 2 - y) / placed.height * self.high)
+	return column >= 0
+		and row >= 0
+		and column < self.wide
+		and row < self.high
+		and readu32(self.pixels, (row * self.wide + column) * 4) ~= 0
 end
 
 return Fills

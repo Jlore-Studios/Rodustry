@@ -40,7 +40,7 @@ local Vars = require("../../../Vars")
 
 -- Num.f32, here so that the compiler puts it in place of each call.
 local function f32(x: number): number
-	return vector.create(x, 0, 0).x
+	return vector.create(x, 0).x
 end
 local tilesize = Vars.tilesize
 
@@ -532,6 +532,9 @@ local isSettled: (self: any, who: any) -> boolean
 -- stopped, which takes them a while.
 function ItemBridgeBuild.idleFor(self: any, updated: boolean?): number
 	if not self.enabled or self.moved or self.wasMoved or self.timeSpeed ~= 0 then
+		return 0
+	elseif self.efficiency ~= (if self.hadValidLink then self.potentialEfficiency else 0) then
+		-- its efficiency goes by whether it had a link in the update before, and changes in the next one
 		return 0
 	elseif self.hadValidLink then
 		return if self.warmupField == self.efficiency

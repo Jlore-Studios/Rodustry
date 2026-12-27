@@ -54,8 +54,9 @@ local function listener(name: string, run: () -> ()): any
 	return setmetatable({ [name] = run }, { __index = ApplicationListener })
 end
 
--- link: this player's end of the remotes, as HostNet takes one.
-function client.new(name: string, seed: number, link: any): any
+-- link: this player's end of the remotes, as HostNet takes one. sight: what they have for a screen (tools/mirror/sight.luau) and what it is
+-- told, or nothing.
+function client.new(name: string, seed: number, link: any, sight: any?): any
 	local problems: { string } = {}
 	local length = 1
 	local self: any = { name = name, problems = problems, Vars = Vars, Groups = Groups, loads = 0 }
@@ -163,6 +164,11 @@ function client.new(name: string, seed: number, link: any): any
 		Vars.logic = Logic.new()
 		Vars.netClient = NetClient.new()
 		Mathf.rand:setSeed(seed)
+		if sight ~= nil then
+			local given = table.clone(sight.options)
+			given.load, given.seed = world.load, seed
+			sight.module.begin(given)
+		end
 	end))
 	Core.settings:put("name", name)
 	app:init()
@@ -258,6 +264,9 @@ function client.new(name: string, seed: number, link: any): any
 			end
 			Vars.asyncCore:begin()
 			Vars.logic:update()
+			if sight ~= nil then
+				sight.module.frame()
+			end
 			Vars.netClient:update()
 			Vars.asyncCore:end_()
 		end, debug.traceback)

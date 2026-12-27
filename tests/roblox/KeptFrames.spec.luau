@@ -17,6 +17,7 @@ local Liquid = require("../../src/core/type/Liquid") :: any
 local Levels = require("../../roblox/client/render/Levels")
 local Shaders = require("../../src/core/graphics/Shaders") :: any
 local Shapes = require("../../roblox/client/render/Shapes")
+local Rect = require("../../src/core/arc/math/geom/Rect") :: any
 local SpriteFrame = require("../../roblox/client/render/SpriteFrame")
 local TextureRegion = require("../../src/core/arc/graphics/g2d/TextureRegion") :: any
 
@@ -1012,6 +1013,43 @@ local tests = {
 		assert.near(sprite.r, 1, 0.01)
 		assert.near(sprite.a, 0.5, 0.01)
 		sprites:destroy()
+	end,
+
+	["where only a part of what is seen is drawn, a mask shows that part of the map"] = function()
+		local buffer = FrameBuffer.new(10, 20)
+		local images = newImages({})
+		images.found[buffer:getTexture()] = { image = {}, map = true, black = true }
+		local backend, sprites, frame = setup({ images = images })
+		function backend.setLook() end
+		function backend.setPart(_self: any, sprite: any, ...: number)
+			sprite.part = { ... }
+		end
+		sprites.parted = true
+		-- The map is 80 by 160 from -4, -4, and the box has the part from 16, 36 to 56, 116.
+		Core.camera.position:set(0, 0)
+		Core.camera:resize(4000, 4000)
+		Core.camera.detail = Rect.new(16, 36, 40, 80)
+		local function draw(detailed: boolean): { any }
+			return frame(function()
+				Draw.fbo(buffer:getTexture(), 10, 20, 8, 4, detailed)
+			end)
+		end
+		local ok, fault = pcall(function()
+			local sprite = draw(true)[1]
+			assert.equal({ sprite.x, sprite.y, sprite.width, sprite.height }, { 36, 76, 40, 80 })
+			for i, want in { 0.25, 0.25, 0.75, 0.75 } do
+				assert.near(sprite.part[i], want, 1e-6)
+			end
+			-- All that is seen is all of the map, as for the fog.
+			sprite = draw(false)[1]
+			assert.near(sprite.x, 36, 1e-2)
+			assert.near(sprite.width, 80, 1e-2)
+			Core.camera.detail:set(16, 36, 0, 0)
+			assert.equal(#draw(true), 0)
+		end)
+		Core.camera.detail = nil
+		sprites:destroy()
+		assert.truthy(ok, tostring(fault))
 	end,
 
 	["a scissor cuts a kept list, and a mask of the whole map"] = function()

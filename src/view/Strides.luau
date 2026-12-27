@@ -26,6 +26,7 @@ local Num = require("../core/java/Num")
 local Sheets = require("./Sheets")
 local Threads = require("../core/arc/util/Threads") :: any
 local Time = require("../core/arc/util/Time") :: any
+local Treads = require("./Treads")
 local UnitType = require("../core/type/UnitType") :: any
 local Vec2 = require("../core/arc/math/geom/Vec2") :: any
 
@@ -43,28 +44,22 @@ local MECH, INSECT = 21, 42
 -- How often a type is drawn before it has a sheet.
 local WORTH = 60
 -- How many insects of a type a picture has for them to have the sheet's legs, and how few for them to have their own again.
-local MANY, FEW = 8, 5
+local MANY, FEW = 4, 3
 Strides.MANY, Strides.FEW = MANY, FEW
 -- How many rounds one walks before its legs do the same in each.
 local ROUNDS = 4
 
 local WHITE, CLEAR = Color.whiteFloatBits, Color.clearFloatBits
 
-type Kind = {
+type Kind = Sheets.Asked & {
 	-- What it goes by (looks).
 	look: { any },
 	insect: boolean,
 	-- Whether its type can have a sheet at all.
 	able: boolean,
-	drawn: number,
-	asked: boolean,
-	-- What it has of the pixels that all sheets may have.
-	pixels: number,
-	sheet: Sheets.Sheet?,
 	-- How far one walks in a round (walkTime or totalLength).
 	period: number,
-	-- The picture that this was last looked at in, how many there were in it until now, and whether there were many in the last one.
-	picture: number,
+	-- How many there were until now in the picture that this was last looked at in, and whether there were many in the last one.
 	count: number,
 	many: boolean,
 }
@@ -81,6 +76,7 @@ end
 -- Before each picture.
 function Strides.begin(self: Strides)
 	self.picture += 1
+	self.sheets.picture = self.picture
 end
 
 -- What a type's sheet goes by. It is made again when one of these is another.
@@ -168,20 +164,32 @@ local sway = Vec2.new()
 
 type Cells = { { Sheets.Piece } }
 
--- What a type of mech draws at each place of its step, or nil if a sheet can't have it, and how long its step is.
-local function mechs(self: Strides, kind: any): (Cells?, number)
+-- What a type of mech draws at each of so many places of its step, or nil if a sheet can't have it, and how long its step is. shade: how much of its
+-- shadow it has, 1 for all, nil for none. swayed hears where its body is at each of them, turned upward.
+local function mechs(
+	sheets: Sheets.Sheets,
+	kind: any,
+	steps: number,
+	shade: number?,
+	swayed: ((step: number, x: number, y: number) -> ())?
+): (Cells?, number)
 	local cells: Cells = {}
 	local mech, period = standIn(kind), kind.mechStride * 4
 	mech.walkExtend = MechComp.walkExtend
-	for step = 0, STEPS - 1 do
-		mech.walkTime = Num.f32((step + 0.5) / STEPS * period)
-		local pieces = self.sheets:draw(function()
+	for step = 0, steps - 1 do
+		mech.walkTime = Num.f32((step + 0.5) / steps * period)
+		local pieces = sheets:draw(function()
 			kind:drawMech(mech)
 			kind:sway(mech, sway)
-			kind:drawUnitSoftShadow(sway.x, sway.y, 90, 1)
+			if shade ~= nil then
+				kind:drawUnitSoftShadow(sway.x, sway.y, 90, shade)
+			end
 		end)
 		if pieces == nil then
 			return nil, 0
+		end
+		if swayed ~= nil then
+			swayed(step, sway.x, sway.y)
 		end
 		cells[step + 1] = pieces
 		Threads.rest()
@@ -190,7 +198,7 @@ local function mechs(self: Strides, kind: any): (Cells?, number)
 end
 
 -- The same of a type of insect: what it draws at each place of a round, once it has walked straight on for some, and how long that is.
-local function insects(self: Strides, kind: any): (Cells?, number)
+local function insects(sheets: Sheets.Sheets, kind: any, steps: number, shade: number?): (Cells?, number)
 	local unit = standIn(kind)
 	unit.legs, unit.curMoveOffset = {}, Vec2.new()
 	unit.totalLength, unit.moveSpace, unit.speedMultiplier = 0, 0, 1
@@ -240,19 +248,21 @@ local function insects(self: Strides, kind: any): (Cells?, number)
 	unit.totalLength = 0
 	-- A tick at a time, or shorter where that is more than half a cell.
 	local ticks = period / kind.speed
-	local parts = 2 * ceil(ticks / STEPS / 2)
+	local parts = 2 * ceil(ticks / steps / 2)
 	local cells: Cells = {}
-	for n = 1, ROUNDS * STEPS * parts do
-		walk(period / STEPS / parts, ticks / STEPS / parts)
+	for n = 1, ROUNDS * steps * parts do
+		walk(period / steps / parts, ticks / steps / parts)
 		-- In the middle of a cell.
-		if n > (ROUNDS - 1) * STEPS * parts and n % parts == parts // 2 then
+		if n > (ROUNDS - 1) * steps * parts and n % parts == parts // 2 then
 			for _, leg in unit.legs do
 				-- A lifted foot's shadow doesn't turn with the insect.
 				leg.moving = false
 			end
-			local pieces = self.sheets:draw(function()
+			local pieces = sheets:draw(function()
 				kind:drawLegs(unit)
-				kind:drawUnitSoftShadow(0, 0, 90, 1)
+				if shade ~= nil then
+					kind:drawUnitSoftShadow(0, 0, 90, shade)
+				end
 			end)
 			if pieces == nil then
 				return nil, 0
@@ -264,21 +274,35 @@ local function insects(self: Strides, kind: any): (Cells?, number)
 	return cells, period
 end
 
+Strides.mechs, Strides.insects = mechs, insects
+
 -- Has a type's sheet made, if it can have one. It takes some hundredths of a second, so it runs beside the frames.
 local function ask(self: Strides, its: Kind, kind: any)
 	local cells: Cells?, period
 	if its.insect then
-		cells, period = insects(self, kind)
+		cells, period = insects(self.sheets, kind, STEPS, 1)
 	else
-		cells, period = mechs(self, kind)
+		cells, period = mechs(self.sheets, kind, STEPS, 1)
 	end
 	if cells == nil or self.kinds[kind] ~= its then
 		return
 	end
 	its.period = period
-	its.pixels = self.sheets:bake(cells, if its.insect then INSECT else MECH, "\0stride", function(sheet: Sheets.Sheet)
-		its.sheet = sheet
-	end) or 0
+	self.sheets:bake(cells, if its.insect then INSECT else MECH, "\0stride", its)
+end
+
+-- Has it made when it is its turn.
+local function order(self: Strides, its: Kind, kind: any)
+	its.asked = true
+	Threads.beside(
+		function()
+			ask(self, its, kind)
+		end,
+		Sheets.SHARE,
+		function(): number
+			return self.sheets:worth(its)
+		end
+	)
 end
 
 -- Whether units of a type can have a sheet at all.
@@ -302,7 +326,7 @@ local function kindOf(self: Strides, kind: any, insect: boolean): Kind
 	local its = self.kinds[kind]
 	if its == nil or its.insect ~= insect or not same(its.look, looks(kind, insect)) then
 		if its ~= nil then
-			self.sheets:free(its.pixels)
+			self.sheets:free(its)
 		end
 		its = {
 			look = looks(kind, insect),
@@ -312,6 +336,11 @@ local function kindOf(self: Strides, kind: any, insect: boolean): Kind
 			asked = false,
 			pixels = 0,
 			sheet = nil,
+			-- A mech has two legs, a base and a shadow. A leg of an insect has a joint, a foot, a shadow and two parts.
+			saves = if insect then 5 * kind.legCount + 1 else 3,
+			last = 0,
+			early = nil,
+			wanted = 0,
 			period = 0,
 			picture = self.picture,
 			count = 0,
@@ -326,12 +355,47 @@ local function kindOf(self: Strides, kind: any, insect: boolean): Kind
 			its.many = false
 		end
 	end
-	its.picture, its.count = self.picture, 0
+	its.picture, its.last, its.count = self.picture, its.count, 0
 	return its
 end
 
--- Draws what is under a unit's body, its soft shadow too, as one sprite on the list's layer. False if it has to draw that itself.
-function Strides.again(self: Strides, list: any, unit: any): boolean
+-- Has a type's sheet made that nobody has seen yet, as the nth of those, if it can have one. Whether it asked for one now.
+function Strides.prepare(self: Strides, kind: any, insect: boolean, nth: number): boolean
+	local its = self.kinds[kind] or kindOf(self, kind, insect)
+	its.wanted = self.picture
+	if its.asked or not its.able or its.insect ~= insect then
+		return false
+	end
+	its.early = nth
+	order(self, its, kind)
+	return true
+end
+
+-- What a crowd's legs are drawn from in this picture (Pictures.join): what is known of a type, if all of its units on dry ground have their
+-- legs from its sheet.
+function Strides.crowd(self: Strides, kind: any, insect: boolean): Kind?
+	local its = self.kinds[kind]
+	if its == nil or its.picture ~= self.picture then
+		its = kindOf(self, kind, insect)
+	end
+	return if its.insect == insect and its.able and its.many and its.sheet ~= nil then its else nil
+end
+
+-- Whether the legs of a type are to have a sheet, as Bodies.awaits.
+function Strides.awaits(self: Strides, kind: any, insect: boolean): boolean?
+	local its = self.kinds[kind]
+	if its == nil or its.picture ~= self.picture then
+		its = kindOf(self, kind, insect)
+	end
+	if not its.able or not (its.many or its.last == 0) then
+		return nil
+	end
+	return its.many and its.sheet ~= nil
+end
+
+-- The sheet of what is under a unit's body, if it is to be one of its cells in this picture, and what is known of its type. It counts the unit, and has the
+-- sheet made if there are enough of them.
+function Strides.of(self: Strides, unit: any): (Sheets.Sheet?, Kind?)
 	local kind = unit.type
 	local insect = unit.legs ~= nil
 	local its = self.kinds[kind]
@@ -339,28 +403,40 @@ function Strides.again(self: Strides, list: any, unit: any): boolean
 		its = kindOf(self, kind, insect)
 	end
 	if not its.able then
-		return false
+		return nil
 	end
 	its.count += 1
 	if not its.many or unit.drownTime > 0 or not insect and (unit.elevation ~= 0 or unit:floorOn().isLiquid) then
-		return false
+		return nil
 	end
 	local sheet = its.sheet
 	if sheet == nil then
 		its.drawn += 1
-		if its.drawn >= WORTH and not its.asked then
-			its.asked = true
-			Threads.beside(function()
-				ask(self, its, kind)
-			end, Sheets.SHARE)
+		if its.drawn >= WORTH then
+			its.early = nil
+			if not its.asked then
+				order(self, its, kind)
+			end
 		end
+	end
+	return sheet, its
+end
+
+-- Draws what is under a unit's body, its soft shadow too, as one sprite on the list's layer. False if it has to draw that itself.
+function Strides.again(self: Strides, list: any, unit: any): boolean
+	local sheet, its = self:of(unit)
+	if sheet == nil or its == nil then
 		return false
+	end
+	local insect = its.insect
+	if insect then
+		Treads.sheeted(unit)
 	end
 	local period = its.period
 	local step = floor((if insect then unit.totalLength else unit.walkTime) % period / period * STEPS)
 	local reach = sheet.reach
 	list.colorPacked, list.mixColorPacked = WHITE, CLEAR
-	list:draw(
+	list:cell(
 		sheet.regions[min(step, STEPS - 1) + 1],
 		unit.x - reach,
 		unit.y - reach,
@@ -368,7 +444,8 @@ function Strides.again(self: Strides, list: any, unit: any): boolean
 		reach,
 		reach * 2,
 		reach * 2,
-		unit.baseRotation - 90
+		unit.baseRotation - 90,
+		WHITE
 	)
 	return true
 end

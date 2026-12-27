@@ -18,7 +18,7 @@
 --            server sends (turrets, crafters, generators, storage).
 --   BOOST    overdrive projectors, whose boosts last a tick longer than the 60 from one to the next.
 --
--- Always updated: what passes on one item in an update (conveyors, routers, junctions, bridge conveyors): with 4 ticks in each a full
+-- Always updated, and in a frame of more than 4 ticks in each part of that: what passes on one item in an update (conveyors, routers, junctions, bridge conveyors): with 4 ticks in each a full
 -- titanium conveyor passes a quarter fewer, and a line that leads out of the view would back up into it. So is an unloader or a
 -- landing pad that gives to one of them. And every other kind (cores, processors, mass drivers and more), what has an updateTile
 -- of its own, one whose rest ended by its own clock (Idle.luau: that is when a mender mends), and all buildings of a server or of a
@@ -122,6 +122,18 @@ local function lands(build: any, span: number): number
 	return span
 end
 
+-- By block: whether an update passes on one item at most.
+local carriers: { [any]: boolean } = {}
+function FarBuildings.passesOne(build: any): boolean
+	local block = build.block
+	local does = carriers[block]
+	if does == nil then
+		does = block.group == BlockGroup.transportation and block.update == true and block.acceptsItems == true
+		carriers[block] = does
+	end
+	return does
+end
+
 -- The kinds that may wait, by their class's updateTile.
 local waits: { [any]: Kind }? = nil
 local function kinds(): { [any]: Kind }
@@ -198,17 +210,20 @@ local held: { [any]: number } = setmetatable({}, { __mode = "k" }) :: any
 local view = Rect.new()
 local left, right, bottom, top = 0, 0, 0, 0
 local clock, before, passed = 0, 0, 0
+-- How much of the frame that the pass has which is under way: all of it, or its last part (src/view/Turrets).
+local own = 0
 -- Where the view was when all were last asked.
 local heldX, heldY, heldWidth, heldHeight = math.huge, 0, 0, 0
 
 -- A frame of so many ticks begins. Returns whether the view has moved so far that all that wait have to be asked for again: those
--- are MARGIN outside of where it was, so none is seen before that.
-function FarBuildings.begin(delta: number): boolean
+-- are MARGIN outside of where it was, so none is seen before that. part: how long the passes are that it has, if there are more than one. What
+-- isn't updated in the others is owed those.
+function FarBuildings.begin(delta: number, part: number?): boolean
 	Core.camera:bounds(view)
 	local margin = FarBuildings.MARGIN
 	left, right = view.x - margin, view.x + view.width + margin
 	bottom, top = view.y - margin, view.y + view.height + margin
-	before, passed = clock, delta
+	before, passed, own = clock, delta, part or delta
 	clock += delta
 	local most = margin / 2
 	if
@@ -277,12 +292,12 @@ function FarBuildings.turn(
 		local pace = paces[block]
 		if pace ~= nil then
 			-- as it is when it begins to wait
-			local own = held[build]
-			if own == nil then
-				own = pace(build, span)
-				held[build] = own
+			local holds = held[build]
+			if holds == nil then
+				holds = pace(build, span)
+				held[build] = holds
 			end
-			span = own
+			span = holds
 		end
 		if span > passed then
 			local has
@@ -293,7 +308,7 @@ function FarBuildings.turn(
 		end
 	end
 	held[build] = nil
-	Time.delta = passed + (owed or 0)
+	Time.delta = own + (owed or 0)
 	if pause ~= nil and passing[block] then
 		level = build.liquids:currentAmount()
 		return true, pause, afterFlow

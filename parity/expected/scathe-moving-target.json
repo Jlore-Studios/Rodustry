@@ -1,0 +1,7 @@
+{"scenario": "scathe-moving-target", "samples": [
+{"tick": 0, "unitList": [
+  {"type": "fortress", "team": "crux", "x": 400.0, "y": 96.0, "rotation": 90.0, "health": 900.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "c80f009cd532dbfd,0b86d4640c4c5ec2"},
+{"tick": 200, "unitList": [
+  {"type": "fortress", "team": "crux", "x": 400.0, "y": 181.28961, "rotation": 90.0, "health": 900.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "scathe-missile", "team": "sharded", "x": 248.5348, "y": 187.16606, "rotation": 357.61575, "health": 240.0, "shield": 0.0, "elevation": 1.0, "ai": "MissileAI"}], "rand": "fd02bc09d5055eec,d8feabcbe11095d1"}
+]}

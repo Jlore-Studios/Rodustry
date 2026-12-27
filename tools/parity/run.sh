@@ -9,7 +9,8 @@
 #
 # sh tools/parity/run.sh <name ...> runs only those scenarios and leaves the other digests as they are. With
 # RODUSTRY_TRACE=1 it also writes build/parity/<name>.rand.txt, where Java drew each random number: read it when "rand"
-# is the first metric to differ. With RODUSTRY_PARITY=build/fuzz it runs that folder's scenarios, not parity's.
+# is the first metric to differ. With RODUSTRY_SAVES=1 it also writes the save of each "reload", for "check saves".
+# With RODUSTRY_PARITY=build/fuzz it runs that folder's scenarios, not parity's.
 set -eu
 cd "$(dirname "$0")/../.."
 parity="${RODUSTRY_PARITY:-parity}"
@@ -49,6 +50,14 @@ fi
 if [ -n "${RODUSTRY_TRACE:-}" ]; then
 	mkdir -p build/parity
 	mv "$work"/java/*.rand.txt build/parity
+fi
+if [ -n "${RODUSTRY_SAVES:-}" ]; then
+	saves="$parity/saves"
+	if [ "$parity" = parity ]; then
+		saves=build/parity/saves
+	fi
+	mkdir -p "$saves"
+	mv "$work"/java/*.msav "$saves"
 fi
 mkdir -p "$parity/expected"
 mv "$work"/java/*.json "$parity/expected"

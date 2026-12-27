@@ -293,6 +293,34 @@ return keep({ Core, Vars, Time }, {
 		end
 	end),
 
+	["in a late client's long frames they make and pass on what they do in short ones"] = function()
+		for _, resting in { false, true } do
+			local short = played(resting, 2400, 4, NEAR, true)
+			for _, delta in { 8, 12, 16 } do
+				local long = played(resting, 2400, delta, NEAR, true)
+				for item, amount in short.core do
+					local got = long.core[item] or 0
+					assert.truthy(
+						math.abs(got - amount) <= math.max(2, amount * 0.03),
+						`{item}: {got} for {amount} at {delta}`
+					)
+				end
+				for name, seen in long.seen do
+					if name ~= "titanium-conveyor" and SPANS[name] then
+						assert.truthy(seen.ticks <= 2400 + 1e-6, `{name}: {seen.ticks} ticks at {delta}`)
+					end
+					if not resting and SPANS[name] then
+						assert.near(seen.ticks, 2400, 1e-3, `{name} at {delta}`)
+					end
+				end
+				if not resting then
+					local carries = if FarBuildings.passesOne(long.seen.router.build) then 600 else 0
+					assert.equal(long.seen.router.updates, carries)
+				end
+			end
+		end
+	end,
+
 	["one that comes into view has its update at once, with all it was owed"] = inTurns(function()
 		local checked = 0
 		local game = played(false, 101, 1, FAR, true, function(tick: number, seen: { [string]: Seen })

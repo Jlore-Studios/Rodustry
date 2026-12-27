@@ -240,6 +240,14 @@ local function range(self: FloorRenderer): (number, number, number, number)
 	local camera, cache = Core.camera, self.cache :: any
 	local x, y = camera.position.x, camera.position.y
 	local width, height = f32(camera.width / 2 + camera.margin), f32(camera.height / 2 + camera.margin)
+	local detail = camera.detail
+	if detail ~= nil then
+		if detail.width <= 0 then
+			return 0, 0, -1, -1
+		end
+		x, y, width, height =
+			detail.x + detail.width / 2, detail.y + detail.height / 2, detail.width / 2, detail.height / 2
+	end
 	return math.max(toInt(edge(x, -width, -pad)), 0),
 		math.max(toInt(edge(y, -height, -pad)), 0),
 		math.min(Mathf.ceil(edge(x, width, pad)), #cache),
@@ -254,6 +262,40 @@ end
 
 local function inBounds(x: number, y: number, cache: any): boolean
 	return x >= 0 and y >= 0 and x < #cache and y < #cache[1]
+end
+
+-- Not upstream's: a host that has one image of each chunk (dynamic) shows of it what is inside of the chunk. So a chunk's list also has what tiles
+-- around it draw into it: a vent is one sprite of three by three tiles, and a tree is wider than its tile (drawOut).
+local function drawOut(layer: any, ignoreWalls: boolean, fromX: number, toX: number, fromY: number, toY: number)
+	local world = Vars().world
+	for tilex = fromX, toX do
+		for tiley = fromY, toY do
+			local tile = world:tile(tilex, tiley)
+			if tile == nil then
+				continue
+			end
+			local block = tile:block()
+			if layer == CacheLayer.walls then
+				if block.drawOut ~= nil and not (tile:isDarkened() and tile.data >= 5) then
+					block:drawOut(tile)
+				end
+			else
+				local floor = tile:floor()
+				if
+					floor.drawOut ~= nil
+					and floor.cacheLayer == layer
+					and (
+						ignoreWalls
+						or block.cacheLayer ~= CacheLayer.walls
+						or not block.fillsTile
+						or world:isAccessible(tile.x, tile.y)
+					)
+				then
+					floor:drawOut(tile)
+				end
+			end
+		end
+	end
 end
 
 -- A chunk's layer, drawn into a list of its own. waits: what it calls before each column of tiles, if it may take more than one of
@@ -278,7 +320,17 @@ local function cacheChunkLayer(
 		self.batch.list = list
 		Core.batch = self.batch
 
-		for tilex = cx * chunksize, (cx + 1) * chunksize - 1 do
+		local left, bottom = cx * chunksize, cy * chunksize
+		local right, top = left + chunksize, bottom + chunksize
+		if FloorRenderer.dynamic then
+			-- Of the chunks that are drawn before it. What reaches that far is a tree.
+			if layer == CacheLayer.walls then
+				drawOut(layer, ignoreWalls, left - 1, left - 1, bottom - 1, top)
+				drawOut(layer, ignoreWalls, left, right - 1, bottom - 1, bottom - 1)
+			end
+		end
+
+		for tilex = left, right - 1 do
 			if waits ~= nil then
 				-- Whoever draws meanwhile has the frame's own batch, and may draw another chunk with this one's.
 				local grow = FloorRenderer.growSprites
@@ -288,7 +340,7 @@ local function cacheChunkLayer(
 				Core.batch, FloorRenderer.growSprites = self.batch, grow
 				self.batch.list = list
 			end
-			for tiley = cy * chunksize, (cy + 1) * chunksize - 1 do
+			for tiley = bottom, top - 1 do
 				local tile = world:tile(tilex, tiley)
 				if tile == nil then
 					continue
@@ -315,6 +367,13 @@ local function cacheChunkLayer(
 					floor:drawNonLayer(tile, layer)
 				end
 			end
+		end
+
+		if FloorRenderer.dynamic then
+			-- And of those that are drawn after it. A vent is drawn by its tile at the top right.
+			local far = if layer == CacheLayer.walls then 0 else 1
+			drawOut(layer, ignoreWalls, left, right - 1, top, top + far)
+			drawOut(layer, ignoreWalls, right, right + far, bottom - 1, top + far)
 		end
 	end)
 	Core.batch = current

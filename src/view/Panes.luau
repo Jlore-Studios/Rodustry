@@ -25,16 +25,20 @@
 -- Each has its own time: Time.delta and the frame's length are what went by since it was acted or drawn last. So what fades, fills or
 -- counts takes as long as it does upstream.
 --
+-- A host whose client has too much to do may have those that change little wait longer (longest), and have labels asked less often (tells).
+--
 -- With KEEPS false every pane has every frame, and the picture is upstream's.
 local Blending = require("../core/arc/graphics/Blending") :: any
 local Core = require("../core/arc/Core") :: any
 local Dialog = require("../core/arc/scene/ui/Dialog") :: any
 local Draw = require("../core/arc/graphics/g2d/Draw") :: any
+local Dots = require("./Dots")
 local DrawList = require("./DrawList") :: any
 local Element = require("../core/arc/scene/Element") :: any
 local Group = require("../core/arc/scene/Group") :: any
 local Num = require("../core/java/Num")
 local Obj = require("../core/java/Obj")
+local Specks = require("./Specks")
 local Time = require("../core/arc/util/Time") :: any
 local WidgetGroup = require("../core/arc/scene/ui/layout/WidgetGroup") :: any
 
@@ -45,6 +49,11 @@ local Panes = {}
 Panes.__index = Panes
 
 Panes.KEEPS = true
+-- Whether the small map's units are one step of its list, which the host shows by a shorter way (Dots).
+Panes.DOTS = true
+-- From how many units on it on the small map has one dot for those that lie on each other (Specks), or nil: never. It has one for each again
+-- under three quarters of that, and while the panes aren't `eased`.
+Panes.SPECKS = nil :: number?
 
 -- In seconds. A dialog is what a player looks at, so it waits no longer than SHORT.
 local SHORT, LONG = 1 / 30, 1 / 5
@@ -113,6 +122,9 @@ export type Panes = typeof(setmetatable(
 		gone: { Pane },
 		-- How long one waits at most, in seconds: LONG in a game. Elsewhere there is time for more.
 		longest: number,
+		-- For how long a pane isn't asked again whether a label in it says something else, in seconds, and whether the host has much to do.
+		tells: number,
+		eased: boolean,
 		-- What the host says of this frame: a key, a button or a finger went down or up, and something moves under the pointer.
 		pressed: boolean,
 		lively: boolean,
@@ -143,6 +155,8 @@ function Panes.new(): Panes
 		changed = {},
 		gone = {},
 		longest = LONG,
+		tells = 0,
+		eased = false,
 		pressed = false,
 		lively = false,
 		over = nil :: Pane?,
@@ -174,10 +188,37 @@ local function blends(list: any): boolean
 end
 
 function PaneList.call(self: any, what: any)
-	if what.name ~= "scissor" then
+	if what.name ~= "dots" and what.name ~= "scissor" then
 		self.restless = true
 	end
 	DrawList.call(self, what)
+end
+
+-- The units of the small map, to be added and then called, or nil to have them drawn one by one. There is one such step in a list.
+function PaneList.dots(self: any): Dots.Dots?
+	if not Panes.DOTS then
+		return nil
+	end
+	local dots = self.units
+	if dots == nil then
+		dots = Dots.new()
+		self.units = dots
+	end
+	return dots
+end
+
+-- The same for a crowd, and from how many units on.
+function PaneList.specks(self: any): (Specks.Specks?, number)
+	local many = Panes.SPECKS
+	if many == nil or not Panes.DOTS or not self.eased then
+		return nil, math.huge
+	end
+	local specks = self.crowd
+	if specks == nil then
+		specks = Specks.new()
+		self.crowd = specks
+	end
+	return specks, many
 end
 
 function PaneList.draw(self: any, ...: any)
@@ -201,9 +242,30 @@ function PaneList.drawVertices(self: any, texture: any, vertices: { number }, of
 	end
 end
 
+function PaneList.begin(self: any)
+	DrawList.begin(self)
+	if self.units ~= nil then
+		self.units:begin()
+	end
+	if self.crowd ~= nil then
+		self.crowd:begin()
+	end
+end
+
+-- The one of the two that isn't in the list this time holds on to nobody either.
+function PaneList.finish(self: any)
+	DrawList.finish(self)
+	if self.units ~= nil then
+		self.units:finish()
+	end
+	if self.crowd ~= nil then
+		self.crowd:finish()
+	end
+end
+
 local function newList(): any
 	local list: any = setmetatable(DrawList.new(ROOM), PaneList)
-	list.restless = false
+	list.restless, list.eased = false, false
 	list:begin()
 	return list
 end
@@ -445,6 +507,16 @@ function Panes.moves(self: Panes, root: any?): boolean
 	return root ~= nil and root.visibleField and newcomer(self, root)
 end
 
+-- Whether one that is seen has a step that is never done, as a planet that turns.
+function Panes.works(self: Panes): boolean
+	for _, pane in self.panes do
+		if pane.restless and pane.seen then
+			return true
+		end
+	end
+	return false
+end
+
 -- Lets go of what was drawn before, as the images of a world that is left: a list keeps what it had until something else is in its
 -- place, and one that is hidden isn't drawn into again.
 function Panes.release(self: Panes)
@@ -482,6 +554,8 @@ function Panes.act(self: Panes, root: any, delta: number)
 	local seconds, ticks = graphics.deltaTime, Time.delta
 	local clock, tickClock, late = self.clock, self.ticks, math.min(self.seconds / 2, EARLY)
 	local every = not Panes.KEEPS
+	-- LONG or less has all of them come round as they always did.
+	local longest, tells = math.max(self.longest, LONG), self.tells
 
 	for _, holder in self.holders do
 		local group = holder.group
@@ -520,7 +594,7 @@ function Panes.act(self: Panes, root: any, delta: number)
 	end
 	self.written = writes
 
-	-- Those that only had to wait: the ones that did for longest have their turn, as many as it takes for all to have one in LONG.
+	-- Those that only had to wait: the ones that did for longest have their turn, as many as it takes for all to have one in that time.
 	local seen = 0
 	for _, pane in self.panes do
 		if
@@ -536,7 +610,7 @@ function Panes.act(self: Panes, root: any, delta: number)
 		end
 		if pane.seen and pane.holder.seen then
 			seen += 1
-			pane.past = clock - pane.acted - pane.wait
+			pane.past = clock - pane.acted - math.min(pane.wait, longest)
 			if pane.wait <= SHORT and pane.least <= SHORT and pane.past + late >= 0 then
 				pane.now = true
 			end
@@ -544,7 +618,7 @@ function Panes.act(self: Panes, root: any, delta: number)
 			pane.past = -math.huge
 		end
 	end
-	self.most = math.max(MOST, math.ceil(seen * self.seconds / LONG - 0.01))
+	self.most = math.max(MOST, math.ceil(seen * self.seconds / longest - 0.01))
 	for _ = 1, if self.pressed then 0 else self.most do
 		local first: Pane? = nil
 		for _, pane in self.panes do
@@ -565,7 +639,7 @@ function Panes.act(self: Panes, root: any, delta: number)
 			pane.now = pane.now or pane.seen
 			continue
 		end
-		if not pane.now and not self.pressed and pane.seen then
+		if not pane.now and not self.pressed and pane.seen and clock - pane.acted + self.seconds / 2 >= tells then
 			ask(pane)
 		end
 		-- One that isn't seen only has to be asked whether it is.
@@ -634,6 +708,10 @@ local function same(a: any, b: any): boolean
 			if not sameMatrix(source, other) then
 				return false
 			end
+		elseif kind == DrawList.CALL and source.name == "dots" and other.name == "dots" then
+			if not source:same(other) then
+				return false
+			end
 		elseif kind == DrawList.CALL then
 			if
 				source.name ~= "scissor"
@@ -700,7 +778,7 @@ local function drawPane(self: Panes, pane: Pane, camera: any)
 	-- What a record doesn't use is compared too.
 	buffer.fill(list.data, 0, 0, math.min(buffer.len(list.data), list.records * STRIDE))
 	list:begin()
-	list.restless = false
+	list.restless, list.eased = false, self.eased
 	Core.batch = list
 	pane.seen = element.visibleField and pane.holder.seen
 	if pane.seen then

@@ -857,6 +857,20 @@ kept(
 	{ ["mechanical-pump"] = 180, ["water-extractor"] = 160 }
 )
 
+-- Pumps whose boosts end around the tick in which their consumers have their turn, for which each has an update of its own.
+local many: { Placed } = {}
+for i = 0, 14 do
+	table.insert(many, { "mechanical-pump", 5, 2 + i * 2 })
+	table.insert(many, { "liquid-void", 6, 2 + i * 2 })
+end
+kept("a boost ends as it needs an update of its own", many, 330, {
+	[200] = function()
+		for i = 0, 14 do
+			at(5, 2 + i * 2):applyBoost(1.5, 59 + i)
+		end
+	end,
+}, { ["mechanical-pump"] = 3000 })
+
 local patched: () -> ()
 kept(
 	"a patch of the blocks reaches a Flow",

@@ -1,10 +1,10 @@
 # Handoff
 
-Where the port stands on 2026-12-24. Every session reads this first. The coordinator keeps it current; a lane writes in
+Where the port stands on 2026-12-26 (UTC). Every session reads this first. The coordinator keeps it current; a lane writes in
 `docs/lanes/` ([docs/LANES.md](docs/LANES.md)).
 
-**Part 1 is complete** by docs/PLAN.md's list, and released. The latest release is `v0.1.2`, on 55915577 (2026-12-24). `v0.1.1` came the
-day before, and has two grave faults that v0.1.2 fixes. What shows that Part 1 is complete:
+**Part 1 is complete** by docs/PLAN.md's list, and released. The latest release is `v0.1.4`, on 13801f25a (2026-12-26): large
+crowds and sectors, and walls along Tower Defense's path. What shows that Part 1 is complete:
 
 - No file is `todo` or `partial`: 1,105 tested, 34 ported (upstream's own tests, and interfaces and small classes), 39
   replaced and 86 skipped, each with its reason (`port/status.json`).
@@ -125,7 +125,52 @@ day before, and has two grave faults that v0.1.2 fixes. What shows that Part 1 i
    **A new round of Hex PvP** (two players, Studio's local server, four rounds each): both play 1.5 s after `startRound`, where it was 3.7 before
    #563, #564, #577, #589 and #593, and each has their name, team and core. **Sector 27** is on the screen 22 to 26 s after the client's first line, where it was
    30 to 40; 7 s of that are the tries at a data store that an unpublished place doesn't have. Its client's memory is level over 17 minutes.
-   **Twenty lanes work on speed since 2026-12-24**, each with its own files and scene, beside `pace`, `retained`, `hud`, `horizon`,
+   **Several cores** (#637, the probe `tools/cores`; Studio 0.751, 8 cores with 16 threads, two runs): Actors do run at the same time. Four do 50 ms of work in 13.4,
+   eight do 123 in 16.7, and there are 16 at once at most. But a frame waits for them: no ordinary event comes while one works. An Actor begins 0.1 to 0.2 ms after the code that sent it a message, its
+   answer comes with the next Heartbeat, and 1 MB costs 0.3 ms to send. So work that is split over several within a tick gains, and moving one thing to one Actor doesn't. How many cores a server
+   of Roblox's has isn't measured yet.
+   **All units go through one loop** (#641, `Ranks`), and their AI asks nothing twice. In Studio, interpreted, a crowd of 401 units costs its server 16.5 and 17.3 ms an update (two runs) where the main before it
+   has 21.0 (one run between them); by turns within one game the loop alone has 0.77 of the mean, less in each of ten rounds. In Lune the crowd has 0.84, the usual fight 0.87, Hex PvP 0.91, Tower Defense 0.90.
+   Their trees, pushing and aiming take less too (#644), and **a rounding to Java's float costs half** (#638: `vector.create(x, 0).x`, with no third number; `Rounding.spec` fails if a module of `src/` has one).
+   Both and #640 together, in Studio in turns with the main before them, two runs each, in ms an update of the server: the fight 5.48 and 5.61 before, 5.27 and 4.83 after; the crowd 14.2 and 18.1 before, 13.6 and 13.6 after.
+   **Who joins stops the server for what is written, and the packing goes on beside the game** (#640, `src/net/WorldJobs`, `world:packets(id, enough)`). In Studio with two players the longest update as one is sent sector 27 is
+   515 to 621 ms where it was 1,292 to 1,721, and the updates of the five seconds after it take some 20 ms more. In a new round of Hex PvP it is 62 to 67 ms. `docs/lanes/entry.md` has what is left of it.
+   **Drills, crafters, generators and landing pads have their updates done from a list on a server** (#664, `WorkFlow`), as pipes and unloaders do. In Studio, sector 27, by a switch within one run, an update takes
+   0.94 of its time (28.5 ms for 31.0 in the middle). `tools/agree` played it for 102 made-up worlds and 134,000 ticks, and nothing differed. Menders, domes and bridges would give 1 in 100, so they stay as they are (#666).
+   **What a join writes of the map is kept for the next one** (#653, `MapBytes`, `Tiles.kept`). In Studio a second player's world in sector 27 is written in 224 to 251 ms where it was 400 to 484. Whoever changes a tile's floor, overlay, block or building has to tell it (`Tile`'s setters do).
+   **Three more things a slow client does less of.** A calm unit in view has one update for each picture, and the repair fields of a frame ask once who is hurt (#673, `FarUnits.ONCE`; over the crowd 0.94 of the script in a container). A late client's turret that has a target looks for a better
+   one once a second (#675, `Turrets.late`, `Turrets.seldom` for a comparison; 0.95 over the crowd, nothing in sector 27). The small map's units are one step of its list (#672, `Panes.DOTS`; 0.95 at 10 frames a second). Each has a switch that works while the game runs. In Studio on 2026-12-25, over the crowd of 401, 14 short turns of each in one run, the script of a frame against its round's mean: with all three 0.94, without `FarUnits.ONCE` 1.04, without `Panes.DOTS` 1.04, with `Turrets.seldom` 0.86 and without it 0.96. So about a tenth each, but the laptop's noise is half of that: with none of the three it read 1.01.
+   **A round of PvP in the fog no longer ends when somebody leaves while it waits for the other team** (#674, `Connection.disconnect` sends the last packet itself). In upstream and here, who joins such a waiting round with fog is thrown out after 20 seconds.
+   **Two tools hold the shortcuts to what they stand for.** `tools/mirror` (#661) plays a server with clients and holds what each player sees to what the server has. `tools/agree` (#670, `docs/lanes/agree.md`, a small part of it in `tests/Agree.spec.luau`)
+   plays a world twice, with every shortcut and with every building updated in full. They have found eight faults so far: #656's two; turrets at rest that changed their ammunition too soon, told processors old values or aimed behind a unit that a shield pushed out (#660); a phase
+   conduit that could stay without power after its other end was built again (#662); a drill, a generator or a crafter that went on as if it had liquid after its last drops (#668); an extractor that showed too little water for a minute after a player came to it, and a map on which
+   the fog of the team one has left was open (#667, both on clients).
+   **Five places where the port played on otherwise than Java** are mended (#681, each with a scenario): crawlers that never drowned with their middle on a rock, missiles of a resting
+   scathe, a turret with a nearly empty tank, what rests as several buildings go at once, and the pathfinders' clock where ticks differ in length. `check seldom`, `check saves`, `fights.luau` and `programs.luau` in `tools/parity` found them (#685).
+   A factory at rest hears at once what a processor says that units cost (#679). A belt that comes out of the fog isn't empty on a client any more (#686). Vents and trees on the border of two squares of the floor are whole (#678), and units of a crowd keep their team's
+   color in a hit's flash (#677). A hundred build plans of a client that half came to nothing were blocks that only the server had unlocked, with `quietUnlock()` (#684): upstream does the same, and `unlock()` tells the clients.
+   **`tools/sight`** (#671, `docs/lanes/sight.md`, a small part of it in `tests/roblox/Sight.spec.luau`) draws an instant twice, with every short way of the client and with none, and compares them pixel by pixel. It found the three of #677, #678 and #683, and in 1,200 looks nothing else.
+  **The planets** are drawn as upstream draws them (#691 to #694, found the same way): the sectors' icons, the arc from one sector to another, the atmosphere's light over the dark sectors, and a chosen sector without its sides showing through. A core that lands or starts keeps its size on the screen, with clouds up to its edges (#696, #697). `tools/sight/globe` and `tools/sight/launch` hold both to upstream's shaders and sprite batch (#698).
+  A payload conveyor in view no longer uses up the white images that units flash with (#690). A turret at rest tells the fog of its next ammunition's range in the next update (#695).
+   **The walk over all buildings** of an update holds 1 to 2 in 100 at most (#659, `docs/lanes/walk.md`), and is left as it is.
+   **A slow client keeps up with the server's clock** (#654, `Longer`, `LongFrames`; `Longer.LONGEST = 4 / 60` turns it off). A frame that comes late holds all the time that went by, up to 16 ticks, and the player's own unit and the belts have it in parts of four.
+   In Studio, over the crowd of 401, a client held to 8 to 11 frames a second has its clock at 0.89 and 0.91 of the server's where it was 0.49 and 0.64. The player's own ship flies 305 and 357 units in two seconds, as on a fast client (314 and 353), where it flew 164 and 135.
+   Nobody has walked along a wall with it yet, nor played it on a phone.
+   **A belt that is turned as it comes to the view turns once, and a force projector shows whether its shield is up** (#656).
+   **Sliding a crowd's sprites gave nothing** (#655, not merged): by turns 32.0 and 39.1 frames a second with it, 33.0 and 37.1 without. A crowd's world is drawn anew only 5 to 6 times a second in Studio (`Slow`), so new pictures a second are what to raise there, and the
+   units' own update is the largest part of the script: 6.7 of 20 ms.
+   **The units of a crowd are drawn in one loop** (#652, `Pictures.join` and `spread`, `DrawList.File`; `Stage.FILES = false` turns it off). In Studio a crowd of 401 has 42.0 frames a second and 9.8 ms of script where main has 37.5 and 38.8,
+   and 12.0 and 11.5 ms; the usual fight gains next to nothing there. What is left of the crowd's script, by shares: the units' own simulation 30 in 100, moving sprites 44, the interface 13.
+   **Who goes straight into a world asks for it before the interface is made** (#651, `HostNet.ahead`). In Studio, where server and client share a core, the first level comes 0.2 s sooner on average of two runs each, which is within
+   what they differ by; the lane has 0.4 to 0.7 s of 4 in Lune. **The interpreter's own costs** (#649, `bench/instructions.sh`): calls, searches, globals and constants hold nothing that gives 3 in 100.
+   **An autosave stops the game for its writing alone** (#643): in Studio a campaign's save in sector 27 stops its server for 388 to 409 ms where it was 1,739 to 2,227, and the rest, 1.1 to 1.2 s, goes on in slices after the updates.
+   **Unloaders have lists as routers and pumps do** (#645, `UnloadFlow`), and **a building hears of its neighbors once as a world is loaded** (#647, `Neighbors`; a client's trees get what is near its camera, `Waiting`).
+   In Studio, sector 27, updates of one, two and three ticks take a mean of 20.3, 25.5 and 28.5 ms where main has 23.0, 27.0 and 31.5 (two runs each, in turns), and the world is there 8.8 and 9.6 s after the client asked
+   for it where it was 10.4 and 11.1. **How to measure a server that is late**: with `world:step(n, n)` of a fixed n. Its own updates grow until they fill the time, and ms a tick are some 15 whatever the code costs.
+   **What a building's update costs around its own work** (#639, `docs/lanes/dispatch.md`): 14 of 48 to 58 ms in sector 27, in seven parts, none of which can give 4 in 100. Three changes were tried and left out.
+   **Lanes at work on speed since 2026-12-25**: `works` (crafters, drills, unloaders), `crowdserver`, `rounding`, `parallel` (several cores) and `entry` (joining) for servers, `recipes`
+   (drawing) and `thin` (slow phones) for clients. `dispatch` is done.
+   **Twenty lanes worked on it on 2026-12-24**, each with its own files and scene, beside `pace`, `retained`, `hud`, `horizon`,
    `clientunits`, `memory` and `network`. A client's: `light`, `sheets` (draw calls), `sparks` (effects), `overlays`, `spikes` (long frames),
    `phones`, `arrive` (the time until one can play). A server's: `hexserver`, `tdserver`, `bigfights`, `paths`, `belts`, `flows` (power, liquids,
    logic), `bullets2`, `native`. Both: `targets`, `collide`, `unitcost`, `garbage`, `crowds` (300 to 800 units). Each brings three
@@ -136,7 +181,7 @@ day before, and has two grave faults that v0.1.2 fixes. What shows that Part 1 i
    are values under a player's name (#529), the game's texts with Roblox's larger Text Size (#534), Reset Character and Reduce Motion (#535), and voice as a
    place's option (#536), which nobody has heard yet. Two real clients on one server were tried in Studio on 2026-12-24: watching, playing again,
    values under a name and a line to one player work. A gamepad alone plays the game since #540, tried with a stand-in for one only.
-   For the next release's notes: a server now refuses a pack that can't be as it starts, by the pack's name (#508).
+   A server refuses a pack that can't be as it starts, by the pack's name (#508).
    And what the soak found (#539): a guest could end a campaign's game with `/votekick`, what was unlocked was lost as a rule changed, and a
    titan without hydrogen never shot again. Belts that come into view have on them what the server has (#549).
 3. Several real players at once and a real phone are still to be tried. A few simulated players and Studio's simulated phones were.
@@ -151,9 +196,13 @@ day before, and has two grave faults that v0.1.2 fixes. What shows that Part 1 i
 
 - Tower Defense: may the path end at the core's edge, so that three of the core's sides are free to build at (`TowerConfig.coreSides`,
   off; `docs/lanes/modes.md` has rounds played with it)? In Hex PvP it is decided: a player's first core is open to attack from the start.
-- Sounds and music: 15 of Mindustry's 16 tracks and one of its 205 sounds may be used by what is written down, 3 may never, and
-  the terms of 202 files are unknown, so they stay out ([LICENSES.md](LICENSES.md), `data/sounds/terms.json`). Say whether you
-  accept that, and ask Anuke about the rest, or use Rodustry's own (`tools/sounds/made`), which nobody has listened to yet.
+- Sounds and music: decided on 2026-12-25. The owner took 15 of Mindustry's 16 tracks, the one sound that may be used, and
+  Rodustry's own effects for the rest ([LICENSES.md](LICENSES.md), `data/sounds/terms.json`), and has put the 23 files on Roblox. Its
+  moderators passed them all. The ids are in no repository: `build/sounds.json`, which has them, has to be kept. Still open: what people think
+  of the effects, which nobody has listened to yet, and whether to ask Anuke about the other sounds.
+- The name: decided on 2026-12-25. The game says Rodustry wherever upstream's texts say Mindustry (`src/view/OwnName.luau`), and
+  "by Jlore Studios". Its credits say that it is built on Mindustry, by Anuke and contributors. The main menu shows the name in letters of our own
+  drawing (`tools/upload/wordmark.luau`), if the place's images are packed after this.
 - Who may kick, ban and skip waves on a server: `ServerStorage`'s attribute `RodustryAdmins` takes user ids, and names
   nobody until they are filled in.
 - The sprites have to be uploaded to Roblox before the demo place shows any (`tools/upload`).

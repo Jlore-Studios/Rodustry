@@ -97,7 +97,7 @@ type Picture = {
 
 export type Shown = {
 	frame: ViewportFrame?,
-	-- The atmospheres, and over them the sectors that are filled, each in its box in the list's units: the middle, the
+	-- The sectors that are filled, and over them the atmospheres, each in its box in the list's units: the middle, the
 	-- width and the height.
 	airs: { { image: EditableImage, x: number, y: number, width: number, height: number } },
 	list: any,
@@ -122,6 +122,8 @@ export type Scene = typeof(setmetatable(
 		open: boolean,
 		texture: any,
 		culls: boolean,
+		-- Whether what comes is hidden by what is nearer: not once the glow is laid over the bodies.
+		tests: boolean,
 		wait: { any },
 		-- The meshes of the last one, and how it was seen.
 		done: { any },
@@ -168,6 +170,7 @@ function Scene.new(assets: Assets.Assets, pause: () -> ()): Scene
 		open = false,
 		texture = nil :: any,
 		culls = false,
+		tests = true,
 		wait = {},
 		done = {},
 		view = nil :: Flat.View?,
@@ -578,21 +581,37 @@ local function finish(self: Scene, view: Flat.View): Shown
 		end
 	end
 	-- What is flat comes over them all, once every body that may hide it is known.
-	local fills = self.fills
+	local fills, balls = self.fills, view.balls
 	fills:begin()
-	view.fills = fills :: any
+	local walls: { number } = {}
+	view.fills, view.walls = fills :: any, walls
+	local filled: Fills.Placed?, counted = nil, -1
+	local function fill()
+		filled = fills:finish(view.left, view.bottom, view.left + view.width, view.bottom + view.height)
+		counted = fills.count
+	end
 	for _, step in steps do
 		view.texture, view.culls = step.texture, step.culls
+		view.balls = if step.tests then balls else {}
 		if step.shader.name == "planetgrid" then
 			Flat.grid(list, view, step)
 		elseif step.shader.name == "vertexbatch" then
 			Flat.mesh(list, view, step)
+			if #walls > 0 then
+				fill()
+				Flat.walls(list, view)
+				table.clear(walls)
+			end
 		end
 	end
+	view.balls = balls
 	list:finish()
-	local filled = fills:finish(view.left, view.bottom, view.left + view.width, view.bottom + view.height)
+	if fills.count ~= counted then
+		fill()
+	end
 	if filled ~= nil then
-		table.insert(airs, filled)
+		-- The light is added to them (PlanetRenderer.renderTransparent).
+		table.insert(airs, 1, filled)
 	end
 
 	for key, body in self.bodies do
@@ -639,7 +658,7 @@ function Scene.step(self: Scene, source: any, left: number, bottom: number, widt
 	if source.name == "mesh" then
 		if self.open then
 			local held = table.clone(source)
-			held.texture, held.culls = self.texture, self.culls
+			held.texture, held.culls, held.tests = self.texture, self.culls, self.tests
 			table.insert(self.wait, held)
 		elseif source.shader.name == "mesh" and source.primitive ~= TRIANGLES then
 			local list = self.lines
@@ -660,7 +679,7 @@ function Scene.step(self: Scene, source: any, left: number, bottom: number, widt
 	elseif source.name == "gl" then
 		local call = source.call
 		if call == "clear" and bit32.btest(source.mask, DEPTH_BUFFER) then
-			self.open, self.texture, self.culls = true, nil, false
+			self.open, self.texture, self.culls, self.tests = true, nil, false, true
 			table.clear(self.wait)
 		elseif call == "bindTexture" then
 			self.texture = source.texture
@@ -669,6 +688,11 @@ function Scene.step(self: Scene, source: any, left: number, bottom: number, widt
 		elseif call == "disable" and source.cap == CULL_FACE then
 			self.culls = false
 		elseif call == "disable" and source.cap == DEPTH_TEST and self.open then
+			self.tests = false
+			-- The glow (Bloom.render) does this too, and the sectors' icons come after it.
+			if self.culls then
+				return nil
+			end
 			self.open = false
 			-- The camera that the bodies were drawn with. The sky's is in the middle of the space.
 			for _, held in self.wait do

@@ -14,12 +14,13 @@
 --   campaign:begun(made)          it is there
 --   campaign:hear(event)          each event of its world
 --   campaign:take(world)          has the newest state be what this world is now
---   campaign:update(world)        every few seconds: saves it if it is time. No world: there is none, or it isn't a campaign.
+--   campaign:update(world, later) every few seconds: saves it if it is time. No world: there is none, or it isn't a campaign. later is given what
+--                                 reads nothing of the game, to run a bit at a time.
 --   campaign:close(world)         the last save, for which it yields, and lets go of it. Whoever calls it again waits too. It
 --                                 may come while begin still loads: then no world begins.
 --
--- To write a campaign takes as long as to save its sector's map, in one piece. So it is done as a sector begins, is captured
--- or lost, as something is researched, and every two minutes, as upstream's own autosave.
+-- To write a campaign takes as long as to save its sector's map, in one piece, and to deflate it even longer, which update leaves to later. So it is
+-- done as a sector begins, is captured or lost, as something is researched, and every two minutes, as upstream's own autosave.
 local CampaignStore = require("./CampaignStore")
 
 local Campaign = {}
@@ -81,6 +82,8 @@ export type Campaign = typeof(setmetatable(
 		world: any,
 		tick: number,
 		busy: boolean,
+		-- Counts the newest states. One that later still makes is dropped if another came meanwhile.
+		taken: number,
 		closed: boolean,
 		done: boolean,
 	},
@@ -121,6 +124,7 @@ function Campaign.new(options: Options, host: Host): Campaign
 		world = nil :: any,
 		tick = 0,
 		busy = false,
+		taken = 0,
 		closed = false,
 		done = false,
 	}, Campaign)
@@ -174,6 +178,7 @@ end
 -- Has this be the server's campaign. What it is made of is all that there is of it, until its world is saved.
 local function become(self: Campaign, made: any)
 	self.made, self.unsaved = made, made.campaign.state ~= nil
+	self.taken += 1
 end
 
 function Campaign.begins(self: Campaign, made: any)
@@ -208,6 +213,7 @@ local function moved(self: Campaign, world: any): boolean
 end
 
 local function take(self: Campaign, world: any)
+	self.taken += 1
 	local ok, state: any = pcall(function(): any
 		return world:saveCampaign()
 	end)
@@ -244,21 +250,59 @@ local function save(self: Campaign, leaving: boolean): boolean
 	return ok
 end
 
-function Campaign.update(self: Campaign, world: any?)
+-- take(), but for what the tick must have, later has it. done runs once it is there, and not if another came first.
+local function takeLater(self: Campaign, world: any, later: (run: () -> ()) -> (), done: () -> ())
+	self.taken += 1
+	local taken, tick = self.taken, world:status().tick
+	local ok, finish: any = pcall(function(): any
+		return world:captureCampaign()
+	end)
+	if not ok then
+		self.host.notKept(tostring(finish), false)
+		done()
+		return
+	end
+	later(function()
+		if self.closed or self.taken ~= taken then
+			return
+		end
+		local made, state: any = pcall(finish)
+		if self.closed or self.taken ~= taken then
+			return
+		elseif made then
+			self.made.campaign = { state = state }
+			self.world, self.tick, self.unsaved = world, tick, true
+		else
+			self.host.notKept(tostring(state), false)
+		end
+		done()
+	end)
+end
+
+function Campaign.update(self: Campaign, world: any?, later: ((run: () -> ()) -> ())?)
 	local since = self.host.clock() - self.saved
 	if self.closed or self.busy or since < (if self.due then Campaign.SOON else Campaign.EVERY) then
 		return
 	end
 	self.saved = self.host.clock()
+	local function keep()
+		if self.held and not self.busy then
+			self.host.spawn(function()
+				save(self, false)
+			end)
+		end
+	end
+	local takes = world ~= nil and (self.due or moved(self, world))
 	if world ~= nil then
-		self:take(world)
 		self.due = false
 	end
-	if self.held then
-		self.host.spawn(function()
-			save(self, false)
-		end)
+	if takes and later ~= nil then
+		takeLater(self, world, later, keep)
+		return
+	elseif takes then
+		take(self, world)
 	end
+	keep()
 end
 
 function Campaign.close(self: Campaign, world: any?)

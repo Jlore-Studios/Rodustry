@@ -1,12 +1,16 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/fragments/MenuFragment.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the dialogs its buttons show are looked up on the click, and a host may leave entries out.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the dialogs its buttons show are looked up on the click, and a host may leave entries out, or the background until it's seen.
 
 -- The translation:
 -- - MenuButton.new(text, icon, runnable, submenu?): Java's varargs submenu is an array. The one that makes a button of a
 --   submenu alone is MenuButton.ofSubmenu(text, icon, submenu).
 -- - entries: a host's own. By name, which of upstream's entries there are (ENTRIES), and all of them if nil. It takes
 --   effect as the menu is built, and desktopButtons is nil then.
+-- - black: a host's own, for a player who goes straight into a world and may never see the menu. As long as it says so MenuRenderer isn't made,
+--   which takes a sixth of the loading screen, and what is behind the menu is black.
+-- - nameplate: a host's own: the region of the game's name as an image, in place of upstream's logo. nil: it's written. by: whose game it is, which
+--   is said before the version, or nil. It takes effect as the menu is built.
 -- - Vars.becontrol checks for bleeding edge builds, which the port has none of (port/status.json): nil, it is inactive.
 local Actions = require("../../arc/scene/actions/Actions") :: any
 local Align = require("../../arc/util/Align")
@@ -15,6 +19,7 @@ local Core = require("../../arc/Core") :: any
 local Draw = require("../../arc/graphics/g2d/Draw")
 local EventType = require("../../game/EventType") :: any
 local Events = require("../../arc/Events")
+local Fill = require("../../arc/graphics/g2d/Fill")
 local Fonts = require("../Fonts") :: any
 local Icon = require("../../gen/Icon") :: any
 local ImageButton = require("../../arc/scene/ui/ImageButton") :: any
@@ -71,10 +76,15 @@ end
 
 -- What Rodustry has of upstream's logo: room for its own name.
 local NAMEPLATE = table.freeze({ width = 400, height = 72, scale = 1 })
+-- What the image of a host's name needs besides its own height, for the version below it.
+local NAMEPLATE_BELOW = 36
 
 local MenuFragment = {}
 MenuFragment.__index = MenuFragment
 MenuFragment.MenuButton = MenuButton
+MenuFragment.black = nil :: (() -> boolean)?
+MenuFragment.nameplate = nil :: any?
+MenuFragment.by = nil :: string?
 -- The names of upstream's entries.
 MenuFragment.ENTRIES = table.freeze({
 	"campaign",
@@ -117,9 +127,20 @@ local buildMobile: (self: any) -> ()
 
 function MenuFragment.build(self: MenuFragment, parent: any)
 	local ui = Vars.ui
-	self.renderer = MenuRenderer.new()
+	local function black(): boolean
+		return MenuFragment.black ~= nil and MenuFragment.black()
+	end
+	if not black() then
+		self.renderer = MenuRenderer.new()
+	end
 
 	local group = WidgetGroup.new()
+	group:update(function()
+		-- It takes Vars.world's tiles, so not while there is a game.
+		if self.renderer == nil and Vars.state:isMenu() and not black() then
+			self.renderer = MenuRenderer.new()
+		end
+	end)
 	group:setFillParent(true)
 	group:visible(function(): boolean
 		return not Vars.ui.editor:isShown()
@@ -129,6 +150,12 @@ function MenuFragment.build(self: MenuFragment, parent: any)
 	parent = group
 
 	parent:fillDrawRect(function()
+		if self.renderer == nil then
+			Draw.color(Color.black)
+			Fill.crect(0, 0, Core.graphics:getWidth(), Core.graphics:getHeight())
+			Draw.color()
+			return
+		end
 		self.renderer:render()
 	end)
 
@@ -247,18 +274,33 @@ function MenuFragment.build(self: MenuFragment, parent: any)
 		end)
 	end
 
-	local versionText = (if Version.build == -1 then "[#fc8140aa]" else "[#ffffffba]") .. Version.combined()
+	local versionText = (if Version.build == -1 then "[#fc8140aa]" else "[#ffffffba]")
+		.. (if MenuFragment.by ~= nil then `by {MenuFragment.by} - ` else "")
+		.. Version.combined()
 	parent:fillDrawRect(function()
 		local graphics = Core.graphics
 		-- Upstream's logo isn't Rodustry's to use (LICENSES.md), so a host's atlas has none, and the name stands in its place.
 		local named = Core.atlas.has ~= nil and not Core.atlas:has("logo")
-		local logo = if named then NAMEPLATE else Core.atlas:find("logo")
+		local plate = if named then MenuFragment.nameplate else nil
+		local logo = if not named then Core.atlas:find("logo") else plate or NAMEPLATE
 		local width, height = graphics:getWidth(), f32(graphics:getHeight() - Core.scene.marginTop)
 		local logoscl = f32(Scl.scl(1) * logo.scale)
 		local logow = Num.min(f32(logo.width * logoscl), f32(graphics:getWidth() - Scl.scl(20)))
 		local logoh = f32(f32(logow * logo.height) / logo.width)
 
 		local fx = toInt(f32(width / 2))
+		local buttons = if plate ~= nil and not Vars.mobile then self.buttonsTable else nil
+		if buttons ~= nil and not buttons:getChildren():isEmpty() then
+			local first = buttons:getChildren():first()
+			local top = first:localToStageCoordinates(Tmp.v1:set(0, first:getHeight())).y
+			local right = buttons:localToStageCoordinates(Tmp.v1:set(buttons:getWidth(), 0)).x
+			-- A low window has no room for it above the buttons, so it stands beside them.
+			if top > height - logoh - Scl.scl(NAMEPLATE_BELOW) and right > fx - logow / 2 then
+				local shown = Num.min(logow, f32(width - right - Scl.scl(20)))
+				logow, logoh = shown, f32(f32(shown * logo.height) / logo.width)
+				fx = toInt(f32((right + width) / 2))
+			end
+		end
 		local fy = f32(
 			f32(toInt(f32(f32(height - 6) - logoh)) + f32(logoh / 2))
 				- (if graphics:isPortrait() then Scl.scl(30) else 0)
@@ -268,7 +310,7 @@ function MenuFragment.build(self: MenuFragment, parent: any)
 		end
 
 		Draw.color()
-		if named then
+		if named and plate == nil then
 			local font = Fonts.outline
 			local scaleX, scaleY = font:getScaleX(), font:getScaleY()
 			font:getData():setScale(f32(logoh / font:getCapHeight() * scaleY * 0.6))
@@ -480,6 +522,7 @@ function buildDesktop(self: any)
 	container:add():width(f32(Core.graphics:getWidth() / 10))
 	container
 		:table(background, function(t: any)
+			self.buttonsTable = t
 			t:defaults():width(width):height(70)
 			t.name = "buttons"
 

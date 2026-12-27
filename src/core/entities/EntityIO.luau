@@ -17,6 +17,14 @@
 -- short is not upstream's either: while a host has it on, writeSync rounds where a thing is, goes and turns to what no one can tell
 -- from it (SHORT). A float that is a multiple of 1/16 ends in bytes that are 0, which src/net/EntityDeltas needn't send.
 --
+-- speedX and speedY are how fast the unit that is being written really goes, in world units a tick, where a host's server knows (src/net/Steady): its
+-- snapshot has that in place of `vel`. A client whose host sets `spacing`, the milliseconds that such a server has between two snapshots, takes that long for the way to
+-- where a unit was, and then goes on at that speed until it hears of it again, for GOES such times at most. So it needn't hear of each in each snapshot.
+--
+-- A client hears of every unit some five times a second, and most of what it hears is numbers. So a snapshot that lies whole in a buffer is
+-- read from there (`quick`), and what holds anything rare (a status, plans, another team) by its own reader, as ever. Most units' come in
+-- one form, which UnitSync reads in one go.
+--
 -- Java generates read, write, readSync and writeSync as source. Here each entity's saved fields, revision by revision, are
 -- gen/EntityRevisions.luau's, and a revision becomes a list of steps when it is first read or written. A step knows how
 -- its field's Java type goes through a stream, as io() in the Java file does: a primitive by its own method, content by its
@@ -25,10 +33,14 @@ local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
 local lazy = require("../java/lazy")
 local Time = require("../arc/util/Time")
+local UnitSync = require("./UnitSync")
 
 local f32 = Num.f32
 
-local EntityIO = {}
+local EntityIO = {
+	speedX = nil :: number?,
+	speedY = nil :: number?,
+}
 
 export type SyncField = {
 	name: string,
@@ -53,7 +65,7 @@ type Write = (write: any, value: any) -> ()
 -- How a type is read, given the field's value, or false to read past it; and how it is written.
 type Kind = { read: Read, write: Write }
 
-type Step = { field: string, kind: Kind, present: boolean, short: Write? }
+type Step = { field: string, kind: Kind, present: boolean, short: Write?, code: number }
 
 local revisions = lazy(function(): any
 	return (require :: any)("../gen/EntityRevisions")
@@ -196,6 +208,12 @@ local SHORT: { [string]: Write } = {
 	baseRotation = rounded(ANGLE),
 	-- a Vec2, as TypeIO.writeVec2
 	vel = function(write, value)
+		local speedX = EntityIO.speedX
+		if speedX ~= nil then
+			write:f(speedX)
+			write:f(EntityIO.speedY :: number)
+			return
+		end
 		write:f(nearest(value.x, SPEED))
 		write:f(nearest(value.y, SPEED))
 	end,
@@ -208,6 +226,25 @@ local SHORT: { [string]: Write } = {
 			write:f(nearest(mount.aimY, PLACE))
 		end
 	end,
+}
+
+-- How `quick` reads a type. RARE: by its own reader.
+local RARE, FLOAT, BOOLEAN, DOUBLE, TILE, TYPE, TEAM, VEC, MOUNTS, ABILITIES, PLANS, STATUSES, STACK, CONTROLLER =
+	0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13
+local CODES: { [string]: number } = {
+	float = FLOAT,
+	boolean = BOOLEAN,
+	double = DOUBLE,
+	Tile = TILE,
+	UnitType = TYPE,
+	Team = TEAM,
+	Vec2 = VEC,
+	["WeaponMount[]"] = MOUNTS,
+	["Ability[]"] = ABILITIES,
+	["Queue<BuildPlan>"] = PLANS,
+	["Seq<StatusEntry>"] = STATUSES,
+	ItemStack = STACK,
+	UnitController = CONTROLLER,
 }
 
 -- A revision's fields as steps, without those in `without`. A field the entity no longer has is read past.
@@ -231,16 +268,77 @@ local function stepsOf(
 			kind = kind,
 			present = present[name] == true,
 			short = if net then SHORT[name] else nil,
+			code = if net then CODES[type_] or RARE else RARE,
 		})
 	end
 	return steps
 end
 
+-- What an entity takes at most without what is rare, but for its mounts and abilities.
+local MOST = 160
+
+local dataInputStream = lazy(function(): any
+	return (require :: any)("../java/DataInputStream")
+end)
+local bytesRead = require("../java/ByteArrayInputStream").read
+
+-- By class: whether a controller stays when a snapshot says that some AI has the unit (TypeIO.readController). Classes only.
+local stays: { [any]: boolean } = {}
+local function staysAI(controller: any): boolean
+	local class = getmetatable(controller)
+	if class == nil then
+		return false
+	end
+	local does = stays[class]
+	if does == nil then
+		local AIController = (require :: any)("./units/AIController")
+		local LogicAI = (require :: any)("../ai/types/LogicAI")
+		does = AIController.instanceOf(controller) and not LogicAI.instanceOf(controller)
+		stays[class] = does
+	end
+	return does
+end
+
+local readu8, readu32, byteswap = buffer.readu8, buffer.readu32, bit32.byteswap
+local scratch = buffer.create(4)
+local function floatAt(bytes: buffer, at: number): number
+	buffer.writeu32(scratch, 0, byteswap(readu32(bytes, at)))
+	return buffer.readf32(scratch, 0)
+end
+
+-- The stream with the bytes that `read` reads from, if they are all there.
+local function plainOf(read: any): any
+	local input = read.input
+	if type(input) ~= "table" or getmetatable(input) ~= dataInputStream() then
+		return nil
+	end
+	local bytes = input.in_
+	return if bytes.read == bytesRead and bytes.count == buffer.len(bytes.buf) then bytes else nil
+end
+
 EntityIO.leastSpacing = 0
 EntityIO.short = false
+-- One more than between two snapshots that each unit is in (Steady.EVERY).
+EntityIO.GOES = 6
+EntityIO.spacing = nil :: number?
 
 function EntityIO.millis(): number
 	return 1 + math.floor(Time.globalTime * 1000 / 60)
+end
+
+-- Where a unit that goes on by itself is, so many milliseconds after its last snapshot, which are more than its spacing.
+function EntityIO.beyond(unit: any, since: number): (number, number)
+	local spacing = unit.updateSpacing
+	local ticks = (math.min(since, spacing * EntityIO.GOES) - spacing) * 60 / 1000
+	return f32(unit.x_TARGET_ + unit.goesX * ticks), f32(unit.y_TARGET_ + unit.goesY * ticks)
+end
+
+local function goesOn(unit: any, goes: boolean)
+	if goes then
+		unit.goesOn, unit.goesX, unit.goesY = true, unit.vel.x, unit.vel.y
+	elseif unit.goesOn then
+		unit.goesOn = nil
+	end
 end
 
 -- Adds the generated methods to a class. Any body the components gave a method runs after the generated one, as Java's
@@ -254,6 +352,12 @@ function EntityIO.define(class: any, entity: Fields)
 		names[i] = field.name
 		targets[i] = `{field.name}_TARGET_`
 		lasts[i] = `{field.name}_LAST_`
+	end
+
+	local target: { [string]: string } = {}
+	local last: { [string]: string } = {}
+	for i, name in names do
+		target[name], last[name] = targets[i], lasts[i]
 	end
 
 	-- What is saved, made on first use: a class loads before TypeIO can.
@@ -277,6 +381,16 @@ function EntityIO.define(class: any, entity: Fields)
 			steps = {} :: { [number]: { Step } },
 			sync = lazy(function(): any
 				return stepsOf(newest, present, entity.noSync, true)
+			end),
+			-- "unit", "mech" or "other" (UnitSync.fits)
+			form = lazy(function(): any
+				local held: { { name: string, type: string } } = {}
+				for name, type_ in string.gmatch(newest, "([^ :]+):([^ ]+)") do
+					if not entity.noSync[name] then
+						table.insert(held, { name = name :: string, type = type_ :: string })
+					end
+				end
+				return UnitSync.fits(held, target) or "other"
 			end),
 		}
 	end)
@@ -318,18 +432,130 @@ function EntityIO.define(class: any, entity: Fields)
 		return
 	end
 
-	local target: { [string]: string } = {}
-	local last: { [string]: string } = {}
-	for i, name in names do
-		target[name], last[name] = targets[i], lasts[i]
+	-- The form of its snapshots: "unit", "mech" or "other" (UnitSync.fits).
+	function class.syncForm(): string
+		return saved().form()
+	end
+
+	-- Whether it is a unit whose snapshots UnitSync reads and writes, once there was one.
+	local form: string? = nil
+
+	-- The same as readSync's loop below, of an entity that isn't the player's own, and of a snapshot that lies in `bytes`.
+	local function quick(self: any, read: any, bytes: any)
+		local buf, at = bytes.buf, bytes.pos
+		local size = bytes.count
+		if form == nil then
+			form = saved().form()
+		end
+		if form ~= "other" and UnitSync.on then
+			local ends = UnitSync.read(self, buf, at, size, form == "mech", staysAI)
+			if ends ~= nil then
+				bytes.pos = ends
+				return
+			end
+		end
+		for _, step in saved().sync() :: { Step } do
+			local name, code = step.field, step.code
+			local value: any = nil
+			if at + MOST > size then
+				code = RARE
+			end
+			if code == FLOAT then
+				value = floatAt(buf, at)
+				at += 4
+			elseif code == BOOLEAN then
+				value = readu8(buf, at) ~= 0
+				at += 1
+			elseif code == TILE and readu32(buf, at) == 0xffffffff then
+				at += 4
+			elseif
+				code == TYPE
+				and self[name] ~= nil
+				and readu8(buf, at) * 256 + readu8(buf, at + 1) == self[name].id
+			then
+				value = self[name]
+				at += 2
+			elseif
+				code == TEAM and self[name] ~= nil and readu8(buf, at) == self[name].id
+				-- the AI it has goes on
+				or code == CONTROLLER and readu8(buf, at) == 2 and staysAI(self[name])
+			then
+				value = self[name]
+				at += 1
+			elseif code == DOUBLE and readu32(buf, at) == 0 and readu32(buf, at + 4) == 0 then
+				value = 0
+				at += 8
+			elseif code == VEC and self[name] ~= nil then
+				value = self[name]:set(floatAt(buf, at), floatAt(buf, at + 4))
+				at += 8
+			elseif code == MOUNTS and self[name] ~= nil and readu8(buf, at) == #self[name] and #self[name] <= 16 then
+				value = self[name]
+				at += 1
+				for i = 1, #value do
+					local mount, state = value[i], readu8(buf, at)
+					mount.aimX, mount.aimY = floatAt(buf, at + 1), floatAt(buf, at + 5)
+					mount.shoot, mount.rotate = bit32.btest(state, 1), bit32.btest(state, 2)
+					at += 9
+				end
+			elseif code == ABILITIES and self[name] ~= nil and readu8(buf, at) == #self[name] and #self[name] <= 16 then
+				value = self[name]
+				at += 1
+				for i = 1, #value do
+					value[i].data = floatAt(buf, at)
+					at += 4
+				end
+			elseif code == PLANS and self[name] ~= nil and self[name].size == 0 and readu32(buf, at) == 0 then
+				value = self[name]
+				at += 4
+			elseif code == STATUSES and self[name] ~= nil and readu32(buf, at) == 0 then
+				value = self[name]
+				if value.size > 0 then
+					value:clear()
+				end
+				at += 4
+			elseif
+				code == STACK
+				and self[name] ~= nil
+				and self[name].item ~= nil
+				and readu8(buf, at) * 256 + readu8(buf, at + 1) == self[name].item.id
+			then
+				value = self[name]
+				value.amount = Num.int32(byteswap(readu32(buf, at + 2)))
+				at += 6
+			else
+				bytes.pos = at
+				value = step.kind.read(read, if target[name] ~= nil then nil else self[name])
+				at = bytes.pos
+			end
+			local to = target[name]
+			if to ~= nil then
+				self[last[name]] = self[name]
+				self[to] = value
+			else
+				self[name] = value
+			end
+		end
+		bytes.pos = at
 	end
 
 	function class.readSync(self: any, read: any)
+		local now = EntityIO.millis()
 		if self.lastUpdated ~= 0 then
-			self.updateSpacing = math.max(EntityIO.millis() - self.lastUpdated, EntityIO.leastSpacing)
+			-- One that goes on by itself was passed over since, and is where it was expected.
+			self.updateSpacing = EntityIO.spacing
+				or math.max(if self.goesOn then 1 else now - self.lastUpdated, EntityIO.leastSpacing)
 		end
-		self.lastUpdated = EntityIO.millis()
+		self.lastUpdated = now
 		local islocal = self:isLocal()
+		-- vel is read below, and slows down by itself from then on (VelComp).
+		local goes = EntityIO.spacing ~= nil and self.vel ~= nil and not islocal
+		local bytes = if islocal then nil else plainOf(read)
+		if bytes ~= nil then
+			quick(self, read, bytes)
+			goesOn(self, goes)
+			self:afterSync()
+			return
+		end
 		for _, step in saved().sync() :: { Step } do
 			local name = step.field
 			local to = target[name]
@@ -347,11 +573,21 @@ function EntityIO.define(class: any, entity: Fields)
 				self[name] = step.kind.read(read, self[name])
 			end
 		end
+		goesOn(self, goes)
 		self:afterSync()
 	end
 
 	function class.writeSync(self: any, write: any)
 		local short = EntityIO.short
+		if form == nil then
+			form = saved().form()
+		end
+		if form ~= "other" and UnitSync.on then
+			local place = if short then PLACE else nil
+			if UnitSync.write(self, write, form == "mech", place, ANGLE, SPEED, EntityIO.speedX, EntityIO.speedY) then
+				return
+			end
+		end
 		for _, step in saved().sync() :: { Step } do
 			local writes = if short and step.short ~= nil then step.short else step.kind.write
 			writes(write, self[step.field])
@@ -378,6 +614,14 @@ function EntityIO.define(class: any, entity: Fields)
 	function class.interpolate(self: any)
 		if self.lastUpdated ~= 0 and self.updateSpacing ~= 0 then
 			local timeSinceUpdate = f32(EntityIO.millis() - self.lastUpdated)
+			if self.goesOn and timeSinceUpdate > self.updateSpacing then
+				-- as at the end of the way, and on
+				for i, name in names do
+					self[name] = self[targets[i]]
+				end
+				self.x, self.y = EntityIO.beyond(self, timeSinceUpdate)
+				return
+			end
 			local alpha = Num.min(f32(timeSinceUpdate / f32(self.updateSpacing)), 2)
 			for i, field in fields do
 				local move: any = if field.angle then Mathf.slerp else Mathf.lerp

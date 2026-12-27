@@ -12,7 +12,8 @@
 --   FREE    Each item goes a whole step in each tick: none is held by the one in front of it, and none reaches the end. That
 --           lasts until the first does. It goes on when an item comes in behind the others.
 --   STILL   The update moved nothing. Nothing will, until the building it leads to takes an item or, if that is a
---           conveyor in line with it, moves its last one. Only the heat of the clog rises.
+--           conveyor in line with it, moves its last one. Only the heat of the clog rises. So are those that are turned off, as
+--           ruins are: a round of Hex PvP has hundreds with items on them.
 --
 -- An item can't come nearer than itemSpace to the last one of the next conveyor. So one that is FREE relies on that one to go on: it is its
 -- `tail`, and whatever keeps the last item from its whole step wakes the tail. That is seen in the next one's own
@@ -28,10 +29,8 @@ local BuildingComp: any = require("../../../entities/comp/BuildingComp")
 local Idle = require("../../../entities/Idle")
 local Time = require("../../../arc/util/Time")
 
-local scratch = buffer.create(4)
 local function f32(x: number): number
-	buffer.writef32(scratch, 0, x)
-	return buffer.readf32(scratch, 0)
+	return vector.create(x, 0).x
 end
 
 local BeltRest = {}
@@ -121,7 +120,8 @@ local function waits(self: any): boolean
 			if not flow.stands(next) then
 				return false
 			end
-		elseif next.belt ~= STILL then
+		elseif next.belt ~= STILL and (self.enabled or next.belt == FREE) then
+			-- Whatever else changes in the next one is told. One that works would only be woken by it all the time.
 			return false
 		end
 		Idle.follow(next, self)
@@ -133,6 +133,13 @@ local function waits(self: any): boolean
 	return Idle.watchAccept(next, self, self)
 end
 
+-- Whether one that is off goes by nothing but its own items: the first is neither at its end nor as near to it as those of the next one
+-- could hold it.
+local function halts(self: any, len: number): boolean
+	local first = self.ys[len]
+	return first < 1 and (not self.aligned or first <= CLEAR)
+end
+
 -- After an update: has it passed over if it can be. `still` says that the update changed nothing but clogHeat.
 function BeltRest.after(self: any, len: number, still: boolean)
 	if not Idle.turn(self) then
@@ -142,17 +149,18 @@ function BeltRest.after(self: any, len: number, still: boolean)
 	self.trusts = false
 	-- otherwise it is turned off, or a pack has it consume something
 	local works = self.efficiency == 1 and not self.block.hasConsumers
+	local off = not self.enabled
 	if works and flow.enter(self, still) then
 		return
 	end
-	if works and len == 0 then
+	if (works or off) and len == 0 then
 		belt = EMPTY
 		ticks = if self.timeScale == 1
 			then BuildingComp.timeToSleep - self.sleepTime - ROUNDING
 			else self.timeScaleDuration - 1
-	elseif works and still then
+	elseif (works or off) and still then
 		belt = STILL
-		if self.timeScale >= 1 and waits(self) then
+		if self.timeScale >= 1 and ((off and halts(self, len)) or waits(self)) then
 			ticks = math.huge
 		end
 	elseif works and self.timeScale >= 1 then

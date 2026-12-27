@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/abilities/RepairFieldAbility.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: the constructors are one new.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: the constructors are one new, and a client may say who is near (nearby).
 
 -- Periodically heals damaged allies in range, optionally waiting until the heal is worth it (smartHeal).
 --
@@ -12,14 +12,16 @@ local Core = require("../../arc/Core")
 local Fx = require("../../content/Fx")
 local Mathf = require("../../arc/math/Mathf")
 local Needs = require("../units/Needs")
-local Num = require("../../java/Num")
 local Seq = require("../../arc/struct/Seq")
 local Sounds = require("../../gen/Sounds")
 local Strings = require("../../arc/util/Strings")
 local Time = require("../../arc/util/Time")
 local Vars = require("../../Vars")
 
-local f32 = Num.f32
+-- Num.f32, here so that the compiler puts it in place of each call.
+local function f32(x: number): number
+	return vector.create(x, 0).x
+end
 
 local RepairFieldAbility = setmetatable({}, Ability)
 RepairFieldAbility.__index = RepairFieldAbility
@@ -28,6 +30,11 @@ export type RepairFieldAbility = any
 
 -- a high capacity is needed to account for t1 spam in custom gamemodes, but set too high it becomes expensive
 RepairFieldAbility.targets = Seq.new(50)
+
+-- Not upstream's: what goes through a team's units around a place in place of Units.nearby, or nil. It may leave out those that aren't damaged,
+-- and is told how many a field takes at most, of whom it is told first.
+-- src/view/UnitSteps sets it while a client updates its units.
+RepairFieldAbility.nearby = nil :: any
 
 function RepairFieldAbility.construct(
 	self: RepairFieldAbility,
@@ -154,7 +161,7 @@ function RepairFieldAbility.update(self: RepairFieldAbility, unit: any)
 		local limitTargets = self.maxTargets >= 0
 		local healPercentMult = f32(self.healPercent / 100)
 
-		Needs.Units.nearby(unit.team, unit.x, unit.y, self.range, function(other: any)
+		local function look(other: any)
 			-- check for 2 more targets just in case
 			if limitTargets and targets.size >= self.maxTargets + 2 then
 				return
@@ -173,7 +180,13 @@ function RepairFieldAbility.update(self: RepairFieldAbility, unit: any)
 					end
 				end
 			end
-		end)
+		end
+		local nearby = RepairFieldAbility.nearby
+		if nearby ~= nil then
+			nearby(unit.team, unit.x, unit.y, self.range, look, if limitTargets then self.maxTargets + 2 else math.huge)
+		else
+			Needs.Units.nearby(unit.team, unit.x, unit.y, self.range, look)
+		end
 		local targetCount = targets.size
 
 		-- mixed approach, care both about groups and single low hp units

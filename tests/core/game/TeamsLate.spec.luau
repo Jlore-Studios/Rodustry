@@ -172,6 +172,52 @@ return keep({ Core, Vars }, {
 		end)
 	end,
 
+	["the first few looks for a team's units are answered from their list, with whom its tree would give"] = function()
+		world(function(units: { any })
+			local before, chance = Teams.LOOKS, Rand.new(0, 5)
+			Teams.LOOKS = 3
+			local crux, found = Team.crux:data(), 0
+			local ok, why = pcall(function()
+				for frame = 1, 40 do
+					tick()
+					for _, unit in units do
+						unit.x += chance:range(6)
+						unit.y += chance:range(6)
+					end
+					for look = 1, 5 do
+						local x, y, size = 100 + chance:random(400), 100 + chance:random(150), 40 + chance:random(100)
+						local want, got = {}, {}
+						for _, unit in units do
+							local half = unit.hitSize / 2
+							if
+								unit.team == Team.crux
+								and math.abs(unit.x - x - size / 2) < size / 2 + half
+								and math.abs(unit.y - y - size / 2) < size / 2 + half
+							then
+								table.insert(want, unit)
+							end
+						end
+						Units.nearbyEnemies(Team.sharded, x, y, size, size, function(unit: any)
+							table.insert(got, unit)
+						end)
+						assert.equal(ids(got), ids(want), `frame {frame}, look {look}`)
+						assert.equal(crux.unitTree == nil, look <= 3, `frame {frame}, look {look}: the tree`)
+						found += #got
+					end
+				end
+				assert.truthy(found > 200, `{found}`)
+				-- On a server the tree has all of them.
+				function Vars.net.client(): boolean
+					return false
+				end
+				tick()
+				assert.equal(crux:look(0, 0, 900, 900, error), false)
+			end)
+			Teams.LOOKS = before
+			assert.truthy(ok, tostring(why))
+		end)
+	end,
+
 	["a bullet hits whom nobody has asked for yet"] = function()
 		world(function(units: { any })
 			local shot = BulletType.new(1, 1)

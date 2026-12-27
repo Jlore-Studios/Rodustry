@@ -15,7 +15,7 @@ local TextSize = {}
 -- The largest TextSize there is.
 TextSize.MOST = 100
 -- What ScreenBackend and PartBackend call that in which all their objects are.
-local ROOTS: { [string]: boolean } = { Rodustry = true, Sprites = true }
+local ROOTS: { [string]: boolean } = { Rodustry = true, RodustryLayer = true, Sprites = true }
 
 local ENDLESS = Vector2.new(1e5, 1e5)
 

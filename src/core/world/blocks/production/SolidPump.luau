@@ -22,13 +22,17 @@ local Layer = require("../../../graphics/Layer")
 local LiquidFlow = require("../liquid/LiquidFlow")
 local Liquids = require("../../../content/Liquids")
 local Mathf = require("../../../arc/math/Mathf")
+local Neighbors = require("../../../entities/Neighbors")
 local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal") :: any
 local Pump = require("./Pump")
 local Stat = require("../../meta/Stat")
 local Time = require("../../../arc/util/Time")
 
-local f32 = Num.f32
+-- Num.f32, here so that the compiler puts it in place of each call.
+local function f32(x: number): number
+	return vector.create(x, 0).x
+end
 
 local SolidPump = setmetatable({}, Pump)
 SolidPump.__index = SolidPump
@@ -251,6 +255,7 @@ function SolidPumpBuild.onProximityUpdate(self: any)
 		end
 	end
 end
+Neighbors.again(SolidPumpBuild.onProximityUpdate)
 
 -- Not in upstream: PumpBuild's own warmup() reads the field this class hides.
 function SolidPumpBuild.warmup(self: any): number

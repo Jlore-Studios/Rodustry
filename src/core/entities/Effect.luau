@@ -55,8 +55,8 @@ export type Listener = {
 
 Effect.listener = nil :: Listener?
 
--- The port's: whether an effect is left out, as a client may have it while its frames are late (roblox/client/Detail).
-Effect.spares = nil :: ((effect: any) -> boolean)?
+-- The port's: whether an effect is left out, as a client may have it while its frames are late (roblox/client/Detail, src/view/Sparing).
+Effect.spares = nil :: ((effect: any, x: number, y: number) -> boolean)?
 
 local shakeFalloff = 10000
 
@@ -201,7 +201,7 @@ function Effect.create(self: Effect, x: number, y: number, rotation: number, col
 	if headless() or not Vars().renderer.enableEffects then
 		return
 	end
-	if Effect.spares ~= nil and Effect.spares(self) then
+	if Effect.spares ~= nil and Effect.spares(self, x, y) then
 		return
 	end
 

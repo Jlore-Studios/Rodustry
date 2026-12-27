@@ -267,6 +267,8 @@ end
 -- A number of random bytes that nobody can guess, from the host: the core has only the simulation's own randomness.
 -- Not upstream's: Java's new Rand() seeds itself from the machine.
 NetClient.randomBytes = nil :: ((number) -> buffer)?
+-- Told of an entity before it reads a snapshot, or nil: a host's to say (src/view/FarUnits). Not upstream's.
+NetClient.hears = nil :: ((entity: any) -> ())?
 
 function NetClient.new(): NetClient
 	-- A Java process has one, and so begins with timers that are due. Here one can come after another, whose date was later.
@@ -640,6 +642,9 @@ function NetClient.readSyncEntity(input: any, read: any)
 	end
 
 	-- read the entity
+	if NetClient.hears ~= nil then
+		NetClient.hears(entity)
+	end
 	entity:readSync(read)
 
 	if created then

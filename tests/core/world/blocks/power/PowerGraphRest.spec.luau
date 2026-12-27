@@ -200,6 +200,41 @@ local function alone(resting: boolean): ({ string }, number)
 	return lines, passed
 end
 
+-- What a factory that is to make nothing is told of its power: an estimate, by what it would need. It rests, and is overdriven for a while.
+local function boosted(resting: boolean): { string }
+	Idle.on = resting
+	local blocks: { any } = {
+		{ block = "core-shard", x = 30, y = 30, team = "sharded" },
+		{ block = "solar-panel-large", x = 10, y = 10, team = "sharded" },
+		{ block = "power-node", x = 13, y = 10, team = "sharded" },
+		{ block = "ground-factory", x = 16, y = 10, team = "sharded" },
+	}
+	local world = Api.createWorld({
+		map = { width = 40, height = 40, blocks = blocks } :: any,
+		mode = "survival",
+		seed = 5,
+	})
+	local lines = {}
+	local ok, err = pcall(function()
+		local factory, node = Vars.world:build(16, 10), Vars.world:build(13, 10)
+		node:configured(nil, Vars.world:build(10, 10):pos())
+		node:configured(nil, factory:pos())
+		for tick = 1, 60 do
+			if tick == 20 then
+				assert.equal(Idle.rests(factory), resting, "it rests")
+				factory:applyBoost(2, 20)
+			end
+			world:step()
+			lines[tick] = tostring(factory.power.status)
+		end
+	end)
+	world:close()
+	if not ok then
+		error(err, 0)
+	end
+	return lines
+end
+
 return keep({ Idle, Time, Vars }, {
 	["a graph whose consumers rest is the same in every tick"] = function()
 		local expected, none = play(false)
@@ -219,6 +254,14 @@ return keep({ Idle, Time, Vars }, {
 			assert.equal(got[tick], line, `tick {tick}`)
 		end
 		assert.truthy(passed > 1500, `it passed over {passed} updates only`)
+	end,
+
+	["a consumer at rest that needs nothing is told what it would get as fast as it is now"] = function()
+		local want, got = boosted(false), boosted(true)
+		assert.truthy(want[19] ~= want[25], "it would get less while it is faster")
+		for tick, status in want do
+			assert.equal(got[tick], status, `tick {tick}`)
+		end
 	end,
 
 	["what is kept goes when the consumers' places change"] = function()

@@ -3,10 +3,13 @@
 -- The whole client under Lune, for the specs of the Roblox layer: runs its entry script (roblox/client/init.client) with a
 -- player's window (players.luau), and does what a player does.
 
+local Arrivals = require("../../src/view/Arrivals") :: any
+local CrowdUnits = require("../../src/view/CrowdUnits")
 local assert = require("../assert")
 local Base64Coder = require("../../src/core/arc/util/serialization/Base64Coder")
 local BlockRenderer = require("../../src/core/graphics/BlockRenderer") :: any
 local FloorRenderer = require("../../src/core/graphics/FloorRenderer") :: any
+local LoadRenderer = require("../../src/core/graphics/LoadRenderer") :: any
 local Logic = require("../../src/core/core/Logic") :: any
 local Control = require("../../src/core/core/Control") :: any
 local Core = require("../../src/core/arc/Core") :: any
@@ -16,8 +19,10 @@ local GestureDetector = require("../../src/core/arc/input/GestureDetector") :: a
 local DrawList = require("../../src/view/DrawList") :: any
 local Links = require("../../src/core/ui/Links") :: any
 local Log = require("../../src/core/arc/util/Log") :: any
+local MenuFragment = require("../../src/core/ui/fragments/MenuFragment") :: any
 local MapObjectives = require("../../src/core/game/MapObjectives") :: any
 local OverlayRenderer = require("../../src/core/graphics/OverlayRenderer") :: any
+local Teams = require("../../src/core/game/Teams") :: any
 local SettingsMenuDialog = require("../../src/core/ui/dialogs/SettingsMenuDialog") :: any
 local NetClient = require("../../src/core/core/NetClient") :: any
 local PerfCounter = require("../../src/core/core/PerfCounter") :: any
@@ -29,8 +34,10 @@ local sounds = require("./sounds")
 local Scl = require("../../src/core/arc/scene/ui/layout/Scl") :: any
 local Threads = require("../../src/core/arc/util/Threads")
 local UI = require("../../src/core/core/UI") :: any
+local UnitSteps = require("../../src/view/UnitSteps") :: any
 local Vars = require("../../src/core/Vars") :: any
 local Version = require("../../src/core/core/Version") :: any
+local guis = require("./guis")
 
 local clients = {}
 
@@ -144,7 +151,7 @@ function clients.interface(player: players.Player): { any }
 			end
 		end
 	end
-	gather((player.parent :: any):FindFirstChild("Rodustry"))
+	gather(guis.of(player.parent))
 	return out
 end
 
@@ -274,11 +281,15 @@ function clients.playing(phone: boolean, test: (shown: Shown) -> (), ready: ((pl
 		Threads.setSlice(nil)
 		Threads.setBeside(nil)
 		FloorRenderer.jumps = false
-		BlockRenderer.joins, OverlayRenderer.apart = false, nil
-		SettingsMenuDialog.once = false
+		BlockRenderer.joins, BlockRenderer.later, OverlayRenderer.apart = false, false, nil
+		Teams.LOOKS, Teams.COUNT, UnitSteps.RANKS = 0, 10, 0
+		SettingsMenuDialog.once, MenuFragment.black = false, nil
+		LoadRenderer.stripes = false
 		Logic.updateUnits, Logic.updateBuildings, Logic.updateTeamStats, Effect.spares = nil, nil, nil, nil
 		Logic.updateGraphs, Logic.updateBullets, Logic.updateEffects, Logic.updateAll = nil, nil, nil, nil
 		DrawList.sees, Schematics.room, MapObjectives.drawText = nil, nil, nil
+		NetClient.hears = nil
+		Arrivals.MOST, CrowdUnits.FROM = nil, nil
 		NetClient.randomBytes, Links.links, UI.printed = bytes, links, nil
 		Control.DesktopInput, Control.MobileInput = desktop, mobile
 		-- what a sprite's pixel is in the world, which the atlas tells the game as it loads

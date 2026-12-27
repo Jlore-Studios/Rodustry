@@ -27,6 +27,7 @@ local ItemBridge = require("./ItemBridge")
 local LAccess = require("../../../logic/LAccess")
 local Layer = require("../../../graphics/Layer")
 local Mathf = require("../../../arc/math/Mathf")
+local Neighbors = require("../../../entities/Neighbors")
 local Num = require("../../../java/Num")
 local Placement = require("../../../input/Placement")
 local Point2 = require("../../../arc/math/geom/Point2")
@@ -37,11 +38,9 @@ local Time = require("../../../arc/util/Time")
 local Tmp = require("../../../arc/util/Tmp")
 local Vars = require("../../../Vars")
 
-local scratch = buffer.create(4)
 -- Num.f32, here so that the compiler puts it in place of its calls.
 local function f32(x: number): number
-	buffer.writef32(scratch, 0, x)
-	return buffer.readf32(scratch, 0)
+	return vector.create(x, 0).x
 end
 local tilesize = Vars.tilesize
 local SliceMode = Autotiler.SliceMode
@@ -426,6 +425,7 @@ function DuctBuild.onProximityUpdate(self: any)
 	self.capped = next == nil or next.team ~= self.team or not next.block.hasItems
 	self.backCapped = self.blendbits == 0 and (prev == nil or prev.team ~= self.team or not prev.block.hasItems)
 end
+Neighbors.own(DuctBuild.onProximityUpdate)
 
 function DuctBuild.version(_self: any): number
 	return 1

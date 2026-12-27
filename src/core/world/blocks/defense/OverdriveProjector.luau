@@ -34,6 +34,8 @@ local f32 = Num.f32
 
 -- What is this close to its end may be drawn as if it was there.
 local NEAR = 0.001
+-- How many ticks before its charge is full, or its items are used up, its rest ends.
+local EARLY = 0.05
 
 local OverdriveProjector = setmetatable({}, Block)
 OverdriveProjector.__index = OverdriveProjector
@@ -196,8 +198,8 @@ function OverdriveBuild.updateTile(self: any)
 	end
 end
 
--- Until it is charged, or takes the next items.
-function OverdriveBuild.idleFor(self: any): number
+-- How long it only charges and uses its items from here on, or 0 if it does more.
+local function charges(self: any): number
 	local block, efficiency = self.block, self.efficiency
 	local heat = if efficiency > 0 then 1 else 0
 	if
@@ -211,15 +213,28 @@ function OverdriveBuild.idleFor(self: any): number
 	then
 		return 0
 	end
-	local most = Idle.steady(self, false, true)
+	local most = math.huge
 	local rate = math.max(self.heat, heat)
 	if rate > 0 then
-		most = math.min(most, (block.reload - self.charge) / rate - 0.5)
+		most = (block.reload - self.charge) / rate
 	end
 	if efficiency > 0 then
-		most = math.min(most, (block.useTime - self.useProgress) / self.timeScale - 0.5)
+		most = math.min(most, (block.useTime - self.useProgress) / self.timeScale)
 	end
-	return most
+	-- a little sooner, for what is rounded on the way, but never 0
+	return math.max(most - EARLY, 0.001)
+end
+
+-- Until it is charged, or takes the next items.
+function OverdriveBuild.idleFor(self: any): number
+	local most = charges(self)
+	return if most > 0 then math.min(most, Idle.steady(self, false, true)) else 0
+end
+
+-- Its boost of those around it, and the items that it uses up.
+function OverdriveBuild.lapse(self: any): number
+	self:updateTile()
+	return charges(self)
 end
 
 function OverdriveBuild.catchUp(self: any, idle: any, from: number, to: number)

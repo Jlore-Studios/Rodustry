@@ -68,6 +68,39 @@ return {
 		end
 	end,
 
+	["a polygon's quads are one shape again, and an open fan's stay quads"] = function()
+		for _, sides in { 6, 8, 24 } do
+			for _, way in { 1, -1 } do
+				local shields = Shields.new()
+				-- Two around the same middle, as a field that is hit has, and then a part of a third.
+				for k = 1, 2 do
+					for i = 0, sides - 1, 2 do
+						local at = {}
+						for c = 0, 2 do
+							local angle = math.rad(360 / sides * (i + c)) * way
+							at[c * 2 + 1], at[c * 2 + 2] = 3 + math.cos(angle) * 40 * k, 4 + math.sin(angle) * 40 * k
+						end
+						shields:add(3, 4, at[1], at[2], at[3], at[4], at[5], at[6], k)
+					end
+				end
+				assert.equal(#shields.shapes, 2)
+				for k, shape in shields.shapes do
+					assert.equal({ #shape.at, shape.color }, { sides * 2, k })
+					local area = 0
+					for i = 1, #shape.at, 2 do
+						local j = (i + 1) % #shape.at + 1
+						area += (shape.at[i] * shape.at[j + 1] - shape.at[j] * shape.at[i + 1]) / 2
+					end
+					-- Counterclockwise, and all of it.
+					assert.near(area, sides / 2 * (40 * k) ^ 2 * math.sin(math.pi * 2 / sides), 1e-6)
+				end
+				shields:add(3, 4, 43, 4, 23, 40, -17, 40, 1)
+				shields:add(3, 4, -17, 40, -37, 4, -17, -30, 2)
+				assert.equal(#shields.shapes, 4)
+			end
+		end
+	end,
+
 	["shapes that overlap have one edge around them all"] = function()
 		local shields, width = Shields.new(), 1
 		local shapes = { { 0, 0, 40, 6 }, { 50, 10, 30, 6 }, { 20, 45, 25, 24 }, { 150, 0, 20, 6 } }

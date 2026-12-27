@@ -11,7 +11,9 @@
 --     junctions, conduits and the like, up to the first that isn't such a carrier, and that one too. So a belt that leaves the view goes on
 --     to its end and doesn't back up, and one that comes into it brings what it should. The nearest MOST of them, if there are more;
 --   - those that reach into the view from outside: projectors, menders, mass drivers, and turrets, which are heard as well (EARSHOT);
---   - cores, world processors, and a processor that has a link to one that is live, with what it is linked to.
+--   - cores, world processors, diodes, and a processor that has a link to one that is live, with what it is linked to.
+--
+-- Beam nodes that stand still look for their neighbors all the same once a tile has changed (beams): a network that is in view may reach far.
 --
 -- One that comes live goes on from where it stood, and is owed no time. Only what a mender or an overdrive projector does is at once
 -- as if it had gone on (ease). What it holds by now the server is asked for (src/view/Asks), of
@@ -21,8 +23,10 @@
 -- walk that takes STEPS steps in each frame, however large the base is, and begins again when the view has moved or a building has come or gone,
 -- and every NET ticks for whatever else leads elsewhere now, as a bridge. Until it has come round, the last one's answer holds.
 local Asks = require("./Asks")
+local BeamNode = require("../core/world/blocks/power/BeamNode") :: any
 local BlockGroup = require("../core/world/meta/BlockGroup") :: any
 local FarBuildings = require("./FarBuildings")
+local ForceProjector = require("../core/world/blocks/defense/ForceProjector") :: any
 local Groups = require("../core/gen/Groups") :: any
 local Idle = require("../core/entities/Idle") :: any
 local MendProjector = require("../core/world/blocks/defense/MendProjector") :: any
@@ -43,6 +47,8 @@ Horizon.EARSHOT = 400
 Horizon.NET = 60
 -- How many buildings a walk looks at in a frame.
 Horizon.STEPS = 60
+-- And how many beam nodes look around in one.
+Horizon.BEAMS = 8
 
 local TILES = 8
 -- A square's side, in world units.
@@ -100,7 +106,7 @@ local function isSpecial(block: any): boolean
 		local function of(path: string): boolean
 			return (require :: any)(`../core/world/blocks/{path}`).instanceOf(block)
 		end
-		is = of("storage/CoreBlock") or of("logic/LogicBlock")
+		is = of("storage/CoreBlock") or of("logic/LogicBlock") or of("power/PowerDiode")
 		specials[block] = is
 	end
 	return is
@@ -111,10 +117,18 @@ type Square = { builds: { any }, reach: { any } }
 type Known = {
 	-- All that are updated, by the square that their middle is in, and those of them that reach further than they are seen.
 	squares: { [number]: Square },
-	-- The cores and the processors.
+	-- The cores, the processors and the diodes.
 	special: { any },
+	-- The beam nodes, which of them is the next to look around, and how many have still to since a tile changed last.
+	beams: { any },
+	beam: number,
+	behind: number,
+	tiles: number,
 	-- Those that sleep: nobody tells of one that is removed meanwhile.
 	asleep: { [any]: boolean },
+	-- Those that something woke where nothing is live. They count as live until a walk says otherwise, but the server is asked for them as for
+	-- one that stood still.
+	woken: { [any]: boolean },
 	-- The squares that are near: the first and the last column and row.
 	near: { number },
 	-- Those that are live by the last walk, and what the one that runs has found.
@@ -169,6 +183,9 @@ local function file(known: Known, build: any)
 	if isSpecial(build.block) then
 		table.insert(known.special, build)
 	end
+	if BeamNode.instanceOf(build.block) then
+		table.insert(known.beams, build)
+	end
 end
 
 local function drop(list: { any }, build: any)
@@ -187,7 +204,11 @@ local function unfile(known: Known, build: any)
 		drop(square.reach, build)
 	end
 	drop(known.special, build)
+	if BeamNode.instanceOf(build.block) then
+		drop(known.beams, build)
+	end
 	known.outer[build], known.found[build], known.left[build] = nil :: any, nil :: any, nil :: any
+	known.woken[build] = nil :: any
 end
 
 local function isNear(near: { number }, build: any): boolean
@@ -220,17 +241,42 @@ local function ease(build: any)
 	end
 end
 
+-- Whether one that no block snapshot has takes from a pipe or is at a belt: a drill. It stood still with what it had, and would now drink from pipes
+-- that the server has said to be full, for up to a minute, or put ten items onto a belt that the server's drill has long been rid of.
+local function trades(build: any): boolean
+	local block = build.block
+	if not block.hasLiquids or block.sync then
+		return false
+	end
+	local proximity = build.proximity
+	for i = 1, proximity.size do
+		local other = proximity.items[i]
+		local group = if other ~= nil then other.block.group else nil
+		if group == BlockGroup.liquids or (group == BlockGroup.transportation and block.hasItems) then
+			return true
+		end
+	end
+	return false
+end
+
 -- Has one be live, and the server asked what it holds if it stood still. One that sleeps is in no group, and may have slept through all that
 -- came since.
 local function raise(idle: any, known: Known, build: any, near: boolean)
-	local place, left = (build.index__build or -1) + 1, known.left[build]
-	known.left[build] = nil
+	local place, left, woken = (build.index__build or -1) + 1, known.left[build], known.woken[build]
+	known.left[build], known.woken[build] = nil :: any, nil :: any
 	if not near and left ~= nil then
 		Idle.raise(idle, build)
 		return
 	end
 	local stood = place > 0 and not idle.live[place]
-	if (stood or place <= 0) and Horizon.ask ~= nil and build.block.update and carries(build.block) then
+	-- A force projector's shield broke on the server or is back since, for up to half a minute, and nothing else tells of that.
+	local block = build.block
+	if
+		(stood or place <= 0 or woken)
+		and Horizon.ask ~= nil
+		and block.update
+		and (carries(block) or ForceProjector.instanceOf(block) or trades(build))
+	then
 		Asks.add(known.asks, build, near)
 	end
 	Idle.raise(idle, build)
@@ -299,7 +345,7 @@ local function walk(idle: any, known: Known)
 			table.insert(queue, build)
 			if not isNear(near, build) then
 				found[build] = true
-				if not known.outer[build] then
+				if not known.outer[build] or known.woken[build] then
 					raise(idle, known, build, false)
 				end
 			end
@@ -435,6 +481,24 @@ local function walk(idle: any, known: Known)
 	coroutine.yield(true)
 end
 
+-- Has some of the beam nodes look around, until all have since a tile changed last. Each ties itself to those that it reaches in its own update only,
+-- so what is in view would have no power from beyond the first node that stands still.
+local function beams(known: Known)
+	local list, changes = known.beams, Vars.world.tileChanges
+	if known.tiles ~= changes then
+		known.tiles, known.behind = changes, #list
+	end
+	for _ = 1, math.min(known.behind, Horizon.BEAMS) do
+		known.behind -= 1
+		known.beam = known.beam % math.max(#list, 1) + 1
+		local build = list[known.beam]
+		-- one in the group: another may have been removed since
+		if build ~= nil and (build.index__build or -1) >= 0 then
+			build:updateTile()
+		end
+	end
+end
+
 -- Before a pass over the buildings of a client.
 function Horizon.begin(moved: boolean)
 	local idle = Groups.build.idle
@@ -449,7 +513,12 @@ function Horizon.begin(moved: boolean)
 		known = {
 			squares = {},
 			special = {},
+			beams = {},
+			beam = 0,
+			behind = 0,
+			tiles = -math.huge,
 			asleep = {},
+			woken = {},
 			near = { 0, -1, 0, -1 },
 			outer = {},
 			found = {},
@@ -471,6 +540,12 @@ function Horizon.begin(moved: boolean)
 		for _, build in news do
 			if (build.index__build or -1) >= 0 then
 				file(known, build)
+				if known.asleep[build] then
+					known.asleep[build] = nil
+					if not (known.outer[build] or known.found[build] or isNear(known.near, build)) then
+						known.woken[build] = true
+					end
+				end
 				-- live until a walk says otherwise
 				known.outer[build] = true
 			elseif stands(build) then
@@ -483,11 +558,22 @@ function Horizon.begin(moved: boolean)
 		idle.grown = true
 	end
 	follow(idle, known)
+	beams(known)
 	local ask = Horizon.ask
 	if ask ~= nil then
-		local places = Asks.next(known.asks, idle.clock, function(build: any): boolean
-			return isNear(known.near, build) or known.outer[build] or known.found[build]
-		end)
+		local team = if Vars.state.rules.fog and Vars.player ~= nil then Vars.player.team else nil
+		local places = Asks.next(
+			known.asks,
+			idle.clock,
+			function(build: any): boolean
+				return isNear(known.near, build) or known.outer[build] or known.found[build]
+			end,
+			if team ~= nil
+				then function(build: any): boolean
+					return build:inFogTo(team)
+				end
+				else nil
+		)
 		if places ~= nil then
 			ask(places)
 		end
@@ -508,6 +594,7 @@ function Horizon.begin(moved: boolean)
 		for build in known.outer do
 			if not found[build] and not isNear(near, build) then
 				Idle.lower(idle, build)
+				known.woken[build] = nil
 			end
 		end
 		known.outer, known.found, known.walk = found, {}, nil

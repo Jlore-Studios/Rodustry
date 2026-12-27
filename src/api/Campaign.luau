@@ -33,6 +33,7 @@ local State = require("./CampaignState")
 local TechTree: any = require("../core/content/TechTree")
 local Throwable = require("../core/java/Throwable")
 local Vars: any = require("../core/Vars")
+local Zlib = require("../core/java/Zlib")
 
 local refuse = Plain.refuse
 
@@ -1084,16 +1085,45 @@ function Campaign.apply(self: Campaign, con: any, intent: any)
 	end
 end
 
--- The whole campaign as one buffer.
-function Campaign.save(self: Campaign): buffer
-	local ok, err = (pcall :: any)(save, self)
+-- Has run save the sector that is played, and then what State.gather gives. run returns the slot whose file is still the one before, if there is one.
+local function gather(self: Campaign, run: (self: Campaign) -> any): (later: { [string]: buffer }?) -> buffer
+	local ok, err = (pcall :: any)(function()
+		local waits = run(self)
+		for _, slot in self.saves:getSaveSlots() do
+			if slot ~= waits then
+				slot:settle()
+			end
+		end
+	end)
 	if not ok then
 		fail(`the sector can't be saved: {Throwable.of(err :: any):toString()}`)
 	end
 	-- Upstream keeps the clock every ten seconds.
 	Core.settings:putInt("utimei", Vars.universe.secondsField)
 	Core.settings:putInt("turn", Vars.universe.turnField)
-	return State.write(self.aside)
+	return State.gather(self.aside)
+end
+
+-- The whole campaign as one buffer.
+function Campaign.save(self: Campaign): buffer
+	return gather(self, save)()
+end
+
+-- The same, by the function that this returns, which can be called whenever its caller likes, also when the world has gone on or is gone: it is the
+-- campaign as it is now. The sector's file is still the one before, until somebody needs it (SaveSlot.settle) or it is saved again.
+function Campaign.capture(self: Campaign): () -> buffer
+	local raw: buffer?, name: string = nil, ""
+	local write = gather(self, function(): any
+		local slot = self.saves:getCurrent()
+		if slot == nil or not Vars.state:isGame() then
+			return nil
+		end
+		raw, name = slot:capture(), slot.file:name()
+		return slot
+	end)
+	return function(): buffer
+		return write(if raw ~= nil then { [name] = Zlib.deflate(raw) } else nil)
+	end
 end
 
 local function sectorStatus(sector: any): SectorStatus

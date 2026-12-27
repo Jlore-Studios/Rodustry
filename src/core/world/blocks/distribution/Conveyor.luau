@@ -29,6 +29,7 @@ local Junction = require("./Junction")
 local LAccess = require("../../../logic/LAccess")
 local Layer = require("../../../graphics/Layer")
 local Mathf = require("../../../arc/math/Mathf")
+local Neighbors = require("../../../entities/Neighbors")
 local Num = require("../../../java/Num")
 local Placement = require("../../../input/Placement")
 local Sounds = require("../../../gen/Sounds")
@@ -39,10 +40,8 @@ local Time = require("../../../arc/util/Time")
 local Vars = require("../../../Vars")
 
 -- Num.f32, in this module so that the compiler inlines it: a tick rounds here thousands of times.
-local scratch = buffer.create(4)
 local function f32(x: number): number
-	buffer.writef32(scratch, 0, x)
-	return buffer.readf32(scratch, 0)
+	return vector.create(x, 0).x
 end
 
 local Conveyor = setmetatable({}, Block)
@@ -430,6 +429,7 @@ function ConveyorBuild.onProximityUpdate(self: any)
 	self.nextc = if Building.instanceOf(next, ConveyorBuild) and next.team == self.team then next else nil
 	self.aligned = self.nextc ~= nil and self.rotation == next.rotation
 end
+Neighbors.own(ConveyorBuild.onProximityUpdate)
 
 function ConveyorBuild.unitOn(self: any, unit: any)
 	settle(self)
@@ -510,8 +510,8 @@ function ConveyorBuild.updateTile(self: any)
 			nextMax = f32(1 - over)
 		end
 	end
-	-- Whether nothing changes, and where the last item was.
-	local still, last = moved > 0, ys[1]
+	-- Whether nothing changes, and where the last item was. One that is turned off, as a ruin, moves nothing.
+	local still, last = moved > 0 or not self.enabled, ys[1]
 	local minBefore, midBefore = self.minitem, self.mid
 
 	-- i is Java's index, so slot i is ys[i + 1].
@@ -533,7 +533,7 @@ function ConveyorBuild.updateTile(self: any)
 		end
 
 		local x = xs[i + 1]
-		if x ~= 0 then
+		if x ~= 0 and slide ~= 0 then
 			xs[i + 1] = if x > slide then f32(x - slide) elseif x < -slide then f32(x + slide) else 0
 			still = false
 		end
@@ -774,7 +774,12 @@ function ConveyorBuild.read(self: any, read: any, revision: number)
 	end
 
 	--this updates some state
-	self:updateTile()
+	-- As in a world that is being read, it hands nothing on. A client also reads belts that are at work (src/view/Asks), and the next one is told
+	-- by the server what it holds: it would have the item twice or not at all.
+	local next = self.nextField
+	self.nextField = nil
+	Idle.aloud(self.updateTile, self)
+	self.nextField = next
 end
 
 function ConveyorBuild.sense(self: any, sensor: any): number

@@ -1,7 +1,7 @@
 --!strict
 --!native
 -- Rodustry: derived from Mindustry core/src/mindustry/game/Teams.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: what needs the world is required on first use.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: what needs the world is required on first use, and a client may look through the units without a tree (look).
 
 -- Class for various team-based utilities: each team's cores, units, buildings and enemies.
 --
@@ -77,7 +77,7 @@ end
 local tilesize = 8
 -- Num.f32, which the compiler inlines only from its own module.
 local function f32(x: number): number
-	return vector.create(x, 0, 0).x
+	return vector.create(x, 0).x
 end
 
 local derelictBuffer = IntSeq.new()
@@ -120,8 +120,16 @@ function Teams.closestEnemyCore(_self: Teams, x: number, y: number, team: any): 
 	local closestDst = Num.f32(3.4028235e38) -- Float.MAX_VALUE
 
 	for _, enemy in team:data().coreEnemies do
-		for _, core in enemy:cores() do
-			local dst = Mathf.dst2(x, y, core:getX(), core:getY())
+		local cores = enemy:cores()
+		for i = 1, cores.size do
+			local core = cores.items[i]
+			local dx, dy
+			if core.hasPlace then
+				dx, dy = f32(core.x - x), f32(core.y - y)
+			else
+				dx, dy = f32(core:getX() - x), f32(core:getY() - y)
+			end
+			local dst = f32(f32(dx * dx) + f32(dy * dy))
 			if closestDst > dst then
 				closest = core
 				closestDst = dst
@@ -288,6 +296,9 @@ Teams.COUNT = 10
 Teams.MANY = 5
 -- A list of more units than this isn't gone through one by one (TeamData.listed).
 Teams.LISTED = 64
+-- How many looks for a team's units a client in a server's game answers from their list after each updateTeamStats before it fills their tree
+-- (TeamData.look): the tree of 400 costs as much as some ten looks. A client may set it, also while the game runs.
+Teams.LOOKS = 0
 
 -- A team's tree is made anew by the next that asks for it. That may be never, and so it doesn't hold its units until then.
 local function putAside(data: any)
@@ -314,6 +325,21 @@ end
 
 -- The edges of the trees as the units were noted. Java leaves out who is beyond them.
 local edges = Rect.new()
+
+local isBoss: any = nil
+
+-- Whether any status is applied to a unit, or it can't be seen, as of one that has an isBoss of its own.
+local function mayBeBoss(unit: any): boolean
+	if isBoss == nil then
+		isBoss = (require :: any)("../entities/comp/StatusComp").isBoss
+	end
+	if unit.isBoss ~= isBoss then
+		return true
+	end
+	local applied = unit.applied
+	local bits = applied ~= nil and applied.bits
+	return not bits or bits[1] ~= 0 or bits[2] ~= 0 or bits[3] ~= nil
+end
 
 -- trees: whether the units go into their teams' trees.
 local function count(self: Teams, trees: boolean)
@@ -349,7 +375,7 @@ local function count(self: Teams, trees: boolean)
 			data.unitTree:clear()
 		end
 		if trees then
-			data.treeWaits = false
+			data.treeWaits, data.looks = false, nil
 		end
 
 		if data.typeCounts ~= nil then
@@ -385,7 +411,13 @@ local function count(self: Teams, trees: boolean)
 			continue
 		end
 		local data = datas[unit.team.id + 1]
-		data.units:add(unit)
+		local mine = data.units
+		local size = mine.size
+		if size < mine.capacity then
+			mine.items[size + 1], mine.size = unit, size + 1
+		else
+			mine:add(unit)
+		end
 		if late then
 			if unit.hitbox ~= plain or unit.id == nil or type(unit.hitSize) ~= "number" then
 				strange = true
@@ -393,12 +425,11 @@ local function count(self: Teams, trees: boolean)
 				Squares.note(unit, data.team.id)
 			end
 			noteUnit(data, unit)
-		elseif trees then
-			data:tree():insert(unit)
 		end
 		data.presentFlag = true
 
-		if unit.team == waveTeam and unit:isBoss() then
+		-- One without a status is none.
+		if unit.team == waveTeam and mayBeBoss(unit) and unit:isBoss() then
 			self.bosses:add(unit)
 		end
 
@@ -414,10 +445,34 @@ local function count(self: Teams, trees: boolean)
 			units = Seq.new()
 			unitsByType[id] = units
 		end
-		units:add(unit)
+		size = units.size
+		if size < units.capacity then
+			units.items[size + 1], units.size = unit, size + 1
+		else
+			units:add(unit)
+		end
 
-		data:updateCount(type_, 1)
-		self:countPayloads(unit)
+		-- data.updateCount(type, 1)
+		local counts = data.typeCounts
+		if counts ~= nil and counts[id] ~= nil then
+			data.unitCount += 1
+			counts[id] += 1
+		else
+			data:updateCount(type_, 1)
+		end
+		local payloads = unit.payloads
+		if payloads ~= nil and payloads.size ~= 0 then
+			self:countPayloads(unit)
+		end
+	end
+
+	if trees and not late then
+		-- data:tree():insert(unit) for each, where upstream counts it
+		for _, data in datas do
+			if data.units.size > 0 then
+				QuadTree.sized.insertAll(data:tree(), data.units)
+			end
+		end
 	end
 
 	if strange then
@@ -475,7 +530,7 @@ local function countLate(self: Teams, at: number)
 	for i = 1, self.present.size do
 		local data = self.present.items[i]
 		putAside(data)
-		data.treeWaits = true
+		data.treeWaits, data.looks = true, 0
 	end
 end
 
@@ -540,6 +595,8 @@ function TeamData.new(team: any): any
 		unitTree = nil,
 		-- Whether the tree is still to be filled with `units`, and the one that will be. On a server where they were as they were counted.
 		treeWaits = false,
+		-- On a client in a server's game, how often it was looked through in place of that since. Nil elsewhere.
+		looks = nil,
 		spareTree = nil,
 		xs = nil,
 		ys = nil,
@@ -739,10 +796,7 @@ end
 local function insertNoted(self: TeamData, tree: any)
 	tree:clear()
 	swap(self)
-	local items = self.units.items
-	for i = 1, self.units.size do
-		tree:insert(items[i])
-	end
+	QuadTree.sized.insertAll(tree, self.units)
 	swap(self)
 end
 
@@ -778,6 +832,29 @@ function TeamData.listed(self: TeamData, x: number, y: number, right: number, to
 				else
 					out:add(unit)
 				end
+			end
+		end
+	end
+	return true
+end
+
+-- tree():intersect(x, y, width, height, cons) for a client in a server's game, in no order: from the list of units, as long as few ask. False if
+-- the tree has to tell. Whom a turret there aims at shows no more than what the server decided.
+function TeamData.look(self: TeamData, x: number, y: number, width: number, height: number, cons: (any) -> ()): boolean
+	local looks = self.looks
+	if looks == nil or not self.treeWaits or looks >= Teams.LOOKS then
+		return false
+	end
+	self.looks = looks + 1
+	local units = self.units
+	local items, right, top = units.items, x + width, y + height
+	for i = 1, units.size do
+		local unit = items[i]
+		local at, half = unit.x, unit.hitSize / 2
+		if at - half < right and at + half > x then
+			at = unit.y
+			if at - half < top and at + half > y then
+				cons(unit)
 			end
 		end
 	end

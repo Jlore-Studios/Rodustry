@@ -90,10 +90,10 @@ end
 
 export type Busy = { list: any, renderer: any, world: World.World, close: () -> () }
 
--- The game, with units: count of each side. width and height are the screen's, in pixels.
-function busyworld.new(count: number, width: number, height: number, rules: { [string]: any }?): Busy
+-- The game, with units: count of each side. width and height are the screen's, in pixels. given: another map than its own.
+function busyworld.new(count: number, width: number, height: number, rules: { [string]: any }?, given: any?): Busy
 	local world = World.create({
-		map = map(),
+		map = given or map(),
 		rules = rules or { waveTimer = false },
 		seed = 7,
 	})
@@ -110,6 +110,10 @@ function busyworld.new(count: number, width: number, height: number, rules: { [s
 		ui = Vars.ui,
 	}
 	Core.atlas = Sprites.atlas()
+	if given ~= nil then
+		-- The content knows by it what sprites it hasn't found, and doesn't draw those.
+		Core.atlas.error = Core.atlas:find("error")
+	end
 	local list = DrawList.new()
 	Core.batch = list
 	-- The rest of it is the server's: how long a frame is.

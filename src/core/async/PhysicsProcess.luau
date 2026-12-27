@@ -28,7 +28,7 @@ local Vec2 = require("../arc/math/geom/Vec2")
 
 -- Num.f32, which the compiler inlines only from its own module.
 local function f32(x: number): number
-	return vector.create(x, 0, 0).x
+	return vector.create(x, 0).x
 end
 
 local PhysicsProcess = {}
@@ -42,6 +42,11 @@ PhysicsProcess.layerGround = 0
 PhysicsProcess.layerLegs = 1
 PhysicsProcess.layerFlying = 2
 PhysicsProcess.layerUnderwater = 3
+local GROUND, LEGS, FLYING = 0, 1, 2
+-- UnitComp.isGrounded's 0.001f
+local GROUNDED = f32(0.001)
+-- UnitComp.collisionLayer, once it is loaded
+local plainLayer: any = nil
 
 local maxPhysicsTime = 0
 
@@ -254,6 +259,8 @@ type Fields = {
 	-- On a client: the largest radius of a body, and how often begin() did nothing since it last did something.
 	largest: number,
 	idled: number,
+	-- And where the ref of its own unit was last.
+	own: number,
 }
 
 export type PhysicsProcess = typeof(setmetatable({} :: Fields, PhysicsProcess))
@@ -263,7 +270,14 @@ PhysicsProcess.end_ = AsyncProcess.end_
 
 function PhysicsProcess.new(): PhysicsProcess
 	return setmetatable(
-		{ physics = nil, refs = Seq.new(false, 20), pendingAdds = Seq.new(false, 20), largest = 0, idled = 0 } :: Fields,
+		{
+			physics = nil,
+			refs = Seq.new(false, 20),
+			pendingAdds = Seq.new(false, 20),
+			largest = 0,
+			idled = 0,
+			own = 0,
+		} :: Fields,
 		PhysicsProcess
 	)
 end
@@ -297,34 +311,57 @@ end
 -- How many times a client's begin() may do nothing in a row: then it lets go of the units that are gone.
 local IDLE = 60
 
+-- Where the ref of the player's own unit is, or 0 if it has none. It is mostly where it was.
+local function ownPlace(self: PhysicsProcess): number
+	local items, size, own = self.refs.items, self.refs.size, self.own
+	if own > 0 and own <= size then
+		local entity = items[own].entity
+		if entity:isLocal() and entity:isAdded() then
+			return own
+		end
+	end
+	local player = vars().player
+	for i = 1, size do
+		local entity = items[i].entity
+		-- EntityComp.isLocal, which costs more to ask of each
+		if entity.controller == player and entity:isLocal() and entity:isAdded() then
+			self.own = i
+			return i
+		end
+	end
+	return 0
+end
+
 -- Whether begin() would change nothing on a client: only a body of its own moves there, and only if another one of its layer overlaps it.
 local function untouched(self: PhysicsProcess): boolean
-	local refs = self.refs
 	if self.idled >= IDLE then
 		return false
 	end
-	for i = 1, refs.size do
-		local ref = refs.items[i]
-		local own = ref.entity
-		if own:isLocal() then
-			local body, layer = ref.body, own:collisionLayer()
-			-- pushed in the last step, which moves it in this one
-			if body.x ~= ref.startX or body.y ~= ref.startY then
-				return false
-			end
-			-- a little more than two bodies that touch are apart
-			local x, y, reach = own.x, own.y, body.radius + self.largest + 1
-			for k = 1, refs.size do
-				local other = refs.items[k].entity
-				if
-					math.abs(other.x - x) < reach
-					and math.abs(other.y - y) < reach
-					and k ~= i
-					and other:collisionLayer() == layer
-				then
-					return false
-				end
-			end
+	local place = ownPlace(self)
+	if place == 0 then
+		return true
+	end
+	local items = self.refs.items
+	local ref = items[place]
+	local own, body = ref.entity, ref.body
+	-- pushed in the last step, which moves it in this one
+	if body.x ~= ref.startX or body.y ~= ref.startY then
+		return false
+	end
+	local layer = own:collisionLayer()
+	-- a little more than two bodies that touch are apart
+	local x, y, reach = own.x, own.y, body.radius + self.largest + 1
+	for k = 1, self.refs.size do
+		local other = items[k].entity
+		local dx = other.x - x
+		if
+			dx < reach
+			and dx > -reach
+			and math.abs(other.y - y) < reach
+			and k ~= place
+			and other:collisionLayer() == layer
+		then
+			return false
 		end
 	end
 	return true
@@ -358,25 +395,48 @@ function PhysicsProcess.begin(self: PhysicsProcess)
 	end
 	pendingAdds:clear()
 
+	-- Whether one is gone or in another layer. If not, all that the second loop does is done in the first: nobody's move moves another.
+	local changed = false
+	local items = refs.items
+	if plainLayer == nil then
+		plainLayer = (require :: any)("../entities/comp/UnitComp").collisionLayer
+	end
 	-- move entities
 	for i = 1, refs.size do
-		local ref = refs.items[i]
+		local ref = items[i]
 		-- move by delta
-		local body = ref.body
-		local dx, dy = f32(body.x - ref.startX), f32(body.y - ref.startY)
+		local body, entity = ref.body, ref.entity
+		local dx, dy = body.x - ref.startX, body.y - ref.startY
 		-- Those that nobody pushed don't move. On a server that would still make a float of a place, and 0 of -0.
 		if dx ~= 0 or dy ~= 0 then
-			ref.entity:move(dx, dy)
+			entity:move(f32(dx), f32(dy))
 		elseif isLocal then
-			local entity = ref.entity
 			local x, y = entity.x, entity.y
 			if x == 0 or y == 0 or f32(x) ~= x or f32(y) ~= y then
 				entity:move(dx, dy)
 			end
 		end
+		local layer
+		if entity.collisionLayer == plainLayer then
+			-- UnitComp's, in place
+			local type_ = entity.type
+			layer = if type_.allowLegStep and type_.legPhysicsLayer
+				then LEGS
+				elseif entity.elevation < GROUNDED then GROUND
+				else FLYING
+		else
+			layer = entity:collisionLayer()
+		end
+		if changed or layer ~= ref.lastLayer or not entity:isAdded() then
+			changed = true
+		else
+			local x, y = entity.x, entity.y
+			body.x, ref.startX, body.y, ref.startY = x, x, y, y
+			body.local_ = isLocal or entity:isLocal()
+		end
 	end
 
-	local i = 0
+	local i = if changed then 0 else refs.size
 	while i < refs.size do
 		local ref = refs.items[i + 1]
 		local entity, body = ref.entity, ref.body

@@ -119,6 +119,82 @@ local tests = {
 		assert.equal(one.TimePosition, 0)
 	end,
 
+	["a sound that plays again makes nothing anew, and is told only what is another than it was"] = function()
+		local world = host.new()
+		local heard = sounds.use(world, { [CLICK] = 0.5 })
+		world.workspace = roblox.Instance.new("Folder")
+		local speakers = world.load("roblox/client/audio/Speakers").new()
+		local one = speakers:start(CLICK, 1, 0.5, 1, 0.3, false, false)
+		local sound, point = one.sound, one.point
+		local told: { string } = {}
+		local meta = getmetatable(sound)
+		local write = meta.__newindex
+		meta.__newindex = function(self: any, name: string, value: any)
+			table.insert(told, name)
+			write(self, name, value)
+		end
+		speakers:setVolume(one, 0.5)
+		speakers:setPitch(one, 1)
+		speakers:setLoop(one, false)
+		assert.equal(told, {})
+		speakers:stop(one)
+		assert.equal(#heard.playing(), 0)
+		assert.equal(point.Parent, nil)
+		-- As it was, on the other side.
+		local again = speakers:start(CLICK, 1, 0.5, 1, -1, false, false)
+		assert.equal({ again.sound == sound, again.point == point }, { true, true })
+		assert.equal(told, { "TimePosition" })
+		assert.near(point.Position.X, -10, 1e-4)
+		assert.equal(point.Parent.CFrame, heard.listener)
+		assert.equal(sound.Parent, point)
+		assert.equal(sound.IsPlaying, true)
+		speakers:stop(again)
+		-- Another in everything, and flat.
+		table.clear(told)
+		local flat = speakers:start(CLICK, 2, 0.25, 2, 0, true, false)
+		table.sort(told)
+		assert.equal(told, { "Looped", "Parent", "PlaybackSpeed", "SoundGroup", "TimePosition", "Volume" })
+		assert.equal({ sound.Volume, sound.PlaybackSpeed, sound.Looped }, { 0.25, 2, true })
+		assert.equal(sound.SoundGroup.Name, "Rodustry2")
+		assert.equal(sound.Parent, heard.service)
+		-- A flat one that goes to a side, and the same side after it was flat again.
+		speakers:setPan(flat, -1)
+		assert.near(sound.Parent.Position.X, -10, 1e-4)
+		speakers:stop(flat)
+		speakers:stop(speakers:start(CLICK, 2, 0.25, 2, 0, true, false))
+		assert.equal(sound.Parent, nil)
+		speakers:start(CLICK, 2, 0.25, 2, -1, true, false)
+		assert.near(sound.Parent.Position.X, -10, 1e-4)
+		assert.equal(#heard.made, 1)
+	end,
+
+	["a filter that stays as it is isn't told again, and one whose numbers change is"] = function()
+		local world = host.new()
+		sounds.use(world, {})
+		local speakers = world.load("roblox/client/audio/Speakers").new()
+		local filter = { kind = "biquad", params = { 0, 500, 1 } }
+		speakers:setBusFilter(1, 0, filter, 1)
+		local shown = speakers.effects["1 0"].shown
+		local high = shown.HighGain
+		assert.truthy(high < -40)
+		-- Whoever tells it the same writes over this.
+		shown.HighGain = 3
+		speakers:setBusFilter(1, 0, filter, 1)
+		assert.equal(shown.HighGain, 3)
+		speakers:setBusFilter(1, 0, filter, 0.5)
+		assert.truthy(shown.HighGain < -5 and shown.HighGain > high)
+		filter.params[2] = 5000
+		local before = shown.MidGain
+		speakers:setBusFilter(1, 0, filter, 0.5)
+		assert.truthy(shown.MidGain > before)
+		speakers:setBusFilter(1, 0, filter, 0)
+		assert.equal(shown.Enabled, false)
+		speakers:setBusFilter(1, 0, nil, 0)
+		assert.equal(speakers.effects["1 0"], nil)
+		speakers:setBusFilter(1, 0, filter, 0)
+		assert.truthy(speakers.effects["1 0"].shown ~= shown)
+	end,
+
 	["more Sounds than may wait are let go"] = function()
 		local set = setup()
 		local click = set.load(Sound, "sounds/block/click.ogg")

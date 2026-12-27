@@ -28,20 +28,32 @@
 -- tests/view/Pictures.spec.luau draws every unit of the content both ways. Whatever a unit's drawing comes to read has to be in one of
 -- those lists, or that spec fails.
 local Ability = require("../core/entities/abilities/Ability") :: any
+local Arrivals = require("./Arrivals")
 local Core = require("../core/arc/Core") :: any
+local Bodies = require("./Bodies")
 local Draw = require("../core/arc/graphics/g2d/Draw") :: any
 local DrawList = require("./DrawList") :: any
 local Layer = require("../core/graphics/Layer") :: any
 local Mathf = require("../core/arc/math/Mathf")
 local Num = require("../core/java/Num")
+local Reach = require("./Reach")
+local Rect = require("../core/arc/math/geom/Rect") :: any
 local StatusEffect = require("../core/type/StatusEffect") :: any
+local Rough = require("./Rough")
+local Strides = require("./Strides")
+local Team = require("../core/game/Team") :: any
+local Time = require("../core/arc/util/Time") :: any
+local Treads = require("./Treads")
 local UnitType = require("../core/type/UnitType") :: any
 local Vars = require("../core/Vars") :: any
 local Vec2 = require("../core/arc/math/geom/Vec2") :: any
 local Weapon = require("../core/type/Weapon") :: any
+local Wholes = require("./Wholes") :: any
 
 local f32 = Num.f32
-local readf32, writef32, readu8 = buffer.readf32, buffer.writef32, buffer.readu8
+local readf32, writef32, readu8, readu32 = buffer.readf32, buffer.writef32, buffer.readu8, buffer.readu32
+local floor, ceil, max, min, sin, cos, rad = math.floor, math.ceil, math.max, math.min, math.sin, math.cos, math.rad
+local TURN = math.pi * 2
 
 local Pictures = {}
 Pictures.__index = Pictures
@@ -83,6 +95,46 @@ type Kind = {
 	plain: boolean,
 	-- The textures of the cells, its own and its weapons'.
 	cells: { [any]: boolean },
+}
+
+-- The units of a type and a team that a picture draws in one loop (join, spread), and what of them is the same for all in this picture.
+type Crowd = {
+	kind: any,
+	team: any,
+	-- The picture that it was last looked at in, and whether there can be one in it.
+	picture: number,
+	able: boolean,
+	count: number,
+	units: { any },
+	-- Whose each is, by DrawList.own's numbers.
+	owners: { number },
+	components: any,
+	-- Whether they may have something to build, or a payload, and whether they are mechs, or insects.
+	plans: boolean,
+	payloads: boolean,
+	mech: boolean,
+	-- Whether they fly. Only those that are to be one sprite each (Wholes) are a crowd then, and which those are. How many there were in view.
+	flies: boolean,
+	whole: any,
+	seen: number,
+	-- Whether each gives light.
+	lit: boolean,
+	-- The unit that is pointed at.
+	selected: any,
+	player: any,
+	-- Where one may be to be seen.
+	left: number,
+	bottom: number,
+	right: number,
+	top: number,
+	-- And how much further out one is that upstream doesn't draw either: beyond its clip size.
+	beyond: number,
+	tiles: any,
+	wide: number,
+	high: number,
+	-- What Strides and Bodies know of them.
+	strides: any,
+	bodies: any,
 }
 
 -- What is kept of a unit, in its field `pictured`: what its sprites were made of when they were drawn last, and the pictures of
@@ -134,6 +186,13 @@ export type Pictures = typeof(setmetatable(
 		strides: any,
 		-- What has the bodies of a crowd as one sprite each (Bodies.new), if a host gave it.
 		bodies: any,
+		-- What has each unit of a large crowd as one sprite (Wholes.new), if a host gave it.
+		wholes: any,
+		-- By type and team, and those of this picture that have someone.
+		crowds: { [any]: { [any]: Crowd } },
+		gathered: { Crowd },
+		-- How many units that fly this picture has so far.
+		soaring: number,
 	},
 	Pictures
 ))
@@ -163,14 +222,30 @@ local DRAWS = {
 }
 
 -- The records of any picture, in order, from 0, and nothing, for what none of them has.
+-- How many times as far off as a unit its shadow may be (Wholes).
+local SLACK = 3
 local numbers: { number } = {}
 local NONE = table.freeze({})
 
 local sway = Vec2.new()
+local view = Rect.new()
 
 function Pictures.new(): Pictures
 	return setmetatable(
-		{ atlas = nil, scale = 0, kinds = {}, epoch = 0, unit = nil, requests = 0, strides = nil, bodies = nil } :: any,
+		{
+			atlas = nil,
+			scale = 0,
+			kinds = {},
+			epoch = 0,
+			unit = nil,
+			requests = 0,
+			strides = nil,
+			bodies = nil,
+			wholes = nil,
+			crowds = {},
+			gathered = {},
+			soaring = 0,
+		} :: any,
 		Pictures
 	)
 end
@@ -244,6 +319,14 @@ local function kindOf(self: Pictures, kind: any): Kind
 	end
 	known.plain = true
 	return known
+end
+
+-- The textures of the cells of a type whose bodies can be cells of a sheet in a crowd (Bodies), or nil.
+function Pictures.cellsOf(kind: any): { [any]: boolean }?
+	local known = kindOf({ kinds = {} } :: any, kind)
+	-- The engines of one on the ground don't run (runs).
+	local rests = not kind.flying and (kind.engines.size == 0 or kind.useEngineElevation)
+	return if known.plain and rests then known.cells else nil
 end
 
 -- The components that a unit may have which draw nothing by themselves, or what this file knows.
@@ -409,8 +492,8 @@ local function wet(unit: any): any
 	if not unit.components.MechComp or unit:isFlying() then
 		return nil
 	end
-	local floor = unit:floorOn()
-	return if floor.isLiquid then floor else nil
+	local on = unit:floorOn()
+	return if on.isLiquid then on else nil
 end
 
 local function noteUnder(kept: Kept, unit: any)
@@ -742,16 +825,636 @@ local function drawCell(self: Pictures, list: any, unit: any, sheet: any)
 	Draw.reset()
 end
 
--- DrawList.own, before a unit draws itself: whether the list has all of it already. If not, take() has to come after it.
-function Pictures.again(self: Pictures, list: any, unit: any): boolean
-	self.unit = nil
+-- Whether one of a unit's statuses draws something.
+local function marked(unit: any): boolean
+	for _, entry in unit.statuses do
+		if entry.effect.draw ~= StatusEffect.draw then
+			return true
+		end
+	end
+	return false
+end
+
+-- controller.components ~= nil, by its class: an AI has none, which takes a look at each class that it comes from.
+local composed: { [any]: boolean } = {}
+local function hasComponents(controller: any): boolean
+	local class = getmetatable(controller)
+	if class == nil then
+		return controller.components ~= nil
+	end
+	local has = composed[class]
+	if has == nil then
+		has = controller.components ~= nil
+		composed[class] = has
+	end
+	return has
+end
+
+local function newCrowd(kind: any, team: any): Crowd
+	return {
+		kind = kind,
+		team = team,
+		picture = -1,
+		able = false,
+		count = 0,
+		units = {},
+		owners = {},
+		components = nil,
+		plans = false,
+		payloads = false,
+		mech = false,
+		flies = false,
+		whole = nil,
+		seen = 0,
+		lit = false,
+		selected = nil,
+		player = nil,
+		left = 0,
+		bottom = 0,
+		right = 0,
+		top = 0,
+		beyond = 0,
+		tiles = nil,
+		wide = 0,
+		high = 0,
+		strides = nil,
+		bodies = nil,
+	}
+end
+
+-- Finds out whether a type's units in a team can be a crowd in this picture, which begins, as far as that is the same for all of them. It is
+-- asked again for each picture, so nothing here can be out of date.
+local function look(self: Pictures, crowd: Crowd, unit: any)
+	crowd.picture, crowd.able, crowd.count = self.bodies.picture, false, 0
+	local seen = crowd.seen
+	crowd.flies, crowd.whole, crowd.seen = false, nil, 0
+	-- Of a picture that never came to its end.
+	table.clear(crowd.units)
+	local kind, team = crowd.kind, crowd.team
+	local rules, player, renderer = Vars.state.rules, Vars.player, Vars.renderer
+	local known = self.kinds[kind]
+	if
+		known == nil
+		or not known.plain
+		or self.atlas ~= Core.atlas
+		or self.scale ~= Draw.sclField
+		or (rules.fog and team ~= player.team)
+		or not kind.healFlash
+		or kind.sway ~= UnitType.sway
+		or kind.bodyLayer ~= UnitType.bodyLayer
+		or not (classes[unit.components] or plainClass(unit.components))
+	then
+		return
+	end
+	local components = unit.components
+	local mech, insect = components.MechComp == true, unit.legs ~= nil
+	if (mech and insect) or components.TankComp or (kind.engines.size > 0 and not kind.useEngineElevation) then
+		return
+	end
+	local reach = Reach.of(kind)
+	if reach == nil then
+		return
+	end
+	local far = reach
+	if not mech and not insect then
+		if not kind.flying or self.wholes == nil then
+			return
+		end
+		local whole = self.wholes:crowd(kind, team, "flier", nil, self.bodies:known(kind, team), seen)
+		crowd.flies, crowd.whole, crowd.able = true, whole, whole ~= nil
+		if whole ~= nil then
+			-- And its shadow.
+			far = math.max(far, whole.sheet.reach * 1.5 + 20)
+		end
+	else
+		local bodies = self.bodies:crowd(kind, team)
+		local strides = if bodies ~= nil then self.strides:crowd(kind, insect) else nil
+		if strides == nil then
+			return
+		end
+		crowd.able, crowd.mech, crowd.bodies, crowd.strides = true, mech, bodies, strides
+		far = math.max(far, strides.sheet.reach * 1.5)
+	end
+	crowd.components = components
+	crowd.plans, crowd.payloads = components.BuilderComp == true, components.PayloadComp == true
+	local overlays = if renderer ~= nil then renderer.overlays else nil
+	crowd.selected = if overlays ~= nil and overlays.unitFade > 0.001 then overlays.lastSelect else nil
+	crowd.player = player
+	crowd.lit = rules.lighting and rules.unitLight and kind.lightRadius > 0
+	Core.camera:bounds(view)
+	crowd.left, crowd.bottom = view.x - far, view.y - far
+	crowd.right, crowd.top = view.x + view.width + far, view.y + view.height + far
+	crowd.beyond = math.max(0, kind.clipSize / 2 - far)
+	local tiles = Vars.world.tiles
+	crowd.tiles, crowd.wide, crowd.high = tiles.array, tiles.width, tiles.height
+	table.insert(self.gathered, crowd)
+end
+
+-- DrawList.own, before anything else is asked of a unit: whether it is one of a crowd, of which each looks like all others of its type and team but
+-- for its place and turns, its step, its recoil, its health and a hit's flash. Those are drawn together, once all are known (spread), or not at all if
+-- they are out of view. It says of the same units as `again` that they are a cell, where it is sure; whatever is another way `again` looks at.
+function Pictures.join(self: Pictures, list: any, unit: any): boolean
+	local kind, team, bodies = unit.type, unit.team, self.bodies
+	if bodies == nil or self.strides == nil then
+		return false
+	end
+	local ofTeams = self.crowds[kind]
+	local crowd: Crowd? = if ofTeams ~= nil then ofTeams[team] else nil
+	if crowd == nil or crowd.picture ~= bodies.picture then
+		if crowd == nil then
+			if ofTeams == nil then
+				ofTeams = {}
+				self.crowds[kind] = ofTeams
+			end
+			crowd = newCrowd(kind, team)
+			ofTeams[team] = crowd :: Crowd
+		end
+		look(self, crowd :: Crowd, unit)
+	end
+	local its = crowd :: Crowd
+	local x, y, flies = unit.x, unit.y, its.flies
+	if flies and x >= its.left and x <= its.right and y >= its.bottom and y <= its.top then
+		its.seen += 1
+		self.soaring += 1
+	end
+	if not its.able then
+		return false
+	end
+	local beyond = its.beyond
+	if
+		(x < its.left - beyond or x > its.right + beyond or y < its.bottom - beyond or y > its.top + beyond)
+		and unit.mineTile == nil
+		and not its.lit
+		and not (its.plans and unit.plans.size > 0)
+	then
+		-- Nothing of it is seen, whatever it has to show. One that builds or mines has a beam that reaches further, and so may a light.
+		return true
+	end
+	local controller = unit.controller
+	if
+		unit.dead
+		or not unit.added
+		or unit.components ~= its.components
+		or unit.elevation ~= (if flies then 1 else 0)
+		or unit.shieldAlpha > 0
+		or unit.itemTime > 0.01
+		or unit.drownTime > 0
+		or unit.lastActive ~= nil
+		or unit.mineTile ~= nil
+		or rawget(unit, "draw") ~= nil
+		or unit == its.selected
+		or (controller ~= nil and (controller == its.player or hasComponents(controller)))
+		or (its.plans and unit.plans.size > 0)
+		or (its.payloads and unit.payloads.size > 0)
+		or (unit.statuses.size > 0 and marked(unit))
+	then
+		return false
+	end
+	if flies then
+		-- Those that go over to it aren't all there yet (Wholes.STEP).
+		if unit.hitTime > 0 or unit.healTime > 0 or unit.id % 16 >= its.whole.share * 16 then
+			return false
+		end
+	elseif its.mech then
+		-- On what is liquid its legs have the floor's color.
+		local column, row = floor(x / 8 + 0.5), floor(y / 8 + 0.5)
+		if column >= 0 and row >= 0 and column < its.wide and row < its.high then
+			local tile = its.tiles[row * its.wide + column + 1]
+			if tile ~= nil and tile.floorField.isLiquid then
+				return false
+			end
+		end
+	end
+	if x < its.left or x > its.right or y < its.bottom or y > its.top then
+		-- Out of view. Its light may not be, which DrawList.sees knows.
+		return not its.lit
+	elseif x ~= x or y ~= y then
+		return false
+	end
+	local n, owned = its.count + 1, list.owned + 1
+	its.count, its.units[n], its.owners[n] = n, unit, owned
+	list.owned, list.entities[owned], list.entityX[owned], list.entityY[owned] = owned, unit, x, y
+	if unit.pictured ~= nil then
+		-- What was kept of it isn't looked after meanwhile.
+		unit.pictured = nil
+	end
+	return true
+end
+
+-- What is known of a type, with the sprites that there are now.
+local function knownOf(self: Pictures, kind: any): Kind
 	if self.atlas ~= Core.atlas or self.scale ~= Draw.sclField then
 		-- Other sprites: nothing that was kept is right.
 		self.atlas, self.scale, self.kinds = Core.atlas, Draw.sclField, {}
 		self.epoch += 1
 	end
+	return self.kinds[kind] or kindOf(self, kind)
+end
+
+-- One of many that nobody has shown yet, in place of itself: its icon, until its sheets are there (Arrivals). Whether it did; if not, it draws itself.
+local function stand(self: Pictures, list: any, unit: any): boolean
 	local kind = unit.type
-	local known = self.kinds[kind] or kindOf(self, kind)
+	if not kind.fullIcon:found() or unit:isPlayer() or (unit.statuses.size > 0 and (unit:isBoss() or marked(unit))) then
+		return false
+	elseif unit:inFogTo(Vars.player.team) or (DrawList.sees ~= nil and not DrawList.sees(unit)) then
+		return true
+	end
+	local components, known = unit.components, knownOf(self, kind)
+	local insect = components.LegsComp == true
+	local waits = false
+	if known.plain and (insect or components.MechComp) and not kind.flying then
+		local body, legs = self.bodies:awaits(kind, unit.team), self.strides:awaits(kind, insect)
+		if body and legs and Arrivals.changes() then
+			Arrivals.changed()
+			return false
+		end
+		waits = body ~= nil and legs ~= nil
+	end
+	if not Arrivals.stands(unit, waits) then
+		return false
+	end
+	if waits then
+		-- They are made as if it drew itself.
+		self.bodies:of(unit, known.cells)
+		self.strides:of(unit)
+		if insect then
+			Treads.sheeted(unit)
+		end
+	end
+	local owned = list.owned + 1
+	list.owned, list.owner = owned, owned
+	list.entities[owned], list.entityX[owned], list.entityY[owned] = unit, unit.x, unit.y
+	Draw.z(kind:bodyLayer(unit))
+	kind:applyColor(unit)
+	Draw.rect(kind.fullIcon, unit.x, unit.y, unit.rotation - 90)
+	Draw.reset()
+	if kind.drawCell and (unit.team ~= Team.sharded or unit:damaged()) and kind.cellRegion:found() then
+		-- An icon has the cell in the color of sharded. Whose a unit is has to be seen.
+		kind:drawUnitCell(unit)
+	end
+	list.owner = 0
+	return true
+end
+
+-- Those of a picture that are new.
+local news: { any } = {}
+
+-- EntityGroup.draw for what a client draws: those of a crowd have no box to ask for first. Any other is drawn as there, if its box is in view.
+function Pictures.group(group: any, draw: (any) -> ())
+	local list = Core.batch
+	local pictures = list.pictures
+	if not list.filed or pictures == nil or not list.sort or list.flushing or pictures.bodies == nil then
+		group:draw(draw)
+		return
+	end
+	local viewport = group.viewport
+	Core.camera:bounds(viewport)
+	local left, bottom = viewport.x, viewport.y
+	local right, top = left + viewport.width, bottom + viewport.height
+	local array, rests, count = group.array, DrawList.rests, 0
+	local most = if pictures.strides ~= nil then Arrivals.begin() else nil
+	table.clear(news)
+	local some = Arrivals.some()
+	group.indexField = 0
+	while group.indexField < array.size do
+		local item = array.items[group.indexField + 1]
+		local unit = item.mounts ~= nil
+		if unit then
+			count += 1
+			if count % 16 == 0 and rests ~= nil then
+				rests()
+			end
+			local stood = some and Arrivals.of(item) == false
+			if (not stood or Arrivals.changes()) and pictures:join(list, item) then
+				if stood then
+					Arrivals.changed()
+				end
+				Arrivals.note(item)
+				group.indexField += 1
+				continue
+			end
+			list.asked = item
+		end
+		local half, x, y = item:clipSize() / 2, item.x, item.y
+		if x + half > left and x - half < right and y + half > bottom and y - half < top then
+			local was = if unit then Arrivals.of(item) else true
+			if was == nil and most ~= nil then
+				table.insert(news, item)
+			elseif was ~= false or not stand(pictures, list, item) then
+				if unit then
+					Arrivals.note(item)
+				end
+				draw(item)
+			end
+		end
+		group.indexField += 1
+	end
+	local many = #news > (most or 0)
+	for i, unit in news do
+		if i % 16 == 0 and rests ~= nil then
+			rests()
+		end
+		list.asked = unit
+		if not many or not stand(pictures, list, unit) then
+			Arrivals.note(unit)
+			draw(unit)
+		end
+	end
+	table.clear(news)
+	list.asked = nil
+end
+
+-- The arrays of a file, with room for cells of a sheet.
+local function open(list: any, z: number, sheet: any): any
+	local file = list:file(layered(z))
+	local reach = sheet.reach
+	DrawList.run(file, sheet.regions[1].texture, reach * 2, reach * 2, sheet.radius)
+	return file
+end
+
+-- Draws all of a crowd, as drawCell does one.
+local function drawCrowd(list: any, crowd: Crowd)
+	local kind, units, owners, count, mech = crowd.kind, crowd.units, crowd.owners, crowd.count, crowd.mech
+	local strides, bodies = crowd.strides, crowd.bodies
+	strides.count += count
+	bodies.count += count
+	local z = kind:bodyLayer(units[1])
+	if kind.shadowElevation > 0 then
+		Draw.z(shadowOf(z))
+		for i = 1, count do
+			list.owner = owners[i]
+			kind:drawShadow(units[i])
+		end
+		list.owner = 0
+	end
+
+	local under, over = open(list, f32(z - F_002), strides.sheet), open(list, z, bodies.sheet)
+	local steps, cells = strides.sheet.regions, bodies.sheet.regions
+	local STEPS, KINDS, period = Strides.STEPS, Bodies.KINDS, strides.period
+	local underCells, underX, underY, underTurns = under.regions, under.xs, under.ys, under.turns
+	local underColors, underOwners, n = under.colors, under.owners, under.count
+	local overCells, overX, overY, overTurns = over.regions, over.xs, over.ys, over.turns
+	local overColors, overOwners, m = over.colors, over.owners, over.count
+	-- A mech's sway (UnitType.sway): walkExtend goes from 0 to 4 in four strides.
+	local side, front = kind.mechSideSway, kind.mechFrontSway
+	local round = kind.mechStride * 4
+	local sways = mech and (side ~= 0 or front ~= 0)
+	local places: { number } = bodies.levels
+	local moves = false
+	for _, places_ in places do
+		moves = moves or places_ > 1
+	end
+	local now, plain, lit = Time.time, DrawList.PLAIN, crowd.lit
+	for i = 1, count do
+		local unit, owner = units[i], owners[i]
+		local x, y, base = unit.x, unit.y, unit.baseRotation
+		local walked = if mech then unit.walkTime else unit.totalLength
+		if not mech then
+			Treads.sheeted(unit)
+		end
+		n += 1
+		underCells[n] = steps[min(floor(walked % period / period * STEPS), STEPS - 1) + 1]
+		underX[n], underY[n], underTurns[n], underColors[n], underOwners[n] = x, y, base - 90, plain, owner
+
+		if sways then
+			local along = walked % round / round * TURN
+			local angle = rad(base)
+			local c, s = cos(angle), sin(angle)
+			local aside, ahead = sin(along) * side, sin(along * 2) * front
+			x -= s * aside + c * ahead
+			y += c * aside - s * ahead
+		end
+		if lit then
+			-- From where the body is, as UnitType.draw has it.
+			unit.x, unit.y = x, y
+			kind:drawLight(unit)
+			unit.x, unit.y = underX[n], underY[n]
+		end
+		local first = 1
+		if moves then
+			local times = KINDS
+			for k, mount in unit.mounts do
+				local most = places[k]
+				if most > 1 then
+					local far = mount.recoil
+					if far > 0 then
+						local pow = mount.weapon.recoilPow
+						if pow ~= 1 then
+							far = far ^ pow
+						end
+						first += min(most - 1, floor(far * (most - 1) + 0.5)) * times
+					end
+					times *= most
+				end
+			end
+		end
+		local turn = unit.rotation - 90
+		m += 1
+		overCells[m], overX[m], overY[m], overTurns[m] = cells[first], x, y, turn
+		overColors[m], overOwners[m] = plain, owner
+		if unit.hitTime > 0 or unit.healTime > 0 then
+			kind:applyColor(unit)
+			writef32(bits, 0, Core.batch.mixColorPacked)
+			m += 1
+			overCells[m], overX[m], overY[m], overTurns[m] = cells[first + 2], x, y, turn
+			overColors[m], overOwners[m] = readu32(bits, 0), owner
+			Draw.reset()
+		end
+		local health = unit.health / unit.maxHealth
+		if health < 1 then
+			-- As UnitType.cellColor.
+			local rest = 1 - (if health < 0 then 0 else health)
+			local bright = 1 - rest + (sin(now / (max(5 - 5 * rest, 1) * 2)) + 1) * rest / 2
+			if bright < 1 then
+				-- Black, as clear as Color.toFloatBits has it.
+				m += 1
+				overCells[m], overX[m], overY[m], overTurns[m] = cells[first + 1], x, y, turn
+				overColors[m], overOwners[m] = floor((1 - bright) * 127.5) * 0x2000000, owner
+			end
+		end
+	end
+	under.count, over.count = n, m
+end
+
+-- The shadows that a crowd's units cast, each a sprite, for those that are one sprite each.
+local function drawCast(list: any, crowd: Crowd, its: any, z: number)
+	local kind, units, owners = crowd.kind, crowd.units, crowd.owners
+	local file = list:apart(shadowOf(z))
+	-- It is far below: who sees it come a little later.
+	file.slack = SLACK
+	local sheet, plain = its.sheet, DrawList.PLAIN
+	local shadow, reach = sheet.regions[#sheet.regions], sheet.reach
+	DrawList.run(file, shadow.texture, reach * 2, reach * 2, sheet.radius)
+	-- As UnitType.drawShadow has it.
+	local e = math.clamp(if crowd.flies then 1 else 0, kind.shadowElevation, 1) * kind.shadowElevationScl
+	local offX, offY = UnitType.shadowTX * e, UnitType.shadowTY * e
+	local tiles, wide, high = crowd.tiles, crowd.wide, crowd.high
+	local share, n = its.share * 16, file.count
+	for i = 1, crowd.count do
+		local unit = units[i]
+		if share < 16 and unit.id % 16 >= share then
+			continue
+		end
+		local x, y = unit.x + offX, unit.y + offY
+		local column, row = floor(x / 8 + 0.5), floor(y / 8 + 0.5)
+		local tile = if column >= 0
+				and row >= 0
+				and column < wide
+				and row < high
+			then tiles[row * wide + column + 1]
+			else nil
+		if tile ~= nil and tile.floorField.canShadow then
+			n += 1
+			file.regions[n], file.xs[n], file.ys[n], file.turns[n] = shadow, x, y, unit.rotation - 90
+			file.colors[n], file.owners[n] = plain, owners[i]
+		end
+	end
+	file.count = n
+end
+
+-- Draws all of a crowd with a sprite for each.
+local function drawWhole(list: any, crowd: Crowd, its: any)
+	local kind, units, owners, count, mech = crowd.kind, crowd.units, crowd.owners, crowd.count, crowd.mech
+	local strides, bodies = crowd.strides, crowd.bodies
+	local z = kind:bodyLayer(units[1])
+	if its.casts then
+		drawCast(list, crowd, its, z)
+	end
+	local file, over = list:apart(layered(z))
+	local sheet, flash = its.sheet, bodies.sheet
+	DrawList.run(file, sheet.regions[1].texture, sheet.reach * 2, sheet.reach * 2, sheet.radius)
+	local cells, xs, ys, turns = file.regions, file.xs, file.ys, file.turns
+	local colors, by, n = file.colors, file.owners, file.count
+	local regions, STEPS, TURNS, HURT = its.sheet.regions, Wholes.STEPS, Wholes.TURNS, Wholes.HURT
+	local span, period, plain, lit = its.span, strides.period, DrawList.PLAIN, crowd.lit
+	-- Those that go over to it aren't all there yet (Wholes.STEP).
+	local share, rest = its.share * 16, nil :: any
+	for i = 1, count do
+		local unit = units[i]
+		if share < 16 and unit.id % 16 >= share then
+			rest = rest or { units = {}, owners = {} }
+			table.insert(rest.units, unit)
+			table.insert(rest.owners, owners[i])
+			continue
+		end
+		local rotation = unit.rotation
+		local walked = if mech then unit.walkTime else unit.totalLength
+		if not mech then
+			Treads.sheeted(unit)
+		end
+		n += 1
+		cells[n] = regions[floor((rotation - unit.baseRotation) % span / span * TURNS + 0.5) % TURNS * STEPS + min(
+			floor(walked % period / period * STEPS),
+			STEPS - 1
+		) + 1]
+		xs[n], ys[n], turns[n], by[n] = unit.x, unit.y, rotation - 90, owners[i]
+		local health = unit.health / unit.maxHealth
+		colors[n] = if health >= 1 then plain else HURT[max(1, ceil(health * 4))]
+		if unit.hitTime > 0 or unit.healTime > 0 then
+			-- As drawCrowd has it, with the weapons at rest.
+			kind:applyColor(unit)
+			writef32(bits, 0, Core.batch.mixColorPacked)
+			DrawList.run(over, flash.regions[1].texture, flash.reach * 2, flash.reach * 2, flash.radius)
+			local m = over.count + 1
+			over.count = m
+			over.regions[m], over.xs[m], over.ys[m] = flash.regions[3], unit.x, unit.y
+			over.turns[m], over.colors[m], over.owners[m] = rotation - 90, readu32(bits, 0), owners[i]
+			Draw.reset()
+		end
+		if lit then
+			kind:drawLight(unit)
+		end
+	end
+	strides.count += n - file.count
+	bodies.count += n - file.count
+	file.count = n
+	if rest ~= nil then
+		local others = table.clone(crowd)
+		others.units, others.owners, others.count = rest.units, rest.owners, #rest.units
+		drawCrowd(list, others)
+	end
+end
+
+-- The same of those that fly.
+local function drawSoaring(list: any, crowd: Crowd, its: any)
+	local kind, units, owners, count = crowd.kind, crowd.units, crowd.owners, crowd.count
+	local z = kind:bodyLayer(units[1])
+	drawCast(list, crowd, its, z)
+	local file = list:apart(layered(z))
+	local sheet, HURT, plain, lit = its.sheet, Wholes.HURT, DrawList.PLAIN, crowd.lit
+	local body, reach = sheet.regions[1], sheet.reach
+	DrawList.run(file, body.texture, reach * 2, reach * 2, sheet.radius)
+	local n = file.count
+	for i = 1, count do
+		local unit = units[i]
+		n += 1
+		file.regions[n], file.xs[n], file.ys[n] = body, unit.x, unit.y
+		file.turns[n], file.owners[n] = unit.rotation - 90, owners[i]
+		local health = unit.health / unit.maxHealth
+		file.colors[n] = if health >= 1 then plain else HURT[max(1, ceil(health * 4))]
+		if lit then
+			kind:drawLight(unit)
+		end
+	end
+	file.count = n
+end
+
+local function before(one: Crowd, other: Crowd): boolean
+	if one.kind ~= other.kind then
+		return one.kind.id < other.kind.id
+	end
+	return one.team.id < other.team.id
+end
+
+-- Before the list sorts what it has: draws the crowds that `join` gathered.
+function Pictures.spread(self: Pictures, list: any)
+	local gathered = self.gathered
+	-- One that flies has as many sprites as two that walk.
+	Rough.counted += self.soaring * 2
+	self.soaring = 0
+	if #gathered == 0 then
+		return
+	end
+	for _, crowd in gathered do
+		if not crowd.flies then
+			Rough.counted += crowd.count
+		end
+	end
+	-- What lies on one layer lies as it did in the last picture, whoever was the first in this one.
+	table.sort(gathered, before)
+	local z = list.zField
+	for _, crowd in gathered do
+		if DrawList.rests ~= nil then
+			DrawList.rests()
+		end
+		if crowd.count > 0 then
+			local way = if crowd.flies then "flier" elseif crowd.mech then "mech" else "insect"
+			local its = crowd.whole
+			if its == nil and self.wholes ~= nil then
+				its = self.wholes:crowd(crowd.kind, crowd.team, way, crowd.strides, crowd.bodies, crowd.count)
+			end
+			if its == nil then
+				drawCrowd(list, crowd)
+			elseif crowd.flies then
+				drawSoaring(list, crowd, its)
+			else
+				drawWhole(list, crowd, its)
+			end
+			table.clear(crowd.units)
+			crowd.count = 0
+		end
+		-- Nobody joins what is drawn.
+		crowd.able, crowd.selected, crowd.player, crowd.tiles, crowd.whole = false, nil, nil, nil, nil
+	end
+	table.clear(gathered)
+	list:z(z)
+end
+
+-- DrawList.own, before a unit draws itself: whether the list has all of it already. If not, take() has to come after it.
+function Pictures.again(self: Pictures, list: any, unit: any): boolean
+	self.unit = nil
+	local kind = unit.type
+	local known = knownOf(self, kind)
 	if not known.plain or odd(unit) then
 		unit.pictured = nil
 		return false

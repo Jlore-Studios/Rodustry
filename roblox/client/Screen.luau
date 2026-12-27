@@ -11,13 +11,16 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Assets = require("./render/Assets")
 local Breaks = require("./Breaks")
 local Charts = require("./render/Charts")
+local Ease = require("./Ease")
 local Images = require("./render/Images")
 local Prints = require("./render/Prints")
 local Scene = require("./render/Scene")
 local ScreenBackend = require("./render/ScreenBackend")
+local ScreenDots = require("./render/ScreenDots")
 local Sheets = require("./render/Sheets")
 local SpriteFrame = require("./render/SpriteFrame")
 local Turns = require("./Turns")
+local Whites = require("./render/Whites")
 local clean = require("./clean")
 
 local rodustry = ReplicatedStorage:WaitForChild("Rodustry")
@@ -28,8 +31,10 @@ local Core = require(arc:WaitForChild("Core")) :: any
 local Events = require(arc:WaitForChild("Events")) :: any
 local EventType = require(core:WaitForChild("game"):WaitForChild("EventType")) :: any
 local Draw = require(arc:WaitForChild("graphics"):WaitForChild("g2d"):WaitForChild("Draw")) :: any
+local Dialog = require(arc:WaitForChild("scene"):WaitForChild("ui"):WaitForChild("Dialog")) :: any
 local DrawList = require(rodustry:WaitForChild("view"):WaitForChild("DrawList")) :: any
 local HostFonts = require(rodustry:WaitForChild("view"):WaitForChild("HostFonts")) :: any
+local Obj = require(core:WaitForChild("java"):WaitForChild("Obj")) :: any
 local Panes = require(rodustry:WaitForChild("view"):WaitForChild("Panes")) :: any
 local Vars = require(core:WaitForChild("Vars")) :: any
 
@@ -47,11 +52,25 @@ local STANDS = 1 / 30
 local SETTLES = 1
 -- How long the small map stands, in seconds, while the camera does and while it moves.
 local MAP_STANDS, MAP_MOVES = 1 / 7, 1 / 15
+-- The same at each step of a client that has much to do (Ease), and how long a pane that shows the same waits at most and one whose numbers
+-- run at least. What the player does has all of it as soon as ever, and for BRISK seconds after that.
+type Eased = { stands: number, mapStands: number, mapMoves: number, longest: number, tells: number }
+local EASED: { Eased } = {
+	{ stands = 1 / 15, mapStands = 1 / 5, mapMoves = 1 / 12, longest = 1 / 3, tells = 1 / 6 },
+	{ stands = 1 / 10, mapStands = 1 / 4, mapMoves = 1 / 10, longest = 1 / 2, tells = 1 / 4 },
+}
+local BRISK = 1 / 2
 -- How many layers that no pane has any more are kept for the next ones: a dialog that opens finds its letters made.
 local SPARES = 4
+-- How many sprites of layers that are over go in a frame: 200 took Roblox up to 12 ms.
+local GOES = 45
 
--- What a pane is shown with.
-type Layer = { backend: ScreenBackend.ScreenBackend, sprites: SpriteFrame.SpriteFrame }
+-- What a pane is shown with. dots: the small map's units, once there were some.
+type Layer = {
+	backend: ScreenBackend.ScreenBackend,
+	sprites: SpriteFrame.SpriteFrame,
+	dots: ScreenDots.ScreenDots?,
+}
 
 export type Screen = typeof(setmetatable(
 	{} :: {
@@ -62,6 +81,9 @@ export type Screen = typeof(setmetatable(
 		left: boolean,
 		-- Whether the list had anything in the last frame.
 		filled: boolean,
+		-- What shows a picture that will never come again (frame's passes), and the layers that are over, whose sprites go by and by.
+		passing: Layer?,
+		over: { Layer },
 		panes: any,
 		-- Those that no pane has, the one that was left last at the end.
 		spares: { Layer },
@@ -77,6 +99,11 @@ export type Screen = typeof(setmetatable(
 		backend: ScreenBackend.ScreenBackend,
 		charts: Charts.Charts?,
 		sheets: Sheets.Sheets?,
+		-- The white images of the units on the maps, and how many there were in the last frame.
+		whites: Whites.Whites?,
+		whitesMade: number,
+		assets: Assets.Assets,
+		version: number,
 		-- What went by since its last frame: in seconds, and in ticks (Time.delta).
 		seconds: number,
 		ticks: number,
@@ -88,6 +115,14 @@ export type Screen = typeof(setmetatable(
 		mouseX: number,
 		mouseY: number,
 		settles: number,
+		-- How long ago the player did something, the step of Ease that it is at, and whether something on the screen goes with the world.
+		calm: number,
+		ease: number,
+		follows: boolean,
+		-- What the player's unit had left, and whether the core was under attack, as the panes were last acted.
+		health: number,
+		attacked: boolean,
+		told: string,
 	},
 	Screen
 ))
@@ -110,6 +145,7 @@ function Screen.new(assets: Assets.Assets, parent: Instance, images: Images.Imag
 		else nil
 	local sheets = if sources ~= nil then Sheets.new(assets, sources, task.wait :: any, room) else nil
 	local scenes = Scene.new(assets, task.wait :: any)
+	local whites = if sources ~= nil then Whites.new(sources) else nil
 	local options: SpriteFrame.Options = {
 		find = HostFonts.find,
 		cell = CELL,
@@ -118,6 +154,7 @@ function Screen.new(assets: Assets.Assets, parent: Instance, images: Images.Imag
 		sheets = sheets :: any,
 		rest = Breaks.rest,
 		scenes = scenes :: any,
+		whites = whites :: any,
 	}
 	local self: Screen = setmetatable({
 		list = list,
@@ -126,6 +163,8 @@ function Screen.new(assets: Assets.Assets, parent: Instance, images: Images.Imag
 		sprites = SpriteFrame.new(backend :: any, options),
 		options = options,
 		filled = false,
+		passing = nil :: Layer?,
+		over = {},
 		panes = Panes.new(),
 		spares = {},
 		width = 0,
@@ -136,6 +175,10 @@ function Screen.new(assets: Assets.Assets, parent: Instance, images: Images.Imag
 		backend = backend,
 		charts = charts,
 		sheets = sheets,
+		whites = whites,
+		whitesMade = 0,
+		assets = assets,
+		version = assets.version,
 		seconds = 0,
 		ticks = 0,
 		stood = false,
@@ -143,6 +186,12 @@ function Screen.new(assets: Assets.Assets, parent: Instance, images: Images.Imag
 		mouseX = 0,
 		mouseY = 0,
 		settles = 0,
+		calm = 0,
+		ease = 0,
+		follows = false,
+		health = 0,
+		attacked = false,
+		told = "",
 	}, Screen)
 	Events.on(EventType.ResetEvent, function()
 		self.left = true
@@ -162,14 +211,25 @@ function Screen.into(self: Screen, run: () -> ())
 	end
 end
 
--- Whether something was pressed in this frame, or a finger is on the interface.
-local function touched(): boolean
+-- Whether a dialog is up, or whatever else has the keyboard.
+local function opened(): boolean
 	local scene = Core.scene
-	return Turns.pressed()
-		or scene.touchFocuses.size > 0
-		-- A field is written in, or a dialog is up.
-		or scene:getKeyboardFocus() ~= nil
-		or scene:getDialog() ~= nil
+	return scene:getKeyboardFocus() ~= nil or scene:getDialog() ~= nil
+end
+
+-- Whether the player does something with the interface: something was pressed in this frame, a finger is on it, or a field is written in. In a dialog
+-- that is something held as well, or what is drawn anew by itself.
+local function touched(self: any): boolean
+	local scene = Core.scene
+	if Turns.pressed() or scene.touchFocuses.size > 0 then
+		return true
+	elseif not opened() then
+		return false
+	end
+	local focus = scene:getKeyboardFocus()
+	return (focus ~= nil and not Obj.instanceOf(focus, Dialog))
+		or Core.input:getKeyboard().pressed.size > 0
+		or self.panes:works()
 end
 
 -- Whether something in the interface moves under the pointer: the mouse over it, or what was held or scrolled a moment ago.
@@ -209,9 +269,13 @@ end
 local function follow(self: any)
 	local at, input = Core.camera.position, Vars.control.input
 	local still = at.x == self.cameraX and at.y == self.cameraY
+	local eased = EASED[self.ease]
+	local mapStands = if eased ~= nil then eased.mapStands else MAP_STANDS
+	local mapMoves = if eased ~= nil then eased.mapMoves else MAP_MOVES
+	self.follows = false
 	for _, pane in self.panes.panes do
 		if pane.element.name == "minimap/position" then
-			self.panes:slow(pane.element, if still then MAP_STANDS else MAP_MOVES)
+			self.panes:slow(pane.element, if still then mapStands else mapMoves)
 			break
 		end
 	end
@@ -224,6 +288,7 @@ local function follow(self: any)
 		for i = 1, children.size do
 			local element = children.items[i]
 			if element.visibleField then
+				self.follows = true
 				self.panes:hurry(element, STANDS)
 			end
 		end
@@ -237,26 +302,83 @@ local function follow(self: any)
 	end
 end
 
+-- What may not wait though the client has much to do: how the player's unit is, and warnings.
+local function warn(self: any)
+	local unit, hud = Vars.player.unit, Vars.ui.hudfrag
+	local health = if unit ~= nil and not Vars.player:dead() then unit.health + unit.shield else 0
+	local hurt = health ~= self.health
+	self.health = health
+	local attacked, told = hud.coreAttackTime > 0, if hud.showHudText then hud.hudText else ""
+	local warned = attacked ~= self.attacked or told ~= self.told
+	self.attacked, self.told = attacked, told
+	if self.ease == 0 then
+		return
+	end
+	local panes = self.panes
+	for _, pane in panes.panes do
+		local name = pane.element.name
+		if name == "nearpoint" then
+			panes:hurry(pane.element, Panes.LONG)
+		elseif (hurt and name == "overlaymarker") or (warned and name == "coreinfo") then
+			panes:hurry(pane.element, 0)
+		end
+	end
+end
+
+-- A layer that nothing will be shown in any more. It is off, and its sprites go by and by.
+local function drop(self: any, layer: Layer)
+	layer.backend:stack(false, 0)
+	if layer.dots ~= nil then
+		layer.dots:leave()
+	end
+	table.insert(self.over, layer)
+end
+
+-- Lets go of some of what such layers had.
+local function clear(self: any)
+	local over, most = self.over, GOES
+	while #over > 0 do
+		local layer: Layer = over[1]
+		if layer.dots ~= nil then
+			most = layer.dots:release(most)
+		end
+		most = layer.sprites:release(most)
+		if most <= 0 then
+			break
+		end
+		layer.sprites:destroy()
+		layer.backend:destroyLayer()
+		table.remove(over, 1)
+	end
+end
+
 -- frame, of the game's interface: not in every one of the game's frames. While it stands, what it last drew stays on the
 -- screen. When its turn comes, Time.delta and the frame's length are those of all the frames since its last. rests: whether
 -- the world is not drawn in this frame. If they take turns, the interface waits for one of those.
 function Screen.turn(self: Screen, draw: () -> (), rests: boolean?)
+	clear(self)
 	local graphics = Core.graphics
 	local seconds, ticks = graphics.deltaTime, Time.delta
 	self.seconds += seconds
 	self.ticks += ticks
 	local turns = self.rested and not rests
 	self.rested = rests == true
-	local due = self.seconds + seconds / 2 >= STANDS and self.stood and not turns
 	local scene, panes = Core.scene, self.panes
 	local moved = scene ~= nil and lively(self, seconds)
+	self.calm = if moved or (scene ~= nil and touched(self)) then 0 else self.calm + seconds
+	self.ease = if self.calm < BRISK or Vars.state:isMenu() then 0 else math.min(Ease.level(), #EASED)
+	local eased = EASED[self.ease]
+	local stands = if eased ~= nil and not self.follows then eased.stands else STANDS
+	local due = self.seconds + seconds / 2 >= stands and self.stood and not turns
 	if
 		not due
 		and scene ~= nil
 		and not moved
 		and not panes:moves(scene.root)
 		and not Vars.state:isMenu()
-		and not touched()
+		and self.calm > 0
+		-- A dialog is what the player looks at, so it has every frame unless the client has much to do.
+		and (self.ease > 0 or not opened())
 	then
 		self.stood = true
 		return
@@ -269,35 +391,46 @@ function Screen.turn(self: Screen, draw: () -> (), rests: boolean?)
 		panes.pressed, panes.lively = Turns.pressed(), moved
 		panes:next(graphics.deltaTime, Time.delta)
 		local playing = not Vars.state:isMenu()
-		panes.longest = if playing then Panes.LONG else Panes.SHORT
+		panes.longest = if not playing then Panes.SHORT elseif eased ~= nil then eased.longest else Panes.LONG
+		panes.tells = if eased ~= nil then eased.tells else 0
+		panes.eased = eased ~= nil
 		-- A screen may be there without a world to look at.
 		if playing and Core.camera ~= nil then
 			follow(self)
 			point(self)
+			warn(self)
 		end
 	end
 	self:frame(draw)
 	graphics.deltaTime, Time.delta = seconds, ticks
 end
 
-local function destroy(layer: Layer)
-	layer.sprites:destroy()
-	layer.backend:destroyLayer()
-end
-
 -- Once a world was left: a layer that isn't seen has its images until something else is shown in it.
 local function letGo(self: any)
 	for _, pane in self.panes.panes do
 		if pane.view ~= nil and not pane.seen then
-			destroy(pane.view)
+			drop(self, pane.view)
 			pane.view = nil
 		end
 	end
 	for _, layer in self.spares do
-		destroy(layer)
+		drop(self, layer)
 	end
 	table.clear(self.spares)
 	self.panes:release()
+end
+
+local function newLayer(backend: ScreenBackend.ScreenBackend, options: SpriteFrame.Options): Layer
+	local layer: Layer = { backend = backend, sprites = SpriteFrame.new(backend :: any, options), dots = nil }
+	layer.sprites.onStep = function(list: any, i: number)
+		local step = list:source(i)
+		if step ~= nil and step.name == "dots" then
+			local dots = layer.dots or ScreenDots.new(backend, layer.sprites)
+			layer.dots = dots
+			dots:show(step)
+		end
+	end
+	return layer
 end
 
 -- Shows those panes that changed, and takes those that are gone off the screen.
@@ -311,7 +444,7 @@ local function stack(self: any)
 		end
 	end
 	while #spares > SPARES do
-		destroy(table.remove(spares, 1) :: Layer)
+		drop(self, table.remove(spares, 1) :: Layer)
 	end
 	for _, pane in panes.changed do
 		local list, layer = pane.list, pane.view
@@ -322,13 +455,20 @@ local function stack(self: any)
 			layer = table.remove(spares)
 			if layer == nil then
 				local backend = self.backend:layer()
-				layer = { backend = backend, sprites = SpriteFrame.new(backend :: any, self.options) }
+				layer = newLayer(backend, self.options)
 			end
 			pane.view = layer
 		end
 		-- What is hidden keeps its sprites.
 		if pane.seen then
+			if layer.dots ~= nil then
+				layer.dots:begin()
+			end
 			layer.sprites:show(list, 0, 0, self.width, self.height)
+			-- The step may have been its first.
+			if layer.dots ~= nil then
+				layer.dots:finish()
+			end
 		end
 	end
 	for _, pane in panes.panes do
@@ -338,13 +478,27 @@ local function stack(self: any)
 	end
 end
 
--- Shows a frame of what draw draws, in pixels from the bottom left of the screen.
-function Screen.frame(self: Screen, draw: () -> ())
+-- Shows a frame of what draw draws, in pixels from the bottom left of the screen. passes: whether that is a picture that never comes again once a frame
+-- without this was shown, as the loading screen. It has up to 20,000 sprites on a large window, more than all else together.
+function Screen.frame(self: Screen, draw: () -> (), passes: boolean?)
 	local list = self.list
 	local width, height = Core.graphics:getWidth(), Core.graphics:getHeight()
 	if width ~= self.width or height ~= self.height then
 		self.width, self.height = width, height
 		self.panes:forget()
+	end
+	local whites = self.whites
+	if whites ~= nil then
+		if self.version ~= self.assets.version then
+			-- As WorldView does: what couldn't be had may be there now.
+			self.version = self.assets.version
+			whites:retry()
+		end
+		-- A unit that stands still on a map has another image now.
+		if whites.made ~= self.whitesMade then
+			self.whitesMade = whites.made
+			self.panes:forget()
+		end
 	end
 	self:into(function()
 		Draw.reset()
@@ -354,7 +508,20 @@ function Screen.frame(self: Screen, draw: () -> ())
 	end)
 	-- From here on it is shown, all at once.
 	Breaks.slice("the interface")
-	if list.count > 0 or self.filled then
+	local passing = self.passing
+	if passes then
+		if passing == nil then
+			passing = newLayer(self.backend:layer(), self.options)
+			self.passing = passing
+		end
+		local layer = passing :: Layer
+		layer.sprites:show(list, 0, 0, width, height)
+		layer.backend:stack(true, 0)
+	elseif passing ~= nil then
+		self.passing = nil
+		drop(self, passing)
+	end
+	if not passes and (list.count > 0 or self.filled) then
 		self.filled = list.count > 0
 		self.sprites:show(list, 0, 0, width, height)
 	end

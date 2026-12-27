@@ -195,6 +195,32 @@ return keep({ Core, Vars, FileSystem }, {
 		assert.equal({ loaded:apply("a", { type = "research", content = "duo" }) }, { true })
 	end),
 
+	["what is captured of a campaign is what saving it then gives, whatever comes after"] = closing(function()
+		local world = create()
+		world:join({ id = "a", name = "Ana", owner = true })
+		stock({ copper = 400, lead = 30 })
+		world:step(30)
+		local finish = world:captureCampaign()
+		local hash = world:hash()
+		local now = world:saveCampaign()
+		assert.equal(world:hash(), hash)
+		local other = world:captureCampaign()
+		world:apply("a", { type = "research", content = "conveyor" })
+		stock({ copper = 5 })
+		world:step(30)
+		assert.equal(buffer.tostring(finish()) == buffer.tostring(now), true)
+		-- It is saved right after one that was only captured, too.
+		local later = world:saveCampaign()
+		assert.equal(buffer.tostring(later) ~= buffer.tostring(now), true)
+		-- Also once the sector is left, and the world is gone.
+		Call.sectorCapture()
+		Vars.content:getByName(ContentType.sector, "frozenForest"):unlock()
+		stock({ copper = 4000, lead = 4000 })
+		assert.equal({ world:apply("a", { type = "playSector", sector = "frozenForest" }) }, { true })
+		world:close()
+		assert.equal(buffer.tostring(other()) == buffer.tostring(now), true)
+	end),
+
 	["it goes on in the sector that was played last, not in the one that was landed on last"] = closing(function()
 		local world = create()
 		world:join({ id = "a", name = "Ana", owner = true })

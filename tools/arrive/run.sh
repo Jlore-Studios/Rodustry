@@ -5,6 +5,10 @@
 #   MODE=hexPvp sh tools/arrive/run.sh
 #   MODE=campaign SECTOR=serpulo-27 sh tools/arrive/run.sh
 #
+# or in a place that goes straight into its world, as a Roblox place for one mode or sector does:
+#
+#   STRAIGHT=1 MODE=campaign SECTOR=serpulo-170 sh tools/arrive/run.sh tools/arrive/straight.txt
+#
 # MODE, MAPS and SECTOR are tools/play/run.sh's, client.luau says what else there is. It needs what tools/play needs.
 set -eu
 cd "$(dirname "$0")/../.."

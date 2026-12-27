@@ -14,7 +14,7 @@
 -- The same code makes the same bytes on every machine, so only the code is kept.
 --
 -- Family by family, families/ says how each sound is made and what it is for, with Parts (a gun, a blast, a hum) and Kit
--- (noise, tones, filters). Master sets how loud each is, by Meter. Sounds has them all. tests/tools/MadeSounds.spec.luau
+-- (noise, tones, filters). Master sets how loud each is, by Meter. Sounds has them all. tests/MadeSounds.spec.luau
 -- checks them.
 local fs = require("@lune/fs")
 local process = require("@lune/process")

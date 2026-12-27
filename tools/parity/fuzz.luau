@@ -7,22 +7,24 @@
 --   lune run tools/parity/fuzz <theme|all> <first seed> <how many> [times as long]
 --   lune run tools/parity/fuzz keep <theme> <seed> [times as long]
 --
--- The first writes build/fuzz/scenarios/<theme>-<seed>.json, the same ones for the same seeds, and the second one of them,
--- made smaller, into parity/scenarios. Then
+-- The first writes build/fuzz/scenarios/<theme>-<seed>.json, or into another folder that RODUSTRY_PARITY names, the same ones for
+-- the same seeds, and the second one of them, made smaller, into parity/scenarios. Then
 --
 --   RODUSTRY_PARITY=build/fuzz sh tools/parity/run.sh            # Java's digests, and the port held to them
 --   RODUSTRY_PARITY=build/fuzz lune run tools/parity check       # the port again
 --   RODUSTRY_PARITY=build/fuzz lune run tools/parity check awake # the port with no building at rest
+--   RODUSTRY_PARITY=build/fuzz lune run tools/parity check seldom # the port, looked at one to three times
 --
 -- What a scenario probes is every plain field of each block's building, by parity/fields.json, and what each building and
 -- each unit writes to a save.
 local fs = require("@lune/fs")
 local process = require("@lune/process")
 local json = require("../json")
+local writing = require("./writing")
 
 type Object = { [string]: any }
 
-local OUT = "build/fuzz/scenarios"
+local OUT = `{process.env.RODUSTRY_PARITY or "build/fuzz"}/scenarios`
 local content = "data/upstream/content/initialized"
 
 local blocks: { [string]: any } = {}
@@ -40,7 +42,7 @@ local ITEMS, LIQUIDS = names("item"), names("liquid")
 local fields = json.decode(fs.readFile("parity/fields.json"))
 
 -- A config of null, which clears one.
-local NULL = table.freeze({})
+local NULL = writing.NULL
 
 --#region chance
 
@@ -99,6 +101,8 @@ export type Theme = {
 	cases: boolean?,
 	-- rules that change while the game runs
 	ruled: boolean?,
+	-- processors that read, stop and set all that is there while it runs
+	watched: boolean?,
 }
 
 -- One kind of such a line: what comes (blocks or units), what may make it, and what takes it.
@@ -596,7 +600,36 @@ do
 	THEMES.ruled.ruled = true
 	THEMES.ruledmix = table.clone(THEMES.mix)
 	THEMES.ruledmix.ruled = true
+	for _, name in
+		words("lines lines2 stacks stacks2 flows flows2 items ducts liquids pipes power beams crafters heat drills mix")
+	do
+		local theme = table.clone(THEMES[name])
+		theme.watched = true
+		THEMES[`watched{name}`] = theme
+	end
 end
+
+-- What reads a block that works, now and then or all the time, and what takes from it or turns it off.
+local WATCHES = {
+	"sensor a l @totalItems\nsensor b l @firstItem\nop add s s a",
+	"sensor a l @copper\nsensor b l @lead\nsensor c l @sand\nop add s a b",
+	"sensor a l @totalLiquids\nsensor b l @water\nsensor c l @oil\nsensor d l @slag\nsensor f l @cryofluid",
+	"sensor a l @progress\nsensor b l @efficiency\nop add s s a",
+	"sensor a l @heat\nsensor b l @timescale\nsensor c l @enabled",
+	"sensor a l @powerNetStored\nsensor b l @powerNetIn\nsensor c l @powerNetOut\nsensor d l @totalPower",
+	"sensor a l @itemCapacity\nsensor b l @liquidCapacity\nsensor c l @health\nsensor d l @rotation",
+	"sensor a l @config\nsensor b l @type\nsensor c l @team",
+	-- off while it holds much, as people do
+	"sensor a l @totalItems\nop lessThan b a 3\ncontrol enabled l b 0 0 0",
+	"sensor a l @totalLiquids\nop lessThan b a 5\ncontrol enabled l b 0 0 0",
+	"sensor a l @copper\nop greaterThan b a 1\ncontrol enabled l b 0 0 0",
+	"op rand r 2 0\nop floor r r 0\ncontrol enabled l r 0 0 0",
+	"sensor a l @firstItem\ncontrol config l a 0 0 0",
+	"op rand r 16 0\nlookup item v r\ncontrol config l v 0 0 0",
+	"ubind @mega\nucontrol approach lx ly 1 0 0\nucontrol itemTake l @copper 5 0 0\nucontrol itemDrop l 5 0 0 0",
+	"ubind @quad\nsensor lx l @x\nsensor ly l @y\nucontrol approach lx ly 1 0 0\nucontrol itemTake l @sand 5 0 0",
+}
+local PAUSES = { "", "", "wait 0.02", "wait 0.05", "wait 0.3", "wait 0.8" }
 
 -- What can happen to a block, or to a site where one is built, and leaves it there.
 local STAYS = words("off hurt slow fast team burn health off slow fast turn set clear cut choked")
@@ -2164,6 +2197,56 @@ local function make(themeName: string, seed: number, times: number): Object
 		-- all at once: drones, those of a dummy, and who carries something
 		table.insert(actions, { tick = math.random(20, ticks - 10), ["do"] = "killUnits", team = "sharded" })
 	end
+	if theme.watched then
+		local kinds = words("micro-processor micro-processor logic-processor hyper-processor")
+		for _ = 1, math.random(2, 6) do
+			local name = pick(kinds)
+			local record: Object? = nil
+			for _ = 1, 40 do
+				record = record or put(name, math.random(1, size - 4), math.random(1, size - 4))
+			end
+			if record == nil then
+				continue
+			end
+			local code = {}
+			if chance(0.6) then
+				-- one after another
+				table.insert(code, "getlink l i\nop add i i 1\nop mod i i @links")
+			else
+				table.insert(code, `getlink l {math.random(0, 5)}`)
+			end
+			for _ = 1, math.random(1, 3) do
+				table.insert(code, pick(WATCHES))
+			end
+			local pause = pick(PAUSES)
+			if pause ~= "" then
+				table.insert(code, pause)
+			end
+			record.config = { code = table.concat(code, "\n") }
+			record.power = nil
+			record.health = nil
+			if name == "hyper-processor" then
+				record.liquids = { cryofluid = 60 }
+			end
+			local near = {}
+			for _, other in list do
+				if other ~= record and math.max(math.abs(other.x - record.x), math.abs(other.y - record.y)) <= 8 then
+					table.insert(near, other)
+				end
+			end
+			for i = 1, math.min(#near, math.random(1, 16)) do
+				local other = table.remove(near, math.random(#near)) :: Object
+				table.insert(actions, {
+					tick = i // 4 + (if chance(0.8) then 1 else math.random(1, ticks - 10)),
+					["do"] = "config",
+					x = record.x,
+					y = record.y,
+					config = { pos = { other.x, other.y } },
+					ifThere = true,
+				})
+			end
+		end
+	end
 	if theme.ruled then
 		-- What world processors, objectives and the owner of a place change.
 		local rulesThere = {}
@@ -2520,56 +2603,6 @@ end
 
 --#endregion
 
--- A scenario as people write one: a record to a line.
-local function show(v: any): string
-	if v == NULL then
-		return "null"
-	elseif type(v) ~= "table" then
-		return if type(v) == "string" then string.format("%q", v):gsub("\\\n", "\\n") else tostring(v)
-	elseif #v > 0 then
-		local parts = {}
-		for i, one in v do
-			parts[i] = show(one)
-		end
-		return "[" .. table.concat(parts, ", ") .. "]"
-	end
-	if next(v) == nil then
-		return "[]"
-	end
-	local keys, parts = {}, {}
-	for key in v do
-		table.insert(keys, key)
-	end
-	table.sort(keys)
-	for i, key in keys do
-		parts[i] = `"{key}": {show(v[key])}`
-	end
-	return "{" .. table.concat(parts, ", ") .. "}"
-end
-
-local ORDER = words("about map sector rules seed blocks cores units actions step clock ticks sample metrics probe")
-local function write(path: string, scenario: Object)
-	local lines = {}
-	for _, key in ORDER do
-		local v = scenario[key]
-		if v == nil then
-			continue
-		elseif key == "blocks" or key == "cores" or key == "units" or key == "actions" then
-			local records = {}
-			for i, record in v do
-				records[i] = "    " .. show(record)
-			end
-			table.insert(
-				lines,
-				if #records == 0 then `  "{key}": []` else `  "{key}": [\n{table.concat(records, ",\n")}\n  ]`
-			)
-		else
-			table.insert(lines, `  "{key}": {show(v)}`)
-		end
-	end
-	fs.writeFile(path, "{\n" .. table.concat(lines, ",\n") .. "\n}\n")
-end
-
 if process.args[1] == "keep" and THEMES[process.args[2]] and tonumber(process.args[3]) then
 	-- Small enough to commit: the numbers drawn and the entities made hold the ticks between the samples to Java's.
 	local name, seed = process.args[2], tonumber(process.args[3]) :: number
@@ -2577,7 +2610,7 @@ if process.args[1] == "keep" and THEMES[process.args[2]] and tonumber(process.ar
 	scenario.sample = scenario.ticks // 3
 	scenario.metrics = { "builds", "unitList", "refused", "lastId", "rand" }
 	scenario.probe = nil
-	write(`parity/scenarios/made-up-{name}-{seed}.json`, scenario)
+	writing.write(`parity/scenarios/made-up-{name}-{seed}.json`, scenario)
 	process.exit(0)
 end
 local themeName, first, count = process.args[1], tonumber(process.args[2]), tonumber(process.args[3])
@@ -2592,7 +2625,7 @@ fs.writeDir(OUT)
 for name in THEMES do
 	if themeName == "all" or name == themeName then
 		for seed = first, first + count - 1 do
-			write(`{OUT}/{name}-{seed}.json`, make(name, seed, tonumber(process.args[4]) or 1))
+			writing.write(`{OUT}/{name}-{seed}.json`, make(name, seed, tonumber(process.args[4]) or 1))
 		end
 	end
 end

@@ -11,7 +11,7 @@ local Time = require("./Time")
 
 -- Num.f32, which the compiler inlines only from its own module.
 local function f32(x: number): number
-	return vector.create(x, 0, 0).x
+	return vector.create(x, 0).x
 end
 
 local Interval = {}
@@ -39,14 +39,20 @@ function Interval.get(self: Interval, id: number, ticks: number?): boolean
 	if ticks == nil then
 		return self:get(0, id)
 	end
-	if id >= #self.times then
-		error(`Out of bounds! Max timer size is {#self.times}!`, 2)
+	local times = self.times
+	if id >= #times then
+		error(`Out of bounds! Max timer size is {#times}!`, 2)
 	end
-	local got = self:check(id, ticks)
-	if got then
-		self.times[id + 1] = Time.time
+	-- check(id, ticks), in place: every unit asks its timers in each tick
+	local now, last = Time.time, times[id + 1]
+	if last == nil then
+		return self:check(id, ticks)
 	end
-	return got
+	if f32(now - last) >= ticks or now < last then
+		times[id + 1] = now
+		return true
+	end
+	return false
 end
 
 function Interval.check(self: Interval, id: number, ticks: number): boolean

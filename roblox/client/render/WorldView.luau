@@ -42,7 +42,10 @@ local Vars = require(core:WaitForChild("Vars")) :: any
 local Bursts = require(rodustry:WaitForChild("view"):WaitForChild("Bursts")) :: any
 local Bodies = require(rodustry:WaitForChild("view"):WaitForChild("Bodies")) :: any
 local Sheets = require(rodustry:WaitForChild("view"):WaitForChild("Sheets")) :: any
+local Coming = require(rodustry:WaitForChild("view"):WaitForChild("Coming")) :: any
 local Strides = require(rodustry:WaitForChild("view"):WaitForChild("Strides")) :: any
+
+local Wholes = require(rodustry:WaitForChild("view"):WaitForChild("Wholes")) :: any
 
 local WorldView = {}
 WorldView.__index = WorldView
@@ -52,11 +55,17 @@ WorldView.__index = WorldView
 WorldView.jumps = false
 -- How many sprites that aren't there yet come at most in each frame after a jump, the lowest first: read in every frame. All at once without it.
 WorldView.comes = nil :: number?
+-- Whether a sprite takes a part that has its size already, before one that must be told a new one (SpriteFrame's ofSize): read in every
+-- frame. False as to compare.
+WorldView.SIZES = true
+
+-- Whether the sheets of the types that come are painted before they are seen (src/view/Coming), with WorldView.jumps: read in every frame.
+WorldView.EARLY = true
 
 -- A tile's sprites start half a tile before it, so cells that do too are fewer to a sprite (Levels.new).
 local HALF_TILE = 4
 -- How many chunks keep their images when some are off the screen. One takes 3.5 MB of the graphics memory, and one with
--- walls twice that.
+-- walls twice that. One that is seen from far above takes a quarter or a sixteenth, and counts for as much (Floors).
 local CHUNKS = 24
 -- With WorldView.jumps, how many seconds of a frame go into beginning to bake more chunks, and how many canvases there are for
 -- it: the four chunks around a corner take two each.
@@ -95,6 +104,8 @@ export type WorldView = typeof(setmetatable(
 		lights: Lights.Lights,
 		-- Whether a frame of the game's takes several of the screen's (Pace.sliced).
 		slow: boolean,
+		-- Whether there is a picture of the map under the floor (src/view/Overview): then none of the floor has to come at once.
+		calm: boolean,
 		background: Background.Background,
 		floors: Floors.Floors,
 		sprites: SpriteFrame.SpriteFrame,
@@ -111,6 +122,9 @@ export type WorldView = typeof(setmetatable(
 		-- For what keeps units' pictures, which has their legs and a crowd's bodies by these (Pictures.strides, Pictures.bodies).
 		strides: any,
 		bodies: any,
+		wholes: any,
+		-- Which of those are made before they are seen.
+		coming: any,
 	},
 	WorldView
 ))
@@ -220,7 +234,10 @@ function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ()
 		bursts = Bursts.new(Cells.make),
 		strides = Strides.new(sheets),
 		bodies = Bodies.new(sheets),
+		wholes = Wholes.new(sheets),
+		coming = nil :: any,
 	}
+	self.coming = Coming.new(self.strides, self.bodies)
 	self.backend.ready = READY
 	local canvases = FloorBaker.canvases(if WorldView.jumps then CANVASES else nil)
 	local ground = FloorBaker.new(assets, parent, sources, canvases)
@@ -233,7 +250,7 @@ function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ()
 		pause = pause,
 		jump = if WorldView.jumps then JUMP else nil,
 	})
-	self.lights, self.slow = Lights.new(LIGHTS_EVERY), false
+	self.lights, self.slow, self.calm = Lights.new(LIGHTS_EVERY), false, false
 	self.background = Background.new(assets, function(): any
 		return if Vars.renderer ~= nil then Vars.renderer.backgroundBuffer else nil
 	end, pause or task.wait :: any)
@@ -356,12 +373,36 @@ function WorldView.show(self: WorldView, list: any, width: number, margin: numbe
 	local left, bottom = seen.x - seen.width / 2, seen.y - seen.height / 2
 	local right, top = left + seen.width, bottom + seen.height
 	self.sprites.comes = WorldView.comes
+	self.sprites.sized = WorldView.SIZES
+	self.sprites.parted = Core.camera.detail ~= nil
 	self.sprites:show(list, left, bottom, right, top, width / seen.width, margin)
-	self.settled = not self.floors:finish(left, bottom, right, top)
+	local detail = Core.camera.detail
+	if detail ~= nil then
+		-- A picture of the map is under the floor (src/view/Overview), so none of it has to come at once.
+		self.floors:hide()
+		if detail.width > 0 then
+			self.floors:finish(
+				detail.x,
+				detail.y,
+				detail.x + detail.width,
+				detail.y + detail.height,
+				width / seen.width,
+				true
+			)
+		end
+		self.settled = false
+		self.background:next()
+		return seen
+	end
+	self.settled = not self.floors:finish(left, bottom, right, top, width / seen.width, self.calm)
 		and not self.floors.busy
 		and not self.sprites.pending
-	if self.settled and WorldView.jumps then
+	if self.settled and WorldView.jumps and not self.calm then
 		foresee(self)
+	end
+	if WorldView.EARLY and Vars.world ~= nil and self.foreseen.tiles == Vars.world.tiles and Vars.state:isGame() then
+		-- The world has been there as a whole.
+		self.coming:next(Vars.state, Vars.content)
 	end
 	self.background:next()
 	return seen

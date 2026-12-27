@@ -5,6 +5,7 @@
 -- A missile unit: it flies forward forever, turns to where its shooter aims, and dies on the first enemy building.
 local AIController = require("../../entities/units/AIController")
 local EntityProcess = require("../../entities/EntityProcess")
+local Idle = require("../../entities/Idle")
 local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
 local Vars = require("../../Vars")
@@ -38,6 +39,13 @@ local function isDead(shooter: any): boolean
 	return if EntityProcess.is(shooter, "BlockUnitComp") then shooter:isDead() else shooter.dead
 end
 
+-- A turret that rests aims after its target only once it is settled (AimRest).
+local function settled(shooter: any)
+	if EntityProcess.is(shooter, "BlockUnitComp") and shooter.tile ~= nil then
+		Idle.settled(shooter.tile)
+	end
+end
+
 function MissileAI.resetTimers(self: any)
 	self.timer:reset(timerTarget, 5)
 end
@@ -50,6 +58,7 @@ function MissileAI.updateMovement(self: any)
 	local flown = if EntityProcess.is(unit, "TimedKillComp") then unit.time else 1000000
 
 	if flown >= unit.type.homingDelay and shooter ~= nil and not isDead(shooter) then
+		settled(shooter)
 		unit:lookAt(shooter.aimX, shooter.aimY)
 	end
 
@@ -79,6 +88,9 @@ function MissileAI.updateMovement(self: any)
 end
 
 function MissileAI.target(self: any, x: number, y: number, range: number, air: boolean, ground: boolean): any?
+	if self.shooter ~= nil then
+		settled(self.shooter)
+	end
 	return Units.closestTarget(self.unit.team, x, y, range, function(u: any): boolean
 		return u:checkTarget(air, ground) and not u:isMissile()
 	end, function(t: any): boolean

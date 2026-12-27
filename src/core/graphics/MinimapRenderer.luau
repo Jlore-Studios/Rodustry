@@ -38,6 +38,7 @@ local Rect = require("../arc/math/geom/Rect")
 local Scl = require("../arc/scene/ui/layout/Scl")
 local Seq = require("../arc/struct/Seq")
 local Shaders: any = require("./Shaders")
+local Team = require("../game/Team")
 local Texture: any = require("../arc/graphics/Texture")
 local TextureRegion = require("../arc/graphics/g2d/TextureRegion")
 local Threads = require("../arc/util/Threads")
@@ -47,11 +48,13 @@ local Units = require("../entities/Units")
 local Vars: any = require("../Vars")
 
 local f32 = Num.f32
+local writeu32, byteswap = buffer.writeu32, bit32.byteswap
 local tilesize = Vars.tilesize
 
 local baseSize, updateInterval = 16, 2
--- How many tiles a frame makes with `later`, in whole rows, and after how many rows the picture is shown again: that copies all of it.
-local TILES, SHOWS = 600, 64
+-- How many tiles a frame makes with `later` for each tick that it is long, in whole rows, for how many ticks at most, and after how many
+-- rows the picture is shown again: that copies all of it.
+local TILES, LONG, SHOWS = 600, 8, 64
 
 local MinimapRenderer = {}
 MinimapRenderer.__index = MinimapRenderer
@@ -70,8 +73,10 @@ export type MinimapRenderer = typeof(setmetatable(
 		-- How often updates was emptied, which BlockRenderer.recacheWall asks.
 		emptied: number,
 		updateCounter: number,
+		-- Whether so many units were on the small map that a host has one dot for those that lie on each other (src/view/Specks).
+		crowded: boolean,
 		-- With `later`: how many rows of the picture were gone through, or nil if it is whole, the row that was the first, and the colors that
-		-- tiles of the same kind have (colors).
+		-- tiles of the same kind have (painter).
 		made: number?,
 		first: number,
 		known: { [number]: number },
@@ -90,6 +95,7 @@ function MinimapRenderer.new(): MinimapRenderer
 		updates = IntSet.new(),
 		emptied = 0,
 		updateCounter = 0,
+		crowded = false,
 		made = nil :: number?,
 		first = 0,
 		known = {},
@@ -171,9 +177,11 @@ end
 -- darkness that is black.
 local IDS, DARKS, BLACK = 4096, 8, 4
 
--- colorFor for a pass over many tiles, in which the rules stay as they are. Tiles of one kind have one color: `known` keeps it by all
--- that colorFor goes by. A block or a floor with a color of its own for each tile is asked.
-local function colors(known: { [number]: number }): (tile: any) -> number
+-- Paints a row of tiles into the picture, for a pass over many of them, in which the rules stay as they are. Tiles of one kind have one color:
+-- `known` keeps it by all that colorFor goes by. A block or a floor with a color of its own for each tile is asked.
+--
+-- In the row itself is what nearly all of them are, those without a building: it is that of `color` below, without its calls.
+local function painter(known: { [number]: number }, pixmap: any): (y: number) -> ()
 	local world, air = Vars.world, Blocks.air
 	local edge, high = world:edgeDarkness(), world:height()
 	local plain: { [any]: boolean } = {}
@@ -185,7 +193,7 @@ local function colors(known: { [number]: number }): (tile: any) -> number
 		end
 		return is
 	end
-	return function(tile: any): number
+	local function color(tile: any): number
 		local block, floor, overlay, real = tile:block(), tile:floor(), tile:overlay(), realBlock(tile)
 		if not (isPlain(real) and isPlain(floor) and isPlain(overlay)) then
 			return colorFor(tile)
@@ -209,12 +217,55 @@ local function colors(known: { [number]: number }): (tile: any) -> number
 		end
 		local kind = ((real.id * IDS + floor.id) * IDS + overlay.id) * 256 + tile:getTeamID()
 		kind = (kind * DARKS + dark) * 6 + shade * 2 + (if block == air then 1 else 0)
-		local color = known[kind]
-		if color == nil then
-			color = colorFor(tile)
-			known[kind] = color
+		local found = known[kind]
+		if found == nil then
+			found = colorFor(tile)
+			known[kind] = found
 		end
-		return color
+		return found
+	end
+	local array, wide = world.tiles.array, world.tiles.width
+	local pixels, derelict = pixmap.pixels, Team.derelict.id
+	return function(y: number)
+		local row, to = y * wide, (high - 1 - y) * wide * 4
+		local over = if y < high - 1 then row + wide else nil
+		-- The three of the tile before, and whether their kind alone says the color.
+		local block, floor, overlay: any = nil, nil, nil
+		local simple, kinds = false, 0
+		for x = 1, wide do
+			local tile = array[row + x]
+			local found: number? = nil
+			if tile.build == nil then
+				if tile.blockField ~= block or tile.floorField ~= floor or tile.overlayField ~= overlay then
+					block, floor, overlay = tile.blockField, tile.floorField, tile.overlayField
+					simple = isPlain(block) and isPlain(floor) and isPlain(overlay)
+					kinds = ((block.id * IDS + floor.id) * IDS + overlay.id) * 256 + derelict
+				end
+				if simple then
+					local dark = edge(x - 1, y)
+					if block ~= air and block:isDarkened(tile) then
+						dark = math.max(dark, tile.data)
+					end
+					if dark > BLACK then
+						dark = BLACK
+					end
+					if dark % 1 == 0 and dark >= 0 then
+						local shade, up = 0, if over ~= nil then array[over + x] else nil
+						if
+							block == air
+							and up ~= nil
+							and (if up.build == nil then up.blockField else realBlock(up)).solid
+						then
+							shade = 1
+						elseif floor.isLiquid and (up == nil or not up.floorField.isLiquid) then
+							shade = 2
+						end
+						found = known[(kinds * DARKS + dark) * 6 + shade * 2 + (if block == air then 1 else 0)]
+					end
+				end
+			end
+			writeu32(pixels, to + (x - 1) * 4, byteswap(found or color(tile)))
+		end
 	end
 end
 
@@ -228,7 +279,7 @@ local function makeRows(self: MinimapRenderer, most: number)
 	end
 	local count = math.max(most // width, 1)
 	local made = self.made :: number
-	local color = colors(self.known)
+	local paint = painter(self.known, pixmap)
 	local first = self.first
 	local rows = 0
 	while rows < count and made < height * 2 do
@@ -236,9 +287,7 @@ local function makeRows(self: MinimapRenderer, most: number)
 		local y = if made % 2 == 1 then first + (made + 1) // 2 else first - made // 2
 		made += 1
 		if y >= 0 and y < height then
-			for x = 0, width - 1 do
-				pixmap:set(x, pixmap.height - 1 - y, color(tiles:getn(x, y)))
-			end
+			paint(y)
 			rows += 1
 		end
 	end
@@ -262,7 +311,8 @@ function MinimapRenderer.update(self: MinimapRenderer, tile: any?)
 	end
 
 	if self.made ~= nil then
-		makeRows(self, TILES)
+		-- Long frames are few, and a large map would take a minute of them.
+		makeRows(self, TILES * Mathf.clamp(Time.delta, 1, LONG))
 	end
 
 	--updates are batched to occur every 2 frames
@@ -348,7 +398,18 @@ function MinimapRenderer.drawEntities(
 	local world, state, renderer = Vars.world, Vars.state, Vars.renderer
 	local rules, units, rect = state.rules, self.units, self.rect
 
-	if not fullView then
+	-- The port's: a host may take a crowd's units as one step of its list, without a look at each.
+	local specks: any, many = nil, math.huge
+	if not fullView and Core.batch.specks ~= nil then
+		specks, many = Core.batch:specks()
+	end
+	if not (specks ~= nil and self.crowded) then
+		specks = nil
+	end
+
+	if specks ~= nil then
+		units:clear()
+	elseif not fullView then
 		self:updateUnitArray()
 	else
 		units:clear()
@@ -382,6 +443,62 @@ function MinimapRenderer.drawEntities(
 	Draw.trans(trans)
 
 	scaleFactor = f32(1 / scaleFactor)
+
+	local batch = Core.batch
+	local size = f32(f32(Scl.scl(1) * tilesize) * 3)
+	if specks ~= nil then
+		local array, scale = Groups.unit.array, trans.val[1]
+		if specks:fits(size * scale) and scale == trans.val[5] then
+			local half = tilesize / 2
+			local there = specks:gather(
+				array.items,
+				array.size,
+				rect.x - half,
+				rect.y - half,
+				rect.width,
+				scale,
+				size,
+				Vars.player.team,
+				rules.fog
+			)
+			self.crowded = there >= many * 0.75
+			batch:call(specks)
+		else
+			-- One look closer has icons.
+			specks = nil
+			self:updateUnitArray()
+		end
+	end
+
+	-- The port's: a host may take them all in one step of its list (src/view/Dots). The first has the color of what came before it.
+	local dots = if not fullView
+			and specks == nil
+			and batch.dots ~= nil
+			and batch.colorPacked == Color.whiteFloatBits
+			and trans.val[1] == trans.val[5]
+		then batch:dots()
+		else nil
+	if dots ~= nil then
+		local viewer, width = Vars.player.team, size
+		local team: any, color = nil, 0
+		for _, unit in units do
+			if (rules.fog and unit:inFogTo(viewer)) or not unit.type.drawMinimap then
+				continue
+			end
+			local region = unit:icon()
+			if unit.team ~= team then
+				team = unit.team
+				Draw.mixcol(team.color, 1)
+				color = batch.mixColorPacked
+			end
+			local height = f32(f32(width * region.height) / region.width)
+			dots:add(unit, region, unit.x, unit.y, width, height, f32(unit.rotation - 90), color)
+		end
+		self.crowded = units.size >= many
+		units:clear()
+		Draw.reset()
+		batch:call(dots)
+	end
 
 	for _, unit in units do
 		if unit:inFogTo(Vars.player.team) or not unit.type.drawMinimap then
@@ -596,12 +713,10 @@ function MinimapRenderer.updateAll(self: MinimapRenderer)
 		self.first = Mathf.clamp(Core.camera.position.y // tilesize, 0, Vars.world:height() - 1)
 		return
 	end
-	local color = colors(self.known)
-	for _, tile in Vars.world.tiles do
-		if tile.x == 0 then
-			Threads.rest()
-		end
-		pixmap:set(tile.x, pixmap.height - 1 - tile.y, color(tile))
+	local paint = painter(self.known, pixmap)
+	for y = 0, Vars.world.tiles.height - 1 do
+		Threads.rest()
+		paint(y)
 	end
 	table.clear(self.known)
 	self.texture:draw(pixmap)

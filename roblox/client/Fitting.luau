@@ -2,7 +2,8 @@
 -- Rodustry: original file (GPL-3.0).
 -- Makes every dialog fit the screen: what can't get as small as the room there is for it scrolls. Upstream's dialogs are
 -- made for a phone's whole height. Here Roblox's own top bar has a part of it, and what has no more room is drawn over the
--- title and the buttons, or off the screen. A hint moves out from under what tells of the wave for the same reason.
+-- title and the buttons, or off the screen. A hint moves out from under what tells of the wave for the same reason. And the picture that
+-- a landing begins with and a launch ends with covers the whole window, where the scene ends below that bar.
 --
 --   Fitting.fit()     before the scene acts, each frame
 --
@@ -15,6 +16,7 @@ local scene = core:WaitForChild("arc"):WaitForChild("scene")
 local Cell = require(scene:WaitForChild("ui"):WaitForChild("layout"):WaitForChild("Cell")) :: any
 local Core = require(core:WaitForChild("arc"):WaitForChild("Core")) :: any
 local Dialog = require(scene:WaitForChild("ui"):WaitForChild("Dialog")) :: any
+local Image = require(scene:WaitForChild("ui"):WaitForChild("Image")) :: any
 local MapEditorDialog = require(core:WaitForChild("editor"):WaitForChild("MapEditorDialog")) :: any
 local Obj = require(core:WaitForChild("java"):WaitForChild("Obj")) :: any
 local Scl = require(scene:WaitForChild("ui"):WaitForChild("layout"):WaitForChild("Scl")) :: any
@@ -28,6 +30,8 @@ local Fitting = {}
 
 -- The panes made here, by what is in them.
 local panes: { [any]: any } = setmetatable({} :: any, { __mode = "k" })
+-- The pictures that cover the window.
+local covers: { [any]: boolean } = setmetatable({} :: any, { __mode = "k" })
 
 -- Which of its scroll bars each pane had when what it lies in was last laid out. With one, a pane is larger, and it only
 -- learns that it needs one as it is laid out itself.
@@ -151,6 +155,17 @@ local function hint()
 	end
 end
 
+-- An image that fills the scene: CoreBlock's and Accelerator's, white, and as clear as the flight has it.
+local function cover(image: any, shown: any)
+	if image.fillParent then
+		image:setFillParent(false)
+		covers[image] = true
+	end
+	if covers[image] then
+		image:setBounds(-shown.marginLeft, -shown.marginBottom, shown:getWidth(), shown:getHeight())
+	end
+end
+
 function Fitting.fit()
 	local shown = Core.scene
 	if shown == nil then
@@ -163,6 +178,8 @@ function Fitting.fit()
 			editor(child, height)
 		elseif Obj.instanceOf(child, Dialog) then
 			dialog(child, width, height)
+		elseif Obj.instanceOf(child, Image) then
+			cover(child, shown)
 		end
 	end
 	hint()

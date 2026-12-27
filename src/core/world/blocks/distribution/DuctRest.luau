@@ -6,10 +6,8 @@
 -- nothing of one that is empty, and only the progress of one that has tried and that nobody takes the item of.
 local Idle = require("../../../entities/Idle")
 
-local scratch = buffer.create(4)
 local function f32(x: number): number
-	buffer.writef32(scratch, 0, x)
-	return buffer.readf32(scratch, 0)
+	return vector.create(x, 0).x
 end
 
 local DuctRest = {}

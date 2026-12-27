@@ -17,6 +17,7 @@
 --     there says. read keeps Java's order: an amount lands in its slot before it is compared with the current one's.
 local Bits = require("../../arc/struct/Bits")
 local BlockModule = require("./BlockModule")
+local ByteArrayOutputStream = require("../../java/ByteArrayOutputStream")
 local Idle = require("../../entities/Idle")
 local Interval = require("../../arc/util/Interval")
 local Num = require("../../java/Num")
@@ -25,8 +26,10 @@ local WindowedMean = require("../../arc/math/WindowedMean")
 
 -- Num.f32, here so that the compiler puts it in place of each call.
 local function f32(x: number): number
-	return vector.create(x, 0, 0).x
+	return vector.create(x, 0).x
 end
+
+local room = ByteArrayOutputStream.room
 
 local LiquidModule = setmetatable({}, BlockModule)
 LiquidModule.__index = LiquidModule
@@ -48,6 +51,8 @@ local cacheBits = Bits.new()
 
 -- The buildings that rest until this changes (Idle.luau), or false.
 LiquidModule.watch = false
+-- Those that a change wakes only if it may leave less of a liquid (Idle.watchLess).
+LiquidModule.watchLess = false
 
 function LiquidModule.new(): LiquidModule
 	local self = setmetatable({}, LiquidModule)
@@ -138,8 +143,8 @@ function LiquidModule.current(self: LiquidModule): any
 end
 
 function LiquidModule.reset(self: LiquidModule, liquid: any, amount: number)
-	if self.watch then
-		Idle.stir(self)
+	if self.watch or self.watchLess then
+		Idle.stirLiquids(self)
 	end
 	for i = 1, #self.liquids do
 		self.liquids[i] = 0
@@ -149,8 +154,8 @@ function LiquidModule.reset(self: LiquidModule, liquid: any, amount: number)
 end
 
 function LiquidModule.set(self: LiquidModule, liquid: any, amount: number)
-	if self.watch then
-		Idle.stir(self)
+	if self.watch or self.watchLess then
+		Idle.stirLiquids(self)
 	end
 	if amount >= self.liquids[self.currentField.id + 1] then
 		self.currentField = liquid
@@ -167,8 +172,8 @@ function LiquidModule.get(self: LiquidModule, liquid: any): number
 end
 
 function LiquidModule.clear(self: LiquidModule)
-	if self.watch then
-		Idle.stir(self)
+	if self.watch or self.watchLess then
+		Idle.stirLiquids(self)
 	end
 	for i = 1, #self.liquids do
 		self.liquids[i] = 0
@@ -185,6 +190,9 @@ function LiquidModule.add(self: LiquidModule, liquid: any, amount: number)
 	end
 	if self.watch and (new ~= held or self.currentField ~= liquid) then
 		Idle.stir(self)
+	end
+	if self.watchLess and new < held then
+		Idle.stirLess(self)
 	end
 	liquids[slot] = new
 	self.currentField = liquid
@@ -226,8 +234,8 @@ function LiquidModule.sum(self: LiquidModule, calc: (any, number) -> number): nu
 end
 
 function LiquidModule.checkArrayCapacity(self: LiquidModule, size: number)
-	if self.watch then
-		Idle.stir(self)
+	if self.watch or self.watchLess then
+		Idle.stirLiquids(self)
 	end
 	if #self.liquids ~= size then
 		local grown: { number } = table.create(size, 0)
@@ -260,9 +268,28 @@ function LiquidModule.write(self: LiquidModule, write: any)
 	end
 end
 
+-- Not upstream's: what write writes, straight into a ByteArrayOutputStream (BuildingComp.writeAllTo).
+function LiquidModule.writeTo(self: LiquidModule, out: any)
+	local liquids = self.liquids
+	local start = room(out, 2 + 6 * #liquids)
+	local buf, at = out.buf, start + 2
+	for i, amount in liquids do
+		-- That is never NaN here, of which a stream writes only one.
+		if amount > 0 then
+			-- liquid ID, liquid amount
+			buffer.writeu16(buf, at, bit32.byteswap(i - 1) // 65536)
+			buffer.writef32(buf, at + 2, amount)
+			buffer.writeu32(buf, at + 2, bit32.byteswap(buffer.readu32(buf, at + 2)))
+			at += 6
+		end
+	end
+	buffer.writeu16(buf, start, bit32.byteswap((at - start) // 6) // 65536)
+	out.count = at
+end
+
 function LiquidModule.read(self: LiquidModule, read: any, legacy: boolean?)
-	if self.watch then
-		Idle.stir(self)
+	if self.watch or self.watchLess then
+		Idle.stirLiquids(self)
 	end
 	local useLegacy = if legacy == nil then false else legacy
 	for i = 1, #self.liquids do

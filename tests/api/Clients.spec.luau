@@ -963,6 +963,41 @@ return keep({ Core, Vars }, {
 		end)
 	end),
 
+	-- The server pauses as one team is left, and in a pause its teams have still who was in them as it began.
+	["a game in the fog that waits for the other team goes on once it is back, whoever left meanwhile"] = closing(
+		function()
+			local world = create({ fog = true, pvp = true })
+			local function join(id: string, team: string)
+				assert.truthy(world:join({ id = id, name = id, client = true, team = team }))
+				assert.equal({ world:apply(id, { type = "connectConfirm" }) }, { true })
+			end
+			join("a", "sharded")
+			join("b", "sharded")
+			join("c", "crux")
+			local function step()
+				for _ = 1, 30 do
+					world:step(1)
+					for _, id in { "a", "b", "c" } do
+						world:packets(id)
+					end
+				end
+			end
+			step()
+			assert.equal(Vars.state:isPaused(), false)
+			world:leave("c")
+			step()
+			assert.equal(Vars.state:isPaused(), true)
+			world:leave("b")
+			step()
+			assert.equal(Vars.state:isPaused(), true)
+			join("c", "crux")
+			local tick = Vars.state.tick
+			step()
+			assert.equal(Vars.state:isPaused(), false)
+			assert.near(Vars.state.tick, tick + 30, 2)
+		end
+	),
+
 	["a client asks for a building, and answers a menu and a question"] = closing(function()
 		local world = create()
 		world:join({ id = "a", name = "Ana", client = true })

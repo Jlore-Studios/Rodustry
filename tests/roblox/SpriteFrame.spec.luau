@@ -290,6 +290,77 @@ return {
 		cleanup()
 	end,
 
+	["what a frame shows no more goes in the call that moves the rest, or in one of its own"] = function()
+		local list, sprites, backend = setup()
+		local calls = 0
+		local move = backend.move
+		function backend.hideAll(_self: any, gone: { any }, count: number)
+			calls += 1
+			assert.equal(#gone, count)
+			for _, sprite in gone do
+				assert.truthy(sprite.alive, "destroyed before it is hidden")
+				backend:hide(sprite)
+			end
+		end
+		function backend.move(
+			self: any,
+			moved: { any },
+			placements: { number },
+			count: number,
+			gone: { any },
+			hides: number
+		)
+			move(self, moved, placements, count)
+			calls += 1
+			assert.equal(#gone, hides)
+			for _, sprite in gone do
+				-- What is after the first count is an earlier frame's.
+				assert.truthy(sprite.alive and (table.find(moved, sprite) or math.huge) > count)
+				backend:hide(sprite)
+			end
+		end
+		local many, x = 4, 0
+		local function draw()
+			Draw.rect("plain", x, 0)
+			for i = 1, many do
+				Draw.rect("plain", i * 40, 0)
+				Draw.rect("wide", i * 40, 100)
+				Fill.rect(i * 40, 200, 8, 8)
+			end
+		end
+		frame(list, sprites, draw)
+		assert.equal(calls, 1)
+		assert.equal(#backend.visible(), 13)
+		-- Three pools have some that go, and one moves.
+		calls, many, x = 0, 2, 5
+		frame(list, sprites, draw)
+		assert.equal(calls, 1)
+		assert.equal(backend.calls.hide, 6)
+		assert.equal(#backend.visible(), 7)
+		-- Nothing moves.
+		calls, many = 0, 1
+		frame(list, sprites, draw)
+		assert.equal(calls, 1)
+		assert.equal(#backend.visible(), 4)
+		calls = 0
+		frame(list, sprites, draw)
+		assert.equal(calls, 0)
+		-- One that goes for good in the frame that hides it is hidden while it is still there (hideAll and move look).
+		sprites.keep, many = 0, 0
+		frame(list, sprites, draw)
+		assert.equal(#backend.visible(), 1)
+		assert.equal(backend.calls.hide, 12)
+		assert.truthy(backend.calls.destroy > 0)
+		-- All of it.
+		many = 2
+		frame(list, sprites, draw)
+		calls = 0
+		sprites:hide()
+		assert.equal(calls, 1)
+		assert.equal(#backend.visible(), 0)
+		cleanup()
+	end,
+
 	["a frame like the last sends nothing, and one that differs sends the difference"] = function()
 		local list, sprites, backend = setup()
 		local x, extra = 0, false
@@ -621,6 +692,70 @@ return {
 		end
 		assert.truthy(flashed > 50, `{flashed} white ones`)
 		assert.truthy(asked > 100)
+		cleanup()
+	end,
+
+	["a region that is cut elsewhere in each frame, as a payload conveyor's top is, makes no more of anything"] = function()
+		local list = drawn.setup()
+		local kept: { [string]: any }, made = {}, 0
+		local whites = {
+			get = function(_self: any, name: string, u: number, v: number, u2: number, v2: number): any?
+				local key = `{name} {u} {v} {u2} {v2}`
+				if kept[key] == nil then
+					made += 1
+					kept[key] = { Size = { X = 8, Y = 8 }, part = { u, v, u2, v2 } }
+				end
+				return kept[key]
+			end,
+		}
+		local backend = newBackend()
+		local sprites = SpriteFrame.new(backend, { whites = whites } :: any)
+		local whole = Core.atlas:find("plain")
+		local region = TextureRegion.new()
+		-- What of the whole image a sprite shows.
+		local function part(sprite: any): { number }
+			local look = sprite.look
+			local own = if look.object ~= nil then look.object.part else { 0, 0, 1, 1 }
+			local shows = if sprite.u ~= nil
+				then { sprite.u, sprite.v, sprite.u2, sprite.v2 }
+				else { look.u, look.v, look.u2, look.v2 }
+			local wide, tall = own[3] - own[1], own[4] - own[2]
+			return {
+				own[1] + shows[1] * wide,
+				own[2] + shows[2] * tall,
+				own[1] + shows[3] * wide,
+				own[2] + shows[4] * tall,
+			}
+		end
+		for now = 1, 500 do
+			local at = now / 501
+			frame(list, sprites, function()
+				-- Two beside each other that are cut alike, and the rest of both. They glow all the while.
+				Draw.mixcol(Color.new(1, 0.5, 0, 1), 0.5)
+				for n = 0, 1 do
+					region:set(whole.texture)
+					region:set(0, 0, at, 1)
+					Draw.rect(region, n * 30, 0, 10, 20)
+					region:set(at, 0, 1, 1)
+					Draw.rect(region, n * 30, 40, 10, 20)
+				end
+				Draw.mixcol()
+			end)
+			local shown = backend.visible()
+			assert.equal(#shown, 8, `frame {now}`)
+			local white = 0
+			for _, sprite in shown do
+				local shows, first = part(sprite), sprite.y < 20
+				assert.near(shows[1], if first then 0 else at, 1e-5, `frame {now}`)
+				assert.near(shows[3], if first then at else 1, 1e-5, `frame {now}`)
+				assert.equal({ shows[2], shows[4], sprite.width, sprite.height }, { 0, 1, 10, 20 })
+				white += if sprite.look.object ~= nil then 1 else 0
+			end
+			assert.equal(white, 4, `frame {now}`)
+		end
+		assert.truthy(#backend.sprites <= 200, `{#backend.sprites} sprites were made`)
+		assert.truthy(#sprites.order <= 100, `{#sprites.order} pools are there`)
+		assert.truthy(made <= 40, `{made} white images were made`)
 		cleanup()
 	end,
 

@@ -22,6 +22,7 @@ local Effect = require("../core/entities/Effect") :: any
 local Fx = require("../core/content/Fx") :: any
 local Num = require("../core/java/Num")
 local Threads = require("../core/arc/util/Threads") :: any
+local Time = require("../core/arc/util/Time") :: any
 local Vars = require("../core/Vars") :: any
 
 local floor, ceil, sqrt, min, max = math.floor, math.ceil, math.sqrt, math.min, math.max
@@ -141,8 +142,10 @@ local ALL = 8000000
 local WORTH, STRENGTHS = 60, 8
 -- How many colors of a kind are known at once.
 local COLORS = 64
--- What a sheet may take of each frame while it is made, in seconds.
+-- What a sheet may take of each frame while it is made, in seconds, where a host has no better measure (Breaks.PART).
 local SHARE = 0.001
+-- How many sprites one saves with it, about, for which sheet is made first (Threads.beside).
+local SAVES = 8
 
 local WHITE, CLEAR = Color.whiteFloatBits, Color.clearFloatBits
 
@@ -181,6 +184,10 @@ export type Sheet = {
 	-- How often it was drawn, and whether it is made, or can't be.
 	drawn: number,
 	asked: boolean,
+	-- The time of the last frame that it was drawn in, how often in that until now, and how often in the one before.
+	at: number,
+	count: number,
+	last: number,
 	ages: number,
 	looks: number,
 	turn: number,
@@ -678,6 +685,9 @@ local function newSheet(effect: any, turn: number, rotation: number): Sheet
 		z = effect.layer,
 		drawn = 0,
 		asked = false,
+		at = -1,
+		count = 0,
+		last = 0,
 		ages = min(AGES, ceil(lifetime)),
 		looks = 0,
 		turn = turn,
@@ -749,11 +759,21 @@ function Bursts.again(self: Bursts, list: any, entity: any): boolean
 	local texture = sheet.texture
 	if texture == nil then
 		sheet.drawn += 1
+		if sheet.at ~= Time.time then
+			sheet.at, sheet.last, sheet.count = Time.time, sheet.count, 0
+		end
+		sheet.count += 1
 		if sheet.drawn >= WORTH and not sheet.asked then
 			sheet.asked = true
-			Threads.beside(function()
-				bake(self, sheet :: Sheet)
-			end, SHARE)
+			Threads.beside(
+				function()
+					bake(self, sheet :: Sheet)
+				end,
+				SHARE,
+				function(): number
+					return (sheet :: Sheet).last * SAVES
+				end
+			)
 		end
 		return false
 	end

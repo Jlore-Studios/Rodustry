@@ -17,7 +17,7 @@ local ServerStorage = game:GetService("ServerStorage")
 local Rodustry = require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("api")) :: any
 local Server = require(ServerScriptService:WaitForChild("RodustryServer")) :: any
 
-print(`Rodustry demo server: porting Mindustry {Rodustry.upstream.MINDUSTRY_TAG}`)
+print(`Rodustry demo server, built on Mindustry {Rodustry.upstream.MINDUSTRY_TAG} by Anuke and contributors`)
 
 local function said(name: string): any
 	local value = ServerStorage:GetAttribute(name)

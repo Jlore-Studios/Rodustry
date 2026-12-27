@@ -1,0 +1,36 @@
+-- For tools/play: a crowd that the camera goes along with, on a computer that is too slow for it, and whether that draws it as one sprite a unit
+-- (src/view/Rough). `PACE=6 SLOW=3 FPS=real FRAME=1 MODE=towerDefense WINDOW=911x416 sh tools/play/run.sh tools/crowds/late.txt` measures it, with ROUGH=0 as it
+-- is drawn otherwise. KINDS is as in wave.txt, and PARTS=1 has the first seconds only, for one that flies.
+env.QUIET = "1"
+local Rough, Wholes = load("src/view/Rough"), load("src/view/Wholes")
+Wholes.on = env.ROUGH ~= "0"
+include("tools/crowds/wave.txt")
+local frame, said, was = 0, {}, nil
+local function each()
+	if frame % 4 == 0 then
+		local xs, ys = {}, {}
+		for _, unit in Groups.unit do
+			if not unit:isPlayer() then
+				table.insert(xs, unit.x)
+				table.insert(ys, unit.y)
+			end
+		end
+		table.sort(xs)
+		table.sort(ys)
+		-- One that flies is at the core, and gone, after a while.
+		if #xs > 0 then
+			look(xs[#xs // 2 + 1] / 8, ys[#ys // 2 + 1] / 8, 0.75)
+		end
+	end
+	frame += 1
+	if Rough.now ~= was then
+		was = Rough.now
+		table.insert(said, `{was} after {frame * 10} ticks with {Rough.units}`)
+	end
+end
+-- At first, as its sheets are painted, and then.
+for part = 1, tonumber(env.PARTS or "2") do
+	print("PART", part)
+	measure("late", tonumber(env.TICKS or "300"), each)
+end
+print("ROUGH", table.concat(said, ", "))

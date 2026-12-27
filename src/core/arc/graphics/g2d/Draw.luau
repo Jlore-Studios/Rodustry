@@ -266,23 +266,39 @@ function Draw.alpha(alpha: number)
 	batch.colorPacked = readf32(bytes, 0)
 end
 
--- Draws a portion of a world-sized texture.
-function Draw.fbo(texture: any, worldWidth: number, worldHeight: number, tilesize: number, offset: number?)
+-- Draws a portion of a world-sized texture. detailed isn't upstream's: only what the camera has drawn as ever of it (Camera.detail).
+function Draw.fbo(
+	texture: any,
+	worldWidth: number,
+	worldHeight: number,
+	tilesize: number,
+	offset: number?,
+	detailed: boolean?
+)
 	if not Texture.instanceOf(texture) then
 		texture = texture:getTexture()
 	end
 	local off = if offset == nil then 0 else offset
 	local camera = Core.camera
 	local ww, wh = worldWidth * tilesize, worldHeight * tilesize
-	local x, y = camera.position.x + off, camera.position.y + off
+	local middleX, middleY = camera.position.x, camera.position.y
 	local width, height = camera.width + camera.margin * 2, camera.height + camera.margin * 2
+	local detail = camera.detail
+	if detailed and detail ~= nil then
+		if detail.width <= 0 then
+			return
+		end
+		middleX, middleY = detail.x + detail.width / 2, detail.y + detail.height / 2
+		width, height = detail.width, detail.height
+	end
+	local x, y = middleX + off, middleY + off
 	local u, v = f32((x - width / 2) / ww), f32((y - height / 2) / wh)
 	local u2, v2 = f32((x + width / 2) / ww), f32((y + height / 2) / wh)
 
 	Tmp.tr1:set(texture)
 	Tmp.tr1:set(u, v2, u2, v)
 
-	Draw.rect(Tmp.tr1, camera.position.x, camera.position.y, width, height)
+	Draw.rect(Tmp.tr1, middleX, middleY, width, height)
 end
 
 -- On a sorting or queued batch implementation, this treats everything inside the runnable as one unit. Thus, it can be

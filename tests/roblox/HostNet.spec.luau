@@ -782,6 +782,93 @@ return keep({ Core, EntityIO, Time, Vars }, {
 		end)
 	end,
 
+	["what comes before it connects waits for it, and it asks once"] = function()
+		setup(function(it)
+			local client = Net.new(it.client)
+			local server, player, mobile = Vars.net, Vars.player, Vars.mobile
+			local app, netClient = Core.app, Vars.netClient
+			local heard: { string } = {}
+			client:handleClient(Packets.Connect, function()
+				table.insert(heard, "connect")
+			end)
+			client:handleClient(Packets.WorldStream, function()
+				table.insert(heard, "world")
+			end)
+			client:handleClient(Packets.Disconnect, function()
+				table.insert(heard, "disconnect")
+			end)
+			local posted: { () -> () } = {}
+			local function frame(): string
+				local runs = table.clone(posted)
+				table.clear(posted)
+				for _, run in runs do
+					run()
+				end
+				local out = table.concat(heard, ", ")
+				table.clear(heard)
+				return out
+			end
+			local ok, err = pcall(function()
+				Vars.net, Vars.netClient = client, { pingField = 0, resetTimeout = function() end }
+				Vars.player, Vars.mobile = it.unit:getPlayer(), true
+				Core.app = {
+					post = function(_self: any, run: () -> ())
+						table.insert(posted, run)
+					end,
+				}
+				local connect = Packets.ConnectPacket.new()
+				connect.mobile, connect.color = true, Vars.player.color:rgba()
+				local color = string.format("%06x", bit32.rshift(bit32.band(connect.color, 0xffffffff), 8))
+				local asks = { mobile = true, color = color, names = Api.packetReader().names }
+				local stream = PacketCodec.writeStream(Packets.WorldStream, buffer.create(0))
+
+				it.client:ahead()
+				it.client:ahead()
+				assert.equal(it.sent, { { type = "enter", as = asks } })
+				it.client:receive(stream)
+				assert.equal(frame(), "", "nothing is connected yet")
+				client:connect("here", 1, function() end)
+				it.client:receive(stream)
+				assert.equal(frame(), "connect", "the game hasn't said who it is")
+				it.client:sendClient(connect, true)
+				it.client:receive(stream)
+				assert.equal(frame(), "world, world, world")
+				assert.equal(#it.sent, 1)
+
+				-- The next time it asks as it connects.
+				client:disconnect()
+				it.client:receive(stream)
+				assert.equal(frame(), "disconnect")
+				client:connect("here", 1, function() end)
+				it.client:sendClient(connect, true)
+				assert.equal({ it.sent[2].type, it.sent[3].type, #it.sent } :: { any }, { "leave", "enter", 3 })
+				assert.equal(frame(), "connect")
+				-- Who is connected has asked.
+				it.client:ahead()
+				assert.equal(#it.sent, 3)
+				client:disconnect()
+				frame()
+
+				-- One that is given up before it was said who it is: the server is told, and what came is dropped.
+				it.client:ahead()
+				it.client:receive(stream)
+				client:connect("here", 1, function() end)
+				client:disconnect()
+				assert.equal(it.sent[6].type, "leave")
+				client:connect("here", 1, function() end)
+				it.client:sendClient(connect, true)
+				assert.equal(it.sent[7].type, "enter")
+				assert.equal(frame(), "connect")
+				client:dispose()
+			end)
+			Core.app = app
+			Vars.net, Vars.netClient, Vars.player, Vars.mobile = server, netClient, player, mobile
+			if not ok then
+				error(err, 0)
+			end
+		end)
+	end,
+
 	["it connects, hears the server between frames, and lets go"] = function()
 		setup(function(it)
 			local client = Net.new(it.client)

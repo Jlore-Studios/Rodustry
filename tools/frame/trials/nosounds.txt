@@ -1,0 +1,3 @@
+-- TRIAL: no sound is asked for. The most that fewer of them could gain, of the script's time.
+local Sound = module("arc/audio/Sound")
+Sound.at = function() return -1 end

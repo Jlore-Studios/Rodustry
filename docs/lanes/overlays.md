@@ -87,7 +87,8 @@ gets all the pixels again (`Images.find`). A tile changed in every sixth frame, 
 | Building | 46.2 | 27.0 | 29.9 | 35.1 |
 | At rest | 44.7 | 28.1 | 32.1 | 38.5 |
 
-The fight's map is far smaller than sector 27's 600 by 600 tiles, which wasn't tried. If somebody reports a stutter as things are built on a large map, look here first: keep one image in the texture and write only the rows that changed, in
+The fight's map is far smaller than sector 27's 600 by 600 tiles, which wasn't tried there. (In a container, interpreted, at 30 frames a second, with a tile changed six times a second in sector 27:
+`MinimapRenderer.update` is 0.14 ms of a frame of 6.0. Copying three times a second would save less than 0.1.) If somebody reports a stutter as things are built on a large map, look here first: keep one image in the texture and write only the rows that changed, in
 `Texture`, `MinimapRenderer` and `Images`.
 
 ## Where the lane stands

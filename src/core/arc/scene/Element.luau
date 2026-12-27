@@ -37,7 +37,6 @@ local InputEvent = require("./event/InputEvent")
 local InputListener = require("./event/InputListener")
 local KeyCode = require("../input/KeyCode")
 local Mathf = require("../math/Mathf")
-local Num = require("../../java/Num")
 local Obj = require("../../java/Obj")
 local Pools = require("../util/pooling/Pools")
 local Rect = require("../math/geom/Rect")
@@ -47,7 +46,11 @@ local Touchable = require("./event/Touchable")
 local Vec2 = require("../math/geom/Vec2")
 
 local band = bit32.band
-local f32 = Num.f32
+
+-- Num.f32, here so that the compiler puts it in place of each call.
+local function f32(x: number): number
+	return vector.create(x, 0).x
+end
 
 local LEFT, RIGHT, TOP, BOTTOM = Align.left, Align.right, Align.top, Align.bottom
 

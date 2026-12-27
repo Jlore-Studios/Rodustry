@@ -206,6 +206,61 @@ from run to run, too much for a step of a few percent. Nearly all it updates is 
 A building is asked whether it can rest once in 8 ticks, and rests if it could twice in a row. One whose rest ended by its own clock, or by a boost
 (`Idle.faster`), is asked right after its next update instead. With 4 ticks in an update that is a sixth of the time. For what a change wakes the same gained nothing.
 
+**The first ticks of a new sector** have all of the base awake. On sector 27, a server's ticks here (interpreted, ms):
+
+| tick | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | all ten |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| before | 357 | 218 | 213 | 180 | 167 | 154 | 146 | 149 | 99 | 78 | 1,761 |
+| now | 238 to 255 | 209 | 237 | 204 | 190 | 112 | 79 | 75 | 68 | 59 | 1,471 |
+
+A client that plays the sector itself, 1920 by 1080, two runs each: the longest tick 387 and 396 before, 306 and 309 now, and the first twelve 1,962 and 2,117
+before, 1,781 and 1,824 now.
+
+- Which items a turret takes was worked out for each neighbor of each. It goes by the block alone (`itemsTaken`): 80 ms of the first tick.
+- In the first 11 passes a building is asked once in 4 ticks, and not at all in the very first (`Idle.NEW`, `Idle.NEWLY`). Once in 2 is less in all, but its longest tick is 351.
+- **What is left can't be spread.** Each of the 14,800 has its first update in the first tick, as upstream's do, and that is 12 microseconds each. A part of them a tick later would be another world. Nor can it be
+  done under the loading screen: of the 90 ms that only the first tick has, most is the bridges finding their links, which writes to what is saved, in the order of the updates. The lists of
+  neighbors that could be made before are some 30 ms.
+- `Pace` doesn't cut a tick of one's own world into slices. It would give up here anyway, as its frames are more than 65 ms apart.
+
+**After the first minute** of sector 27 (`tools/bases/long --length 3 --minutes 1 --keep`, then `battle`, `late`, `without` and `pair` from what it kept), some 2,000 of the 14,833 are awake and an update of 2 ticks takes 24 to 30 ms here:
+
+| what | of an update | what it could give |
+|---|---|---|
+| the walk over the buildings (`EntityGroup.updateAwake`), without what it calls | 10 in 100, the most of any function | 2.7 in 100 with a perfect list (docs/lanes/walk.md, which tried three) |
+| overdrive projectors and domes, with what they boost (`without`) | 14 | most of it is the boosts, each building's own |
+| bridges (`without`) | 11 | 2, by docs/lanes/works.md |
+| menders (`without`) | 7 | all but the pulses themselves |
+
+`without` is rough: some 3 in 100 from run to run.
+
+**A pulse ends no rest** (`Idle.lapse`). A mender or an overdrive projector rested until just before its charge was full, was woken, had three to five updates of its own (it was awake early, pulsed, and had to say
+twice that it can rest) and rested again. Now it does its `updateTile` in its turn, in the tick in which the charge is full, and rests on. Nothing it watches is let go, and `updateConsumption`, whose answers hold as long as nothing
+wakes it, isn't asked. One whose boost ends in that tick, or that something woke, has an update as before. A class takes part with `lapse(self)`, which says how long it can rest from there.
+
+`pair` with 100 pairs, the same hash on both sides each time (old code first, then `--swap 1`):
+
+| ticks an update | the middle one | the mean |
+|---|---|---|
+| 1 | 0.970, 0.945 | 0.975, 0.946 |
+| 2 | 0.969, 0.955 | 0.966, 0.953 |
+| 3 | 0.969, 0.958 | 0.970, 0.963 |
+| 4 | 0.951, 0.937 | 0.954, 0.935 |
+| 2, a sector 200 ticks old | 0.961 | 0.960 |
+| 2, this code against a copy of itself | 1.007, 1.001 | 1.009, 1.000 |
+
+So 3 to 6 in 100, some 4.5 in the middle. `lane/works-03-projectors` had fewer updates for menders too and gained 1: it still ended each rest. `--check` holds what is made up for, not the lapses, as nothing rests in it: those are held by `IdlePulses.spec`, tick by tick
+against a world in which nothing rests, and by the hashes.
+
+**What was left after that** (same game, 2 ticks an update, 21 to 24 ms here). Nothing on the table is worth 3 in 100 any more:
+
+| what | of an update | what it could give |
+|---|---|---|
+| boosts and their ends: some 400 boosts and 115 ends an update | 2.25 ms of 21.4, 10 in 100 | 0.79 ms is each building's own catching up. One whose boost ends is settled twice in one turn; settled once, 99 times an update, it took 1.005 and 0.994 (`pair`, both orders, same hash), so it was left out |
+| bridges that are blocked or empty and whose arrows still run: 84 updates | 0.50 ms of 20.9, 2.4 in 100, and with the asking 3 at most | less, since a bridge that moves something every few ticks would be settled, woken and asked each time. Not built |
+| asking whether one can rest: 171 times | 1.0 ms, 4.7 in 100 | 115 say no, 0.45 ms, spread over many kinds, 37 of them bridges. Asking at another time was tried before (docs/lanes/update27.md) |
+| the walk, unloaders, liquids | 2.3, 1.1 and 1.1 of 24.1 ms by themselves | tried by the walk and smallserver lanes |
+
 **The net under a forgotten wake.** `tidy` also has those it settles asked again, so each is within `Idle.NET` ticks (1,200). Who rests rightly says the same again. One whose surroundings
 changed without anybody telling it would stand still for ever; so it does for 20 seconds at the most. That can hide a missing wake in play, but not from `--check`,
 which has no net. It costs about 1 % (`IdleNet.spec.luau`).

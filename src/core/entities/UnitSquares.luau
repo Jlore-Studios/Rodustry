@@ -11,6 +11,9 @@
 -- a hit runs may move a unit. So after one (`touched`) every unit is looked at again before the next question is answered, and
 -- if one is elsewhere all are put in anew.
 --
+-- A client whose bullets are all in one part of the map says which (begin): then only the units there are put in, and `among` says whom a bullet's box
+-- meets, for which no tree is filled. Whom a bullet hurts is for the server to say, so they come in any order.
+--
 -- Nothing of the world stays in here after the pass: finish() lets go of the units.
 local UnitSquares = {}
 
@@ -38,6 +41,9 @@ local count = 0
 local present: any = nil
 -- Whether all are where they were put in, whether one may have moved since, and whether nobody can say.
 local filled, moved, unknown = false, false, false
+-- The edges of what is put in, and whether a client gave them.
+local west, south, east, north = -math.huge, -math.huge, math.huge, math.huge
+local bounded = false
 
 local function fill(): boolean
 	table.clear(lasts)
@@ -60,10 +66,13 @@ local function fill(): boolean
 			if not (math.abs(x) < FAR and math.abs(y) < FAR and size < FAR) then
 				return false
 			end
-			count += 1
-			units[count], teams[count], xs[count], ys[count], sizes[count] = unit, team, x, y, size
 			-- a little more than its box, whose corners Java rounds
 			local reach = size / 2 + 1
+			if bounded and (x + reach < west or x - reach > east or y + reach < south or y - reach > north) then
+				continue
+			end
+			count += 1
+			units[count], teams[count], xs[count], ys[count], sizes[count] = unit, team, x, y, size
 			local left, right = (x - reach) // SQUARE, (x + reach) // SQUARE
 			for row = (y - reach) // SQUARE, (y + reach) // SQUARE do
 				for at = row * ROW + left, row * ROW + right do
@@ -88,9 +97,12 @@ local function still(): boolean
 	return true
 end
 
--- A pass begins, over bullets of a world with these teams (Teams.present).
-function UnitSquares.begin(teamsPresent: any)
+-- A pass begins, over bullets of a world with these teams (Teams.present), which on a client are all within these edges.
+function UnitSquares.begin(teamsPresent: any, left: number?, bottom: number?, right: number?, top: number?)
 	present = teamsPresent
+	bounded = left ~= nil
+	west, south = left or -math.huge, bottom or -math.huge
+	east, north = right or math.huge, top or math.huge
 	filled, moved, unknown = false, false, false
 end
 
@@ -104,6 +116,43 @@ function UnitSquares.finish()
 	filled, moved, unknown = false, false, true
 	table.clear(units)
 	present, count = nil, 0
+end
+
+-- After `empty` has said no for a client's bullet: adds to `out` who that isn't of this team has a box that overlaps the rectangle. False if only the trees can
+-- tell.
+function UnitSquares.among(x: number, y: number, width: number, height: number, team: number, out: any): boolean
+	if not (bounded and filled) or moved then
+		return false
+	end
+	local left, right = x // SQUARE, (x + width) // SQUARE
+	local bottom, top = y // SQUARE, (y + height) // SQUARE
+	if not (right - left < SPAN and top - bottom < SPAN) then
+		return false
+	end
+	local from = out.size
+	for row = bottom, top do
+		for at = row * ROW + left, row * ROW + right do
+			local box = lasts[at] or 0
+			while box ~= 0 do
+				local i = owners[box]
+				if teams[i] ~= team then
+					local half, ux, uy = sizes[i] / 2, xs[i], ys[i]
+					if ux + half > x and ux - half < x + width and uy + half > y and uy - half < y + height then
+						-- It may be in several of these squares.
+						local unit, known = units[i], false
+						for n = from + 1, out.size do
+							known = known or out.items[n] == unit
+						end
+						if not known then
+							out:add(unit)
+						end
+					end
+				end
+				box = befores[box]
+			end
+		end
+	end
+	return true
 end
 
 -- Whether no unit of a team other than this one has a box that overlaps a rectangle. False if nobody can say.

@@ -61,7 +61,11 @@ local Vec2 = require("../../../../arc/math/geom/Vec2")
 local World = require("../../../../core/World")
 local Zones = require("../../../../entities/Zones")
 
-local f32 = Num.f32
+-- Num.f32, here so that the compiler puts it in place of each call.
+local function f32(x: number): number
+	return vector.create(x, 0).x
+end
+
 local Trigger = EventType.Trigger
 
 local Turret = setmetatable({}, ReloadTurret)
@@ -521,6 +525,7 @@ function TurretBuild.controlObject(self: any, access: any, p1: any, p2: number?,
 end
 
 function TurretBuild.sense(self: any, sensor: any): number
+	Idle.settled(self)
 	if sensor == LAccess.ammo then
 		return self.totalAmmo
 	elseif sensor == LAccess.ammoCapacity then
@@ -817,7 +822,6 @@ function TurretBuild.idleFor(self: any): number
 	local block = self.block
 	if
 		self.target ~= nil
-		or not self.enabled
 		or self.isShootingField
 		or self.wasShooting
 		or self.logicControlTime > 0
@@ -901,6 +905,13 @@ function TurretBuild.catchUp(self: any, idle: any, from: number, to: number)
 	end
 	if self:hasAmmo() then
 		Idle.timer(idle, self, block.timerTarget, block.targetInterval, from, to)
+	end
+	if self.liquids ~= nil and not self:coolOnly() then
+		-- what is in its tank may be enough for a short tick, and not for a long one
+		local now = Time.delta
+		Time.delta = idle.deltas[to % Idle.KEPT + 1]
+		self:updateConsumption()
+		Time.delta = now
 	end
 end
 

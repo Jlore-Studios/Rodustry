@@ -1,0 +1,13 @@
+-- For tools/arrive with STRAIGHT=1: from the first line until the player is in the world, and their first second.
+local meter = load("tools/frame/meter")
+meter.step("until the world is there")
+while not Vars.state:isGame() do
+	play(1)
+end
+meter.step("until the player is there")
+while Vars.player:dead() do
+	play(1)
+end
+meter.step("the first second")
+play(60)
+meter.step()

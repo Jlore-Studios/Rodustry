@@ -1,10 +1,11 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/comp/PhysicsComp.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the comp as a mixin; floats rounded per step.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the comp as a mixin; floats rounded per step; turrets that aim at who is pulled are told (Marks.lost).
 
 -- Affected by physics. Will bounce off of other objects that are at similar elevations. Has mass. impulse(x, y) and
 -- impulse(v) are one method.
 local HitboxComp = require("./HitboxComp")
+local Marks = require("../Marks")
 local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
 local VelComp = require("./VelComp")
@@ -46,7 +47,11 @@ function PhysicsComp.impulseNet(entity: any, v: any)
 	-- manually move units to simulate velocity for remote players
 	if entity:isRemote() then
 		local mass = entity:mass()
-		entity:move(f32(v.x / mass), f32(v.y / mass))
+		local dx, dy = f32(v.x / mass), f32(v.y / mass)
+		-- turrets that rest while they aim at it take it for where it was before the buildings' updates, and a tractor beam pulls in its own
+		-- (they aim with Tmp.v1, which may be v)
+		Marks.lost(entity)
+		entity:move(dx, dy)
 	end
 end
 

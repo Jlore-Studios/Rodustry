@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/graphics/LoadRenderer.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: Bloom in the place of arc.fx; no OpenGL version; the preview left out.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: Bloom in the place of arc.fx; no OpenGL version; the preview left out; the matrix as stripes, if a host asks.
 
 -- The loading screen: how far the assets are, over panels of what is loaded, how fast, and on what. A host makes one,
 -- calls draw() for each frame until Core.assets is done, then dispose(). The panels wait for the font "tech".
@@ -12,6 +12,7 @@
 --   - Upstream tries for a stencil buffer (renderStencil). A host always does the stencil steps (Batch.stencil).
 --   - There is no OpenGL to have a version: g_vtype and g_vcomp# are what Java shows for GLVersion's type NONE.
 --   - `preview`, upstream's constant false, is left out, with testprogress.
+--   - The square matrix can be drawn as the stripes that its squares make together (LoadRenderer.stripes).
 --   - OS.username is nil until a host gives one, and then no name is hidden.
 local Align = require("../arc/util/Align")
 local Angles = require("../arc/math/Angles")
@@ -88,6 +89,9 @@ end
 
 local LoadRenderer = {}
 LoadRenderer.__index = LoadRenderer
+
+-- Whether the square matrix is drawn as stripes, for a host that makes a sprite of each shape. Off, it is drawn as upstream does.
+LoadRenderer.stripes = false
 
 export type LoadRenderer = typeof(setmetatable(
 	{} :: {
@@ -427,6 +431,28 @@ local function drawPlanet(
 	Draw.color(color)
 end
 
+-- The square matrix as what is seen of it. A side of a square goes on as a side of the next one, from one end of the screen to the other, so all of
+-- them together are stripes both ways: 100 on a screen of 1920 by 1080, where the squares have 2,508 sides.
+local function drawStripes(w: number, h: number, space: number, stroke: number)
+	-- Beyond the screen, so that no end is seen.
+	local left, right, bottom, top = -stroke, w + stroke, -stroke, h + stroke
+	for _, way in { -1, 1 } do
+		-- Those where y + way * x is one number: the corners of the squares have half a space more or less than their middles.
+		local middle = h / 2 + way * w / 2
+		local reach = (w + h) / 2 + stroke
+		local most = math.ceil(reach / space)
+		for k = -most, most - 1 do
+			local sum = middle + (k + 0.5) * space
+			local first, last = way * (sum - bottom), way * (sum - top)
+			local x1 = math.max(left, math.min(first, last))
+			local x2 = math.min(right, math.max(first, last))
+			if x2 > x1 then
+				Lines.line(x1, sum - way * x1, x2, sum - way * x2, false)
+			end
+		end
+	end
+end
+
 function LoadRenderer.draw(self: LoadRenderer)
 	local graphics, assets = Core.graphics, Core.assets
 	if self.lastFrameTime == 0 then
@@ -469,11 +495,15 @@ function LoadRenderer.draw(self: LoadRenderer)
 
 	Lines.stroke(stroke)
 
-	for cx = -dotw, dotw do
-		for cy = -doth, doth do
-			local dx, dy = cx * space + w / 2, cy * space + h / 2
+	if LoadRenderer.stripes then
+		drawStripes(w, h, space, stroke)
+	else
+		for cx = -dotw, dotw do
+			for cy = -doth, doth do
+				local dx, dy = cx * space + w / 2, cy * space + h / 2
 
-			Lines.poly(dx, dy, 4, space / 2)
+				Lines.poly(dx, dy, 4, space / 2)
+			end
 		end
 	end
 

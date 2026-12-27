@@ -26,8 +26,12 @@ local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local StatValues = require("../../meta/StatValues")
 local Time = require("../../../arc/util/Time")
+local WorkFlow = require("../production/WorkFlow")
 
-local f32 = Num.f32
+-- Num.f32, here so that the compiler puts it in place of each call.
+local function f32(x: number): number
+	return vector.create(x, 0).x
+end
 
 local ConsumeGenerator = setmetatable({}, PowerGenerator)
 ConsumeGenerator.__index = ConsumeGenerator
@@ -235,7 +239,6 @@ function ConsumeGeneratorBuild.idleFor(self: any): (number, number?)
 	if
 		getmetatable(self).updateTile ~= ConsumeGeneratorBuild.updateTile
 		or block.outputLiquid ~= nil
-		or not self.enabled
 		or self.productionEfficiency ~= f32(self.efficiency * self.efficiencyMultiplier)
 		or (not valid and self.generateTime > 0)
 	then
@@ -250,6 +253,20 @@ function ConsumeGeneratorBuild.idleFor(self: any): (number, number?)
 		most = math.min(most, ticks - 0.5)
 	end
 	return most, block.effectChance
+end
+
+-- One that takes a liquid has its updates done from a list (WorkFlow.luau).
+function ConsumeGeneratorBuild.flowFor(self: any): { any }?
+	local class = getmetatable(self)
+	if
+		not self.block.hasLiquids
+		or class.updateTile ~= ConsumeGeneratorBuild.updateTile
+		or class.updateEfficiencyMultiplier ~= ConsumeGeneratorBuild.updateEfficiencyMultiplier
+		or class.consumeTriggerValid ~= ConsumeGeneratorBuild.consumeTriggerValid
+	then
+		return nil
+	end
+	return WorkFlow.ofGenerator(self)
 end
 
 function ConsumeGeneratorBuild.catchUp(self: any, idle: any, from: number, to: number)

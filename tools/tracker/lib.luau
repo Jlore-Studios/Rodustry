@@ -79,6 +79,10 @@ lib.EXCLUDE = {
 	Arc = {},
 }
 
+-- Upstream's shaders, by which some files of the client say how they color: they credit them in their header as any other upstream file. The
+-- tracker lists none of them, since what stands for one is no module at a path of its own.
+local SHADERS = "core/assets/shaders"
+
 -- Where each scope folder's files are translated to, and the suffix they take there.
 local TARGETS: { [string]: { dir: string, suffix: string, name: string } } = {
 	["Mindustry:core/src/mindustry"] = { dir = "src/core", suffix = ".luau", name = "" },
@@ -245,6 +249,9 @@ function lib.check(status: Status, inputs: Inputs): { string }
 	-- Each derived Luau file is the luau (or one of the also files) of a partial, ported or tested entry for
 	-- the file its header names.
 	for _, d in inputs.derived do
+		if d.upstream == "Mindustry" and (d.path == SHADERS or string.sub(d.path, 1, #SHADERS + 1) == `{SHADERS}/`) then
+			continue
+		end
 		local key = lib.key(d.upstream, d.path)
 		local entry = seen[key]
 		local covered = entry ~= nil and entry.luau == d.luau

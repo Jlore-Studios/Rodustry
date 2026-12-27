@@ -19,10 +19,15 @@
 -- there is time for: if the game's frames then are more than LIMIT seconds apart on average, it is one less, until a client so slow
 -- that its own frames are longer than that has the game's whole, one in each. Now and then more are tried again.
 --
+-- In a server's game a late client's may hold more time each: pace.longest, which the host sets (Longer).
+--
 -- And no client is late for more of the game's frames than it needs: if Roblox's come late, the game has less of each (Share).
 --
 --   pace:hurry()              the player pressed something: the game has all of its budget until the frame that hears it is over
 --   pace.eager                whether it has that now anyway. The host sets it
+--   pace.died                 what is to be done after Roblox ended a frame, as it does with one that runs for many seconds ("Script
+--                             timeout"). Whatever catches that has no time left either, so what is to be done after a frame that failed
+--                             is done before the next one, which begins all the same. The host sets it
 local Breaks = require("./Breaks")
 local Share = require("./Share")
 
@@ -53,6 +58,7 @@ export type Pace = typeof(setmetatable(
 		between: (seconds: number, at: number) -> (),
 		-- The frame that is under way, and how much of the real time has gone by, and went by since it began.
 		thread: thread?,
+		longest: number,
 		time: number,
 		owed: number,
 		-- How long this one of Roblox's is.
@@ -85,9 +91,12 @@ export type Pace = typeof(setmetatable(
 		share: Share.Share,
 		used: number,
 		ended: number,
+		-- Whether a frame began and didn't come to its end.
+		broken: boolean,
 		-- Whether a press waits to be heard, or its frame is under way.
 		hurries: "asked" | "heard" | nil,
 		eager: (() -> boolean)?,
+		died: (() -> ())?,
 		-- Whether this one of Roblox's frames gives the game all of its budget for one of the two.
 		full: boolean,
 	},
@@ -99,6 +108,7 @@ function Pace.new(run: (seconds: number) -> (), between: (seconds: number, at: n
 		run = run,
 		between = between,
 		thread = nil :: thread?,
+		longest = Pace.LONGEST,
 		time = 0,
 		owed = 0,
 		seconds = 0,
@@ -120,8 +130,10 @@ function Pace.new(run: (seconds: number) -> (), between: (seconds: number, at: n
 		share = Share.new(),
 		used = 0,
 		ended = 0,
+		broken = false,
 		hurries = nil :: any,
 		eager = nil :: any,
+		died = nil :: any,
 		full = false,
 	}, Pace)
 end
@@ -184,6 +196,13 @@ function Pace.step(self: Pace, seconds: number)
 	self.time += seconds
 	self.seconds = seconds
 	self.sliced = Pace.BUDGET ~= math.huge
+	if if self.thread ~= nil then coroutine.status(self.thread) == "dead" else self.broken then
+		-- A frame that is over has said so (frame). This one can't have, or what it runs failed too as it saw to its fault.
+		self.thread, self.hurries, self.broken = nil, nil, false
+		if self.died ~= nil then
+			self.died()
+		end
+	end
 	local thread = self.thread
 	if thread == nil or Breaks.waits(thread) then
 		self.owed += seconds
@@ -259,15 +278,18 @@ end
 
 function Pace.frame(self: Pace)
 	local seconds, left = self.owed, 0
-	if self.most > 1 and self.sliced and seconds < Pace.LONGEST * 2 then
-		left = math.max(0, seconds - Pace.LONGEST)
+	if self.most > 1 and self.sliced and seconds < self.longest * 2 then
+		left = math.max(0, seconds - self.longest)
 	end
 	self.owed, self.began, self.clock = left, self.time, self.time - left
 	if self.hurries == "asked" then
 		self.hurries = "heard"
 	end
 	Breaks.begin()
+	-- Said before, since there may be no time to say it after.
+	self.broken = true
 	local ok, fault = xpcall(self.run :: (number) -> any, traced, seconds - left)
+	self.broken = not ok
 	-- Whatever went wrong, the next one begins.
 	self.thread = nil
 	if self.hurries == "heard" then

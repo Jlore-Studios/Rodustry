@@ -316,6 +316,94 @@ return keep({ Core, Vars, FloorRenderer, Lod }, {
 		end)
 	end,
 
+	-- A host shows a chunk as one image of what is inside of it. Without this a vent on the border of two is cut in half.
+	["a chunk has what others draw into it, in upstream's order: vents and trees on its border"] = function()
+		scene(function(ahead, whole)
+			local world = Vars.world
+			local vents, trees = { "rhyolite-vent", "carbon-vent" }, { "pine", "spore-pine" }
+			for _, names in { vents, trees, { "rhyolite", "carbon-stone" } } do
+				for _, name in names do
+					find(name):load()
+				end
+			end
+			-- Vents over the borders of the middle chunk in every way they can, and one over a corner.
+			for i, at in
+				{
+					{ 119, 128 },
+					{ 120, 134 },
+					{ 121, 140 },
+					{ 128, 119 },
+					{ 134, 120 },
+					{ 140, 121 },
+					{ 150, 150 },
+					{ 149, 120 },
+				}
+			do
+				for dx = -1, 1 do
+					for dy = -1, 1 do
+						local tile = world:tile(at[1] + dx, at[2] + dy)
+						tile:setBlock(find("air"))
+						tile:setFloor(find(vents[i % 2 + 1]):asFloor())
+					end
+				end
+			end
+			for i, at in
+				{
+					{ 119, 145 },
+					{ 120, 147 },
+					{ 149, 130 },
+					{ 150, 132 },
+					{ 125, 150 },
+					{ 127, 149 },
+					{ 131, 119 },
+					{ 150, 119 },
+				}
+			do
+				world:tile(at[1], at[2]):setBlock(find(trees[i % 2 + 1]))
+			end
+			for _ = 1, 3 do
+				frame(ahead, whole)
+			end
+			-- The other one has each chunk as upstream does, for who shows all of what it draws.
+			FloorRenderer.dynamic = false
+			whole:reload()
+			-- What lies inside of the chunk by more than walls grow.
+			local left, bottom = 4 * CHUNK - 4, 4 * CHUNK - 4
+			local function inside(chunk: any, layer: number, into: { string })
+				local mesh = chunk[layer]
+				if not mesh then
+					return
+				end
+				for n = 0, mesh.list.count - 1 do
+					local x, y, width, height = mesh.list:rect(n)
+					local right, top = x + math.abs(width) / 2, y + math.abs(height) / 2
+					if
+						right > left + 0.1
+						and top > bottom + 0.1
+						and right - math.abs(width) < left + CHUNK - 0.1
+						and top - math.abs(height) < bottom + CHUNK - 0.1
+					then
+						table.insert(into, `{mesh.list:source(n).name} {x} {y} {width} {height}`)
+					end
+				end
+			end
+			local count = 0
+			for layer = 1, #CacheLayer.all do
+				local got, want = {}, {}
+				inside(ahead.cache[5][5], layer, got)
+				for x = 3, 5 do
+					for y = 3, 5 do
+						inside(whole.cache[x + 1][y + 1], layer, want)
+					end
+				end
+				-- The tree and the vents at the borders are among them.
+				count += #want
+				assert.equal(got, want, `layer {layer}`)
+			end
+			assert.truthy(count > 900, tostring(count))
+		end)
+	end,
+
 	["a picture of the whole map has all of it"] = function()
 		scene(function(ahead, whole)
 			Core.camera:resize(SIZE * 8, SIZE * 8)

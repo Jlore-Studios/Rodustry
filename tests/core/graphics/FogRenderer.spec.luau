@@ -7,6 +7,7 @@ local assert = require("../../assert")
 local BlockIndexer = require("../../../src/core/ai/BlockIndexer")
 local Core: any = require("../../../src/core/arc/Core")
 local Draw: any = require("../../../src/core/arc/graphics/g2d/Draw")
+local Fill: any = require("../../../src/core/arc/graphics/g2d/Fill")
 local FogControl: any = require("../../../src/core/game/FogControl")
 local FogRenderer = require("../../../src/core/graphics/FogRenderer")
 local GameState = require("../../../src/core/core/GameState")
@@ -108,28 +109,71 @@ local function run(fog: any, w: any, name: string): { string }
 	return failures
 end
 
-return keep({ Core, Vars }, {
+-- Calls play with a renderer of the fog, in a game with content and no world yet.
+local function playing(play: (fog: any) -> ())
+	Vars.init()
+	Vars.headless = true
+	Vars.content:createBaseContent()
+	Vars.content:init()
+	Vars.state = GameState.new()
+	local fog: any
+	local _, registered = listeners.capture(function()
+		Vars.indexer = BlockIndexer.new()
+		Vars.world = World.new()
+		fog = FogRenderer.new()
+	end)
+	listeners.add(registered)
+	local ok, err = pcall(play, fog)
+	listeners.remove(registered)
+	assert.equal(ok, true, tostring(err))
+end
+
+return keep({ Core, Vars, Fill }, {
 	["fog is drawn as Java draws it"] = function()
-		Vars.init()
-		Vars.headless = true
-		Vars.content:createBaseContent()
-		Vars.content:init()
-		Vars.state = GameState.new()
-		local fog: any
-		local _, registered = listeners.capture(function()
-			Vars.indexer = BlockIndexer.new()
-			Vars.world = World.new()
-			fog = FogRenderer.new()
-		end)
-		listeners.add(registered)
 		local failures: { string } = {}
-		local ok, err = pcall(function()
+		playing(function(fog)
 			for i, w in worlds do
 				table.move(run(fog, w, `world {i}`), 1, 1000, #failures + 1, failures)
 			end
 		end)
-		listeners.remove(registered)
-		assert.equal(ok, true, tostring(err))
 		assert.equal(failures, {})
+	end,
+
+	-- A client doesn't draw the world in every frame (roblox/client/Stage), so what a team saw can wait as its player goes over to another.
+	["what one team saw isn't drawn on the map of the next"] = function()
+		playing(function(fog)
+			Vars.world:resize(20, 20):fill()
+			Vars.fogControl = {
+				getDiscovered = function(): any
+					return Bits.new(400)
+				end,
+			}
+			Vars.player = { team = Team.sharded }
+			local rules = Vars.state.rules
+			rules.fog, rules.staticFog = true, true
+			local list = drawn.setupRenderer()
+			local seen: { number } = {}
+			local poly = Fill.poly
+			function Fill.poly(x: number, ...)
+				table.insert(seen, x)
+				poly(x, ...)
+			end
+			local function draw(): { number }
+				table.clear(seen)
+				list:begin()
+				fog:drawFog()
+				list:finish()
+				return table.clone(seen)
+			end
+			draw()
+			fog:handleEvent(FogControl.FogEvent.get(5, 5, 3, Team.sharded.id))
+			assert.equal(draw(), { 5.5 })
+			fog:handleEvent(FogControl.FogEvent.get(6, 5, 3, Team.sharded.id))
+			Vars.player.team = Team.crux
+			fog:handleEvent(FogControl.FogEvent.get(7, 5, 3, Team.crux.id))
+			assert.equal(draw(), { 7.5 })
+			assert.equal(draw(), {})
+			drawn.teardownRenderer()
+		end)
 	end,
 })

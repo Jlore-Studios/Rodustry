@@ -37,6 +37,9 @@ export type TowerConfig = {
 	-- The path's floor, which nothing can be built on, and how many tiles it reaches to each side of its middle line.
 	pathFloor: string,
 	pathReach: number,
+	-- The rock along both sides of the path and around its start, one tile wide: nothing can be built on it, and who walks stays on his side of
+	-- it. It ends before the core. "air" for none.
+	pathWall: string,
 	-- Whether the path ends at the core's edge, so that the core's other three sides are free to build at. Else its floor
 	-- goes on around the core. The enemies stop before that edge either way.
 	coreSides: boolean,
@@ -93,6 +96,7 @@ local defaults: TowerConfig = {
 
 	pathFloor = "metal-floor",
 	pathReach = 2,
+	pathWall = "dark-metal",
 	coreSides = false,
 	wall = "stone-wall",
 	lookAhead = 24,

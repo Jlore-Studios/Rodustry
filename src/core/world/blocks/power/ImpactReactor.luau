@@ -30,7 +30,10 @@ local StatUnit = require("../../meta/StatUnit")
 local Strings = require("../../../arc/util/Strings")
 local Time = require("../../../arc/util/Time")
 
-local f32 = Num.f32
+-- Num.f32, here so that the compiler puts it in place of each call.
+local function f32(x: number): number
+	return vector.create(x, 0).x
+end
 
 local ImpactReactor = setmetatable({}, PowerGenerator)
 ImpactReactor.__index = ImpactReactor

@@ -27,7 +27,7 @@ local WindowedMean = require("../../../arc/math/WindowedMean")
 
 -- Num.f32, here so that the compiler puts it in place of each call.
 local function f32(x: number): number
-	return vector.create(x, 0, 0).x
+	return vector.create(x, 0).x
 end
 
 local PowerGraph = {}
@@ -356,6 +356,8 @@ function PowerGraph.rescale(self: PowerGraph, consumer: number, scale: number)
 		local need = f32(ask * f32(self.needsDelta * scale))
 		self.needs[consumer] = need
 		put(self.needed, consumer, need)
+		-- one that is to have none is told what it would get by its scale, though it needs 0 as before
+		self.gaveDelta = 0 / 0
 	end
 end
 

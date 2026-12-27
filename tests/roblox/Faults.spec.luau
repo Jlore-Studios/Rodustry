@@ -31,6 +31,8 @@ end
 tests["a frame that fails is said once, and the game goes on"] = clients.playing(false, function(shown: clients.Shown)
 	local player = shown.player
 	shown.load()
+	-- Its sprites are counted below, and one that flies into the menu's picture meanwhile would be two more.
+	Vars.ui.menufrag.renderer.flyers = 0
 	shown.frame(30)
 	shown.fails = true
 

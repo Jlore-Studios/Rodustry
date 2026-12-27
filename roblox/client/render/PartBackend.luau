@@ -56,6 +56,9 @@ type PartSprite = {
 	-- The same, if it repeats, and what it shows: u, v, u2 and v2.
 	texture: Texture?,
 	shows: { number },
+	-- How large a part of its sheet setPart last showed, or 0. All cells of a sheet are as large.
+	wide: number,
+	tall: number,
 	label: ImageLabel?,
 	asset: Assets.Asset?,
 	-- A character, and what it, an icon or a scene is on.
@@ -116,8 +119,13 @@ local function place(sprite: PartSprite)
 	if asset == nil or sprite.form == TEXTURE then
 		return
 	end
-	local x, y = look.u * asset.width, look.v * asset.height
-	local width, height = (look.u2 - look.u) * asset.width, (look.v2 - look.v) * asset.height
+	local u, v, u2, v2 = look.u, look.v, look.u2, look.v2
+	if look.cuts then
+		local shows = sprite.shows
+		u, v, u2, v2 = shows[1], shows[2], shows[3], shows[4]
+	end
+	local x, y = u * asset.width, v * asset.height
+	local width, height = (u2 - u) * asset.width, (v2 - v) * asset.height
 	if asset.left ~= nil then
 		x, y = x + asset.left, y + (asset.top or 0)
 	end
@@ -139,6 +147,7 @@ local function place(sprite: PartSprite)
 		end
 		decal.UVScale = Vector2.new(width / wide, height / tall)
 		decal.UVOffset = Vector2.new(x / wide, y / tall)
+		sprite.wide, sprite.tall = 0, 0
 	end
 end
 
@@ -252,6 +261,8 @@ function PartBackend.create(self: PartBackend, look: Backend.Look): PartSprite
 		decal = nil,
 		texture = nil,
 		shows = { 0, 0, 1, 1 },
+		wide = 0,
+		tall = 0,
 		label = nil,
 		asset = if look.object ~= nil
 			then { image = "", width = look.object.Size.X, height = look.object.Size.Y } :: Assets.Asset
@@ -328,13 +339,22 @@ function PartBackend.setLook(self: PartBackend, sprite: PartSprite, look: Backen
 end
 
 function PartBackend.setPart(_self: PartBackend, sprite: PartSprite, u: number, v: number, u2: number, v2: number)
-	if sprite.form == DECAL then
+	local shows = sprite.shows
+	if sprite.look.cuts then
+		shows[1], shows[2], shows[3], shows[4] = u, v, u2, v2
+		place(sprite)
+		return
+	elseif sprite.form == DECAL then
 		-- A cell of a sheet, which is an image of its own.
 		local decal = sprite.decal :: Decal
-		decal.UVOffset, decal.UVScale = Vector2.new(u, v), Vector2.new(u2 - u, v2 - v)
+		local wide, tall = u2 - u, v2 - v
+		decal.UVOffset = Vector2.new(u, v)
+		if wide ~= sprite.wide or tall ~= sprite.tall then
+			sprite.wide, sprite.tall = wide, tall
+			decal.UVScale = Vector2.new(wide, tall)
+		end
 		return
 	end
-	local shows = sprite.shows
 	shows[1], shows[2], shows[3], shows[4] = u, v, u2, v2
 	tile(sprite)
 end
@@ -425,7 +445,14 @@ end
 
 -- Seen from above with north up, turning counterclockwise is turning around +Y. Each frame is one call with the numbers of
 -- its matrix, by rows: it costs less than making it of three.
-function PartBackend.move(self: PartBackend, sprites: { PartSprite }, placements: { number }, count: number)
+function PartBackend.move(
+	self: PartBackend,
+	sprites: { PartSprite },
+	placements: { number },
+	count: number,
+	hidden: { PartSprite }?,
+	hides: number?
+)
 	local parts, frames = self.parts, self.frames
 	local newFrame, cos, sin, rad = CFrame.new, math.cos, math.sin, math.rad
 	local at = 0
@@ -450,6 +477,12 @@ function PartBackend.move(self: PartBackend, sprites: { PartSprite }, placements
 		else
 			frames[i] = newFrame(x, y, z, c, 0, s, 0, 1, 0, -s, 0, c)
 		end
+	end
+	if hidden ~= nil and hides ~= nil then
+		for i = 1, hides do
+			parts[count + i], frames[count + i] = hidden[i].part, AWAY
+		end
+		count += hides
 	end
 	send(self, count)
 end
@@ -499,6 +532,8 @@ local function blank(self: PartBackend): PartSprite
 		decal = decal,
 		texture = nil,
 		shows = { 0, 0, 1, 1 },
+		wide = 0,
+		tall = 0,
 		label = nil,
 		asset = nil,
 		letter = nil,

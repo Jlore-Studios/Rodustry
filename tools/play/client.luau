@@ -62,10 +62,13 @@
 --   stretches(run, least)     what of run took more than so many seconds in which no frame could go by: { seconds, from,
 --                             to }, each the place in the code where one could (Breaks.rest) or a frame's edge
 --   measure(name, n, each)    plays n ticks and prints what their frames took, best under tools/frame/client (FRAME=1). each, if there
---                             is one, is called before each frame, as for a mouse that moves.
+--                             is one, is called before each frame, as for a mouse that moves, and with FPS=real before every ten.
+--                             TRIAL=path plays another script right before, with tools/frame/pair.sh in the new one of the two clients alone:
+--                             one that turns something off says how much that costs.
 --                             With FPS=15 the client has that many frames a second meanwhile, in place of 60. FPS=real is
 --                             below
 --   spikes(name, run)         plays run and says what its longest frames did: tools/frame/spikes.luau, with FRAME=1 SPIKES=1
+--   minute(name, seconds)     plays so many seconds and says how they went, one after another: tools/frame/minute.luau, with FPS=real
 --   pace(ms)                  from here on the game's frame has so many milliseconds of each of Roblox's (Pace), and without a
 --                             number runs whole, as it does until then
 --   include(path)             another script, as if it stood here
@@ -83,6 +86,8 @@
 -- many times as fast as this one. PACE=6 is what the game's frame may take of each, on that computer; without it, it runs whole. It
 -- prints how many frames there were, how much they differ, and how evenly what moves went (tools/frame/evenness.luau). SLOW=3 in place of
 -- SPEED is a phone three times as slow as the laptop of docs/lanes/phones.md (tools/frame/device.luau).
+--
+-- EASE=2 has the interface at that step of roblox/client/Ease, as on a client with much to do. Without PACE nothing tells it so by itself.
 --
 -- The first player is Ana. Others come with `local bo = friend("Bo")`, which waits for their client to load. Each is a
 -- client of its own, in a process of its own, that plays on by itself, a frame for each tick:
@@ -116,11 +121,14 @@ local device = require("../frame/device")
 local evenness = require("../frame/evenness")
 local jump = require("../frame/jump")
 local meter = require("../frame/meter")
+local minute = require("../frame/minute")
 local Pictures = require("../../roblox/client/Pictures") :: any
 local pixels = require("../../tests/roblox/pixels") :: any
 local spikes = require("../frame/spikes")
 local PixmapIO = require("../../src/core/arc/graphics/PixmapIO") :: any
 local players = require("../../tests/roblox/players")
+local SoundData = require("../../src/core/gen/SoundData") :: any
+local soundLengths = require("../sounds/made/lengths")
 local sounds = require("../../tests/roblox/sounds") :: any
 local Collapser = require("../../src/core/arc/scene/ui/layout/Collapser") :: any
 local Obj = require("../../src/core/java/Obj") :: any
@@ -130,6 +138,7 @@ local Time = require("../../src/core/arc/util/Time") :: any
 local Touchable = require("../../src/core/arc/scene/event/Touchable") :: any
 local Vars = require("../../src/core/Vars") :: any
 local Vec2 = require("../../src/core/arc/math/geom/Vec2") :: any
+local guis = require("../../tests/roblox/guis")
 
 -- The screen, and what a phone's edges take of it: left, top, right, bottom.
 local WIDTH, HEIGHT = 960, 600
@@ -209,6 +218,17 @@ for i, image in images do
 	end
 end
 world.replicated.RodustryImages = { value = string.match((lib.module(host, images, ids)), "%[%[\n(.*)%]%]") }
+-- SOUNDS=1 gives the place all of the game's effects, at their lengths. Without a pack a client starts none, and what that costs isn't seen.
+if process.env.SOUNDS ~= nil then
+	local pack = {}
+	for i, sound in SoundData.sounds do
+		local seconds = (soundLengths :: { [string]: number })[sound.name]
+		if seconds ~= nil then
+			table.insert(pack, `{string.match(sound.path, "^(.*)%.%w+$")} {1000 + i} 0 {seconds}`)
+		end
+	end
+	world.replicated.RodustrySounds = { value = table.concat(pack, "\n") }
+end
 local GameFiles = world.load("roblox/shared/GameFiles")
 -- tools/files makes the pictures of the maps. Without them the game does, which takes it a while.
 local function made(): { [string]: buffer }
@@ -439,6 +459,14 @@ for _, class in { "TextBox", "TextButton" } do
 	end
 end
 
+-- When each sheet's image is made is what minute() shows.
+local Cells = world.load("roblox/client/render/Cells")
+local makeCells = Cells.make
+function Cells.make(width: number, height: number, ...: any)
+	minute.sheet(width, height)
+	makeCells(width, height, ...)
+end
+
 -- While stretches() listens: when a frame could last go by, and where in the code that was.
 local least: number? = nil
 local since, came = 0, ""
@@ -543,6 +571,13 @@ local function pace(ms: number?)
 		Pace.BUDGET = if ms == nil then math.huge else ms / 1000
 	end
 end
+-- EASE=2 has the interface take its time as if there were that much to do (roblox/client/Ease). Another checkout may have none.
+if process.env.EASE ~= nil then
+	local has, Ease = pcall(world.load, "roblox/client/Ease")
+	if has then
+		Ease.LEAST = assert(tonumber(process.env.EASE))
+	end
+end
 local bytes, ticks = 0, 0
 local outgoing: { buffer } = {}
 local Plain = world.load("roblox/shared/Plain")
@@ -619,6 +654,8 @@ if jump.on then
 		return thread
 	end
 end
+-- How many of the server's ticks go by from one frame to the next: 1, but in measure().
+local apart, behind = 1, 0
 function player.world.task.wait()
 	if aside or jump.wait() then
 		return
@@ -626,12 +663,11 @@ function player.world.task.wait()
 	local thread = coroutine.running()
 	if table.find(besides, thread) ~= nil then
 		coroutine.yield()
-		return
+		-- How long Roblox's last frame took, as its own says.
+		return apart / 60
 	end
 	timed()
 end
--- How many of the server's ticks go by from one frame to the next: 1, but in measure().
-local apart, behind = 1, 0
 local function step(seconds: number)
 	local first = if lengths ~= nil then #lengths else 0
 	local moved = partsMoved()
@@ -665,6 +701,7 @@ local function step(seconds: number)
 		end
 		apart = math.max(1, if VSYNC then math.ceil(took * 60 - 0.05) else took * 60)
 		budgets.frame(ours, apart / 60)
+		minute.frame(ours, apart / 60, moved)
 		device.look()
 		local view = stage.view
 		local pace_, glides = stage.pace, stage.glides
@@ -1273,6 +1310,13 @@ local function screen(object: any): any
 		of.rotation, of.z, of.visible = object.Rotation, object.ZIndex, object.Visible
 		of.clips = object.ClipsDescendants
 		of.back, of.backClear = color(object.BackgroundColor3), object.BackgroundTransparency
+		local gradient = object:FindFirstChildOfClass("UIGradient")
+		if gradient ~= nil then
+			-- One color, halfway.
+			local ends, clears = gradient.Color.Keypoints, gradient.Transparency.Keypoints
+			of.back = color(ends[1].Value:Lerp(ends[2].Value, 0.5))
+			of.backClear = (clears[1].Value + clears[2].Value) / 2
+		end
 	end
 	if of.class == "ImageLabel" then
 		of.image, of.color, of.clear = read(object, "Image"), color(object.ImageColor3), object.ImageTransparency
@@ -1402,7 +1446,7 @@ function capture(name: string)
 		contents[content.Uri] = image
 	end
 	pictures = {}
-	local shown: any = { screen = screen(player.parent:FindFirstChild("Rodustry")), parts = {}, images = pictures }
+	local shown: any = { screen = screen(guis.of(player.parent)), parts = {}, images = pictures }
 	shown.window = { WIDTH, HEIGHT }
 	local prompt = player.parent:FindFirstChild("RodustryPrompt")
 	if prompt ~= nil then
@@ -1449,9 +1493,17 @@ end
 local function reads(): string
 	local lines: { [number]: { { x: number, text: string } } } = {}
 	local rows: { number } = {}
-	for _, object in player.parent:FindFirstChild("Rodustry"):GetDescendants() do
-		local layer = object:FindFirstAncestor("Layer")
-		local seen = object.ClassName == "TextLabel" and object.Visible and (layer == nil or layer.Visible)
+	local objects: { any } = {}
+	for _, child in guis.of(player.parent):GetChildren() do
+		if child.Visible then
+			table.insert(objects, child)
+			for _, object in child:GetDescendants() do
+				table.insert(objects, object)
+			end
+		end
+	end
+	for _, object in objects do
+		local seen = object.ClassName == "TextLabel" and object.Visible
 		local place = if seen then object.Position else nil
 		-- From the bottom left, down: what is off the screen isn't read, and neither is what is clear.
 		if
@@ -1571,7 +1623,7 @@ return table.concat(all, " ")
 ]]
 
 -- What a player's computer has of it, for so many ticks of the server.
-local function measureReal(name: string, count: number)
+local function measureReal(name: string, count: number, each: (() -> ())?)
 	local budget = tonumber(process.env.PACE)
 	pace(budget)
 	-- It has to find its pace, and its step (roblox/client/Slow): SETTLE is for how many ticks.
@@ -1589,6 +1641,9 @@ local function measureReal(name: string, count: number)
 	budgets.begin()
 	meter.measure(name, count, function()
 		for _ = 1, count // 10 do
+			if each ~= nil then
+				each()
+			end
 			play(10)
 			local places: { [string]: { number } } = {}
 			for id, x, y in string.gmatch(server(WHERE), "(%d+):([-%d.]+):([-%d.]+)") do
@@ -1637,6 +1692,16 @@ local function measureReal(name: string, count: number)
 	evenness.finish(Vars.renderer.camerascale)
 end
 
+-- The seconds from now on, one after another (tools/frame/minute.luau), without waiting for anything to settle.
+local function measureMinute(name: string, seconds: number)
+	pace(tonumber(process.env.PACE))
+	lengths = {}
+	minute.begin()
+	play(seconds * 60)
+	minute.finish(name)
+	lengths, apart, behind = nil, 1, 0
+end
+
 -- What the longest frames of run did (tools/frame/spikes.luau), which plays something.
 local function measureSpikes(name: string, run: () -> ())
 	if spikes.profiler ~= nil and not spikes.profiler.on then
@@ -1668,7 +1733,8 @@ end
 
 local quitting = false
 -- kept is what a script leaves for the next one, which has its own globals.
-local environment: any = {
+local environment: any
+environment = {
 	kept = {},
 	Vars = Vars,
 	Core = Core,
@@ -1720,6 +1786,9 @@ local environment: any = {
 	stretches = stretches,
 	pace = pace,
 	measure = function(name: string, count: number, each: (() -> ())?)
+		if process.env.TRIAL ~= nil and (meter.side == nil or meter.side == "now") then
+			environment.include(process.env.TRIAL)
+		end
 		if spikes.on then
 			measureSpikes(name, function()
 				for _ = 1, if each ~= nil then count else 1 do
@@ -1733,7 +1802,7 @@ local environment: any = {
 		end
 		if process.env.FPS == "real" then
 			-- Six seconds of a game say how often a frame is long.
-			measureReal(name, count * 3)
+			measureReal(name, count * 3, each)
 			return
 		end
 		apart = math.max(1, math.round(60 / (tonumber(process.env.FPS) or 60)))
@@ -1749,6 +1818,7 @@ local environment: any = {
 		end)
 		apart = 1
 	end,
+	minute = measureMinute,
 	spikes = measureSpikes,
 	jump = measureJump,
 	load = world.load,

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/graphics/FogRenderer.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: an event is two halves of a long.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: an event is two halves of a long, and a left team's isn't drawn.
 
 -- Highly experimental fog-of-war renderer.
 --
@@ -99,8 +99,11 @@ function FogRenderer.drawFog(self: FogRenderer)
 
 	dynamicFog:resize(world:width(), world:height())
 
+	-- The team that the player has left, if any.
+	local left: any = nil
 	if rules.staticFog and player.team ~= self.lastTeam then
 		self:copyFromCpu()
+		left = self.lastTeam
 		self.lastTeam = player.team
 		clearStatic = false
 	end
@@ -147,7 +150,12 @@ function FogRenderer.drawFog(self: FogRenderer)
 
 		-- process new static fog events
 		for i = 0, events.size - 1 do
-			renderEvent(events:get(i))
+			local hi, lo = events:get(i)
+			-- Upstream draws in every frame, before anything can change the team: there the left team's are on its own map by now. A client
+			-- of the port has some that wait.
+			if left == nil or FogEvent.team(hi, lo) ~= left.id then
+				renderEvent(hi, lo)
+			end
 		end
 		events:clear()
 

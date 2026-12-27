@@ -16,6 +16,7 @@ local WorldView = require("@self/render/WorldView")
 local Breaks = require("@self/Breaks")
 local ChatNames = require("@self/ChatNames")
 local Detail = require("@self/Detail")
+local Ease = require("@self/Ease")
 local Files = require("@self/Files")
 local Friends = require("@self/Friends")
 local PlayerStats = require("@self/PlayerStats")
@@ -47,10 +48,13 @@ local WatchPad = require("@self/WatchPad")
 local KeptFiles = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitForChild("KeptFiles")) :: any
 local core = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core")
 local BlockRenderer = require(core:WaitForChild("graphics"):WaitForChild("BlockRenderer")) :: any
+local DesktopInput = require(core:WaitForChild("input"):WaitForChild("DesktopInput")) :: any
 local EffectsDialog = require(core:WaitForChild("ui"):WaitForChild("dialogs"):WaitForChild("EffectsDialog")) :: any
 local FloorRenderer = require(core:WaitForChild("graphics"):WaitForChild("FloorRenderer")) :: any
+local MobileInput = require(core:WaitForChild("input"):WaitForChild("MobileInput")) :: any
 local MinimapRenderer = require(core:WaitForChild("graphics"):WaitForChild("MinimapRenderer")) :: any
 local Events = require(core:WaitForChild("arc"):WaitForChild("Events")) :: any
+local Weather = require(core:WaitForChild("type"):WaitForChild("Weather")) :: any
 local EventType = require(core:WaitForChild("game"):WaitForChild("EventType")) :: any
 local Effect = require(core:WaitForChild("entities"):WaitForChild("Effect")) :: any
 local NameStyles =
@@ -59,20 +63,35 @@ local PlayerListFragment =
 	require(core:WaitForChild("ui"):WaitForChild("fragments"):WaitForChild("PlayerListFragment")) :: any
 local Planet = require(core:WaitForChild("type"):WaitForChild("Planet")) :: any
 local Logic = require(core:WaitForChild("core"):WaitForChild("Logic")) :: any
+local NetClient = require(core:WaitForChild("core"):WaitForChild("NetClient")) :: any
+local LoadRenderer = require(core:WaitForChild("graphics"):WaitForChild("LoadRenderer")) :: any
 local OverlayRenderer = require(core:WaitForChild("graphics"):WaitForChild("OverlayRenderer")) :: any
 local SettingsMenuDialog =
 	require(core:WaitForChild("ui"):WaitForChild("dialogs"):WaitForChild("SettingsMenuDialog")) :: any
+local Renderer = require(core:WaitForChild("core"):WaitForChild("Renderer")) :: any
 local Schematics = require(core:WaitForChild("game"):WaitForChild("Schematics")) :: any
+local Teams = require(core:WaitForChild("game"):WaitForChild("Teams")) :: any
 local UI = require(core:WaitForChild("core"):WaitForChild("UI")) :: any
 local Vars = require(core:WaitForChild("Vars")) :: any
 local view = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("view")
+local Arrivals = require(view:WaitForChild("Arrivals")) :: any
 local Asks = require(view:WaitForChild("Asks")) :: any
+local CrowdUnits = require(view:WaitForChild("CrowdUnits")) :: any
+local FarUnits = require(view:WaitForChild("FarUnits")) :: any
 local Horizon = require(view:WaitForChild("Horizon")) :: any
+local OwnName = require(view:WaitForChild("OwnName")) :: any
+local LongFrames = require(view:WaitForChild("LongFrames")) :: any
+local Pictures = require(view:WaitForChild("Pictures")) :: any
 local PowerGraphs = require(view:WaitForChild("PowerGraphs")) :: any
 local DrawList = require(view:WaitForChild("DrawList")) :: any
+local Panes = require(view:WaitForChild("Panes")) :: any
+local UnitSteps = require(view:WaitForChild("UnitSteps")) :: any
 local Reach = require(view:WaitForChild("Reach")) :: any
+local Load = require(view:WaitForChild("Load")) :: any
+local Sparing = require(view:WaitForChild("Sparing")) :: any
+local Wholes = require(view:WaitForChild("Wholes")) :: any
 
-print(`Rodustry demo client: porting Mindustry {Rodustry.upstream.MINDUSTRY_TAG}`)
+print(`Rodustry client, built on Mindustry {Rodustry.upstream.MINDUSTRY_TAG} by Anuke and contributors`)
 
 -- The game has its own list of players (Tab), and no characters, tools or emotes.
 for _, part in
@@ -160,28 +179,59 @@ if most ~= nil then
 end
 local screen = Screen.new(stage.assets, playerGui, stage.images)
 TextSize.follow(playerGui, workspace)
-Interface.prepare()
-BlockRenderer.joins = true
+Interface.prepare(stage.assets:get(OwnName.SPRITE))
+BlockRenderer.joins, BlockRenderer.later = true, true
 -- An indicator is four degrees wide where it stands.
 OverlayRenderer.apart = 2
+-- A turret or two in a frame look for a target. In a server's game a list tells them without a tree of all units being made for it.
+Teams.LOOKS = 10
+-- A unit that comes, goes or changes sides is in the statistics at once. That one became a boss, or carries another, is some 0.4 s later.
+Teams.COUNT = 25
+-- Repair fields that can't mend all who are hurt choose by an order that is asked every half second.
+UnitSteps.RANKS = 30
 -- A world is there before all of its floor and of its small map are, and the game before the planets.
 FloorRenderer.dynamic, MinimapRenderer.later, Planet.later, EffectsDialog.later = true, true, true, true
 -- The camera can be put anywhere in it.
 FloorRenderer.jumps, WorldView.jumps = true, true
 -- Fewer take longer, and no value took more of the long frames away.
 WorldView.comes = 400
+-- A crowd that is too large for it has each unit as one sprite, and a little off (src/view/Rough).
+Wholes.on = true
+-- Units that nothing announced, in a view that stands still.
+Arrivals.MOST = 32
 SettingsMenuDialog.once = true
+-- The loading screen's lattice: a hundred sprites in place of 17,500.
+LoadRenderer.stripes = true
+-- With so many units on the small map, those that lie on each other there are one dot. A dot is three pixels wide.
+Panes.SPECKS = 60
+-- While the client has much to do, what hardly changes in the interface may take up to half a second.
+Ease.MOST = 2
 -- Between two entities that draw, nothing is half done.
 DrawList.sees = function(entity: any): boolean
 	Breaks.slice()
 	return Reach.sees(entity)
 end
+DrawList.rests = function()
+	Breaks.slice()
+end
+Renderer.drawGroup = Pictures.group
 Detail.reset()
-Effect.spares = Detail.spares
+-- While a client is late the same effect many times in one place is there once.
+Sparing.reset()
+Load.on = true
+Weather.share = Sparing.weather
+Effect.spares = function(effect: any, x: number, y: number): boolean
+	return Detail.spares(effect) or Sparing.spares(effect, x, y)
+end
+Ease.reset()
 Logic.updateUnits, Logic.updateBuildings, Logic.updateTeamStats =
 	Turns.updateUnits, Turns.updateBuildings, Turns.updateTeamStats
 Logic.updateBullets, Logic.updateEffects, Logic.updateAll = Turns.updateBullets, Turns.updateEffects, Turns.updateAll
 Logic.updateGraphs = PowerGraphs.update
+NetClient.hears = FarUnits.catch
+CrowdUnits.FROM = 40
+DesktopInput.updateMovement = LongFrames.moves(DesktopInput.updateMovement)
+MobileInput.updateMovement = LongFrames.moves(MobileInput.updateMovement)
 Horizon.ask = function(places: { number })
 	Vars.net:send({ call = Asks.INTENT, intent = { type = Asks.INTENT, places = places } }, true)
 end
@@ -259,6 +309,9 @@ end
 app:init()
 -- Another round may allow other planets, whose content has packs of its own, and bring content of its own.
 Events.on(EventType.WorldLoadEvent, getPacks)
+Events.run(EventType.Trigger.newGame, function()
+	stage:begins()
+end)
 local arrives = true
 RunService.RenderStepped:Connect(function(seconds: number)
 	app:step(seconds, Vars.clientLoaded)

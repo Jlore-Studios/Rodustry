@@ -182,6 +182,160 @@ return keep({ Core, Vars, Time }, {
 		assert.truthy(shots > 50, `{shots}`)
 	end,
 
+	["on a late client one that has a target looks for a better one a third as often, and shoots as often"] = function()
+		local function looks(late: boolean, seldom: boolean?): ({ Seen }, { [string]: number }, { [string]: number })
+			local found: { [string]: number }, own: { [string]: number } = {}, {}
+			local seen = nil :: any
+			Turrets.late, Turrets.seldom = late, seldom
+			local ok, why = pcall(function()
+				seen = played(
+					120,
+					8,
+					function()
+						Turrets.update(false)
+					end,
+					false,
+					function(builds: { any })
+						for _, build in builds do
+							local find, name = build.findTarget, build.block.name
+							if find ~= nil then
+								own[name] = build.block.newTargetInterval
+								build.findTarget = function(self: any)
+									-- One without a target looks as often as ever.
+									found[name] = (found[name] or 0) + if self.target ~= nil then 1 else 0
+									find(self)
+								end
+							end
+						end
+					end
+				)
+			end)
+			Turrets.late, Turrets.seldom = false, nil
+			assert.truthy(ok, tostring(why))
+			return seen, found, own
+		end
+		local want, often = looks(false)
+		local shot = 0
+		for _, way in { { true }, { false, true } } :: { { any } } do
+			local got, seldom = looks(way[1], way[2])
+			local some = 0
+			for name, count in often do
+				-- 960 ticks in frames of 8: once in 24, and once in 64.
+				if SLOW[name] and count > 0 then
+					some += 1
+					assert.truthy(count >= 35, `{name} looked {count} times`)
+					assert.truthy(seldom[name] < count * 0.45, `{name} looked {seldom[name]} times of {count}`)
+				end
+			end
+			assert.truthy(some >= 2, `{some} kinds had a target`)
+			for i, seen in got do
+				assert.equal(seen.shots, want[i].shots, seen.name)
+				assert.near(seen.rotation, want[i].rotation, 1e-3, seen.name)
+				shot += seen.shots
+			end
+		end
+		assert.truthy(shot > 40, `{shot} shots`)
+		-- And not if it is switched off.
+		local _, off = looks(true, false)
+		assert.equal(off, often)
+	end,
+
+	["it takes another as soon as ever once its target is gone, and a nearer one after LOOK ticks at most"] = function()
+		local function after(seldom: boolean, change: (turret: any) -> any): number
+			local duo, wanted, took = nil :: any, nil :: any, 0
+			Turrets.seldom = seldom
+			local ok, why = pcall(
+				played,
+				80,
+				4,
+				function(frame: number)
+					if frame == 40 then
+						assert.truthy(duo.target ~= nil, "it has a target")
+						wanted = change(duo)
+						Groups.unit:updatePhysics()
+						Vars.state.teams:updateTeamStats()
+					end
+					Turrets.update(false)
+					if frame >= 40 and took == 0 and duo.target ~= nil and (wanted == nil or duo.target == wanted) then
+						took = (frame - 39) * 4
+					end
+				end,
+				false,
+				function(builds: { any })
+					for _, build in builds do
+						duo = if duo == nil and build.block.name == "duo" then build else duo
+					end
+					-- What it hears of a unit that is gone.
+					Vars.netClient = { addRemovedEntity = function() end }
+					-- Two that it reaches.
+					for i = 1, 2 do
+						Vars.content:unit("dagger"):spawn(Team.crux, duo.x + 40 + i * 8, duo.y)
+					end
+					Groups.unit:updatePhysics()
+					Vars.state.teams:updateTeamStats()
+				end
+			)
+			Turrets.seldom = nil
+			assert.truthy(ok, tostring(why))
+			return took
+		end
+		local function gone(turret: any): any
+			turret.target:remove()
+			return nil
+		end
+		local function nearer(turret: any): any
+			return Vars.content:unit("dagger"):spawn(Team.crux, turret.x + 16, turret.y)
+		end
+		local often, seldom = after(false, gone), after(true, gone)
+		assert.truthy(often > 0 and seldom > 0 and seldom <= often, `{often} ticks, {seldom}`)
+		often, seldom = after(false, nearer), after(true, nearer)
+		assert.truthy(often > 0 and often <= 24, `{often} ticks`)
+		assert.truthy(seldom > 0 and seldom <= Turrets.LOOK + 4, `{seldom} ticks`)
+	end,
+
+	["how often a block's turrets look is as it was once the client isn't late, or the world is its own"] = function()
+		local function intervals(): { [string]: number }
+			local out: { [string]: number } = {}
+			for _, block in Vars.content:blocks() do
+				if type(block.newTargetInterval) == "number" then
+					out[block.name] = block.newTargetInterval
+				end
+			end
+			return out
+		end
+		for _, way in { "fast", "own" } do
+			local before, raised, back = nil :: any, nil :: any, nil :: any
+			local ok, why = pcall(played, 3, 4, function(frame: number)
+				if frame == 1 then
+					Vars.content:block("hail").newTargetInterval = 90
+					before = intervals()
+				end
+				Turrets.late = frame == 2 or way == "own"
+				local net = Vars.net
+				local clientOf = net.client
+				if frame == 3 and way == "own" then
+					function net.client(): boolean
+						return false
+					end
+				elseif frame == 1 then
+					Turrets.late = false
+				end
+				Turrets.update(false)
+				net.client = clientOf
+				if frame == 2 then
+					raised = intervals()
+				elseif frame == 3 then
+					back = intervals()
+					Vars.content:block("hail").newTargetInterval = 20
+				end
+			end)
+			Turrets.late = false
+			assert.truthy(ok, tostring(why))
+			assert.equal({ raised.duo, raised.lancer, raised.hail }, { 60, 60, 90 })
+			assert.equal(back, before, way)
+		end
+	end,
+
 	["none waits twice in a row, and none in a world of one's own"] = function()
 		local function always()
 			Turrets.update(true)

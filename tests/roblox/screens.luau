@@ -28,6 +28,9 @@ local Vec2 = require("../../src/core/arc/math/geom/Vec2") :: any
 
 local screens = {}
 
+-- What more a test gives a player before their client starts, as the sprites' images (tools/sight/window.luau).
+screens.dress = nil :: ((player: players.Player) -> ())?
+
 -- Roblox's top bar.
 local BAR = 58
 
@@ -593,6 +596,9 @@ function screens.playing(which: string | Size, test: (it: Screens) -> (), finger
 	end, function(player: players.Player)
 		player.files = gameFiles()
 		screens.letters(player)
+		if screens.dress ~= nil then
+			screens.dress(player)
+		end
 	end)
 end
 

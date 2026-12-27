@@ -154,6 +154,38 @@ return {
 		assert.equal(buffer.tostring(read :: buffer) == texts({ other }, 1, 1), true)
 	end,
 
+	["where units are passed over, a late packet has no entity that newer bytes have come of"] = function()
+		for _, spacing in { false, 200 } :: { number | false } do
+			local writer, reader = EntityDeltas.writer(), EntityDeltas.reader()
+			local function packet(sync: number, ids: { number }): buffer
+				local entities = {}
+				for i, id in ids do
+					entities[i] = { id = id, class = 3, bytes = random(Rand.new(sync * 10 + id), 40) }
+				end
+				local from = source(sync, entities)
+				from.spacing = if spacing then spacing else nil
+				return writer:write(from)[1]
+			end
+			local first, late, last = packet(1, { 5, 6, 7 }), packet(2, { 5, 6, 7 }), packet(3, { 5 })
+			local function read(data: buffer): ({ number }, number, number?)
+				local bytes, count, told = reader:read(data)
+				local ids = {}
+				for at = 0, buffer.len(bytes :: buffer) - 1, 45 do
+					table.insert(ids, bit32.byteswap(buffer.readu32(bytes :: buffer, at)))
+				end
+				return ids, count, told
+			end
+			local told = if spacing then spacing else nil
+			assert.equal({ read(first) } :: any, { { 5, 6, 7 }, 3, told } :: any)
+			assert.equal({ read(last) } :: any, { { 5 }, 1, told } :: any)
+			-- 5 was told of since. The others weren't, and what is late is the newest of them.
+			assert.equal(
+				{ read(late) } :: any,
+				{ if spacing then { 6, 7 } else { 5, 6, 7 }, if spacing then 2 else 3, told } :: any
+			)
+		end
+	end,
+
 	["what came late is kept by its age, not by when it came"] = function()
 		local writer, reader = EntityDeltas.writer(), EntityDeltas.reader()
 		local packets = {}
@@ -608,6 +640,29 @@ return {
 				{ viewX = NAN, viewY = NAN, viewWidth = 400, viewHeight = 200 },
 			})[sync % 3]
 			assert.equal(go(writer, reader, sync, unsaid), all)
+		end
+	end,
+
+	["where units are passed over, what counts as near is twice as wide"] = function()
+		local view = { viewX = 1000, viewY = 500, viewWidth = 400, viewHeight = 200 }
+		for _, spacing in { false, 200 } :: { number | false } do
+			local writer, reader = EntityDeltas.writer(), EntityDeltas.reader()
+			for sync = 1, 3 do
+				local entities = {}
+				for id = 1, 3 do
+					entities[id] = { id = id + 7, class = 1, bytes = random(Rand.new(sync * 10 + id), 20) }
+				end
+				local data, starts = snapshot(entities)
+				-- The view ends at 1200: near, further than the margin, and further than twice that.
+				local from = EntityDeltas.source(sync, data, starts, { 1359, 500, 0, 1519, 500, 0, 1521, 500, 0 })
+				from.spacing = if spacing then spacing else nil
+				local _, count = reader:read(writer:write(from, view)[1])
+				-- All are new in the first, and it is nobody's turn in the third.
+				if sync ~= 2 then
+					assert.equal(count, if sync == 1 then 3 elseif spacing then 2 else 1)
+				end
+				said(writer, reader)
+			end
 		end
 	end,
 

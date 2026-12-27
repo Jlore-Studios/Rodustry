@@ -16,6 +16,7 @@
 --     port-only, as Block.init does its maps), since the overlap walk and the filter read
 --     it as a map; upstream's is born one.
 local Bar = require("../../../../ui/Bar")
+local Neighbors = require("../../../../entities/Neighbors")
 local Pal = require("../../../../graphics/Pal")
 local Building: any = require("../../../../entities/Building")
 local ConsumeItemFilter = require("../../../consumers/ConsumeItemFilter")
@@ -182,6 +183,9 @@ function ItemTurretBuild.onProximityAdded(self: any)
 		self:handleItem(self, ammoTypes:keys():next())
 	end
 end
+Neighbors.again(ItemTurretBuild.onProximityAdded, function(self: any): boolean
+	return self:hasAmmo() or not self:cheating()
+end)
 
 function ItemTurretBuild.senseObject(self: any, sensor: any): any
 	if sensor == LAccess.currentAmmoType then

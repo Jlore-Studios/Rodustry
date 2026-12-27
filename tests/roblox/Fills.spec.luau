@@ -136,6 +136,25 @@ return {
 		assert.equal(alpha, 255)
 	end,
 
+	["one that is under another shows beside it, and it is told where there is any"] = function()
+		local fills = setup()
+		fills:begin()
+		fills:add(0, 0, 60, 0, 0, 60, DARK)
+		fills:add(0, 0, 90, 0, 0, 90, 0xfe0000ff, true)
+		local placed = fills:finish(0, 0, 100, 100)
+		local function color(x: number, y: number): { number }
+			return { pixels.at(placed.image, x, placed.height - 1 - y) }
+		end
+		local up = 90 - placed.height
+		assert.equal(color(2, 5 - up), { 0, 0, 0, ALPHA })
+		assert.equal(color(70, 5 - up), { 255, 0, 0, 255 })
+		assert.equal({ fills:covers(2, 5), fills:covers(70, 5), fills:covers(80, 80) }, { true, true, false })
+		assert.equal(fills:covers(500, 5), false)
+		fills:begin()
+		assert.equal(fills:finish(0, 0, 100, 100), nil)
+		assert.equal(fills:covers(2, 5), false)
+	end,
+
 	["the image is written only when something changed, and goes when it is let go of"] = function()
 		local fills, service = setup()
 		local all = sectors(30, 1)

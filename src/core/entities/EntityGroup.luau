@@ -154,7 +154,8 @@ local function updateAwake(self: EntityGroup, idle: Idle.Idle, filter: Filter?)
 	-- a client goes over those that are live, and turn is where it is among them
 	local only, live, turn = idle.only, idle.live, 0
 	-- by the time that passes, not by updates: the slower the ticks come, the sooner a base has to come to rest
-	local every = math.max(1, math.round(Idle.EVERY / Time.delta))
+	local every = math.max(1, math.round((if pass > Idle.NEW then Idle.EVERY else Idle.NEWLY) / Time.delta))
+	local asks = pass > 1
 	-- A filter may give each its own delta (src/view/Turrets.luau). What rests goes by the pass's.
 	local delta, passes = Time.delta, 1
 	self.indexField = 0
@@ -207,6 +208,9 @@ local function updateAwake(self: EntityGroup, idle: Idle.Idle, filter: Filter?)
 					idle.at = place
 					-- its step is the first in it (LiquidFlow.luau)
 					local done, still = flow[1](idle, flow, delta)
+					if not done then
+						done, still = Idle.boostEnds(idle, item, place, delta)
+					end
 					if done then
 						if (pass + place) % every < 1 and pours[place] then
 							Idle.calm(idle, item, place, still)
@@ -234,7 +238,11 @@ local function updateAwake(self: EntityGroup, idle: Idle.Idle, filter: Filter?)
 				self.indexField += 1
 				continue
 			end
-			if check == nil and till <= clock and Idle.more(idle, item, place) then
+			if
+				check == nil
+				and till <= clock
+				and ((filter == nil and Idle.lapse(idle, item, place)) or Idle.more(idle, item, place))
+			then
 				self.indexField += 1
 				continue
 			end
@@ -272,7 +280,7 @@ local function updateAwake(self: EntityGroup, idle: Idle.Idle, filter: Filter?)
 			Idle.on
 			and mark ~= nil
 			and mark <= 0
-			and (mark < 0 or (pass + place) % every < passes)
+			and (mark < 0 or (asks and (pass + place) % every < passes))
 			and array.items[place] == item
 		then
 			if self.indexField == place - 1 then
@@ -594,6 +602,16 @@ function EntityGroup.wakeMoved(self: EntityGroup, place: number)
 	end
 end
 
+-- Fixes the iteration index when removing. Each that leaves within one update takes the loop a place further back, and all from there on
+-- have another update in this pass, also one that rested through its first.
+local function stepBack(self: EntityGroup)
+	self.indexField -= 1
+	local idle, place = self.idle, self.indexField + 2
+	if idle ~= nil and idle.at ~= nil and place < idle.at then
+		Idle.wakeAt(idle, self.array.items[place], place)
+	end
+end
+
 function EntityGroup.remove(self: EntityGroup, type_: any)
 	if self.clearing then
 		return
@@ -619,9 +637,8 @@ function EntityGroup.remove(self: EntityGroup, type_: any)
 			self.map:remove(type_.id)
 		end
 
-		-- fix iteration index when removing
 		if self.indexField >= idx then
-			self.indexField -= 1
+			stepBack(self)
 		end
 	end
 end
@@ -659,9 +676,8 @@ function EntityGroup.removeIndex(self: EntityGroup, type_: any, position: number
 			self.map:remove(type_.id)
 		end
 
-		-- fix iteration index when removing
 		if self.indexField >= position then
-			self.indexField -= 1
+			stepBack(self)
 		end
 	end
 end

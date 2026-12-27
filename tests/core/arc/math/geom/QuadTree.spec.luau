@@ -378,6 +378,55 @@ return {
 		assert.equal(tree.objects.size, 4)
 	end,
 
+	["insertAll gives the tree that insert gives, one after another"] = function()
+		local rand = Rand.new(77)
+		local wrong, deep = {}, 0
+		for round = 1, 300 do
+			-- some whose lines are rounded, some that few splits make too small
+			local bounds = if round % 3 == 0
+				then Rect.new(f32(rand:random(50) / 3), f32(rand:random(50) / 7), f32(1000 / 3), f32(2000 / 7))
+				elseif round % 3 == 1 then Rect.new(-100, -100, 600, 600)
+				else Rect.new(0, 0, 45, 45)
+			local all, single = QuadTree.new(bounds), QuadTree.new(bounds)
+			-- a tree is filled again and again
+			for time = 1, 3 do
+				local list = Seq.new()
+				local close = if time == 2 then 30 else 340
+				for i = 1, rand:randomInt(60) do
+					local size = f32(rand:random(1, 60) / 3)
+					local x, y = f32(rand:random(close)), f32(rand:random(close))
+					if i % 6 == 0 then
+						x = f32(bounds.x + bounds.width / 2 + size / 2 * (i % 4 - 1))
+					end
+					if round % 5 ~= 0 then
+						-- none beyond the edges
+						x = math.clamp(x, bounds.x, bounds.x + bounds.width)
+						y = math.clamp(y, bounds.y, bounds.y + bounds.height)
+					end
+					local object: any = { id = i, x = f32(x), y = f32(y), hitSize = size, hitbox = HitboxComp.hitbox }
+					if round % 7 == 0 and i % 9 == 0 then
+						function object.hitbox(self: any, out: Rect.Rect)
+							out:set(self.x, self.y, 3, 4)
+						end
+					end
+					list:add(object)
+				end
+				all:clear()
+				single:clear()
+				QuadTree.sized.insertAll(all, list)
+				for i = 0, list.size - 1 do
+					single:insert(list:get(i))
+				end
+				if shape(all) ~= shape(single) then
+					table.insert(wrong, `round {round}, {time}`)
+				end
+				deep += if all.leaf then 0 else 1
+			end
+		end
+		assert.none(wrong, "what differs")
+		assert.truthy(deep > 500, `{deep}`)
+	end,
+
 	["a tree holds nobody that isn't in it any more"] = function()
 		local tree = QuadTree.new(Rect.new(0, 0, 400, 400))
 		local rand = Rand.new(3)

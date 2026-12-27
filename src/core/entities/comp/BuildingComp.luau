@@ -35,6 +35,7 @@ local Bits = require("../../arc/struct/Bits")
 local BlockFlag = require("../../world/meta/BlockFlag")
 local BlockRenderer = require("../../graphics/BlockRenderer")
 local BlockStatus = require("../../world/meta/BlockStatus")
+local ByteArrayOutputStream = require("../../java/ByteArrayOutputStream")
 local Category = require("../../type/Category")
 local Consume: any = require("../../world/consumers/Consume")
 local ConsumeItems: any = require("../../world/consumers/ConsumeItems")
@@ -64,6 +65,7 @@ local LiquidModule = require("../../world/modules/LiquidModule")
 local Lod = require("../../graphics/Lod")
 local Long = require("../../java/Long")
 local Mathf = require("../../arc/math/Mathf")
+local Neighbors = require("../Neighbors")
 local Num = require("../../java/Num")
 local OrderedSet = require("../../arc/struct/OrderedSet")
 local Pal = require("../../graphics/Pal")
@@ -83,7 +85,7 @@ local Time = require("../../arc/util/Time")
 
 -- Num.f32, here so that the compiler puts it in place of each call: buildings make tens of thousands a tick.
 local function f32(x: number): number
-	return vector.create(x, 0, 0).x
+	return vector.create(x, 0).x
 end
 
 local SystemCursor = Graphics.Cursor.SystemCursor
@@ -266,6 +268,8 @@ BuildingComp.proximityChanged = proximityChanged
 
 -- Whether any building kept something since the last forgetKept.
 local anyKept = false
+-- What itemsTaken said, by block.
+local taken: { [any]: { boolean } | false } = setmetatable({}, { __mode = "k" }) :: any
 
 -- The blocks are others than before (DataPatcher, once for all that it changed), and what buildings keep of their neighbors goes by
 -- what those take. Groups.build has only the buildings that update, and gates, which keep something too, don't.
@@ -274,6 +278,7 @@ function BuildingComp.forgetKept()
 	if indexer ~= nil then
 		indexer.squares:expire()
 	end
+	table.clear(taken)
 	if not anyKept then
 		return
 	end
@@ -367,6 +372,9 @@ end
 
 -- What writeBase writes at once: its first nine bytes, and its last two.
 local headBytes, lastBytes = buffer.create(9), buffer.create(2)
+local room = ByteArrayOutputStream.room
+-- writeFloat has one NaN.
+local NAN_BYTES = bit32.byteswap(0x7fc00000)
 
 function BuildingComp.writeBase(entity: any, write: any)
 	local writeVisibility = rules().fog and (entity.visibleFlagsHi ~= 0 or entity.visibleFlagsLo ~= 0)
@@ -524,6 +532,71 @@ function BuildingComp.writeAll(entity: any, write: any)
 	entity:write(write)
 end
 
+-- Not upstream's: writes a building's version and then writeAll, where `write` writes to a ByteArrayOutputStream: `out`. The same bytes, but
+-- what every building has of writeBase goes straight into the stream's buffer. A map has tens of thousands of them, most of them walls.
+function BuildingComp.writeAllTo(entity: any, write: any, out: any)
+	if (entity.index__build or -1) >= 0 then
+		Idle.settled(entity)
+	end
+	local lastDisabler = entity.lastDisabler
+	if entity.writeBase ~= BuildingComp.writeBase or lastDisabler ~= nil or rules().fog then
+		write:b(entity:version())
+		entity:writeAll(write)
+		return
+	end
+	local items, power, liquids, timeScale = entity.items, entity.power, entity.liquids, entity.timeScale
+	local version = entity.version
+	local at = room(out, 10)
+	local buf, health = out.buf, entity.health
+	buffer.writeu8(buf, at, if version == BuildingComp.version then 0 else version(entity))
+	buffer.writef32(buf, at + 1, health)
+	buffer.writeu32(buf, at + 1, if health == health then bit32.byteswap(buffer.readu32(buf, at + 1)) else NAN_BYTES)
+	buffer.writeu8(buf, at + 5, bit32.bor(entity.rotation, 0x80))
+	buffer.writeu8(buf, at + 6, entity.team.id)
+	buffer.writeu8(buf, at + 7, 3)
+	buffer.writeu8(buf, at + 8, if entity.enabled then 1 else 0)
+	-- moduleBitmask()
+	buffer.writeu8(
+		buf,
+		at + 9,
+		8
+			+ (if items ~= nil then 1 else 0)
+			+ (if power ~= nil then 2 else 0)
+			+ (if liquids ~= nil then 4 else 0)
+			+ (if timeScale ~= 1 then 16 else 0)
+	)
+	if items ~= nil then
+		items:writeTo(out)
+	end
+	if power ~= nil then
+		power:writeTo(out)
+	end
+	if liquids ~= nil then
+		liquids:writeTo(out)
+	end
+	if timeScale ~= 1 then
+		write:f(timeScale)
+		write:f(entity.timeScaleDuration)
+	end
+	at = room(out, 2)
+	buf = out.buf
+	local efficiency, optional = entity.efficiency, entity.optionalEfficiency
+	-- 0 and 1 are what nearly all have.
+	buffer.writeu8(
+		buf,
+		at,
+		if efficiency == 0 then 0 elseif efficiency == 1 then 255 else Num.toInt(f32(Mathf.clamp(efficiency) * 255))
+	)
+	buffer.writeu8(
+		buf,
+		at + 1,
+		if optional == 0 then 0 elseif optional == 1 then 255 else Num.toInt(f32(Mathf.clamp(optional) * 255))
+	)
+	if entity.write ~= BuildingComp.write then
+		entity:write(write)
+	end
+end
+
 function BuildingComp.readAll(entity: any, read: any, revision: number)
 	entity:readBase(read)
 	entity:read(read, revision)
@@ -623,13 +696,22 @@ function BuildingComp.findClosestEdge(entity: any, to: any, solid: (any) -> bool
 	if to == nil then
 		return nil
 	end
+	-- dst2 between them, written out: a crowd that attacks asks it in each update.
 	local best: any = nil
-	local mindst = 0
+	local mindst = math.huge
+	local tiles, tile, tilesize = world(), entity.tile, vars().tilesize
+	local x, y, atx, aty = tile.x, tile.y, to:getX(), to:getY()
 	for _, point in Edges().getEdges(entity.block.size) do
-		local other = world():tile(entity.tile.x + point.x, entity.tile.y + point.y)
-		if other ~= nil and not solid(other) and (best == nil or to:dst2(other) < mindst) then
-			best = other
-			mindst = other:dst2(to)
+		local other = tiles:tile(x + point.x, y + point.y)
+		if other ~= nil then
+			local offset = other.blockField.offset
+			local away = vector.create(other.x * tilesize + offset - atx, other.y * tilesize + offset - aty, 0)
+			local square = away * away
+			local dst2 = vector.create(square.x + square.y, 0).x
+			if dst2 < mindst and not solid(other) then
+				best = other
+				mindst = dst2
+			end
 		end
 	end
 	return best
@@ -1185,7 +1267,8 @@ local DRAIN, TAKER = 5, 4
 BuildingComp.DRAIN, BuildingComp.TAKER = DRAIN, TAKER
 
 -- For a class with an acceptItem of its own that takes no more than some items, however much it holds: which, by the item's slot, or false
--- for any (ItemTurret, UnitFactory, ItemBridge).
+-- for any (ItemTurret, UnitFactory, ItemBridge). It goes by the block alone, and is asked once for each: a base that is new asks for
+-- thousands of buildings in one tick.
 BuildingComp.itemsTaken = false
 
 -- What is kept of which items a building takes, for takesItem. First by the item's slot what it may take at all, or false if anything, or
@@ -1197,7 +1280,14 @@ function BuildingComp.itemsWanted(other: any): (any, any)
 		return false, false
 	end
 	local block = other.block
-	local filter = if plain then block.itemFilter else other:itemsTaken()
+	local filter = block.itemFilter
+	if not plain then
+		filter = taken[block]
+		if filter == nil then
+			filter = other:itemsTaken()
+			taken[block] = filter
+		end
+	end
 	if not filter then
 		return false, false
 	elseif table.find(filter, true) == nil then
@@ -1488,19 +1578,36 @@ end
 
 -- Hands the item to the next neighbor that takes it, moving the dump on as it looks. Returns whether one did.
 local function give(entity: any, item: any): boolean
-	local proximity = entity.proximity
-	local dump = entity.cdump
-
-	local i = 0
-	while i < proximity.size do
-		entity:incrementDump(proximity.size)
-		local other = proximity:get((i + dump) % proximity.size)
-		if other:acceptItem(entity, item) and entity:canDump(other, item) then
+	local size = entity.proximity.size
+	if size == 0 then
+		return false
+	end
+	local near = entity.near
+	local takers: { any } = near and near.takers or takersOf(entity)
+	-- Upstream moves cdump on by one for each neighbor it asks (incrementDump). As dump() does, this asks only those that could take something.
+	local first, count = entity.cdump % size, #takers
+	local slot, canDump = item.id + 1, entity.canDump
+	local asks = canDump ~= BuildingComp.canDump and not entity.keepsDump
+	local at = 2
+	while at <= count and takers[at] < first do
+		at += TAKER
+	end
+	for _ = 2, count, TAKER do
+		if at > count then
+			at = 2
+		end
+		local other = takers[at + 1]
+		if
+			takesItem(entity, other, takers[at + 2], takers[at + 3], item, slot)
+			and (not asks or canDump(entity, other, item))
+		then
+			entity.cdump = (takers[at] + 1) % size
 			other:handleItem(entity, item)
 			return true
 		end
-		i += 1
+		at += TAKER
 	end
+	entity.cdump = first
 	return false
 end
 
@@ -1744,6 +1851,10 @@ function BuildingComp.onProximityUpdate(entity: any)
 	Idle.changed(entity)
 	entity:noSleep()
 end
+
+Neighbors.own(BuildingComp.onProximityUpdate)
+-- Each graph it leads to is its own since the first time.
+Neighbors.again(BuildingComp.onProximityAdded)
 
 function BuildingComp.updatePowerGraph(entity: any)
 	for _, other in entity:getPowerConnections(tempBuilds) do
@@ -2501,13 +2612,19 @@ local function proximityUpdated(entity: any)
 	entity:onProximityAdded()
 	entity:onProximityUpdate()
 
+	-- During a load each building gets to its own turn.
+	local loads = Idle.isMaking()
 	local proximity = entity.proximity
 	local items, size = proximity.items, proximity.size
 	for i = 1, size do
 		local other = items[i]
+		local update = other.onProximityUpdate
+		if loads and Neighbors.isOwn(update) then
+			continue
+		end
 		-- The update that most have does nothing for a building that is awake.
 		if
-			other.onProximityUpdate == BuildingComp.onProximityUpdate
+			update == BuildingComp.onProximityUpdate
 			and other.noSleep == BuildingComp.noSleep
 			and not other.sleeping
 			and other.sleepTime == 0
@@ -2517,8 +2634,10 @@ local function proximityUpdated(entity: any)
 		end
 		-- a list of its own, since what a neighbor does could change the building's
 		for _, rest in table.move(items, i, size, 1, {}) do
-			Idle.changed(rest)
-			rest:onProximityUpdate()
+			if not (loads and Neighbors.isOwn(rest.onProximityUpdate)) then
+				Idle.changed(rest)
+				rest:onProximityUpdate()
+			end
 		end
 		break
 	end
@@ -2560,8 +2679,17 @@ function BuildingComp.updateProximity(entity: any)
 end
 
 -- updateProximity again for a building whose neighbors are all as they were at the last one: they are the same, in the
--- same order. A world that was just loaded does it for each of a building's tiles (World.endMapLoad).
-BuildingComp.repeatProximity = proximityUpdated
+-- same order. A world that is loaded does it for each further tile of a building, if one of `rest` still has to hear of it (Neighbors.rest).
+function BuildingComp.repeatProximity(entity: any, rest: { any })
+	if not Neighbors.isSettled(entity.onProximityAdded, entity) then
+		entity:onProximityAdded()
+	end
+	for _, other in rest do
+		if not Neighbors.isSettled(other.onProximityUpdate, other) then
+			other:onProximityUpdate()
+		end
+	end
+end
 
 function BuildingComp.onNearbyBuildAdded(_entity: any, _other: any) end
 

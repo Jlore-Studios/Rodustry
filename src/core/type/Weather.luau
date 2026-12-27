@@ -66,6 +66,21 @@ local function wrap(x: number, y: number): (number, number)
 	return f32(x + r1.x), f32(y + r1.y)
 end
 
+-- The port's: which share of the flakes, drops and splashes there are, as a client may have it while its frames are late (src/view/Sparing). They
+-- come from the same seed in each picture, so those that stay are where they were, and the last FADING of them fade.
+Weather.share = nil :: (() -> number)?
+local FADING = 12
+
+-- How many there are of so many, and how much of its color the one with a number has, from 1.
+local function shownOf(total: number): number
+	local share = if Weather.share ~= nil then Weather.share() else 1
+	return if share < 1 then (total + FADING) * share else total + FADING
+end
+local function strength(shown: number, i: number): number
+	local left = shown - i
+	return if left >= FADING then 1 else left / FADING
+end
+
 -- Weather(name, type), and Weather(name), whose type is WeatherState::create.
 function Weather.construct(self: Weather, name: string, type: (() -> any)?)
 	UnlockableContent.construct(self, name)
@@ -185,7 +200,8 @@ function Weather.drawParticles(
 	local total = Num.toInt(f32(f32(Tmp.r1:area() / density) * intensity))
 	Draw.color(color, opacity)
 
-	for _ = 1, total do
+	local shown = shownOf(total)
+	for i = 1, math.min(total, math.ceil(shown) - 1) do
 		local scl = rand:random(0.5, 1)
 		local scl2 = rand:random(0.5, 1)
 		local size = rand:random(sizeMin, sizeMax)
@@ -200,7 +216,7 @@ function Weather.drawParticles(
 		x, y = wrap(x, y)
 
 		if Tmp.r3:setCentered(x, y, size):overlaps(Tmp.r2) then
-			Draw.alpha(f32(alpha * opacity))
+			Draw.alpha(f32(alpha * opacity) * strength(shown, i))
 			Draw.rect(region, x, y, size, size, rotation)
 		end
 	end
@@ -226,7 +242,8 @@ function Weather.drawRain(
 	local alpha = Draw.getColorAlpha()
 	Draw.color(color)
 
-	for _ = 1, total do
+	local shown = shownOf(total)
+	for i = 1, math.min(total, math.ceil(shown) - 1) do
 		local scl = rand:random(0.5, 1)
 		local scl2 = rand:random(0.5, 1)
 		local size = rand:random(sizeMin, sizeMax)
@@ -237,7 +254,7 @@ function Weather.drawRain(
 		x, y = wrap(x, y)
 
 		if Tmp.r3:setCentered(x, y, size):overlaps(Tmp.r2) then
-			Draw.alpha(tint)
+			Draw.alpha(tint * strength(shown, i))
 			Lines.lineAngle(x, y, Angles.angle(f32(xspeed * scl2), f32(-yspeed * scl)), f32(size / 2))
 		end
 	end
@@ -262,7 +279,8 @@ function Weather.drawSplashes(
 
 	local t = f32(Time.time / timeScale)
 
-	for _ = 1, total do
+	local shown = shownOf(total)
+	for i = 1, math.min(total, math.ceil(shown) - 1) do
 		local offset = rand:random(0, 1)
 		local now = f32(t + offset)
 
@@ -278,11 +296,11 @@ function Weather.drawSplashes(
 
 			-- only create splashes on specific liquid.
 			if tile ~= nil and tile:floor().liquidDrop == splasher then
-				Draw.color(Tmp.c1:set(tile:floor().mapColor):mul(1.5):aFloat(opacity))
+				Draw.color(Tmp.c1:set(tile:floor().mapColor):mul(1.5):aFloat(opacity * strength(shown, i)))
 				Draw.rect(splashes[Num.toInt(f32(life * (#splashes - 1))) + 1], x, y)
 			elseif tile ~= nil and tile:floor().liquidDrop == nil and not tile:floor().solid then
 				Draw.color(color)
-				Draw.alpha(f32(Mathf.slope(life) * opacity))
+				Draw.alpha(f32(Mathf.slope(life) * opacity) * strength(shown, i))
 
 				local space = 45
 				for _, j in Mathf.signs do

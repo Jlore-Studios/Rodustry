@@ -1,0 +1,27 @@
+{
+  "about": "Who follows a unit asks for a new way no more than once a second. The ticks differ in length, and the second ends in the tick that upstream's clock says.",
+  "map": {
+    "width": 60, "height": 60, "floor": "stone",
+    "tiles": [
+      {"x": 20, "y": 10, "x2": 21, "y2": 50, "block": "stone-wall"}
+    ]
+  },
+  "rules": {"canGameOver": false, "waves": false},
+  "step": [3, 1, 4, 1, 3, 4],
+  "blocks": [
+    {"block": "core-shard", "x": 4, "y": 4},
+    {"block": "core-shard", "team": "crux", "x": 55, "y": 4}
+  ],
+  "units": [
+    {"type": "dagger", "x": 14, "y": 30, "rotation": 0},
+    {"type": "mace", "x": 13, "y": 27, "rotation": 0},
+    {"type": "flare", "team": "crux", "x": 30, "y": 26, "rotation": 90}
+  ],
+  "actions": [
+    {"tick": 1, "do": "order", "units": [0, 1], "attack": 2},
+    {"tick": 1, "do": "order", "team": "crux", "units": [2], "moveTo": [30, 50]}
+  ],
+  "ticks": 240,
+  "sample": 5,
+  "metrics": ["unitList", "rand"]
+}

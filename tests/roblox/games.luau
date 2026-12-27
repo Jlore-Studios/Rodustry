@@ -26,8 +26,8 @@ export type Setup = {
 	tick: (count: number) -> (),
 }
 
--- Runs body with a game whose rounds are `options`, and ends it.
-function games.setup(body: (it: Setup) -> ())
+-- Runs body with a game whose rounds are `options`, and ends it. more gives other options of the game's own.
+function games.setup(body: (it: Setup) -> (), more: ((it: Setup) -> { [string]: any })?)
 	local it: any = { place = place.new(), events = {} }
 	it.options = {
 		map = {
@@ -82,7 +82,7 @@ function games.setup(body: (it: Setup) -> ())
 		setMillis(millis)
 	end
 	local ok, err = xpcall(function()
-		it.game = it.Game.new({
+		local options: any = {
 			link = it.link,
 			texts = texts,
 			clock = it.place.clock,
@@ -98,7 +98,11 @@ function games.setup(body: (it: Setup) -> ())
 			onEvent = function(event: any)
 				table.insert(it.events, event)
 			end,
-		})
+		}
+		for name, value in if more ~= nil then more(it) else {} do
+			options[name] = value
+		end
+		it.game = it.Game.new(options)
 		body(it)
 	end, debug.traceback)
 	if it.game ~= nil then

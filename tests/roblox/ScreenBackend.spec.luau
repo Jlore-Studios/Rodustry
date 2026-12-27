@@ -12,9 +12,12 @@ local Assets = require("../../roblox/client/render/Assets")
 local Color = require("../../src/core/arc/graphics/Color") :: any
 local Core = require("../../src/core/arc/Core") :: any
 local Draw = require("../../src/core/arc/graphics/g2d/Draw") :: any
+local Fill = require("../../src/core/arc/graphics/g2d/Fill") :: any
 local HostFonts = require("../../src/view/HostFonts") :: any
 local Label = require("../../src/core/arc/scene/ui/Label") :: any
+local Rect = require("../../src/core/arc/math/geom/Rect") :: any
 local Scene = require("../../src/core/arc/scene/Scene") :: any
+local ScissorStack = require("../../src/core/arc/graphics/g2d/ScissorStack") :: any
 local ScrollPane = require("../../src/core/arc/scene/ui/ScrollPane") :: any
 local Texture = require("../../src/core/arc/graphics/Texture") :: any
 local TextureAtlas = require("../../src/core/arc/graphics/g2d/TextureAtlas") :: any
@@ -290,6 +293,83 @@ local tests = {
 		assert.equal(alpha(0, side - 2), 0)
 	end,
 
+	["a rectangle's color runs from one side to the other, as the color picker's bars do"] = function()
+		scenes.hosted(function()
+			local _, made = setup()
+			local world, screen = made.world, scenes.screen
+			screen.width, screen.height = 200, 100
+			Core.atlas = TextureAtlas.blankAtlas()
+			local shown = world.load("roblox/client/Screen").new(made.assets, made.parent)
+			local black, red = Color.valueOf("000000"):toFloatBits(), Color.valueOf("ff0000"):toFloatBits()
+			local clear = Color.valueOf("ff000000"):toFloatBits()
+			local function seen(draw: () -> ()): string
+				shown:frame(draw)
+				local out = {}
+				for _, object in shown.backend.gui:GetChildren() do
+					if not object.Visible then
+						continue
+					end
+					local gradient = object:FindFirstChildOfClass("UIGradient")
+					if gradient == nil then
+						table.insert(out, `{box(object)} {string.lower(object.BackgroundColor3:ToHex())}`)
+						continue
+					end
+					local ends = {}
+					for i, point in gradient.Color.Keypoints do
+						ends[i] = `{string.lower(point.Value:ToHex())} {string.format(
+							"%.2f",
+							gradient.Transparency.Keypoints[i].Value
+						)}`
+					end
+					table.insert(out, `{box(object)} turned {object.Rotation}: {table.concat(ends, " to ")}`)
+				end
+				table.sort(out)
+				return table.concat(out, "; ")
+			end
+			-- As ColorPicker draws one: the first and the last corner have one color. It lies on its side, so it is turned.
+			local function bar(first: number, second: number)
+				Fill.quad(20, 10, first, 120, 10, second, 120, 30, second, 20, 30, first)
+			end
+			assert.equal(
+				seen(function()
+					bar(black, red)
+				end),
+				"20 10 100 20 turned 0: 000000 0.00 to ff0000 0.00"
+			)
+			-- The same one hears its new colors.
+			assert.equal(
+				seen(function()
+					bar(clear, red)
+				end),
+				"20 10 100 20 turned 0: ff0000 1.00 to ff0000 0.00"
+			)
+			-- Up and down, and the other way around.
+			assert.equal(
+				seen(function()
+					Fill.quad(20, 10, red, 60, 10, red, 60, 50, black, 20, 50, black)
+				end),
+				"20 10 40 40 turned -90: ff0000 0.00 to 000000 0.00"
+			)
+			-- A pane shows a quarter of the way.
+			assert.equal(
+				seen(function()
+					ScissorStack.push(Rect.new(45, 0, 25, 100))
+					bar(black, red)
+					Draw.flush()
+					ScissorStack.pop()
+				end),
+				"45 10 25 20 turned 0: 400000 0.00 to 800000 0.00"
+			)
+			-- One color is a plain one.
+			assert.equal(
+				seen(function()
+					Fill.quad(20, 10, red, 20, 30, red, 120, 30, red, 120, 10, red)
+				end),
+				"20 10 100 20 ff0000"
+			)
+		end)
+	end,
+
 	["where Roblox makes no images, triangles aren't seen, and it says so once"] = function()
 		local backend, made, gui = setup(false)
 		for _ = 1, 2 do
@@ -550,6 +630,39 @@ local tests = {
 		assert.equal(all["fonts/monospace.woff"].images, nil)
 	end,
 
+	["the runes of upstream's font are letters that Roblox's fonts have"] = function()
+		local world = host.new()
+		local asked: { string } = {}
+		world.services.TextService = textService(asked)
+		local face = faces(world).text(roblox.Enum.Font.BuilderSansMedium)
+		local Letters = world.load("roblox/client/render/Letters")
+		-- sector.sector-serpulo-27.name and threat.unreasonable in upstream's global.properties: all of its texts that have any.
+		local shown: { string } = {}
+		for _, text in { "ᒆᐴᑫᑈᐴᐾᐶᒅᑜᒆ", "ᐰᐬᑀᐲᑚᑓᐭ" } do
+			for _, code in utf8.codes(text) do
+				assert.truthy(face.advance(code, 20) > 0)
+				local rune = { font = { face = face, parameter = { borderWidth = 0, shadowOffsetY = 0 } }, code = code }
+				local letter = Letters.new(rune).text.Text
+				for _, of in utf8.codes(letter) do
+					assert.truthy(of > 32 and of < 0x100, `{utf8.char(code)} is {letter}`)
+				end
+				-- Different runes are different letters.
+				shown[code] = letter
+			end
+		end
+		local seen: { [string]: boolean } = {}
+		for _, letter in shown do
+			assert.equal(seen[letter], nil, letter)
+			seen[letter] = true
+		end
+		-- As wide as what is shown.
+		for _, text in asked do
+			for _, of in utf8.codes(text) do
+				assert.truthy(of < 0x100, text)
+			end
+		end
+	end,
+
 	["the letters are as large and as far apart as the game wants them, whatever size of texts Roblox shows"] = function()
 		local world = host.new()
 		-- About what Roblox does: more for a larger choice, and less of it for larger texts.
@@ -578,6 +691,10 @@ local tests = {
 		local label, theirs = roblox.Instance.new("TextLabel"), roblox.Instance.new("TextLabel")
 		label.TextSize, theirs.TextSize = 20, 20
 		label.Parent, theirs.Parent = root, other
+		-- A layer has a gui of its own.
+		local layer, within = roblox.Instance.new("ScreenGui"), roblox.Instance.new("TextLabel")
+		layer.Name, layer.Parent = "RodustryLayer", parent
+		within.TextSize, within.Parent = 20, layer
 		TextSize.follow(parent)
 		for i, name in { "Large", "Larger", "Largest", "Medium" } do
 			gui.PreferredTextSize = { Name = name }
@@ -589,6 +706,7 @@ local tests = {
 			assert.near(face.advance(65 + i, 20), 12, 1e-4)
 			assert.near(faces(world).text(roblox.Enum.Font.Michroma).advance(65, 20), 12, 1e-4)
 			assert.near(shown(label.TextSize), 20, 0.05, name)
+			assert.near(shown(within.TextSize), 20, 0.05, name)
 			assert.equal(theirs.TextSize, 20)
 			assert.truthy(TextSize.of(1000) >= 100)
 			assert.truthy(TextSize.of(1) >= 0)
@@ -674,6 +792,92 @@ local tests = {
 				end)
 			end, "no")
 			assert.equal(Core.batch, before)
+		end)
+	end,
+
+	["a shape of several triangles has no gaps, and shows no more than itself"] = function()
+		scenes.hosted(function()
+			local _, made = setup()
+			local world, screen = made.world, scenes.screen
+			screen.width, screen.height = 200, 100
+			Core.atlas = TextureAtlas.blankAtlas()
+			local shown = world.load("roblox/client/Screen").new(made.assets, made.parent)
+
+			-- What says whether an object covers a point of the screen, down from its top.
+			local function covering(object: any): (x: number, y: number) -> boolean
+				local position, size, turn = object.Position, object.Size, math.rad(object.Rotation)
+				local w, h = size.X.Offset, size.Y.Offset
+				local middleX, middleY = position.X.Offset + w / 2, 100 + position.Y.Offset + h / 2
+				local cos, sin = math.cos(turn), math.sin(turn)
+				local whole = object.ClassName == "Frame"
+				local up = not whole and object.ImageRectSize.Y < 0
+				return function(x: number, y: number): boolean
+					local dx, dy = x - middleX, y - middleY
+					local across, down = (dx * cos + dy * sin) / w + 0.5, (dy * cos - dx * sin) / h + 0.5
+					if across < 0 or across > 1 or down < 0 or down > 1 then
+						return false
+					end
+					return whole or (if up then across >= down else across + down >= 1)
+				end
+			end
+
+			-- The bars beside a player's health lean by as much as they are high (HudFragment's SideBar), and one that is long
+			-- and thin has a rectangle and two ends. The other half are the loading screen's stripes (WarningBar) as it fades:
+			-- there a gap is a point that has less than half of what it should.
+			local gaps, over, faded = 0, 0, 0
+			for n = 0, 79 do
+				local alpha = if n < 40 then 1 else (n - 39) / 41
+				local x, y = 20 + n * 0.13, 20 + n * 0.21
+				local thick, lean, high = 10 + n % 7, (n % 5) * 8 - 16, 14 + n
+				if alpha < 1 then
+					thick, lean, high = 40, 40, 24
+				end
+				local corners = { x, y, x + thick, y, x + thick + lean, y + high, x + lean, y + high }
+				shown:frame(function()
+					Draw.color(1, 0, 0, alpha)
+					Fill.quad(table.unpack(corners))
+				end)
+				local objects = {}
+				for _, object in shown.backend.gui:GetDescendants() do
+					if object.Visible and object.Name ~= "Layer" then
+						table.insert(objects, { covering(object), object })
+					end
+				end
+				assert.truthy(#objects > 0)
+				local steep = math.sqrt(1 + (lean / high) ^ 2)
+				for py = 95.5 - math.floor(y + high), 104.5 - math.floor(y) do
+					for px = math.floor(x + math.min(lean, 0)) - 4.5, x + thick + math.max(lean, 0) + 5 do
+						-- How far within the shape's sides it is.
+						local up = 100 - py - y
+						local left = px - x - lean * up / high
+						local within = math.min(up, high - up, left / steep, (thick - left) / steep)
+						if math.abs(within) < 1.5 then
+							continue
+						end
+						local clear = 1
+						for _, object in objects do
+							if object[1](px, py) then
+								local o = object[2]
+								clear *= if o.ClassName == "Frame"
+									then o.BackgroundTransparency
+									else o.ImageTransparency
+							end
+						end
+						if within > 0 and 1 - clear < alpha / 2 then
+							if alpha < 1 then
+								faded += 1
+							else
+								gaps += 1
+							end
+						elseif within < 0 and clear < 1 then
+							over += 1
+						end
+					end
+				end
+			end
+			assert.equal(`{gaps} gaps, {over} over`, "0 gaps, 0 over")
+			-- Six points in a stripe at most. Without what covers them there are 45.
+			assert.truthy(faded <= 240, `{faded} gaps in 40 stripes that fade`)
 		end)
 	end,
 }

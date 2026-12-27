@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Arc arc-core/src/arc/util/io/PropertiesUtils.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: chars are read as numbers from a Reader stand-in.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: chars are read as numbers from a Reader stand-in, and a line without an escape as a whole.
 --[[
  *  Licensed to the Apache Software Foundation (ASF) under one or more
  *  contributor license agreements.  See the NOTICE file distributed with
@@ -42,13 +42,85 @@ local HASH, BANG, BACKSLASH, COLON, EQUALS = string.byte("#!\\:=", 1, 5)
 -- What a letter after a backslash stands for.
 local ESCAPES: { [number]: number } = table.freeze({ [B] = BS, [F] = FF, [N] = LF, [R] = CR, [T] = TAB })
 
+-- All that the reader has.
+local function textOf(reader: any): string
+	local br = BufferedReader.new(reader)
+	local chars, count = buffer.create(2 * 8192), 0
+	while true do
+		local room = buffer.len(chars) // 2 - count
+		local n = br:read(chars, count, room)
+		if n < 0 then
+			return JavaString.fromChars(chars, 0, count)
+		end
+		count += n
+		if n == room then
+			local grown = buffer.create(2 * buffer.len(chars))
+			buffer.copy(grown, 0, chars)
+			chars = grown
+		end
+	end
+end
+
+-- From the start of a line, takes the lines that say what they mean without a look at each char, and returns where the first that doesn't
+-- begins. A game's texts are thousands of lines, and few have an escape but "\n". One that is taken is empty, a comment, or a name of plain
+-- letters, an equals sign, and a text without another escape that begins with a char of ASCII, or none.
+local function plainLines(properties: ObjectMap.ObjectMap, text: string, at: number): number
+	while true do
+		local first = string.byte(text, at)
+		if first == LF then
+			at += 1
+		elseif first == HASH or first == BANG then
+			local stop = string.find(text, "\n", at, true)
+			if stop == nil then
+				return at
+			end
+			at = stop + 1
+		else
+			local key: any, value: any, after: any = string.match(text, "^([%w%.%-_]+)[ \t]*=[ \t]*([^\n]*)\n()", at)
+			if key == nil then
+				return at
+			end
+			if string.find(value, "\\", 1, true) ~= nil then
+				-- Nearly all of them are a "\n". One at the end takes the next line along.
+				if string.find(value, "\\[^n]") ~= nil or string.byte(value, -1) == BACKSLASH then
+					return at
+				end
+				value = string.gsub(value, "\\n", "\n")
+			end
+			local begins = string.byte(value, 1)
+			if begins ~= nil and (begins <= SPACE or begins > 0x7e) then
+				return at
+			end
+			properties:put(key, value)
+			at = after
+		end
+	end
+end
+
 -- What load does in Java's try.
 local function loadFrom(properties: ObjectMap.ObjectMap, reader: any)
 	local mode, unicode, count = NONE, 0, 0
 	local buf = buffer.create(2 * 40)
 	local offset, keyLength = 0, -1
 	local firstChar = true
-	local br = BufferedReader.new(reader)
+	local text = textOf(reader)
+	-- A "\r" ends a line too: then each char is looked at.
+	local plain = string.find(text, "\r", 1, true) == nil
+	-- The line that is read char by char, how far, and where the next one begins.
+	local line, place, length, at = buffer.create(0), 0, 0, 1
+
+	local function read(): number
+		if place == length then
+			if at > #text then
+				return -1
+			end
+			local stop = string.find(text, "\n", at, true) or #text
+			line, length = JavaString.toChars(string.sub(text, at, stop))
+			place, at = 0, stop + 1
+		end
+		place += 1
+		return buffer.readu16(line, 2 * (place - 1))
+	end
 
 	local function put(char: number)
 		if 2 * offset == buffer.len(buf) then
@@ -61,7 +133,10 @@ local function loadFrom(properties: ObjectMap.ObjectMap, reader: any)
 	end
 
 	while true do
-		local nextChar = br:read()
+		if plain and place == length and mode == NONE and firstChar and offset == 0 and keyLength == -1 then
+			at = plainLines(properties, text, at)
+		end
+		local nextChar = read()
 		if nextChar == -1 then
 			break
 		end
@@ -102,7 +177,7 @@ local function loadFrom(properties: ObjectMap.ObjectMap, reader: any)
 			if nextChar == HASH or nextChar == BANG then
 				if firstChar then
 					repeat
-						nextChar = br:read()
+						nextChar = read()
 					until nextChar == -1 or nextChar == CR or nextChar == LF
 					continue
 				end

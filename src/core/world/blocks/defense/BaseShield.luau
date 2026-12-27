@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/BaseShield.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the statics are module fields.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the statics are module fields, and turrets that aim at who is pushed out are told (Marks.lost).
 
 -- A campaign base's shield dome: it absorbs enemy bullets inside its radius and pushes enemy
 -- units out, killing any stuck deep inside.
@@ -16,6 +16,7 @@ local Fill = require("../../../arc/graphics/g2d/Fill")
 local Fx = require("../../../content/Fx")
 local Layer = require("../../../graphics/Layer")
 local Lines = require("../../../arc/graphics/g2d/Lines")
+local Marks = require("../../../entities/Marks")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Time = require("../../../arc/util/Time")
@@ -67,6 +68,8 @@ BaseShield.unitConsumer = function(unit: any)
 			--stop
 			unit.vel:setZero()
 			--get out
+			-- turrets that rest while they aim at it take it for where it was before the buildings' updates
+			Marks.lost(unit)
 			unit:move(Tmp.v1:set(unit):sub(paramBuild):setLength(f32(overlapDst + f32(0.01))))
 
 			if Mathf.chanceDelta(f32(f32(0.12) * Time.delta)) then

@@ -39,10 +39,12 @@ local Units = require("../Units")
 
 -- Num.f32, which the compiler inlines only from its own module.
 local function f32(x: number): number
-	return vector.create(x, 0, 0).x
+	return vector.create(x, 0).x
 end
 
 local is = EntityProcess.is
+-- Vars.tilesize
+local TILE = 8
 
 local AIController = {}
 AIController.__index = AIController
@@ -91,7 +93,6 @@ end
 function AIController.sizeOf(x: any): number
 	return if x.hitSize ~= nil then Sized.hitSize(x) else 0
 end
-local sizeOf = AIController.sizeOf
 
 -- Whether x is a building of blockClass's building class, by its Java name (`x instanceof ConstructBuild`).
 function AIController.isBuild(x: any, blockClass: any, name: string): boolean
@@ -204,18 +205,51 @@ function AIController.updateTargeting(self: AIController)
 	end
 end
 
+-- target.within(x, y, range + size / 2), where a building or what has a hitbox has a size
+local function inReach(target: any, x: number, y: number, range: number): boolean
+	local size = target.hitSize
+	local half = if size == nil then 0 elseif type(size) == "number" then size / 2 else size(target) / 2
+	local reach = f32(range + half)
+	if target.hasPlace then
+		local dx, dy = f32(x - target.x), f32(y - target.y)
+		return f32(f32(dx * dx) + f32(dy * dy)) < f32(reach * reach)
+	end
+	return target:within(x, y, reach)
+end
+
+-- What Units.invalidateTarget asks of a target besides how far it is: whether it is somebody else's, alive, and may be shot at.
+local function fits(target: any, team: any): boolean
+	local has = target.components
+	if type(has) ~= "table" then
+		return true
+	end
+	return not (
+		(has.TeamComp and target.team == team)
+		or (has.HealthComp and not target:isValid())
+		or (has.UnitComp and not target:targetable(team))
+	)
+end
+
 -- For ground units: Looks at the target, or the movement position. Does not apply to non-omni units.
 function AIController.faceTarget(self: AIController)
 	local unit, target = self.unit, self.targetField
-	if unit.type.omniMovement or is(unit, "MechComp") then
+	local type_ = unit.type
+	if type_.omniMovement or is(unit, "MechComp") then
 		if
-			not Units.invalidateTarget(target, unit, unit:range())
-			and unit.type.faceTarget
-			and unit.type:hasWeapons()
+			target ~= nil
+			-- Units.invalidateTarget(target, unit, range)
+			and inReach(target, unit.x, unit.y, unit:range())
+			and fits(target, unit.team)
+			and type_.faceTarget
+			and type_:hasWeapons()
 		then
-			unit:lookAt(Predict.intercept(unit, target, unit.type.weapons:first().bullet))
-		elseif unit:moving() then
-			unit:lookAt(unit.vel:angle())
+			unit:lookAt(Predict.intercept(unit, target, type_.weapons:first().bullet))
+		else
+			local vel = unit.vel
+			-- moving()
+			if not (f32(f32(vel.x * vel.x) + f32(vel.y * vel.y)) < f32(0.01)) then
+				unit:lookAt(vel:angle())
+			end
 		end
 	end
 end
@@ -232,6 +266,21 @@ function AIController.invalid(self: AIController, target: any?): boolean
 	return Units.invalidateTarget(target, unit.team, unit.x, unit.y)
 end
 
+local velCanPass: any, elevationSolidity: any = nil, nil
+
+-- unit.canPass(tile.x, tile.y), for a tile of the world
+local function passes(unit: any, tile: any): boolean
+	if velCanPass == nil then
+		velCanPass = (require :: any)("../comp/VelComp").canPass
+		elevationSolidity = (require :: any)("../comp/ElevationMoveComp").solidity
+	end
+	if unit.solidity == elevationSolidity and unit.canPass == velCanPass then
+		-- it asks EntityCollisions.solid, unless it flies
+		return not tile:solid() or unit:isFlying() or unit:ignoreSolids()
+	end
+	return unit:canPass(tile.x, tile.y)
+end
+
 function AIController.pathfind(self: AIController, pathTarget: number, stopAtTargetTile: boolean?, avoidance: boolean?)
 	local unit = self.unit
 	local costType = unit.type.flowfieldPathType
@@ -245,11 +294,11 @@ function AIController.pathfind(self: AIController, pathTarget: number, stopAtTar
 		if avoidance == true and unit:collisionLayer() == PhysicsProcess.layerGround then unit.id else 0
 	)
 
-	if (tile == targetTile and stopAtTargetTile ~= false) or not unit:canPass(targetTile.x, targetTile.y) then
+	if (tile == targetTile and stopAtTargetTile ~= false) or not passes(unit, targetTile) then
 		return
 	end
 
-	unit:movePref(vec:trns(unit:angleTo(targetTile:worldx(), targetTile:worldy()), self:prefSpeed()))
+	unit:movePref(vec:trns(Angles.angle(unit.x, unit.y, targetTile.x * TILE, targetTile.y * TILE), self:prefSpeed()))
 end
 
 function AIController.alterPathfind(_self: AIController, vector: any): any
@@ -274,9 +323,21 @@ function AIController.updateWeapons(self: AIController)
 
 	self.noTargetTime = f32(self.noTargetTime + Time.delta)
 
-	if self:invalid(self.targetField) then
-		local target = self.targetField
-		if is(target, "HealthComp") and not target:isValid() then
+	local team, unitX, unitY = unit.team, unit.x, unit.y
+	-- Of the target that was looked at last, whether it fits(). The mounts have the same one, nearly always.
+	local judged: any, fit = nil, false
+	-- a controller that has its own say is asked each time
+	local plain = self.checkTarget == AIController.checkTarget
+	local main = self.targetField
+	local gone
+	if main ~= nil and self.invalid == AIController.invalid then
+		judged, fit = main, fits(main, team)
+		gone = not fit
+	else
+		gone = self:invalid(main)
+	end
+	if gone then
+		if is(main, "HealthComp") and not main:isValid() then
 			self:targetInvalidated()
 		end
 		self.targetField = nil
@@ -285,7 +346,11 @@ function AIController.updateWeapons(self: AIController)
 	end
 
 	unit.isShooting = false
-	local single = unit.type.singleTarget
+	local single, waiting = unit.type.singleTarget, self.noTargetTime < rotateBackTimer
+	-- shouldShoot() and shouldFire(), once they matter
+	local shoots: boolean?, fires = nil, false
+	-- Where the last mount aimed, and at whom with which bullet: two that mirror each other aim at the same place.
+	local led: any, speed, keeps, leadX, leadY = nil, 0, false, 0, 0
 
 	for _, mount in unit.mounts do
 		local weapon = mount.weapon
@@ -303,42 +368,59 @@ function AIController.updateWeapons(self: AIController)
 		if single then
 			mount.target = self.targetField
 		end
+		local target = mount.target
 		-- a mount that has nobody and doesn't look: nothing below changes what is so already
-		if
-			mount.target == nil
-			and (single or not ret)
-			and not mount.shoot
-			and not mount.rotate
-			and self.noTargetTime < rotateBackTimer
-		then
+		if target == nil and (single or not ret) and waiting and not mount.shoot and not mount.rotate then
 			continue
 		end
 
+		local bullet = weapon.bullet
 		local wrange = weapon:range()
 		if cos == nil then
 			local radians = f32(f32(unit.rotation - 90) * Mathf.degreesToRadians)
 			cos, sin = Mathf.cos(radians), Mathf.sin(radians)
 		end
 		-- Angles.trnsx and trnsy, with one look at the angle's sine and cosine
-		local mountX = f32(unit.x + f32(f32(weapon.x * cos) - f32(weapon.y * sin)))
-		local mountY = f32(unit.y + f32(f32(weapon.x * sin) + f32(weapon.y * cos)))
+		local x, y = weapon.x, weapon.y
+		local mountX = f32(unitX + f32(f32(x * cos) - f32(y * sin)))
+		local mountY = f32(unitY + f32(f32(x * sin) + f32(y * cos)))
 
 		if not single then
 			if ret then
-				mount.target =
-					self:findTarget(mountX, mountY, wrange, weapon.bullet.collidesAir, weapon.bullet.collidesGround)
+				target = self:findTarget(mountX, mountY, wrange, bullet.collidesAir, bullet.collidesGround)
+				mount.target = target
 			end
-
-			if self:checkTarget(mount.target, mountX, mountY, wrange) then
+			if plain then
+				if target ~= nil and target ~= judged then
+					judged, fit = target, fits(target, team)
+				end
+				if target ~= nil and not fit then
+					target = nil
+					mount.target = nil
+				end
+			elseif self:checkTarget(target, mountX, mountY, wrange) then
+				target = nil
 				mount.target = nil
 			end
 		end
 
 		local shoot = false
 
-		if mount.target ~= nil then
-			shoot = mount.target:within(mountX, mountY, f32(wrange + sizeOf(mount.target) / 2)) and self:shouldShoot()
+		if target ~= nil then
+			-- which checkTarget asks as well
+			local near = inReach(target, mountX, mountY, wrange)
+			if not near and plain and not single then
+				target = nil
+				mount.target = nil
+			elseif near then
+				if shoots == nil then
+					shoots = self:shouldShoot()
+				end
+				shoot = shoots :: boolean
+			end
+		end
 
+		if target ~= nil then
 			if unit.type.autoDropBombs and not shoot then
 				local bomber = self.bomberTarget
 				if
@@ -355,34 +437,33 @@ function AIController.updateWeapons(self: AIController)
 				shoot = self.bomberTarget ~= nil
 			end
 
-			local to = Predict.intercept(unit, mount.target, weapon.bullet)
-			mount.aimX = to.x
-			mount.aimY = to.y
+			if target ~= led or bullet.speed ~= speed or bullet.keepVelocity ~= keeps then
+				local to = Predict.intercept(unit, target, bullet)
+				led, speed, keeps, leadX, leadY = target, bullet.speed, bullet.keepVelocity, to.x, to.y
+			end
+			mount.aimX = leadX
+			mount.aimY = leadY
 		end
 
-		mount.shoot = shoot
 		mount.rotate = shoot
-		if not self:shouldFire() then
-			mount.shoot = false
-		end
-
-		unit.isShooting = unit.isShooting or mount.shoot
-
-		if
-			mount.target == nil
-			and not shoot
-			and not Angles.within(mount.rotation, mount.weapon.baseRotation, f32(0.01))
-			and self.noTargetTime >= rotateBackTimer
-		then
-			mount.rotate = true
-			Tmp.v1:trns(f32(unit.rotation + mount.weapon.baseRotation), 5)
-			mount.aimX = f32(mountX + Tmp.v1.x)
-			mount.aimY = f32(mountY + Tmp.v1.y)
-		end
-
 		if shoot then
+			if not fires then
+				fires = self:shouldFire()
+			end
+			mount.shoot = fires
+			if fires then
+				unit.isShooting = true
+			end
 			unit.aimX = mount.aimX
 			unit.aimY = mount.aimY
+		else
+			mount.shoot = false
+			if target == nil and not waiting and not Angles.within(mount.rotation, weapon.baseRotation, f32(0.01)) then
+				mount.rotate = true
+				Tmp.v1:trns(f32(unit.rotation + weapon.baseRotation), 5)
+				mount.aimX = f32(mountX + Tmp.v1.x)
+				mount.aimY = f32(mountY + Tmp.v1.y)
+			end
 		end
 	end
 end
@@ -567,20 +648,35 @@ function AIController.moveTo(
 	end
 
 	local speed = self:prefSpeed()
+	local x, y
+	if target.hasPlace or getmetatable(target) == Vec2 then
+		x, y = target.x, target.y
+	else
+		x, y = target:getX(), target:getY()
+	end
 
-	vec:set(target):sub(unit)
+	-- vec.set(target).sub(unit), and how long that is
+	local dx, dy = f32(x - unit.x), f32(y - unit.y)
+	local far2 = f32(f32(dx * dx) + f32(dy * dy))
 
 	local length = if circleLength <= f32(0.001)
 		then 1
-		else Mathf.clamp(f32(f32(unit:dst(target) - circleLength) / (smooth or 100)), -1, 1)
+		else Mathf.clamp(f32(f32(f32(math.sqrt(far2)) - circleLength) / (smooth or 100)), -1, 1)
 
-	vec:setLength(f32(speed * length))
+	-- vec.setLength(speed * length)
+	local len = f32(speed * length)
+	local len2 = f32(len * len)
+	if far2 ~= 0 and far2 ~= len2 then
+		local by = f32(math.sqrt(f32(len2 / far2)))
+		dx, dy = f32(dx * by), f32(dy * by)
+	end
+	vec.x, vec.y = dx, dy
 
 	if arrive and length > 0 then
 		local accel = unit.type.accel
 		Tmp.v3
 			:set(f32(f32(-unit.vel.x / accel) * 2), f32(f32(-unit.vel.y / accel) * 2))
-			:add(f32(target:getX() - unit.x), f32(target:getY() - unit.y))
+			:add(f32(x - unit.x), f32(y - unit.y))
 
 		if unit.type.omniMovement or unit.type.rotateMoveFirst then
 			vec:add(Tmp.v3):limit(f32(speed * length))
@@ -606,7 +702,9 @@ function AIController.moveTo(
 	end
 
 	-- ignore invalid movement values
-	if vec:isNaN() or vec:isInfinite() or vec:isZero() then
+	dx, dy = vec.x, vec.y
+	-- not a number or infinite, or zero
+	if dx - dx ~= 0 or dy - dy ~= 0 or (dx == 0 and dy == 0) then
 		return
 	end
 

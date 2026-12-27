@@ -223,6 +223,42 @@ return keep({ Vars }, {
 		assert.truthy(pushed > 30, `pushed in {pushed}`)
 	end,
 
+	["on a client, the unit that the player goes into is its own from the next step on"] = function()
+		entities.withWorld(60, 60, {}, function()
+			Vars.net = {
+				client = function(): boolean
+					return true
+				end,
+			}
+			local physics, walkers, own = PhysicsProcess.new(), {}, 1
+			for i = 1, 6 do
+				local unit = walker(8, 40 * i, 100, 0)
+				walkers[i] = unit
+				function unit.isLocal(): boolean
+					return own == i
+				end
+				physics:add(unit)
+			end
+			-- Each in turn stands on another and is pushed. Everybody else is far.
+			for _, who in { 1, 4, 2, 6, 1 } do
+				own = who
+				for i, unit in walkers do
+					unit.x, unit.y = 40 * i, 100
+				end
+				local unit = walkers[who]
+				for _ = 1, 4 do
+					physics:begin()
+				end
+				assert.near(unit.x, 40 * who, 0.01)
+				walkers[if who == 3 then 5 else 3].x, walkers[if who == 3 then 5 else 3].y = unit.x + 3, unit.y
+				for _ = 1, 4 do
+					physics:begin()
+				end
+				assert.truthy(unit.x < 40 * who - 0.1, `{who} is at {unit.x}`)
+			end
+		end)
+	end,
+
 	["one that nobody pushes has a float for a place after a step, as when Java's move adds 0 to it"] = function()
 		entities.withWorld(30, 30, {}, function()
 			local physics = PhysicsProcess.new()

@@ -150,6 +150,8 @@ function host.new(): World
 				end,
 			},
 			os = world.os,
+			-- Luau's own, unless a test has one that doesn't catch all.
+			xpcall = world.xpcall or xpcall,
 			print = function() end,
 			warn = function(...: any)
 				table.insert(world.warnings, table.concat({ ... } :: { any }, " "))
@@ -188,7 +190,21 @@ function host.new(): World
 				end,
 			},
 		}
-		for _, name in { "CFrame", "Color3", "Enum", "Instance", "NumberRange", "UDim", "UDim2", "Vector2", "Vector3" } do
+		for _, name in
+			{
+				"CFrame",
+				"Color3",
+				"ColorSequence",
+				"Enum",
+				"Instance",
+				"NumberRange",
+				"NumberSequence",
+				"UDim",
+				"UDim2",
+				"Vector2",
+				"Vector3",
+			}
+		do
 			environment[name] = roblox[name]
 		end
 		environment.Instance = {

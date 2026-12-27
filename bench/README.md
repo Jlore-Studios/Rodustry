@@ -6,7 +6,7 @@ How long the port takes for a tick (docs/PLAN.md, M17), on worlds of `src/api` t
 |---|---|
 | `serpulo` | A large map late in a game: 400 by 400 tiles, 16 bases with about 6,600 buildings, 316 units, 4 players |
 | `hex` | A round of Hex PvP: 37 hexes, 16 players, each with a base and an army of 14 |
-| `tower` | Wave 40 of Tower Defense: 44 enemies against 360 buildings along the path, 4 players |
+| `tower` | Wave 40 of Tower Defense: 44 enemies against 550 buildings along the path, 4 players |
 | `tower60` | Wave 60 of a round of 8 on Switchback: the units of three waves on the road, 136 turrets as eight players would have built them, their drills, smelters and power, and clients that are sent everything |
 | `tower20`, `tower40` | The same at waves 20 and 40, with 44 and 90 turrets. Only by name |
 | `fight` | 90 units against 40 and 36 turrets, 4 players who shoot, and hardly anything else. Nobody dies |
@@ -73,6 +73,14 @@ of all the others with the directive than without (`native-falls.luau` says how 
 What mostly calls methods and reads fields takes as long as before, however hot it is, and isn't worth its memory. The small helpers
 that everything calls matter most: `java/Num` alone, at 38 KB, gave a tenth or more. The profiler can't see them, since their
 tables are frozen. `sh bench/native-size.sh` prints what a module costs.
+
+### Where interpreted time goes
+
+`UNITS=400 sh bench/native-falls.sh crowd 100 spent` looks at the stack of calls five times a millisecond, with everything interpreted and no clock in the
+code: ms a tick by function, its own and with all it calls. A name after `spent`, such as `Ranks.update`, counts only what that calls.
+
+`sh bench/instructions.sh fight 40` counts the interpreter's instructions instead, by kind and by line, the calls, and the reads of fields that go the long way, with where
+the field was found. `sh bench/instructions.sh fight 900 time` says where the time goes by instruction (`instructions.luau`).
 
 ### Whether it really runs natively
 

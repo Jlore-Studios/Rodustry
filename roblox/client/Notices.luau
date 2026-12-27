@@ -252,7 +252,7 @@ end
 
 -- In place of the dialog of mods, which come from the web or from files, and are Java or JavaScript.
 function Notices.noMods()
-	Vars.ui:showInfo("Rodustry has no mods: Roblox can't run Mindustry's.")
+	Vars.ui:showInfo("Rodustry has no mods: Roblox can't run them.")
 end
 
 function Notices.noFiles()
@@ -277,8 +277,9 @@ end
 
 -- Whose work this is, under which license, and where its source is: the license asks that who plays can learn it. Roblox allows a
 -- game no links, so the places are named. It says what the game comes from, and not that it is that game: the name is Anuken's.
-local ABOUT = "Rodustry is an unofficial port of Mindustry to Roblox, by Jlore Studios. Mindustry is by Anuke and contributors "
-	.. "(on GitHub: Anuken/Mindustry), who aren't affiliated with Rodustry and don't endorse it.\n\n"
+local ABOUT = "Rodustry, by Jlore Studios.\n\n"
+	.. "It is built on Mindustry, by Anuke and contributors (on GitHub: Anuken/Mindustry): an unofficial port of Mindustry to Roblox. "
+	.. "They aren't affiliated with Rodustry and don't endorse it.\n\n"
 	.. "Copyright (C) Anuke and contributors\nCopyright (C) 2026 Jlore Studios\n\n"
 	.. "Rodustry has Mindustry's code, translated to Luau and changed, and its art, maps and texts, and parts of Arc (Anuken/Arc), "
 	.. "which are under the Apache License 2.0. It is free software under the GNU General Public License, version 3, and comes "

@@ -40,6 +40,48 @@ return keep({ Core, Vars, FileSystem }, {
 		assert.truthy(kept(it).at >= at + 120)
 	end),
 
+	["the world goes on while a save is deflated, and one that something newer overtakes is dropped"] = setup(
+		function(it)
+			it.start(campaign(it))
+			it.enter("ana")
+			pass(it, 35)
+			it.beat(1)
+			assert.equal(kept(it).state.number, 1)
+			-- So much goes by each time that somebody looks at the clock.
+			it.look = 0.005
+			local game = it.server.game
+			local function due()
+				it.place.now += 130
+				for _ = 1, 100 do
+					if #game.works == 0 then
+						it.beat(1)
+					end
+				end
+				assert.equal(#game.works, 1)
+			end
+			due()
+			local beats, tick = 0, it.server:status().tick
+			while #game.works > 0 do
+				assert.equal(kept(it).state.number, 1)
+				it.beat(1)
+				beats += 1
+			end
+			assert.truthy(beats > 5, `{beats}`)
+			assert.truthy(it.server:status().tick >= tick + beats, `{tick}`)
+			assert.equal(kept(it).state.number, 2)
+			-- Something newer is there before the next one is through, as when its sector is left.
+			due()
+			capture()
+			it.look = 0
+			local campaignNow = it.server.campaign
+			campaignNow:take(game.world)
+			local newest = campaignNow.made.campaign.state
+			pass(it, 5)
+			assert.equal(#game.works, 0)
+			assert.equal(rawequal(campaignNow.made.campaign.state, newest), true)
+		end
+	),
+
 	["what is researched is saved within half a minute, and no more often than that"] = setup(function(it)
 		it.start(campaign(it))
 		local ana = it.enter("ana")

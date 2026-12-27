@@ -82,6 +82,10 @@ return keep({ Core, Vars, Draw }, {
 						function()
 							unit.hitTime = 0.6
 						end,
+						-- Healed, which the cell shows in its team's color too.
+						function()
+							unit.hitTime, unit.healTime = 0, 0.8
+						end,
 					}
 				do
 					set()

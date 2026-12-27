@@ -5,8 +5,8 @@
 --   lune run tools/weight [sectors] [buildings] [mixed]      10 and 1500 without
 --
 -- It goes from sector to sector as an owner does, puts that many buildings around each core, lets them run for ten seconds,
--- and says after each how large saveCampaign()'s buffer is and how long it took, with the modules compiled as a Roblox server
--- does (bench/loader). A base is in rows, which compress well. With "mixed" each building is any of them, turned any way,
+-- and says after each how large saveCampaign()'s buffer is, how long it took, and captureCampaign()'s two halves, with the
+-- modules compiled as a Roblox server does (bench/loader). A base is in rows, which compress well. With "mixed" each building is any of them, turned any way,
 -- which is worse than what a player builds. It needs upstream's files (tools/fetch-upstream.sh).
 local loader = require("../bench/loader")
 local process = require("@lune/process")
@@ -85,16 +85,23 @@ end
 
 local function report(world: any, name: string)
 	local best, state = math.huge, nil :: any
+	local captured, finished = math.huge, math.huge
 	for _ = 1, 3 do
 		local at = os.clock()
 		state = world:saveCampaign()
 		best = math.min(best, os.clock() - at)
+		at = os.clock()
+		local finish = world:captureCampaign()
+		captured = math.min(captured, os.clock() - at)
+		at = os.clock()
+		finish()
+		finished = math.min(finished, os.clock() - at)
 	end
 	local at = os.clock()
 	local text = Base64Coder.encode(state)
 	local encoded = os.clock() - at
 	print(string.format(
-		"%-22s %3d by %3d  %5d buildings  %8d bytes  %8d as base64 (%.2f s)  saveCampaign %.2f s",
+		"%-22s %3d by %3d  %5d buildings  %8d bytes  %8d as base64 (%.2f s)  saveCampaign %.2f s, captureCampaign %.2f and %.2f s",
 		name,
 		Vars.world:width(),
 		Vars.world:height(),
@@ -103,7 +110,9 @@ local function report(world: any, name: string)
 		buffer.len(state),
 		#text,
 		encoded,
-		best
+		best,
+		captured,
+		finished
 	))
 end
 

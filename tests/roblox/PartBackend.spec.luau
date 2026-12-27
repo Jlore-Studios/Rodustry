@@ -237,6 +237,34 @@ return {
 		assert.truthy(c.part.CFrame.Y < -1000, "only as many as asked")
 	end,
 
+	["those that go away do so in the call that moves others"] = function()
+		local backend, world = setup()
+		local calls, sent = 0, 0
+		local bulk = world.workspace.BulkMoveTo
+		world.workspace.BulkMoveTo = function(self: any, parts: { any }, frames: { any })
+			calls += 1
+			sent = #parts
+			bulk(self, parts, frames)
+		end
+		local all = {}
+		for i = 1, 4 do
+			all[i] = backend:create(look("rect"))
+			backend:setSize(all[i], 4, 4)
+		end
+		local places = { 1, 2, 3, 0, 5, 6, 3, 0, 9, 10, 3, 0, 13, 14, 3, 0 }
+		backend:move(all, places, 4)
+		calls = 0
+		backend:move(all, places, 2, { all[3], all[4], all[1] }, 2)
+		assert.equal({ calls, sent }, { 1, 4 })
+		pointAt(all[1].part, 0, 0, 0, 1, 2, "the first")
+		pointAt(all[2].part, 0, 0, 0, 5, 6, "the second")
+		assert.truthy(all[3].part.CFrame.Y < -1000 and all[4].part.CFrame.Y < -1000)
+		-- Fewer after that: none of the last call's is sent again.
+		backend:move(all, places, 1, {}, 0)
+		assert.equal({ calls, sent }, { 2, 1 })
+		assert.truthy(all[3].part.CFrame.Y < -1000)
+	end,
+
 	["a wedge is the right triangle Shapes names, flipped or not, at any turn"] = function()
 		local backend = setup()
 		for _, flipped in { false, true } do
@@ -307,6 +335,24 @@ return {
 		assert.near(missing.part.Color.G, 0, 0.01)
 		assert.near(missing.part.Color.B, 1, 0.01)
 		assert.equal(missing.part.Transparency, 0)
+	end,
+
+	["a cell of a sheet says how large it is where that changes, also after it was flipped"] = function()
+		local backend = setup()
+		local sprite = backend:create(look("image", "duo"))
+		backend:setPart(sprite, 0.25, 0.5, 0.5, 0.75)
+		showsPart(sprite, 0.25, 0.5, 0.25, 0.25, "a cell")
+		backend:setPart(sprite, 0.5, 0.5, 0.75, 0.75)
+		showsPart(sprite, 0.5, 0.5, 0.25, 0.25, "the next")
+		backend:setPart(sprite, 0.75, 0.5, 0.5, 0.75)
+		showsPart(sprite, 0.75, 0.5, -0.25, 0.25, "mirrored")
+		backend:setPart(sprite, 0, 0, 0.125, 0.25)
+		showsPart(sprite, 0, 0, 0.125, 0.25, "a smaller one")
+		-- What else sets it is noticed.
+		backend:setFlip(sprite, true, false)
+		showsPart(sprite, 1, 0, -1, 1, "the whole image, mirrored")
+		backend:setPart(sprite, 0, 0, 0.125, 0.25)
+		showsPart(sprite, 0, 0, 0.125, 0.25, "the smaller one again")
 	end,
 
 	["every picture has its top up and its left on the left, at any turn"] = function()
@@ -522,6 +568,32 @@ return {
 		assert.equal(backend:setLook(told("nowhere"), look("image", "ray")), false)
 		assert.equal(backend:setLook(told("ray"), look("rect")), false)
 		assert.equal(backend:setLook(backend:create(look("rect")), look("image", "ray")), false)
+	end,
+
+	["a sprite that is told which part of its image it shows looks as one that was made of that part"] = function()
+		local backend, _, assets = setup()
+		assets:add({
+			-- On a page with others, and alone.
+			ray = { image = "rbxassetid://8", width = 32, height = 32, left = 100, top = 200 },
+			wave = { image = "rbxassetid://9", width = 48, height = 16 },
+		})
+		for _, name in { "ray", "wave" } do
+			local cut = look("image", name)
+			cut.cuts = true
+			local sprite = backend:create(cut)
+			for _, part in { { 0, 0.5 }, { 0.25, 0.75 }, { 0.5, 1 } } do
+				local new = backend:create(look("image", name, part[1], part[2]))
+				local whole = new.look
+				backend:setPart(sprite, whole.u, whole.v, whole.u2, whole.v2)
+				for _, mirrored in { true, false } do
+					backend:setFlip(sprite, mirrored, false)
+					backend:setFlip(new, mirrored, false)
+					for _, field in { "Texture", "UVScale", "UVOffset" } do
+						assert.equal(sprite.decal[field], new.decal[field], `{name}: {field}`)
+					end
+				end
+			end
+		end
 	end,
 
 	["images' parts that are to be ready are made a few in a frame, and look as new ones do"] = function()
@@ -781,6 +853,22 @@ return {
 		assert.equal(calls[5].source.Size, roblox.Vector2.new(16, 16))
 		assert.equal(calls[5].p, roblox.Vector2.new(416, 704))
 		assert.equal(calls[5].scale, roblox.Vector2.new(1, 1))
+		-- One that is to be a quarter as sharp is drawn as ever, and shows a copy made smaller by halves. The canvas waits for the next.
+		local far = { x = 1, y = 0, dirty = false, baked = true, seen = 1 }
+		assert.equal(baker:bake(far, { list }, nil, 1), true)
+		local small = baker.floors[far].image
+		assert.equal(small.Size, roblox.Vector2.new(240, 240))
+		assert.equal(small.calls[1].p, roblox.Vector2.new(120, 120))
+		assert.equal(small.calls[1].scale, roblox.Vector2.new(0.5, 0.5))
+		local half = small.calls[1].source
+		assert.equal(half.Size, roblox.Vector2.new(480, 480))
+		assert.equal(half.destroyed, true)
+		assert.equal(half.calls[1].p, roblox.Vector2.new(240, 240))
+		assert.equal(half.calls[1].source.Size, roblox.Vector2.new(960, 960))
+		assert.equal(baker.canvases.free, { half.calls[1].source })
+		baker:drop(far)
+		assert.equal(small.destroyed, true)
+		assert.equal(#baker.canvases.free, 1)
 		-- Each image is read once, the one that can't be is told once.
 		assert.equal(table.concat(drawnImages, " "), "rbxassetid://7 rbxassetid://7 rbxassetid://9 rbxassetid://7")
 		assert.equal(#world.warnings, 1)
@@ -824,6 +912,69 @@ return {
 		assert.equal(parts[4].source.data, { p = roblox.Vector2.new(116, 248), s = roblox.Vector2.new(16, 16) })
 		assert.equal(parts[6].source.data, { p = roblox.Vector2.new(0, 0), s = roblox.Vector2.new(32, 32) })
 		assert.equal({ pages["rbxassetid://20"].destroyed, pages["rbxassetid://21"].destroyed }, { true, false })
+	end,
+
+	["many chunks that begin at once share the canvases, and leave memory for small images"] = function()
+		local world = host.new()
+		local service = pixels.service()
+		world.services.AssetService = service
+		service.holds = 80
+		local waiting: { thread } = {}
+		local function wait()
+			table.insert(waiting, coroutine.running())
+			coroutine.yield()
+		end
+		world.task.wait, service.slow = wait, wait
+		local FloorBaker = world.load("roblox/client/render/FloorBaker")
+		-- A square has more sprites than are drawn in one frame.
+		local paint = FloorBaker.paint
+		function FloorBaker.paint(...: any): boolean
+			wait()
+			return paint(...)
+		end
+		local parent = roblox.Instance.new("Folder")
+		local ground = FloorBaker.new(Assets.new(), parent, nil, FloorBaker.canvases(8))
+		local list: any = { count = 0 }
+		local results: { boolean } = {}
+		local most, canvases = 0, 0
+		-- All in one frame, as where the camera jumped to.
+		local function begin(sharp: number, count: number)
+			table.clear(results)
+			for i = 1, count do
+				world.task.spawn(function()
+					table.insert(results, (ground:bake({ x = i, y = 0 }, { list }, wait, sharp)))
+				end)
+			end
+			for _ = 1, 200 do
+				most, canvases = math.max(most, service.used()), math.max(canvases, ground.canvases.count)
+				local now = waiting
+				waiting = {}
+				for _, thread in now do
+					assert.truthy(coroutine.resume(thread))
+				end
+			end
+			assert.equal(#results, count)
+			assert.equal(table.find(results, false), nil)
+		end
+		for _, sharp in { 4, 2, 1 } do
+			begin(sharp, 40)
+			assert.equal(canvases, 8)
+			assert.truthy(most < 60, `{most} MB`)
+			local kept = ground.canvases
+			assert.equal({ #kept.free, kept.coming, kept.small }, { 8, 0, 0 })
+		end
+		-- Others have the rest of the memory: a canvas that is free makes room for a small one.
+		repeat
+			local other = service:CreateEditableImage({ Size = roblox.Vector2.new(200, 200) })
+		until other == nil
+		begin(2, 1)
+		assert.equal(ground.canvases.count, 7)
+		-- And what fails gives its canvas back.
+		function FloorBaker.paint(): boolean
+			error("broken")
+		end
+		assert.equal((pcall(ground.bake, ground, { x = 1, y = 0 }, { list }, wait)), false)
+		assert.equal({ #ground.canvases.free, ground.canvases.coming }, { 7, 0 })
 	end,
 
 	["chunks share a few canvases: each shows what stays as soon as that is made"] = function()

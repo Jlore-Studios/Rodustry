@@ -10,7 +10,8 @@
 --   upstream's synchronized blocks and volatile fields have nothing to do, and what a loop posts to the main thread
 --   runs at once.
 -- - Time is the game time the passes have seen, in ticks: advance() adds Time.delta once an update. It counts from 0
---   and only grows, whatever the world loaded; only differences are ever read. A tick is 1000/60 ms.
+--   and only grows, whatever the world loaded; only differences are ever read. A tick is 1000/60 ms. Upstream's clock
+--   moves by itself, so who asks within an update, before its passes, has to see that update's time too: now().
 -- - The time limit of a pass is a number of tiles taken off a field's frontier: maxSteps, for each field and pass.
 --   Upstream's limits (8 and 12 ms) let a small map's field finish in one pass, and a large one's in a few. A host that
 --   has the time may raise it, and one that hasn't may lower it: a field's result is the same, only later. It must be
@@ -26,6 +27,9 @@ local PathClock = {}
 -- Ticks since the first update.
 PathClock.ticks = 0
 
+-- Whether an update is under way whose time isn't in ticks yet.
+local within = false
+
 -- How many tiles one pass may take off one flow field's frontier. A negative number is no limit.
 PathClock.maxSteps = 5000
 
@@ -34,15 +38,26 @@ PathClock.maxSteps = 5000
 -- limit. Like maxSteps, it must be the same wherever the same game has to play the same way.
 PathClock.maxSearch = 20000
 
+-- An update begins (Trigger.beforeGameUpdate).
+function PathClock.begin()
+	within = true
+end
+
 -- Counts an update.
 function PathClock.advance()
+	within = false
 	PathClock.ticks += Time.delta
 end
 
--- The milliseconds between an earlier PathClock.ticks and now. Whole numbers of ticks come out exact enough to compare
+-- What ticks is in the passes of the update that is under way, or after the last one.
+function PathClock.now(): number
+	return if within then PathClock.ticks + Time.delta else PathClock.ticks
+end
+
+-- The milliseconds between an earlier now() and now(). Whole numbers of ticks come out exact enough to compare
 -- with whole milliseconds: 6 ticks are 100 ms, not 99.99.
 function PathClock.millisSince(ticks: number): number
-	return (PathClock.ticks - ticks) * 1000 / Time.toSeconds
+	return (PathClock.now() - ticks) * 1000 / Time.toSeconds
 end
 
 return PathClock

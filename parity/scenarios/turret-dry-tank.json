@@ -1,0 +1,19 @@
+{
+  "about": "A tank with too little for a long tick: what a turret that rests could do goes by how long the last tick was.",
+  "map": {"width": 24, "height": 12, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "tsunami", "x": 5, "y": 5, "liquids": {"cryofluid": 3.5}},
+    {"block": "wave", "x": 10, "y": 5, "liquids": {"water": 2.6}},
+    {"block": "titan", "x": 16, "y": 5, "liquids": {"hydrogen": 0.2}, "ammo": [["thorium", 4]]}
+  ],
+  "step": [1, 2, 3, 4, 1, 1, 3],
+  "ticks": 100,
+  "sample": 20,
+  "metrics": ["builds"],
+  "probe": {
+    "tsunami": ["estimateDps()"],
+    "wave": ["estimateDps()"],
+    "titan": ["estimateDps()"]
+  }
+}

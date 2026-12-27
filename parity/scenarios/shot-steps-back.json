@@ -1,0 +1,31 @@
+{
+  "about": "A shot that destroys several buildings at once: upstream's loop goes back a place for each, so that those before the turret have another update in that tick. Drills that rest have it too.",
+  "map": {
+    "width": 40, "height": 30, "floor": "stone",
+    "tiles": [
+      {"x": 4, "y": 12, "x2": 30, "y2": 22, "overlay": "ore-copper"}
+    ]
+  },
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "core-shard", "x": 4, "y": 3},
+    {"block": "core-shard", "team": "crux", "x": 35, "y": 25},
+    {"block": "heat-source", "x": 34, "y": 7, "health": 10},
+    {"block": "heat-source", "x": 34, "y": 8, "health": 10},
+    {"block": "heat-source", "x": 34, "y": 9, "health": 10},
+    {"block": "heat-source", "x": 34, "y": 10, "health": 10},
+    {"block": "mechanical-drill", "x": 6, "y": 12},
+    {"block": "mechanical-drill", "x": 9, "y": 12},
+    {"block": "mechanical-drill", "x": 12, "y": 12},
+    {"block": "mechanical-drill", "x": 15, "y": 12},
+    {"block": "fuse", "team": "crux", "x": 34, "y": 16, "rotation": 3, "ammo": [["titanium", 10]]},
+    {"block": "mechanical-drill", "x": 6, "y": 20},
+    {"block": "mechanical-drill", "x": 9, "y": 20},
+    {"block": "mechanical-drill", "x": 12, "y": 20},
+    {"block": "mechanical-drill", "x": 15, "y": 20}
+  ],
+  "ticks": 120,
+  "sample": 120,
+  "metrics": ["builds", "rand"],
+  "probe": {"mechanical-drill": ["progress", "timeDrilled", "warmup"], "fuse": ["reloadCounter", "rotation", "totalAmmo"]}
+}

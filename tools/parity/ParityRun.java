@@ -135,6 +135,10 @@ public class ParityRun{
     /** What a build's, unit's or bullet's record adds, by block name, unit type name or "bullet". */
     static final Map<String, List<String>> probes = new HashMap<>();
 
+    /** The scenario running, and how many times its game was saved and loaded. */
+    static String playing;
+    static int reloads;
+
     /** The trace of the scenario running, or null. */
     static StringBuilder trace;
 
@@ -365,6 +369,8 @@ public class ParityRun{
             metrics.add(m.asString());
         }
 
+        playing = name;
+        reloads = 0;
         logic.reset();
         // What was posted for a next frame that never came.
         runPosted();
@@ -501,6 +507,7 @@ public class ParityRun{
         // start, so waking them does nothing.
         field(FogControl.class, "staticFogThread").set(fogControl, new Thread());
         field(FogControl.class, "dynamicFogThread").set(fogControl, new Thread());
+        waysInOrder();
         // Each world load makes new physics, whose worlds part units on the same spot by a Rand without a seed. The port's
         // is the layer's number.
         Object process = null;
@@ -512,6 +519,40 @@ public class ParityRun{
         lastPathfind = lastControlPathfind = Long.MIN_VALUE;
         // As run() starts it: its first check is a second later than its others.
         lastInvalidCheck = now() + 1_000_000_000L;
+    }
+
+    /** Whose number is the higher asked the control pathfinder for its way later. */
+    static final Map<Object, Integer> asked = new IdentityHashMap<>();
+
+    /** A set of the control pathfinder's requests for a way that goes by when they were asked, not by identity hash. */
+    static class AskedSet extends ObjectSet<Object>{
+        @Override
+        protected int place(Object request){
+            return (int)(asked.getOrDefault(request, 0) * 0x9E3779B97F4A7C15L >>> shift);
+        }
+    }
+
+    /**
+     * Makes the ways that a change of the map cuts off be worked out again in the order they were first asked for.
+     * Upstream's sets iterate by identity hash, so whose way comes first, and what is there to go by meanwhile, differs
+     * from run to run.
+     */
+    static void waysInOrder() throws Exception{
+        asked.clear();
+        field(ControlPathfinder.class, "invalidRequests").set(controlPath, new AskedSet());
+        field(ControlPathfinder.class, "requestsToRecalculate").set(controlPath, new AskedSet());
+        field(ControlPathfinder.class, "unitRequests").set(controlPath, new ObjectMap<Unit, Object>(){
+            @Override
+            public Object put(Unit unit, Object request){
+                asked.put(request, asked.size() + 1);
+                return super.put(unit, request);
+            }
+
+            @Override
+            protected int place(Unit unit){
+                return (int)(unit.id * 0x9E3779B97F4A7C15L >>> shift);
+            }
+        });
     }
 
     /**
@@ -600,6 +641,9 @@ public class ParityRun{
     static void reload() throws Exception{
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         SaveIO.write(new FastDeflaterOutputStream(bytes), new SaveOptions());
+        if("1".equals(System.getenv("RODUSTRY_SAVES"))){
+            java.nio.file.Files.write(Paths.get(System.getenv("RODUSTRY_OUT"), playing + "." + ++reloads + ".msav"), bytes.toByteArray());
+        }
         SaveIO.load(new InflaterInputStream(new ByteArrayInputStream(bytes.toByteArray())), world.context);
         state.rules.sector = null;
         state.set(GameState.State.playing);
@@ -885,6 +929,8 @@ public class ParityRun{
             case "rules" -> setRules(state.rules, a.get("rules"));
             case "runWave" -> logic.runWave();
             case "wave" -> state.wave = a.getInt("wave", 1);
+            case "countdown" -> state.wavetime = a.getFloat("ticks", 0);
+            case "sectorDamage" -> mindustry.maps.SectorDamage.apply(a.getFloat("amount", 0));
             case "killUnits" -> {
                 Team team = team(a);
                 for(Unit unit : Groups.unit.copy(new Seq<>())) if(unit.team == team) unit.kill();

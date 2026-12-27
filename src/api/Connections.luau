@@ -11,6 +11,7 @@ local Core = require("../core/arc/Core")
 local DataOutputStream = require("../core/java/DataOutputStream") :: any
 local EntityIO = require("../core/entities/EntityIO")
 local EntityProcess: any = require("../core/entities/EntityProcess")
+local Groups = require("../core/gen/Groups") :: any
 local Net = require("../core/net/Net")
 local NetConnection = require("../core/net/NetConnection")
 local EntityDeltas = require("../net/EntityDeltas")
@@ -19,8 +20,10 @@ local PacketCodec = require("../net/PacketCodec")
 local Packets = require("../core/net/Packets")
 local Point2 = require("../core/arc/math/geom/Point2") :: any
 local Seq = require("../core/arc/struct/Seq")
+local Steady = require("../net/Steady")
 local Time = require("../core/arc/util/Time")
 local Vars: any = require("../core/Vars")
+local WorldJobs = require("../net/WorldJobs")
 local WorldPack = require("../net/WorldPack")
 local Writes: any = require("../core/arc/util/io/Writes")
 local Zlib = require("../core/java/Zlib")
@@ -112,12 +115,14 @@ function Connection.send(self: Connection, packet: any, reliable: boolean)
 	else
 		-- What this player asked for (Intents) is sent once, and nothing else would tell their client. So it arrives. So does that a unit
 		-- came: what may be lost goes out after the rest, and one that is gone again in the same update would come once it went, for good.
-		local certain = reliable or packet.call == self.asked or packet.call == "unitSpawn"
-		if GONE[packet.call] then
+		-- And that a building was turned, by a quarter from where it was: after a snapshot that has it turned (Shown) it would turn twice.
+		local call = packet.call
+		local certain = reliable or call == self.asked or call == "unitSpawn" or call == "rotateBlock"
+		if GONE[call] then
 			dropSnapshots(self)
 		end
 		local one = table.freeze({ data = self.provider:encode(packet), reliable = certain })
-		if packet.call == "entitySnapshot" then
+		if call == "entitySnapshot" then
 			self.snapshots[one] = true
 		end
 		table.insert(self.sent, one)
@@ -187,17 +192,28 @@ local function worldFor(self: Connection): (buffer, { number }, any)
 	return raw, marks, first
 end
 
--- The world for a client with deltas, in fewer bytes than upstream's stream of it, which its reader makes of them again.
+-- The world for a client with deltas, in fewer bytes than upstream's stream of it, which its reader makes of them again. It is written now, and
+-- packed once the host takes it (take): until then a job (WorldJobs) has the packet's place among what is sent.
 function Connection.sendWorld(self: Connection)
 	local raw, marks, common = worldFor(self)
-	local packed = WorldPack.pack(raw, marks, function(id: number): number
-		return Vars.content:block(id).size
-	end, self.names, self.provider.grids, common)
-	if packed == nil then
-		self:sendStream(Packets.WorldStream, Zlib.deflate(raw))
-	elseif self.sent ~= nil then
-		table.insert(self.sent, table.freeze({ data = packed, reliable = true }))
+	if self.sent == nil then
+		return
 	end
+	-- As the game has them now: it may have other content by the time that the world is packed.
+	local sizes: { number } = {}
+	for id, block in Vars.content:blocks().items do
+		sizes[id] = block.size
+	end
+	local names, grids = self.names, self.provider.grids
+	table.insert(
+		self.sent,
+		self.provider.worlds:add(function(): buffer
+			local packed = WorldPack.pack(raw, marks, function(id: number): number
+				return sizes[id + 1]
+			end, names, grids, common)
+			return packed or PacketCodec.writeStream(Packets.WorldStream, Zlib.deflate(raw))
+		end)
+	)
 end
 
 function Connection.isConnected(self: Connection): boolean
@@ -216,8 +232,16 @@ function Connection.close(self: Connection)
 	end)
 end
 
--- The client is gone, and its player with it.
-function Connection.disconnect(self: Connection, reason: string)
+local function finish(self: Connection, last: any?)
+	if last ~= nil then
+		self:send(last, true)
+	end
+	self.sent = nil
+end
+
+-- The client is gone, and its player with it. last is a packet that it's still sent, and nothing is after that: in a pause its team still has
+-- the player, and gets snapshots if there is fog.
+function Connection.disconnect(self: Connection, reason: string, last: any?)
 	if not self.provider:has(self) then
 		return
 	end
@@ -227,12 +251,14 @@ function Connection.disconnect(self: Connection, reason: string)
 		self.hasDisconnected = true
 		self.provider:remove(self)
 		self.watching.left()
+		finish(self, last)
 		return
 	end
 	local packet = Packets.Disconnect.new()
 	packet.reason = reason
 	Vars.net:handleServerReceived(self, packet)
 	self.provider:remove(self)
+	finish(self, last)
 end
 
 -- Over how many milliseconds the server's synced buildings go out to clients with deltas: what upstream has between two
@@ -246,6 +272,12 @@ Provider.__index = Provider
 export type Provider = any
 
 local Connections = {}
+
+-- In how many parts the entities of one snapshot are written, one in each of as many updates, if there are PARTS_FROM or more. A snapshot of hundreds of units
+-- takes a server as long as a third of a tick's work, and a client as long to read, so that every fifth update and every twelfth frame was late.
+-- Each entity goes as often as before and at its own time, always the same part of the way from one snapshot to the next, so a client shows just what it did.
+-- A host sets it, while the game runs too.
+Connections.PARTS, Connections.PARTS_FROM = 1, 60
 
 -- Whether whoever this is has loaded the world they are in now: a player, or one who watches.
 function Connections.isIn(con: Connection): boolean
@@ -285,11 +317,25 @@ function Connections.provider(): Provider
 		whole = false,
 		-- the grids of the world that was sent last (WorldPack.pack)
 		grids = {} :: WorldPack.Kept,
+		-- the worlds that wait to be packed
+		worlds = WorldJobs.new(),
 		-- whether everyone is being sent one world (together), and that world, once the first of them has been
 		sharing = false,
 		shared = nil :: { raw: buffer, marks: { number }, from: number, map: any }?,
 		-- the connections of those who watch and have loaded their world (Watchers)
 		watchers = {} :: { Connection },
+		-- of the snapshot being written in parts: in how many, those that wait, by the number that an entity's id leaves, and how many updates there
+		-- were since it began. Then what the pass that is being written has: nil for all.
+		parts = 1,
+		left = {} :: { [number]: boolean },
+		updates = 0,
+		-- which snapshot that is, by syncs
+		partsOf = -1,
+		writes = nil :: ((id: number) -> boolean)?,
+		-- how many times any of it was written
+		passes = 0,
+		-- what clients work out by themselves
+		steady = Steady.new(),
 	}, Provider)
 end
 
@@ -328,13 +374,40 @@ function Provider.watch(self: Provider, server: any)
 	for _, name in { "writeEntitySnapshotsAll", "writeEntitySnapshotsTeam", "writeCustomEntitySnapshot" } do
 		local write = server[name]
 		server[name] = function(...: any)
+			-- The others are for a few, and what is hidden from them comes and goes.
+			local all = name == "writeEntitySnapshotsAll"
+			self:beginSteady(all)
+			self:beginParts(all)
 			self:gather(write, ...)
+			self.writes = nil
+			self.steady.on = self.steady.on and all
+		end
+	end
+	local sync, writePart = server.sync, server.writeEntitySnapshotsAll
+	server.sync = function(other: any)
+		local syncs = self.syncs
+		sync(other)
+		self.updates += 1
+		if self.syncs == syncs and next(self.left) ~= nil then
+			writePart(other)
 		end
 	end
 	server.writeEntity = function(other: any, entity: any, dataStream: any)
 		local at = other.syncStream:size()
 		if at == 0 then
 			self.starts, self.places = {}, {}
+		end
+		local writes = self.writes
+		if writes ~= nil and not writes(entity.id) then
+			return
+		end
+		local steady = self.steady
+		if steady.on then
+			if steady:passes(entity) then
+				-- Each client that gets this snapshot knows where it is.
+				return
+			end
+			EntityIO.speedX, EntityIO.speedY = steady.speedX, steady.speedY
 		end
 		table.insert(self.starts, at)
 		local places, count = self.places, #self.starts * 3
@@ -348,6 +421,7 @@ function Provider.watch(self: Provider, server: any)
 			places[count - 2], places[count - 1], places[count] = NAN, NAN, NAN
 		end
 		writeEntity(other, entity, dataStream)
+		EntityIO.speedX = nil
 	end
 end
 
@@ -486,12 +560,94 @@ function Provider.entities(self: Provider, con: Connection, packet: any)
 		return
 	end
 	if self.lastSource == nil then
-		self.lastSource = EntityDeltas.source(self.syncs, packet.data, self.starts, self.places)
+		local source = EntityDeltas.source(self.syncs, packet.data, self.starts, self.places)
+		if self.steady.on then
+			source.spacing = Administration.Config.snapshotInterval:num()
+		end
+		self.lastSource = source
 	elseif fresh then
 		EntityDeltas.add(self.lastSource, packet.data, self.starts, self.places)
 	end
 	if table.find(self.to, con) == nil then
 		table.insert(self.to, con)
+	end
+end
+
+-- Before a snapshot of all entities is written for everybody: whether units may be passed over in it (Steady). Not for clients without deltas, who
+-- can't tell. Whoever has just come has to hear of all, and whoever looks somewhere else, since the far ones are heard of less
+-- (EntityDeltas.far).
+function Provider.beginSteady(self: Provider, may: boolean)
+	local steady = self.steady
+	if Steady.FROM == math.huge and not steady.on then
+		return
+	end
+	for _, con in self.connections do
+		if steady.count == self.syncs then
+			-- Another part of the same snapshot.
+			break
+		elseif not con.hasConnected or con.viewWidth <= 0 then
+			con.lookedX = nil
+		else
+			local x, y, width, height = con.viewX, con.viewY, con.viewWidth, con.viewHeight
+			local new = con.lookedX == nil
+			if
+				new
+				or self.syncs - con.lookedAt >= Steady.EVERY
+				or math.abs(x - con.lookedX) + (width - con.lookedWidth) / 2 > EntityDeltas.MARGIN
+				or math.abs(y - con.lookedY) + (height - con.lookedHeight) / 2 > EntityDeltas.MARGIN
+			then
+				if new or self.syncs - con.lookedAt < Steady.EVERY then
+					steady:everyone(self.syncs + if new then 1 else 0)
+				end
+				con.lookedX, con.lookedY, con.lookedWidth, con.lookedHeight = x, y, width, height
+				con.lookedAt = self.syncs
+			end
+		end
+	end
+	steady:begin(self.syncs, Time.millis(), Groups.sync:size(), may and self:allDeltas())
+end
+
+-- Says which entities the pass has that is about to be written. A snapshot's first has the first part, and whatever is left of the last snapshot, if the updates
+-- were too few. may: whether it can be in parts at all.
+function Provider.beginParts(self: Provider, may: boolean)
+	local left = self.left
+	self.passes += 1
+	if self.partsOf == self.syncs and may then
+		-- The next part.
+		local part, parts = nil :: number?, self.parts
+		for i = 1, parts - 1 do
+			if left[i] then
+				part = i
+				break
+			end
+		end
+		if part ~= nil then
+			left[part] = nil
+			self.writes = function(id: number): boolean
+				return id % parts == part
+			end
+		end
+		return
+	elseif not may then
+		return
+	end
+	self.partsOf = self.syncs
+	-- One update fewer than the last one had, so that they are through before the next.
+	local parts = if Groups.sync:size() >= Connections.PARTS_FROM and self:allDeltas()
+		then math.clamp(self.updates - 1, 1, Connections.PARTS)
+		else 1
+	self.updates = 0
+	local rest, of = if next(left) ~= nil then table.clone(left) else nil, self.parts
+	table.clear(left)
+	self.parts = parts
+	if parts == 1 then
+		return
+	end
+	for i = 1, parts - 1 do
+		left[i] = true
+	end
+	self.writes = function(id: number): boolean
+		return id % parts == 0 or (rest ~= nil and rest[id % of] == true)
 	end
 end
 
@@ -529,14 +685,38 @@ function Provider.serve(self: Provider, con: Connection, id: string, deltas: boo
 	self.waiting[id] = con.sent
 end
 
--- What the server has sent this player since the last call.
-function Provider.take(self: Provider, id: string): { Sent }
+-- What the server has sent this player since the last call. `enough` is World.packets'.
+function Provider.take(self: Provider, id: string, enough: (() -> boolean)?): { Sent }
 	local sent = self.waiting[id]
 	if sent == nil then
 		return {}
 	end
 	local con = self:find(id)
-	if con ~= nil and rawequal(con.sent, sent) then
+	local stays = con ~= nil and rawequal(con.sent, sent)
+	local i = 1
+	while i <= #sent do
+		local one: any = sent[i]
+		if table.isfrozen(one) then
+			i += 1
+		elseif enough ~= nil and not stays then
+			-- They are out, and never see it.
+			self.worlds:drop(one)
+			table.remove(sent, i)
+		elseif self.worlds:finish(one, enough) then
+			sent[i] = table.freeze({ data = one.data, reliable = true })
+			i += 1
+		else
+			-- What comes after it waits for it.
+			local before = table.move(sent, 1, i - 1, 1, {})
+			local size = #sent
+			table.move(sent, i, size, 1)
+			for k = size - i + 2, size do
+				sent[k] = nil
+			end
+			return before
+		end
+	end
+	if stays then
 		con.sent, con.snapshots = {}, {}
 		self.waiting[id] = con.sent
 	else
@@ -611,6 +791,9 @@ function Provider.closeServer(self: Provider)
 	self.waiting = {}
 	self.last, self.lastBytes = nil, nil
 	self.blocks = {}
+	self.worlds:clear()
+	self.steady:clear()
+	table.clear(self.left)
 end
 
 function Provider.disconnectClient(_self: Provider) end

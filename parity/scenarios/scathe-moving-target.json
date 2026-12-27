@@ -1,0 +1,19 @@
+{
+  "about": "A scathe's missile turns to where its turret aims, which follows a target that walks on while the turret reloads.",
+  "map": {"width": 70, "height": 50, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "core-shard", "x": 4, "y": 4},
+    {"block": "core-shard", "team": "crux", "x": 65, "y": 4},
+    {"block": "scathe", "x": 10, "y": 25, "rotation": 0, "ammo": [["carbide", 40]], "set": {"reloadCounter": 580}}
+  ],
+  "units": [
+    {"type": "fortress", "team": "crux", "x": 50, "y": 12, "rotation": 90}
+  ],
+  "actions": [
+    {"tick": 1, "do": "order", "team": "crux", "units": [0], "moveTo": [50, 45]}
+  ],
+  "ticks": 200,
+  "sample": 200,
+  "metrics": ["unitList", "rand"]
+}

@@ -50,11 +50,17 @@ export type Options = {
 	watch: boolean?,
 	-- From how many teams on the server's looks go by lists and squares, while each short way is held to the long one (fresh.luau); 0 for not.
 	fresh: number?,
+	-- From how many entities on the server doesn't tell of units that go on as they went (src/net/Steady); 0 for never.
+	steady: number?,
+	-- In how many parts it writes each snapshot (Connections.PARTS), however few entities there are; 1 for whole.
+	parts: number?,
 	-- Every how many ticks a campaign's owner asks for something besides (owner.luau); 0 for never.
 	owner: number?,
 	-- Every how many ticks somebody leaves, or comes back.
 	turnover: number?,
 	as: string?,
+	-- What a player has for a screen, by their number: what tools/mirror/sight.luau is told, or nil for none.
+	sight: ((number) -> { [string]: any }?)?,
 	-- What the loader keeps apart for each: given where the caller has made some already.
 	loads: { (path: string) -> any }?,
 }
@@ -68,6 +74,7 @@ type Seat = {
 	client: any,
 	acts: any,
 	look: () -> any,
+	sight: any?,
 	-- When they come back, if they are away.
 	back: number?,
 	-- Since when they have been on their way into a world.
@@ -132,6 +139,13 @@ function Soak.serve(self: Soak, load: (string) -> any, stores: any)
 	self.EntityGroup = load("src/core/entities/EntityGroup")
 	self.overAt = nil
 	self:watch("the server", load)
+	if (self.options.steady or 0) > 0 then
+		load("src/net/Steady").FROM = self.options.steady
+	end
+	if (self.options.parts or 1) > 1 then
+		local Connections = load("src/api/Connections")
+		Connections.PARTS, Connections.PARTS_FROM = self.options.parts, 1
+	end
 end
 
 -- With the option of that name: from here on the buildings of that side are held to their updates.
@@ -235,7 +249,16 @@ function Soak.new(options: Options): Soak
 				return if seat.machine ~= nil then seat.machine.link[name](seat.machine.link, ...) else nil
 			end
 		end
-		seat.client = parts.client.new(NAMES[i], seed * 10 + i, link)
+		local options_ = if options.sight ~= nil then options.sight(i) else nil
+		if options_ ~= nil then
+			seat.sight = own("tools/mirror/sight")
+		end
+		seat.client = parts.client.new(
+			NAMES[i],
+			seed * 10 + i,
+			link,
+			if options_ ~= nil then { module = seat.sight, options = options_ } else nil
+		)
 		seat.acts = parts.acts.new(seed * 100 + i)
 		self.seats[i] = seat
 		self:watch(seat.name, own)
@@ -327,7 +350,8 @@ local function hear(self: Soak)
 			self.rounds += 1
 			self.overAt = nil
 			for _, seat in self.seats do
-				seat.waits = self.ticks
+				-- Who is away waits for none.
+				seat.waits = if seat.back == nil then self.ticks else nil
 			end
 		elseif event.type == "roundOver" or event.type == "hexRoundOver" or event.type == "towerRoundOver" then
 			self.overAt = self.ticks
@@ -738,8 +762,6 @@ local function hold(self: Soak, seat: Seat, server: any, client: any, before: an
 				build[field] ~= other[field]
 				and build[field] == earlier[field]
 				and not (field == "config" and waiting[pos])
-				-- rotateBlock is unreliable, as upstream's.
-				and not (field == "rotation" and (self.options.loss or 0) > 0)
 			then
 				differ(
 					self,
@@ -893,8 +915,11 @@ local function hold(self: Soak, seat: Seat, server: any, client: any, before: an
 			differ(self, seat, "player", "missing", player.name)
 			continue
 		end
+		-- Whose unit is in the fog has none there.
+		local unit = self.server.Groups.unit:getByID(player.unit)
+		local hidden = other.unit == -1 and unit ~= nil and viewer ~= nil and unit:inFogTo(viewer)
 		for _, field in { "name", "team", "unit" } do
-			if player[field] ~= other[field] then
+			if player[field] ~= other[field] and not (field == "unit" and hidden) then
 				differ(self, seat, "player", field, `{player.name}: {player[field]}, client {other[field]}`)
 			end
 		end

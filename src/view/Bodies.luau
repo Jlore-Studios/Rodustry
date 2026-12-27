@@ -5,8 +5,9 @@
 --
 -- A body whose weapons don't turn looks the same but for how far each weapon is drawn back. So a type has a sheet for each team that it is
 -- in, with a cell for some places of its weapons (LEVELS), painted from what upstream's own methods draw (Sheets). Two more cells for each have
--- the shape of its cells and that of all of it, in white. The first goes over it in black, as far as its health has darkened them (UnitType.cellColor):
--- black over a color is what that color comes to on its way to black. The other goes over it in the color of a hit's flash.
+-- the shape of its cells and that of all of it, in white, but for its cells, which are in the team's color in a flash too. That one goes over it in
+-- the color of a hit's flash. Over both goes the other, in black, as far as its health has darkened the cells (UnitType.cellColor): black over a color
+-- is what that color comes to on its way to black.
 --
 -- Where few of a type and team are in view, its units keep their pictures, which have every place of a weapon. So does one whose engines run, that
 -- drowns, or whose weapons turn, glow or lie on a layer of their own.
@@ -31,7 +32,7 @@ local FURTHEST = 20
 -- How often a type is drawn in a crowd before it has a sheet.
 local WORTH = 60
 -- How many of a type and team a picture has for them to be cells, and how few for them to be pictures again.
-local MANY, FEW = 8, 5
+local MANY, FEW = 4, 3
 Bodies.MANY, Bodies.FEW = MANY, FEW
 -- How far a weapon goes from one of its places to the next at most, in units, and how many places it has at most.
 local APART, LEVELS = 1, 4
@@ -39,20 +40,16 @@ local APART, LEVELS = 1, 4
 local MOST = 16
 -- What each has: the body, its cells' shape and all of its shape.
 local KINDS = 3
+Bodies.KINDS = KINDS
 
 local WHITE, CLEAR = Color.whiteFloatBits, Color.clearFloatBits
 -- As a piece has it: white, mixed all over.
 local ALL_WHITE, ALL_BLACK = 0xfeffffff, 0xfe000000
 
-type Its = {
+type Its = Sheets.Asked & {
 	look: { any },
 	-- How many places each weapon has, by its number, or nil if there is no sheet of this type.
 	levels: { number }?,
-	drawn: number,
-	asked: boolean,
-	pixels: number,
-	sheet: Sheets.Sheet?,
-	picture: number,
 	count: number,
 	many: boolean,
 }
@@ -69,6 +66,7 @@ end
 -- Before each picture.
 function Bodies.begin(self: Bodies)
 	self.picture += 1
+	self.sheets.picture = self.picture
 end
 
 -- What a sheet goes by. It is made again when one of these is another.
@@ -144,10 +142,9 @@ local function back(weapon: any, recoil: number): number
 	return if weapon.recoilPow == 1 then recoil else Mathf.pow(recoil, weapon.recoilPow)
 end
 
--- Has a type's sheet made for a team. `cells` are the textures of its cells.
-local function ask(self: Bodies, its: Its, kind: any, team: any, cells: { [any]: boolean })
-	local levels = its.levels :: { number }
-	local mounts, all = {}, 1
+-- A unit of a type and a team as a sheet has it: at the middle of the world, turned upward so that its sprites are upright, with its weapons at rest.
+local function standIn(kind: any, team: any): any
+	local mounts = {}
 	for i = 0, kind.weapons.size - 1 do
 		mounts[i + 1] = {
 			weapon = kind.weapons:get(i),
@@ -159,10 +156,8 @@ local function ask(self: Bodies, its: Its, kind: any, team: any, cells: { [any]:
 			smoothReload = 0,
 			charge = 0,
 		}
-		all *= levels[i + 1]
 	end
-	-- At the middle of the world, turned upward so that its sprites are upright.
-	local unit = {
+	return {
 		type = kind,
 		team = team,
 		mounts = mounts,
@@ -177,6 +172,49 @@ local function ask(self: Bodies, its: Its, kind: any, team: any, cells: { [any]:
 			return 1
 		end,
 	}
+end
+
+-- What it draws, or nil if no sheet can have it. flies: with its engines, and so much of its soft shadow.
+local function drawn(sheets: Sheets.Sheets, unit: any, flies: number?): { Sheets.Piece }?
+	local kind = unit.type
+	return sheets:draw(function()
+		-- As UnitType.draw has them.
+		if flies ~= nil and kind.drawSoftShadow then
+			kind:drawUnitSoftShadow(0, 0, 90, flies)
+		end
+		kind:drawOutline(unit)
+		kind:drawWeaponOutlines(unit)
+		if flies ~= nil and kind.engines.size > 0 then
+			-- Halfway between their smallest and their largest.
+			local now = Time.time
+			Time.time = 0
+			kind:drawEngines(unit)
+			Time.time = now
+		end
+		kind:drawUnitBody(unit)
+		if kind.drawCell then
+			kind:drawUnitCell(unit)
+		end
+		kind:drawWeapons(unit)
+	end)
+end
+
+-- What a body at rest is drawn from, for Wholes: of one that flies with all that goes along with it, but for the shadow that it casts, and so much of
+-- its soft one.
+function Bodies.rest(sheets: Sheets.Sheets, kind: any, team: any, flies: number?): { Sheets.Piece }?
+	local unit = standIn(kind, team)
+	unit.elevation = if flies ~= nil then 1 else 0
+	return drawn(sheets, unit, flies)
+end
+
+-- Has a type's sheet made for a team. `cells` are the textures of its cells.
+local function ask(self: Bodies, its: Its, kind: any, team: any, cells: { [any]: boolean })
+	local levels = its.levels :: { number }
+	local unit, all = standIn(kind, team), 1
+	local mounts = unit.mounts
+	for _, count in levels do
+		all *= count
+	end
 	local painted: { { Sheets.Piece } }, masks: { [number]: boolean } = {}, {}
 	for state = 0, all - 1 do
 		local left = state
@@ -188,16 +226,7 @@ local function ask(self: Bodies, its: Its, kind: any, team: any, cells: { [any]:
 			end
 			left //= count
 		end
-		local pieces = self.sheets:draw(function()
-			-- As UnitType.draw has them.
-			kind:drawOutline(unit)
-			kind:drawWeaponOutlines(unit)
-			kind:drawUnitBody(unit)
-			if kind.drawCell then
-				kind:drawUnitCell(unit)
-			end
-			kind:drawWeapons(unit)
-		end)
+		local pieces = drawn(self.sheets, unit)
 		if pieces == nil then
 			return
 		end
@@ -207,6 +236,7 @@ local function ask(self: Bodies, its: Its, kind: any, team: any, cells: { [any]:
 			white.mix = ALL_WHITE
 			-- What is over a cell hides it from its shape too.
 			mask.mix = if cells[piece.region.texture] then ALL_WHITE else ALL_BLACK
+			mask.color = bit32.bor(mask.color, 0xffffff)
 			table.insert(whole, white)
 			table.insert(shape, mask)
 		end
@@ -220,9 +250,21 @@ local function ask(self: Bodies, its: Its, kind: any, team: any, cells: { [any]:
 	if ofTeams == nil or ofTeams[team] ~= its then
 		return
 	end
-	its.pixels = self.sheets:bake(painted, FURTHEST, "\0body", function(sheet: Sheets.Sheet)
-		its.sheet = sheet
-	end, masks) or 0
+	self.sheets:bake(painted, FURTHEST, "\0body", its, masks)
+end
+
+-- Has the sheet made when it is its turn. It takes some hundredths of a second, so it runs beside the frames.
+local function order(self: Bodies, its: Its, kind: any, team: any, cells: { [any]: boolean })
+	its.asked = true
+	Threads.beside(
+		function()
+			ask(self, its, kind, team, cells)
+		end,
+		Sheets.SHARE,
+		function(): number
+			return self.sheets:worth(its)
+		end
+	)
 end
 
 -- What is known of a type in a team, as it is in this picture.
@@ -236,7 +278,7 @@ local function itsOf(self: Bodies, kind: any, team: any): Its
 		its = known
 	else
 		if known ~= nil then
-			self.sheets:free(known.pixels)
+			self.sheets:free(known)
 		end
 		its = {
 			look = look,
@@ -245,15 +287,69 @@ local function itsOf(self: Bodies, kind: any, team: any): Its
 			asked = false,
 			pixels = 0,
 			sheet = nil,
+			-- Its outline, its cell, and each weapon with its outline.
+			saves = 2 + 2 * kind.weapons.size,
+			last = 0,
+			early = nil,
+			wanted = 0,
 			picture = self.picture,
 			count = 0,
 			many = false,
-		}
+		} :: Its
 		ofTeams[team] = its
 	end
 	its.many = its.count >= (if its.many then FEW else MANY) and self.picture - its.picture <= 1
-	its.picture, its.count = self.picture, 0
+	its.picture, its.last, its.count = self.picture, its.count, 0
 	return its
+end
+
+-- Has the sheet of a type and team made that nobody has seen yet, as the nth of those, if it can have one. Whether it asked for one now.
+function Bodies.prepare(self: Bodies, kind: any, team: any, cells: { [any]: boolean }, nth: number): boolean
+	local ofTeams = self.kinds[kind]
+	local known: Its? = if ofTeams ~= nil then ofTeams[team] else nil
+	local its: Its = known or itsOf(self, kind, team)
+	its.wanted = self.picture
+	if its.asked or its.levels == nil then
+		return false
+	end
+	its.early = nth
+	order(self, its, kind, team, cells)
+	return true
+end
+
+-- What a crowd's bodies are drawn from in this picture (Pictures.join): what is known of a type in a team, if its units are cells of its sheet.
+function Bodies.crowd(self: Bodies, kind: any, team: any): Its?
+	local ofTeams = self.kinds[kind]
+	local its: Its? = if ofTeams ~= nil then ofTeams[team] else nil
+	if its == nil or its.picture ~= self.picture then
+		its = itsOf(self, kind, team)
+	end
+	return if (its :: Its).many and (its :: Its).sheet ~= nil then its else nil
+end
+
+-- What is known of a type in a team now, for Wholes: the same table until it looks otherwise.
+function Bodies.known(self: Bodies, kind: any, team: any): Its
+	local ofTeams = self.kinds[kind]
+	local its: Its? = if ofTeams ~= nil then ofTeams[team] else nil
+	if its == nil or its.picture ~= self.picture then
+		its = itsOf(self, kind, team)
+	end
+	return its :: Its
+end
+
+-- Whether a type's bodies in a team are to have a sheet, going by what the last picture had of them: true if it is there, false if it is to
+-- come, and nil if there will be none.
+function Bodies.awaits(self: Bodies, kind: any, team: any): boolean?
+	local ofTeams = self.kinds[kind]
+	local its: Its? = if ofTeams ~= nil then ofTeams[team] else nil
+	if its == nil or its.picture ~= self.picture then
+		its = itsOf(self, kind, team)
+	end
+	local own = its :: Its
+	if own.levels == nil or not (own.many or own.last == 0) then
+		return nil
+	end
+	return own.many and own.sheet ~= nil
 end
 
 -- The sheet of a unit's body, if it is to be one of its cells in this picture. `cells` are the textures of its type's cells.
@@ -271,11 +367,11 @@ function Bodies.of(self: Bodies, unit: any, cells: { [any]: boolean }): Sheets.S
 	end
 	if its.sheet == nil then
 		its.drawn += 1
-		if its.drawn >= WORTH and not its.asked then
-			its.asked = true
-			Threads.beside(function()
-				ask(self, its, kind, team, cells)
-			end, Sheets.SHARE)
+		if its.drawn >= WORTH then
+			its.early = nil
+			if not its.asked then
+				order(self, its, kind, team, cells)
+			end
 		end
 	end
 	return its.sheet
@@ -296,22 +392,20 @@ function Bodies.draw(self: Bodies, list: any, unit: any, sheet: Sheets.Sheet, x:
 	end
 	local reach, first, turn = sheet.reach, state * KINDS + 1, unit.rotation - 90
 	local size = reach * 2
-	list.colorPacked, list.mixColorPacked = WHITE, CLEAR
-	list:draw(sheet.regions[first], x - reach, y - reach, reach, reach, size, size, turn)
+	list:cell(sheet.regions[first], x - reach, y - reach, reach, reach, size, size, turn, WHITE)
+	if unit.hitTime > 0 or unit.healTime > 0 then
+		kind:applyColor(unit)
+		local flash = Core.batch.mixColorPacked
+		list:cell(sheet.regions[first + 2], x - reach, y - reach, reach, reach, size, size, turn, flash)
+	end
 	local health = Mathf.clamp(unit:healthf())
 	if health < 1 then
 		-- As UnitType.cellColor.
 		local bright = f32(health + Mathf.absin(Time.time, Num.max(f32(health * 5), 1), f32(1 - health)))
 		if bright < 1 then
-			list.colorPacked = Color.toFloatBits(0, 0, 0, 1 - bright)
-			list:draw(sheet.regions[first + 1], x - reach, y - reach, reach, reach, size, size, turn)
+			local dark = Color.toFloatBits(0, 0, 0, 1 - bright)
+			list:cell(sheet.regions[first + 1], x - reach, y - reach, reach, reach, size, size, turn, dark)
 		end
-	end
-	if unit.hitTime > 0 or unit.healTime > 0 then
-		kind:applyColor(unit)
-		list.colorPacked = Core.batch.mixColorPacked
-		list.mixColorPacked = CLEAR
-		list:draw(sheet.regions[first + 2], x - reach, y - reach, reach, reach, size, size, turn)
 	end
 	list.colorPacked, list.mixColorPacked = WHITE, CLEAR
 end

@@ -23,14 +23,27 @@ local LISTENER = CFrame.new(0, -5000, 0)
 local NEAR, FAR = 5000, 10000
 -- How far from the listener a voice is, in studs.
 local REACH = 10
--- How many Sounds that are done wait for a voice, of each sound.
+-- How many Sounds that are done wait for a voice, of each sound. One that was around the listener keeps its point: both leave and come back together.
 local SPARE = 4
 -- The equalizer's bands, by the tone in their middle, in Hz: up to 400, to 4000, and above.
 local BANDS: { [string]: number } = { LowGain = 200, MidGain = 1265, HighGain = 8000 }
 -- As quiet as an equalizer makes a band, in decibels.
 local QUIETEST = -80
 
-type Channel = { sound: Sound, point: Attachment?, name: string, from: number }
+-- What its Sound was told last is kept, since telling it again costs as much as telling it something new.
+type Channel = {
+	sound: Sound,
+	point: Attachment?,
+	name: string,
+	from: number,
+	bus: number,
+	volume: number,
+	pitch: number,
+	pan: number,
+	loop: boolean,
+}
+-- A bus's filter, and what it was made of.
+type Effect = { shown: SoundEffect, wet: number, params: { number } }
 
 export type Speakers = typeof(setmetatable(
 	{} :: {
@@ -38,8 +51,8 @@ export type Speakers = typeof(setmetatable(
 		parent: Instance?,
 		part: Part?,
 		groups: { [number]: SoundGroup },
-		effects: { [string]: SoundEffect },
-		spare: { [string]: { Sound } },
+		effects: { [string]: Effect },
+		spare: { [string]: { Channel } },
 	},
 	Speakers
 ))
@@ -85,18 +98,49 @@ local function around(self: Speakers): Part
 	return part
 end
 
+-- One in the middle that has no point yet stays flat.
 local function place(self: Speakers, channel: Channel, pan: number)
-	if channel.point == nil then
-		if pan == 0 then
-			return
-		end
+	if pan == channel.pan then
+		return
+	end
+	channel.pan = pan
+	local point = channel.point
+	if point == nil then
 		local new = Instance.new("Attachment")
 		new.Parent = around(self)
 		channel.point = new
 		channel.sound.Parent = new
+		point = new
 	end
 	local side = math.clamp(pan, -1, 1);
-	(channel.point :: Attachment).Position = Vector3.new(side, 0, -math.sqrt(1 - side * side)) * REACH
+	(point :: Attachment).Position = Vector3.new(side, 0, -math.sqrt(1 - side * side)) * REACH
+end
+
+local function newChannel(name: string): Channel
+	local id, first, to = string.match(name, "^(%S+) (%S+) (%S+)$")
+	local from = tonumber(first) or 0
+	local new = Instance.new("Sound")
+	new.SoundId = if id ~= nil then id else name
+	if id ~= nil then
+		local region = NumberRange.new(from, tonumber(to) :: number)
+		new.PlaybackRegionsEnabled = true
+		new.PlaybackRegion, new.LoopRegion = region, region
+	end
+	new.RollOffMode = Enum.RollOffMode.Linear
+	new.RollOffMaxDistance = FAR
+	new.RollOffMinDistance = NEAR
+	-- Nothing it could be told is what it was told last.
+	return {
+		sound = new,
+		point = nil,
+		name = name,
+		from = from,
+		bus = -1,
+		volume = -1,
+		pitch = -1,
+		pan = 0,
+		loop = new.Looped,
+	}
 end
 
 function Speakers.start(
@@ -109,35 +153,30 @@ function Speakers.start(
 	loop: boolean,
 	paused: boolean
 ): Channel
-	local id, first, to = string.match(name, "^(%S+) (%S+) (%S+)$")
-	local from = tonumber(first) or 0
 	local spare = self.spare[name]
-	local sound = if spare ~= nil then table.remove(spare) else nil
-	if sound == nil then
-		local new = Instance.new("Sound")
-		new.SoundId = if id ~= nil then id else name
-		if id ~= nil then
-			local region = NumberRange.new(from, tonumber(to) :: number)
-			new.PlaybackRegionsEnabled = true
-			new.PlaybackRegion, new.LoopRegion = region, region
-		end
-		new.RollOffMode = Enum.RollOffMode.Linear
-		new.RollOffMaxDistance = FAR
-		new.RollOffMinDistance = NEAR
-		sound = new
+	local channel = (if spare ~= nil then table.remove(spare) else nil) or newChannel(name)
+	local sound = channel.sound
+	self:setVolume(channel, volume)
+	self:setPitch(channel, pitch)
+	self:setLoop(channel, loop)
+	if channel.bus ~= bus then
+		channel.bus = bus
+		sound.SoundGroup = groupOf(self, bus)
 	end
-	assert(sound ~= nil, "Speakers: no Sound")
-	sound.Volume = volume
-	sound.PlaybackSpeed = pitch
-	sound.Looped = loop
-	sound.SoundGroup = groupOf(self, bus)
-	local channel: Channel = { sound = sound, point = nil, name = name, from = from }
-	place(self, channel, pan)
-	if channel.point == nil then
+	if pan ~= 0 then
+		if channel.point ~= nil then
+			channel.point.Parent = around(self)
+		end
+		place(self, channel, pan)
+	else
 		sound.Parent = SoundService
+		if channel.point ~= nil then
+			channel.point:Destroy()
+			channel.point, channel.pan = nil, 0
+		end
 	end
 	-- A Sound tells its time in the whole file.
-	sound.TimePosition = from
+	sound.TimePosition = channel.from
 	sound:Play()
 	if paused then
 		sound:Pause()
@@ -146,11 +185,17 @@ function Speakers.start(
 end
 
 function Speakers.setVolume(_self: Speakers, channel: Channel, volume: number)
-	channel.sound.Volume = volume
+	if channel.volume ~= volume then
+		channel.volume = volume
+		channel.sound.Volume = volume
+	end
 end
 
 function Speakers.setPitch(_self: Speakers, channel: Channel, pitch: number)
-	channel.sound.PlaybackSpeed = pitch
+	if channel.pitch ~= pitch then
+		channel.pitch = pitch
+		channel.sound.PlaybackSpeed = pitch
+	end
 end
 
 function Speakers.setPan(self: Speakers, channel: Channel, pan: number)
@@ -158,7 +203,10 @@ function Speakers.setPan(self: Speakers, channel: Channel, pan: number)
 end
 
 function Speakers.setLoop(_self: Speakers, channel: Channel, loop: boolean)
-	channel.sound.Looped = loop
+	if channel.loop ~= loop then
+		channel.loop = loop
+		channel.sound.Looped = loop
+	end
 end
 
 function Speakers.setPaused(_self: Speakers, channel: Channel, paused: boolean)
@@ -182,21 +230,25 @@ function Speakers.sounding(_self: Speakers, channel: Channel): boolean
 end
 
 function Speakers.stop(self: Speakers, channel: Channel)
-	local sound = channel.sound
+	local sound, point = channel.sound, channel.point
 	sound:Stop()
-	sound.Parent = nil
-	if channel.point ~= nil then
-		channel.point:Destroy()
-	end
 	local spare = self.spare[channel.name]
 	if spare == nil then
 		spare = {}
 		self.spare[channel.name] = spare
 	end
 	if #spare < SPARE then
-		table.insert(spare, sound)
+		if point ~= nil then
+			point.Parent = nil
+		else
+			sound.Parent = nil
+		end
+		table.insert(spare, channel)
 	else
 		sound:Destroy()
+		if point ~= nil then
+			point:Destroy()
+		end
 	end
 end
 
@@ -214,35 +266,45 @@ local function gain(params: { number }, tone: number, wet: number): number
 	return math.max(20 * math.log10(1 - wet + wet * through), QUIETEST)
 end
 
+-- The game fades the one of a pause in every frame, also while nothing about it changes.
 function Speakers.setBusFilter(self: Speakers, bus: number, index: number, filter: any?, wet: number)
 	local key = `{bus} {index}`
 	local kind = if filter ~= nil then filter.kind else nil
 	local class = if kind == "biquad" then "EqualizerSoundEffect" elseif kind == "echo" then "EchoSoundEffect" else nil
-	local effect: SoundEffect? = self.effects[key]
-	if effect ~= nil and effect.ClassName ~= class then
-		effect:Destroy()
+	local effect: Effect? = self.effects[key]
+	if effect ~= nil and effect.shown.ClassName ~= class then
+		effect.shown:Destroy()
 		self.effects[key] = nil :: any
 		effect = nil
 	end
 	if filter == nil or class == nil or #filter.params == 0 then
 		return
 	end
-	local shown: SoundEffect
-	if effect ~= nil then
-		shown = effect
-	else
-		shown = Instance.new(class) :: SoundEffect
-		shown.Parent = groupOf(self, bus)
-		self.effects[key] = shown
+	local params: { number } = filter.params
+	if effect == nil then
+		local new = Instance.new(class) :: SoundEffect
+		new.Parent = groupOf(self, bus)
+		effect = { shown = new, wet = -1, params = {} }
+		self.effects[key] = effect :: Effect
 	end
+	local known = effect :: Effect
+	local same = known.wet == wet and #known.params == #params
+	for i, value in params do
+		same = same and known.params[i] == value
+	end
+	if same then
+		return
+	end
+	known.wet, known.params = wet, table.clone(params)
+	local shown = known.shown
 	shown.Enabled = wet > 0
 	if kind == "biquad" then
 		for band, tone in BANDS do
-			(shown :: any)[band] = gain(filter.params, tone, wet)
+			(shown :: any)[band] = gain(params, tone, wet)
 		end
 	else
 		local echo = shown :: EchoSoundEffect
-		echo.Delay, echo.Feedback = filter.params[1], filter.params[2]
+		echo.Delay, echo.Feedback = params[1], params[2]
 		echo.WetLevel = math.max(20 * math.log10(wet), QUIETEST)
 		echo.DryLevel = 0
 	end

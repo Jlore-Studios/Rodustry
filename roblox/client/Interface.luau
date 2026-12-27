@@ -14,6 +14,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Faces = require("./Faces")
+local Longer = require("./Longer")
 
 local GameFiles = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitForChild("GameFiles")) :: any
 
@@ -29,6 +30,8 @@ local Iconc = require(core:WaitForChild("gen"):WaitForChild("Iconc")) :: any
 local LanguageDialog = require(ui:WaitForChild("dialogs"):WaitForChild("LanguageDialog")) :: any
 local Locale = require(core:WaitForChild("java"):WaitForChild("Locale")) :: any
 local Log = require(arc:WaitForChild("util"):WaitForChild("Log")) :: any
+local MenuFragment = require(ui:WaitForChild("fragments"):WaitForChild("MenuFragment")) :: any
+local OwnName = require(view:WaitForChild("OwnName")) :: any
 local Scl = require(arc:WaitForChild("scene"):WaitForChild("ui"):WaitForChild("layout"):WaitForChild("Scl")) :: any
 local Sprites = require(view:WaitForChild("Sprites")) :: any
 local Time = require(arc:WaitForChild("util"):WaitForChild("Time")) :: any
@@ -97,15 +100,21 @@ local function settle()
 	Core.settings:put("joininfo", true)
 end
 
--- What comes before the fonts, and all that asks the server for a file. Core.assets is empty.
-function Interface.prepare()
-	-- A frame's length in ticks, as upstream's client has it.
+-- What comes before the fonts, and all that asks the server for a file. Core.assets is empty. name: the image of the game's name
+-- (OwnName.SPRITE, one of Assets), if the place has it.
+function Interface.prepare(name: any?)
+	-- A frame's length in ticks, as upstream's client has it, or a late one's in a server's game.
 	Time.setDeltaProvider(function(): number
-		return math.clamp(Core.graphics:getDeltaTime() * 60, 0.0001, Vars.maxDeltaClient)
+		return math.clamp(
+			Core.graphics:getDeltaTime() * 60,
+			0.0001,
+			math.max(Vars.maxDeltaClient, Longer.longest() * 60)
+		)
 	end)
 	UI.loadColors()
 	Vars.mobile = Core.app:isMobile()
 	loadSettings()
+	OwnName.texts(Core.bundle)
 	if Vars.mobile then
 		-- The setting is a part of this: 100% is what fits a phone.
 		Scl.setProduct(Scl.getProduct() * Core.graphics:phoneScale())
@@ -113,6 +122,8 @@ function Interface.prepare()
 	end
 	settle()
 	Core.atlas = Sprites.atlas()
+	MenuFragment.nameplate = if name ~= nil then OwnName.region(Core.atlas, name.width, name.height) else nil
+	MenuFragment.by = OwnName.BY
 	Core.assets = AssetManager.new()
 	Fonts.generator = HostFonts.generator(Faces.all(Iconc.codeToName))
 end

@@ -11,10 +11,18 @@
 -- its reload, so it fires as often as before while an update is shorter than a reload. So are all turrets of a server or of a
 -- world of one's own. Buildings that aren't turrets are src/view/FarBuildings' to say, and so are turrets that reach nothing in view.
 -- Which buildings are updated at all is src/view/Horizon's.
+--
+-- A turret looks through all enemies in its range for a better target every 20 ticks, 30 or 40, though it has a good one. In a crowd that is most of
+-- what it costs. On a late client (the host says so) one that has a target looks again after LOOK ticks: upstream's newTargetInterval says how long
+-- that is, by block. One whose target dies, hides or goes out of range looks for another as soon as ever, and what is hit the server says.
+--
+-- In a frame of more than PART ticks (src/view/LongFrames) belts and the like have passes of their own before that, so that they pass on as
+-- much as ever, and the last one is everybody's.
 local FarBuildings = require("./FarBuildings")
 local Groups = require("../core/gen/Groups") :: any
 local Horizon = require("./Horizon")
 local Idle = require("../core/entities/Idle") :: any
+local LongFrames = require("./LongFrames")
 local Threads = require("../core/arc/util/Threads") :: any
 local Time = require("../core/arc/util/Time") :: any
 local Turret = require("../core/world/blocks/defense/turrets/Turret") :: any
@@ -25,6 +33,33 @@ local Turrets = {}
 -- The least reload, in ticks, of a turret that waits. Two frames are 8 ticks at most (Vars.maxDeltaClient is 4), and with
 -- coolant and good ammo a turret reloads up to twice as fast.
 Turrets.LEAST_RELOAD = 18
+
+-- After how many ticks a late client's turret looks for a better target than the one that it has.
+Turrets.LOOK = 60
+-- Whether the client is late. The host sets it.
+Turrets.late = false
+-- For a comparison in one running game: true has them look as seldom as on a late client, false as often as ever. nil: as `late` says.
+Turrets.seldom = nil :: boolean?
+
+-- By block, how often its turrets look otherwise, of those that look less often now. false: it has no such interval.
+local intervals: { [any]: number | false } = {}
+
+local function lookLess(block: any)
+	local own = Turret.instanceOf(block) and block.newTargetInterval
+	intervals[block] = own
+	if own then
+		block.newTargetInterval = math.max(own, Turrets.LOOK)
+	end
+end
+
+local function lookAsEver()
+	for block, own in intervals do
+		if own then
+			block.newTargetInterval = own
+		end
+	end
+	table.clear(intervals)
+end
 
 -- Whether the turrets of a block may wait, by block.
 local waiting: { [any]: boolean } = {}
@@ -37,6 +72,17 @@ local function mayWait(build: any): boolean
 		and build.updateTile == Turret.TurretBuild.updateTile
 end
 
+-- What the passes before a frame's last one are for.
+local function carries(build: any, roused: boolean?, owed: number?): (boolean, number?, any)
+	Threads.slice()
+	-- One whose rest is over by its own clock does at once what it does now.
+	if not roused and not FarBuildings.passesOne(build) then
+		return false
+	end
+	Time.delta += owed or 0
+	return true
+end
+
 -- Logic.updateBuildings: Groups.build:update(), but for the turrets of a client. waits: whether they wait for the next frame.
 -- None does twice in a row.
 function Turrets.update(waits: boolean?)
@@ -44,21 +90,38 @@ function Turrets.update(waits: boolean?)
 	if not Vars.net:client() then
 		rested = false
 		Horizon.none()
+		lookAsEver()
 		builds:update()
 		return
 	end
-	local rests = waits == true and not rested
-	rested = rests
+	local seldom: boolean = Turrets.late
+	if Turrets.seldom ~= nil then
+		seldom = Turrets.seldom
+	end
+	if not seldom and next(intervals) ~= nil then
+		lookAsEver()
+	end
 	local delta = Time.delta
-	local moved = FarBuildings.begin(delta)
+	-- Two frames that are longer than a reload would swallow shots.
+	local rests = waits == true and not rested and delta * 2 <= Turrets.LEAST_RELOAD
+	rested = rests
+	local count, part = LongFrames.parts(delta)
+	local moved = FarBuildings.begin(delta, part)
 	Horizon.begin(moved)
 	if moved then
 		Idle.release()
+	end
+	Time.delta = part
+	for _ = 2, count do
+		builds:update(carries)
 	end
 	builds:update(function(build: any, roused: boolean?, owed: number?): (boolean, number?, any)
 		-- No building is half updated here.
 		Threads.slice()
 		local block = build.block
+		if seldom and intervals[block] == nil then
+			lookLess(block)
+		end
 		local may = waiting[block]
 		if may == nil then
 			may = mayWait(build)
@@ -80,7 +143,7 @@ function Turrets.update(waits: boolean?)
 				return false
 			end
 		end
-		Time.delta = delta + (owed or 0)
+		Time.delta = part + (owed or 0)
 		return true, pause
 	end)
 	Time.delta = delta

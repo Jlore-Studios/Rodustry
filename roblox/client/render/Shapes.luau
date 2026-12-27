@@ -259,8 +259,17 @@ local function rightTriangle(
 	})
 end
 
--- Adds a triangle's one or two right triangles to out.
-function Shapes.triangle(out: { RightTriangle }, x1: number, y1: number, x2: number, y2: number, x3: number, y3: number)
+-- Adds a triangle's one or two right triangles to out, and to joins the side that two have in common: x, y and x, y.
+function Shapes.triangle(
+	out: { RightTriangle },
+	x1: number,
+	y1: number,
+	x2: number,
+	y2: number,
+	x3: number,
+	y3: number,
+	joins: { { number } }?
+)
 	-- The longest side is the base: the altitude onto it falls inside.
 	local d12 = (x2 - x1) ^ 2 + (y2 - y1) ^ 2
 	local d23 = (x3 - x2) ^ 2 + (y3 - y2) ^ 2
@@ -277,8 +286,25 @@ function Shapes.triangle(out: { RightTriangle }, x1: number, y1: number, x2: num
 	end
 	local t = ((x3 - x1) * bx + (y3 - y1) * by) / long
 	local fx, fy = x1 + bx * t, y1 + by * t
+	local before = #out
 	rightTriangle(out, x1, y1, fx, fy, x3, y3)
 	rightTriangle(out, x2, y2, fx, fy, x3, y3)
+	if joins ~= nil and #out == before + 2 then
+		table.insert(joins, { fx, fy, x3, y3 })
+	end
+end
+
+-- How thick a convex shape is, of points as x, y after x, y: its area over the length between the two corners farthest apart.
+function Shapes.thickness(points: { number }): number
+	local twice, long = 0, 0
+	for i = 1, #points, 2 do
+		local n = if i + 2 > #points then 1 else i + 2
+		twice += points[i] * points[n + 1] - points[n] * points[i + 1]
+		for k = 1, i - 2, 2 do
+			long = math.max(long, (points[k] - points[i]) ^ 2 + (points[k + 1] - points[i + 1]) ^ 2)
+		end
+	end
+	return if long == 0 then 0 else math.abs(twice) / 2 / math.sqrt(long)
 end
 
 -- What of a convex shape, of points as x, y after x, y, is within a box: left, bottom, right, top. Nothing of it is no

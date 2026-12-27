@@ -34,6 +34,9 @@
 --   Entries returns one Entry, changed as it goes. Their public field hasNext is hasNextField, since a Luau table can't
 --   have a field and a method of one name. for _, entry in map iterates as Java's for-each does; so do
 --   for _, key in map:keys() and for _, value in map:values().
+-- - found has the slot, from 1, where get last found a key: hashing and comparing take some eight calls. A key that is in that slot
+--   of keyTable is the one, so what found says of keys that moved since does no harm. A number isn't kept there, since 0 and -0
+--   are two keys here.
 local Num = require("../../java/Num")
 local Obj = require("../../java/Obj")
 local ObjectSet = require("./ObjectSet")
@@ -61,6 +64,7 @@ type Fields = {
 	size: number,
 	keyTable: { any },
 	valueTable: { any },
+	found: { [any]: number },
 	loadFactor: number,
 	threshold: number,
 	shift: number,
@@ -175,6 +179,7 @@ function ObjectMap.new(a: any?, loadFactor: number?): ObjectMap
 		size = 0,
 		keyTable = table.create(size),
 		valueTable = table.create(size),
+		found = {},
 		loadFactor = load,
 		threshold = Num.toInt(f32(size * load)),
 		shift = leadingZeros(mask),
@@ -320,6 +325,10 @@ end
 -- get(key): key's value, or nil if the map has no such key. get(key, defaultValue): defaultValue in its place, and
 -- for a nil key too.
 function ObjectMap.get(self: ObjectMap, key: any, ...: any): any
+	local at = self.found[key]
+	if at and rawequal(self.keyTable[at], key) then
+		return self.valueTable[at]
+	end
 	if select("#", ...) > 0 then
 		local defaultValue = ...
 		if key == nil then
@@ -329,13 +338,19 @@ function ObjectMap.get(self: ObjectMap, key: any, ...: any): any
 		return if i < 0 then defaultValue else self.valueTable[i + 1]
 	end
 	local i = self:locateKey(key)
-	return if i < 0 then nil else self.valueTable[i + 1]
+	if i < 0 then
+		return nil
+	elseif type(key) ~= "number" then
+		self.found[key] = i + 1
+	end
+	return self.valueTable[i + 1]
 end
 
 -- Java's backward shift: empties slot i, moving later entries of the same run back over it so every key stays
 -- reachable from where its search starts. Returns the slot left empty.
 local function shiftBack(self: ObjectMap, i: number): number
 	local keyTable, valueTable, mask = self.keyTable, self.valueTable, self.mask
+	self.found[keyTable[i + 1]] = nil
 	local nextSlot = bit32.band(i + 1, mask)
 	local key = keyTable[nextSlot + 1]
 	while key ~= nil do
@@ -399,6 +414,7 @@ function ObjectMap.clear(self: ObjectMap, maximumCapacity: number?)
 			return
 		end
 		self.size = 0
+		table.clear(self.found)
 		self:resize(size)
 		return
 	end
@@ -408,6 +424,7 @@ function ObjectMap.clear(self: ObjectMap, maximumCapacity: number?)
 	self.size = 0
 	table.clear(self.keyTable)
 	table.clear(self.valueTable)
+	table.clear(self.found)
 end
 
 -- Whether some key has value: by equals, or by identity if identity is true. Searches every slot, so it is slow.

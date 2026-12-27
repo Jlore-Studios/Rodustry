@@ -911,7 +911,7 @@ Everything else under `roblox` and `src` is Rodustry's own and changes without n
 `RodustryShared` and `RodustryClient`, the fields of what `start` returns, and what goes over the remotes.
 
 These names are taken: in ReplicatedStorage `RodustryRemotes`, `RodustryFiles`, `RodustryPacks`, `RodustryPrinted`, `RodustryKept`, `RodustryKeep` and `RodustryInvite`, which the
-server makes there, in a player's PlayerGui `Rodustry`, `RodustryArriving`, `RodustryPacks`, `RodustryPrompt`, `RodustryTyping` and `RodustryWaiting`, and on a `Player` the attributes
+server makes there, in a player's PlayerGui `Rodustry`, `RodustryArriving`, `RodustryLayer`, `RodustryPacks`, `RodustryPrompt`, `RodustryTyping` and `RodustryWaiting`, and on a `Player` the attributes
 `RodustryNameStyle`, `RodustryTitle`, `RodustryName` and `RodustryHeld`. `leaderstats` under it is there if you call `setStats`.
 
 ## The API by itself
@@ -993,10 +993,11 @@ It is a frozen handle that holds nothing. What its methods return is frozen too,
 | `step(ticks?, length?)` | Runs the game on by that many ticks (1), sixty of which are a second, in updates of `length` ticks each ([Steps](#steps)). |
 | `join(options)`, `leave(id, reason?)`, `players()` | Lets a player in or out, and lists those who play. A `reason`, a text, is shown to the one who is out. |
 | `watch(id, watches)`, `watchers()` | Says anew what somebody may see who only watches, and lists those who do ([Watching](#watching)). |
-| `packets(id)` | The bytes for a player's client since the last call ([Clients](#clients-what-the-server-sends-as-bytes)). |
+| `packets(id, enough?)` | The bytes for a player's client since the last call ([Clients](#clients-what-the-server-sends-as-bytes)). |
 | `apply(id, intent)` | Does what a player asks, or says why not. |
 | `startRound(which?)`, `hexes()` | For modes that play in rounds ([Rounds](#rounds-hex-pvp-and-tower-defense)). |
 | `campaign()`, `saveCampaign()` | What there is of a campaign, and all of it as a buffer ([The campaign](#the-campaign)). |
+| `captureCampaign()` | The same as `saveCampaign()` gives now, by a function that you call when there is time for it ([The campaign](#the-campaign)). |
 | `status()` | `tick`, `wave`, `waveCountdown` (ticks), `enemies`, `gameOver`, `paused`, `units`, `buildings`, `teams`, those with a core, and `round` in a mode that plays in them. |
 | `events()` | What happened since the last call, in order. |
 | `schematicPlans(schematic, x, y, rotation?)` | What to build for a schematic ([Schematics](#schematics)). |
@@ -1172,7 +1173,7 @@ of a turret or another block that a player can control: a tile of the block), an
 | `packetsReceived` | `ranges`: what a client with `deltas` got, as `packetReader():received()` makes it. Taken while they load, too. |
 | `watch` | One of `step`, `player` and `everything`: only from who watches ([Watching](#watching)) |
 | `requestBlockSnapshot` | `pos` (a tile): sends the client this building's state |
-| `showBuildings` | `places`: up to 256 tiles, each as `y * 32768 + x`. Sends the client what the belts, pipes and bridges there hold, as one `blockSnapshot`. Only for who has a client, which asks as they come to its view. |
+| `showBuildings` | `places`: up to 256 tiles, each as `y * 32768 + x`. Sends the client what the belts, pipes and bridges there hold, what a drill on a pipe or at a belt has, and what a force projector's shield has taken, as one `blockSnapshot`. Only for who has a client, which asks as they come to its view. |
 | `menuChoose` | `menuId`, `option` |
 | `menuBuilderChoose` | `menuId`, `results`: what they chose in a menu that the server built (`MenuBuilder`). `results` is `{ token?, result?, values? }`: the menu's `token` as two halves, `{ hi, lo }`, the button's `result` (left out: they closed it), and `values`, a list of `{ id, value }` with a text, a number, true or false |
 | `adminRequest` | `other` (a player, by the id their entity has in the game), `action` (`"kick"`, `"ban"`, `"trace"`, `"wave"` or `"switchTeam"`), `params` (the team, for `"switchTeam"`). Only from a player who joined with `admin = true`. Kicks and bans last as long as the world. |
@@ -1208,6 +1209,12 @@ On the server:
   `data` is a buffer, one packet. Send the reliable ones in order over a `RemoteEvent`. The others may be lost or come
   late, and go over an `UnreliableRemoteEvent` if they fit. Call it for every player with a client after `step`, also
   after they were kicked, whose reason is among the last. What isn't taken piles up.
+- `world:packets(id, enough)`: a player who comes with `deltas` is sent the world as it is at that moment, and packing it takes longer than writing it:
+  0.1 s in a round of 90 hexes, 0.6 s in the largest sector, on a server without native code. `packets(id)` packs all of it. With
+  `enough`, a function without arguments that says `true` once this update has had its time, the packing goes on from there at the next call,
+  and until it is done the list ends before the world. Nothing overtakes it, and the client gets the same bytes. `enough` is asked every
+  half millisecond or so, and only while there is something to pack. Several who came are packed one after another, in the order they came:
+  call it for all of them, each with an `enough` that looks at the same clock. For who has left, `packets(id, enough)` lets go of a world that isn't packed yet.
 - `world:join({ ..., client = true, deltas = true })`: snapshots, nearly all of the traffic, are only what has changed
   since what this client says it has: those of the entities, the buildings and the state. The buildings that upstream's server
   sends in one tick every six seconds come bit by bit over those six. A unit far from the view that the client's
@@ -1525,6 +1532,9 @@ Its events, beside those of any world (but `teamOut` and `roundOver`, which a ca
 - `saveBroken`: the save of the sector that the owner went to couldn't be read, so they landed there anew, as upstream does.
 - `unlocked`: `content`, for whatever reason. `researched`: `content`, which was paid for. It comes with an `unlocked`.
 
+A script that unlocks content by itself, for a test or a gift, calls `content:unlock()` on the server. `content:quietUnlock()` and
+`content.unlocked = true` tell no client: its player's plans for it then vanish from their queue, though the server would build them.
+
 `saveCampaign()` holds what is researched and paid for, every sector's save and state, the planets' rules and statistics, and
 the universe's time. It is a zip like the one that Mindustry's "export data" makes, with the campaign alone in it, and an
 export of Mindustry's is a `state` too: only its campaign is read. Nothing else saves a campaign, so keep it from time to
@@ -1537,3 +1547,9 @@ are 0.43 MB as the Base64 text that a data store takes, and 26 are 1.6 MB, of th
 `saveCampaign()` takes a moment in which nothing else runs: 0.1 to 0.2 seconds with 10 sectors, and half a second or more with 26 on the
 largest maps. So save every few minutes, not every few seconds. This was measured with Lune (`lune run tools/weight`): a busy Roblox server takes
 longer.
+
+**Saving beside the game.** Most of that time goes into making the save small, which needs nothing of the game. `captureCampaign()` only writes the
+world down, and returns a function that does the rest and gives the buffer, the same to the byte as `saveCampaign()` gave in that tick. Call it once,
+whenever you like: the world may have gone on by then, or be closed. It runs through unless you let it wait, by what you give
+`setRest`: in a coroutine that yields there, it takes some ms after each update. A server with a `store` does this by itself for all but
+its last save.

@@ -1,0 +1,7 @@
+-- TRIAL: no effect is made, updated or drawn. The most that any cheaper way for effects could gain.
+module("entities/Effect").spares = function()
+	return true
+end
+for _, one in Groups.effect.array.items do
+	one:remove()
+end

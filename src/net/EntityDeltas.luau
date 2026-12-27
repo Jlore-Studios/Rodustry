@@ -19,6 +19,8 @@
 --            changed is 1, and the bytes that differ: a bit for each eight groups' worth of bytes (from the lowest), and for each
 --            group that differs a byte with a bit for each of its bytes, and those bytes. What the older bytes are too
 --            short for counts as 0.
+-- 252 is a world's (WorldPack.PACKET). A packet STEADY is as PACKET, but for a u16 more before its entities: the milliseconds between two snapshots of a server that passes units over
+-- (Steady), for EntityIO.spacing.
 -- "Its bytes" are what its writeSync writes, without the id and the class before them. An entity is in a snapshot once.
 --
 -- Of a building, the id is y * 32768 + x, the class 0, and "its bytes" are its block's id (u16) and what its writeSync writes.
@@ -30,7 +32,7 @@
 -- But for its number, a packet is the same for all clients who have the same, and most have: it is made once for them.
 local EntityDeltas = {}
 
-EntityDeltas.PACKET, EntityDeltas.BLOCKS, EntityDeltas.STATE = 255, 254, 253
+EntityDeltas.PACKET, EntityDeltas.BLOCKS, EntityDeltas.STATE, EntityDeltas.STEADY = 255, 254, 253, 251
 -- The length from which a packet takes no further entity. What an unreliable event of Roblox takes is some 960.
 EntityDeltas.FULL = 900
 -- For how many snapshots a client's version of an entity can still be written against. A reader keeps as many of each, so
@@ -48,9 +50,9 @@ EntityDeltas.FAR = 5
 -- some that far in a second, as does a camera.
 EntityDeltas.MARGIN = 160
 
-local PACKET, BLOCKS, STATE = EntityDeltas.PACKET, EntityDeltas.BLOCKS, EntityDeltas.STATE
+local PACKET, BLOCKS, STATE, STEADY = EntityDeltas.PACKET, EntityDeltas.BLOCKS, EntityDeltas.STATE, EntityDeltas.STEADY
 -- What both ends keep a version by: its id, and this more by its kind.
-local KEYS: { [number]: number } = { [PACKET] = 0, [BLOCKS] = 2 ^ 40, [STATE] = 2 ^ 41 }
+local KEYS: { [number]: number } = { [PACKET] = 0, [STEADY] = 0, [BLOCKS] = 2 ^ 40, [STATE] = 2 ^ 41 }
 local ROW = 32768
 
 local function keepOf(key: number): number
@@ -58,8 +60,9 @@ local function keepOf(key: number): number
 end
 
 local NUMBERS = 65536
--- The bytes before the first entity.
+-- The bytes before the first entity. STEADY has more.
 local FIRST = 5
+local FIRST_STEADY = FIRST + 2
 -- The most bytes the head of an entity takes: three varints and its class.
 local HEAD = 16
 
@@ -137,22 +140,24 @@ local function difference(before: buffer, now: buffer): buffer?
 	return exact
 end
 
--- `before` with the difference at `at` of `data` put in, `size` bytes of it, and where the difference ends.
+-- `before` with the difference at `at` of `data` put in, `size` bytes of it, and where the difference ends. Of a mask's bits, only those that are
+-- set are looked at, from the lowest: most groups that differ do so in two or three of their eight bytes.
 local function apply(before: buffer, size: number, data: buffer, at: number): (buffer, number)
 	local out = buffer.create(size)
 	buffer.copy(out, 0, before, 0, math.min(size, buffer.len(before)))
-	local groups = (size + 7) // 8
 	local top = at
-	at += (groups + 7) // 8
-	for group = 0, groups - 1 do
-		if bit32.btest(buffer.readu8(data, top + group // 8), 2 ^ (group % 8)) then
+	at += (size + 63) // 64
+	for index = 0, (size + 63) // 64 - 1 do
+		local groups = buffer.readu8(data, top + index)
+		while groups ~= 0 do
+			local from = index * 64 + bit32.countrz(groups) * 8
+			groups = bit32.band(groups, groups - 1)
 			local mask = buffer.readu8(data, at)
 			at += 1
-			for i = 0, 7 do
-				if bit32.btest(mask, 2 ^ i) then
-					buffer.writeu8(out, group * 8 + i, buffer.readu8(data, at))
-					at += 1
-				end
+			while mask ~= 0 do
+				buffer.writeu8(out, from + bit32.countrz(mask), buffer.readu8(data, at))
+				at += 1
+				mask = bit32.band(mask, mask - 1)
 			end
 		end
 	end
@@ -181,6 +186,8 @@ export type Source = {
 	deltas: { { [Version]: buffer | false } },
 	-- where each unit is and its range, three numbers for each entity. NaN for what isn't a unit, and nil if nothing is
 	places: { number }?,
+	-- of a server that passes units over, the milliseconds between two of its snapshots
+	spacing: number?,
 	-- its packets, for those who have `known` of its entities (false for none)
 	made: { { known: { Known }, packets: { Made } } },
 }
@@ -290,9 +297,9 @@ local function sweep(self: Writer, sync: number)
 	end
 end
 
--- Whether the snapshot's i-th entity is a unit that is far from the view. All comparisons with NaN are false: what has no place isn't.
-local function isFar(places: { number }, i: number, view: View): boolean
-	local reach = places[i * 3] + EntityDeltas.MARGIN
+-- Whether the snapshot's i-th entity is a unit that is farther than its range and the margin from the view. All comparisons with NaN are false: what has no place isn't.
+local function isFar(places: { number }, i: number, view: View, margin: number): boolean
+	local reach = places[i * 3] + margin
 	return math.abs(places[i * 3 - 2] - view.viewX) > view.viewWidth / 2 + reach
 		or math.abs(places[i * 3 - 1] - view.viewY) > view.viewHeight / 2 + reach
 end
@@ -314,13 +321,15 @@ local function versionsOf(self: Writer, source: Source, known: { Known }, view: 
 	if places == nil or view == nil or view.viewWidth <= 0 or view.viewHeight <= 0 then
 		return
 	end
+	-- Where units are passed over, one that comes near may not be written for a second.
+	local margin = if source.spacing ~= nil then 2 * EntityDeltas.MARGIN else EntityDeltas.MARGIN
 	for i, id in source.ids do
 		if
 			known[i] ~= false
 			and id ~= own
 			-- By its id, so that each snapshot has some of them.
 			and (id + source.sync) % EntityDeltas.FAR ~= 0
-			and isFar(places, i, view)
+			and isFar(places, i, view, margin)
 		then
 			known[i] = SKIP
 		end
@@ -332,11 +341,16 @@ local function make(source: Source, known: { Known }): { Made }
 	local count = #source.ids
 	local from = 1
 	local whole = 0
+	local spacing = source.spacing
+	local first = if spacing ~= nil then FIRST_STEADY else FIRST
 	while from <= count do
 		local out = buffer.create(EntityDeltas.FULL + HEAD)
-		buffer.writeu8(out, 0, source.kind)
+		buffer.writeu8(out, 0, if spacing ~= nil then STEADY else source.kind)
 		buffer.writeu16(out, 3, source.sync % NUMBERS)
-		local at, last, i = FIRST, 0, from
+		if spacing ~= nil then
+			buffer.writeu16(out, FIRST, spacing)
+		end
+		local at, last, i = first, 0, from
 		local left: { [number]: boolean }? = nil
 		while i <= count do
 			local id, now = source.ids[i], source.versions[i]
@@ -365,7 +379,7 @@ local function make(source: Source, known: { Known }): { Made }
 				end
 			end
 			if at + buffer.len(body) > EntityDeltas.FULL then
-				if at > FIRST then
+				if at > first then
 					break
 				end
 				-- One that is longer than a packet should be, alone.
@@ -393,7 +407,7 @@ local function make(source: Source, known: { Known }): { Made }
 			last = id
 			i += 1
 		end
-		if at > FIRST then
+		if at > first then
 			local data = buffer.create(at)
 			buffer.copy(data, 0, out, 0, at)
 			table.insert(all, { from = from, to = i - 1, left = left, data = data })
@@ -500,23 +514,72 @@ function EntityDeltas.is(data: buffer): boolean
 	return buffer.len(data) > 0 and KEYS[buffer.readu8(data, 0)] ~= nil
 end
 
+-- Puts what came of an entity into its versions, which are in the order of their snapshots. The server writes against what it was written against or
+-- newer from here on.
+local function keep(versions: { [number]: { Kept } }, key: number, kept: Kept, base: number | false)
+	local had, sync = versions[key], kept.sync
+	if had == nil then
+		versions[key] = { kept }
+		return
+	end
+	local count = #had
+	local late = after(had[count].sync, sync)
+	if base and count <= EntityDeltas.KEEP and late > 0 and late < NUMBERS / 2 then
+		-- It is the newest, as nearly all are.
+		local gone = 0
+		while gone < count and after(base, had[gone + 1].sync) >= NUMBERS / 2 do
+			gone += 1
+		end
+		if gone > 0 then
+			table.move(had, gone + 1, count, 1)
+		end
+		had[count - gone + 1] = kept
+		for i = count - gone + 2, count do
+			had[i] = nil
+		end
+		return
+	end
+	-- It goes where its snapshot has it, and once: it may have come late, or twice.
+	local left: { Kept } = {}
+	local place = 1
+	for _, other in had do
+		if other.sync ~= sync and (not base or after(base, other.sync) < NUMBERS / 2) then
+			table.insert(left, other)
+			if after(other.sync, sync) < NUMBERS / 2 then
+				place = #left + 1
+			end
+		end
+	end
+	table.insert(left, place, kept)
+	if #left > EntityDeltas.KEEP + 1 then
+		table.remove(left, 1)
+	end
+	versions[key] = left
+end
+
 -- The entities' bytes as upstream's entitySnapshot has them, the buildings' as blockSnapshot has them, or the packet stateSnapshot,
 -- by the packet's first byte, and how many entities. nil if the packet can't be read:
--- one that came so late that what it is written against is gone. Newer ones have come then.
-function Reader.read(self: Reader, data: buffer): (buffer?, number)
+-- one that came so late that what it is written against is gone. Newer ones have come then. Then the spacing of a STEADY one.
+function Reader.read(self: Reader, data: buffer): (buffer?, number, number?)
 	local kind = buffer.readu8(data, 0)
+	local spacing: number? = nil
+	if kind == STEADY then
+		kind, spacing = PACKET, buffer.readu16(data, FIRST)
+	end
 	local more = KEYS[kind]
 	local number, sync = buffer.readu16(data, 1), buffer.readu16(data, 3)
 	-- What stands before each one's bytes.
 	local lead = if kind == PACKET then 5 elseif kind == BLOCKS then 4 else 0
-	local got: { { id: number, kept: Kept, base: number? } } = {}
-	local at, id, size = FIRST, 0, 0
+	-- Of each entity its id, what came of it, and what that was written against: false for nothing.
+	local ids: { number }, got: { Kept }, bases: { number | false } = {}, {}, {}
+	local at, id, size = if spacing ~= nil then FIRST_STEADY else FIRST, 0, 0
 	while at < buffer.len(data) do
 		local step, head
 		step, at = readVarint(data, at)
 		id += if step % 2 == 0 then step // 2 else -(step + 1) // 2
 		head, at = readVarint(data, at)
-		local class, length, bytes, base
+		local class, length, bytes
+		local base: number | false = false
 		if head == 0 then
 			class = buffer.readu8(data, at)
 			length, at = readVarint(data, at + 1)
@@ -533,6 +596,7 @@ function Reader.read(self: Reader, data: buffer): (buffer?, number)
 			for _, kept in (self.versions[more + id] or {}) :: { Kept } do
 				if kept.sync == base then
 					from = kept
+					break
 				end
 			end
 			if from == nil then
@@ -549,39 +613,41 @@ function Reader.read(self: Reader, data: buffer): (buffer?, number)
 			bytes, at = apply(from.bytes, length, data, at)
 		end
 		size += lead + length
-		table.insert(got, { id = id, kept = { sync = sync, class = class, bytes = bytes }, base = base })
+		local n = #got + 1
+		ids[n], got[n], bases[n] = id, { sync = sync, class = class, bytes = bytes }, base
+	end
+
+	local count = #got
+	local stale: { [number]: boolean }? = nil
+	if spacing ~= nil then
+		-- What came late, after newer bytes of the same unit, would send it off the way it went then until it is written again.
+		for i, kept in got do
+			local versions = self.versions[more + ids[i]]
+			local since = if versions ~= nil then after(sync, versions[#versions].sync) else 0
+			if since > 0 and since < NUMBERS / 2 then
+				stale = stale or {}
+				(stale :: any)[i] = true
+				count -= 1
+				size -= lead + buffer.len(kept.bytes)
+			end
+		end
 	end
 
 	local out = buffer.create(size)
 	at = 0
-	for _, one in got do
-		local kept = one.kept
-		if kind == PACKET then
-			buffer.writeu32(out, at, bit32.byteswap(one.id))
-			buffer.writeu8(out, at + 4, kept.class)
-		elseif kind == BLOCKS then
-			buffer.writeu32(out, at, bit32.byteswap(one.id % ROW * 65536 + one.id // ROW))
-		end
-		buffer.copy(out, at + lead, kept.bytes)
-		at += lead + buffer.len(kept.bytes)
-		local key = more + one.id
-		-- The server writes against what it was written against or newer from here on. This one goes where its snapshot
-		-- has it, and once: it may have come late, or twice.
-		local left: { Kept } = {}
-		local place = 1
-		for _, other in (self.versions[key] or {}) :: { Kept } do
-			if other.sync ~= sync and (one.base == nil or after(one.base, other.sync) < NUMBERS / 2) then
-				table.insert(left, other)
-				if after(other.sync, sync) < NUMBERS / 2 then
-					place = #left + 1
-				end
+	for i, kept in got do
+		id = ids[i]
+		if stale == nil or not stale[i] then
+			if kind == PACKET then
+				buffer.writeu32(out, at, bit32.byteswap(id))
+				buffer.writeu8(out, at + 4, kept.class)
+			elseif kind == BLOCKS then
+				buffer.writeu32(out, at, bit32.byteswap(id % ROW * 65536 + id // ROW))
 			end
+			buffer.copy(out, at + lead, kept.bytes)
+			at += lead + buffer.len(kept.bytes)
 		end
-		table.insert(left, place, kept)
-		if #left > EntityDeltas.KEEP + 1 then
-			table.remove(left, 1)
-		end
-		self.versions[key] = left
+		keep(self.versions, more + id, kept, bases[i])
 	end
 	table.insert(self.came, number)
 	if self.newest == nil or after(self.newest, sync) < NUMBERS / 2 then
@@ -597,7 +663,7 @@ function Reader.read(self: Reader, data: buffer): (buffer?, number)
 			end
 		end
 	end
-	return out, #got
+	return out, count, spacing
 end
 
 -- The packets that came since this was last called, for the server: the first and the last of each run of them.

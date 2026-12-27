@@ -1,0 +1,91 @@
+-- For tools/play, with MODE=towerDefense: the crowd of wave.txt comes into the view of a client that has never seen any of it, and this is
+-- how its first two minutes go. `SLOW=1 PACE=6 FPS=real FRAME=1 MODE=towerDefense WINDOW=911x416 sh tools/play/run.sh tools/crowds/comes.txt`
+-- (tools/frame/minute.luau), SLOW=4 for a phone. EACH=1 has a row for every second, SECONDS=30 plays less, and WAIT=20 has the player in the world for so long before.
+server([[
+local TowerMaps = module("modes/TowerMaps")
+local rules, state = Vars.state.rules, Vars.state
+rules.waveTimer, rules.canGameOver = false, false
+rules.teams:get(rules.waveTeam).unitHealthMultiplier = 10000
+Call.setRules(rules)
+]])
+look(48, 43)
+scroll(-1)
+local wait = tonumber(env.WAIT) or 0
+if wait > 0 then
+	pass(30)
+	-- As a player's client has it.
+	load("roblox/client/render/WorldView").jumps = true
+	minute("before it comes", wait)
+end
+server([[
+local TowerMaps = module("modes/TowerMaps")
+local rules = Vars.state.rules
+local path = TowerMaps[1].path
+-- A place on the path, so far along it, in tiles, and which way it goes there.
+local function along(far)
+	for i = 2, #path do
+		local a, b = path[i - 1], path[i]
+		local long = math.abs(b[1] - a[1]) + math.abs(b[2] - a[2])
+		if far <= long then
+			return a[1] + (b[1] - a[1]) * far / long, a[2] + (b[2] - a[2]) * far / long
+		end
+		far -= long
+	end
+	return nil
+end
+local TURRETS = { "lancer", "scatter", "duo", "arc", "ripple", "hail", "wave", "cyclone", "salvo" }
+local put, armed = 0, {}
+for _, y in { 41, 49, 37, 53 } do
+	for x = 32, 64, 4 do
+		if put < 36 then
+			put += 1
+			local block = Vars.content:block(TURRETS[(put - 1) % #TURRETS + 1])
+			Vars.world:tile(x, y):setNet(block, Team.sharded, 0)
+			local build = Vars.world:build(x, y)
+			table.insert(armed, build)
+		end
+	end
+end
+-- All shoot, and never run out.
+local ticks = 0
+module("arc/Events").run(module("game/EventType").Trigger.update, function()
+	ticks += 1
+	if ticks % 20 == 1 then
+		for _, build in armed do
+			local item = Vars.content:item("graphite")
+			local room = build:acceptStack(item, 20, nil)
+			if room > 0 then
+				build:handleStack(item, room, nil)
+			end
+		end
+	end
+end)
+-- Studio's 277 in view: mace 106, nova 68, dagger 38, atrax 33, fortress 32.
+local KINDS = { "mace", "nova", "mace", "atrax", "mace", "nova", "dagger", "fortress", "mace", "nova", "dagger" }
+local FROM, TO = 84, 148
+local units = {}
+local function come(i, far)
+	local x, y = along(far)
+	local unit = Vars.content:unit(KINDS[i % #KINDS + 1]):spawn(rules.waveTeam, (x + i % 3 - 1) * 8, (y + i % 5 / 2 - 1) * 8)
+	unit.health = unit.maxHealth
+	-- The mode has it walk the path from there.
+	module("arc/Events").fire(module("game/EventType").UnitSpawnEvent.new(unit))
+	unit.controller.along, unit.controller.mark = far * 8, far * 8
+	units[i] = unit
+end
+for i = 0, 399 do
+	come(i, FROM + i * 0.16)
+end
+-- Whoever has come through goes, and another comes after the last: there are as many for as long as it is looked at.
+module("arc/Events").run(module("game/EventType").Trigger.update, function()
+	for i = 0, 399 do
+		local unit = units[i]
+		if unit.controller.along > TO * 8 then
+			Call.unitDespawn(unit)
+			come(i, FROM)
+		end
+	end
+end)
+]])
+pass(30)
+minute("a crowd comes", tonumber(env.SECONDS) or 120)

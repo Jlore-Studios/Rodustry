@@ -23,6 +23,7 @@ local LAccess = require("../../../logic/LAccess")
 local LiquidBlock = require("../liquid/LiquidBlock")
 local LiquidFlow = require("../liquid/LiquidFlow")
 local Mathf = require("../../../arc/math/Mathf")
+local Neighbors = require("../../../entities/Neighbors")
 local Num = require("../../../java/Num")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
@@ -194,6 +195,7 @@ function PumpBuild.onProximityUpdate(self: any)
 		end
 	end
 end
+Neighbors.own(PumpBuild.onProximityUpdate)
 
 function PumpBuild.shouldConsume(self: any): boolean
 	local liquidDrop = self.liquidDrop

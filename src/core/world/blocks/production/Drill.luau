@@ -1,7 +1,7 @@
 --!strict
 --!native
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/production/Drill.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: the building's field warmup is warmupField; a load counts the ores once.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: the building's field warmup is warmupField.
 
 -- A block that mines the ore under it: countOre picks the dominant mineable item under a
 -- tile, and its building produces it every getDrillTime ticks, faster with a liquid boost.
@@ -32,6 +32,7 @@ local LAccess = require("../../../logic/LAccess")
 local Layer = require("../../../graphics/Layer")
 local Idle = require("../../../entities/Idle")
 local Mathf = require("../../../arc/math/Mathf")
+local Neighbors = require("../../../entities/Neighbors")
 local Num = require("../../../java/Num")
 local ObjectFloatMap = require("../../../arc/struct/ObjectFloatMap")
 local ObjectIntMap = require("../../../arc/struct/ObjectIntMap")
@@ -44,8 +45,12 @@ local StatValues = require("../../meta/StatValues")
 local Strings = require("../../../arc/util/Strings")
 local Time = require("../../../arc/util/Time")
 local Vars = require("../../../Vars")
+local WorkFlow = require("./WorkFlow")
 
-local f32 = Num.f32
+-- Num.f32, here so that the compiler puts it in place of each call.
+local function f32(x: number): number
+	return vector.create(x, 0).x
+end
 
 local Drill = setmetatable({}, Block)
 Drill.__index = Drill
@@ -423,17 +428,11 @@ function DrillBuild.onProximityUpdate(self: any)
 	Building.onProximityUpdate(self)
 
 	local block = self.block
-	local pass = Vars.world.proximityPass
-	if pass ~= 0 and self.countedIn == pass then
-		block.returnItem = self.dominantItem
-		block.returnCount = self.dominantItems
-		return
-	end
 	block:countOre(self.tile)
 	self.dominantItem = block.returnItem
 	self.dominantItems = block.returnCount
-	self.countedIn = pass
 end
+Neighbors.own(DrillBuild.onProximityUpdate)
 
 function DrillBuild.senseObject(self: any, sensor: any): any
 	if sensor == LAccess.firstItem then
@@ -504,7 +503,8 @@ end
 -- whether it smokes.
 function DrillBuild.idleFor(self: any, updated: boolean?): (number, number?, boolean?)
 	local block, item = self.block, self.dominantItem
-	if getmetatable(self).updateTile ~= DrillBuild.updateTile or not self.enabled then
+	-- one that is turned off has no efficiency, and may still have something to give away
+	if getmetatable(self).updateTile ~= DrillBuild.updateTile then
 		return 0
 	end
 	-- its neighbors are asked last, since that takes longest
@@ -533,6 +533,28 @@ function DrillBuild.idleFor(self: any, updated: boolean?): (number, number?, boo
 		return 0
 	end
 	return math.min(Idle.steady(self), left), chance, sure
+end
+
+-- One that is sped up by a liquid, or has something to give away, or is that fast, has its updates done from a list (WorkFlow.luau).
+function DrillBuild.flowFor(self: any): { any }?
+	local class, block, item = getmetatable(self), self.block, self.dominantItem
+	if
+		item == nil
+		or class.updateTile ~= DrillBuild.updateTile
+		or class.shouldConsume ~= DrillBuild.shouldConsume
+		or not self.enabled
+	then
+		return nil
+	end
+	local delayed = block:getDrillTime(item)
+	if
+		self.optionalEfficiency == 0
+		and (delayed - self.progressField) / (self.timeScale * self.dominantItems) > WorkFlow.RESTS
+		and (if refused == self.id then self:waitsForTakers() else self:dumpBlocked())
+	then
+		return nil
+	end
+	return WorkFlow.ofDrill(self, delayed)
 end
 
 function DrillBuild.catchUp(self: any, idle: any, from: number, to: number)

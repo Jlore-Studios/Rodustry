@@ -69,6 +69,8 @@ waves among them. Two things are the host's to connect:
 - 60 placements and 20 deconstructions in any 10 seconds, for each player.
 - The path's floor is closed by a tag of the rules (`Build.closedFloorTag`) that `Build.validPlaceIgnoreUnits` reads, so a
   client sees it too. That is the one place where a mode reaches into a translated file.
+- Rock that nobody can take down (`TowerConfig.pathWall`) goes along both sides of the path and around its start, one tile
+  wide. It ends before the core, where belts have to get in. A host's own maps have it too; `"air"` leaves it out.
 
 The waves' numbers are a first guess: nobody has played them. An undefended core falls in the seventh wave
 ([modes.md](modes.md) has what holds how long).

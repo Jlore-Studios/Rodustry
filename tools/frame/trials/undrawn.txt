@@ -1,0 +1,25 @@
+-- TRIAL: what KIND_OUT names isn't drawn: effects, bullets, fires, puddles, decals, all as words with commas.
+local own = module("core/Renderer").drawGroup
+local list = Core.batch
+local out = env.KIND_OUT or "effects"
+local function is(name)
+	return string.find(out, name, 1, true) ~= nil
+end
+local FIRE, PUDDLE = module("entities/Fire"), module("entities/Puddle")
+local real = getmetatable(list).own
+local count = 0
+function list.own(self, entity)
+	if entity ~= nil then
+		if
+			is("effects") and entity.effect ~= nil
+			or is("bullets") and entity.damage ~= nil and entity.type ~= nil and entity.mounts == nil
+			or is("fires") and entity.update == FIRE.update
+			or is("puddles") and entity.update == PUDDLE.update
+			or is("decals") and entity.region ~= nil and entity.effect == nil
+		then
+			count += 1
+			return false
+		end
+	end
+	return real(self, entity)
+end
