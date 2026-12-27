@@ -125,7 +125,7 @@ crowds and sectors, and walls along Tower Defense's path. What shows that Part 1
    **A new round of Hex PvP** (two players, Studio's local server, four rounds each): both play 1.5 s after `startRound`, where it was 3.7 before
    #563, #564, #577, #589 and #593, and each has their name, team and core. **Sector 27** is on the screen 22 to 26 s after the client's first line, where it was
    30 to 40; 7 s of that are the tries at a data store that an unpublished place doesn't have. Its client's memory is level over 17 minutes.
-   **Several cores** (#637, a probe that isn't merged; Studio 0.751, 8 cores with 16 threads, two runs): Actors do run at the same time. Four do 50 ms of work in 13.4,
+   **Several cores** (#637, the probe `tools/cores`; Studio 0.751, 8 cores with 16 threads, two runs): Actors do run at the same time. Four do 50 ms of work in 13.4,
    eight do 123 in 16.7, and there are 16 at once at most. But a frame waits for them: no ordinary event comes while one works. An Actor begins 0.1 to 0.2 ms after the code that sent it a message, its
    answer comes with the next Heartbeat, and 1 MB costs 0.3 ms to send. So work that is split over several within a tick gains, and moving one thing to one Actor doesn't. How many cores a server
    of Roblox's has isn't measured yet.

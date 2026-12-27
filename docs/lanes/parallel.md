@@ -9,8 +9,8 @@ All times here are interpreted, under Lune in a container with 4 cores, 2026-12-
 
 ## What Roblox does
 
-[Parallel Luau](https://create.roblox.com/docs/scripting/multithreading) and the reference of `Actor` and `SharedTable`, and a probe that ran twice in Studio (0.751, 8 cores and 16 threads). The probe and its whole output are in the pull
-request #637, which isn't merged. **Roblox's own server is still to come**: until then, count on 2 to 4 cores there.
+[Parallel Luau](https://create.roblox.com/docs/scripting/multithreading) and the reference of `Actor` and `SharedTable`, and a probe that ran twice in Studio (0.751, 8 cores and 16 threads). The probe is `tools/cores`, and its whole
+output is a comment on the pull request #637. **Roblox's own server is still to come**: until then, count on 2 to 4 cores there.
 
 - **A frame waits for its Actors.** While one worked for 60 ms, no ordinary event came. So one Actor beside ordinary code saves nothing, and neither does it for work that nobody waits for: that has to be cut in slices either way.
 - Several do run at once: 4 did 50 ms of work in 13.4, 8 did 123 in 16.7, 16 ran at once at most. Code that is out of turn itself has them beside it.
@@ -19,6 +19,14 @@ request #637, which isn't merged. **Roblox's own server is still to come**: unti
 - An Actor has a Luau VM of its own: its own copy of each module, and no table shared. `require` can't be used out of turn, for a module that is loaded either.
 
 So with K cores beside each other, work of P ms gains P · (1 − 1/K), less 0.3 to 0.5 ms and what it takes to gather the input.
+
+To run it, in an otherwise empty place (it is no part of the game, and nothing here requires it):
+
+```sh
+. tools/env.sh && mkdir -p build && rojo build tools/cores/probe.project.json -o build/Cores.rbxl
+```
+
+It goes first on the server and then on the client, for some two minutes, and prints one text for each. They stay in the attributes `Server` and `Client` of `ReplicatedStorage.CoresProbe`. `Probe.luau` says what it asks.
 
 ## What of an update could go
 
