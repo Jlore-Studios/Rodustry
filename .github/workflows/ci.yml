@@ -42,7 +42,14 @@ jobs:
       - run: sh tools/install-tools.sh && echo "$PWD/.tools/bin" >> "$GITHUB_PATH"
       # The pure layers, the tests and the tools, under plain Luau: a Roblox global here fails (CLAUDE.md, Purity).
       - run: selene src tests tools bench
-      # The Roblox layer, under Roblox's standard library (selene downloads Roblox's API dump).
+      # The Roblox layer, under Roblox's standard library. selene takes it from Roblox's API dump: tools/roblox-std.sh gets
+      # that with more than one try, and the cache has the list of an earlier run, for when none works.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/selene
+          key: roblox-std-${{ github.run_id }}
+          restore-keys: roblox-std-
+      - run: sh tools/roblox-std.sh
       - run: selene .
         working-directory: roblox
 
