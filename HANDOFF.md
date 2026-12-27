@@ -1,10 +1,11 @@
 # Handoff
 
-Where the port stands on 2026-12-26 (UTC). Every session reads this first. The coordinator keeps it current; a lane writes in
+Where the port stands on 2026-12-27 (UTC). Every session reads this first. The coordinator keeps it current; a lane writes in
 `docs/lanes/` ([docs/LANES.md](docs/LANES.md)).
 
-**Part 1 is complete** by docs/PLAN.md's list, and released. The latest release is `v0.1.4`, on 13801f25a (2026-12-26): large
-crowds and sectors, and walls along Tower Defense's path. What shows that Part 1 is complete:
+**Part 1 is complete** by docs/PLAN.md's list, and released. The latest release is `v0.1.5`, on 48a9d1c10 (2026-12-27): v0.1.4
+(large crowds and sectors, walls along Tower Defense's path) with an option for blocks that a server has nowhere. What shows that
+Part 1 is complete:
 
 - No file is `todo` or `partial`: 1,105 tested, 34 ported (upstream's own tests, and interfaces and small classes), 39
   replaced and 86 skipped, each with its reason (`port/status.json`).
