@@ -300,5 +300,5 @@ Nothing is left that this lane can do now. Later, once players' maps can be play
 ## Open problems
 
 - **Pictures:** a canvas block and a processor's display let a player draw what others see, and no filter of Roblox's reads
-  a drawing. A place that shows them says so in its content questionnaire (free-form user creation), or bans the blocks. A
-  person has to decide it. The user knows, and decides later: they stay as they are until then.
+  a drawing. A place that shows them says so in its content questionnaire (free-form user creation), or has none of the
+  blocks (`Server.start`'s `bannedBlocks`). Whoever runs the place decides it; the demo place has them.

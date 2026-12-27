@@ -426,7 +426,9 @@ local function nodeOf(self: Campaign, content: any): any
 	local current, found = Vars.state:getPlanet(), nil
 	for _, node in content.techNodes do
 		if inTree(self, node) then
-			if current ~= nil and rawequal(current.techTree, node.rootNode or node) then
+			if node:isNowhere() then
+				refuse(`{content.name} isn't in this game`)
+			elseif current ~= nil and rawequal(current.techTree, node.rootNode or node) then
 				return node
 			end
 			found = found or node

@@ -97,6 +97,7 @@ end
 
 local Api = {
 	upstream = Upstream,
+	banBlocks = World.banBlocks,
 	createWorld = World.create,
 	loadWorld = World.load,
 	mapSuits = World.mapSuits,

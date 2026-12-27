@@ -29,6 +29,7 @@ local PerfCounter = require("../../src/core/core/PerfCounter") :: any
 local players = require("./players")
 local roblox: any = require("@lune/roblox")
 local Soloud = require("../../src/core/arc/audio/Soloud") :: any
+local Rules = require("../../src/core/game/Rules") :: any
 local Schematics = require("../../src/core/game/Schematics") :: any
 local sounds = require("./sounds")
 local Scl = require("../../src/core/arc/scene/ui/layout/Scl") :: any
@@ -288,6 +289,7 @@ function clients.playing(phone: boolean, test: (shown: Shown) -> (), ready: ((pl
 		Logic.updateUnits, Logic.updateBuildings, Logic.updateTeamStats, Effect.spares = nil, nil, nil, nil
 		Logic.updateGraphs, Logic.updateBullets, Logic.updateEffects, Logic.updateAll = nil, nil, nil, nil
 		DrawList.sees, Schematics.room, MapObjectives.drawText = nil, nil, nil
+		table.clear(Rules.nowhere)
 		NetClient.hears = nil
 		Arrivals.MOST, CrowdUnits.FROM = nil, nil
 		NetClient.randomBytes, Links.links, UI.printed = bytes, links, nil

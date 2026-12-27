@@ -13,6 +13,7 @@ local Appearances = require("./Appearances")
 local Built = require("./Built")
 local ByteArrayOutputStream = require("../core/java/ByteArrayOutputStream")
 local ContentType = require("../core/ctype/ContentType")
+local CoreBlock = require("../core/world/blocks/storage/CoreBlock")
 local Campaign = require("./Campaign")
 local CRC32 = require("../core/java/CRC32")
 local DataOutputStream = require("../core/java/DataOutputStream")
@@ -210,6 +211,8 @@ type Game = {
 	-- the tick, while a world makes way for the next and its updates can't tell
 	held: number?,
 	drop: () -> (),
+	-- no longer takes down what is nowhere, as another world begins
+	keep: () -> (),
 	packs: { Packs.Loaded },
 	appearances: Appearances.Appearances,
 	watchers: Watchers.Watchers,
@@ -882,6 +885,60 @@ function World.useFiles(read: (path: string) -> buffer?)
 	idle = nil
 end
 
+-- The worlds from here on have none of these blocks, whatever their rules, their map, their save or their campaign say: nobody
+-- can build one, and what stands of them is taken down as a world begins. A client's Rules.nowhere has to say the same.
+function World.banBlocks(names: { string })
+	if type(names) ~= "table" then
+		fail("banBlocks takes a list of blocks by name")
+	elseif Host.current() ~= nil then
+		fail("banBlocks comes before a world, and one is open")
+	end
+	local nowhere: { [string]: true } = {}
+	for _, name in names do
+		if type(name) ~= "string" then
+			fail(`banBlocks takes blocks by name, not {tostring(name)}`)
+		end
+		nowhere[name] = true
+	end
+	table.clear(Rules.nowhere)
+	for name in nowhere do
+		Rules.nowhere[name] = true
+	end
+end
+
+-- What banBlocks named is checked once the content is there: only what is built can be banned, and a world needs its cores.
+local function checkNowhere()
+	local names: { string } = {}
+	for name in Rules.nowhere do
+		table.insert(names, name)
+	end
+	table.sort(names)
+	for _, name in names do
+		local block = byName(ContentType.block, "block", name)
+		if not block:canBeBuilt() then
+			fail(`nobody can build the block "{name}" as it is`)
+		elseif CoreBlock.instanceOf(block) then
+			fail(`"{name}" is a core, and can't be banned`)
+		end
+	end
+end
+
+-- Takes down what a map or a save has of the blocks that are nowhere, before anybody is sent the world.
+local function takeDown()
+	if next(Rules.nowhere) == nil then
+		return
+	end
+	local found: { any } = {}
+	Vars.world.tiles:eachTile(function(tile: any)
+		if Rules.nowhere[tile:block().name] and tile:isCenter() then
+			table.insert(found, tile)
+		end
+	end)
+	for _, tile in found do
+		tile:remove()
+	end
+end
+
 -- Makes a world whose game begin starts.
 -- The world that is being made, and the thread that does it.
 local making: { world: World, thread: thread }? = nil
@@ -907,6 +964,9 @@ local function make(begin: (world: Game) -> ()): World
 		update = 0,
 		length = 1,
 		drop = function() end,
+		keep = Events.collect(function()
+			Events.on(EventType.WorldLoadEvent, takeDown)
+		end),
 		watchers = nil :: any,
 		packs = table.freeze({}) :: any,
 	}
@@ -917,7 +977,10 @@ local function make(begin: (world: Game) -> ()): World
 	local world: World = table.freeze(setmetatable({}, World))
 	games[world] = running
 	making = { world = world, thread = coroutine.running() }
-	local ok, err = pcall(begin :: any, running)
+	local ok, err = pcall(function()
+		checkNowhere()
+		begin(running)
+	end)
 	making = nil
 	if not ok then
 		world:close()
@@ -1447,6 +1510,7 @@ function World.close(self: World)
 	end
 	games[self] = nil
 	running.drop()
+	running.keep()
 	if running.round ~= nil then
 		Rounds.stop(running.round)
 	end

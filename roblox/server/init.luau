@@ -87,6 +87,8 @@ export type Options = {
 	-- Which entries the main menu has, by name (Server.MENU), and the menu in the world (Server.PAUSED): all, if nil.
 	menu: { string }?,
 	paused: { string }?,
+	-- Blocks, by name, that this server has in no world, whatever its rules, its map, its save or its campaign say.
+	bannedBlocks: { string }?,
 	-- Where the source code of what this place runs is, a text for its credits: this repository, if nil. A place that changed
 	-- Rodustry names where its own is.
 	source: string?,
@@ -111,6 +113,7 @@ local OPTIONS: { [string]: string } = {
 	rounds = "function",
 	save = "buffer",
 	campaign = "table",
+	bannedBlocks = "table",
 	name = "string",
 	most = "number",
 	mostWatchers = "number",
@@ -339,6 +342,7 @@ local function start(options: Options): Server
 	-- The world has no clock of its own to know the date by.
 	Time.setMillis(DateTime.now().UnixTimestampMillis)
 	Files.use()
+	Api.banBlocks(options.bannedBlocks or {})
 
 	local current: Game.Game? = nil
 	local campaign: Campaign.Campaign? = nil
@@ -427,6 +431,7 @@ local function start(options: Options): Server
 			source = options.source,
 			nameStyles = if styles ~= nil then NameStyles.write(styles) else nil,
 			robloxList = options.robloxList,
+			bannedBlocks = options.bannedBlocks,
 		}
 	)
 	local playing = Game.new({

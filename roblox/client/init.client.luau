@@ -69,6 +69,7 @@ local OverlayRenderer = require(core:WaitForChild("graphics"):WaitForChild("Over
 local SettingsMenuDialog =
 	require(core:WaitForChild("ui"):WaitForChild("dialogs"):WaitForChild("SettingsMenuDialog")) :: any
 local Renderer = require(core:WaitForChild("core"):WaitForChild("Renderer")) :: any
+local Rules = require(core:WaitForChild("game"):WaitForChild("Rules")) :: any
 local Schematics = require(core:WaitForChild("game"):WaitForChild("Schematics")) :: any
 local Teams = require(core:WaitForChild("game"):WaitForChild("Teams")) :: any
 local UI = require(core:WaitForChild("core"):WaitForChild("UI")) :: any
@@ -272,6 +273,10 @@ end, {
 provider = HostNet.new(link :: any)
 local styles = NameStyles.read(link:said().nameStyles or "")
 stage.nameStyles = styles
+-- Before the game loads the player's schematics, which it reads without them.
+for _, name in link:said().bannedBlocks or {} do
+	Rules.nowhere[name] = true
+end
 PlayerListFragment.nameOf = function(user: any): (() -> string)?
 	return if stage.appearances ~= nil then stage.appearances:named(user) else nil
 end

@@ -420,6 +420,7 @@ return {
 				{ straight = true, leaves = false, menu = {}, paused = nil },
 				{ straight = false, leaves = true, menu = nil, paused = {} },
 				{ straight = false, leaves = false, robloxList = true },
+				{ straight = false, leaves = false, bannedBlocks = { "canvas", "logic-display" } },
 			} :: { any }
 		do
 			local world = host.new()

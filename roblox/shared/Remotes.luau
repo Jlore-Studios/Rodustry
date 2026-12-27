@@ -41,6 +41,7 @@ export type Remotes = {
 -- sends them elsewhere. menu, paused: which entries the main menu and the menu in the world have, all if nil. source: where the
 -- source code of what the place runs is, for its credits: this repository, if nil. nameStyles: those there are, as
 -- src/net/NameStyles writes them. robloxList: whether Roblox's own list of players takes the place of the game's.
+-- bannedBlocks: the blocks that the server has nowhere, by name.
 export type Said = {
 	straight: boolean,
 	leaves: boolean,
@@ -49,6 +50,7 @@ export type Said = {
 	source: string?,
 	nameStyles: string?,
 	robloxList: boolean?,
+	bannedBlocks: { string }?,
 }
 
 -- The server's: makes them.
@@ -78,6 +80,10 @@ function Remotes.create(said: Said?): Remotes
 		folder:SetAttribute("Source", said.source)
 		folder:SetAttribute("NameStyles", said.nameStyles)
 		folder:SetAttribute("RobloxList", if said.robloxList == true then true else nil)
+		folder:SetAttribute(
+			"BannedBlocks",
+			if said.bannedBlocks ~= nil then table.concat(said.bannedBlocks, ",") else nil
+		)
 	end
 	-- Last, so that a client that finds the folder finds them all.
 	folder.Parent = ReplicatedStorage
@@ -114,6 +120,7 @@ function Remotes.said(): Said
 		source = folder:GetAttribute("Source") :: string?,
 		nameStyles = folder:GetAttribute("NameStyles") :: string?,
 		robloxList = folder:GetAttribute("RobloxList") :: boolean?,
+		bannedBlocks = list("BannedBlocks"),
 	}
 end
 

@@ -54,6 +54,7 @@ return keep({ Core, Vars, FileSystem.current }, {
 				source = "with me",
 				store = true,
 				nameStyles = { gold = { colors = { "ffd700" } } },
+				bannedBlocks = { "logic-display" },
 			})
 			assert.equal(
 				it.place.said,
@@ -62,9 +63,14 @@ return keep({ Core, Vars, FileSystem.current }, {
 					leaves = false,
 					source = "with me",
 					nameStyles = "gold - ffd700",
+					bannedBlocks = { "logic-display" },
 				} :: any
 			)
 			assert.equal(it.dataName, "RodustryFiles")
+			assert.equal(
+				{ Vars.content:block("logic-display"):isPlaceable(), Vars.content:block("message"):isPlaceable() },
+				{ false, true }
+			)
 			local ana, bo = self.enter("ana"), self.enter("bo")
 			it.beat(30)
 			local status = self.ask("status")

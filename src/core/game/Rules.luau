@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/game/Rules.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-10. Changes: two fields start from content through Rules.holders; see below.
+-- Translated to Luau by Jlore Studios, 2026-12-10. Changes: two fields start from content through Rules.holders; a server can have blocks nowhere (Rules.nowhere); see below.
 
 -- Defines current rules on how the game should function. Does not store game state, just configuration.
 --
@@ -12,6 +12,7 @@
 --     would cycle, since Vars makes a Rules as it loads and the content modules require Vars. Each of them puts its
 --     table in Rules.holders in its load() instead, and Vars.init(), which starts a game over, takes them out. Before the
 --     content is made both fields are nil, as Java's statics are.
+--   - Rules.nowhere is the port's own: blocks that a server and its clients have in no world, whatever its rules are.
 local Attributes = require("../world/blocks/Attributes")
 local Color = require("../arc/graphics/Color")
 local Env = require("../world/meta/Env")
@@ -34,6 +35,10 @@ Rules.__index = Rules
 
 -- The content modules the defaults read: Items and Planets set themselves here in load() (above).
 Rules.holders = { Items = {}, Planets = {} } :: { Items: any, Planets: any }
+
+-- The names of the blocks that nobody can build or see to build, in any world: the API's banBlocks fills it, and a client
+-- hears of it from its server. By name, since content packs can make the content anew.
+Rules.nowhere = {} :: { [string]: true }
 
 -- Back to before the content is made. A process can build a game more than once (each spec does), and its first rules
 -- must not hold the last game's content.
@@ -590,7 +595,7 @@ function Rules.buildSpeed(self: Rules, team: Team.Team): number
 end
 
 function Rules.isBanned(self: Rules, block: any): boolean
-	return self.blockWhitelist ~= self.bannedBlocks:contains(block)
+	return Rules.nowhere[block.name] == true or self.blockWhitelist ~= self.bannedBlocks:contains(block)
 end
 
 -- isBanned(UnitType).
