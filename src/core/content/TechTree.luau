@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/content/TechTree.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: icon() is getIcon, since a node has a field of that name.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: icon() is getIcon, since a node has a field of that name; a branch of blocks that a server has nowhere is told (isNowhere).
 
 -- The research trees: serpulo's, erekir's. ContentData builds the base game's nodes from the dump
 -- (src/core/content/data/techtree.luau) as TechNodes, for SerpuloTechTree and ErekirTechTree. nodeRoot and node build
@@ -23,12 +23,15 @@
 --     matters if loading continued after an error, which it never does.
 --   - save and reset need Core.settings, which a host makes, and error without one.
 --   - The node's icon() shares its name with the icon field, so it is getIcon (CLAUDE.md, rule 3).
+--   - isNowhere is the port's own, for Rules.nowhere: the research dialog leaves such a branch out.
 local ContentData = require("./ContentData")
+local ContentType = require("../ctype/ContentType") :: any
 local Core = require("../arc/Core")
 local ItemStack = require("../type/ItemStack")
 local Num = require("../java/Num")
 local ObjectFloatMap = require("../arc/struct/ObjectFloatMap")
 local ObjectSet = require("../arc/struct/ObjectSet")
+local Rules = require("../game/Rules")
 local SectorPreset = require("../type/SectorPreset")
 local Seq = require("../arc/struct/Seq")
 local TextureRegionDrawable = require("../arc/scene/style/TextureRegionDrawable") :: any
@@ -194,6 +197,20 @@ function TechNode.remove(self: any)
 	if self.parent ~= nil then
 		self.parent.children:remove(self)
 	end
+end
+
+-- Whether this node and all that is below it are blocks that this server has nowhere (Rules.nowhere).
+function TechNode.isNowhere(self: any): boolean
+	local content = self.content
+	if content == nil or not Rules.nowhere[content.name] or content:getContentType() ~= ContentType.block then
+		return false
+	end
+	for _, child in self.children do
+		if not TechNode.isNowhere(child) then
+			return false
+		end
+	end
+	return true
 end
 
 -- Flushes research progress to settings.

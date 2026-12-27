@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/game/Schematics.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: overloads are one method; errors are pcalls; a host can limit how many the player keeps (room).
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: overloads are one method; errors are pcalls; a host can limit how many the player keeps (room); one is read without the blocks that a server has nowhere (Rules.nowhere).
 
 -- Handles schematics.
 --
@@ -65,6 +65,7 @@ local Placement = require("../input/Placement")
 local Point2 = require("../arc/math/geom/Point2")
 local Pools = require("../arc/util/pooling/Pools")
 local Reads = require("../arc/util/io/Reads")
+local Rules = require("./Rules")
 local SaveFileReader = require("../io/SaveFileReader")
 local Schematic = require("./Schematic")
 local ScreenUtils = require("../arc/util/ScreenUtils")
@@ -879,7 +880,8 @@ local function readStream(input: any): any
 		for i = 0, length - 1 do
 			local name = stream:readUTF()
 			local block = Vars.content:getByName(ContentType.block, SaveFileReader.fallback:get(name, name))
-			blocks:put(i, if block == nil or LegacyBlock.instanceOf(block) then Blocks.air else block)
+			local left = block == nil or LegacyBlock.instanceOf(block) or Rules.nowhere[block.name]
+			blocks:put(i, if left then Blocks.air else block)
 		end
 
 		local total = stream:readInt()

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/dialogs/ResearchDialog.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: checkNodes shows the items once, not once a node; the campaign can be the player's own on a server (OwnedCampaign); on a low screen the tree begins in view, and a node's details stay there (isLow).
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: checkNodes shows the items once, not once a node; the campaign can be the player's own on a server (OwnedCampaign); on a low screen the tree begins in view, and a node's details stay there (isLow); a branch of blocks that a server has nowhere isn't shown (TechNode.isNowhere).
 
 -- The tech tree: what's researched, what can be, and what it costs, paid from every sector's core.
 --
@@ -96,7 +96,9 @@ function TechTreeNode.new(dialog: ResearchDialog, node: any, parent: any): any
 	local children = table.create(node.children.size)
 	self.children = children
 	for _, child in node.children do
-		table.insert(children, TechTreeNode.new(dialog, child, self))
+		if not child:isNowhere() then
+			table.insert(children, TechTreeNode.new(dialog, child, self))
+		end
 	end
 	return self
 end

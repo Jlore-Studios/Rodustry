@@ -152,7 +152,7 @@ return keep({ Core, Vars }, {
 			end
 		end
 		-- The module's own, which stand in the same file.
-		for _, name in { "create", "load", "mapSuits", "readMap", "useFiles", "inGame" } do
+		for _, name in { "create", "load", "mapSuits", "readMap", "useFiles", "banBlocks", "inGame" } do
 			methods[name] = nil
 		end
 		assert.equal(rows(under("## A world")), sorted(methods))

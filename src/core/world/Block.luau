@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/Block.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: the renames and the dump's conversions listed below.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: the renames and the dump's conversions listed below; a block that a server has nowhere isn't visible (Rules.nowhere).
 
 -- The base of every block: a floor, a wall, a conveyor, a turret. A block is content; what is placed in the world is
 -- a Tile holding it, and a Building for a block that has one.
@@ -1336,7 +1336,7 @@ end
 
 function Block.isVisible(self: Block): boolean
 	local rules = Vars.state.rules :: any
-	if self:isHidden() then
+	if self:isHidden() or Rules.nowhere[self.name] then
 		return false
 	end
 	if rules.editor then
