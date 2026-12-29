@@ -89,7 +89,7 @@ function AimRest.after(self: any, turret: any)
 		or unit == nil
 		or not AimRest.on
 		or self.reloadCounter >= block.reload
-		or self.queuedBullets ~= 0
+		or (self.queuedBullets ~= 0 and not block.reloadWhileCharging)
 		or not self.isShootingField
 		or not Vars.headless
 		or self.logicControlTime > 0
@@ -253,6 +253,11 @@ function AimRest.catchUp(self: any, idle: Idle.Idle, from: number, to: number)
 		self.heat = approaches(idle, self.heat, 0, f32(1 / block.cooldownTime), from, to)
 	end
 
+	local charging = self:charging()
+	if charging then
+		self.charge = approaches(idle, self.charge, 1, f32(1 / block.shoot.firstShotDelay), from, to)
+	end
+
 	-- one after the other, since each goes on from where the last one left it
 	local now, targetPos = Time.delta, self.targetPos
 	local reloaded, rotation, turned, targetRot = self.reloadCounter, self.rotationField, 0, 0
@@ -285,6 +290,15 @@ function AimRest.catchUp(self: any, idle: Idle.Idle, from: number, to: number)
 		-- where targetPosition has it aim at what doesn't move
 		targetPos:set(target.x, target.y)
 		past.x, past.y = target.x, target.y
+	end
+	if charging and not block.moveWhileCharging then
+		-- it aims, and doesn't turn
+		if not mark.still then
+			aimAt(self, idle, mark, ammo, to)
+		end
+		targetRot, turned = self:angleTo(targetPos), rotation
+		pass = to + 1
+	elseif mark.still then
 		targetRot = self:angleTo(targetPos)
 		for each = pass, to do
 			turned = rotation

@@ -95,7 +95,7 @@ local function state(build: any): string
 	local unit = build:unit()
 	return `{build.block.name} {build.reloadCounter} {build.rotationField} {build.rotation} {build.shootWarmup} {build.warmupHold} `
 		.. `{build.curRecoil} {build.heat} {build.recoilOffset.x} {build.recoilOffset.y} {build.targetPos.x} {build.targetPos.y} `
-		.. `{build.wasShooting} {build.isShootingField} {build.totalAmmo} {build.totalShots} {build.queuedBullets} `
+		.. `{build.wasShooting} {build.isShootingField} {build.totalAmmo} {build.totalShots} {build.queuedBullets} {build.charge} `
 		.. `{unit.rotation} {unit.aimX} {unit.aimY} {build.target and build.target.id}`
 end
 

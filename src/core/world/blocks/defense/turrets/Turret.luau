@@ -1125,6 +1125,8 @@ function TurretBuild.shoot(self: any, bulletType: any)
 
 			if delayTicks > 0 then
 				Time.run(delayTicks, function()
+					-- it may rest until the shot leaves
+					Idle.wake(self)
 					--hack: make sure the barrel is the same as what it was when the bullet was queued to fire
 					local prev = self.barrelCounter
 					self.barrelCounter = barrel
