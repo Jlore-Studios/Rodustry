@@ -344,6 +344,7 @@ map's name) is UTF-8 and has 10,000 bytes at most. A `player` is a `Player`. Any
 | `server:setStats(player, stats)` | Gives this `Player` up to four short values with names, `{ { name = "Wins", value = 12 } }`, in place of those they had ([The list of players](#the-list-of-players)). Returns `true`, or `false` if they have left the place. |
 | `server:letOut(player, reason)` | Out of the world, with a text that their game shows them. They are still in the place and may enter again, if `mayEnter` lets them. Returns whether they were in. |
 | `server:watch(player, how)` | Has one who is in the world only watch from now on, and `false` has them play again ([Who watches](#who-watches)). Returns `true`, or `false` and why. |
+| `server:look(player, view)` | Has this `Player` see another view of a backdrop ([A world behind a menu](#a-world-behind-a-menu)). Returns `true`, or `false` if they have left the place. |
 | `server:say(player, text)` | Shows this `Player` a text over their game, which stays until they press OK, also into the next round. They stay in the world and play on. Who isn't in the world sees it once they are, while a round changes too ([What a player is told](#what-a-player-is-told)). Returns `true`, or `false` if they have left the place. |
 | `server:tell(player, text)` | Shows this `Player` a line at the top of their screen that goes away by itself after some seconds ([What a player is told](#what-a-player-is-told)). Returns the same. |
 | `server:nextRound(options?, name?)` | Ends the round now. The next is what `rounds` says, or, with `options`, the world that they say: they are what `rounds` returns, and `name` is the map's. Those who are in come along. Returns `true`, or `false` and why, also if it is `rounds` that failed: then the last world is played again. While `rounds` has no answer it is `true`. It yields until the world is there, for seconds. If a world is being made already, it waits for that one first and then ends it: of two calls at once each gets its round, one after the other. |
@@ -969,7 +970,7 @@ close they are to it: [By messages](#by-messages) is about that.
 ### Which names are yours to use
 
 - `Server`, what `require(RodustryServer)` returns: `start`, `playlist`, `dataStore`, `campaignStore`, `packsIn`, `admins`, and `MENU` and `PAUSED`, the lists of the
-  menus' entries. Of what `start` returns, the thirteen functions of [The server](#the-server).
+  menus' entries. Of what `start` returns, the fourteen functions of [The server](#the-server).
 - `ReplicatedStorage.Rodustry.api`, on the server: this module ([The module](#the-module)), for `readPack`, `readMap` and the like. The
   server's world is its one world, and is `Server`'s to change: `createWorld` of your own would fail while it is there.
 
@@ -1064,7 +1065,7 @@ It is a frozen handle that holds nothing. What its methods return is frozen too,
 | `watch(id, watches)`, `watchers()` | Says anew what somebody may see who only watches, and lists those who do ([Watching](#watching)). |
 | `packets(id, enough?)` | The bytes for a player's client since the last call ([Clients](#clients-what-the-server-sends-as-bytes)). |
 | `apply(id, intent)` | Does what a player asks, or says why not. |
-| `startRound(which?)`, `hexes()` | For modes that play in rounds ([Rounds](#rounds-hex-pvp-and-tower-defense)). |
+| `startRound(which?)`, `hexes()`, `views()` | For modes that play in rounds ([Rounds](#rounds-hex-pvp-and-tower-defense)), and for [the show](#the-show). |
 | `campaign()`, `saveCampaign()` | What there is of a campaign, and all of it as a buffer ([The campaign](#the-campaign)). |
 | `captureCampaign()` | The same as `saveCampaign()` gives now, by a function that you call when there is time for it ([The campaign](#the-campaign)). |
 | `status()` | `tick`, `wave`, `waveCountdown` (ticks), `enemies`, `gameOver`, `paused`, `units`, `buildings`, `teams`, those with a core, and `round` in a mode that plays in them. |
