@@ -22,6 +22,9 @@
 -- a frame together is bounded: one that goes up has at most NEW_ROOM levels with those before it, and one that stays where it is ALL_ROOM, or
 -- what is free up to CEILING, if that is more. For what will lie above it, each takes what did in the last frame.
 --
+-- What lies on the ground and never leaves it (fine()) takes a small part of a level each. Burn marks pile up by the hundred where
+-- enemies die, and with a level each they had the walls of a whole picture stand clear of the floor they stand on.
+--
 -- Steady ones also give each sprite the level that one of its size had in its place in the last frame, if that isn't much too high: else one
 -- more thing that comes into view has all that is over it in a row go up by one, and down again after it. That is asked of
 -- each, so only while what the frames show moves, and for AFTER more. And they don't once a frame reaches above CEILING: it could add up too.
@@ -48,6 +51,8 @@ local NEW_ROOM, ALL_ROOM, CEILING = 24, 64, 160
 local LONG, SPARE = 120, 8
 -- How many levels too high a steady sprite may stay, and for how many frames after the camera stood still.
 local LOOSE, AFTER = 8, 30
+-- The part of a level that one of the fine ones is over the next: 0.001 studs. Decals keep to their order at a third of that (docs/lanes/ui.md).
+local FINE = 1 / 32
 
 -- The levels that over() gave for one key, in turn: how many in this frame, and for each the most that was needed since when.
 -- before: how many there were in the frame before this one.
@@ -75,6 +80,8 @@ export type Levels = typeof(setmetatable(
 		-- What everything is above, and the highest level so far.
 		base: number,
 		top: number,
+		-- How far one sprite is over the next.
+		unit: number,
 		-- What over() gave, by its key, and by that of what it comes after. Counts the frames.
 		held: { [any]: Held },
 		after: { [any]: Held },
@@ -116,6 +123,7 @@ function Levels.new(cell: number?, shift: number?, steady: boolean?): Levels
 		larges = false,
 		base = 0,
 		top = 0,
+		unit = 1,
 		held = (setmetatable({}, { __mode = "k" }) :: any) :: { [any]: Held },
 		after = (setmetatable({}, { __mode = "k" }) :: any) :: { [any]: Held },
 		turn = 0,
@@ -176,6 +184,7 @@ function Levels.clear(self: Levels, base: number?)
 	self.last = self.top
 	self.base = base or 0
 	self.top = self.base
+	self.unit = 1
 	self.turn += 1
 	self.room = 0
 	if self.steady then
@@ -186,6 +195,12 @@ function Levels.clear(self: Levels, base: number?)
 		end
 		self.loose = loose
 	end
+end
+
+-- Whether what comes next is a small part of a level over what it touches, until it is told otherwise. Only for images, which keep their
+-- order that near to each other.
+function Levels.fine(self: Levels, on: boolean)
+	self.unit = if on then FINE else 1
 end
 
 -- A level over everything so far, and under everything to come. tall: of so many levels, this is the lowest. key: what asks,
@@ -275,7 +290,8 @@ end
 -- place, of the box that a sprite is within, however it is turned: halfX to either side of x, and halfY of y. tall: so many levels
 -- on top of each other, for several sprites that are placed as one, of which it gives the lowest.
 function Levels.put(self: Levels, x: number, y: number, halfX: number, halfY: number, tall: number?): number
-	local rise = tall or 1
+	local unit = self.unit
+	local rise = (tall or 1) * unit
 	local cell, shift = self.cell, self.shift
 	x += shift
 	y += shift
@@ -397,7 +413,7 @@ function Levels.put(self: Levels, x: number, y: number, halfX: number, halfY: nu
 	if level > self.top then
 		self.top = level
 	end
-	return level - rise + 1
+	return level - rise + unit
 end
 
 return Levels

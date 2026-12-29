@@ -26,17 +26,17 @@
 		"hash": "b9825734-181fed"
 	},
 	"tower": {
-		"mean": 3.648,
-		"p95": 4.695,
-		"worst": 7.957,
-		"over": 0.000,
-		"opening": 13.451,
-		"memory": 124.794,
-		"start": 1.183,
-		"buildings": 551.000,
-		"units": 7.000,
-		"speed": 1.972,
-		"hash": "ea38f615-19d17"
+		"mean": 6.694,
+		"p95": 10.271,
+		"worst": 19.199,
+		"over": 0.010,
+		"opening": 39.459,
+		"memory": 149.514,
+		"start": 3.742,
+		"buildings": 566.000,
+		"units": 4.000,
+		"speed": 9.075,
+		"hash": "70146ee4-19aeb"
 	},
 	"logic": {
 		"mean": 14.165,
@@ -90,6 +90,19 @@
 		"speed": 2.429,
 		"hash": "c6d924dd-24370"
 	},
+	"tower60": {
+		"mean": 11.361,
+		"p95": 16.390,
+		"worst": 32.040,
+		"over": 0.043,
+		"opening": 25.559,
+		"memory": 126.010,
+		"start": 4.909,
+		"buildings": 854.000,
+		"units": 25.000,
+		"speed": 9.919,
+		"hash": "801dd19d-1dd68"
+	},
 	"works": {
 		"mean": 7.824,
 		"p95": 10.119,
@@ -103,44 +116,31 @@
 		"speed": 3.462,
 		"hash": "2eaa5c2b-116919"
 	},
-	"tower60": {
-		"mean": 5.302,
-		"p95": 7.150,
-		"worst": 12.419,
-		"over": 0.000,
-		"opening": 10.100,
-		"memory": 183.302,
-		"start": 1.823,
-		"buildings": 860.000,
-		"units": 28.000,
-		"speed": 2.583,
-		"hash": "358e8f27-1e3b6"
-	},
 	"tower20": {
-		"mean": 1.651,
-		"p95": 2.547,
-		"worst": 5.359,
+		"mean": 4.440,
+		"p95": 6.987,
+		"worst": 13.307,
 		"over": 0.000,
-		"opening": 5.105,
-		"memory": 166.924,
-		"start": 1.638,
+		"opening": 11.790,
+		"memory": 175.525,
+		"start": 3.997,
 		"buildings": 416.000,
 		"units": 12.000,
-		"speed": 2.423,
-		"hash": "b3494a10-191f0"
+		"speed": 8.534,
+		"hash": "aa0fa016-191f0"
 	},
 	"tower40": {
-		"mean": 5.844,
-		"p95": 7.953,
-		"worst": 12.621,
-		"over": 0.000,
-		"opening": 9.701,
-		"memory": 185.364,
-		"start": 1.780,
+		"mean": 10.418,
+		"p95": 14.986,
+		"worst": 26.601,
+		"over": 0.023,
+		"opening": 21.427,
+		"memory": 189.583,
+		"start": 4.746,
 		"buildings": 651.000,
-		"units": 45.000,
-		"speed": 2.450,
-		"hash": "85856076-1c926"
+		"units": 44.000,
+		"speed": 9.788,
+		"hash": "af92c272-1c5c6"
 	},
 	"hex5": {
 		"mean": 8.587,
@@ -180,5 +180,18 @@
 		"units": 45.000,
 		"speed": 2.715,
 		"hash": "e378f61f-195f5c"
+	},
+	"show": {
+		"mean": 11.672,
+		"p95": 17.493,
+		"worst": 23.734,
+		"over": 0.067,
+		"opening": 90.997,
+		"memory": 191.909,
+		"start": 5.598,
+		"buildings": 843.000,
+		"units": 51.000,
+		"speed": 7.966,
+		"hash": "65900839-aa537"
 	}
 }

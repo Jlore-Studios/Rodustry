@@ -191,6 +191,42 @@ return modegames.games({
 		assert.equal(show.elapsed, elapsed)
 	end,
 
+	["a path has its floor in square corners, and a wall at each of its edges"] = function(logic)
+		local show = Show.new(logic)
+		show:start(5)
+		local seen = 0
+		for _, stage in show.stages do
+			local path: { { number } } = stage.scene.path or {}
+			for i, corner in path do
+				if i == 1 or i == #path then
+					continue
+				end
+				seen += 1
+				local before, after = path[i - 1], path[i + 1]
+				-- The way out of the bend: away from where it comes from, and from where it goes.
+				local outX = math.sign(2 * corner[1] - before[1] - after[1])
+				local outY = math.sign(2 * corner[2] - before[2] - after[2])
+				local rows = {}
+				for dy = 2, -2, -1 do
+					local row = {}
+					for dx = -2, 2 do
+						local tile = Vars.world:tile(stage.x + corner[1] + dx * outX, stage.y + corner[2] + dy * outY)
+						local isWall = tile:block().name == show.config.pathWall
+						table.insert(
+							row,
+							if isWall then "|" elseif tile:floor().name == "metal-floor" then "=" else "."
+						)
+					end
+					table.insert(rows, table.concat(row))
+				end
+				local what = `the bend at {corner[1]}, {corner[2]}`
+				assert.equal(rows, { "|||||", "====|", "====|", "====|", "|===|" }, what)
+			end
+		end
+		assert.truthy(seen >= 4, "no scene has a path with bends")
+		show:stop()
+	end,
+
 	["a field that the numbers haven't got is an error"] = function(_logic)
 		assert.errors(function()
 			ShowConfig.with({ live = 3 })

@@ -81,6 +81,8 @@ export type Options = {
 	cell: number?,
 	-- How far before 0 a cell starts (Levels.new).
 	shift: number?,
+	-- The layer of what lies on the ground, by the hundred: images alone (Levels.fine).
+	marks: number?,
 	-- The part of a texture that has something on it, if a packer cut the rest off: left, top, right and bottom, as
 	-- texture coordinates. A sprite of just that part shows the whole image, which is cheaper than a part of one.
 	cropped: ((texture: any) -> (number?, number?, number?, number?))?,
@@ -444,6 +446,8 @@ export type SpriteFrame = typeof(setmetatable(
 		first: boolean,
 		-- The layer of the kept lists that came one after another last, and their level.
 		runLayer: any,
+		-- The layer of the ground's marks (Options), until a frame's list begins.
+		marks: number?,
 		runLevel: number,
 		frame: number,
 		-- What becomes of draws now, and before each buffer that hasn't ended.
@@ -583,6 +587,7 @@ function SpriteFrame.new(backend: Backend.Backend, options: Options?): SpriteFra
 		pending = false,
 		first = true,
 		runLayer = nil :: any,
+		marks = nil :: number?,
 		runLevel = 0,
 		frame = 0,
 		mode = "screen" :: Mode,
@@ -3105,6 +3110,9 @@ function run(self: SpriteFrame, list: any, left: number, bottom: number, right: 
 	local quicks = self.quick
 	-- Whether a sprite is shown just where it is drawn, as nearly all of the world's are.
 	local plain, changed = false, true
+	-- Of the frame's own list, until its marks are done.
+	local marks = self.marks
+	self.marks = nil
 	for i = 0, list.count - 1 do
 		if rest ~= nil and i % REST == REST - 1 then
 			rest()
@@ -3115,6 +3123,15 @@ function run(self: SpriteFrame, list: any, left: number, bottom: number, right: 
 		local r = commands[i + 1]
 		local at = r * STRIDE
 		local kind = readu8(data, at)
+		if marks ~= nil then
+			local layer = readf32(data, at + 4)
+			if layer >= marks then
+				levels:fine(layer == marks)
+				if layer > marks then
+					marks = nil
+				end
+			end
+		end
 		if owners ~= nil then
 			self.owner = owners[r + 1]
 		end
@@ -3482,6 +3499,7 @@ function SpriteFrame.draw(
 		pool.sorted = false
 	end
 	self.waits = 0
+	self.marks = self.options.marks
 	run(self, list, left - beside, bottom - beside, right + beside, top + beside, pixels)
 	if self.waits > 0 then
 		settle(self)
