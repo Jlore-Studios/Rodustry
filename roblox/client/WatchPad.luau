@@ -85,7 +85,11 @@ end
 local function moved(input: InputObject)
 	local key = input.KeyCode.Name
 	if key == "Thumbstick1" or key == "Thumbstick2" then
-		sticks[key] = if GuiService.SelectedObject == nil then input.Position else nil
+		if GuiService.SelectedObject == nil then
+			sticks[key] = input.Position
+		else
+			sticks[key] = nil
+		end
 		fly()
 	end
 end
