@@ -297,7 +297,8 @@ local function ask(self: Paints, paint: Paint, skin: Skins.Skin, texture: any)
 				-- Of the same name, for what is made of a sprite's shape.
 				local shown = Texture.new(texture.name, texture.width, texture.height)
 				shown.uWrap, shown.vWrap = texture.uWrap, texture.vWrap
-				shown.object = object
+				-- It isn't a sheet of many: what shows it has a part of it as of any sprite.
+				shown.object, shown.single = object, true
 				paint.of[texture] = shown
 				paint.version += 1
 			end)

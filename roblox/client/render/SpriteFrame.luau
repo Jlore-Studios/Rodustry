@@ -714,6 +714,19 @@ local function cellPool(self: SpriteFrame, object: any): Pool
 	return pool
 end
 
+-- The pool of a part of an image made as the game runs that stays, and that has no other parts to speak of (src/view/Paints).
+local function partPool(self: SpriteFrame, object: any, u: number, v: number, u2: number, v2: number): Pool
+	local number = self.pages[object]
+	if number == nil then
+		number = self.pageCount + 1
+		self.pageCount = number
+		self.pages[object] = number
+	end
+	local pool = poolOf(self, `\0part{number}\0{u}\0{v}\0{u2}\0{v2}`, "image", nil, u, v, u2, v2)
+	pool.look.object = object
+	return pool
+end
+
 -- The pool of all further parts of an image that is cut in many ways.
 local function slidingPool(self: SpriteFrame, image: string): Pool
 	local pool = poolOf(self, image .. "\0sliding", "image", image, 0, 0, 1, 1)
@@ -728,7 +741,9 @@ local function newShown(self: SpriteFrame, given: any, u: number, v: number, u2:
 	local texture = given
 	local shown: Shown = { u = u, v = v, u2 = u2, v2 = v2, grown = false, moveX = 0, moveY = 0, growX = 1, growY = 1 }
 	if texture ~= nil and texture.object ~= nil then
-		shown.pool = cellPool(self, texture.object)
+		shown.pool = if texture.single
+			then partPool(self, texture.object, u, v, u2, v2)
+			else cellPool(self, texture.object)
 		return shown
 	end
 	if self.find ~= nil then

@@ -232,7 +232,7 @@ function Appearances.listen(self: Appearances)
 		end
 		local unit = e.unit
 		local player = if unit ~= nil and unit:isPlayer() then unit:getPlayer() else nil
-		self.makers[build] = if player ~= nil and player.con ~= nil then player.con.uuid else nil
+		self.makers[build] = if player ~= nil and player.con ~= nil then player.con.uuid else nil :: any
 		if next(self.makings) ~= nil and Turret.instanceOf(build.block) then
 			local told = {}
 			follow(self, build, told)
@@ -241,7 +241,7 @@ function Appearances.listen(self: Appearances)
 	end)
 	Events.on(EventType.UnitCreateEvent, function(e: any)
 		local factory = e.spawner or e.spawnerUnit
-		self.makers[e.unit] = if factory ~= nil then self.makers[factory] else nil
+		self.makers[e.unit] = if factory ~= nil then self.makers[factory] else nil :: any
 		if next(self.makings) ~= nil then
 			if #self.coming >= WAITING then
 				table.remove(self.coming, 1)
@@ -265,7 +265,7 @@ local function making(self: Appearances, key: string, look: Look, maker: string?
 	then
 		return
 	end
-	self.makings[key] = if units ~= nil or turrets ~= nil then { units = units, turrets = turrets } else nil
+	self.makings[key] = if units ~= nil or turrets ~= nil then { units = units, turrets = turrets } else nil :: any
 	followAll(self, maker, team)
 end
 
