@@ -931,6 +931,8 @@ ask("start", {
 - **`Told.Event`** says `"event"` and an event, and `"left"` and a user id. You may hear it late, though always in its order: where
   `Workspace.SignalBehavior` is `Deferred`, as in a new place, Roblox calls your function some time after the event. So news of the old
   world can still come after `"nextRound"` has returned. The event `"world"` is where the new one's begin.
+- **The game is loaded at once**, which takes a server some seconds, so that it is there by the time you start it. If your place may never need
+  it, give the script the attribute `RodustryLater`, `true`, in your project (`"$attributes": { "RodustryLater": true }`): then it is loaded as you start it.
 - **A message is data**: texts, numbers, booleans, buffers, and tables of them, either a list or by names. A player is their user id. One
   with a function in it is refused. Roblox copies whatever goes over, so neither side holds anything of the other's.
 

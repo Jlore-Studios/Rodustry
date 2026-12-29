@@ -142,6 +142,29 @@ return keep({ Core, Vars, FileSystem.current }, {
 		end)
 	end,
 
+	["a place that may never need the game has it loaded as it starts it"] = function()
+		for _, later in { false, true } do
+			hosted.setup(function(it)
+				local world, asLate = it.place.server, false
+				local server = world.load("roblox/server")
+				world.script("roblox/messages/server.server"):SetAttribute("RodustryLater", later)
+				local self = messaging.begin(it)
+				-- Whoever requires it from now on gets this one.
+				world.modules["roblox/server"] = setmetatable({
+					start = function(options: any): any
+						asLate = true
+						return server.start(options)
+					end,
+				}, { __index = server })
+				local ok, why = self.try("status")
+				assert.equal({ ok, why }, { false, "Rodustry: the server hasn't been started" } :: any)
+				self.ask("start", { backdrop = true })
+				assert.equal(asLate, later)
+				assert.equal(self.ask("status").round.mode, "show")
+			end)
+		end
+	end,
+
 	["a client loads nothing until there is somewhere to look, and is covered meanwhile"] = function()
 		local world = host.new()
 		local Backdrop = world.load("roblox/client/Backdrop")
