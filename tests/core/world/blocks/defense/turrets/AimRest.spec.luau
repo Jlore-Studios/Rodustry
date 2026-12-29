@@ -235,11 +235,17 @@ type Way = {
 	-- how many ticks each update has
 	length: (update: number) -> number,
 	watch: boolean?,
+	-- none for the units' own fight above
+	scene: Scene?,
 }
+type Happens = { [number]: (units: any) -> () }
+type Scene = { turrets: { Placed }, happens: Happens, during: Happens, updates: number }
+local FIGHT: Scene = { turrets = TURRETS, happens = HAPPENS, during = DURING, updates = UPDATES }
 
 local function play(way: Way): ({ string }, { [string]: number }, any)
 	Idle.on = way.resting
-	local world = open(TURRETS)
+	local scene = way.scene or FIGHT
+	local world = open(scene.turrets)
 	local lines, updates = {}, {}
 	local checked = if way.watch then check(load) else nil
 	local ok, err = pcall(function()
@@ -256,16 +262,16 @@ local function play(way: Way): ({ string }, { [string]: number }, any)
 			return 0
 		end
 		mender.updateTile = function()
-			local happens = DURING[now]
+			local happens = scene.during[now]
 			-- once, though a building less before it has it updated again
 			now = 0
 			if happens ~= nil then
 				happens(units)
 			end
 		end
-		for tick = 1, UPDATES do
+		for tick = 1, scene.updates do
 			now = tick
-			local happens = HAPPENS[tick]
+			local happens = scene.happens[tick]
 			if happens ~= nil then
 				happens(units)
 			end
@@ -321,6 +327,159 @@ for name, length in LENGTHS do
 		end
 		assert.truthy((checked.checked.ripple or 0) > 50, `ripple was checked {checked.checked.ripple or 0} times`)
 	end
+end
+
+-- Enemy buildings that stand in reach, small and large, a wall that has no updates and a belt that has: one of them is the target of each
+-- turret in turn, and all that ends that happens to them.
+local function wall(block: string, x: number, y: number, team: any?)
+	Vars.world:tile(x, y):setBlock(Vars.content:block(block), team or Team.crux, 0)
+	at(x, y).health = 1e6
+end
+local SIEGE: Scene = {
+	turrets = {
+		{ "duo", 20, 20, "graphite" },
+		{ "hail", 24, 20, "graphite" },
+		{ "lancer", 30, 20 },
+		{ "arc", 33, 20 },
+		{ "mender", 38, 20 },
+		{ "salvo", 36, 20, "graphite" },
+		{ "ripple", 40, 20, "graphite" },
+		{ "duo", 34, 23, "silicon" },
+		{ "hail", 31, 23, "graphite" },
+	},
+	updates = 400,
+	happens = {
+		[1] = function()
+			wall("thorium-wall-large", 33, 28)
+			wall("copper-wall", 24, 27)
+		end,
+		-- gone, before all of them and while they rest
+		[70] = function()
+			at(33, 28).tile:remove()
+		end,
+		[75] = function()
+			wall("titanium-wall-large", 33, 28)
+		end,
+		-- changes sides, and back
+		[110] = function()
+			at(33, 28):changeTeam(Team.sharded)
+		end,
+		[118] = function()
+			at(33, 28):changeTeam(Team.crux)
+		end,
+		-- another in its place
+		[150] = function()
+			wall("copper-wall-large", 33, 28)
+		end,
+		-- a unit comes, which goes first
+		[185] = function(units)
+			table.insert(units, enemy("dagger", 32, 30, 1e6))
+		end,
+		[215] = function(units)
+			units[1]:remove()
+		end,
+		[240] = function()
+			at(32, 16):configured(nil, at(30, 20):pos())
+			at(36, 20):applyBoost(1.5, 40)
+			at(40, 20):applySlowdown(0.5, 30)
+		end,
+		[262] = function()
+			at(32, 16):configured(nil, at(30, 20):pos())
+		end,
+		-- they shoot it down themselves
+		[300] = function()
+			at(33, 28).health = 60
+			at(24, 27).health = 20
+		end,
+		-- what isn't a wall goes first
+		[340] = function()
+			wall("router", 32, 27)
+			wall("conveyor", 28, 28)
+		end,
+	},
+	-- in the midst of an update, after some of the turrets and before others
+	during = {
+		[95] = function()
+			at(33, 28):kill()
+			wall("titanium-wall-large", 33, 28)
+		end,
+		[173] = function()
+			wall("titanium-wall-large", 33, 28)
+		end,
+		[280] = function()
+			at(33, 28):kill()
+		end,
+		[284] = function()
+			wall("copper-wall-large", 33, 28)
+		end,
+		[380] = function()
+			at(32, 27).tile:remove()
+		end,
+	},
+}
+-- It changes sides for one update, again and again: whoever comes after sees it at once, wherever they are in their rests.
+for _, when in { 28, 44, 61, 126, 133, 141, 164, 312, 327 } do
+	local before = SIEGE.during[when]
+	SIEGE.during[when] = function(units)
+		at(33, 28):changeTeam(Team.sharded)
+		if before ~= nil then
+			before(units)
+		end
+	end
+	SIEGE.during[when + 1] = function()
+		at(33, 28):changeTeam(Team.crux)
+	end
+end
+for name, length in LENGTHS do
+	tests[`turrets that shoot at buildings are the same whether they rest or not, with updates {name}`] = function()
+		local plain, all = play({ resting = false, every = 1, length = length, scene = SIEGE })
+		for _, every in { 1, 23 } do
+			local rested, some = play({ resting = true, every = every, length = length, scene = SIEGE })
+			for tick = every, SIEGE.updates, every do
+				assert.equal(rested[tick], plain[tick], `after {tick} updates, read every {every}`)
+			end
+			for _, block in { "ripple", "arc", "hail" } do
+				assert.truthy(some[block] < all[block] * 0.65, `{block}: {some[block]} updates of {all[block]}`)
+			end
+		end
+		local _, _, checked = play({ resting = true, every = 50, length = length, watch = true, scene = SIEGE })
+		for _, wrong in checked.wrong do
+			error(`{wrong.count} times: {wrong.first}`)
+		end
+		assert.truthy((checked.checked.arc or 0) > 50, `arc was checked {checked.checked.arc or 0} times`)
+	end
+end
+
+tests["a turret that rests goes by how large a building was that is torn down at the edge of its range"] = function()
+	local function shoots(resting: boolean): (string, boolean, boolean)
+		Idle.on = resting
+		local world = open({ { "salvo", 36, 20, "copper" } })
+		local line, rested, shooting = "", false, false
+		local ok, err = pcall(function()
+			-- 194.65 away: the salvo reaches 190, and a 1.9th of the wall's 16
+			wall("thorium-wall-large", 40, 44)
+			local salvo = at(36, 20)
+			assert.equal(salvo:range(), 190)
+			for _ = 1, 200 do
+				world:step(1)
+				if salvo.totalShots >= 8 and salvo.queuedBullets == 0 then
+					break
+				end
+			end
+			world:step(4)
+			rested = Idle.rests(salvo)
+			at(40, 44).tile:remove()
+			line, shooting = state(salvo), salvo.wasShooting
+		end)
+		world:close()
+		Idle.on = true
+		assert.truthy(ok, err)
+		return line, rested, shooting
+	end
+	local plain, _, shooting = shoots(false)
+	local line, rested = shoots(true)
+	assert.equal(line, plain)
+	assert.truthy(rested and shooting, "it rests, and has its aim on the wall")
 end
 
 -- With many teams a server notes where units are (src/core/entities/Squares), and turrets look there. A rest moves nobody, so it has nothing to tell.
