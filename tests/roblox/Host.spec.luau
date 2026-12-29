@@ -320,6 +320,29 @@ local tests = {
 			guis.MenuIsOpen = false
 			app:frame(0.1)
 			said({})
+			stick("Thumbstick2", 0, 0)
+
+			-- So does a window over the game, for as long as Roblox has something of it selected.
+			press("ButtonA")
+			stick("Thumbstick1", -1, 0)
+			app:frame(0.1)
+			said({ "touchDown 113 55 0 mouseLeft", "keyDown a" })
+			guis.SelectedObject = pointer()
+			press("ButtonB")
+			stick("Thumbstick1", 0, 1)
+			app:frame(0.1)
+			said({ "keyUp a", "touchUp 113 55 0 mouseLeft" })
+			leave("ButtonA")
+			-- The button that closes it is still down then.
+			press("ButtonA")
+			guis.SelectedObject = nil
+			leave("ButtonA")
+			app:frame(0.1)
+			said({})
+			press("ButtonA")
+			leave("ButtonA")
+			app:frame(0.1)
+			said({ "touchDown 113 55 0 mouseLeft", "touchUp 113 55 0 mouseLeft" })
 
 			-- Who takes a mouse has that one's.
 			player.mouse = Vector2.new(60, 40)

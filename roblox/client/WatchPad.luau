@@ -11,7 +11,9 @@
 --
 --   WatchPad.listen()    once
 --
--- It hears nothing but while its player watches. In a menu the gamepad is the pointer's (host/Gamepad).
+-- It hears nothing but while its player watches, nor while Roblox has something of another window selected. In a menu the
+-- gamepad is the pointer's (host/Gamepad).
+local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
@@ -83,7 +85,7 @@ end
 local function moved(input: InputObject)
 	local key = input.KeyCode.Name
 	if key == "Thumbstick1" or key == "Thumbstick2" then
-		sticks[key] = input.Position
+		sticks[key] = if GuiService.SelectedObject == nil then input.Position else nil
 		fly()
 	end
 end
@@ -93,7 +95,7 @@ local function began()
 		connections,
 		UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
 			local does = DOES[input.KeyCode.Name]
-			if does ~= nil and not processed and not Core.scene:hasDialog() then
+			if does ~= nil and not processed and GuiService.SelectedObject == nil and not Core.scene:hasDialog() then
 				does()
 			end
 		end)
