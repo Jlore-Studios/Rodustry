@@ -373,7 +373,7 @@ function Effect.decal(region: any, x: number, y: number, rotation: number, lifet
 		decal.color:set(color)
 		decal.region = region
 		decal:add()
-		crowd(decal, x, y, string.sub(region.name, 1, 7) == "scorch-")
+		crowd(decal, x, y, string.sub(region.name or "", 1, 7) == "scorch-")
 	end
 end
 
