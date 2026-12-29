@@ -378,7 +378,7 @@ return keep({ Vars, Core }, {
 			end
 			Groups.update()
 			for turn = 1, 4 do
-				Effect.decal(plain, 60 + 30 * turn, 100, turn)
+				Effect.decal(plain, 24 * turn, 100, turn)
 			end
 			Effect.decal(plain, 30, 30, 1)
 			assert.equal(Groups.draw:size(), 5)
