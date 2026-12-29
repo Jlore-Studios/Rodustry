@@ -612,6 +612,10 @@ may talk do so equally loud wherever they are, `"everyone"` in the place or a `"
 A player with a gamepad and no mouse, as on a console, plays with a pointer of the game's own. To let consoles in, choose them in your experience's settings: Roblox asks for a
 content rating too.
 
+A window of your own over the game has the gamepad while Roblox has something of it selected (`GuiService.SelectedObject`): the game then
+lets go of what was held and hears of no button. The game turns `GuiService.GuiNavigationEnabled` off as it meets the first gamepad, so turn it
+on while your window is open, and back to what it was afterwards.
+
 | Button | |
 | --- | --- |
 | Left stick | Moves the unit, or the view without one. In menus it moves the pointer, and in the research the tree |
