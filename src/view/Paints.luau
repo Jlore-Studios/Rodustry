@@ -15,6 +15,7 @@
 --
 -- What stays as it is: the cells of units, which show whose they are, whatever shines as a weapon heats up, shadows, liquids, and the parts of a sprite that
 -- have a strong color of their own, by which a player knows what it is.
+local Core = require("../core/arc/Core") :: any
 local Skins = require("../net/Skins")
 local Texture = require("../core/arc/graphics/Texture") :: any
 local Threads = require("../core/arc/util/Threads") :: any
@@ -282,7 +283,13 @@ end
 -- Has a sprite painted, and the paint hear of it.
 local function ask(self: Paints, paint: Paint, skin: Skins.Skin, texture: any)
 	self.count += 1
-	self.read({ texture = texture, u = 0, v = 0, u2 = 1, v2 = 1 }, function(pixels: Pixels?)
+	-- Its part of its image: a page of many has no more of it than what isn't clear.
+	local u, v, u2, v2 = 0, 0, 1, 1
+	local region = if Core.atlas ~= nil then Core.atlas:find(texture.name) else nil
+	if region ~= nil and region.texture == texture then
+		u, v, u2, v2 = region.u, region.v, region.u2, region.v2
+	end
+	self.read({ texture = texture, u = u, v = v, u2 = u2, v2 = v2 }, function(pixels: Pixels?)
 		if pixels == nil then
 			self.count -= 1
 			table.insert(self.missing, { paint = paint, texture = texture })
@@ -291,9 +298,19 @@ local function ask(self: Paints, paint: Paint, skin: Skins.Skin, texture: any)
 			return
 		end
 		Threads.beside(function()
-			local made =
-				Paints.painted(pixels.data, pixels.width, pixels.height, skin, Paints.calm(texture.name), Threads.rest)
-			self.make(pixels.width, pixels.height, made, function(object: any)
+			local width, height = pixels.width, pixels.height
+			local made = Paints.painted(pixels.data, width, height, skin, Paints.calm(texture.name), Threads.rest)
+			-- And all of the image again, as whoever draws it says which part it wants.
+			local wide, high = floor(width / (u2 - u) + 0.5), floor(height / (v2 - v) + 0.5)
+			local left, top = floor(u * wide + 0.5), floor(v * high + 0.5)
+			if wide ~= width or high ~= height then
+				local part = made
+				made = buffer.create(wide * high * 4)
+				for row = 0, height - 1 do
+					buffer.copy(made, ((top + row) * wide + left) * 4, part, row * width * 4, width * 4)
+				end
+			end
+			self.make(wide, high, made, function(object: any)
 				-- Of the same name, for what is made of a sprite's shape.
 				local shown = Texture.new(texture.name, texture.width, texture.height)
 				shown.uWrap, shown.vWrap = texture.uWrap, texture.vWrap

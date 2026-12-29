@@ -155,6 +155,35 @@ return keep({ Core }, {
 		assert.equal(asked, { "dagger", "none", "none" })
 	end,
 
+	["of a sprite with clear edges only the rest is read, and the image is as large as before"] = function()
+		local dagger = Texture.new("dagger", 4, 3)
+		local before, asked, made = Core.atlas, nil :: any, nil :: any
+		Core.atlas = {
+			find = function(_: any, name: string): any
+				assert.equal(name, "dagger")
+				return { texture = dagger, u = 0.25, v = 1 / 3, u2 = 0.75, v2 = 2 / 3 }
+			end,
+		} :: any
+		local paints = Paints.new(skins, function(region: any, ready: (any) -> ())
+			asked = { region.u, region.v, region.u2, region.v2 }
+			ready({ data = pixels({ { 255, 255, 255, 255 }, { 255, 255, 255, 128 } }), width = 2, height = 1 })
+		end, function(width: number, height: number, data: buffer, ready: (any) -> ())
+			made = { width, height, data }
+			ready({})
+		end)
+		local paint: any = paints:of("red")
+		assert.equal(paint.of[dagger].width, 4)
+		Core.atlas = before
+		assert.equal(asked, { 0.25, 1 / 3, 0.75, 2 / 3 })
+		assert.equal({ made[1], made[2] }, { 4, 3 })
+		for i = 0, 11 do
+			assert.equal(
+				at(made[3], i),
+				if i == 5 then { 255, 0, 0, 255 } elseif i == 6 then { 255, 0, 0, 128 } else { 0, 0, 0, 0 }
+			)
+		end
+	end,
+
 	["the draw list has the painted sprite, also of what is drawn later"] = function()
 		local paints, waits = waiting()
 		local paint = paints:of("red")
