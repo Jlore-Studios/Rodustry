@@ -141,6 +141,7 @@ export type CampaignRules = Campaign.CampaignRules
 export type SectorStatus = Campaign.SectorStatus
 
 export type Hex = Rounds.Hex
+export type View = Rounds.View
 export type RoundStatus = Rounds.Status
 
 export type JoinOptions = {
@@ -663,7 +664,7 @@ end
 local function startMap(world: Game, options: Options)
 	for _, name in { "config", "maps", "round" } do
 		if (options :: any)[name] ~= nil then
-			fail(`{name} is for "hexPvp" and "towerDefense"`)
+			fail(`{name} is for "hexPvp", "towerDefense" and "show"`)
 		end
 	end
 	local mode = options.mode or "survival"
@@ -1371,6 +1372,13 @@ end
 function World.hexes(self: World): { Hex }
 	local round = open(self).round
 	return if round == nil then table.freeze({}) else Rounds.hexes(round)
+end
+
+-- Where each scene of a "show" world is to be seen: its name, the middle of the view in tiles, and how many of them from left to right and
+-- from top to bottom. Other worlds have none.
+function World.views(self: World): { View }
+	local round = open(self).round
+	return if round == nil then table.freeze({}) else Rounds.views(round)
 end
 
 -- What has happened since the last call, in order.

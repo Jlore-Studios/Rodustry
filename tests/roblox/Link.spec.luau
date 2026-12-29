@@ -421,6 +421,7 @@ return {
 				{ straight = false, leaves = true, menu = nil, paused = {} },
 				{ straight = false, leaves = false, robloxList = true },
 				{ straight = false, leaves = false, bannedBlocks = { "canvas", "logic-display" } },
+				{ straight = true, leaves = false, views = "campaign,64,45,74,38;hex,64,137,80,40" },
 			} :: { any }
 		do
 			local world = host.new()

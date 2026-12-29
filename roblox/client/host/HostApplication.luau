@@ -85,6 +85,8 @@ function HostApplication.new(parent: Instance, assets: Assets.Assets, files: Hos
 		pace = nil :: Pace.Pace?,
 		-- The host's: moves what the player looks at, in each of Roblox's frames, so many seconds after the last, at a time.
 		between = nil :: ((seconds: number, at: number) -> ())?,
+		-- The host's, for a game that is only a picture (Backdrop): it hears no key, and what is called when it can't go on. The player stays then.
+		over = nil :: (() -> ())?,
 		fault = nil :: string?,
 	}, HostApplication)
 	self.pace = Pace.new(function(seconds: number)
@@ -142,7 +144,9 @@ end
 -- Starts the listeners, and hears the player from here on.
 function HostApplication.init(self: HostApplication)
 	listen(self, "init")
-	self.input:connect()
+	if self.over == nil then
+		self.input:connect()
+	end
 	table.insert(
 		self.connections,
 		UserInputService.WindowFocusReleased:Connect(function()
@@ -228,7 +232,9 @@ function HostApplication.recovers(self: HostApplication, fault: string)
 		self.recover()
 	end
 	self.failures = if self.loaded then self.failures + 1 else HostApplication.MOST_FAILURES
-	if self.failures >= HostApplication.MOST_FAILURES then
+	if self.failures >= HostApplication.MOST_FAILURES and self.over ~= nil then
+		self.over()
+	elseif self.failures >= HostApplication.MOST_FAILURES then
 		Players.LocalPlayer:Kick("The game had a problem and had to stop. Join again to go on.")
 	end
 end

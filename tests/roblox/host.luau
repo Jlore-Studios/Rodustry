@@ -22,6 +22,15 @@ function host.signal(): any
 			end,
 		}
 	end
+	function signal.Wait(_self: any): ...any
+		local waits = coroutine.running()
+		local heard: any = nil
+		heard = signal:Connect(function(...: any)
+			heard:Disconnect()
+			assert(coroutine.resume(waits, ...))
+		end)
+		return coroutine.yield()
+	end
 	function signal.fire(_self: any, ...: any)
 		for _, listener in table.clone(signal.heard) do
 			listener(...)
@@ -96,6 +105,13 @@ function host.new(): World
 		end,
 	}
 	world.os = os
+	-- The entry scripts themselves, by their folder or file, for the attributes that a place's project gives them.
+	world.scripts = {}
+	function world.script(path: string): any
+		local entry = (string.gsub(path, "/init[%.%a]*$", ""))
+		world.scripts[entry] = world.scripts[entry] or host.attributed({ Name = entry })
+		return world.scripts[entry]
+	end
 	world.replicated = {}
 	local objects = 0
 	world.services = {
@@ -141,6 +157,7 @@ function host.new(): World
 		local folder = string.match(path, "^(.*)/") :: string
 		local environment: any = {
 			game = world.game,
+			script = world.script(path),
 			workspace = world.workspace,
 			task = world.task,
 			-- The date the game has, unless a test says another.

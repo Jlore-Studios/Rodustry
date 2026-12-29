@@ -289,6 +289,7 @@ to leave.
 | `voice` | Who hears a player who talks: `"everyone"` in the place, or `"team"` for those who play for the same one. Nobody, if nil ([Voice](#voice)). |
 | `launchData(player, friend)` | What a friend brings along who comes by an invite of this player's, a text of 200 letters at most, or nil for nothing ([Invites](#invites)). |
 | `straight`, `menu`, `paused`, `onLeave(player)` | The way into the world and out of it ([How players come and go](#how-players-come-and-go)). |
+| `backdrop` | `true` for a world that is only there to be looked at, behind a menu of your place's own ([A world behind a menu](#a-world-behind-a-menu)). It needs no `rounds`. |
 | `onEvent(event)` | Hears everything that happens ([What a place hears](#what-a-place-hears)). |
 | `bannedBlocks` | Blocks that this server has in no world, a list by name, `{ "canvas", "large-canvas" }`: whatever a round's rules, its map, a save or a campaign say, nobody can build one, menus and the tech tree don't show it, a schematic is read without it, and what stands of it is taken down as a world begins. Not for cores. A sandbox may have all; a place that wants no pictures that its players draw bans those two and `"logic-display"`, `"large-logic-display"` and `"tile-logic-display"`. None, if nil. |
 | `source` | Where the source code of what this place runs is, for the credits that its players read, `"on GitHub, Me/MyRodustry, release 3"`: `"on GitHub, Jlore-Studios/Rodustry"` if nil. See [Whose work it is](#whose-work-it-is). |
@@ -441,6 +442,38 @@ follow.
 - If the player isn't in the world as somebody comes to watch, or `mostWatchers` are there, they are told so and aren't let in.
   With a table that makes no sense nobody is let in either, and the server's log says what is wrong with it.
 - What they see on their screen, and what they press, is in [Watching](#watching).
+
+#### A world behind a menu
+
+Your place can have a menu of its own, a lobby say, with a battle that goes on behind it:
+
+```lua
+local server = Server.start({ backdrop = true })
+-- When a player's menu has opened, and as they point at something in it:
+server:look(player, "hex")
+```
+
+and in your project the client's script gets an attribute, the color that the players see as long as there is no battle to be seen:
+
+```json
+"RodustryClient": {
+	"$path": "rodustry/roblox/client",
+	"$attributes": { "RodustryBackdrop": "14171c" }
+}
+```
+
+- **The server** lets everyone in whom `mayEnter` lets in, to watch all of the world ([Who watches](#who-watches)), and takes nobody as a player. The world
+  goes on as long as somebody looks, and stands still else. Unless you give `rounds`, `save` or `campaign`, it is
+  [the show](#the-show), whose four battles are the views that `look` takes.
+- **The client** only shows the world: it has no interface, hears no key, makes no sound, and leaves Roblox's own windows, the chat and the touch controls
+  as your place has them. It loads nothing before the player's first `look`, for that takes a client some seconds. If the game
+  fails, the color stays, and nobody is taken out of the place.
+- **`server:look(player, view)`** has a player see another view: one of `world:views()` by its name, or any place of the world as `"x,y,width,height"`, in tiles, whose
+  middle is `x`, `y`. The camera is as near as it can be with all of that on the screen. The color comes over what they saw, and goes once the next is there. It
+  returns whether there is such a view, and that the player is still in the place. They needn't be in the world yet.
+- All that this client draws has a `DisplayOrder` below 0, so your menu's ScreenGuis lie over it. Have what fills their screen a little
+  transparent.
+- Tell your players whose work they see there, and under which license ([Whose work it is](#whose-work-it-is)): this client has no About screen.
 
 #### What a player is told
 
@@ -883,7 +916,7 @@ ask("start", {
 
 - **`Ask:Invoke(what, ...)`** returns `true` and the answer, or `false` and why. `what` is `"start"`, or one of the functions that `start`
   returns ([The server](#the-server)): `"status"`, `"players"`, `"save"`, `"campaignStatus"`, `"saveCampaign"`, `"nextRound"`, `"letOut"`,
-  `"watch"`, `"say"`, `"tell"`, `"setAppearance"`, `"setStats"` and `"stop"`. They take, return and wait for what those do. What doesn't wait there answers at once here too.
+  `"watch"`, `"look"`, `"say"`, `"tell"`, `"setAppearance"`, `"setStats"` and `"stop"`. They take, return and wait for what those do. What doesn't wait there answers at once here too.
 - **`"start"`** takes the same options, but for the functions among them. In their place: `playlist`, what `Server.playlist` takes; `admins`,
   user ids as `"12, 34"`; `store`, `true` or a data store's name, and left out for none; a campaign's `store`, the id that `Server.campaignStore` takes; `leaves`,
   whether you hear `"left"`, as `onLeave` does; and `questions`, those that you answer. `packs` are the ones in `ServerStorage.RodustryPacks`.
@@ -1487,6 +1520,25 @@ for now, so send them again, as clients do. Only the player who began a block ta
 intents `breakVote` and `castBreakVote`. So no unit is told to pick up blocks (the command `loadBlocks`), processors control none
 (`logicUnitControl`), and what explodes does no damage (`reactorExplosions`, `damageExplosions`). `rules` can turn those
 three rules on again. How often a player may call a vote is the host's to say.
+
+### The show
+
+```lua
+local world = Rodustry.createWorld({ mode = "show", seed = 7 })
+for _, view in world:views() do
+	print(view.name, view.x, view.y, view.width, view.height)
+end
+```
+
+A world to look at, with nobody in it: four battles side by side that go on for as long as it is stepped. It is what there is behind a
+menu ([A world behind a menu](#a-world-behind-a-menu)). It makes its map itself and takes `seed`, `packs`, `rules` and `config` (the numbers in
+`src/core/modes/ShowConfig.luau`).
+
+- `world:views()` lists where each battle is to be seen: `{ name, x, y, width, height }`, the middle in tiles and how many of them there are from side to side and
+  from top to bottom. The names are `"campaign"`, a base that takes another with its units, `"survival"`, one that holds out against waves, `"hex"`, several
+  around a middle, and `"towers"`, a path between turrets. Other worlds have none.
+- The guns are fed by belts and by power, as a player's would be. Only the cores are filled up for ever, and what is destroyed is built again after a while.
+- `status().round` is there too, with the `mode` `"show"`. The round never ends.
 
 ## The campaign
 

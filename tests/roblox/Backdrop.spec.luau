@@ -1,0 +1,243 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- A world behind a place's own menu (docs/API.md, "A world behind a menu"): the server that shows it to everybody, and the client
+-- that shows nothing else.
+
+local assert = require("../assert")
+local clients = require("./clients")
+local Core = require("../../src/core/arc/Core") :: any
+local FileSystem = require("../../src/core/java/FileSystem") :: any
+local host = require("./host")
+local hosted = require("./hosted")
+local keep = require("../keep")
+local messaging = require("./messaging")
+local roblox: any = require("@lune/roblox")
+local rounds = require("../../roblox/server/Rounds")
+local serving = require("./serving")
+local Vars = require("../../src/core/Vars") :: any
+local Views = require("../../roblox/shared/Views")
+
+local CLIENT = "roblox/client"
+
+-- Ana's machine is one of those that only look, and gets a world of a second.
+local function serve(): { { serving.Fired } }
+	return table.unpack(serving.play(rounds, function(served: serving.Served): any
+		served.ana.link:send({ type = "connectConfirm" })
+		assert.equal({ served.game:watch(served.ana.player, { everything = true }) }, { true } :: any)
+		local fired = { served.tick(), served.tick() }
+		served.ana.link:send({ type = "connectConfirm" })
+		for i = 3, 60 do
+			fired[i] = served.tick()
+		end
+		return { fired }
+	end))
+end
+
+-- A client that is a backdrop, to which the server says these views, and to look at the first one. clear: how much of the world
+-- comes through what lies over it, from 0 to 1.
+local function behind(
+	test: (shown: clients.Shown, look: (where: string) -> (), clear: () -> number) -> (),
+	views: string?
+)
+	clients.playing(false, function(shown)
+		local me = shown.player.world.services.Players.LocalPlayer
+		test(shown, function(where: string)
+			me:SetAttribute("RodustryLook", where)
+		end, function(): number
+			return shown.player.parent:FindFirstChild("RodustryBackdrop"):GetChildren()[1].BackgroundTransparency
+		end)
+	end, function(player)
+		player.world.script(CLIENT):SetAttribute("RodustryBackdrop", "14171c")
+		player.world.services.Players.LocalPlayer:SetAttribute("RodustryLook", "large")
+		player.said = { straight = true, leaves = false, views = views }
+	end)()
+end
+
+local function camera(): { number }
+	local at, tilesize = Core.camera.position, Vars.tilesize
+	return { at.x / tilesize, at.y / tilesize }
+end
+
+return keep({ Core, Vars, FileSystem.current }, {
+	["views go over as a text, and one is found by its name or is a place of its own"] = function()
+		local views = {
+			{ name = "campaign", x = 64, y = 45, width = 74, height = 38 },
+			{ name = "hex", x = 64.5, y = 137, width = 80, height = 40 },
+		}
+		local text = Views.write(views)
+		assert.equal(text, "campaign,64,45,74,38;hex,64.5,137,80,40")
+		assert.equal(Views.read(text), views)
+		assert.equal(Views.find(views, "hex"), views[2])
+		assert.equal(Views.find(views, "3,4,50,20"), { name = "3,4,50,20", x = 3, y = 4, width = 50, height = 20 })
+		for _, bad in { "", "towers", "1,2,3", "1,2,0,4", "1,2,3,-4", "a,b,c,d", "nan,1,2,3", "1,inf,2,3" } do
+			assert.equal(Views.find(views, bad), nil, bad)
+		end
+		assert.equal(Views.read(""), {})
+	end,
+
+	["a server with a backdrop shows its world to everybody, and it goes on though nobody plays"] = function()
+		hosted.setup(function(it)
+			it.start({
+				backdrop = true,
+				rounds = hosted.options,
+				mayEnter = function(player: any): (boolean, any)
+					return player.Name ~= "bo", if player.Name == "bo" then "Not you." else nil
+				end,
+			})
+			assert.equal(it.place.said.straight, true)
+			assert.equal(it.place.said.views, "")
+			it.beat(10)
+			assert.equal(it.server:status().tick, 0)
+			it.enter("ana")
+			it.enter("bo")
+			it.beat(60)
+			local all = it.server:players()
+			assert.equal(#all, 1)
+			assert.equal({ all[1].name, all[1].watcher, all[1].team }, { "ana", true, "derelict" } :: any)
+			assert.truthy(it.server:status().tick >= 58, tostring(it.server:status().tick))
+			-- One who looks can't be a player.
+			local ana = all[1].player
+			assert.equal(#it.warnings, 0)
+			assert.truthy(ana ~= nil)
+		end)
+	end,
+
+	["without rounds of the place's own it is Rodustry's show, by a message too"] = function()
+		hosted.setup(function(it)
+			local self = messaging.begin(it)
+			self.ask("start", { backdrop = true, name = "Mine" })
+			local status = self.ask("status")
+			assert.equal({ status.round.mode, status.round.running }, { "show", true } :: any)
+			local views = Views.read(it.place.said.views)
+			local names = {}
+			for i, view in views do
+				names[i] = view.name
+			end
+			assert.equal(names, { "campaign", "survival", "hex", "towers" })
+		end)
+	end,
+
+	["the place says where a client looks, by a message too"] = function()
+		hosted.setup(function(it)
+			local self = messaging.begin(it)
+			self.ask("start", { backdrop = true })
+			local ana = self.enter("ana", 7)
+			assert.equal(self.ask("look", 7, "hex"), true)
+			assert.equal(ana.player:GetAttribute("RodustryLook"), "hex")
+			assert.equal(self.ask("look", 7, "10,20,30,40"), true)
+			assert.equal(ana.player:GetAttribute("RodustryLook"), "10,20,30,40")
+			assert.equal(self.ask("look", 7, "no such"), false)
+			assert.equal(self.ask("look", 999, "hex"), false)
+			assert.equal(ana.player:GetAttribute("RodustryLook"), "10,20,30,40")
+			local ok, why = self.try("look", 7, 3)
+			assert.equal(ok, false)
+			assert.truthy(string.find(why, "look takes the view as a text", 1, true) ~= nil, why)
+		end)
+		hosted.setup(function(it)
+			it.start({ rounds = hosted.options })
+			local ana = it.enter("ana")
+			local ok, why = pcall(it.server.look, it.server, ana.player, "hex")
+			assert.equal(ok, false)
+			assert.truthy(string.find(why, "the option backdrop", 1, true) ~= nil, why)
+		end)
+	end,
+
+	["a client loads nothing until there is somewhere to look, and is covered meanwhile"] = function()
+		local world = host.new()
+		local Backdrop = world.load("roblox/client/Backdrop")
+		local player, script_ = host.attributed({}), host.attributed({})
+		assert.equal(Backdrop.isOn(script_), false)
+		script_:SetAttribute("RodustryBackdrop", "14171c")
+		assert.equal(Backdrop.isOn(script_), true)
+		local parent = roblox.Instance.new("Folder")
+		local sheet = Backdrop.cover(parent, script_)
+		assert.equal(sheet:IsDescendantOf(parent), true)
+		assert.equal(
+			{ string.lower(sheet.BackgroundColor3:ToHex()), sheet.BackgroundTransparency },
+			{ "14171c", 0 } :: any
+		)
+		-- Under whatever the place has, and over the game's own, whose layers are far behind 0.
+		assert.equal(sheet.Parent.DisplayOrder, -1)
+		local goes = false
+		local begun, problem = coroutine.resume(coroutine.create(function()
+			Backdrop.awaits(player)
+			goes = true
+		end))
+		assert.equal({ begun, problem }, { true } :: any)
+		assert.equal(goes, false)
+		player:SetAttribute("RodustryLook", "hex")
+		assert.equal(goes, true)
+	end,
+
+	["the client shows the world and nothing else, and looks where the place says"] = function()
+		local by = serve()
+		behind(function(shown, look, clear)
+			local player = shown.player
+			-- What else is on the screen is the place's.
+			assert.equal(shown.hidden, {})
+			assert.equal(player.world.services.GuiService.TouchControlsEnabled, true)
+			shown.load()
+			shown.frame(30)
+			local entered = false
+			for _, intent in player.sent do
+				entered = entered or intent.type == "enter"
+			end
+			assert.truthy(entered)
+			for _, fired in by do
+				serving.fire(player, fired)
+				shown.frame(1)
+			end
+			assert.equal(Vars.state:isGame(), true)
+			assert.equal(camera(), { 20, 15 })
+			-- As many tiles as it takes, both ways.
+			assert.near(Core.camera.width / Vars.tilesize, 30 * 2, 0.01)
+			-- The ground, the units and what is on the belts come one after another, and nobody sees that.
+			assert.equal(clear(), 0)
+			shown.frame(90)
+			assert.equal(clear(), 1)
+			look("small")
+			-- What was seen stays where it is until it is covered.
+			shown.frame(5)
+			assert.truthy(clear() < 1 and clear() > 0, tostring(clear()))
+			assert.equal(camera(), { 20, 15 })
+			shown.frame(18)
+			assert.equal({ camera(), clear() } :: any, { { 30, 20 }, 0 } :: any)
+			assert.near(Core.camera.width / Vars.tilesize, 16, 0.01)
+			shown.frame(40)
+			assert.equal(clear(), 1)
+			look("5,6,32,2")
+			shown.frame(60)
+			assert.equal({ camera(), clear() } :: any, { { 5, 6 }, 1 } :: any)
+			-- One that isn't there is the first.
+			look("no such")
+			shown.frame(60)
+			assert.equal({ camera(), clear() } :: any, { { 20, 15 }, 1 } :: any)
+			assert.equal(shown.objects(), 0)
+			assert.equal(#shown.heard.playing(), 0)
+			assert.equal(player.kicked, nil)
+		end, "large,20,15,16,33.75;small,30,20,16,9")
+	end,
+
+	["one that can't go on takes nobody out of the place"] = function()
+		local by = serve()
+		behind(function(shown, _look, clear)
+			shown.load()
+			shown.frame(30)
+			for _, fired in by do
+				serving.fire(shown.player, fired)
+				shown.frame(1)
+			end
+			shown.frame(90)
+			assert.equal(clear(), 1)
+			shown.fails = true
+			local update = Vars.logic.update
+			Vars.logic.update = function()
+				error("broken")
+			end
+			shown.frame(400)
+			Vars.logic.update = update
+			assert.equal(shown.player.kicked, nil)
+			assert.equal(clear(), 0)
+		end)
+	end,
+})

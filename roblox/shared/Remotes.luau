@@ -41,7 +41,7 @@ export type Remotes = {
 -- sends them elsewhere. menu, paused: which entries the main menu and the menu in the world have, all if nil. source: where the
 -- source code of what the place runs is, for its credits: this repository, if nil. nameStyles: those there are, as
 -- src/net/NameStyles writes them. skins: those that clients paint, as src/net/Skins writes them. robloxList: whether Roblox's own list of players takes the place of the game's.
--- bannedBlocks: the blocks that the server has nowhere, by name.
+-- bannedBlocks: the blocks that the server has nowhere, by name. views: where the camera may be in a world behind a menu (Views).
 export type Said = {
 	straight: boolean,
 	leaves: boolean,
@@ -52,6 +52,7 @@ export type Said = {
 	skins: string?,
 	robloxList: boolean?,
 	bannedBlocks: { string }?,
+	views: string?,
 }
 
 -- The server's: makes them.
@@ -86,6 +87,7 @@ function Remotes.create(said: Said?): Remotes
 			"BannedBlocks",
 			if said.bannedBlocks ~= nil then table.concat(said.bannedBlocks, ",") else nil
 		)
+		folder:SetAttribute("Views", said.views)
 	end
 	-- Last, so that a client that finds the folder finds them all.
 	folder.Parent = ReplicatedStorage
@@ -124,6 +126,7 @@ function Remotes.said(): Said
 		skins = folder:GetAttribute("Skins") :: string?,
 		robloxList = folder:GetAttribute("RobloxList") :: boolean?,
 		bannedBlocks = list("BannedBlocks"),
+		views = folder:GetAttribute("Views") :: string?,
 	}
 end
 

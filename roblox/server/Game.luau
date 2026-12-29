@@ -169,6 +169,8 @@ export type Options = {
 	most: number?,
 	-- How many may watch, admins aside. No limit, if nil.
 	mostWatchers: number?,
+	-- Whether the world goes on while nobody plays and somebody watches. It stands still, if nil.
+	goesOn: boolean?,
 	-- Whether the clients read with the API's packetReader, as roblox/client does: they are sent a third as many bytes.
 	deltas: boolean?,
 	-- Who may use the game's own admin tools. Nobody, if nil.
@@ -1840,7 +1842,7 @@ local function advance(self: Game, due: number)
 		return
 	elseif self.broken or not (anyone or watched) then
 		return
-	elseif not anyone then
+	elseif not anyone and not self.options.goesOn then
 		idle(self)
 		return
 	end
