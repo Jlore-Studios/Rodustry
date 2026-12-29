@@ -201,7 +201,7 @@ return keep({ Core, Vars }, {
 		end, `"hexPvp" has no map option`)
 		refuses(function()
 			create({ map = bundled("default/labyrinth"), config = {} })
-		end, `config is for "hexPvp" and "towerDefense"`)
+		end, `config is for "hexPvp", "towerDefense" and "show"`)
 		refuses(function()
 			create({ mode = "survival" })
 		end, "map")
