@@ -1300,12 +1300,12 @@ return keep({ Core, Vars }, {
 			it.beat(1)
 			local team = { team = "sharded" }
 			assert.equal(it.server:setAppearance(team, { turrets = "lava" }), true)
-			local first = it.game.world
+			local first = it.server.game.world
 			assert.equal(first:appearance(team), { turrets = "lava" })
 			it.server:nextRound()
 			it.beat(2)
-			assert.truthy(it.game.world ~= first)
-			assert.equal(it.game.world:appearance(team), { turrets = "lava" })
+			assert.truthy(it.server.game.world ~= first)
+			assert.equal(it.server.game.world:appearance(team), { turrets = "lava" })
 		end)
 		setup(function(it)
 			local ok, why = pcall(it.Server.start, { rounds = noting({}), skins = { lava = { colors = {} } } })
