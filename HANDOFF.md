@@ -3,9 +3,8 @@
 Where the port stands on 2026-12-29 (UTC). Every session reads this first. The coordinator keeps it current; a lane writes in
 `docs/lanes/` ([docs/LANES.md](docs/LANES.md)).
 
-**Part 1 is complete** by docs/PLAN.md's list, and released. The latest release is `v0.1.6`, on fa9daceb3 (2026-12-29): v0.1.5
-with skins for units and turrets as an option, turrets that rest while they aim at buildings, and a gamepad that leaves the
-game alone while a menu has it. What shows that
+**Part 1 is complete** by docs/PLAN.md's list, and released. The latest release is `v0.1.7`, on 3d96c8a06 (2026-12-29): v0.1.6
+with a world behind a menu, the server's option `backdrop`. What shows that
 Part 1 is complete:
 
 - No file is `todo` or `partial`: 1,105 tested, 34 ported (upstream's own tests, and interfaces and small classes), 39
@@ -31,7 +30,7 @@ Part 1 is complete:
   60 ticks a second.
 - M17: the bench (`bench/README.md`), native code where it helps, and its check in CI.
 
-- **A world behind a menu** (2026-12-29, after v0.1.6): the mode `"show"`, four battles that go on by themselves (`src/core/modes/Show.luau`, `ShowScenes.luau`,
+- **A world behind a menu** (2026-12-29, in v0.1.7): the mode `"show"`, four battles that go on by themselves (`src/core/modes/Show.luau`, `ShowScenes.luau`,
   `ShowConfig.luau`), the server's option `backdrop` with `server:look`, and a client that only shows the world (`roblox/client/Backdrop.luau`).
   A tick of all four takes 8 ms under Lune on the laptop.
 
