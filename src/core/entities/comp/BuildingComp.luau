@@ -64,6 +64,7 @@ local Lines = require("../../arc/graphics/g2d/Lines")
 local LiquidModule = require("../../world/modules/LiquidModule")
 local Lod = require("../../graphics/Lod")
 local Long = require("../../java/Long")
+local Marks = require("../Marks")
 local Mathf = require("../../arc/math/Mathf")
 local Neighbors = require("../Neighbors")
 local Num = require("../../java/Num")
@@ -2513,6 +2514,7 @@ function BuildingComp.changeTeam(entity: any, next: any, updatePower: boolean?)
 	end
 
 	Idle.changed(entity)
+	Marks.lost(entity)
 	entity.team = next
 	-- those beside it that keep who is of their team aren't told otherwise: updateProximity finds only its new one's
 	for _, other in entity.proximity.items do

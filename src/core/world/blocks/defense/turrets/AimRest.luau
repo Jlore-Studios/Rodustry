@@ -4,7 +4,7 @@
 -- Turrets that are passed over while they aim. In a fight most updates of a turret find the target that it had, reload a little and turn
 -- after it. Nothing comes of that until it has reloaded, or its timer has it look for a target again: how long that takes is known. So on a
 -- server Groups.build passes over it until then (src/core/entities/Idle.luau). catchUp makes up for it to the bit, by where the target
--- was in each tick (src/core/entities/Marks.luau).
+-- was in each tick (src/core/entities/Marks.luau). A building that it aims at was where it is.
 --
 -- `after` is called at the end of an update. The turret rests from its second update with the same target on: the first one consumed as a
 -- turret without a target does. What wakes it before its time, besides what wakes any building: its target dies, leaves or changes its team, its ammo,
@@ -89,7 +89,7 @@ function AimRest.after(self: any, turret: any)
 		or unit == nil
 		or not AimRest.on
 		or self.reloadCounter >= block.reload
-		or self.queuedBullets ~= 0
+		or (self.queuedBullets ~= 0 and not block.reloadWhileCharging)
 		or not self.isShootingField
 		or not Vars.headless
 		or self.logicControlTime > 0
@@ -104,13 +104,16 @@ function AimRest.after(self: any, turret: any)
 		return
 	end
 	local of = target.components
-	if
-		not (of ~= nil and of.UnitComp and not of.BlockUnitComp and target.type.targetable)
-		or target.dead
-		or not target.added
-		or not isPlain(getmetatable(self), turret)
-		or Time.delta < Marks.SHORTEST
-	then
+	local there = false
+	if of == nil then
+		return
+	elseif of.BuildingComp then
+		-- a wall isn't in Groups.build, as it has no updates
+		there = target.tile.build == target
+	elseif of.UnitComp and not of.BlockUnitComp then
+		there = target.added and target.type.targetable
+	end
+	if not there or target.dead or not isPlain(getmetatable(self), turret) or Time.delta < Marks.SHORTEST then
 		return
 	elseif not Marks.follow(idle.marked, self, target) then
 		return
@@ -250,6 +253,11 @@ function AimRest.catchUp(self: any, idle: Idle.Idle, from: number, to: number)
 		self.heat = approaches(idle, self.heat, 0, f32(1 / block.cooldownTime), from, to)
 	end
 
+	local charging = self:charging()
+	if charging then
+		self.charge = approaches(idle, self.charge, 1, f32(1 / block.shoot.firstShotDelay), from, to)
+	end
+
 	-- one after the other, since each goes on from where the last one left it
 	local now, targetPos = Time.delta, self.targetPos
 	local reloaded, rotation, turned, targetRot = self.reloadCounter, self.rotationField, 0, 0
@@ -278,7 +286,30 @@ function AimRest.catchUp(self: any, idle: Idle.Idle, from: number, to: number)
 	local pass, before = from + 1, to - 1
 	-- less than it does, for what rounding makes of it
 	local turn, aimed, asked = 0.9 * math.rad(rotateSpeed * shortest * potential), 0, true
-	if before - pass >= 1 then
+	if mark.still then
+		-- where targetPosition has it aim at what doesn't move
+		targetPos:set(target.x, target.y)
+		past.x, past.y = target.x, target.y
+	end
+	if charging and not block.moveWhileCharging then
+		-- it aims, and doesn't turn
+		if not mark.still then
+			aimAt(self, idle, mark, ammo, to)
+		end
+		targetRot, turned = self:angleTo(targetPos), rotation
+		pass = to + 1
+	elseif mark.still then
+		targetRot = self:angleTo(targetPos)
+		for each = pass, to do
+			turned = rotation
+			local step = f32(f32(rotateSpeed * f32(deltas[each % IDLE + 1] * scale)) * potential)
+			if rotation == targetRot and step > 0 then
+				break
+			end
+			rotation = Angles.moveToward(rotation, targetRot, step)
+		end
+		pass = to + 1
+	elseif before - pass >= 1 then
 		aimAt(self, idle, mark, ammo, before)
 		aimed = self:angleTo(targetPos)
 		if arrives(self, mark, ammo, turn, from, before, self.onto, math.rad(Angles.angleDist(rotation, aimed))) then
@@ -310,7 +341,7 @@ function AimRest.catchUp(self: any, idle: Idle.Idle, from: number, to: number)
 	end
 	self.recoilOffset:trns(turned, f32(-Mathf.pow(self.curRecoil, block.recoilPow) * block.recoil))
 	unit.aimX, unit.aimY = targetPos.x, targetPos.y
-	local size = if target.hitSize ~= nil then f32(Sized.hitSize(target) / f32(1.9)) else 0
+	local size = if target.hitSize ~= nil then f32((mark.still or Sized.hitSize(target)) / f32(1.9)) else 0
 	self.wasShooting = Angles.angleDist(rotation, targetRot) < block.shootCone
 		and self:within(past, f32(self:range() + size))
 end

@@ -34,6 +34,10 @@ local OWN: { [any]: boolean } = {
 	watch = true,
 	watchKinds = true,
 	followers = true,
+	-- what a turret keeps of its rest, and its target of that (AimRest, Marks)
+	follows = true,
+	mark = true,
+	onto = true,
 }
 local function numbers(build: any): string
 	Idle.settled(build)

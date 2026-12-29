@@ -9,6 +9,11 @@
 -- processor and a shield (BaseShield) moves a unit while buildings are updated, and they tell (`lost`). A turret has to know at once when its target dies, leaves or
 -- changes its team, too, which a shot of the turret before it may bring about. Whoever does that to a unit calls `lost`. What nobody
 -- told of is noticed before the next pass (`look`).
+--
+-- A building that is a target stays where it is, so nothing is written down of one (`still`): only who follows it, to wake them when it
+-- dies, goes or changes its team.
+local Sized = require("./Sized")
+
 local Marks = {}
 
 -- Of so many passes a unit's places are kept, more than any turret rests for with a target.
@@ -23,6 +28,9 @@ Marks.SMOOTH = SMOOTH
 
 -- What a unit has in its field `mark` while turrets follow it.
 export type Mark = {
+	-- of a building its hitSize, which goes by what is on its tile: when it goes something else is there already. Of the rest only `team` and `by`
+	-- are used then
+	still: number?,
 	-- by pass % KEPT + 1
 	xs: { number },
 	ys: { number },
@@ -46,7 +54,7 @@ export type Mark = {
 -- What a building is woken with. Idle sets it.
 Marks.wake = function(_build: any) end
 
--- Has a building follow a unit, and no other. True if it did so before: then the unit's places are known from the last pass on.
+-- Has a turret follow a unit, or a building, and no other. True if it did so before: then the unit's places are known from the last pass on.
 function Marks.follow(units: { any }, build: any, unit: any): boolean
 	if build.follows == unit then
 		return true
@@ -55,6 +63,7 @@ function Marks.follow(units: { any }, build: any, unit: any): boolean
 	local mark: Mark? = unit.mark
 	if not mark then
 		mark = {
+			still = if unit.components.BuildingComp then Sized.hitSize(unit) else nil,
 			xs = {},
 			ys = {},
 			deltaXs = {},
@@ -111,7 +120,8 @@ function Marks.look(units: { any }, delta: number)
 	for i = #units, 1, -1 do
 		local unit = units[i]
 		local mark: Mark = unit.mark
-		if delta < Marks.SHORTEST or unit.dead or not unit.added or unit.team ~= mark.team then
+		local there = if mark.still then unit.tile.build == unit else unit.added
+		if delta < Marks.SHORTEST or unit.dead or not there or unit.team ~= mark.team then
 			Marks.lost(unit)
 		end
 		if #mark.by == 0 then
@@ -127,6 +137,9 @@ function Marks.note(units: { any }, pass: number, delta: number)
 	local slot, last = pass % KEPT + 1, (pass - 1) % KEPT + 1
 	for _, unit in units do
 		local mark: Mark = unit.mark
+		if mark.still then
+			continue
+		end
 		local x, y, speedX, speedY = unit.x, unit.y, unit.deltaX / delta, unit.deltaY / delta
 		local dx, dy = x - (mark.xs[last] or x), y - (mark.ys[last] or y)
 		local step = math.sqrt(dx * dx + dy * dy)

@@ -39,8 +39,8 @@ What comes of it is known until the turret has reloaded or looks for a target ag
 - Whoever reads how a turret is turned, reloaded or warmed up asks `Idle.settled` first.
 - `AimRest.on = false` keeps any more from resting so, to compare in one running round.
 - Only on a server. A client draws its turrets in each frame.
-- Only turrets with nothing of their own in their update: `METHODS` in `AimRest.luau`. Not one that is cooled just now, that is in the midst of a salvo, that
-  somebody controls, or that heals.
+- Only turrets with nothing of their own in their update: `METHODS` in `AimRest.luau`. Not one that is cooled just now, that
+  somebody controls, or that heals. One in the midst of a salvo and one that aims at a building rest since [servertick.md](servertick.md).
 
 35 updates of turrets a tick are left of 112, and 7 times a tick one makes up for 11 ticks on average.
 
@@ -118,7 +118,7 @@ Wave 40 has more units on the road than wave 60, 43 to 25. A unit that walks tak
 - **What clients draw.** A turret on a client is drawn in each frame, and turned for it, so nothing rests there.
 - **Lancers and salvos.** Of the 39 turrets still awake in a tick at wave 60, 6 are lancers that charge, 4 salvos between the shots of one round, and 3 lancers without
   a target. All of these take 0.32 ms of 9.4 with what is left of an update when they rest. A shot that waits reads how its turret is turned when it leaves
-  (`Time.run`), so each would have to ask first: 2 in 100 at best, for more that can go wrong.
+  (`Time.run`), so each would have to ask first: 2 in 100 at best, for more that can go wrong. Done since: [servertick.md](servertick.md).
 - **Where a unit is.** Each asks for its tile and floor four or five times a tick (`PosComp.floorOn`, `tileOn`). With all of it in place in both, `tower40` took 0.969 of the time in
   one run, and 0.957 and 0.959 without in two: nothing that can be told from chance.
 - **The mode itself** (`TowerDefense`, `Rounds`) isn't in the lists of the functions that take most of a tick.

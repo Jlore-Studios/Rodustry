@@ -222,27 +222,24 @@ function host.new(): World
 end
 
 -- Gives a GuiService's stand-in the size of texts that the player has chosen, "Medium" if nil. Setting its PreferredTextSize tells
--- those who listen.
+-- those who listen, and so does setting its SelectedObject.
 function host.preferring(name: string?, service: any): any
-	local changed = host.signal()
-	local preferred = { Name = name or "Medium" }
+	local changed = { PreferredTextSize = host.signal(), SelectedObject = host.signal() }
+	local values: { [string]: any } = { PreferredTextSize = { Name = name or "Medium" } }
 	function service.GetPropertyChangedSignal(_self: any, property: string): any
-		if property ~= "PreferredTextSize" then
-			error(`the test's GuiService doesn't tell of {property}`)
-		end
-		return changed
+		return changed[property] or error(`the test's GuiService doesn't tell of {property}`)
 	end
 	return setmetatable(service, {
 		__index = function(_self: any, field: string): any
-			return if field == "PreferredTextSize" then preferred else nil
+			return values[field]
 		end,
 		__newindex = function(self: any, field: string, value: any)
-			if field ~= "PreferredTextSize" then
+			if changed[field] == nil then
 				rawset(self, field, value)
 				return
 			end
-			preferred = value
-			changed:fire()
+			values[field] = value
+			changed[field]:fire()
 		end,
 	})
 end

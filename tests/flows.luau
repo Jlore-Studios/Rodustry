@@ -38,6 +38,10 @@ local OWN: { [any]: boolean } = {
 	watchKinds = true,
 	watchLess = true,
 	followers = true,
+	-- what a turret keeps of its rest, and its target of that (AimRest, Marks)
+	follows = true,
+	mark = true,
+	onto = true,
 	-- a belt's place in BeltFlow and its last question, and a gate's
 	askedSide = true,
 }

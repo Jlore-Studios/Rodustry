@@ -131,6 +131,15 @@ function HostInput.connect(self: HostInput)
 			end)
 		)
 	end
+	-- What is held as a window over the game takes the gamepad would never be let go of either.
+	table.insert(
+		connections,
+		GuiService:GetPropertyChangedSignal("SelectedObject"):Connect(function()
+			if GuiService.SelectedObject ~= nil then
+				self:release()
+			end
+		end)
+	)
 end
 
 function HostInput.disconnect(self: HostInput)
@@ -162,9 +171,15 @@ local function writing(self: HostInput): boolean
 	return scene ~= nil and scene:hasField() and (not Core.app:isMobile() or self:useKeyboard())
 end
 
--- The gamepad, if what happened is of one. A game for fingers has no pointer, and Roblox's menu has it for itself.
+-- The gamepad, if what happened is of one. A game for fingers has no pointer, and Roblox's menu has it for itself. So has a
+-- window that a game built on this one puts over it: the game's own buttons are never what Roblox has selected.
 local function gamepad(self: HostInput, kind: string): any
-	if string.sub(kind, 1, 7) ~= "Gamepad" or Core.app:isMobile() or GuiService.MenuIsOpen then
+	if
+		string.sub(kind, 1, 7) ~= "Gamepad"
+		or Core.app:isMobile()
+		or GuiService.MenuIsOpen
+		or GuiService.SelectedObject ~= nil
+	then
 		return nil
 	end
 	if self.pad == nil then
