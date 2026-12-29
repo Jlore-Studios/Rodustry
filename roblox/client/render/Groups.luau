@@ -145,7 +145,8 @@ end
 
 -- What shows an image made as the game runs: one that can be edited, or what Cells made of one.
 function Groups.contentOf(object: any): Content
-	return if type(object) == "table" then object.content else Content.fromObject(object)
+	local fixed = if type(object) == "table" then object.content else nil
+	return fixed or Content.fromObject(object)
 end
 
 -- Has a label show a look, mirrored or not.
