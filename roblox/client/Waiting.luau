@@ -4,6 +4,7 @@
 -- can have failed. Until then there is nothing to show the game by, not even its font, so this is Roblox's own.
 --
 --   Waiting.forServer(playerGui)     returns once the server is there
+--   Waiting.quietly()                the same, with nothing to see: behind a place's own menu
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -86,6 +87,12 @@ function Waiting.forServer(playerGui: Instance)
 	end
 	if gui ~= nil then
 		gui:Destroy()
+	end
+end
+
+function Waiting.quietly()
+	while ReplicatedStorage:FindFirstChild(LAST) == nil do
+		task.wait()
 	end
 end
 

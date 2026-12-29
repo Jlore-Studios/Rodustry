@@ -40,6 +40,7 @@ local Steady = require(rodustry:WaitForChild("net"):WaitForChild("Steady")) :: a
 local Store = require("@self/Store")
 local TextFilter = require("@self/TextFilter")
 local Texts = require("@self/Texts")
+local Views = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitForChild("Views")) :: any
 local Voice = require("@self/Voice")
 
 -- How often what players changed is looked at. Kept says how often it is saved.
@@ -83,6 +84,9 @@ export type Options = {
 	schematics: SchematicStore.Functions?,
 	-- Images and Instances that show the content (server/Packs). A world's own content is an option of its round.
 	packs: { Packs.Pack }?,
+	-- Whether the world is only there to be looked at, behind a menu of the place's own (docs/API.md, "A world behind a menu"): whoever may enter
+	-- sees all of it and plays no part, and it goes on without anyone who plays. Without rounds, a save and a campaign it is Rodustry's own show.
+	backdrop: boolean?,
 	-- Whether players go straight into the world, without the main menu: they don't, if nil.
 	straight: boolean?,
 	-- Which entries the main menu has, by name (Server.MENU), and the menu in the world (Server.PAUSED): all, if nil.
@@ -126,6 +130,7 @@ local OPTIONS: { [string]: string } = {
 	mostSchematics = "function",
 	schematics = "table",
 	packs = "table",
+	backdrop = "boolean",
 	straight = "boolean",
 	menu = "table",
 	paused = "table",
@@ -167,6 +172,8 @@ export type Server = typeof(setmetatable(
 		stopped: boolean,
 		-- Whether Roblox is closing the server.
 		closing: boolean,
+		-- Where a world behind a menu can be looked at. Nil if this one isn't behind any.
+		views: { any }?,
 	},
 	Running
 ))
@@ -219,7 +226,7 @@ local function check(options: Options)
 			error("Rodustry: start takes a campaign, or rounds and a save, not both", 0)
 		end
 		Campaign.check(options.campaign)
-	elseif options.rounds == nil and options.save == nil then
+	elseif options.rounds == nil and options.save == nil and options.backdrop ~= true then
 		error("Rodustry: start needs rounds, or a save to go on with, or a campaign", 0)
 	end
 	if options.most ~= nil and not (options.most >= 1 and options.most % 1 == 0) then
@@ -341,7 +348,33 @@ local function keep(self: Server)
 	end
 end
 
-local function start(options: Options): Server
+-- The rounds of a backdrop that has none of its own.
+local function show(_round: number): (Made, string?)
+	return { mode = "show" }, nil
+end
+
+-- Lets whoever may enter a backdrop in to look, whatever else the place says of them.
+local function looks(mayEnter: ((player: Player) -> (boolean, any))?): (player: Player) -> (boolean, any)
+	return function(player: Player): (boolean, any)
+		if mayEnter ~= nil then
+			local may, why = mayEnter(player)
+			if not may then
+				return false, why
+			end
+		end
+		return true, { everything = true }
+	end
+end
+
+local function start(given: Options): Server
+	local options = given
+	if given.backdrop then
+		options = table.clone(given)
+		options.straight, options.mayEnter = true, looks(given.mayEnter)
+		if given.rounds == nil and given.save == nil and given.campaign == nil then
+			options.rounds = show
+		end
+	end
 	-- As the client's launcher does: both ends name the same version, and so do the saves.
 	Version.init(Version.RODUSTRY)
 	-- Players are units of the simulation, not Roblox characters.
@@ -404,6 +437,8 @@ local function start(options: Options): Server
 	-- Before anything that a client can find: if this can't be, the place may start with something else.
 	first.world = if campaign ~= nil then campaign:begin(make) else make(first.options, first.name)
 
+	local views = if options.backdrop then first.world:views() else nil
+
 	Files.serve(os.clock)
 	local texts = Texts.new(
 		TextFilter.new(),
@@ -440,6 +475,7 @@ local function start(options: Options): Server
 			skins = if options.skins ~= nil then Skins.write(Skins.check(options.skins)) else nil,
 			robloxList = options.robloxList,
 			bannedBlocks = options.bannedBlocks,
+			views = if views ~= nil then Views.write(views) else nil,
 		}
 	)
 	local playing = Game.new({
@@ -453,6 +489,7 @@ local function start(options: Options): Server
 		name = options.name or "Rodustry",
 		most = options.most or Players.MaxPlayers,
 		mostWatchers = options.mostWatchers,
+		goesOn = options.backdrop,
 		deltas = true,
 		isAdmin = options.isAdmin,
 		mayEnter = options.mayEnter,
@@ -549,6 +586,7 @@ local function start(options: Options): Server
 		connections = {} :: { RBXScriptConnection },
 		stopped = false,
 		closing = false,
+		views = views,
 	}, Running)
 	table.insert(
 		self.connections,
@@ -728,6 +766,22 @@ function Running.letOut(self: Server, player: Player, reason: string): boolean
 	checkPlayer("letOut", player)
 	checkReason("letOut", reason)
 	return self.game:letOut(player, reason)
+end
+
+-- Has the client of a player look at another part of a world behind a menu (docs/API.md, "A world behind a menu"): a view of
+-- `world:views()` by its name, or a place of its own, "x,y,width,height" in tiles. Returns whether there is such a view. A client loads the
+-- game once it is told for the first time, so they needn't be in the world. This never yields.
+function Running.look(self: Server, player: Player, view: string): boolean
+	checkPlayer("look", player)
+	if type(view) ~= "string" then
+		error("Rodustry: look takes the view as a text", 2)
+	elseif self.views == nil then
+		error("Rodustry: look is for a server with the option backdrop", 2)
+	elseif player.Parent == nil or Views.find(self.views, view) == nil then
+		return false
+	end
+	player:SetAttribute(Views.LOOK, view)
+	return true
 end
 
 -- Has a player who is in the world watch from now on, as mayEnter can have them enter (docs/API.md, "Who watches"), or play again,

@@ -7,6 +7,7 @@
 --   app:addListener(Launcher.new(stage, screen, provider, place, later))     provider: host/HostNet, the way to the server
 --                                                                            place: the way in and out (Place)
 --                                                                            later: the maps (Later)
+--                                                                            backdrop: nil, or what has the game as a picture (Backdrop)
 --
 -- What differs from upstream's setup():
 --   - Interface.prepare() has done what waits for the server's files: the settings, the texts and the atlas.
@@ -22,6 +23,7 @@
 --     button to upstream's Discord server, and the About dialog has its credits only.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Backdrop = require("./Backdrop")
 local Breaks = require("./Breaks")
 local Fitting = require("./Fitting")
 local HostNet = require("./host/HostNet")
@@ -122,11 +124,13 @@ function Launcher.new(
 	screen: Screen.Screen,
 	provider: HostNet.HostNet,
 	place: Place.Place,
-	later: Later.Later
+	later: Later.Later,
+	backdrop: Backdrop.Backdrop?
 ): Launcher
 	local self: any = setmetatable({}, Launcher)
 	ApplicationCore.construct(self)
 	self.stage, self.screen, self.provider, self.place, self.later = stage, screen, provider, place, later
+	self.backdrop = backdrop
 	self.finished, self.written = false, false
 	-- Whether all of the content is there: its init() makes the last of it.
 	self.content = false
@@ -353,7 +357,11 @@ function Launcher.setup(self: Launcher)
 	end
 	add("logic", Logic.new())
 	add("control", Control.new())
+	local backdrop: Backdrop.Backdrop? = self.backdrop
 	add("renderer", Renderer.new(), nil, function()
+		if backdrop ~= nil then
+			backdrop:update(Core.graphics:getDeltaTime())
+		end
 		stage:game()
 	end)
 	local ui = UI.new()
@@ -364,6 +372,12 @@ function Launcher.setup(self: Launcher)
 	add("ui", ui, function(run)
 		screen:into(run)
 	end, function()
+		if backdrop ~= nil then
+			-- There is an interface, for much of the game asks it, but nobody sees it.
+			self.provider:update()
+			self.place:update()
+			return
+		end
 		screen:turn(function()
 			WayOut.give()
 			Fitting.fit()
@@ -466,13 +480,15 @@ function Launcher.update(self: Launcher)
 		local shows = written and not self.written
 		self.written = written
 		local began = os.clock()
-		self.screen:frame(function()
-			-- What the glow's clear color does upstream.
-			Draw.color(Color.black)
-			Fill.crect(0, 0, Core.graphics:getWidth(), Core.graphics:getHeight())
-			Draw.color()
-			self.loader:draw()
-		end, true)
+		if self.backdrop == nil then
+			self.screen:frame(function()
+				-- What the glow's clear color does upstream.
+				Draw.color(Color.black)
+				Fill.crect(0, 0, Core.graphics:getWidth(), Core.graphics:getHeight())
+				Draw.color()
+				self.loader:draw()
+			end, true)
+		end
 		-- Core.assets:update(1000 / LOADING_FPS), but for the clock: the game's own stands still while a frame runs.
 		local before = os.clock()
 		local most = math.max(1 / LOADING_FPS, (before - began) * LOADS)

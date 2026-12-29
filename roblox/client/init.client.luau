@@ -10,6 +10,16 @@ local RunService = game:GetService("RunService")
 local StarterGui = game:GetService("StarterGui")
 local TextChatService = game:GetService("TextChatService")
 
+-- Behind a menu of the place's own, what else is on the screen is the place's to say, and nothing is loaded before the place says
+-- where to look. The rest of what this needs takes seconds.
+local Backdrop = require("@self/Backdrop")
+local behind = Backdrop.isOn(script)
+local sheet: Frame? = nil
+if behind then
+	sheet = Backdrop.cover(Players.LocalPlayer:WaitForChild("PlayerGui"), script)
+	Backdrop.awaits(Players.LocalPlayer)
+end
+
 local Arriving = require("@self/Arriving")
 local Assets = require("@self/render/Assets")
 local WorldView = require("@self/render/WorldView")
@@ -95,24 +105,26 @@ local Wholes = require(view:WaitForChild("Wholes")) :: any
 
 print(`Rodustry client, built on Mindustry {Rodustry.upstream.MINDUSTRY_TAG} by Anuke and contributors`)
 
--- The game has its own list of players (Tab), and no characters, tools or emotes.
-for _, part in
-	{
-		Enum.CoreGuiType.PlayerList,
-		Enum.CoreGuiType.Backpack,
-		Enum.CoreGuiType.EmotesMenu,
-		Enum.CoreGuiType.Health,
-	}
-do
-	StarterGui:SetCoreGuiEnabled(part, false)
+if not behind then
+	-- The game has its own list of players (Tab), and no characters, tools or emotes.
+	for _, part in
+		{
+			Enum.CoreGuiType.PlayerList,
+			Enum.CoreGuiType.Backpack,
+			Enum.CoreGuiType.EmotesMenu,
+			Enum.CoreGuiType.Health,
+		}
+	do
+		StarterGui:SetCoreGuiEnabled(part, false)
+	end
+	-- Nor the stick and the jump button of a phone, which would lie over the game's own buttons.
+	GuiService.TouchControlsEnabled = false
 end
--- Nor the stick and the jump button of a phone, which would lie over the game's own buttons.
-GuiService.TouchControlsEnabled = false
 
 -- Players talk in Roblox's chat window, as its rules want: the game's own chat has the server's messages, and commands. It
 -- stands at the left's middle, since the wave is told at the top and the game's chat at the bottom.
 local window = TextChatService:FindFirstChildOfClass("ChatWindowConfiguration")
-if window ~= nil then
+if window ~= nil and not behind then
 	window.VerticalAlignment = Enum.VerticalAlignment.Center
 end
 
@@ -130,7 +142,11 @@ end
 
 -- Nothing is asked of the server before: Roblox would warn of a wait without an end after five seconds, and a world can
 -- take longer.
-Waiting.forServer(playerGui)
+if behind then
+	Waiting.quietly()
+else
+	Waiting.forServer(playerGui)
+end
 local packs = Packs.new(stage.assets)
 local function getPacks()
 	task.spawn(function()
@@ -182,6 +198,7 @@ end
 local screen = Screen.new(stage.assets, playerGui, stage.images)
 TextSize.follow(playerGui, workspace)
 Interface.prepare(stage.assets:get(OwnName.SPRITE))
+local backdrop: Backdrop.Backdrop? = nil
 BlockRenderer.joins, BlockRenderer.later = true, true
 -- An indicator is four degrees wide where it stands.
 OverlayRenderer.apart = 2
@@ -272,6 +289,14 @@ end, {
 	end,
 })
 provider = HostNet.new(link :: any)
+if sheet ~= nil then
+	local picture = Backdrop.new(Players.LocalPlayer, link:said().views, sheet)
+	picture:prepare()
+	app.over = function()
+		picture:over()
+	end
+	backdrop = picture
+end
 local styles = NameStyles.read(link:said().nameStyles or "")
 stage.nameStyles = styles
 local skins = link:said().skins
@@ -293,9 +318,13 @@ PlayerListFragment.knownOf = function(user: any): any
 	return friends:known(user)
 end
 PlayerListFragment.statsOf = PlayerStats.ofUser
-ChatNames.show(TextChatService, styles)
-WatchPad.listen()
-app:addListener(Launcher.new(stage, screen, provider, Place.new(link:said(), provider), Later.new(files, own)))
+if not behind then
+	ChatNames.show(TextChatService, styles)
+	WatchPad.listen()
+end
+app:addListener(
+	Launcher.new(stage, screen, provider, Place.new(link:said(), provider), Later.new(files, own), backdrop)
+)
 app.recover = function()
 	stage:recover()
 	screen:recover()

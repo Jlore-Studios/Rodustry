@@ -9,6 +9,8 @@ local HexConfig = require("../core/modes/HexConfig")
 local HexPvp = require("../core/modes/HexPvp")
 local ModeEvents = require("../core/modes/ModeEvents")
 local ModeServer = require("../core/modes/ModeServer")
+local Show = require("../core/modes/Show")
+local ShowConfig = require("../core/modes/ShowConfig")
 local Team = require("../core/game/Team")
 local TowerConfig = require("../core/modes/TowerConfig")
 local TowerDefense = require("../core/modes/TowerDefense")
@@ -61,6 +63,8 @@ export type Status = {
 
 -- A hex: its middle tile, and the team that holds it.
 export type Hex = { x: number, y: number, team: string }
+
+export type View = Show.View
 
 export type Round = {
 	name: string,
@@ -152,7 +156,7 @@ end
 --#endregion
 
 function Rounds.isPreset(name: any): boolean
-	return name == HexPvp.name or name == TowerDefense.name
+	return name == HexPvp.name or name == TowerDefense.name or name == Show.name
 end
 
 -- Puts a preset on the server there is now. In each round, before its map is made, loadPacks brings the content that the
@@ -171,6 +175,11 @@ function Rounds.new(options: any, loadPacks: (planet: string) -> (), setRules: (
 			mode:stop()
 			fail(`the hexes make a map of {mode.grid.size} tiles a side, and {Files.MAX_SIZE} is the most`)
 		end
+	elseif name == Show.name then
+		if options.maps ~= nil then
+			fail(`"{name}" makes its own map`)
+		end
+		mode = Show.new(Vars.logic, configOf(ShowConfig, options.config))
 	else
 		local config = configOf(TowerConfig, options.config)
 		mode = TowerDefense.new(Vars.logic, config, checkMaps(options.maps or TowerMaps))
@@ -191,7 +200,7 @@ end
 local function whichOf(round: Round, which: any): number?
 	if which == nil then
 		return nil
-	elseif round.name == HexPvp.name then
+	elseif round.name ~= TowerDefense.name then
 		number("a round's seed", which, -2147483648, 2147483647)
 		return which
 	end
@@ -301,7 +310,7 @@ function Rounds.status(round: Round): Status
 	}
 	if round.name == HexPvp.name then
 		status.left = math.max(mode.config.roundTicks - mode.elapsed, 0)
-	else
+	elseif round.name == TowerDefense.name then
 		status.map = mode:map().name
 		status.cleared = mode.cleared
 	end
@@ -319,6 +328,11 @@ function Rounds.hexes(round: Round): { Hex }
 		end
 	end
 	return table.freeze(out)
+end
+
+-- Where each scene of a "show" is to be seen.
+function Rounds.views(round: Round): { View }
+	return if round.name == Show.name then round.mode:views() else table.freeze({})
 end
 
 -- Why a vote can't be called or cast, as BuildGuard says it, in words.
@@ -422,6 +436,18 @@ function Rounds.write(round: Round, out: any)
 			out:str(entry.uuid)
 			out:i(entry.team.id)
 			out:d(entry.fell or -1)
+		end
+		return
+	elseif round.name == Show.name then
+		writeRand(out, mode.rand)
+		out:d(mode.kept)
+		for _, wave in mode.waves do
+			out:d(wave.next)
+			out:i(wave.turn)
+			for _, one in wave.living do
+				out:i(one.unit.id)
+				out:d(one.born)
+			end
 		end
 		return
 	end

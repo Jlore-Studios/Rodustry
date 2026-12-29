@@ -352,6 +352,40 @@ return keep({ Vars, Core }, {
 		end)
 	end,
 
+	["a place shows its newest marks, and each kind has its own room"] = function()
+		inWorld(function()
+			Groups.draw:clear()
+			local plain = Core.atlas:find("plain")
+			for turn = 1, 12 do
+				Effect.decal(plain, 25 + turn, 30, turn)
+			end
+			local turns = {}
+			for _, mark in Groups.draw do
+				table.insert(turns, mark.rotation)
+			end
+			table.sort(turns)
+			assert.equal(turns, { 4, 5, 6, 7, 8, 9, 10, 11, 12 })
+			-- Next to it is another place, and a scorch takes none of theirs.
+			Effect.decal(plain, 49, 30, 13)
+			local scorch = setmetatable({ name = "scorch-3-0" }, { __index = plain })
+			Effect.decal(scorch, 26, 30, 14)
+			assert.equal(Groups.draw:size(), 11)
+			Effect.decal(scorch, 40, 40, 15)
+			assert.equal(Groups.draw:size(), 11)
+			-- One that is gone already isn't taken for another that its place in the pool has now.
+			for _, mark in Groups.draw:copy() do
+				mark:remove()
+			end
+			Groups.update()
+			for turn = 1, 4 do
+				Effect.decal(plain, 24 * turn, 100, turn)
+			end
+			Effect.decal(plain, 30, 30, 1)
+			assert.equal(Groups.draw:size(), 5)
+			Groups.draw:clear()
+		end)
+	end,
+
 	["shakes fall off with the distance from the camera as Java's do"] = function()
 		inWorld(function()
 			local got: { number } = {}

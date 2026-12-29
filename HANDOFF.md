@@ -31,6 +31,10 @@ Part 1 is complete:
   60 ticks a second.
 - M17: the bench (`bench/README.md`), native code where it helps, and its check in CI.
 
+- **A world behind a menu** (2026-12-29, after v0.1.6): the mode `"show"`, four battles that go on by themselves (`src/core/modes/Show.luau`, `ShowScenes.luau`,
+  `ShowConfig.luau`), the server's option `backdrop` with `server:look`, and a client that only shows the world (`roblox/client/Backdrop.luau`).
+  A tick of all four takes 8 ms under Lune on the laptop.
+
 ## Next
 
 1. **60 frames a second for a player**, the owner's goal. In Roblox Studio on a good laptop, viewport 911x416, on 2026-12-24. The first

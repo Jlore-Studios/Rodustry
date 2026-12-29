@@ -580,6 +580,31 @@ return keep({ Core, Vars }, {
 		end
 	end),
 
+	["a show plays by itself, says where to look, and has nobody in it"] = closing(function()
+		local function after(seed: number): string
+			local world = Api.createWorld({ mode = "show", seed = seed } :: any)
+			table.insert(open, world)
+			local round = world:status().round
+			assert.equal({ round.mode, round.number, round.running }, { "show", 1, true } :: any)
+			local names = {}
+			for i, view in world:views() do
+				names[i] = view.name
+				assert.truthy(view.x - view.width / 2 > 0 and view.y - view.height / 2 > 0, view.name)
+			end
+			assert.equal(names, { "campaign", "survival", "hex", "towers" })
+			world:step(120)
+			assert.equal(world:hexes(), {})
+			local hash = world:hash()
+			world:close()
+			table.clear(open)
+			return hash
+		end
+		local first = after(5)
+		assert.equal(after(5), first)
+		assert.truthy(after(6) ~= first, "another seed is the same show")
+		assert.equal(towers():views(), {})
+	end),
+
 	["the hash sees what the mode keeps"] = closing(function()
 		local world = towers()
 		world:join({ id = "a", name = "A" })
@@ -639,7 +664,9 @@ return keep({ Core, Vars }, {
 			{ { mode = "towerDefense", round = "x" }, `no map "x"` },
 			{ { mode = "towerDefense", maps = {} }, "maps is a list of one map or more" },
 			{ { mode = "towerDefense", maps = { field("A"), field("A") } }, `two maps are called "A"` },
-			{ { mode = "sandbox", config = {} }, `config is for "hexPvp" and "towerDefense"` },
+			{ { mode = "sandbox", config = {} }, `config is for "hexPvp", "towerDefense" and "show"` },
+			{ { mode = "show", maps = { field("A") } }, `"show" makes its own map` },
+			{ { mode = "show", config = { nonsense = 1 } }, `config has no "nonsense"` },
 			{ { mode = "hexpvp" }, `no mode "hexpvp"` },
 		}
 		local bad = field("A")

@@ -242,6 +242,63 @@ return {
 		assert.equal(levels:place(-500, 500, 0, 0, 0), 2)
 	end,
 
+	["what lies on the ground piles up in a few levels, in order, and the rest is over all of it"] = function()
+		local levels = Levels.new(8, 4, true)
+		levels:clear()
+		local floor = levels:over(nil, "floor")
+		local before = floor
+		for _ = 1, 200 do
+			local level = levels:put(20, 20, 10, 10, Levels.FINE)
+			assert.truthy(level > before + 1 / 100, "two in one plane")
+			before = level
+		end
+		assert.truthy(before < floor + 7, `200 of them took {before - floor} levels`)
+		assert.equal(levels:put(200, 200, 4, 4, Levels.FINE), floor + 1 / 32)
+		assert.truthy(levels:put(20, 20, 4, 4) >= before + 1)
+		assert.truthy(levels:over(nil, "walls") >= before + 2)
+		levels:clear()
+		assert.equal(levels:put(200, 200, 4, 4) % 1, 0)
+		-- One over everything has a level, however little it needs.
+		assert.equal(levels:put(0, 0, 4000, 4000, Levels.FINE) % 1, 0)
+	end,
+
+	["images below the blocks lie close on each other, and what isn't an image keeps its level"] = function()
+		local function highest(ground: number?): { number }
+			local list, backend = drawn.setup(), newBackend()
+			local sprites = SpriteFrame.new(backend, { ground = ground })
+			frame(list, sprites, function()
+				Draw.z(100)
+				Draw.rect("plain", 20, 30, 16, 16)
+			end)
+			frame(list, sprites, function()
+				Draw.z(1)
+				Draw.rect("plain", 20, 30, 16, 16)
+				Draw.z(10)
+				for _ = 1, 64 do
+					Draw.rect("wide", 20, 30, 16, 16, 45)
+				end
+				-- A white shape is a part without an image.
+				Fill.rect(20, 30, 8, 8)
+				Draw.rect("plain", 20, 30, 8, 8)
+				Draw.z(30)
+				Draw.rect("plain", 20, 30, 8, 8)
+				Draw.rect("plain", 20, 30, 8, 8)
+			end)
+			local levels = {}
+			for _, sprite in backend.visible() do
+				table.insert(levels, sprite.level)
+			end
+			table.sort(levels)
+			assert.equal(#levels, 69)
+			sprites:destroy()
+			cleanup()
+			return { levels[1], levels[65], levels[66], levels[67], levels[68], levels[69] }
+		end
+		assert.equal(highest(nil), { 1, 65, 66, 67, 68, 69 })
+		local fine = 1 / 32
+		assert.equal(highest(30), { fine, 65 * fine, 1 + 65 * fine, 1 + 66 * fine, 2 + 66 * fine, 3 + 66 * fine })
+	end,
+
 	["a draw list's sprites and lines show where they are drawn, in color"] = function()
 		local list, sprites, backend = setup()
 		frame(list, sprites, function()

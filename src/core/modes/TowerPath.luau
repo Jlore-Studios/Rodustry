@@ -83,10 +83,23 @@ function TowerPath.nearest(
 	return best, bestDst
 end
 
--- Whether a tile is on the path, which reaches this many tiles to each side of its middle line.
+-- Whether a tile is on the path, which reaches this many tiles to each side of its middle line, and as many past each corner and both
+-- ends: they are square. Every run goes along the tiles' rows or their columns.
 function TowerPath.covers(self: TowerPath, x: number, y: number, reach: number): boolean
-	local _, dst = self:nearest(x * tilesize, y * tilesize, 0, self.length)
-	return dst <= (reach + 0.5) * tilesize
+	local xs, ys = self.xs, self.ys
+	local left, right = (x - reach - 0.5) * tilesize, (x + reach + 0.5) * tilesize
+	local bottom, top = (y - reach - 0.5) * tilesize, (y + reach + 0.5) * tilesize
+	for i = 1, #xs - 1 do
+		if
+			math.max(xs[i], xs[i + 1]) >= left
+			and math.min(xs[i], xs[i + 1]) <= right
+			and math.max(ys[i], ys[i + 1]) >= bottom
+			and math.min(ys[i], ys[i + 1]) <= top
+		then
+			return true
+		end
+	end
+	return false
 end
 
 return TowerPath

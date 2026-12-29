@@ -10,15 +10,27 @@
 --
 -- A message is plain data: texts, numbers, booleans, buffers, and tables of them. Roblox copies each on its way, so neither side
 -- ever holds anything of the other's. Players are their user ids.
+--
+-- The game is loaded at once, which takes a server some seconds, so that it is there by the time that the place starts it. With the attribute
+-- RodustryLater on this script, by the place's project, it is loaded only as the place does: for one that may never need it.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local ServerStorage = game:GetService("ServerStorage")
 
-local Rodustry = require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("api")) :: any
-local Server = require(ServerScriptService:WaitForChild("RodustryServer")) :: any
+local Server: any = nil
 
-print(`Rodustry server, built on Mindustry {Rodustry.upstream.MINDUSTRY_TAG} by Anuke and contributors`)
+local function load()
+	if Server == nil then
+		local Rodustry = require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("api")) :: any
+		Server = require(ServerScriptService:WaitForChild("RodustryServer")) :: any
+		print(`Rodustry server, built on Mindustry {Rodustry.upstream.MINDUSTRY_TAG} by Anuke and contributors`)
+	end
+end
+
+if script:GetAttribute("RodustryLater") ~= true then
+	load()
+end
 
 local FOLDER = "RodustryMessages"
 -- What the place may answer. Each is about a player, but for "round": what the round of a number is, as start's `rounds` says.
@@ -148,6 +160,7 @@ end
 -- Server.start by a message: its options, but for what isn't data.
 local function start(said: any)
 	check(said)
+	load()
 	local options = table.clone(said)
 	options.playlist, options.admins, options.leaves, options.questions = nil, nil, nil, nil
 
@@ -256,6 +269,10 @@ local ANSWERS: { [string]: (...any) -> ...any } = {
 			return false, "they left"
 		end
 		return at:watch(player, how)
+	end,
+	look = function(id: unknown, view: string): boolean
+		local at, player = running(), playerOf(id)
+		return player ~= nil and at:look(player, view)
 	end,
 	say = function(id: unknown, text: string): boolean
 		local at, player = running(), playerOf(id)

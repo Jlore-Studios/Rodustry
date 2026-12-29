@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/Effect.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a listener takes effects as events.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a listener takes effects as events, and a place has only so many marks.
 
 -- A visual effect: a puff of smoke, a muzzle flash. An Effect is not content: ContentData.loadEffects builds each
 -- one from the dump (src/core/content/data/effect.luau) into Fx's fields (Fx.none, Fx.hitBulletSmall), giving each
@@ -24,6 +24,9 @@
 --     (docs/PLAN.md, M14). It sees every effect created, wherever the camera is. What an effect draws from Mathf's
 --     generator only when it is seen (a decal's sprite) comes from a generator of its own, so listening never changes
 --     the world. A client that plays an event calls create on the same effect.
+--   - A place on the ground shows so many marks at a time (PLACE), and one more takes the oldest's. Upstream has no such limit: where enemies
+--     die for minutes on one lane, 1,500 scorches lay on each other, a black strip that costs as much as a base. Only what is seen
+--     changes: a listener hears of all of them, and each is made as before.
 --   - Effect.all has the dump's effects first (ContentData.loadEffects), then those the units' inits and packs make.
 local Angles = require("../arc/math/Angles")
 local Color = require("../arc/graphics/Color")
@@ -318,6 +321,29 @@ local function showsDecals(): boolean
 	return not headless() or (listener ~= nil and listener.decal ~= nil)
 end
 
+-- A place is this many units wide and high, and shows this many scorches, and this many wrecks and rubble.
+local PLACE = 24
+local SCORCHES, REMAINS = 1, 9
+-- Its marks, each with its id then: one that is gone may be another by now (EntityProcess's pools).
+type Place = { at: number, marks: { any }, ids: { number } }
+local places: { [number]: Place } = {}
+
+-- Has the oldest mark of a place make room for a new one.
+local function crowd(mark: any, x: number, y: number, scorch: boolean)
+	local key = (math.floor(x / PLACE) * 65536 + math.floor(y / PLACE)) * 2 + (if scorch then 1 else 0)
+	local place = places[key]
+	if place == nil then
+		place = { at = 0, marks = {}, ids = {} }
+		places[key] = place
+	end
+	local at = place.at % (if scorch then SCORCHES else REMAINS) + 1
+	local oldest = place.marks[at]
+	if oldest ~= nil and oldest.id == place.ids[at] and oldest.added then
+		oldest:remove()
+	end
+	place.at, place.marks[at], place.ids[at] = at, mark, mark.id
+end
+
 -- decal(region, x, y, rotation) and decal(region, x, y, rotation, lifetime, color).
 function Effect.decal(region: any, x: number, y: number, rotation: number, lifetimeArg: number?, colorArg: any?)
 	if not showsDecals() or region == nil then
@@ -347,6 +373,7 @@ function Effect.decal(region: any, x: number, y: number, rotation: number, lifet
 		decal.color:set(color)
 		decal.region = region
 		decal:add()
+		crowd(decal, x, y, string.sub(region.name or "", 1, 7) == "scorch-")
 	end
 end
 

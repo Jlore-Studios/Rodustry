@@ -22,6 +22,10 @@
 -- a frame together is bounded: one that goes up has at most NEW_ROOM levels with those before it, and one that stays where it is ALL_ROOM, or
 -- what is free up to CEILING, if that is more. For what will lie above it, each takes what did in the last frame.
 --
+-- Images that lie on the ground take a small part of a level each (FINE). Burn marks pile up by the hundred where enemies die, and each
+-- item on a full belt lies on the next. With a level each, the walls of a picture stood clear of the floor they stand on, and
+-- the turrets went up and down with each gap in the row of items.
+--
 -- Steady ones also give each sprite the level that one of its size had in its place in the last frame, if that isn't much too high: else one
 -- more thing that comes into view has all that is over it in a row go up by one, and down again after it. That is asked of
 -- each, so only while what the frames show moves, and for AFTER more. And they don't once a frame reaches above CEILING: it could add up too.
@@ -48,6 +52,9 @@ local NEW_ROOM, ALL_ROOM, CEILING = 24, 64, 160
 local LONG, SPARE = 120, 8
 -- How many levels too high a steady sprite may stay, and for how many frames after the camera stood still.
 local LOOSE, AFTER = 8, 30
+-- The part of a level that an image on the ground is over the next, for put(): 0.001 studs. Decals keep to their order at a third of that
+-- (docs/lanes/ui.md). Something else needs a whole level to be seen over an image.
+Levels.FINE = 1 / 32
 
 -- The levels that over() gave for one key, in turn: how many in this frame, and for each the most that was needed since when.
 -- before: how many there were in the frame before this one.
@@ -273,7 +280,7 @@ local function kept(self: Levels, x: number, y: number, halfX: number, halfY: nu
 end
 
 -- place, of the box that a sprite is within, however it is turned: halfX to either side of x, and halfY of y. tall: so many levels
--- on top of each other, for several sprites that are placed as one, of which it gives the lowest.
+-- on top of each other, for several sprites that are placed as one, of which it gives the lowest. Or FINE, for a part of one.
 function Levels.put(self: Levels, x: number, y: number, halfX: number, halfY: number, tall: number?): number
 	local rise = tall or 1
 	local cell, shift = self.cell, self.shift
@@ -291,7 +298,7 @@ function Levels.put(self: Levels, x: number, y: number, halfX: number, halfY: nu
 
 	local count = (right - left + 1) * (up - bottom + 1)
 	if count > MOST_CELLS then
-		return self:over(rise)
+		return self:over(math.max(rise, 1))
 	end
 
 	local under = self.under
@@ -397,7 +404,7 @@ function Levels.put(self: Levels, x: number, y: number, halfX: number, halfY: nu
 	if level > self.top then
 		self.top = level
 	end
-	return level - rise + 1
+	return if rise < 1 then level else level - rise + 1
 end
 
 return Levels

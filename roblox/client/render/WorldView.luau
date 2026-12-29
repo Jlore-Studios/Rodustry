@@ -34,6 +34,7 @@ local Whites = require("./Whites")
 local rodustry = ReplicatedStorage:WaitForChild("Rodustry")
 local core = rodustry:WaitForChild("core")
 local CacheLayer = require(core:WaitForChild("graphics"):WaitForChild("CacheLayer")) :: any
+local Layer = require(core:WaitForChild("graphics"):WaitForChild("Layer")) :: any
 local Core = require(core:WaitForChild("arc"):WaitForChild("Core")) :: any
 local HostFonts = require(rodustry:WaitForChild("view"):WaitForChild("HostFonts")) :: any
 local Shaders = require(core:WaitForChild("graphics"):WaitForChild("Shaders")) :: any
@@ -257,6 +258,7 @@ function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ()
 	self.sprites = SpriteFrame.new(self.backend, {
 		find = HostFonts.find,
 		shift = HALF_TILE,
+		ground = Layer.block,
 		cropped = WorldView.cropped(assets),
 		skinned = WorldView.skins(assets),
 		nameColor = WorldView.nameColors(assets),
