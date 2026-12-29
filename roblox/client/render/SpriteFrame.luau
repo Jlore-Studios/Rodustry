@@ -3110,8 +3110,8 @@ function run(self: SpriteFrame, list: any, left: number, bottom: number, right: 
 	local quicks = self.quick
 	-- Whether a sprite is shown just where it is drawn, as nearly all of the world's are.
 	local plain, changed = false, true
-	-- Of the frame's own list, until its marks are done.
-	local marks = self.marks
+	-- Of the frame's own list. A step between draws has the layer that was last set, which may be the frame before's.
+	local marks, fine = self.marks, false
 	self.marks = nil
 	for i = 0, list.count - 1 do
 		if rest ~= nil and i % REST == REST - 1 then
@@ -3123,14 +3123,9 @@ function run(self: SpriteFrame, list: any, left: number, bottom: number, right: 
 		local r = commands[i + 1]
 		local at = r * STRIDE
 		local kind = readu8(data, at)
-		if marks ~= nil then
-			local layer = readf32(data, at + 4)
-			if layer >= marks then
-				levels:fine(layer == marks)
-				if layer > marks then
-					marks = nil
-				end
-			end
+		if marks ~= nil and fine ~= (kind == SPRITE and readf32(data, at + 4) == marks) then
+			fine = not fine
+			levels:fine(fine)
 		end
 		if owners ~= nil then
 			self.owner = owners[r + 1]

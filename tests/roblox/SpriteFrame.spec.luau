@@ -268,7 +268,13 @@ return {
 		local function highest(marks: number?): (number, number)
 			local list, backend = drawn.setup(), newBackend()
 			local sprites = SpriteFrame.new(backend, { marks = marks })
+			-- The next frame's first step, as the world's has one, is of the layer this one ends on.
 			frame(list, sprites, function()
+				Draw.z(100)
+				Draw.rect("plain", 20, 30, 16, 16)
+			end)
+			frame(list, sprites, function()
+				Draw.proj(Core.camera)
 				Draw.z(1)
 				Draw.rect("plain", 20, 30, 16, 16)
 				Draw.z(10)
