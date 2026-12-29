@@ -50,12 +50,24 @@ By the sampler (`sh bench/native-falls.sh hex 160 spent`), after the above, ms a
 | power | 0.4 | 0.2 |
 | players and clients | 0.3 | 0.15 |
 
-What is left is work that has to be done, spread thin.
+`hex15`, a round that was really played, takes 8.3 there: `Ranks.update` 2.8, of which `CommandAI` 1.7 (its searches for ways 0.46), the buildings 3.2, of which belts 0.8 and the walk over
+those that rest 0.41 ([walk.md](walk.md) has tried three ways round that), clients 0.33, statistics 0.34, pushing 0.32. Few of its turrets aim at buildings, so it hardly gained.
+
+In Tower Defense at wave 100, made the same way as `tower60`, a step is 6.7: units 1.8, buildings 1.8, pushing 0.63, bullets 0.47, statistics 0.42. The largest function by itself has 6 in 100.
+
+**Not found again: the 11.7 to 12.3 ms of Tower Defense late in a round** that this lane was given. `tower60` takes 4.9 to 5.6 in this container and wave 100 takes 7.8, in the same way of
+running in which `hex` takes 17 to 19. So either that was another scene or an older `main`. Whoever has it should say which, for what is behind it may not be in any scene here.
+
+What is left is work that has to be done, spread thin: nothing that was found is worth 5 in 100 of any of these.
 
 ## Tried and left out
 
 - **A circle kept for each unit in which no enemy's building is**, so that it needn't look for one again while it is within. `hex` took 1.000 and 0.995 of the time, and 1.036 with the bombers' look in it too: to find
   the circle costs what it saves.
+
+- **`updateTeamStats` passes over teams that never had anything.** It goes over all 256 in each step. With a flag on each team that is set while there is nothing to clear, the function alone took 0.12 to 0.16 ms
+  for 0.20 in `tower60`, 0.08 to 0.09 for 0.12 in `hex15`, and 0.20 to 0.23 for 0.27 in `hex`. `bench/pair`, two runs each: `tower60` 0.998 and 0.974, `tower40` 0.976 and 0.990, `hex15` 0.977 and 1.005,
+  `hex` 0.982 and 0.963, same hashes. That is 1 or 2 in 100 for a flag that five places have to keep right, so not on the night of a launch. It is the first thing to take up after it.
 
 ## Looked at, and too small for a launch
 
