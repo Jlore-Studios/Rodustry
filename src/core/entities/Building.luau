@@ -21,6 +21,7 @@ local TimerComp = require("./comp/TimerComp")
 local BuildingComp = require("./comp/BuildingComp")
 local Idle = require("./Idle")
 local Interval = require("../arc/util/Interval")
+local Marks = require("./Marks")
 local Seq = require("../arc/struct/Seq")
 
 local Building = {}
@@ -418,6 +419,8 @@ function Building.add(entity: any)
 end
 
 function Building.remove(entity: any)
+	-- before that: a wall is never added
+	Marks.lost(entity)
 	if not entity.added then
 		return
 	end

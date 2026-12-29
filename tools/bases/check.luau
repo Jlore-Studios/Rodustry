@@ -35,6 +35,7 @@ local OUTSIDE = {
 	openers = true,
 	-- what a turret keeps of its rest (AimRest.luau)
 	follows = true,
+	mark = true,
 	onto = true,
 }
 
