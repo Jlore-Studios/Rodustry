@@ -258,7 +258,7 @@ function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ()
 	self.sprites = SpriteFrame.new(self.backend, {
 		find = HostFonts.find,
 		shift = HALF_TILE,
-		marks = Layer.scorch,
+		ground = Layer.block,
 		cropped = WorldView.cropped(assets),
 		skinned = WorldView.skins(assets),
 		nameColor = WorldView.nameColors(assets),
