@@ -1,10 +1,11 @@
 # Handoff
 
-Where the port stands on 2026-12-27 (UTC). Every session reads this first. The coordinator keeps it current; a lane writes in
+Where the port stands on 2026-12-29 (UTC). Every session reads this first. The coordinator keeps it current; a lane writes in
 `docs/lanes/` ([docs/LANES.md](docs/LANES.md)).
 
-**Part 1 is complete** by docs/PLAN.md's list, and released. The latest release is `v0.1.5`, on 48a9d1c10 (2026-12-27): v0.1.4
-(large crowds and sectors, walls along Tower Defense's path) with an option for blocks that a server has nowhere. What shows that
+**Part 1 is complete** by docs/PLAN.md's list, and released. The latest release is `v0.1.6`, on fa9daceb3 (2026-12-29): v0.1.5
+with skins for units and turrets as an option, turrets that rest while they aim at buildings, and a gamepad that leaves the
+game alone while a menu has it. What shows that
 Part 1 is complete:
 
 - No file is `todo` or `partial`: 1,105 tested, 34 ported (upstream's own tests, and interfaces and small classes), 39
