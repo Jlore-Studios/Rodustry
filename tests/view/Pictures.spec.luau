@@ -8,9 +8,11 @@ local Color: any = require("../../src/core/arc/graphics/Color")
 local Core: any = require("../../src/core/arc/Core")
 local Draw: any = require("../../src/core/arc/graphics/g2d/Draw")
 local DrawList: any = require("../../src/view/DrawList")
+local Paints = require("../../src/view/Paints")
 local Pictures: any = require("../../src/view/Pictures")
 local Rand = require("../../src/core/arc/math/Rand")
 local Team: any = require("../../src/core/game/Team")
+local Texture: any = require("../../src/core/arc/graphics/Texture")
 local Time: any = require("../../src/core/arc/util/Time")
 local Vars: any = require("../../src/core/Vars")
 local assert = require("../assert")
@@ -175,6 +177,53 @@ local function world(run: (rigs: Rigs) -> ())
 end
 
 return keep({ Core, Vars, DrawList, Draw }, {
+	["a unit in a painted skin looks the same kept and drawn, as more of its sprites are painted"] = function()
+		world(function(rigs)
+			local rand: any = Rand.new(8)
+			local pictured, seen = 0, 0
+			for _, kind in Vars.content:units() do
+				if kind.internal then
+					continue
+				end
+				local known: { [any]: any }, ready = {}, false
+				local paint: any = {
+					version = 0,
+					of = setmetatable({}, {
+						__index = function(_: any, texture: any): any
+							if not ready or not Paints.takes(texture.name) then
+								return false
+							end
+							known[texture] = known[texture]
+								or Texture.new(`{texture.name}@lava`, texture.width, texture.height)
+							return known[texture]
+						end,
+					}),
+				}
+				local units = { kind:spawn(Team.sharded, X, Y), kind:spawn(Team.sharded, X + 5, Y + 3) }
+				units[2].paint = paint
+				for turn = 1, 16 do
+					if turn == 8 then
+						ready, paint.version = true, 1
+					end
+					for _, unit in units do
+						change(unit, rand)
+					end
+					local why = drawAll(rigs, units)
+					if why ~= nil then
+						error(`{kind.name}, frame {turn}: {why}`)
+					end
+					pictured += if units[2].pictured ~= nil and units[2].pictured.body ~= nil then 1 else 0
+				end
+				seen += if next(known) ~= nil then 1 else 0
+				for _, unit in units do
+					unit:remove()
+				end
+			end
+			assert.truthy(pictured > 300, `{pictured}`)
+			assert.truthy(seen > 40, `{seen}`)
+		end)
+	end,
+
 	["every unit of the content looks the same kept and drawn, whatever becomes of it"] = function()
 		world(function(rigs)
 			local rand: any = Rand.new(5)

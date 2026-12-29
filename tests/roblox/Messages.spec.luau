@@ -54,6 +54,7 @@ return keep({ Core, Vars, FileSystem.current }, {
 				source = "with me",
 				store = true,
 				nameStyles = { gold = { colors = { "ffd700" } } },
+				skins = { lava = { colors = { "000000", "FF0000" }, pattern = "cracks", paint = { "ffff00" } } },
 				bannedBlocks = { "logic-display" },
 			})
 			assert.equal(
@@ -63,6 +64,7 @@ return keep({ Core, Vars, FileSystem.current }, {
 					leaves = false,
 					source = "with me",
 					nameStyles = "gold - ffd700",
+					skins = "lava cracks 0 000000,ff0000 ffff00",
 					bannedBlocks = { "logic-display" },
 				} :: any
 			)
@@ -87,6 +89,11 @@ return keep({ Core, Vars, FileSystem.current }, {
 			local styled, wrong = self.try("setAppearance", { player = ana.player.UserId }, { nameStyle = "silver" })
 			assert.equal(styled, false)
 			assert.truthy(string.find(wrong, `"nameStyles" has no "silver"`, 1, true), wrong)
+			assert.equal(
+				self.ask("setAppearance", { player = ana.player.UserId }, { units = "lava", turrets = "lava" }),
+				true
+			)
+			assert.equal(self.ask("setAppearance", { team = "sharded" }, { turrets = "lava" }), true)
 			styled, wrong = self.try("setAppearance", { player = ana.player.UserId }, { title = "" })
 			assert.equal(styled, false)
 			assert.truthy(string.find(wrong, "title is a text of 1 to 16 letters", 1, true), wrong)

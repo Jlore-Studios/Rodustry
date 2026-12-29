@@ -284,6 +284,7 @@ to leave.
 | `schematics` | Your own functions `list`, `save`, `rename` and `delete`, if the players' schematics are in a store of your own and not in `store`'s files ([Schematics in a store of your own](#schematics-in-a-store-of-your-own)). |
 | `packs` | Images and Instances that show the content, a list ([Packs of a place](#packs-of-a-place)). Content of your own is `createWorld`'s option `packs`, in what `rounds` returns. |
 | `nameStyles` | The colors that a player's name can have, by the ids that `setAppearance` takes ([Name styles](#name-styles)). |
+| `skins` | The skins that units and turrets can have, by the ids that `setAppearance` takes ([Skins](#skins)). |
 | `robloxList` | `true` for Roblox's own list of players, with its tabs Friends and Global, in place of the game's ([The list of players](#the-list-of-players)). |
 | `voice` | Who hears a player who talks: `"everyone"` in the place, or `"team"` for those who play for the same one. Nobody, if nil ([Voice](#voice)). |
 | `launchData(player, friend)` | What a friend brings along who comes by an invite of this player's, a text of 200 letters at most, or nil for nothing ([Invites](#invites)). |
@@ -499,6 +500,33 @@ end
 - Roblox's chat window asks one function for all its names, `TextChatService.OnIncomingMessage`. The client sets it if there are `nameStyles`, or once a player gets a title.
   Of two scripts that set it only the later one counts, so leave it alone, or keep both out of the chat by setting it later. A
   script that shows the names itself finds them on every client, in the attributes `RodustryNameStyle` (the style's id) and `RodustryTitle` of the `Player`.
+
+#### Skins
+
+`skins` says at the start which there are, and `server:setAppearance` who has which on what they make:
+
+```lua
+skins = {
+	forest = { colors = { "10160c", "3c4b2a", "8a9c62", "dfe8bd" }, pattern = "camo", paint = { "2a331c", "5a4a2b" } },
+	lava = { colors = { "0b0708", "3a2a2a", "a58a80" }, pattern = "cracks", paint = { "ff5418", "ffd24a" }, glows = true },
+	silver = { colors = { "202428", "e8eef2" } },
+},
+```
+
+```lua
+server:setAppearance({ player = player }, { skin = "lava", units = "lava", turrets = "forest" })
+```
+
+- `skin` is that of the unit the player is, `units` that of all units that come out of factories they built, and `turrets` that of the turrets they
+  built. Each player's own things have their own skins, side by side, and those of who has none look as ever.
+- `server:setAppearance({ team = "sharded" }, { units = "lava", turrets = "lava" })` is for the units and turrets of a team of which this server
+  doesn't know who made them, such as those of a save or a campaign. Those of players who are known to have made theirs keep to what the player has.
+- No image is uploaded for a skin: each player's own device paints the game's sprites in it. `colors` are two to six, each a text of six digits, from
+  what is darkest in a sprite to what is lightest. `pattern` is painted over that, one of `camo`, `circuit`, `cracks`, `hive`, `shine`, `stars`,
+  `stripes` and `tiger`, in the colors of `paint`, one to three. With `glows` the pattern shines instead of being shaded.
+- The colors that say whose a unit is stay, and so do the strong colors by which one knows a turret, outlines, and what shines as a weapon heats up.
+- A sprite is painted the first time that it is seen in a skin, beside the frames, and shows as it is for that moment.
+- There can be 100. What can't be is an error at the start.
 
 #### Titles
 
@@ -1257,10 +1285,15 @@ A host can give any unit, building or player a skin and a name style, and a play
 to the renderer. A title is a short word that is shown behind the player's name ([Titles](#titles) says what it can be).
 The game carries them to the players' clients and never reads them: they change no rule, and aren't in `hash()` or `save()`.
 
-`world:setAppearance(target, { skin?, nameStyle?, title? })` returns `true`, or `false` and why if the target isn't there.
+`world:setAppearance(target, { skin?, nameStyle?, title?, units?, turrets? })` returns `true`, or `false` and why if the target isn't there.
 `world:appearance(target)` is what it was given, or `nil`.
 
-- A `target` is one of `{ unit = id }`, `{ building = { x, y } }` (any tile it is on) and `{ player = id }` (the host's id).
+- A `target` is one of `{ unit = id }`, `{ building = { x, y } }` (any tile it is on), `{ player = id }` (the host's id) and
+  `{ team = name }`.
+- `units` and `turrets` are for a player or a team, and a team has nothing else. They are the skins of what the player makes: the units that come out of
+  factories they built, and the turrets they built. A team's are for all of its own that no player here is known to have made, but for
+  what a core gives its players. A unit or a turret has the skin that the host gave it itself, if there is one, and else that of its maker. It
+  keeps it when the player leaves.
 - An id is 1 to 64 letters, digits, `_`, `-`, `.`, `:` and `/`. What is left out is taken away, so `{}` takes all of it.
 - It goes with what it is of: when a unit dies, a building is gone or replaced by another block, or a player leaves. A player
   keeps theirs from round to round. For a unit that spawns or a building that is built later, set it then.
@@ -1279,7 +1312,8 @@ On the client, `src/view/Appearances` hears it, as text packets of upstream's `c
 
 What `roblox/client` makes of them:
 
-- A skin is a set of images that stand in for sprites. The image of the sprite `dagger` in the skin `gold` is the asset
+- A skin is one of those that the server's option `skins` has ([Skins](#skins)), which the client paints itself (`src/view/Paints`): then the draw list has
+  the painted sprites, and `look` says nothing of them. Of any other id, a skin is a set of images that stand in for sprites. The image of the sprite `dagger` in the skin `gold` is the asset
   `dagger@gold`, as large as the sprite's own, in any table given to `stage.assets:add`. A sprite that the skin has no image
   for shows as it is, and so does an id that nobody knows.
 - A name style is one of those that the server's option `nameStyles` has ([Name styles](#name-styles)). A client of your own can also give an id

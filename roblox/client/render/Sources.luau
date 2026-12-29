@@ -247,7 +247,12 @@ function Sources.get(
 		end
 		waiting = {}
 		self.waiting[key] = waiting
-		known = { pixels = load(self, name, u, v, u2, v2) }
+		-- Others may wait for it by now, and would for good.
+		local ok, pixels: any = pcall(load, self, name, u, v, u2, v2)
+		if not ok then
+			warn(`Rodustry: can't read a part of {name}: {pixels}`)
+		end
+		known = { pixels = if ok then pixels else nil }
 		self.known[key] = known
 		self.waiting[key] = nil
 		for _, thread in waiting do

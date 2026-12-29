@@ -225,6 +225,8 @@ export type Game = typeof(setmetatable(
 		telling: boolean,
 		-- What the place has given players to look like, by their id, for as long as they are in the place.
 		looks: { [string]: any },
+		-- And teams, by their names, through every world.
+		teamLooks: { [string]: any },
 		-- What the place has to say to players who aren't in the world yet, by their id.
 		saying: { [string]: { player: Player, texts: { { text: string, passes: boolean } } } },
 		-- Ticks this round has run, and those left once it is over.
@@ -285,6 +287,7 @@ function Game.new(options: Options): Game
 		heard = {},
 		telling = false,
 		looks = {},
+		teamLooks = {},
 		saying = {},
 		age = 0,
 		left = nil :: number?,
@@ -784,6 +787,9 @@ local function open(self: Game, given: Given, world: any)
 	self.allowed = if round ~= nil then { Vars.state.rules.planet.name } else options.planets
 	-- Upstream's message of the day.
 	Config.motd:set(Modes.goal(self.world) or "off")
+	for team, look in self.teamLooks do
+		world:setAppearance({ team = team }, look)
+	end
 	self.taps = {}
 	Modes.serve(self.world, function(id: string, intent: any): (boolean, string?)
 		return callVote(self, id, intent)
@@ -1655,6 +1661,9 @@ function Game.setAppearance(self: Game, target: any, look: any): (boolean, strin
 	local id = if isPlayer then tostring(player.UserId) elseif type(player) == "number" then tostring(player) else player
 	local ok, why = self.world:setAppearance(if id == nil then target else { player = id }, look)
 	if id == nil then
+		if ok and target.team ~= nil then
+			self.teamLooks[target.team] = if next(look) == nil then nil else table.clone(look)
+		end
 		return ok, why
 	end
 	-- One who has left the place would have theirs kept for good.

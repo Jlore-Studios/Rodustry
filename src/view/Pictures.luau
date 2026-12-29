@@ -142,6 +142,9 @@ type Crowd = {
 type Kept = {
 	by: any,
 	epoch: number,
+	-- The unit's paint (src/view/Paints) and how much of that was there, or -1.
+	paint: any,
+	coat: number,
 	kind: any,
 	team: any,
 	elevation: number,
@@ -1002,6 +1005,7 @@ function Pictures.join(self: Pictures, list: any, unit: any): boolean
 		or unit.lastActive ~= nil
 		or unit.mineTile ~= nil
 		or rawget(unit, "draw") ~= nil
+		or unit.paint ~= nil
 		or unit == its.selected
 		or (controller ~= nil and (controller == its.player or hasComponents(controller)))
 		or (its.plans and unit.plans.size > 0)
@@ -1467,7 +1471,9 @@ function Pictures.again(self: Pictures, list: any, unit: any): boolean
 		unit.pictured = nil
 		return false
 	end
-	if self.bodies ~= nil and not runs(kind, unit) then
+	-- A skin that the client paints: the sheets are of the sprites as they are.
+	local paint = unit.paint
+	if self.bodies ~= nil and paint == nil and not runs(kind, unit) then
 		local sheet = self.bodies:of(unit, known.cells)
 		if sheet ~= nil then
 			-- What was kept of it isn't looked after meanwhile.
@@ -1477,11 +1483,13 @@ function Pictures.again(self: Pictures, list: any, unit: any): boolean
 		end
 	end
 	local kept: Kept = unit.pictured
-	if kept == nil or kept.by ~= self or not sameBody(self, kept, unit) then
+	local coat = if paint ~= nil then paint.version else -1
+	if kept == nil or kept.by ~= self or kept.paint ~= paint or kept.coat ~= coat or not sameBody(self, kept, unit) then
 		if kept == nil or kept.by ~= self then
 			kept = { by = self, mounts = {}, legs = {}, shade = 0, swayX = 0, swayY = 0 } :: any
 			unit.pictured = kept
 		end
+		kept.paint, kept.coat = paint, coat
 		kept.body, kept.under = nil, nil
 		noteBody(self, kept, unit)
 		noteUnder(kept, unit)
@@ -1524,7 +1532,7 @@ function Pictures.again(self: Pictures, list: any, unit: any): boolean
 	end
 	local x, y = unit.x, unit.y
 	local lower, but = kept.under, 0
-	if kept.shade > 0 and self.strides ~= nil then
+	if kept.shade > 0 and self.strides ~= nil and paint == nil then
 		list:z(f32(z - F_002))
 		if self.strides:again(list, unit) then
 			but = kept.shade

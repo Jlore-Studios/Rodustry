@@ -59,6 +59,7 @@ local EventType = require(core:WaitForChild("game"):WaitForChild("EventType")) :
 local Effect = require(core:WaitForChild("entities"):WaitForChild("Effect")) :: any
 local NameStyles =
 	require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("net"):WaitForChild("NameStyles")) :: any
+local Skins = require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("net"):WaitForChild("Skins")) :: any
 local PlayerListFragment =
 	require(core:WaitForChild("ui"):WaitForChild("fragments"):WaitForChild("PlayerListFragment")) :: any
 local Planet = require(core:WaitForChild("type"):WaitForChild("Planet")) :: any
@@ -273,6 +274,10 @@ end, {
 provider = HostNet.new(link :: any)
 local styles = NameStyles.read(link:said().nameStyles or "")
 stage.nameStyles = styles
+local skins = link:said().skins
+if skins ~= nil then
+	stage.skins = Skins.read(skins)
+end
 -- Before the game loads the player's schematics, which it reads without them.
 for _, name in link:said().bannedBlocks or {} do
 	Rules.nowhere[name] = true

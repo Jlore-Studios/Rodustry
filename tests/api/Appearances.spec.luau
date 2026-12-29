@@ -5,6 +5,8 @@
 local Api = require("../../src/api")
 local Appearance = require("../../src/net/Appearance")
 local Core: any = require("../../src/core/arc/Core")
+local Events = require("../../src/core/arc/Events")
+local EventType = require("../../src/core/game/EventType")
 local Groups: any = require("../../src/core/gen/Groups")
 local Team: any = require("../../src/core/game/Team")
 local PacketCodec = require("../../src/net/PacketCodec")
@@ -240,6 +242,123 @@ return keep({ Core, Vars }, {
 		assert.equal(select(2, told(world, "b")), 0)
 	end),
 
+	["what a player makes looks as they say, and a team's own things as it says"] = closing(function()
+		local world = create()
+		enter(world, "ana")
+		enter(world, "ben")
+		world:step(2)
+		local units: { [string]: any } = {}
+		for _, player in Groups.player do
+			units[player.con.uuid] = player.unit
+		end
+		local function build(name: string, x: number, y: number, by: string?): any
+			local tile = Vars.world:tile(x, y)
+			tile:setNet(Vars.content:block(name), Team.sharded, 0)
+			Events.fire(
+				EventType.BlockBuildEndEvent.new(tile, if by ~= nil then units[by] else nil, Team.sharded, false, nil)
+			)
+			return tile.build
+		end
+		local function made(factory: any): any
+			local unit = Vars.content:unit("dagger"):create(Team.sharded)
+			unit:set(150, 200)
+			Events.fire(EventType.UnitCreateEvent.new(unit, factory))
+			return unit
+		end
+		build("duo", 30, 10, "ana")
+		build("router", 32, 10, "ana")
+		build("duo", 34, 10, "ben")
+		build("duo", 36, 10)
+		local factory = build("ground-factory", 30, 20, "ana")
+		local first = made(factory)
+		first:add()
+		told(world, "ben")
+
+		-- What is there already, and what comes.
+		assert.equal({ world:setAppearance({ player = "ana" }, { turrets = "lava", units = "moss" }) }, { true })
+		assert.equal(told(world, "ben"), { [`U {first.id}`] = "moss,", ["B 30 10"] = "lava," })
+		assert.equal(world:appearance({ player = "ana" }), { turrets = "lava", units = "moss" })
+		assert.equal(world:appearance({ building = { x = 30, y = 10 } }), { skin = "lava" })
+		assert.equal(world:appearance({ building = { x = 34, y = 10 } }), nil)
+		build("duo", 38, 10, "ana")
+		assert.equal(told(world, "ben"), { ["B 38 10"] = "lava," })
+		local second = made(factory)
+		world:step(1)
+		assert.equal(select(2, told(world, "ben")), 0)
+		second:add()
+		world:step(1)
+		assert.equal(told(world, "ben"), { [`U {second.id}`] = "moss," })
+
+		-- A team's are those that nobody here made. Nobody made what their core gave them.
+		assert.equal({ world:setAppearance({ team = "sharded" }, { turrets = "ice", units = "gold" }) }, { true })
+		assert.equal(world:appearance({ team = "sharded" }), { turrets = "ice", units = "gold" })
+		assert.equal(world:appearance({ team = "crux" }), nil)
+		assert.equal(told(world, "ben"), { ["B 36 10"] = "ice," })
+		local spawned = Vars.content:unit("dagger"):spawn(Team.sharded, 120, 200)
+		world:setAppearance({ team = "sharded" }, { units = "gold" })
+		assert.equal(told(world, "ben"), { ["B 36 10"] = ",", [`U {spawned.id}`] = "gold," })
+
+		-- What the host says of one thing counts, until it takes that back.
+		local spot = { building = { x = 30, y = 10 } }
+		world:setAppearance(spot, { skin = "own" })
+		assert.equal(told(world, "ben"), { ["B 30 10"] = "own," })
+		world:setAppearance({ player = "ana" }, { turrets = "sand", units = "moss", nameStyle = "red" })
+		local id = units.ana:getPlayer().id
+		assert.equal(told(world, "ben"), { ["B 38 10"] = "sand,", [`P {id}`] = ",red" })
+		world:setAppearance(spot, {})
+		assert.equal(told(world, "ben"), { ["B 30 10"] = "sand," })
+
+		-- One who comes later hears all of it.
+		enter(world, "late")
+		assert.equal(told(world, "late"), {
+			["B 30 10"] = "sand,",
+			["B 38 10"] = "sand,",
+			[`U {first.id}`] = "moss,",
+			[`U {second.id}`] = "moss,",
+			[`U {spawned.id}`] = "gold,",
+			[`P {id}`] = ",red",
+		})
+
+		-- It stays as they leave, and goes with what it is of. Another player's turret on its tile is plain.
+		world:leave("ana")
+		world:step(1)
+		told(world, "ben")
+		assert.equal(world:appearance(spot), { skin = "sand" })
+		build("duo", 30, 10, "ben")
+		assert.equal(told(world, "ben"), { ["B 30 10"] = "," })
+		first:remove()
+		Vars.world:tile(38, 10):setNet(Vars.content:block("router"), Team.sharded, 0)
+		world:step(1)
+		assert.equal(told(world, "ben"), { [`U {first.id}`] = ",", ["B 38 10"] = "," })
+
+		-- The team's go on in a world that was loaded, where nobody is known to have made anything.
+		for _, wrong in
+			{
+				{ { team = "sharded" }, { skin = "gold" }, "a team has units and turrets alone" },
+				{ { team = "nobody" }, {}, 'no team "nobody"' },
+				{ { building = { x = 16, y = 10 } }, { units = "gold" }, "only a player and a team" },
+				{ { player = "ben" }, { turrets = "a b" }, "turrets is an id" },
+			} :: { any }
+		do
+			assert.errors(function()
+				world:setAppearance(wrong[1], wrong[2])
+			end, wrong[3])
+		end
+	end),
+
+	["a save's things have their team's skins"] = closing(function()
+		local world = create()
+		Vars.world:tile(30, 10):setNet(Vars.content:block("duo"), Team.sharded, 0)
+		local saved = world:save()
+		world:close()
+		world = Api.loadWorld(saved, { seed = 3 })
+		table.insert(open, world)
+		assert.equal({ world:setAppearance({ team = "sharded" }, { turrets = "ice" }) }, { true })
+		assert.equal(world:appearance({ building = { x = 30, y = 10 } }), { skin = "ice" })
+		world:step(1)
+		assert.equal(world:appearance({ building = { x = 30, y = 10 } }), { skin = "ice" })
+	end),
+
 	["the game is the same with them"] = closing(function()
 		local hashes = {}
 		for run = 1, 2 do
@@ -251,7 +370,8 @@ return keep({ Core, Vars }, {
 			if run == 2 then
 				world:setAppearance({ unit = unit.id }, { skin = "gold", nameStyle = "royal" })
 				world:setAppearance({ building = { x = 16, y = 10 } }, { skin = "wood" })
-				world:setAppearance({ player = "a" }, { skin = "red" })
+				world:setAppearance({ player = "a" }, { skin = "red", units = "gold", turrets = "gold" })
+				world:setAppearance({ team = "crux" }, { units = "gold", turrets = "gold" })
 				local hash = world:hash()
 				world:setAppearance({ player = "a" }, {})
 				assert.equal(world:hash(), hash)

@@ -11,10 +11,12 @@
 --   appearances:titled(player)    their title as markup, or nil
 --
 -- styles, listen's second, are the name styles that the server has said there are (src/net/NameStyles). A name in one of them is
--- drawn in its colors here, and a renderer needn't know of it.
+-- drawn in its colors here, and a renderer needn't know of it. Nor of a skin that the client paints itself: paints, the third, are those
+-- (src/view/Paints).
 --
 -- The ported drawing code knows nothing of it. An entity that has a look gets draw functions of its own, in front of its
--- class's, that say in DrawList.who whose the drawing is. One without costs nothing.
+-- class's, that say in DrawList.who whose the drawing is. A unit in a skin that is painted has only its paint, as `paint`: what keeps units'
+-- pictures goes on with those (src/view/Pictures), and a building draws its sprites in that. One without a look costs nothing.
 local Align: any = require("../core/arc/util/Align")
 local Appearance = require("../net/Appearance")
 local Core: any = require("../core/arc/Core")
@@ -27,6 +29,7 @@ local Fonts: any = require("../core/ui/Fonts")
 local GlyphLayout: any = require("../core/arc/graphics/g2d/GlyphLayout")
 local Groups: any = require("../core/gen/Groups")
 local NameStyles = require("../net/NameStyles")
+local Paints = require("./Paints")
 local Time: any = require("../core/arc/util/Time")
 local Title = require("../net/Title")
 local Vars: any = require("../core/Vars")
@@ -42,8 +45,9 @@ export type Appearances = typeof(setmetatable(
 		looks: { [string]: Look },
 		-- The same, taken apart.
 		targets: { { kind: string, x: number, y: number, look: Look } },
-		-- What has draw functions of its own.
-		dressed: { [any]: boolean },
+		-- What has draw functions of its own, or a paint: of a building, how much of its paint was there as it was drawn last.
+		dressed: { [any]: number },
+		paints: Paints.Paints?,
 	},
 	Appearances
 ))
@@ -73,16 +77,25 @@ local function named(player: any): string?
 	return known.text
 end
 
+-- The paint of every unit and building that has a skin the client paints.
+local paintOf: { [any]: Paints.Paint } = setmetatable({}, { __mode = "k" }) :: any
+
 type Draws = { [string]: (self: any, ...any) -> () }
 
 -- What draws a unit or a building: drawCached is for those that are drawn once and kept.
 local OWN: Draws = {}
 for _, method in { "draw", "drawCached" } do
 	OWN[method] = function(self: any, ...: any)
-		local before = DrawList.who
-		DrawList.who = lookOf[self]
+		local before, paint = DrawList.who, paintOf[self]
+		if paint == nil then
+			DrawList.who = lookOf[self]
+			getmetatable(self)[method](self, ...)
+			DrawList.who = before
+			return
+		end
+		local was = DrawList.setPaint(paint)
 		getmetatable(self)[method](self, ...)
-		DrawList.who = before
+		DrawList.setPaint(if was ~= nil then { of = was } else nil)
 	end
 end
 
@@ -169,22 +182,36 @@ local function undress(entity: any)
 	for method in ownOf(entity) do
 		entity[method] = nil
 	end
-	lookOf[entity] = nil
+	if entity.mounts ~= nil then
+		entity.paint = nil
+	end
+	lookOf[entity], paintOf[entity] = nil, nil
 end
 
-local function dress(entity: any, look: Look)
+local function dress(self: Appearances, entity: any, look: Look)
+	undress(entity)
+	lookOf[entity] = look
+	local paints = self.paints
+	local paint = if paints ~= nil and look.skin ~= nil and entity.drawName == nil then paints:of(look.skin) else nil
+	if paint ~= nil then
+		paintOf[entity] = paint
+		if entity.mounts ~= nil then
+			entity.paint = paint
+			return
+		end
+	end
 	for method, own in ownOf(entity) do
 		if entity[method] ~= nil then
 			entity[method] = own
 		end
 	end
-	lookOf[entity] = look
 end
 
 -- Hears what the server of this NetClient says.
-function Appearances.listen(netClient: any, named_: NameStyles.Styles?): Appearances
+function Appearances.listen(netClient: any, named_: NameStyles.Styles?, paints: Paints.Paints?): Appearances
 	styles = named_ or {}
-	local self: Appearances = setmetatable({ looks = {}, targets = {}, dressed = {} }, Appearances) :: any
+	local self: Appearances =
+		setmetatable({ looks = {}, targets = {}, dressed = {}, paints = paints }, Appearances) :: any
 	netClient:addPacketHandler(Appearance.TYPE, function(text: string)
 		Appearance.read(text, self.looks)
 		table.clear(self.targets)
@@ -260,9 +287,17 @@ function Appearances.update(self: Appearances)
 			or before.nameStyle ~= look.nameStyle
 			or before.title ~= look.title
 		then
-			dress(entity, look)
-			self.dressed[entity] = true
+			dress(self, entity, look)
+			local paint = paintOf[entity]
+			self.dressed[entity] = if paint ~= nil then paint.version else 0
 			drawAnew(entity)
+		else
+			local paint = paintOf[entity]
+			if paint ~= nil and self.dressed[entity] ~= paint.version then
+				-- More of its sprites are painted now.
+				self.dressed[entity] = paint.version
+				drawAnew(entity)
+			end
 		end
 	end
 end

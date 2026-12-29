@@ -143,6 +143,12 @@ local function newMember(group: Group, n: number): Member
 	return member
 end
 
+-- What shows an image made as the game runs: one that can be edited, or what Cells made of one.
+function Groups.contentOf(object: any): Content
+	local fixed = if type(object) == "table" then object.content else nil
+	return fixed or Content.fromObject(object)
+end
+
 -- Has a label show a look, mirrored or not.
 local function dress(self: Groups, member: Member, look: Backend.Look, flipX: boolean, flipY: boolean)
 	local label = member.label
@@ -157,7 +163,7 @@ local function dress(self: Groups, member: Member, look: Backend.Look, flipX: bo
 	label.BackgroundTransparency = 1
 	local left, top, wide, high = 0, 0, 0, 0
 	if object ~= nil then
-		label.ImageContent = Content.fromObject(object)
+		label.ImageContent = Groups.contentOf(object)
 		wide, high = object.Size.X, object.Size.Y
 	else
 		local its = asset :: Assets.Asset

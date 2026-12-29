@@ -291,10 +291,8 @@ function PartBackend.create(self: PartBackend, look: Backend.Look): PartSprite
 			local texture = if repeating(look, asset) then Instance.new("Texture") else nil
 			local decal: Decal = texture or Instance.new("Decal")
 			decal.Face = Enum.NormalId.Top
-			if look.cells then
-				decal.TextureContent = look.object.content
-			elseif look.object ~= nil then
-				decal.TextureContent = Content.fromObject(look.object)
+			if look.object ~= nil then
+				decal.TextureContent = Groups.contentOf(look.object)
 			else
 				decal.Texture = asset.image
 			end

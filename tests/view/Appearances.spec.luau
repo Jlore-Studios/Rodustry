@@ -12,6 +12,8 @@ local Fonts: any = require("../../src/core/ui/Fonts")
 local Icon: any = require("../../src/core/gen/Icon")
 local Layer = require("../../src/core/graphics/Layer")
 local NameStyles = require("../../src/net/NameStyles")
+local Paints = require("../../src/view/Paints")
+local Skins = require("../../src/net/Skins")
 local Team: any = require("../../src/core/game/Team")
 local Time: any = require("../../src/core/arc/util/Time")
 local Vars: any = require("../../src/core/Vars")
@@ -25,6 +27,8 @@ type Scene = {
 	say: (text: string) -> (),
 	-- A frame, by the skin or name style of its draws, the names of their sprites, the kept lists' too.
 	frame: () -> { [string]: { [string]: boolean } },
+	-- A frame, by the names of the sprites that a paint shows.
+	painted: () -> { [string]: boolean },
 	letters: () -> { [string]: number },
 	-- And the colors of the letters, in their order.
 	colors: () -> { string },
@@ -33,7 +37,7 @@ type Scene = {
 	rights: { number },
 }
 
-local function with(fn: (scene: Scene) -> (), styles: any?)
+local function with(fn: (scene: Scene) -> (), styles: any?, paints: any?)
 	local busy = busyworld.new(0, 1280, 720)
 	local outline = Fonts.outline
 	local ok, why = pcall(function()
@@ -45,7 +49,7 @@ local function with(fn: (scene: Scene) -> (), styles: any?)
 			addPacketHandler = function(_: any, _type: string, given: any)
 				handler = given
 			end,
-		}, styles)
+		}, styles, paints)
 		local function gather(list: any, each: (list: any, i: number) -> ())
 			for i = 0, list.count - 1 do
 				local kind = list:kind(i)
@@ -76,6 +80,16 @@ local function with(fn: (scene: Scene) -> (), styles: any?)
 					if look ~= nil and look.skin ~= nil then
 						out[look.skin] = out[look.skin] or {}
 						out[look.skin][list:source(i).name] = true
+					end
+				end)
+				return out
+			end,
+			painted = function()
+				local out: { [string]: boolean } = {}
+				draw(function(list, i)
+					local texture = list:source(i)
+					if texture ~= nil and texture.object ~= nil then
+						out[texture.name] = true
 					end
 				end)
 				return out
@@ -153,6 +167,49 @@ return keep({ Core, Vars, Fonts }, {
 			assert.equal(scene.frame(), {})
 			assert.equal(rawget(wall, "drawCached"), nil)
 		end)
+	end,
+
+	["a skin that the client paints is on a unit's and a building's own sprites, as soon as it is painted"] = function()
+		local waits: { () -> () } = {}
+		local paints = Paints.new(
+			Skins.check({ red = { colors = { "400000", "ff0000" } } }),
+			function(_region: any, ready: (any) -> ())
+				table.insert(waits, function()
+					ready({ data = buffer.create(4), width = 1, height = 1 })
+				end)
+			end,
+			function(_width: number, _height: number, _data: buffer, ready: (any) -> ())
+				ready({})
+			end
+		)
+		with(function(scene)
+			local unit = Vars.content:unit("dagger"):spawn(Team.sharded, 52 * 8, 30 * 8)
+			local wall = Vars.world:build(60, 30)
+			scene.frame()
+			scene.say(`U {unit.id}\tred\t\nB 57 32\tred\t\nB 60 30\tred\t`)
+			assert.equal(scene.painted(), {})
+			assert.truthy(unit.paint ~= nil and rawget(unit, "draw") == nil)
+			while #waits > 0 do
+				(table.remove(waits) :: any)()
+			end
+			local seen = scene.painted()
+			for _, name in { "dagger", "dagger-base", "dagger-leg", "duo", "titanium-wall" } do
+				assert.truthy(seen[name], name)
+			end
+			assert.equal(seen["dagger-cell"], nil)
+			-- No renderer hears of it.
+			assert.equal(scene.frame(), {})
+			scene.say(`U {unit.id}\t\t\nB 57 32\t\t\nB 60 30\t\t`)
+			assert.equal(scene.painted(), {})
+			assert.equal({ unit.paint, rawget(wall, "drawCached") }, {})
+			-- A player's own skin is on the unit that they are, and a skin that nobody paints is the renderer's.
+			scene.say(`U {unit.id}\tgold\t`)
+			assert.truthy(scene.frame().gold["dagger"])
+			assert.equal(unit.paint, nil)
+			scene.say(`U {unit.id}\tred\t`)
+			assert.truthy(scene.painted()["dagger"])
+			assert.equal(scene.frame(), {})
+		end, nil, paints)
 	end,
 
 	["a name is in its player's style, and what they say isn't"] = function()

@@ -536,6 +536,7 @@ local function listen(world: Game)
 	end, function(event: any)
 		push(world, event)
 	end)
+	world.appearances:listen()
 	Events.on(EventType.PlayerConnectionConfirmed, function(e: any)
 		world.appearances:greet(e.player.con)
 		world.watchers:greet(e.player.con)
@@ -1171,15 +1172,15 @@ function World.join(self: World, options: JoinOptions): (boolean, string?)
 	return true
 end
 
-local LOOK = { skin = true, nameStyle = true, title = true }
-local TARGET = { unit = true, building = true, player = true }
+local LOOK = { skin = true, nameStyle = true, title = true, units = true, turrets = true }
+local TARGET = { unit = true, building = true, player = true, team = true }
 local SPOT = { x = true, y = true }
 
 local function targetOf(target: Target): Target
 	known("a target", target, TARGET)
 	local kind, inner = next(target :: any)
 	if kind == nil or next(target :: any, kind) ~= nil then
-		fail("a target is one of unit, building and player")
+		fail("a target is one of unit, building, player and team")
 	end
 	if kind == "unit" then
 		whole("a unit's id", inner, 0, 2147483647)
@@ -1187,24 +1188,31 @@ local function targetOf(target: Target): Target
 		known("a building", inner, SPOT)
 		whole("a building's x", inner.x, 0, MAX_SIZE - 1)
 		whole("a building's y", inner.y, 0, MAX_SIZE - 1)
+	elseif kind == "team" then
+		teamOf(inner)
 	elseif type(inner) ~= "string" then
 		fail("a player is given by their id, a text")
 	end
 	return target
 end
 
--- Gives a unit, a building or a player the skin and the name style that clients show it with, and a player a title, or none. Returns whether it
--- is there, or why not. The game never reads them.
+-- Gives a unit, a building or a player the skin and the name style that clients show it with, and a player a title, or none, and what
+-- a player or a team makes its skins. Returns whether it is there, or why not. The game never reads them.
 function World.setAppearance(self: World, target: Target, look: Look): (boolean, string?)
 	local running = open(self)
 	known("an appearance", look, LOOK)
-	for _, field in { "skin", "nameStyle" } do
+	for _, field in { "skin", "nameStyle", "units", "turrets" } do
 		local id = (look :: any)[field]
 		if id ~= nil and not Appearance.isId(id) then
 			fail(`{field} is an id: 1 to 64 letters, digits, "_", "-", ".", ":" and "/"`)
 		end
 	end
 	targetOf(target)
+	if target.team ~= nil and (look.skin ~= nil or look.nameStyle ~= nil) then
+		fail("a team has units and turrets alone")
+	elseif target.team == nil and target.player == nil and (look.units ~= nil or look.turrets ~= nil) then
+		fail("only a player and a team have units and turrets")
+	end
 	if look.title ~= nil then
 		local wrong = if target.player == nil then "only a player has a title" else Title.wrong(look.title)
 		if wrong ~= nil then

@@ -30,6 +30,8 @@ local rodustry = ReplicatedStorage:WaitForChild("Rodustry")
 local arc = rodustry:WaitForChild("core"):WaitForChild("arc")
 local graphics = arc:WaitForChild("graphics")
 local Appearances = require(rodustry:WaitForChild("view"):WaitForChild("Appearances")) :: any
+local Cells = require("./render/Cells")
+local Paints = require(rodustry:WaitForChild("view"):WaitForChild("Paints")) :: any
 local OwnerCampaign = require(rodustry:WaitForChild("view"):WaitForChild("OwnerCampaign")) :: any
 local ArcCamera = require(graphics:WaitForChild("Camera")) :: any
 local Core = require(arc:WaitForChild("Core")) :: any
@@ -83,6 +85,10 @@ export type Stage = typeof(setmetatable(
 		appearances: any,
 		-- The name styles that the place has (src/net/NameStyles), which are here before the first game is.
 		nameStyles: any,
+		-- And its skins (src/net/Skins), what paints them, and which images that has asked for.
+		skins: any,
+		paints: any,
+		paintsOf: number,
 		-- Whether the world wasn't drawn in this frame: what is drawn already moved. Drawing it is half of a frame, so it has
 		-- every other one, and the interface the others (Turns).
 		rests: boolean,
@@ -152,6 +158,9 @@ function Stage.new(camera: Camera, parent: Instance): Stage
 		heard = nil :: any,
 		appearances = nil :: any,
 		nameStyles = nil :: any,
+		skins = nil :: any,
+		paints = nil :: any,
+		paintsOf = 0,
 		rests = false,
 		ticks = 0,
 		x = 0,
@@ -487,11 +496,20 @@ function Stage.game(self: Stage)
 	-- A game makes its client anew when it starts.
 	if self.heard ~= Vars.netClient then
 		self.heard = Vars.netClient
-		self.appearances = if Vars.netClient ~= nil then Appearances.listen(Vars.netClient, self.nameStyles) else nil
+		if self.skins ~= nil and self.paints == nil then
+			self.paints = Paints.new(self.skins, Cells.reader(view.sources), Cells.make)
+		end
+		self.appearances = if Vars.netClient ~= nil
+			then Appearances.listen(Vars.netClient, self.nameStyles, self.paints)
+			else nil
 		if Vars.netClient ~= nil then
 			OwnerCampaign.listen(Vars.netClient)
 			Watching.listen(Vars.netClient)
 		end
+	end
+	if self.paints ~= nil and self.paintsOf ~= self.assets.version then
+		self.paintsOf = self.assets.version
+		self.paints:retry()
 	end
 	if self.appearances ~= nil then
 		self.appearances:update()
