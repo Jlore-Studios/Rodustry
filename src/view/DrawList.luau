@@ -62,6 +62,9 @@
 -- that a server gave it (src/view/Appearances). The game draws all of them alike, and a renderer makes of the ids what it
 -- likes. Rodustry's own is in roblox/client/render/WorldView.
 --
+-- setPaint(paint) has what is drawn from now on show the sprites of a skin that the client paints itself (src/view/Paints), until setPaint(nil).
+-- Those are other textures from the start, so no look says so, and what keeps a drawing or shows it takes them as any others.
+--
 -- Everything a draw needs is in one buffer, so drawing a sprite makes no table. The list keeps its memory between
 -- frames. One that is drawn once and kept (newList) is sealed after: a list with no more memory than it needs. If it is one of
 -- many of the same few things, and seldom read, as a map's floor is, it is packed: that takes an eighth.
@@ -98,6 +101,17 @@ DrawList.sees = nil :: ((entity: any) -> boolean)?
 DrawList.rests = nil :: (() -> ())?
 -- The look of what draws now, or nil.
 DrawList.who = nil :: { skin: string?, nameStyle: string? }?
+
+-- The textures of the paint that is set, by those they stand in for, or nil.
+type Painted = { [any]: any }
+local painted: Painted? = nil
+
+-- Returns what was set before, for its `of`.
+function DrawList.setPaint(paint: { of: Painted }?): Painted?
+	local before = painted
+	painted = if paint ~= nil then paint.of else nil
+	return before
+end
 
 local SPRITE, QUAD = 1, 2
 local WHITE, CLEAR = Color.whiteFloatBits, Color.clearFloatBits
@@ -335,8 +349,11 @@ function DrawList.draw(
 	height: number,
 	rotation: number
 )
-	local r = record(self, SPRITE, region.texture)
 	local texture = region.texture
+	if painted ~= nil and texture ~= nil then
+		texture = painted[texture] or texture
+	end
+	local r = record(self, SPRITE, texture)
 	self.images[r + 1] = texture ~= nil and texture.image or false
 	local data, at = self.data, r * STRIDE
 	writef32(data, at + 8, self.mixColorPacked)
@@ -567,6 +584,7 @@ function DrawList.stand(
 		or self.customShader ~= nil
 		or self.owner ~= 0
 		or DrawList.who ~= nil
+		or painted ~= nil
 	then
 		return false
 	end
@@ -657,7 +675,7 @@ function DrawList.own(self: DrawList, entity: any?): boolean
 		if pictures ~= nil then
 			pictures:take(self)
 		end
-		self.owner = 0
+		self.owner, painted = 0, nil
 		return true
 	elseif
 		self.filed
@@ -675,15 +693,15 @@ function DrawList.own(self: DrawList, entity: any?): boolean
 	local n = self.owned + 1
 	self.owned, self.owner = n, n
 	self.entities[n], self.entityX[n], self.entityY[n] = entity, entity.x, entity.y
-	if
-		pictures ~= nil
-		and entity.mounts ~= nil
-		and self.sort
-		and not self.flushing
-		and pictures:again(self, entity)
-	then
-		self.owner = 0
-		return false
+	if entity.mounts ~= nil then
+		local paint = entity.paint
+		if paint ~= nil then
+			painted = paint.of
+		end
+		if pictures ~= nil and self.sort and not self.flushing and pictures:again(self, entity) then
+			self.owner, painted = 0, nil
+			return false
+		end
 	end
 	if
 		self.bursts ~= nil
@@ -741,16 +759,18 @@ end
 
 function DrawList.drawRunnable(self: DrawList, request: () -> ())
 	if self.sort and not self.flushing then
-		local who, owner = DrawList.who, self.owner
+		local who, owner, paint = DrawList.who, self.owner, painted
 		submit(
 			self,
-			if who == nil and owner == 0
+			if who == nil
+					and owner == 0
+					and painted == nil
 				then request
 				else function()
-					local before = DrawList.who
-					DrawList.who, self.owner = who, owner
+					local before, beforePaint = DrawList.who, painted
+					DrawList.who, self.owner, painted = who, owner, paint
 					request()
-					DrawList.who, self.owner = before, 0
+					DrawList.who, self.owner, painted = before, 0, beforePaint
 				end
 		)
 	else
@@ -809,8 +829,8 @@ function DrawList.flush(self: DrawList)
 	local preColor, preMixColor = self.colorPacked, self.mixColorPacked
 	local preBlending = self.blending
 	-- What waited isn't a part of what flushes. Whose it is, it says itself.
-	local preWho, preOwner = DrawList.who, self.owner
-	DrawList.who, self.owner = nil, 0
+	local preWho, preOwner, prePaint = DrawList.who, self.owner, painted
+	DrawList.who, self.owner, painted = nil, 0, nil
 
 	for _, place in keys do
 		local i = place % MANY
@@ -826,7 +846,7 @@ function DrawList.flush(self: DrawList)
 	self.colorPacked = preColor
 	self.mixColorPacked = preMixColor
 	self.blending = preBlending
-	DrawList.who, self.owner = preWho, preOwner
+	DrawList.who, self.owner, painted = preWho, preOwner, prePaint
 
 	table.clear(requests)
 	self.numRequests = 0

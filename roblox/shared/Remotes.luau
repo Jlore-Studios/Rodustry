@@ -40,7 +40,7 @@ export type Remotes = {
 -- straight: into the world at once, without the main menu. leaves: the server hears of who leaves the world, and the place
 -- sends them elsewhere. menu, paused: which entries the main menu and the menu in the world have, all if nil. source: where the
 -- source code of what the place runs is, for its credits: this repository, if nil. nameStyles: those there are, as
--- src/net/NameStyles writes them. robloxList: whether Roblox's own list of players takes the place of the game's.
+-- src/net/NameStyles writes them. skins: those that clients paint, as src/net/Skins writes them. robloxList: whether Roblox's own list of players takes the place of the game's.
 -- bannedBlocks: the blocks that the server has nowhere, by name.
 export type Said = {
 	straight: boolean,
@@ -49,6 +49,7 @@ export type Said = {
 	paused: { string }?,
 	source: string?,
 	nameStyles: string?,
+	skins: string?,
 	robloxList: boolean?,
 	bannedBlocks: { string }?,
 }
@@ -79,6 +80,7 @@ function Remotes.create(said: Said?): Remotes
 		folder:SetAttribute("Paused", if said.paused ~= nil then table.concat(said.paused, ",") else nil)
 		folder:SetAttribute("Source", said.source)
 		folder:SetAttribute("NameStyles", said.nameStyles)
+		folder:SetAttribute("Skins", said.skins)
 		folder:SetAttribute("RobloxList", if said.robloxList == true then true else nil)
 		folder:SetAttribute(
 			"BannedBlocks",
@@ -119,6 +121,7 @@ function Remotes.said(): Said
 		paused = list("Paused"),
 		source = folder:GetAttribute("Source") :: string?,
 		nameStyles = folder:GetAttribute("NameStyles") :: string?,
+		skins = folder:GetAttribute("Skins") :: string?,
 		robloxList = folder:GetAttribute("RobloxList") :: boolean?,
 		bannedBlocks = list("BannedBlocks"),
 	}

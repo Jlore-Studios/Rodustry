@@ -1292,6 +1292,29 @@ return keep({ Core, Vars }, {
 		end)
 	end,
 
+	["a team's things keep their skins from round to round, and a skin that can't be is an error"] = function()
+		setup(function(it)
+			it.start({ rounds = noting({}), skins = { lava = { colors = { "000000", "ff0000" } } } })
+			assert.equal(it.place.said.skins, "lava - 0 000000,ff0000 -")
+			it.enter("ana")
+			it.beat(1)
+			local team = { team = "sharded" }
+			assert.equal(it.server:setAppearance(team, { turrets = "lava" }), true)
+			local first = it.game.world
+			assert.equal(first:appearance(team), { turrets = "lava" })
+			it.server:nextRound()
+			it.beat(2)
+			assert.truthy(it.game.world ~= first)
+			assert.equal(it.game.world:appearance(team), { turrets = "lava" })
+		end)
+		setup(function(it)
+			local ok, why = pcall(it.Server.start, { rounds = noting({}), skins = { lava = { colors = {} } } })
+			assert.equal(ok, false)
+			assert.truthy(string.find(why :: any, `the skin "lava" needs colors`, 1, true), why :: any)
+			assert.equal(it.place.said, nil)
+		end)
+	end,
+
 	["a server that stops lets everyone out, saves their files and is gone"] = function()
 		setup(function(it)
 			local events: { string } = {}

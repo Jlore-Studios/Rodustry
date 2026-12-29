@@ -31,6 +31,7 @@ local Kept = require("@self/Kept")
 local Link = require("@self/Link")
 local Packs = require("@self/Packs")
 local NameStyles = require(rodustry:WaitForChild("net"):WaitForChild("NameStyles")) :: any
+local Skins = require(rodustry:WaitForChild("net"):WaitForChild("Skins")) :: any
 local Playlist = require("@self/Playlist")
 local Runner = require("@self/Runner")
 local SchematicStore = require("@self/SchematicStore")
@@ -94,6 +95,8 @@ export type Options = {
 	source: string?,
 	-- The colors that a player's name can have, by the ids that setAppearance takes (src/net/NameStyles).
 	nameStyles: { [string]: { colors: { string }, moves: number? } }?,
+	-- The skins that units and turrets can have, by the ids that setAppearance takes, which the clients paint (src/net/Skins).
+	skins: { [string]: { colors: { string }, pattern: string?, paint: { string }?, glows: boolean? } }?,
 	-- Whether players have Roblox's own list of who plays, with its tabs for friends and the whole world, in place of the game's.
 	robloxList: boolean?,
 	-- Who hears a player who talks: "everyone", or "team" for those of the same one. Nobody, if nil.
@@ -128,6 +131,7 @@ local OPTIONS: { [string]: string } = {
 	paused = "table",
 	source = "string",
 	nameStyles = "table",
+	skins = "table",
 	robloxList = "boolean",
 	voice = "string",
 	launchData = "function",
@@ -240,6 +244,9 @@ local function check(options: Options)
 	end
 	if options.nameStyles ~= nil then
 		NameStyles.check(options.nameStyles)
+	end
+	if options.skins ~= nil then
+		Skins.check(options.skins)
 	end
 	if options.packs ~= nil then
 		Packs.check(options.packs)
@@ -430,6 +437,7 @@ local function start(options: Options): Server
 			paused = options.paused,
 			source = options.source,
 			nameStyles = if styles ~= nil then NameStyles.write(styles) else nil,
+			skins = if options.skins ~= nil then Skins.write(Skins.check(options.skins)) else nil,
 			robloxList = options.robloxList,
 			bannedBlocks = options.bannedBlocks,
 		}

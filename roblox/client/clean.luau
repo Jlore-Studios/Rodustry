@@ -28,6 +28,7 @@ local function clean(list: any)
 	list:setBlending(Blending.normal)
 	Draw.reset()
 	DrawList.who = nil
+	DrawList.setPaint(nil)
 	Core.batch = before
 	list:begin()
 end
