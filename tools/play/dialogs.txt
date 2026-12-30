@@ -1,7 +1,7 @@
 -- For tools/play with MODE=campaign SECTOR=serpulo-86: what a frame costs under each dialog that opens over a world with a base of 700
 -- buildings, in ms: the frames in which it opens, then at rest, with the pointer moving over it, and as it is scrolled (docs/lanes/dialogs.md).
 -- FRAME=1 MODE=campaign SECTOR=serpulo-86 WINDOW=1366x768 sh tools/play/run.sh tools/play/dialogs.txt
--- ONLY=research,planet has those alone, and FPS30=1 frames of a 15th of a second.
+-- ONLY=research,planet has those alone.
 local BaseDialog = module("ui/dialogs/BaseDialog")
 server([[
 local rules = Vars.state.rules
@@ -80,7 +80,7 @@ local ui = Vars.ui
 for _, name in { "paused", "settings", "research", "planet", "database", "coreinfo", "schematics", "effects", "traces", "bans", "admins", "about", "custom", "load", "maps", "join", "host", "mods", "campaignComplete", "content" } do
 	local it = ui[name]
 	if it == nil or name == "content" or name == "effects" or name == "host" or name == "traces" then continue end
-	dialog(name, function() it:show() end)
+	dialog(name, function() it:show() end, function() it:hide() end)
 end
 dialog("block", function() ui.content:show(Vars.content:block("ripple")) end)
 dialog("unit", function() ui.content:show(Vars.content:unit("dagger")) end)
