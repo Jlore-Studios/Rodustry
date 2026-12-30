@@ -45,14 +45,25 @@ local units: { any } = {}
 local teams: { any } = {}
 local xs: { number }, ys: { number }, halves: { number }, heights: { number } = {}, {}, {}, {}
 local count = -1
+-- By the square of the map, SIDE world units wide, that a unit's middle is in: the last one put there, and by unit the one before it. And half the size of the largest.
+local SIDE, ROW = 64, 4096
+local lasts: { [number]: number }, befores: { number } = {}, {}
+local largest = 0
 
 local function fill(group: any)
 	local items = group.array.items
-	count = group.array.size
+	count, largest = group.array.size, 0
 	for i = 1, count do
 		local unit = items[i]
+		local x, y, half = unit.x, unit.y, unit.hitSize / 2
 		units[i], teams[i] = unit, unit.team
-		xs[i], ys[i], halves[i], heights[i] = unit.x, unit.y, unit.hitSize / 2, unit.elevation
+		xs[i], ys[i], halves[i], heights[i] = x, y, half, unit.elevation
+		largest = math.max(largest, half)
+		local square = y // SIDE * ROW + x // SIDE
+		if square == square then
+			befores[i] = lasts[square] or 0
+			lasts[square] = i
+		end
 	end
 end
 
@@ -61,6 +72,7 @@ function CrowdShots.finish()
 	if count >= 0 then
 		table.clear(units)
 		table.clear(teams)
+		table.clear(lasts)
 		count = -1
 	end
 end
@@ -125,20 +137,27 @@ function CrowdShots.plan(bullet: any, group: any, own: any, again: boolean): boo
 		if count < 0 then
 			fill(group)
 		end
-		local half, air, ground = bullet.hitSize / 2, type_.collidesAir, type_.collidesGround
-		for i = 1, count do
-			local dx, dy = xs[i] - x, ys[i] - y
-			local along, wide = dx * ux + dy * uy, halves[i] + half
-			if along > -wide and along - wide < far then
-				local across = dx * uy - dy * ux
-				if
-					across < wide
-					and across > -wide
-					and teams[i] ~= team
-					and ((air and heights[i] >= FLYING) or (ground and heights[i] < GROUNDED))
-					and not (type_.pierce and bullet:hasCollided(units[i].id))
-				then
-					far, whom = math.max(along - wide, 0), units[i]
+		local half, air, ground, pierces = bullet.hitSize / 2, type_.collidesAir, type_.collidesGround, type_.pierce
+		local toX, toY, reach = x + ux * far, y + uy * far, half + largest
+		local first, last = (math.min(x, toX) - reach) // SIDE, (math.max(x, toX) + reach) // SIDE
+		for row = (math.min(y, toY) - reach) // SIDE, (math.max(y, toY) + reach) // SIDE do
+			for square = row * ROW + first, row * ROW + last do
+				local i = lasts[square] or 0
+				while i > 0 do
+					local dx, dy = xs[i] - x, ys[i] - y
+					local along, wide = dx * ux + dy * uy, halves[i] + half
+					if teams[i] ~= team and along > -wide and along - wide < far then
+						local across = dx * uy - dy * ux
+						if
+							across < wide
+							and across > -wide
+							and ((air and heights[i] >= FLYING) or (ground and heights[i] < GROUNDED))
+							and not (pierces and bullet:hasCollided(units[i].id))
+						then
+							far, whom = math.max(along - wide, 0), units[i]
+						end
+					end
+					i = befores[i]
 				end
 			end
 		end
