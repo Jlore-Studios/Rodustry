@@ -17,6 +17,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Assets = require("./Assets")
 local Background = require("./Background")
+local BoardLines = require("./BoardLines")
 local BoardParts = require("./BoardParts")
 local Breaks = require("../Breaks")
 local Cells = require("./Cells")
@@ -27,6 +28,7 @@ local Foresight = require("./Foresight")
 local Images = require("./Images")
 local Lights = require("./Lights")
 local PartBackend = require("./PartBackend")
+local Plates = require("./Plates")
 local Sources = require("./Sources")
 local SpriteFrame = require("./SpriteFrame")
 local Whites = require("./Whites")
@@ -66,11 +68,20 @@ WorldView.SIZES = true
 -- Whether the sheets of the types that come are painted before they are seen (src/view/Coming), with WorldView.jumps: read in every frame.
 WorldView.EARLY = true
 
+-- Whether the walls and what else of the buildings only changes when something happens to them become an image, a chunk at a time, once they have
+-- stood for some seconds (Plates): read in every frame. A host sets it.
+WorldView.PLATES = false
+
+-- Whether belts that lie in a line are one part (BoardLines). A host sets it before there is a view.
+WorldView.LINES = false
+
 -- A tile's sprites start half a tile before it, so cells that do too are fewer to a sprite (Levels.new).
 local HALF_TILE = 4
 -- How many chunks keep their images when some are off the screen. One takes 3.5 MB of the graphics memory, and one with
 -- walls twice that. One that is seen from far above takes a quarter or a sixteenth, and counts for as much (Floors).
 local CHUNKS = 24
+-- The same for the images of blocks.
+local PLATES = 8
 -- With WorldView.jumps, how many seconds of a frame go into beginning to bake more chunks, and how many canvases there are for
 -- it: the four chunks around a corner take two each.
 local JUMP, CANVASES = 0.03, 8
@@ -112,6 +123,9 @@ export type WorldView = typeof(setmetatable(
 		calm: boolean,
 		background: Background.Background,
 		floors: Floors.Floors,
+		-- Made when WorldView.PLATES first asks for it.
+		plates: Plates.Plates?,
+		newPlates: () -> Plates.Plates,
 		sprites: SpriteFrame.SpriteFrame,
 		hidden: boolean,
 		-- The tiles of the world whose images were asked for ahead, or are being (Foresight).
@@ -254,6 +268,10 @@ function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ()
 		pause = pause,
 		jump = if WorldView.jumps then JUMP else nil,
 	})
+	self.plates = nil :: Plates.Plates?
+	self.newPlates = function(): Plates.Plates
+		return Plates.new(FloorBaker.new(assets, parent, sources, canvases), { limit = PLATES, pause = pause })
+	end
 	self.lights, self.slow, self.calm = Lights.new(LIGHTS_EVERY), false, false
 	self.background = Background.new(assets, function(): any
 		return if Vars.renderer ~= nil then Vars.renderer.backgroundBuffer else nil
@@ -269,7 +287,11 @@ function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ()
 		floors = self.floors,
 		lights = self.lights :: any,
 		boards = function(resolve: any): any
-			return BoardParts.new(self.backend, resolve)
+			-- Belts in a line are one part each.
+			local lines = if WorldView.LINES
+				then BoardLines.new({ read = Cells.reader(sources) :: any, make = Cells.make })
+				else nil
+			return BoardParts.new(self.backend, resolve, lines)
 		end,
 		background = self.background :: any,
 		fades = self.fades,
@@ -361,6 +383,9 @@ function WorldView.show(self: WorldView, list: any, width: number, margin: numbe
 		self.sources:retry()
 		self.whites:retry()
 		self.floors:forget()
+		if self.plates ~= nil then
+			self.plates:forget(0, 0)
+		end
 	end
 	-- A mod can make other shaders, and init() makes them anew.
 	table.clear(self.fades)
@@ -381,6 +406,20 @@ function WorldView.show(self: WorldView, list: any, width: number, margin: numbe
 	self.sprites.comes, self.sprites.bursts = WorldView.comes, WorldView.bursts
 	self.sprites.sized = WorldView.SIZES
 	self.sprites.parted = Core.camera.detail ~= nil
+	local plates = self.plates
+	if WorldView.PLATES then
+		if plates == nil then
+			plates = self.newPlates()
+			self.plates = plates
+		end
+		self.sprites.plates = plates :: any
+	elseif plates ~= nil then
+		if self.sprites.plates ~= nil then
+			self.sprites.plates = nil
+			plates:forget(seen.x, seen.y)
+		end
+		plates = nil
+	end
 	self.sprites:show(list, left, bottom, right, top, width / seen.width, margin)
 	local detail = Core.camera.detail
 	if detail ~= nil then
@@ -397,12 +436,18 @@ function WorldView.show(self: WorldView, list: any, width: number, margin: numbe
 			)
 		end
 		self.settled = false
+		if plates ~= nil then
+			plates:finish(width / seen.width, false)
+		end
 		self.background:next()
 		return seen
 	end
-	self.settled = not self.floors:finish(left, bottom, right, top, width / seen.width, self.calm)
+	local floored = not self.floors:finish(left, bottom, right, top, width / seen.width, self.calm)
 		and not self.floors.busy
-		and not self.sprites.pending
+	self.settled = floored and not self.sprites.pending
+	if plates ~= nil then
+		plates:finish(width / seen.width, self.settled)
+	end
 	if self.settled and WorldView.jumps and not self.calm then
 		foresee(self)
 	end
@@ -428,6 +473,9 @@ function WorldView.hide(self: WorldView, list: any)
 	if not self.hidden then
 		self.hidden = true
 		self.sprites:destroy()
+		if self.plates ~= nil then
+			self.plates:forget(0, 0)
+		end
 		self.backend:clear()
 		-- The units that drew the last frame.
 		table.clear(list.entities)

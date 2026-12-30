@@ -403,6 +403,86 @@ scenes["blocks-crux"] = {
 	end, Team.crux),
 }
 
+-- What the renderer keeps lists of (BlockRenderer.cacheChunk), side by side as in a base, by turns of two teams. Once it has stood it is images
+-- (Plates). Then some of it goes, comes and is another, each time looked at in the very next frame.
+scenes["stands"] = {
+	map = plain(120, 60),
+	rules = QUIET,
+	run = function(eye: any, check: Check)
+		local placed: { any } = {}
+		local x, y, high, count = 10, 10, 0, 0
+		for _, block in Vars.content:blocks() do
+			if not block.drawCached or not block:hasBuilding() or block:isHidden() or block.size > 4 then
+				continue
+			end
+			local size, offset = block.size, (block.size - 1) // 2
+			local across, up = math.max(6 // size, 1), math.max(3 // size, 1)
+			if x + across * size > 100 then
+				x, y, high = 10, y + high, 0
+			end
+			if y + up * size > 50 then
+				break
+			end
+			local team = if count % 2 == 0 then Team.sharded else Team.crux
+			for i = 0, across - 1 do
+				for j = 0, up - 1 do
+					local atX, atY = x + i * size + offset, y + j * size + offset
+					table.insert(
+						placed,
+						{ block = block, x = atX, y = atY, build = put(block, atX, atY, (i + j) % 4, team) }
+					)
+				end
+			end
+			x += across * size
+			high = math.max(high, up * size)
+			count += 1
+		end
+		local function each(from: number, run: (one: any) -> ())
+			for n = from, #placed, 17 do
+				if placed[n].build ~= nil and placed[n].build:isValid() then
+					run(placed[n])
+				end
+			end
+		end
+		local function changes(what: string)
+			eye:step(60)
+			check(`{what}, all`)
+			each(3, function(one)
+				one.build.health = one.build.maxHealth * 0.3
+			end)
+			eye:step(1)
+			check(`{what}, damaged`, 1)
+			each(5, function(one)
+				Vars.world:tile(one.x, one.y):setBlock(Vars.content:block("air"))
+				one.build = nil
+			end)
+			eye:step(1)
+			check(`{what}, gone`, 1)
+			each(8, function(one)
+				one.build =
+					put(one.block, one.x, one.y, 1, if one.build.team == Team.crux then Team.sharded else Team.crux)
+			end)
+			eye:step(1)
+			check(`{what}, another team's`, 1)
+			for n = 5, #placed, 17 do
+				local one = placed[n]
+				one.build = put(one.block, one.x, one.y, 2, Team.sharded)
+			end
+			eye:step(1)
+			check(`{what}, back`, 1)
+		end
+		eye:look(35 * 8, 24 * 8, 4)
+		changes("near")
+		-- With 2 or 1 pixels to a unit each would lie on the border between two of an image's, and which of them it shows is chance.
+		eye:look(55 * 8, 28 * 8, 3)
+		changes("farther")
+		eye:look(55 * 8, 28 * 8, 1.5)
+		changes("far")
+		eye:step(60)
+		check("in the end")
+	end,
+}
+
 -- What stands still, and what is only ground: walls, boulders, floors, ores.
 scenes["ground"] = {
 	map = plain(500, 60),

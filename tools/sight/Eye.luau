@@ -326,6 +326,7 @@ function Eye.new(options: Options): any
 	-- As init.client.luau has it.
 	self.WorldView = world.load("roblox/client/render/WorldView")
 	self.WorldView.jumps, self.WorldView.comes = true, 400
+	self.WorldView.PLATES, self.WorldView.LINES = true, true
 	short(true)
 	local Stage = world.load("roblox/client/Stage")
 	local camera = { ViewportSize = roblox.Vector2.new(options.width, options.height) }
@@ -372,6 +373,14 @@ function Eye.frame(self: any, delta: number)
 	if self.pass ~= nil then
 		self.pass()
 	end
+	local plates = self.stage.view.plates
+	if plates ~= nil then
+		-- A chunk of blocks is an image once it has stood for some seconds (Plates): a frame is one.
+		self.stood = (self.stood or os.clock()) + 1
+		plates.now = function(): number
+			return self.stood
+		end
+	end
 end
 
 function Eye.step(self: any, ticks: number)
@@ -400,8 +409,9 @@ function Eye.see(self: any, folder: any): Shown
 	}
 end
 
--- How many frames more it has: the fog is drawn every sixth, and a jump's sprites come 400 in each.
-local SETTLES = 16
+-- How many frames more it has: the fog is drawn every sixth, a jump's sprites come 400 in each, and images of blocks (Plates) one after the
+-- other, each of them 10 frames before its sprites go.
+local SETTLES = 32
 
 function Eye.kept(self: any, settles: number?): Shown
 	if settles == 0 then
@@ -423,6 +433,25 @@ function Eye.kept(self: any, settles: number?): Shown
 		self:frame(0)
 	end
 	Stage.RESTS, Mathf.rand, pictures.join = rests, random, nil
+	-- The parts that show more than one belt.
+	self.lined = {}
+	local boards = view.sprites.boards
+	for _, known in if boards ~= nil and boards.lines ~= nil then boards.lines.known else {} do
+		for _, member in known.out.members do
+			if member.looks ~= nil then
+				self.lined[member] = true
+			end
+		end
+	end
+	-- What images of blocks show in place of their sprites.
+	self.plated = {}
+	for _, record in if view.plates ~= nil then view.plates.records else {} do
+		for _, item in record.standing.items do
+			if record.seen == view.plates.frame - 1 and item.ceded then
+				self.plated[item] = true
+			end
+		end
+	end
 	view.strides.again, view.bodies.draw, view.bursts.again = nil, nil, nil
 	return self:see(self.folder)
 end
@@ -443,7 +472,7 @@ function Eye.plain(self: any): Shown
 	end
 	local WorldView = self.WorldView
 	local wake, batch = Idle.wake, Core.batch
-	local jumps, comes = WorldView.jumps, WorldView.comes
+	local jumps, comes, plates = WorldView.jumps, WorldView.comes, WorldView.PLATES
 	local folder = roblox.Instance.new("Folder")
 	local list = DrawList.new()
 	local view: any = nil
@@ -465,7 +494,7 @@ function Eye.plain(self: any): Shown
 		unlegs = allowed.legs(self.stage.view, self.legged)
 		unstep = allowed.steps(self.stage.view, self.bodied)
 		unburst = allowed.bursts(self.burst)
-		WorldView.jumps, WorldView.comes = false, nil
+		WorldView.jumps, WorldView.comes, WorldView.PLATES = false, nil, false
 		view = WorldView.new(self.stage.assets, folder)
 		local options = view.sprites.options
 		-- The discs stay: without them a disc has the mean of its middle's color and its edge's, where upstream goes from one to the other.
@@ -526,7 +555,7 @@ function Eye.plain(self: any): Shown
 	Core.batch = batch
 	Idle.wake = wake
 	short(true)
-	WorldView.jumps, WorldView.comes = jumps, comes
+	WorldView.jumps, WorldView.comes, WorldView.PLATES = jumps, comes, plates
 	if unlegs ~= nil then
 		unlegs()
 	end

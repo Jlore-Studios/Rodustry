@@ -2,8 +2,10 @@
 -- Rodustry: original file (GPL-3.0).
 -- Shows what stands in its place and only turns from picture to picture (src/view/Board.luau). Each member of a group has a part for
 -- each picture, made when that is first shown. All parts of a picture are in one array, and beside it is where they go. So a
--- group that turns to its next picture is two calls, however many are in it: the old picture's parts go away, the new one's come.
+-- group that turns to its next picture is two calls, however many are in it: the old picture's parts go away, the new one's come. Given BoardLines,
+-- those that lie in a line are one part.
 local Backend = require("./Backend")
+local BoardLines = require("./BoardLines")
 
 local BoardParts = {}
 BoardParts.__index = BoardParts
@@ -49,6 +51,8 @@ export type BoardParts = typeof(setmetatable(
 		-- PartBackend's, which has frameOf and send besides what Backend names.
 		backend: any,
 		resolve: Resolve,
+		-- Has belts in a line be one part.
+		lines: BoardLines.BoardLines?,
 		shown: { [any]: Shown },
 		-- The groups shown, in the order they came.
 		order: { any },
@@ -69,10 +73,11 @@ export type BoardParts = typeof(setmetatable(
 -- So many frames a piece is kept that nobody has, or up to twice as many.
 local KEEP = 600
 
-function BoardParts.new(backend: any, resolve: Resolve): BoardParts
+function BoardParts.new(backend: any, resolve: Resolve, lines: BoardLines.BoardLines?): BoardParts
 	return setmetatable({
 		backend = backend,
 		resolve = resolve,
+		lines = lines,
 		shown = {},
 		order = {},
 		spare = {},
@@ -119,10 +124,30 @@ local function release(self: BoardParts, piece: Piece, visible: boolean)
 	table.insert(pieces, piece)
 end
 
--- Adds a member at the end of a picture.
-local function add(self: BoardParts, picture: Picture, region: any, level: number, member: any): Piece
+-- The same for a line of them (BoardLines).
+local function addLine(self: BoardParts, picture: Picture, n: number, level: number, line: BoardLines.Member): Piece
+	local backend, piece = self.backend, take(self, (line.looks :: { any })[n])
+	local sprite, width, height = piece.sprite, math.abs(line.width), math.abs(line.height)
+	-- Its image is shown from one side or the other, and so mirrored.
+	if piece.width ~= line.width or piece.height ~= line.height then
+		piece.width, piece.height = line.width, line.height
+		backend:setSize(sprite, width, height)
+		local down = line.height < 0
+		backend:setPart(sprite, line.from, if down then 1 else 0, line.to, if down then 0 else 1)
+	end
+	table.insert(picture.pieces, piece)
+	table.insert(picture.parts, sprite.part)
+	table.insert(picture.frames, backend:frameOf(sprite, line.x, line.y, level, line.rotation % 360))
+	return piece
+end
+
+-- Adds a member at the end of a picture, the nth of its group.
+local function add(self: BoardParts, picture: Picture, group: any, n: number, level: number, member: any): Piece
+	if member.looks ~= nil then
+		return addLine(self, picture, n, level, member)
+	end
 	local look, x, y, width, height, rotation, flipX, flipY =
-		self.resolve(region, member.x, member.y, member.width, member.height, member.rotation)
+		self.resolve(group.regions[n], member.x, member.y, member.width, member.height, member.rotation)
 	local backend, piece = self.backend, take(self, look)
 	local sprite = piece.sprite
 	if piece.width ~= width or piece.height ~= height then
@@ -146,7 +171,7 @@ local function pictureOf(self: BoardParts, shown: Shown, group: any, n: number):
 		picture = { pieces = {}, parts = {}, frames = {} }
 		shown.pictures[n] = picture
 		for _, member in group.members do
-			add(self, picture, group.regions[n], shown.level, member)
+			add(self, picture, group, n, shown.level, member)
 		end
 	end
 	return picture
@@ -181,7 +206,7 @@ local function follow(self: BoardParts, shown: Shown, group: any)
 			for n = 1, #group.regions do
 				local picture = shown.pictures[n]
 				if picture ~= nil then
-					local piece = add(self, picture, group.regions[n], shown.level, op)
+					local piece = add(self, picture, group, n, shown.level, op)
 					if n == shown.frame + 1 then
 						piece.comes = true
 						table.insert(self.come, piece)
@@ -214,10 +239,23 @@ local function flush(self: BoardParts)
 	end
 end
 
--- Shows a board's step on a level.
-function BoardParts.see(self: BoardParts, step: any, level: number)
-	local backend = self.backend
-	for _, group in step.groups do
+-- Shows a board's step on a level. The box is what is seen, and pixels how many of the screen's go to a unit.
+function BoardParts.see(
+	self: BoardParts,
+	step: any,
+	level: number,
+	left: number?,
+	bottom: number?,
+	right: number?,
+	top: number?,
+	pixels: number?
+)
+	local backend, lines = self.backend, self.lines
+	for _, its in step.groups do
+		local group = its
+		if lines ~= nil and left ~= nil then
+			group = lines:see(its, left, bottom :: number, right :: number, top :: number, pixels or 1)
+		end
 		local shown = self.shown[group]
 		if shown == nil then
 			shown = { total = -1, level = level, frame = -1, pictures = {}, away = {}, seen = 0 }
@@ -262,6 +300,9 @@ function BoardParts.finish(self: BoardParts)
 		end
 	end
 	flush(self)
+	if self.lines ~= nil then
+		self.lines:finish()
+	end
 	self.turn += 1
 	if self.turn % KEEP == 0 then
 		for _, pieces in self.old do
@@ -279,6 +320,9 @@ function BoardParts.destroy(self: BoardParts)
 	end
 	table.clear(self.shown)
 	table.clear(self.order)
+	if self.lines ~= nil then
+		self.lines:reset()
+	end
 	flush(self)
 	for _, all in { self.spare, self.old } do
 		for _, pieces in all do
