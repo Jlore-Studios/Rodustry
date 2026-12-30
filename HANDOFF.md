@@ -1,10 +1,10 @@
 # Handoff
 
-Where the port stands on 2026-12-29 (UTC). Every session reads this first. The coordinator keeps it current; a lane writes in
+Where the port stands on 2026-12-30 (UTC). Every session reads this first. The coordinator keeps it current; a lane writes in
 `docs/lanes/` ([docs/LANES.md](docs/LANES.md)).
 
-**Part 1 is complete** by docs/PLAN.md's list, and released. The latest release is `v0.1.7`, on 3d96c8a06 (2026-12-29): v0.1.6
-with a world behind a menu, the server's option `backdrop`. What shows that
+**Part 1 is complete** by docs/PLAN.md's list, and released. The latest release is `v0.1.8`, on 33c714ebb (2026-12-30): v0.1.7
+with one mend, a unit that walks into view no longer ends the picture. What shows that
 Part 1 is complete:
 
 - No file is `todo` or `partial`: 1,105 tested, 34 ported (upstream's own tests, and interfaces and small classes), 39
@@ -30,7 +30,7 @@ Part 1 is complete:
   60 ticks a second.
 - M17: the bench (`bench/README.md`), native code where it helps, and its check in CI.
 
-- **A unit that walks into view no longer ends the picture** (2026-12-30 UTC, on main, not in v0.1.7): a unit that strolled out of view with
+- **A unit that walks into view no longer ends the picture** (2026-12-30 UTC, in v0.1.8): a unit that strolled out of view with
   another ability than a repair field, such as a pulsar's plates, failed each frame of the client from the one in which it came into view, and
   the world stayed black. In v0.1.4 to v0.1.7. Seen in Studio at wave 28 of a survival map; `src/view/FarUnits.luau`, `tests/view/UnitSteps.spec.luau`.
 - **A world behind a menu** (2026-12-29, in v0.1.7): the mode `"show"`, four battles that go on by themselves (`src/core/modes/Show.luau`, `ShowScenes.luau`,
