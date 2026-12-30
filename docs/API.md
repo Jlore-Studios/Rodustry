@@ -1618,7 +1618,7 @@ kept = world:saveCampaign()
 | `launchPadDestination` | `build` (a launch pad), `sector`: where all the launch pads of the sector that is played send to, a base on its planet. A launch sets it to the sector that it came from. |
 | `redirectExports` | `build` (a landing pad with an item set): has every other sector that sends this item send to this one |
 | `accelerate` | `build` (an interplanetary accelerator that is ready), `sector`: launches its core with the items in it, and goes there at once |
-| `abandonSector` | `sector`: gives its base up. In the one that is played, the cores fall, and it is lost. |
+| `abandonSector` | `sector`: gives its base up. In the one that is played, the cores fall, and it is lost: `playSector` starts it again. |
 | `renameSector` | `sector` (one that was played), `name`, up to 32 letters. Filter it before others see it. |
 | `sectorIcon` | `sector` (one that was played), `icon?`: what upstream's planet map shows it by, one of upstream's icons (`"star"`) or some content that is unlocked (`{ block = "duo" }`); none if nil. |
 | `lookAtMap` | None. The client of the owner is told what the sector that is played makes, sends and takes in now, and how long it was played: without it they have that as of its last save. Rodustry's own client asks it as they open the planets' map. The sectors that the map points out as new then are new no longer, on their next visit either. |
@@ -1643,7 +1643,11 @@ and is invaded. Loading takes seconds on a large map. `tick` goes on from sector
   `exports`, what they send each second.
   `captured` is how it stands now: an invasion ends it until it is beaten. `everCaptured` stays true then, and in a saved campaign, until the sector
   is given up.
-- `lost`: the core fell. The world stays as it is, with everyone in it, until the owner goes elsewhere or lands there again.
+- `lost`: the core fell. The world stays as it is, with everyone in it, until the owner goes elsewhere or lands there again. Four seconds
+  later it stands still, as upstream's does, and its objectives and markers go at once. `playSector`
+  with the sector that is played starts it again: from its beginning, by a launch from a base that reaches it, and else with a core alone,
+  as a new campaign's first sector has it. Rodustry's own client offers the owner that as Start Again, and the planets' map if there is
+  another sector to go to. No way out of its dialogs leads back into the lost world, and guests see it too and wait for the owner.
 - `sectors`: the same of each sector that was played.
 - `researched`: the content that is unlocked and has a place in the tech tree. `paid`: the amounts by item of what isn't yet.
 - `seconds`, the universe's age, and `turn`: every two minutes the other sectors produce.
