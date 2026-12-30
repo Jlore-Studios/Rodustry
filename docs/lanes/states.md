@@ -80,7 +80,7 @@ had another window or device.
 ## In Lune
 
 `MODE=campaign MENU=1 OWNERS=Ana ONLY=small,planets sh tools/play/run.sh tools/states/play.txt` plays the same states beside the client under Lune, to see that they can
-be played. Its times say nothing.
+be played. With `PACE=2` the game's frames go over several of the screen's, as in Roblox. Its times say nothing.
 
 **For CI:** `lune run tools/states/place` (after the sprites' and files' steps, or without them: it only builds), and the specs `tools/States`, `roblox/States` and
 `roblox/StatesPlace`, which run with all others.

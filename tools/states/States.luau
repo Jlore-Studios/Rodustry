@@ -42,6 +42,8 @@ States.PULSES = 8
 States.SPEED, States.AROUND = 24, 0.5
 -- How long the world may take to come, or to be left, in seconds.
 States.PATIENCE = 90
+-- How long the game may take to load, in seconds.
+States.LOADS = 600
 
 export type Options = {
 	pulse: () -> number,
@@ -115,6 +117,12 @@ function States.start(options: Options): Run
 	local began, script = 0, 0
 	local now = clock()
 
+	-- One of the game's frames can be under way for several of the screen's (roblox/client/Pace), and nothing is to change within one. So what
+	-- isn't the mouse's is done as one ends.
+	local function act(what: () -> ())
+		app:post(what)
+	end
+
 	-- The thread that plays: each frame of the screen goes on with it once.
 	local function frame()
 		coroutine.yield()
@@ -125,11 +133,11 @@ function States.start(options: Options): Run
 			frame()
 		until now >= till
 	end
-	local function await(what: string, is: () -> boolean)
-		local till = now + States.PATIENCE
+	local function await(what: string, is: () -> boolean, patience: number?)
+		local till = now + (patience or States.PATIENCE)
 		while not is() do
 			if now > till then
-				error(`waited {States.PATIENCE} s for {what}`, 0)
+				error(`waited {patience or States.PATIENCE} s for {what}`, 0)
 			end
 			frame()
 		end
@@ -187,7 +195,7 @@ function States.start(options: Options): Run
 		return function(_at: number)
 			if not did then
 				did = true
-				what()
+				act(what)
 			end
 		end
 	end
@@ -221,7 +229,12 @@ function States.start(options: Options): Run
 	local function clear()
 		local till = now + 10
 		while Core.scene:getDialog() ~= nil and now < till do
-			Core.scene:getDialog():hide()
+			act(function()
+				local open = Core.scene:getDialog()
+				if open ~= nil then
+					open:hide()
+				end
+			end)
 			pass(0.3)
 		end
 	end
@@ -229,11 +242,13 @@ function States.start(options: Options): Run
 		return Vars.ui.loadfrag:shown()
 	end
 	local function look(x: number, y: number)
-		Vars.control.input.panning = true
-		Core.settings:put("detach-camera", true)
-		Core.camera.position:set(x * Vars.tilesize, y * Vars.tilesize)
-		Vars.renderer:setScale(4)
-		Vars.renderer.camerascale = Vars.renderer.targetscale
+		act(function()
+			Vars.control.input.panning = true
+			Core.settings:put("detach-camera", true)
+			Core.camera.position:set(x * Vars.tilesize, y * Vars.tilesize)
+			Vars.renderer:setScale(4)
+			Vars.renderer.camerascale = Vars.renderer.targetscale
+		end)
 	end
 	local function home(): (number, number)
 		local own = Vars.player.team:core()
@@ -245,7 +260,9 @@ function States.start(options: Options): Run
 	local function enter()
 		if not Vars.state:isGame() or loads() then
 			if Vars.state:isMenu() then
-				Vars.ui.join:connect("roblox", Vars.port)
+				act(function()
+					Vars.ui.join:connect("roblox", Vars.port)
+				end)
 			end
 			await("the world", function(): boolean
 				return Vars.state:isGame() and not loads() and not Vars.renderer:isCutscene()
@@ -326,7 +343,9 @@ function States.start(options: Options): Run
 		menu = function()
 			clear()
 			if not Vars.state:isMenu() then
-				Vars.ui.paused:runExitSave()
+				act(function()
+					Vars.ui.paused:runExitSave()
+				end)
 				await("the menu", function(): boolean
 					return Vars.state:isMenu() and not loads()
 				end)
@@ -363,8 +382,10 @@ function States.start(options: Options): Run
 			if opening == nil then
 				opening = { x = view.panX, y = view.panY, scale = view.scaleX }
 			end
-			view.panX, view.panY = opening.x, opening.y
-			view:setScale(opening.scale)
+			act(function()
+				view.panX, view.panY = opening.x, opening.y
+				view:setScale(opening.scale)
+			end)
 			dialog("research", "moved", Vars.ui.research)
 		end,
 	}
@@ -372,7 +393,7 @@ function States.start(options: Options): Run
 	local function play()
 		await("the client", function(): boolean
 			return Vars.clientLoaded and Vars.ui ~= nil and not loads()
-		end)
+		end, States.LOADS)
 		if not Core.settings:getBool("campaignselect") then
 			-- Or the first map of the planets asks which one to begin on.
 			Core.settings:put("campaignselect", true)
@@ -385,7 +406,10 @@ function States.start(options: Options): Run
 			round = i
 			variant = if i == 0 then "a" else order[(i - 1) % #order + 1]
 			if flag ~= nil then
-				flag.module[flag.field] = if variant == "b" then flag.after else flag.before
+				local value = if variant == "b" then flag.after else flag.before
+				act(function()
+					flag.module[flag.field] = value
+				end)
 			end
 			for _, name in States.GROUPS do
 				if table.find(groups, name) == nil then
@@ -401,8 +425,15 @@ function States.start(options: Options): Run
 			end
 		end
 		clear()
-		Vars.control.input.panning = false
-		Core.settings:put("detach-camera", detached)
+		local ended = false
+		act(function()
+			Vars.control.input.panning = false
+			Core.settings:put("detach-camera", detached)
+			ended = true
+		end)
+		await("the last frame", function(): boolean
+			return ended
+		end)
 	end
 
 	-- What reaches the client over the network in between is its script's work too.
