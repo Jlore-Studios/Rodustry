@@ -141,6 +141,17 @@ same frame. All belts turn to their next picture some times a second, and then e
 frame, from 2,826 (`MODE=factory sh tools/frame/pair.sh build/before tools/bases/overbelts.txt`, a camera that stands at a zoom of 0.5). With `FLIES=1`, 24 tiles a second, it
 is 1,269 from 2,254, and `BoardParts.see` takes 0.37 ms a frame of our script, from 0.14 in this container. A belt that clogs joins another group of the board, so a line of a busy factory is broken every few frames.
 
+**A zoom** out from the usual one to four times as far in half a second, and back, three times (`tools/bases/zoom.txt`, with what `tools/frame/spikes.luau` counts in Roblox's frames):
+
+| | factory: main | with lines and images | `lane/fast-bases-03-pictures` | sector 27: main | now |
+|---|---|---|---|---|---|
+| parts moved a frame, on average | 654 | 432 | 430 | 319 | 197 |
+| in the frame with the most | 7,815 | 7,145 | 6,629 | 3,947 | 4,011 |
+| new parts in the frame with the most, and those of belts | 819, 570 | 681, 570 | 509, 366 | 224 | 228 |
+
+The worst frame is the first zoom out, in which a factory's belts come. Each had a part for all four pictures at once. The third slice makes those that nobody sees yet in the frames after (`SOON` in `BoardParts`).
+The next zooms find their parts waiting, and only move them.
+
 **`lane/fast-bases-04-near`** (`SpriteFrame`'s option `near`, which `WorldView` sets to a tile): a sprite of an image is the part that was nearest to its place in the last picture. Items are drawn by layer, and that goes by where they are, so with
 each step of one the others change places in the list, and by the list each took another's part. Roblox puts a part that goes far into its clusters anew: in Studio 1,500 small moves cost the renderer 1.3 ms, and as many of 60 studs 7 to 13.
 What finds nothing near waits until all others have theirs, and then takes what is left, so one that comes is the part of one that went. Each pool keeps its slots by the tile they are in, and most stay in it from picture to picture.
