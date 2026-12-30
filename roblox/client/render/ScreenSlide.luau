@@ -1,0 +1,80 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- Shows what a player drags about as a whole (src/view/Slide), which is a step of its pane's list. Its sprites lie in a frame of their own at the
+-- step's place in the list, over what came before it and under what comes after. While it is only dragged, Roblox hears of that frame alone.
+--
+--   slide:begin()         before a pane is shown
+--   sprites.onStep        hands it the step
+--   slide:finish()        after: takes it off the screen if there was none
+local ScreenBackend = require("./ScreenBackend")
+local SpriteFrame = require("./SpriteFrame")
+
+local ScreenSlide = {}
+ScreenSlide.__index = ScreenSlide
+
+export type ScreenSlide = typeof(setmetatable(
+	{} :: {
+		-- The pane's.
+		sprites: SpriteFrame.SpriteFrame,
+		backend: ScreenBackend.ScreenBackend,
+		own: SpriteFrame.SpriteFrame,
+		-- What it shows, and how many white images there were then.
+		slide: any,
+		version: number,
+		made: number,
+		stepped: boolean,
+	},
+	ScreenSlide
+))
+
+function ScreenSlide.new(
+	layer: ScreenBackend.ScreenBackend,
+	sprites: SpriteFrame.SpriteFrame,
+	options: SpriteFrame.Options
+): ScreenSlide
+	local backend = layer:layer()
+	return setmetatable({
+		sprites = sprites,
+		backend = backend,
+		own = SpriteFrame.new(backend :: any, options),
+		slide = nil :: any,
+		version = 0,
+		made = 0,
+		stepped = false,
+	}, ScreenSlide)
+end
+
+function ScreenSlide.begin(self: ScreenSlide)
+	self.stepped = false
+end
+
+function ScreenSlide.show(self: ScreenSlide, step: any)
+	self.stepped = true
+	local sprites, backend, slide = self.sprites :: any, self.backend, step.slide
+	backend:lift(sprites.levels:over(nil, "slide"))
+	backend:stack(true, backend.order)
+	local m = sprites.transform
+	local scaleX, scaleY = m[1], m[5]
+	backend:slide(math.round(step.x * scaleX), math.round(step.y * scaleY))
+	local whites = sprites.options.whites
+	local made = if whites ~= nil then whites.made else 0
+	if self.slide ~= slide or self.version ~= step.version or self.made ~= made then
+		self.slide, self.version, self.made = slide, step.version, made
+		self.own:show(
+			slide.list,
+			slide.left * scaleX + m[7],
+			slide.bottom * scaleY + m[8],
+			slide.right * scaleX + m[7],
+			slide.top * scaleY + m[8]
+		)
+	end
+end
+
+-- Of a pane that was shown.
+function ScreenSlide.finish(self: ScreenSlide)
+	if not self.stepped then
+		self.backend:stack(false, self.backend.order)
+	end
+end
+
+return ScreenSlide
