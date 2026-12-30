@@ -1,0 +1,138 @@
+-- For tools/play: who makes parts of the world while a player zooms out over a base, as far as it goes, and back, three times, and how many there are (docs/lanes/bases.md).
+-- Making one costs Roblox far more than moving it. It counts too how many come from where parts wait in the frame with the most. WHAT=factory is bench/scenarios/factory.luau's base, and without it a sector's:
+--
+--   FRAME=1 WINDOW=1920x1080 MODE=factory WHAT=factory sh tools/play/run.sh tools/bases/makes.txt
+--   FRAME=1 WINDOW=1920x1080 MENU=1 MODE=campaign SECTOR=serpulo-27 sh tools/play/run.sh tools/bases/makes.txt
+local PartBackend = load("roblox/client/render/PartBackend")
+local factory = env.WHAT == "factory"
+local made: { [string]: number } = {}
+local most, frame, gone, there = 0, 0, 0, 0
+local function count(who: string)
+	made[who] = (made[who] or 0) + 1
+	frame += 1
+	there += 1
+end
+local backend: any = nil
+local create, finish, destroy = PartBackend.create, PartBackend.finish, PartBackend.destroy
+PartBackend.create = function(self: any, look: any)
+	local fresh = self.fresh
+	local sprite = create(self, look)
+	if self.fresh > fresh then
+		local by = debug.info(3, "s") .. debug.info(2, "s")
+		count(if string.find(by, "BoardParts", 1, true) ~= nil
+			then if look.object ~= nil then "lines of belts" else "belts"
+			elseif string.find(by, "Standing", 1, true) ~= nil then "kept blocks"
+			else "others")
+	end
+	return sprite
+end
+PartBackend.finish = function(self: any)
+	backend = self
+	local waiting = #self.spares[3]
+	finish(self)
+	for _ = waiting + 1, #self.spares[3] do
+		count("spares")
+	end
+end
+PartBackend.destroy = function(self: any, sprite: any)
+	gone += 1
+	return destroy(self, sprite)
+end
+if factory then
+	pass(200)
+else
+	Vars.ui.join:connect("roblox", Vars.port)
+	while Groups.build:size() == 0 or Vars.player:dead() do
+		pass(1)
+	end
+end
+local FAR = 1.5 / 4
+local x, y = if factory then 100 else 520, if factory then 95 else 54
+look(x, y, 1)
+play(200)
+-- Those that come, by whose they are, in this frame and in the one with the most.
+local coming: { [string]: number }, dearest: { [string]: number }, all, least = {}, {}, 0, 0
+local waits: { [any]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+local function goes(part: any, away: boolean, who: string)
+	if waits[part] ~= false and not away then
+		coming[who] = (coming[who] or 0) + 1
+		all += 1
+	end
+	waits[part] = away
+end
+local send, move, hide, hideAll, spare =
+	PartBackend.send, PartBackend.move, PartBackend.hide, PartBackend.hideAll, PartBackend.spare
+PartBackend.send = function(self: any, parts: any, frames: any)
+	for i, part in parts do
+		goes(part, frames[i].Y < -5000, "belts")
+	end
+	return send(self, parts, frames)
+end
+PartBackend.move = function(self: any, sprites: any, places: any, count: number, hidden: any?, hides: number?)
+	local who = if string.find(debug.info(2, "s"), "Standing", 1, true) ~= nil then "kept blocks" else "others"
+	for i = 1, count do
+		goes(sprites[i].part, false, who)
+	end
+	for i = 1, hides or 0 do
+		goes((hidden :: any)[i].part, true, who)
+	end
+	return move(self, sprites, places, count, hidden, hides)
+end
+PartBackend.hide = function(self: any, sprite: any)
+	goes(sprite.part, true, "")
+	return hide(self, sprite)
+end
+PartBackend.hideAll = function(self: any, sprites: any, count: number)
+	for i = 1, count do
+		goes(sprites[i].part, true, "")
+	end
+	return hideAll(self, sprites, count)
+end
+PartBackend.spare = function(self: any, sprite: any)
+	goes(sprite.part, true, "")
+	return spare(self, sprite)
+end
+local function tell(name: string)
+	local parts, all = {}, 0
+	for who, times in made do
+		table.insert(parts, `{who} {times}`)
+		all += times
+	end
+	table.sort(parts)
+	print(`{name}: {all} made ({table.concat(parts, ", ")}), {most} in the frame with the most, {gone} destroyed, {there} there`)
+	print(`    {Groups.build:size()} buildings, {backend.images} parts of images, {#backend.spares[3]} of them wait`)
+	there -= gone
+	table.clear(made)
+	most, gone = 0, 0
+	local by = {}
+	for who, count in dearest do
+		table.insert(by, `{who} {count}`)
+	end
+	table.sort(by)
+	print(`    {least} come in the frame with the most ({table.concat(by, ", ")})`)
+	dearest, least = {}, 0
+end
+local function through(from: number, to: number, frames: number)
+	for n = 1, frames do
+		look(x, y, from + (to - from) * n / frames)
+		frame = 0
+		play(1)
+		most = math.max(most, frame)
+		if all > least then
+			dearest, least = coming, all
+		end
+		coming, all = {}, 0
+	end
+end
+coming, all = {}, 0
+tell("before")
+for n = 1, 3 do
+	through(1, FAR, 30)
+	tell(`{n}: out`)
+	through(FAR, FAR, 150)
+	tell(`{n}: then`)
+	through(FAR, 1, 30)
+	tell(`{n}: in`)
+	through(1, 1, 60)
+	tell(`{n}: then`)
+end

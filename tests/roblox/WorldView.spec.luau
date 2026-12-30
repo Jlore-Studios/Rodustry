@@ -1625,6 +1625,42 @@ local tests = {
 		end)
 	end,
 
+	["the parts that a zoom out takes are made before a world is shown, by the most buildings that a screen shows"] = function()
+		with(true, nil, function(shown)
+			local view = shown.view
+			local backend = view.backend
+			local most, waits = 0, 0
+			function backend.fill(own: any, stock: number, wait: (() -> ())?)
+				most = stock
+				return getmetatable(own).fill(own, stock, wait)
+			end
+			shown.wait = function()
+				waits += 1
+			end
+			-- busyworld's renderer has no camera of a player's.
+			local renderer, scale = Vars.renderer, 1e-3
+			Vars.renderer = setmetatable({
+				minScale = function(): number
+					return scale
+				end,
+			}, { __index = renderer })
+			shown.frame(240, 200)
+			local all, count = most, Groups.build:size()
+			assert.truthy(all >= count * 3 and all <= count * 5, `{all} for {count}`)
+			assert.truthy(backend.images >= all and waits >= all // 50, tostring(waits))
+			most = 0
+			shown.frame(240, 200)
+			assert.equal(most, 0, "once for a world")
+			-- A screen that shows less of them needs fewer.
+			view:hide(shown.busy.list)
+			assert.equal({ backend.images, backend.stock }, { 0, 0 })
+			scale = 20
+			shown.frame(240, 200)
+			assert.truthy(most > 0 and most < all, `{most} of {all}`)
+			Vars.renderer = renderer
+		end)
+	end,
+
 	["walls that stand for some seconds are an image where a host says so, and one that breaks is seen to in that frame"] = function()
 		with(true, nil, function(shown)
 			local WorldView = shown.host.load("roblox/client/render/WorldView")

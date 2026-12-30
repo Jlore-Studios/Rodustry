@@ -646,6 +646,70 @@ return {
 		assert.equal({ backend.waiting, there() }, { 0, 0 })
 	end,
 
+	["a stock of images' parts is made at once, is what is taken, and stays"] = function()
+		local backend, _, assets = setup()
+		assets:add({ ray = { image = "rbxassetid://8", width = 32, height = 32, left = 100, top = 200 } })
+		local function there(): number
+			return #backend.folder:GetChildren()
+		end
+		local waits = 0
+		backend:fill(120, function()
+			waits += 1
+		end)
+		assert.equal({ there(), backend.waiting, waits }, { 120, 120, 2 })
+		-- A frame that needs none lets none go.
+		for _ = 1, 200 do
+			backend:finish()
+		end
+		assert.equal(there(), 120)
+		-- One for an image that was made as the game runs too, which lets go of it when it is done.
+		local object = { Size = roblox.Vector2.new(32, 8), content = roblox.Content.fromUri("rbxassetid://77") }
+		local shown = {}
+		for i = 1, 120 do
+			shown[i] = backend:create(
+				if i % 2 == 0
+					then look("image", "ray")
+					else { kind = "image", object = object, u = 0, v = 0, u2 = 1, v2 = 1, cells = true }
+			)
+		end
+		assert.equal({ there(), backend.waiting, backend:used() }, { 120, 0, 120 })
+		assert.equal(shown[1].decal.TextureContent.Uri, "rbxassetid://77")
+		for _, sprite in shown do
+			backend:spare(sprite)
+			assert.truthy(sprite.decal.TextureContent.Uri ~= "rbxassetid://77")
+		end
+		for _ = 1, 200 do
+			backend:finish()
+		end
+		assert.equal({ there(), backend.waiting, backend:used() }, { 120, 120, 0 })
+		-- Or is told another at once.
+		local line = backend:create({ kind = "image", object = object, u = 0, v = 0, u2 = 1, v2 = 1, cells = true })
+		assert.truthy(backend:setLook(line, look("image", "ray")))
+		assert.equal(line.decal.Texture, "rbxassetid://8")
+		assert.truthy(line.decal.TextureContent.Uri ~= "rbxassetid://77")
+		backend:spare(line)
+		backend:clear()
+		assert.equal({ there(), backend.stock }, { 0, 0 })
+	end,
+
+	["what an image was told already it isn't told again"] = function()
+		local backend, _, assets = setup()
+		assets:add({ ray = { image = "rbxassetid://8", width = 32, height = 32 } })
+		local sprite = backend:create(look("image", "ray"))
+		local told: { string } = {}
+		sprite.decal = setmetatable({}, {
+			__newindex = function(_: any, name: string)
+				table.insert(told, name)
+			end,
+		})
+		backend:setColor(sprite, 1, 1, 1, 0.5)
+		assert.equal(told, { "Color3", "Transparency" })
+		backend:setColor(sprite, 1, 1, 1, 0.5)
+		assert.equal(#told, 2)
+		backend:setColor(sprite, 1, 1, 1, 1)
+		assert.equal(told, { "Color3", "Transparency", "Transparency" })
+	end,
+
 	["the camera looks down with north up and sees the view's height"] = function()
 		local world = host.new()
 		local camera: any = { ViewportSize = roblox.Vector2.new(800, 600) }

@@ -12,6 +12,9 @@
 -- same: a camera that flies over a base takes the parts of what left the screen for
 -- what comes into it. No more than SPARES wait, and fewer with each frame that needs none. But where `ready` says so, that many
 -- images' parts always wait, a few made in each frame: a row of blocks that comes into view needs 60 at once.
+--
+--   backend:fill(stock, wait)   has that many images' parts there are at all, used or not, made at once: for a world that isn't shown yet.
+--                               wait is called now and then. None of so many ever goes, until clear()
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Assets = require("./Assets")
@@ -50,6 +53,8 @@ local MISSING = Color3.new(1, 0, 1)
 local SPARES = 1024
 -- How many are made in a frame for those that are ready, less those that it made for what it shows.
 local MAKES = 20
+-- After how many `fill` can wait.
+local STRETCH = 50
 
 type PartSprite = {
 	look: Backend.Look,
@@ -68,6 +73,9 @@ type PartSprite = {
 	gui: SurfaceGui?,
 	flipX: boolean,
 	flipY: boolean,
+	-- What its image was told, if it is one.
+	color: Color3?,
+	alpha: number?,
 	-- What it is, which the calls of each frame go by, and how far it is turned for what is on it to have its top up.
 	form: number,
 	turn: number,
@@ -85,6 +93,9 @@ export type PartBackend = typeof(setmetatable(
 		spares: { { PartSprite } },
 		waiting: number,
 		ready: number,
+		-- How many images' parts there are, and how many of them stay.
+		images: number,
+		stock: number,
 		-- How many parts were made since the last frame.
 		fresh: number,
 		groups: Groups.Groups,
@@ -175,6 +186,8 @@ function PartBackend.new(assets: Assets.Assets, parent: Instance): PartBackend
 		spares = { {}, {}, {} },
 		waiting = 0,
 		ready = 0,
+		images = 0,
+		stock = 0,
 		fresh = 0,
 	}, PartBackend)
 	self.groups = Groups.new(assets, {
@@ -211,22 +224,42 @@ local function repeating(look: Backend.Look, asset: Assets.Asset): boolean
 	return look.repeats == true and asset.left == nil
 end
 
+-- Lets go of an image that was made as the game runs. In Roblox the two are one, whichever was set last.
+local function undress(decal: Decal)
+	decal.TextureContent = Content.fromUri("")
+	decal.Texture = ""
+end
+
 -- A decal's sprite shows a look, as it is mirrored.
 local function dress(sprite: PartSprite, look: Backend.Look, asset: Assets.Asset)
-	local before = sprite.asset
-	sprite.look, sprite.asset = look, asset
-	if before == nil or before.image ~= asset.image then
-		(sprite.decal :: Decal).Texture = asset.image
+	local before, object, decal = sprite.asset, look.object, sprite.decal :: Decal
+	local other = before == nil or before.image ~= asset.image
+	if object ~= nil then
+		decal.TextureContent = Groups.contentOf(object)
+	elseif sprite.look.object ~= nil then
+		undress(decal)
+		decal.Texture = asset.image
+	elseif other then
+		decal.Texture = asset.image
 	end
+	sprite.look, sprite.asset = look, asset
 	place(sprite)
+end
+
+-- What an image made as the game runs is among the assets.
+local function assetOf(object: any): Assets.Asset
+	return { image = "", width = object.Size.X, height = object.Size.Y } :: Assets.Asset
 end
 
 -- One that waits and can be of a look, made so, or nil.
 local function another(self: PartBackend, look: Backend.Look): PartSprite?
-	if self.waiting == 0 or look.kind == "glyph" or look.object ~= nil or look.scene ~= nil then
+	if self.waiting == 0 or look.kind == "glyph" or look.scene ~= nil then
 		return nil
 	end
-	local asset = if look.image ~= nil then self.assets:get(look.image) else nil
+	local asset = if look.object ~= nil
+		then assetOf(look.object)
+		elseif look.image ~= nil then self.assets:get(look.image)
+		else nil
 	local form = if look.kind == "triangle"
 		then WEDGE
 		elseif asset == nil then PLAIN
@@ -266,12 +299,11 @@ function PartBackend.create(self: PartBackend, look: Backend.Look): PartSprite
 		wide = 0,
 		tall = 0,
 		label = nil,
-		asset = if look.object ~= nil
-			then { image = "", width = look.object.Size.X, height = look.object.Size.Y } :: Assets.Asset
-			elseif image ~= nil then self.assets:get(image)
-			else nil,
+		asset = if look.object ~= nil then assetOf(look.object) elseif image ~= nil then self.assets:get(image) else nil,
 		letter = nil,
 		gui = nil,
+		color = nil,
+		alpha = nil,
 		flipX = false,
 		flipY = false,
 		form = if look.kind == "triangle" then WEDGE elseif look.kind == "glyph" then GUI else PLAIN,
@@ -301,6 +333,7 @@ function PartBackend.create(self: PartBackend, look: Backend.Look): PartSprite
 			decal.Parent = sprite.part
 			sprite.decal, sprite.texture = decal, texture
 			sprite.form, sprite.turn = if texture ~= nil then TEXTURE else DECAL, IMAGE_TURN
+			self.images += if texture ~= nil then 0 else 1
 		end
 		place(sprite)
 	elseif image ~= nil then
@@ -330,8 +363,11 @@ local function tile(sprite: PartSprite)
 end
 
 function PartBackend.setLook(self: PartBackend, sprite: PartSprite, look: Backend.Look): boolean
-	local asset = if look.image ~= nil then self.assets:get(look.image) else nil
-	if sprite.form ~= DECAL or sprite.look.object ~= nil or asset == nil or repeating(look, asset) then
+	local asset = if look.object ~= nil
+		then assetOf(look.object)
+		elseif look.image ~= nil then self.assets:get(look.image)
+		else nil
+	if sprite.form ~= DECAL or look.scene ~= nil or asset == nil or repeating(look, asset) then
 		return false
 	end
 	dress(sprite, look, asset)
@@ -397,9 +433,16 @@ function PartBackend.setColor(
 )
 	local color, form = Color3.new(red, green, blue), sprite.form
 	if form == DECAL or form == TEXTURE then
+		-- Most that take another's place are as that one was.
 		local decal = sprite.decal :: Decal
-		decal.Color3 = color
-		decal.Transparency = 1 - alpha
+		if color ~= sprite.color then
+			sprite.color = color
+			decal.Color3 = color
+		end
+		if alpha ~= sprite.alpha then
+			sprite.alpha = alpha
+			decal.Transparency = 1 - alpha
+		end
 	elseif form == PLAIN or form == WEDGE then
 		-- One that is missing keeps its color.
 		if sprite.look.kind ~= "image" and sprite.look.kind ~= "glyph" then
@@ -437,6 +480,11 @@ function PartBackend.frameOf(
 	local angle = math.rad(rotation) + sprite.turn
 	local c, s = math.cos(angle), math.sin(angle)
 	return CFrame.new(x * STUDS, level * LEVEL_HEIGHT, -y * STUDS, c, 0, s, 0, 1, 0, -s, 0, c)
+end
+
+-- A place so many levels higher.
+function PartBackend.lifted(_self: PartBackend, frame: CFrame, levels: number): CFrame
+	return if frame == AWAY then AWAY else frame + Vector3.new(0, levels * LEVEL_HEIGHT, 0)
 end
 
 -- The same, turned over, so that its picture looks down and nobody sees it: for one that comes back soon. What isn't seen from one side alone goes away.
@@ -504,7 +552,10 @@ function PartBackend.hideAll(self: PartBackend, sprites: { PartSprite }, count: 
 	send(self, count)
 end
 
-function PartBackend.destroy(_self: PartBackend, sprite: PartSprite)
+function PartBackend.destroy(self: PartBackend, sprite: PartSprite)
+	if sprite.form == DECAL then
+		self.images -= 1
+	end
 	local scene = sprite.look.scene
 	if scene ~= nil then
 		-- It isn't the part's own.
@@ -513,11 +564,15 @@ function PartBackend.destroy(_self: PartBackend, sprite: PartSprite)
 	sprite.part:Destroy()
 end
 
--- An image made as the game runs doesn't wait: its memory is to go.
+-- An image made as the game runs doesn't wait with its part: its memory is to go.
 function PartBackend.spare(self: PartBackend, sprite: PartSprite)
-	if sprite.form > ALIKE or sprite.look.object ~= nil or self.waiting >= SPARES then
+	local stays = sprite.form == DECAL and self.images <= self.stock
+	if not stays and (sprite.form > ALIKE or sprite.look.object ~= nil or self.waiting >= SPARES) then
 		self:destroy(sprite)
 		return
+	elseif sprite.look.object ~= nil then
+		undress(sprite.decal :: Decal)
+		sprite.look, sprite.asset = BLANK, nil
 	end
 	self.waiting += 1
 	sprite.part.CFrame = AWAY
@@ -525,13 +580,15 @@ function PartBackend.spare(self: PartBackend, sprite: PartSprite)
 end
 
 -- A part for an image that nobody has asked for yet.
-local function blank(self: PartBackend): PartSprite
+local function blank(self: PartBackend)
 	local part, decal = newPart(self, "Part"), Instance.new("Decal")
 	part.Transparency = 1
 	decal.Face = Enum.NormalId.Top
 	decal.Texture = ""
 	decal.Parent = part
-	return {
+	self.images += 1
+	self.waiting += 1
+	table.insert(self.spares[DECAL], {
 		look = BLANK,
 		part = part,
 		decal = decal,
@@ -543,29 +600,48 @@ local function blank(self: PartBackend): PartSprite
 		asset = nil,
 		letter = nil,
 		gui = nil,
+		color = nil,
+		alpha = nil,
 		flipX = false,
 		flipY = false,
 		form = DECAL,
 		turn = IMAGE_TURN,
-	}
+	})
+end
+
+-- How many images' parts show something, or are kept by who had them.
+function PartBackend.used(self: PartBackend): number
+	return self.images - #self.spares[DECAL]
+end
+
+function PartBackend.fill(self: PartBackend, stock: number, wait: (() -> ())?)
+	self.stock = stock
+	for n = 1, stock - self.images do
+		blank(self)
+		if wait ~= nil and n % STRETCH == 0 then
+			wait()
+		end
+	end
+	-- They were made for no frame.
+	self.fresh = 0
 end
 
 -- After each frame, one of each form that waits goes, or some come, if there are to be more.
 function PartBackend.finish(self: PartBackend)
 	local fresh, decals = self.fresh, self.spares[DECAL]
 	for _ = 1, math.min(self.ready - #decals, MAKES - fresh) do
-		table.insert(decals, blank(self))
-		self.waiting += 1
+		blank(self)
 	end
 	self.fresh = 0
 	if self.waiting == 0 then
 		return
 	end
 	for form, spares in self.spares do
-		local sprite = if form == DECAL and #spares <= self.ready then nil else table.remove(spares)
+		local stays = form == DECAL and (#spares <= self.ready or self.images <= self.stock)
+		local sprite = if stays then nil else table.remove(spares)
 		if sprite ~= nil then
 			self.waiting -= 1
-			sprite.part:Destroy()
+			self:destroy(sprite)
 		end
 	end
 end
@@ -595,12 +671,12 @@ end
 function PartBackend.clear(self: PartBackend)
 	for _, spares in self.spares do
 		for _, sprite in spares do
-			sprite.part:Destroy()
+			self:destroy(sprite)
 		end
 		table.clear(spares)
 	end
 	self.groups:clear()
-	self.waiting, self.count = 0, 0
+	self.waiting, self.count, self.stock = 0, 0, 0
 	table.clear(self.parts)
 	table.clear(self.frames)
 end

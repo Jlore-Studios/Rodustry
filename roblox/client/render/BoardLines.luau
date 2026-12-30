@@ -10,7 +10,9 @@
 --   lines:reset()                                        images are made anew
 --
 -- A line ends where a multiple of LONG tiles does, so that each has few others to look after. One that comes is a member by itself, as before, and
--- so nothing is late. Lines are only made where nothing came or went for STILL frames, a few in each frame. Where a belt of one goes or is turned,
+-- so nothing is late. Those that come side by side in one frame, as when a camera zooms out, are a line at once if its image is loaded, even
+-- a sharper one: a part for each that a line soon takes the place of would be made for nothing. Other lines are only made where nothing
+-- came or went for STILL frames, a few in each frame. Where a belt of one goes or is turned,
 -- the line goes in that same frame and the others are two shorter ones. Only those that went out of sight may leave a line as it
 -- is, as the camera flies on: nobody sees them, and the line goes once they would be seen and aren't there.
 --
@@ -96,6 +98,8 @@ type Known = {
 	cells: { [number]: { [number]: Cell } },
 	queue: { Cell },
 	stale: { Cell },
+	-- Those that came in this frame and have nothing that shows them yet.
+	fresh: { any },
 	-- The lines that have something under them.
 	covers: { Line },
 	-- By how many halves its images are less sharp now.
@@ -109,6 +113,8 @@ export type BoardLines = typeof(setmetatable(
 		-- By a group's regions, then by halves: what each picture's lines show, once all are there.
 		looks: { [any]: { [number]: { any } } },
 		asked: { [any]: { [number]: boolean } },
+		-- By what a line's pictures show, the first frame in which a line did.
+		since: { [any]: number },
 		known: { [any]: Known },
 		frame: number,
 		left: number,
@@ -121,6 +127,7 @@ function BoardLines.new(images: Images): BoardLines
 		images = images,
 		looks = setmetatable({}, { __mode = "k" }) :: any,
 		asked = setmetatable({}, { __mode = "k" }) :: any,
+		since = setmetatable({}, { __mode = "k" }) :: any,
 		known = {},
 		frame = 0,
 		left = MAKES,
@@ -230,6 +237,22 @@ local function alone(own: Known, member: any)
 	come(own, new)
 end
 
+-- What a line may show at once: images that were on the screen for long enough to be loaded, as sharp as those that are wanted, or sharper.
+local function ready(self: BoardLines, own: Known, regions: { any }): { any }?
+	local known = self.looks[regions]
+	if known == nil then
+		return nil
+	end
+	for halves = own.halves, 0, -1 do
+		local looks = known[halves]
+		local since = if looks ~= nil then self.since[looks] else nil
+		if since ~= nil and self.frame - since >= OVERLAP then
+			return looks
+		end
+	end
+	return nil
+end
+
 local function touch(self: BoardLines, own: Known, cell: Cell)
 	cell.since = self.frame
 	if not cell.queued then
@@ -248,6 +271,7 @@ end
 
 -- A line of what is in a cell from one place to another, under which so much is still there.
 local function draw(
+	self: BoardLines,
 	own: Known,
 	cell: Cell,
 	first: number,
@@ -268,6 +292,7 @@ local function draw(
 		from = if flipped then count / LONG else 0,
 		to = if flipped then 0 else count / LONG,
 	}
+	self.since[looks] = self.since[looks] or self.frame
 	local new: Line = { member = member, first = first, last = last, looks = looks, under = under, over = over }
 	if #under > 0 then
 		table.insert(own.covers, new)
@@ -297,7 +322,7 @@ local function part(self: BoardLines, own: Known, cell: Cell, line: Line)
 			last += 1
 		end
 		if last > first then
-			draw(own, cell, first, last, line.looks, {}, 0)
+			draw(self, own, cell, first, last, line.looks, {}, 0)
 		else
 			alone(own, cell.at[first])
 		end
@@ -355,9 +380,42 @@ local function join(self: BoardLines, own: Known, member: any)
 	cell.at[place] = member
 	own.cellOf[member], own.inCell[member] = cell, place
 	if cell.lines[place] == nil then
-		alone(own, member)
+		table.insert(own.fresh, member)
 	end
 	touch(self, own, cell)
+end
+
+-- Has those that came in this frame be seen: as a line where some are side by side, if that can be, and else each by itself.
+local function settle(self: BoardLines, own: Known, regions: { any })
+	local fresh = own.fresh
+	if #fresh == 0 then
+		return
+	end
+	local looks = ready(self, own, regions)
+	for _, one in fresh do
+		local cell, place = own.cellOf[one], own.inCell[one]
+		-- It may have left again, or be in a line by now.
+		if cell == nil or cell.lines[place] ~= nil or own.single[one] ~= nil then
+			continue
+		end
+		local first, last = place, place
+		local function free(at: number): boolean
+			local other = cell.at[at]
+			return other ~= nil and cell.lines[at] == nil and own.single[other] == nil
+		end
+		while looks ~= nil and first > 0 and free(first - 1) do
+			first -= 1
+		end
+		while looks ~= nil and last < LONG - 1 and free(last + 1) do
+			last += 1
+		end
+		if looks ~= nil and last > first then
+			draw(self, own, cell, first, last, looks, {}, 0)
+		else
+			alone(own, one)
+		end
+	end
+	table.clear(fresh)
 end
 
 local function leave(self: BoardLines, own: Known, member: any, seen: (x: number, y: number, reach: number) -> boolean)
@@ -462,7 +520,7 @@ local function lay(self: BoardLines, own: Known, cell: Cell, looks: { any }): bo
 					own.single[cell.at[place]] = nil
 				end
 			end
-			draw(own, cell, first, last, looks, under, self.frame + OVERLAP)
+			draw(self, own, cell, first, last, looks, under, self.frame + OVERLAP)
 		end
 		first = last + 1
 	end
@@ -506,6 +564,7 @@ local function begin(self: BoardLines, group: any): Known
 		cells = {},
 		queue = {},
 		stale = {},
+		fresh = {},
 		covers = {},
 		halves = 0,
 		seen = self.frame,
@@ -555,17 +614,6 @@ function BoardLines.see(
 		end
 	end
 	own.total = group.total
-	local covers = own.covers
-	for n = #covers, 1, -1 do
-		if self.frame >= covers[n].over or #covers[n].under == 0 then
-			bare(own, covers[n])
-			covers[n] = covers[#covers]
-			covers[#covers] = nil
-		end
-	end
-	if #own.stale > 0 then
-		look(self, own, seen)
-	end
 	-- How sharp the sprites are for the size they have here, and so how many of their pixels are for one of the screen.
 	local halves, first = 0, mirror[1]
 	if first ~= nil then
@@ -584,6 +632,18 @@ function BoardLines.see(
 				end
 			end
 		end
+	end
+	settle(self, own, group.regions)
+	local covers = own.covers
+	for n = #covers, 1, -1 do
+		if self.frame >= covers[n].over or #covers[n].under == 0 then
+			bare(own, covers[n])
+			covers[n] = covers[#covers]
+			covers[#covers] = nil
+		end
+	end
+	if #own.stale > 0 then
+		look(self, own, seen)
 	end
 	make(self, own, group.regions)
 	return out
@@ -608,6 +668,7 @@ function BoardLines.reset(self: BoardLines)
 	table.clear(self.known)
 	table.clear(self.looks)
 	table.clear(self.asked)
+	table.clear(self.since)
 end
 
 return BoardLines
