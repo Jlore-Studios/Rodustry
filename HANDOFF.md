@@ -34,7 +34,9 @@ Part 1 is complete:
   - The map of the planets has no slow frame of its own any more (#770): 13 to 16 frames a second were 60 at rest in Studio. Moving a part in a
     ViewportFrame has Roblox sort all of its still parts anew, 25 to 35 ms; a part in a Model of its own with a Humanoid moves for nothing.
   - The menu in a world leads to the map of the planets and to research, fits low windows, and can hold entries of a place's own (#771,
-    `roblox/shared/Entries.luau`). One band at the top beside Roblox's own buttons, and the key under Escape opens the menu too (#779, `roblox/client/Band.luau`).
+    `roblox/shared/Entries.luau`). One band at the top beside Roblox's own buttons, and the key under Escape opens the menu too (#779, `roblox/client/Band.luau`). In a low window
+    the small map gives way to the blocks, and the boxes and hints at the bottom share one place (#783, `roblox/client/Foot.luau`).
+  - While a dialog is open, what lies behind it is acted and drawn twice a second (#774, `src/view/Panes.luau`).
   - A sector that is lost can be started again, nothing leads back into a dead world, and a captured one says where to go
     and what to research for it (#776, #782, `src/view/NextSector.luau`). What an objective says can be read where its place isn't on the screen, as in Frozen
     Forest in a small window (#781, `src/view/Signs.luau`).
@@ -43,7 +45,7 @@ Part 1 is complete:
   - Boxes and lines meet at their corners (#773). At night the pools of light are smooth, there is no bright border, and a place can set
     a least light (#778, `leastLight`).
 
-  Played in Studio on 2026-12-30, all of it but #778 and #779: a new campaign from its first second, giving up and starting again, the capture, each dialog,
+  Played in Studio on 2026-12-30, all of it but #774 and #783: a new campaign from its first second, the way on to Frozen Forest, its night, giving up and starting again, the capture, each dialog,
   a base of 560 buildings and 100 enemies in it. 60 frames a second, but for the map of the planets while it is turned (39) and over that base (37).
 - **A unit that walks into view no longer ends the picture** (2026-12-30 UTC, in v0.1.8): a unit that strolled out of view with
   another ability than a repair field, such as a pulsar's plates, failed each frame of the client from the one in which it came into view, and

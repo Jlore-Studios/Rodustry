@@ -16,6 +16,7 @@ local Align = require(arc:WaitForChild("util"):WaitForChild("Align")) :: any
 local Core = require(arc:WaitForChild("Core")) :: any
 local Interp = require(arc:WaitForChild("math"):WaitForChild("Interp")) :: any
 local Label = require(scene:WaitForChild("ui"):WaitForChild("Label")) :: any
+local Scl = require(scene:WaitForChild("ui"):WaitForChild("layout"):WaitForChild("Scl")) :: any
 local Styles = require(core:WaitForChild("ui"):WaitForChild("Styles")) :: any
 local Table = require(scene:WaitForChild("ui"):WaitForChild("layout"):WaitForChild("Table")) :: any
 local Touchable = require(scene:WaitForChild("event"):WaitForChild("Touchable")) :: any
@@ -39,6 +40,9 @@ local FADE = 0.5
 local GAP = 10
 
 local shown: { any } = {}
+-- What a line is made of, how wide it is unbroken, and the most that it had room for.
+local parts: { [any]: { label: any, cell: any, whole: number, most: number } } =
+	setmetatable({} :: any, { __mode = "k" })
 local box: any = nil
 local corner = Vec2.new()
 
@@ -76,14 +80,21 @@ local function room(): (number, number, number)
 	local all = Core.scene
 	local left, right = all.marginLeft, all:getWidth() - all.marginRight
 	local top = all:getHeight() - all.marginTop
-	local statusLeft, statusRight = place(Vars.ui.hudGroup:find("statustable"))
+	local statusLeft, statusRight, statusBottom = place(Vars.ui.hudGroup:find("statustable"))
 	-- At a computer's low window the list of blocks is as high as the map over it.
 	local low = top - all.marginBottom < Toasts.LOW
-	local mapLeft = place(Vars.ui.hudGroup:find("minimap"))
-	local blocksLeft = if low and not Vars.mobile then place(Vars.ui.hudGroup:find("inputTable")) else nil
+	local mapLeft, _, mapBottom = place(Vars.ui.hudGroup:find("minimap"))
+	local listLeft = place(Vars.ui.hudGroup:find("inputTable"))
+	-- The map gives way to the list, to its left (Band).
+	local beside = mapLeft ~= nil and listLeft ~= nil and mapLeft < listLeft
+	local blocksLeft = if low and not Vars.mobile and not beside then listLeft else nil
 	local from, to = if statusLeft ~= nil then statusRight else left, blocksLeft or mapLeft or right
 	if to - from >= Toasts.NARROWEST then
 		left, right = from, to
+	elseif beside and listLeft :: number - left >= Toasts.NARROWEST then
+		-- Under both, where all is free up to the list.
+		right = listLeft :: number
+		top = math.min(top, mapBottom, if statusLeft ~= nil then statusBottom else top)
 	end
 	-- What the core has is at the top in the middle.
 	local itemsLeft, itemsRight, itemsBottom = place(Vars.ui.hudfrag.coreItems)
@@ -108,18 +119,28 @@ local function fill()
 	end
 end
 
+-- Breaks a line for the room that there is, which changes as the map moves.
+local function wrap(one: any, wide: number)
+	local part = parts[one]
+	local most = math.min(wide - 2 * GAP - 8, Toasts.WIDEST)
+	if part.most == most then
+		return
+	end
+	part.most = most
+	part.label:setWrap(part.whole > most)
+	part.cell:width(math.min(part.whole, most) / Scl.scl(1))
+	one:invalidateHierarchy()
+end
+
 function Toasts.show(text: string)
 	local middle, wide = room()
 	text = cut(text)
 	local label: any = Label.new((string.gsub(text, "^@", " @")), Styles.outlineLabel)
 	label:setAlignment(Align.center)
-	local most = math.min(wide - 2 * GAP - 8, Toasts.WIDEST)
 	local one: any = Table.new(Styles.black3)
 	local cell = one:margin(4):add(label)
-	if label:getPrefWidth() > most then
-		label:setWrap(true)
-		cell:width(most)
-	end
+	parts[one] = { label = label, cell = cell, whole = label:getPrefWidth(), most = 0 }
+	wrap(one, wide)
 	local stays = math.min(Toasts.LEAST + math.floor(letters(text) / Toasts.LETTERS), Toasts.LONGEST)
 	one:actions({
 		Actions.delay(stays - FADE),
@@ -152,7 +173,10 @@ function Toasts.show(text: string)
 				clear()
 				return
 			end
-			local x, _, y = room()
+			local x, now, y = room()
+			for _, each in shown do
+				wrap(each, now)
+			end
 			new:pack()
 			new:setPosition(x, y, Align.top)
 		end)
