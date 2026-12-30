@@ -116,6 +116,32 @@ tries to get rid of its items once for each tick (125 us, not 32). So a slow cli
 After 300 ticks, of 14,833 buildings 9,000 or so have not one field that another tick would change, but for `timeScaleDuration`, which counts down for ever.
 2,471 of 2,537 mend projectors only add to `charge`. The rest are mostly liquids that flow.
 
+## What stands on the screen
+
+Script is one half of a frame. The other is what Roblox takes to draw it, and that goes by how many sprites stand on the screen, moving or not.
+`tools/bases/census.txt` counts them: by kind and layer, how many of them changed in the last seconds, how many lie under others of their own
+building, and what is on the screen in the end. 1920 by 1080 at a zoom of 0.25, which is 160 by 90 tiles, 8 seconds:
+
+| | sector 27 | `MODE=factory`, belts full |
+|---|---|---|
+| buildings drawn anew in each frame | 647 | 2,042 |
+| sprites of buildings, and those that changed | 3,887, 1,267 | 6,045, 4,565 |
+| on the screen before `Plates`: a pool's, those of kept chunks, belts | 2,435 + 876 = 3,311 | 3,251 + 321 + 1,745 = 5,317 |
+| with it | 2,435 + 32, and 13 images: 2,480 | 3,251 + 59 + 1,745, and 14 images: 5,069 |
+
+**`lane/fast-bases-01-plates`** (`roblox/client/render/Plates.luau`, `WorldView.PLATES`): a chunk of cached blocks that has stood for 3 seconds is baked
+into an image by what bakes the floor, and its sprites go: a quarter of all in sector 27, a twentieth in a factory, which has few walls. Where a block of it breaks or changes, the
+image goes in the same frame and the sprites are back. The images are content that can't be edited, 8 of them at most (28 MB of graphics memory), blunter where
+more are seen; the canvases are the floor's. In script it costs and saves nothing that `tools/frame/pair.sh` can tell: 0.993 of the time in a flight over sector 27 (one run of 170 frames),
+within the 1 or 2 % that the tool is good to. The scene `stands` of `tools/sight` holds the images to upstream's picture, in the frame right after a change too.
+
+What is left on the screen, the largest first:
+
+1. Items on belts: some 2,900 of a factory's sprites, and the belts themselves 1,745. All of them move, or are held up and stand still.
+2. Power lines: 3 sprites each, two of them the ends, which hardly show from far above.
+3. Buildings that are drawn anew in each frame though they look the same: the bases of drills, crafters and turrets, bridges' ends. About 480 on layer 30 in sector 27
+   and 280 in the factory, and 350 of turrets at rest. An image of those needs the renderer to know that they are still.
+
 ## Buildings that rest
 
 `src/core/entities/Idle.luau`, whose head says how it works. `Groups.build` passes over a building whose next update would change nothing, until

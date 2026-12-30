@@ -48,6 +48,7 @@ the server have it, doesn't do it: `roblox/client/init.client.luau` turns it on 
 | Short way | Turn it off with |
 |---|---|
 | The floor and the walls are baked into images (`Floors`, `FloorBaker`) | no `floors` for `SpriteFrame.new` in `WorldView.new`: then each tile is a sprite |
+| A chunk of cached blocks that has stood for 3 seconds is one image (`Plates`). The scene `stands` is for it | `WorldView.PLATES = false` (default) |
 | Baked images of lists that are kept (`Sheets`, `Charts`) | no `sheets`, no `charts` there |
 | Blocks' chunks stand in the world and stay there (`Standing`) | no `ahead` there |
 | Lights are worked out in every other frame | `LIGHTS_EVERY = 1` in `WorldView` |
