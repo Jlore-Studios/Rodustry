@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/core/UI.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: DiscordDialog, a link out of Roblox, is left out: a stand-in that is never shown. A text's tooltip is made when it is first shown.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: DiscordDialog, a link out of Roblox, is left out: a stand-in that is never shown. A text's tooltip is made when it is first shown. With UI.later, a host's switch, so are the dialogs that few players open.
 
 -- The game's user interface: its fragments and dialogs, and the messages anything can show.
 --
@@ -14,6 +14,8 @@
 -- - printed and shown are the port's own: Roblox has every text filtered that another player sees.
 -- - DiscordDialog opens a link that Roblox doesn't allow, so leftOut(name) stands for it: it isn't shown, which it never
 --   is, and errors on anything else. A host removes the menu's button for it.
+-- - later is a host's to set: the dialogs in LATER, the map editor above all, are made when one of the methods that others call opens
+--   them, and their modules are loaded then. Until then what stands for one isn't shown.
 local Actions = require("../arc/scene/actions/Actions")
 local Align = require("../arc/util/Align")
 local AssetDescriptor = require("../arc/assets/AssetDescriptor")
@@ -81,6 +83,84 @@ local function leftOut(name: string): any
 			return error(`UI: left out ({name}.{key})`, 0)
 		end,
 	})
+end
+
+-- Whether the dialogs in LATER wait until somebody opens them. Off, as upstream's.
+UI.later = false
+
+-- Of the dialogs that others only call methods of: their modules, and those methods.
+local LATER: { [string]: { make: () -> any, opens: { string } } } = {
+	picker = {
+		make = function()
+			return (require :: any)("../ui/dialogs/ColorPicker")
+		end,
+		opens = { "showColor" },
+	},
+	effects = {
+		make = function()
+			return (require :: any)("../ui/dialogs/EffectsDialog")
+		end,
+		opens = { "show", "showCons" },
+	},
+	editor = {
+		make = function()
+			return (require :: any)("../editor/MapEditorDialog")
+		end,
+		opens = { "show", "beginEditMap", "resumeAfterPlaytest", "resumeEditing", "save" },
+	},
+	bans = {
+		make = function()
+			return (require :: any)("../ui/dialogs/BansDialog")
+		end,
+		opens = { "show" },
+	},
+	admins = {
+		make = function()
+			return (require :: any)("../ui/dialogs/AdminsDialog")
+		end,
+		opens = { "show" },
+	},
+	traces = {
+		make = function()
+			return (require :: any)("../ui/dialogs/TraceDialog")
+		end,
+		opens = { "show" },
+	},
+	fullText = {
+		make = function()
+			return (require :: any)("../ui/dialogs/FullTextDialog")
+		end,
+		opens = { "showText" },
+	},
+	campaignComplete = {
+		make = function()
+			return (require :: any)("../ui/dialogs/CampaignCompleteDialog")
+		end,
+		opens = { "showPlanet" },
+	},
+}
+
+-- One of the dialogs in LATER, or what stands for it until it is opened.
+local function dialog(self: any, name: string): any
+	local of = LATER[name]
+	if not UI.later then
+		local class = of.make()
+		Threads.rest()
+		return class.new()
+	end
+	local stands: any = leftOut(name)
+	-- It is hidden as it is.
+	rawset(stands, "hide", function() end)
+	for _, method in of.opens do
+		rawset(stands, method, function(_: any, ...: any): ...any
+			if self[name] == stands then
+				self[name] = of.make().new()
+			end
+			local real = self[name]
+			return real[method](real, ...)
+		end)
+	end
+	return stands
 end
 
 -- A string of the bundle's, if it starts with "@".
@@ -240,15 +320,11 @@ function UI.init(self: UI)
 	self.perffrag = (require :: any)("../ui/fragments/PerformanceFragment").new()
 	Threads.rest()
 
-	self.picker = (require :: any)("../ui/dialogs/ColorPicker").new()
+	self.picker = dialog(self, "picker")
 	Threads.rest()
-	local effectsClass = (require :: any)("../ui/dialogs/EffectsDialog")
+	self.effects = dialog(self, "effects")
 	Threads.rest()
-	self.effects = effectsClass.new()
-	Threads.rest()
-	local editorClass = (require :: any)("../editor/MapEditorDialog")
-	Threads.rest()
-	self.editor = editorClass.new()
+	self.editor = dialog(self, "editor")
 	Threads.rest()
 	self.controls = (require :: any)("../ui/dialogs/KeybindDialog").new()
 	Threads.rest()
@@ -275,11 +351,11 @@ function UI.init(self: UI)
 	Threads.rest()
 	self.about = (require :: any)("../ui/dialogs/AboutDialog").new()
 	Threads.rest()
-	self.bans = (require :: any)("../ui/dialogs/BansDialog").new()
+	self.bans = dialog(self, "bans")
 	Threads.rest()
-	self.admins = (require :: any)("../ui/dialogs/AdminsDialog").new()
+	self.admins = dialog(self, "admins")
 	Threads.rest()
-	self.traces = (require :: any)("../ui/dialogs/TraceDialog").new()
+	self.traces = dialog(self, "traces")
 	Threads.rest()
 	self.maps = (require :: any)("../ui/dialogs/EditorMapsDialog").new()
 	Threads.rest()
@@ -295,9 +371,9 @@ function UI.init(self: UI)
 	Threads.rest()
 	self.logic = (require :: any)("../logic/LogicDialog").new()
 	Threads.rest()
-	self.fullText = (require :: any)("../ui/dialogs/FullTextDialog").new()
+	self.fullText = dialog(self, "fullText")
 	Threads.rest()
-	self.campaignComplete = (require :: any)("../ui/dialogs/CampaignCompleteDialog").new()
+	self.campaignComplete = dialog(self, "campaignComplete")
 	Threads.rest()
 	self.campaignRules = (require :: any)("../ui/dialogs/CampaignRulesDialog").new()
 	Threads.rest()

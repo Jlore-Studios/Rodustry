@@ -152,6 +152,35 @@ tests["a world that has come counts as loading until its player has been in it f
 	end
 )
 
+tests["the map editor and other dialogs that few open are made as somebody does, once, and aren't shown until then"] = clients.playing(
+	false,
+	function(shown: Shown)
+		shown.load()
+		shown.frame(5)
+		local ui = Vars.ui
+		for _, name in { "picker", "effects", "editor", "bans", "admins", "traces", "fullText", "campaignComplete" } do
+			ui[name]:hide()
+			assert.equal(ui[name]:isShown(), false, name)
+			-- A dialog has children.
+			assert.errors(function()
+				return ui[name].children
+			end, "left out")
+		end
+		local stood = ui.editor
+		ui.editor:show()
+		shown.frame(2)
+		local made = ui.editor
+		assert.equal({ rawequal(made, stood), made:isShown() }, { false, true })
+		-- Who still has what stood for it opens the same one.
+		made:hide()
+		stood:show()
+		shown.frame(2)
+		assert.equal({ rawequal(ui.editor, made), made:isShown() }, { true, true })
+		ui.fullText:showText("a title", "a text")
+		assert.equal(ui.fullText:isShown(), true)
+	end
+)
+
 tests["the enemies' base parts are read when somebody asks for one, once"] = clients.playing(
 	false,
 	function(shown: Shown)

@@ -235,6 +235,8 @@ UnitSteps.RANKS = 30
 -- A world is there before all of its floor and of its small map are, and the game before the planets.
 FloorRenderer.dynamic, MinimapRenderer.later, Planet.later, EffectsDialog.later = true, true, true, true
 SunMesh.later = true
+-- The map editor and other dialogs that few players open are made as somebody does.
+UI.later = true
 -- What is unlocked in a game that is played needs no tree of all there is until somebody looks at it.
 ResearchDialog.rests = true
 -- Its darkness and its fog, where a large part of them changes at once, come in as many frames as they need.
