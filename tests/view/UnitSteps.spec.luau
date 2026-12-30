@@ -231,14 +231,14 @@ local function played(run: (frame: number) -> (), how: Play): Played
 			return true
 		end
 		local at = 0
-		function UnitSteps.step(unit: any, kind: any, there: boolean?)
+		function UnitSteps.step(unit: any, kind: any, there: boolean?, silent: boolean?)
 			out.short[unit.type.name] = (out.short[unit.type.name] or 0) + 1
 			out.steps[number[unit]][at] = true
 			if how.whole then
 				unit:update()
 				return
 			end
-			step(unit, kind, there)
+			step(unit, kind, there, silent)
 		end
 		function Weapon.release(self: any, unit: any, mount: any)
 			if number[unit] ~= nil then
@@ -1014,6 +1014,83 @@ local tests = {
 				)
 				-- And it stops.
 				assert.truthy(got.steps[i][201], name)
+			end
+		end
+	end,
+
+	["with a GAP the shooting ones of a large crowd have few steps, fliers too, but for those that the player's unit aims at, or that aim at it"] = function()
+		local kinds = { "dagger", "fortress", "flare", "zenith" }
+		-- What a player's unit is to CrowdUnits. By the case, how it stands to the units.
+		local own = { x = -2000, y = -2000, aimX = -2000, aimY = -2000 }
+		local function go(gap: number, seen: ((unit: any) -> ())?): Played
+			local before, watch = CrowdUnits.GAP, CrowdUnits.watch
+			CrowdUnits.GAP = gap
+			function CrowdUnits.watch(_: any, ...: number)
+				watch(own, ...)
+			end
+			own.x, own.y, own.aimX, own.aimY = -2000, -2000, -2000, -2000
+			local got
+			local ok, why = pcall(function()
+				got = play(
+					rough(function(frame: number)
+						FarUnits.update(frame % 2 == 1)
+					end),
+					{
+						frames = 300,
+						peace = true,
+						quiet = true,
+						dry = true,
+						sheeted = true,
+						before = function(_, units)
+							for _, unit in units do
+								local way = math.rad(unit.rotation)
+								unit:aim(unit.x + math.cos(way) * 40, unit.y + math.sin(way) * 40)
+								unit:controlWeapons(true, true)
+								if seen ~= nil and unit.type.name == "dagger" then
+									seen(unit)
+								end
+							end
+						end,
+					}
+				)
+			end)
+			CrowdUnits.GAP, CrowdUnits.watch = before, watch
+			if not ok then
+				error(why, 0)
+			end
+			return got
+		end
+		local function steps(got: Played, i: number): number
+			local count = 0
+			for _ in got.steps[i] do
+				count += 1
+			end
+			return count
+		end
+		local ever, few = go(0), go(20)
+		local aimed = go(20, function(unit)
+			own.aimX, own.aimY = unit.x, unit.y
+		end)
+		local aims = go(20, function(unit)
+			own.x, own.y = unit.aimX, unit.aimY
+		end)
+		for i, name in few.names do
+			if table.find(kinds, name) == nil then
+				continue
+			end
+			local all, some = steps(ever, i), steps(few, i)
+			assert.truthy(some <= all * 0.4, `{name} had {some} steps, and {all} without a gap`)
+			-- It shoots all the while, only less often.
+			assert.truthy(few.fired[i] >= ever.fired[i] * 0.45, `{name} fired {few.fired[i]} for {ever.fired[i]}`)
+			if name == "dagger" then
+				-- Those that the player looks at or is shot by.
+				for what, got in { ["that is aimed at"] = aimed, ["that aims"] = aims } do
+					assert.truthy(steps(got, i) >= all * 0.85, `one {what} had {steps(got, i)} steps of {all}`)
+					assert.truthy(
+						got.fired[i] >= ever.fired[i] * 0.9,
+						`one {what} fired {got.fired[i]} for {ever.fired[i]}`
+					)
+				end
 			end
 		end
 	end,

@@ -1781,6 +1781,130 @@ return {
 		cleanup()
 	end,
 
+	["a thing keeps its sprites from picture to picture, whoever before it in the list went or came"] = function()
+		local list, sprites, backend = setup()
+		sprites.sized = true
+		-- Things with one to three rectangles each, a circle, and half of them a triangle, that stay where they are.
+		local things: { any }, next = {}, 0
+		local function come(at: number?)
+			next += 1
+			table.insert(
+				things,
+				at or #things + 1,
+				{ id = next, x = (next * 37) % 900 - 450, y = (next * 91) % 900 - 450 }
+			)
+		end
+		for _ = 1, 40 do
+			come()
+		end
+		local rand = Rand.new(3)
+		-- How many of the sprites went farther in a picture than STEP, whose thing was in the last one too, and what each thing has.
+		local function play(keeps: boolean): number
+			local far, places, whose = 0, {}, {} :: { [any]: any }
+			SpriteFrame.KEEPS = keeps
+			for round = 1, 30 do
+				if round > 1 then
+					-- Most of a fight's effects and bullets are gone after a few pictures.
+					for _ = 1, 3 do
+						table.remove(things, rand:randomInt(0, #things - 1) + 1)
+						come(rand:randomInt(0, #things) + 1)
+					end
+				end
+				frame(list, sprites, function()
+					for _, thing in things do
+						list:own(thing)
+						for k = 0, thing.id % 3 do
+							Fill.rect(thing.x + k * 9, thing.y, 8, 6)
+						end
+						Fill.circle(thing.x, thing.y + 12, 5)
+						if thing.id % 2 == 0 then
+							Fill.tri(thing.x, thing.y, thing.x + 6, thing.y, thing.x, thing.y + 6)
+						end
+					end
+					list:own(nil)
+				end)
+				local now = {}
+				for n = 1, sprites.ownedCount do
+					local slot, thing = sprites.ownedSlots[n], sprites.entities[sprites.ownedBy[n]]
+					local sprite = slot.sprite
+					assert.truthy(sprite.shown, `round {round}`)
+					assert.near(sprite.x, thing.x, 32, `round {round}: x`)
+					assert.near(sprite.y, thing.y, 32, `round {round}: y`)
+					assert.equal(now[sprite], nil, "shown twice")
+					local was = places[sprite]
+					if was ~= nil and whose[thing.id] ~= nil then
+						if math.abs(sprite.x - was[1]) > 32 or math.abs(sprite.y - was[2]) > 32 then
+							far += 1
+						end
+					end
+					now[sprite] = { sprite.x, sprite.y }
+				end
+				assert.equal(#backend.visible(), sprites.ownedCount)
+				places = now
+				table.clear(whose)
+				for _, thing in things do
+					whose[thing.id] = true
+				end
+			end
+			SpriteFrame.KEEPS = true
+			return far
+		end
+		local jumps, kept = play(false), play(true)
+		assert.truthy(jumps > 1000, `{jumps} jumped without it`)
+		assert.equal(kept, 0)
+		cleanup()
+	end,
+
+	["beyond some number of units half of them glide in each frame, by turns, and all else and the player's own unit in every one"] = function()
+		local list, sprites, backend = setup()
+		local units: { any } = {}
+		for i = 1, 20 do
+			units[i] = { id = i, x = i * 20, y = 0, mounts = {} }
+		end
+		local own, bullet = units[7], { id = 100, x = 0, y = 90 }
+		local function draw()
+			for _, thing in { table.unpack(units), bullet } :: any do
+				list:own(thing)
+				Fill.rect(thing.x, thing.y, 8, 6)
+			end
+			for i = 2, 20 do
+				list:own(units[i])
+				Fill.rect(units[i].x, units[i].y, 8, 6)
+			end
+			list:own(bullet)
+			Fill.rect(bullet.x, bullet.y, 8, 6)
+			list:own(nil)
+		end
+		frame(list, sprites, draw)
+		local function go(): number
+			for _, unit in units do
+				unit.x += 1
+			end
+			bullet.x += 4
+			local calls = backend.calls.moved
+			sprites:glide(nil, nil, own)
+			return backend.calls.moved - calls
+		end
+		sprites.turns = 1
+		local all = sprites.ownedCount
+		assert.equal(go(), all)
+		sprites.turns = 2
+		for n = 1, 6 do
+			local moved = go()
+			assert.truthy(moved <= all * 0.65 and moved >= all * 0.45, `frame {n}: {moved} of {all}`)
+			for i = 1, sprites.ownedCount do
+				local thing, sprite = sprites.entities[sprites.ownedBy[i]], sprites.ownedSlots[i].sprite
+				local late = thing.x - sprite.x
+				if thing == own or thing == bullet then
+					assert.equal(late, 0)
+				else
+					assert.truthy(late == 0 or late == 1, `{late} late`)
+				end
+			end
+		end
+		cleanup()
+	end,
+
 	["what lies a little outside the view is shown if it is asked for"] = function()
 		local list, sprites, backend = setup()
 		local function draw()

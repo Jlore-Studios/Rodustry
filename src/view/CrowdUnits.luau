@@ -10,9 +10,9 @@
 -- at the most SHOOTS ticks late for one that shoots, or whose weapons haven't come to rest. A unit that begins to shoot, or stops, has a step at once.
 -- The larger the crowd is, the longer one that shoots waits too, up to GAP ticks between two steps, in each of which a weapon has one shot at most: so
 -- one that would shoot more often doesn't. Not one that is aimed at by the player's unit, which shoots as ever, and one that aims
--- at that unit has a step every SHOOTS ticks, in which hardly a shot is lost.
+-- at that unit has at least AIMS ticks between two, in which hardly a shot is lost.
 --
--- What a player can notice: a weapon that turns in steps, a shot some ticks late, or one in two of the quickest weapons' not at all, less dust, fewer
+-- What a player can notice: a weapon that turns in steps, a shot some ticks late, a third of the shots not at all and half of the quickest weapons', less dust, fewer
 -- steps heard, and a mine that a crowd crosses without a spark. Whom a shot hurts is the server's to say, so none of that is less. Health, team, place and who is there are a snapshot's, and never late.
 --
 -- Not this way: a player's unit, one that builds, mines, falls or carries, tanks, ships, crawlers, whatever draws a trail, holds a beam, has a weapon
@@ -34,6 +34,8 @@ CrowdUnits.SHOOTS = 8
 -- How many ticks lie at least between two steps of one that shoots in the largest crowd, or 0: never more than its weapons ask for, as in a crowd of
 -- FROM. A host's to say. And how far from the player's unit somebody may aim, or be from where that aims, and is still as with FROM, in world units.
 CrowdUnits.GAP, CrowdUnits.CLOSE = 0, 24
+-- And how many ticks at least between those of one that aims at the player's unit.
+CrowdUnits.AIMS = 3
 
 -- A snapshot that is late has a unit go on for this long after it, and then stand (SyncComp.interpolate): twice its spacing. One that a server may pass over
 -- (goesOn) goes that way for one spacing only, and from then on at its own speed (EntityIO.beyond).
@@ -108,8 +110,7 @@ local function gaps(unit: any): (number, number)
 	if CrowdUnits.GAP <= 0 or close(x, y, aimX, aimY) then
 		return 0, short
 	elseif close(unit.aimX, unit.aimY, ownX, ownY) then
-		-- Several of its events come in one step, and hardly a shot is lost.
-		return math.min(CrowdUnits.GAP * (much :: number), CrowdUnits.SHOOTS), short
+		return math.min(CrowdUnits.GAP * (much :: number), CrowdUnits.AIMS), short
 	elseif x < left or x > right or y < bottom or y > top then
 		return long, long
 	end

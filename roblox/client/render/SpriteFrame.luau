@@ -1166,7 +1166,7 @@ local function present(self: SpriteFrame, list: any)
 	local ids, here, entities = self.ids, self.present, list.entities
 	table.clear(here)
 	table.clear(ids)
-	if not SpriteFrame.KEEPS then
+	if not (SpriteFrame.KEEPS and self.sized) then
 		return
 	end
 	for n = 1, list.owned do

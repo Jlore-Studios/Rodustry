@@ -6,6 +6,7 @@ local BulletType: any = require("../../src/core/entities/bullet/BulletType")
 local ChildComp: any = require("../../src/core/entities/comp/ChildComp")
 local Blocks: any = require("../../src/core/content/Blocks")
 local Core: any = require("../../src/core/arc/Core")
+local CrowdUnits = require("../../src/view/CrowdUnits")
 local EntityGroup: any = require("../../src/core/entities/EntityGroup")
 local Fire: any = require("../../src/core/entities/Fire")
 local FlakBulletType: any = require("../../src/core/entities/bullet/FlakBulletType")
@@ -227,6 +228,20 @@ local function kindOf(name: string): any
 	return Vars.content:bullets():get(tonumber(string.split(name, " ")[1]) :: number)
 end
 
+-- The bullets of a frame as in a crowd as large as can be.
+local function crowded(waits: boolean)
+	local from = CrowdUnits.FROM
+	CrowdUnits.FROM = 1
+	CrowdUnits.many(1000)
+	CrowdUnits.watch(nil, -math.huge, -math.huge, math.huge, math.huge)
+	local ok, why = pcall(Shots.updateBullets, waits)
+	CrowdUnits.FROM = from
+	CrowdUnits.many(0)
+	if not ok then
+		error(why, 0)
+	end
+end
+
 -- The effects of a list of lifetimes, updated for some frames by run: how old each was after every second frame, and -1 once it was gone.
 local function ages(run: (waits: boolean) -> (), frames: number): { { number } }
 	local out = {}
@@ -321,6 +336,50 @@ return {
 			end
 		end)
 		assert.truthy(same > 400 and exact > 40 and hits > 100, `{same}, {exact}, {hits}`)
+	end,
+
+	["in a crowd a bullet hits what it hits, and ends when it does, with few updates of its own"] = function()
+		local Bullet: any = require("../../src/core/entities/Bullet")
+		local update, updates = Bullet.update, 0
+		local each, want, got
+		local ok, why = pcall(function()
+			function Bullet.update(self: any)
+				local kind = self.type
+				if kind.speed > 0 and kind.trailLength <= 0 and kind.homingPower == 0 and kind.weaveMag == 0 then
+					updates += 1
+				end
+				update(self)
+			end
+			want = flights({ update = Shots.updateBullets }, 170)
+			each, updates = updates, 0
+			got = flights({ update = crowded }, 170)
+		end)
+		Bullet.update = update
+		if not ok then
+			error(why, 0)
+		end
+		local all = flights({ update = upstream }, 170)
+		local n, others = 0, 0
+		client(function()
+			for name, own in got do
+				local kind, one = kindOf(name), all[name]
+				-- A missile goes for another one of those that are as near, and what goes on through one is asked again every AGAIN ticks.
+				if kind.homingPower > 0 or kind.followAimSpeed > 0 or kind.pierce then
+					continue
+				end
+				n += 1
+				assert.truthy(
+					math.abs(own.ended - one.ended) <= 5,
+					`{name} ended in {own.ended}, not {one.ended}, {own.about}`
+				)
+				if met(own) ~= met(one) then
+					-- One at the end of its life when it meets somebody, or that passed by a hair.
+					others += 1
+				end
+			end
+		end)
+		assert.truthy(n > 500 and others <= n // 40, `{others} of {n} met others`)
+		assert.truthy(updates < each * 0.6, `{updates} updates, and {each} without a crowd`)
 	end,
 
 	["one whose way comes from small steps has all its frames"] = function()
@@ -620,6 +679,55 @@ return {
 		assert.near(heard, loud, 6)
 		assert.truthy(heard > 180, `{heard}`)
 		assert.equal(others, 40)
+	end,
+
+	["in a crowd a puddle has an update every PUDDLE ticks, for all of them, and dries as ever"] = function()
+		local function run(much: boolean): ({ number }, number)
+			local rows, updates = {}, 0
+			client(function()
+				Vars.netClient = { addRemovedEntity = function() end } :: any
+				Groups.all:clear()
+				Shots.updateAll(false)
+				local tile = Vars.world:tile(33, 57)
+				local puddle = Puddle.create()
+				puddle.tile, puddle.liquid, puddle.amount = tile, Liquids.water, 40
+				puddle:set(tile:worldx(), tile:worldy())
+				Puddles.register(puddle)
+				puddle:add()
+				local update = Puddle.update
+				function Puddle.update(self: any)
+					updates += 1
+					update(self)
+				end
+				local from = CrowdUnits.FROM
+				local ok, why = pcall(function()
+					CrowdUnits.FROM = 1
+					CrowdUnits.many(if much then 1000 else 0)
+					CrowdUnits.watch(nil, -math.huge, -math.huge, math.huge, math.huge)
+					for frame = 1, 96 do
+						Time.delta = 1.5
+						Time.update()
+						Groups.updatePooling()
+						Shots.updateAll(frame % 2 == 1)
+						if frame % 8 == 0 then
+							table.insert(rows, if puddle:isAdded() then puddle.amount else -1)
+						end
+					end
+				end)
+				Puddle.update, CrowdUnits.FROM = update, from
+				CrowdUnits.many(0)
+				if not ok then
+					error(why, 0)
+				end
+			end)
+			return rows, updates
+		end
+		local want, all = run(false)
+		local got, some = run(true)
+		assert.truthy(all >= 48 and some <= 12, `{some} updates of {all}`)
+		for i, amount in want do
+			assert.near(got[i], amount, 0.01, `after {i * 12} ticks`)
+		end
 	end,
 
 	["it holds nothing of a world that was left"] = function()
