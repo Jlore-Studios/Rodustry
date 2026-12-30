@@ -18,6 +18,7 @@ lune run tools/wire fight --entities 1          # what the entity snapshots are 
 lune run tools/wire hex --delay 12 --loss 5     # 200 ms each way, and 5 % of the unreliable events lost
 lune run tools/wire hex --from build/before     # another checkout's (sh tools/before.sh makes one)
 lune run tools/wire/pair build/before sector    # what writing the world on joining takes, here and there in turn, to the same bytes
+lune run tools/wire units600 --as native        # a crowd, a menu's world, a watcher, a tower defense wave: see wire.md
 sh tools/frame/enter.sh build/before            # what a player waits for from entering a place to the first frame of its world
 ```
 

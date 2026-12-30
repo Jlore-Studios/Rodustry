@@ -72,10 +72,13 @@ local function open(self: Line, data: buffer): (string, number)
 	return packet.call or packet.kind.name, took
 end
 
-function Line.update(self: Line, tick: number)
+-- Returns how many bytes there were of what may be lost, as roblox/server/Link's send does.
+function Line.update(self: Line, tick: number): number
 	local Frames, conditions = self.Frames, self.conditions
 	local may: { buffer } = {}
+	local loose = 0
 	for _, sent in self.world:packets(self.id) do
+		loose += if sent.reliable then 0 else buffer.len(sent.data)
 		if sent.reliable or not Frames.fits(sent.data) then
 			self.events += 1
 			table.insert(
@@ -131,6 +134,7 @@ function Line.update(self: Line, tick: number)
 		self.peak = math.max(self.peak, self.second)
 		self.second = 0
 	end
+	return loose
 end
 
 function Line.print(self: Line, seconds: number)

@@ -1,0 +1,68 @@
+# Lane: wire
+
+See [LANES.md](../LANES.md). What a server sends in each state of a game, and what taking it in costs a client. The aim is under 30 KB a second to a
+client in every state, less to a phone, and under 1 ms a frame. [network.md](network.md) says how the snapshots work, [roughnet.md](roughnet.md) what
+is rounded and what is passed over.
+
+## Measuring
+
+`tools/wire` has a world for each state:
+
+| | |
+|---|---|
+| `base`, `large` | one base, 2 players; 2,160 buildings, 2 players |
+| `sector` | sector 27 of Serpulo |
+| `tower` | tower defense at wave 40 |
+| `hex`, `hex16` | Hex PvP with 8 players, and with 16 |
+| `fight`, `units300`, `units600` | 316 units in 16 bases; a crowd of 300 on the move, and of 600 |
+| `show` | a world behind a menu, with no player |
+| `watch` | somebody who only watches |
+
+It does what the demo place's server does: units are passed over from 60 on, and snapshots come further apart when a client would get more than
+`Game.SNAPSHOT_BYTES` (`--most`; `--host 0` leaves both out). `--entities 1` says what the entity snapshots are of, by field.
+
+Bytes and hashes are the same in every run, so one run is enough: `--as native --seconds 8`.
+
+## What it is
+
+Bytes a second to one client, with what `Frames` puts around each packet, before and after `lane/fast-wire-01-states`:
+
+| | all | entity snapshots | the most in one second |
+|---|---|---|---|
+| base | 1,694 to 1,452 | 1,338 to 1,095 | 2,074 to 1,861 |
+| large | 4,201 to 3,670 | 2,713 to 2,204 | 5,942 to 5,249 |
+| sector | 13,294 to 13,175 | 1,041 to 923 | 14,567 to 14,973 |
+| tower | 5,861 to 4,739 | 5,183 to 4,076 | 8,247 to 6,546 |
+| hex | 6,254 to 5,059 | 3,942 to 2,752 | 8,285 to 6,677 |
+| hex16 | 10,926 to 9,705 | 5,246 to 3,938 | 16,631 to 14,008 |
+| watch | 5,103 to 4,311 | 2,791 to 2,004 | 6,791 to 5,697 |
+| show | 3,563 to 3,185 | 2,197 to 1,820 | 5,327 to 4,680 |
+| fight | 11,093 to 9,603 | 6,747 to 5,003 | 14,701 to 12,903 |
+| units300 | 39,010 to 27,528 | 38,526 to 27,044 | 45,533 to 32,553 |
+| units600 | 40,667 to 27,660 | 39,930 to 26,937 | 51,942 to 36,715 |
+
+`units300` has a snapshot every 273 ms (276 before) and `units600` every 613 ms (625 before): with fewer bytes to a unit the lower limit doesn't
+make them rarer. The world on joining is 4.5 KB for the base, 21 KB for `hex` and `units300`, 37 KB for the fight and 38 KB for `units600`.
+
+## What was done
+
+1. `lane/fast-wire-01-states`: the worlds above, and `src/net/UnitDelta`. A unit that changed went as the bytes that differ, and in a fight a float's
+   low bytes nearly all do. Now what goes is what it did: a step, a turn, where it aims, and only those guns that aim elsewhere than the unit and the gun
+   before them. A unit takes 21.8 bytes instead of 30.3 in `units300`, and 13.2 instead of 17.7 in the fight. The client still puts together the server's
+   bytes exactly. What the form has no place for (plans, a queue of orders, a stance) goes as bytes that differ. `Game.SNAPSHOT_BYTES` is 28,000
+   instead of 40,000.
+
+   It costs the client about 1 µs a unit (3 to 4 µs interpreted, in a noisy container): with 1,000 units a second, 0.02 ms a frame.
+
+## Tried and dropped
+
+- **A unit's step guessed from its speed.** It saves 0.7 of 18 bytes, since both are rounded.
+- **Health in 1/16.** What a player sees of it must be the server's (`tests/api/Clients.spec`), and few units are hit in any one snapshot.
+
+## What is left
+
+- A client whose packets come late gets them all in one frame, and applies snapshots that a newer one has made pointless.
+- A phone gets as much as a desktop.
+- A world behind a menu and one that is watched get snapshots as often as one that is played.
+- `buildHealthUpdate` is 2.2 KB a second in `hex16`, on the reliable stream, to everyone.
+- In a crowd, the most in one second is still over 30 KB.

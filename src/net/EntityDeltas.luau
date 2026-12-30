@@ -19,6 +19,7 @@
 --            changed is 1, and the bytes that differ: a bit for each eight groups' worth of bytes (from the lowest), and for each
 --            group that differs a byte with a bit for each of its bytes, and those bytes. What the older bytes are too
 --            short for counts as 0.
+--            In a packet of entities n is less than 32, and from 64 on it is 64 + 2 * n + mech, for a unit: then what UnitDelta has of it follows.
 -- 252 is a world's (WorldPack.PACKET). A packet STEADY is as PACKET, but for a u16 more before its entities: the milliseconds between two snapshots of a server that passes units over
 -- (Steady), for EntityIO.spacing.
 -- "Its bytes" are what its writeSync writes, without the id and the class before them. An entity is in a snapshot once.
@@ -30,7 +31,12 @@
 -- client doesn't know it. Its interpolation takes the time between two of them as it is (EntityIO), so such a unit goes on evenly.
 --
 -- But for its number, a packet is the same for all clients who have the same, and most have: it is made once for them.
+local UnitDelta = require("./UnitDelta")
+
 local EntityDeltas = {}
+
+-- What an entity is written as, for source: any other than a unit, a unit of UnitSync's form, or one of a mech's, both with EntityIO.short on.
+EntityDeltas.OTHER, EntityDeltas.UNIT, EntityDeltas.MECH = 0, 1, 2
 
 EntityDeltas.PACKET, EntityDeltas.BLOCKS, EntityDeltas.STATE, EntityDeltas.STEADY = 255, 254, 253, 251
 -- The length from which a packet takes no further entity. What an unreliable event of Roblox takes is some 960.
@@ -54,6 +60,9 @@ local PACKET, BLOCKS, STATE, STEADY = EntityDeltas.PACKET, EntityDeltas.BLOCKS, 
 -- What both ends keep a version by: its id, and this more by its kind.
 local KEYS: { [number]: number } = { [PACKET] = 0, [STEADY] = 0, [BLOCKS] = 2 ^ 40, [STATE] = 2 ^ 41 }
 local ROW = 32768
+local MECH = EntityDeltas.MECH
+-- From here on the head of an entity is a unit's: twice KEEP, and more.
+local UNITS = 64
 
 local function keepOf(key: number): number
 	return if key >= 2 ^ 40 and key < 2 ^ 41 then EntityDeltas.KEEP_BLOCKS else EntityDeltas.KEEP
@@ -168,10 +177,10 @@ end
 --#region the server's side
 
 -- An entity as one snapshot had it, the same table for every client who got it.
-type Version = { sync: number, class: number, bytes: buffer }
+type Version = { sync: number, class: number, bytes: buffer, form: number }
 -- What a client has of an entity: false for nothing, SKIP if this snapshot isn't to have it for this client.
 type Known = Version | false
-local SKIP: Version = table.freeze({ sync = 0, class = 0, bytes = buffer.create(0) })
+local SKIP: Version = table.freeze({ sync = 0, class = 0, bytes = buffer.create(0), form = 0 })
 -- A packet of a source's entities, from the first of them to the last, but for those in `left`.
 type Made = { from: number, to: number, left: { [number]: boolean }?, data: buffer }
 
@@ -184,6 +193,8 @@ export type Source = {
 	versions: { Version },
 	-- each entity against an older version of it, once that was asked for: false if it is no shorter
 	deltas: { { [Version]: buffer | false } },
+	-- of those, which are UnitDelta's
+	units: { [buffer]: boolean },
 	-- where each unit is and its range, three numbers for each entity. NaN for what isn't a unit, and nil if nothing is
 	places: { number }?,
 	-- of a server that passes units over, the milliseconds between two of its snapshots
@@ -195,22 +206,33 @@ export type Source = {
 -- What a client sees, as NetConnection has it: the middle of its view and its size, which is 0 until it says one.
 export type View = { viewX: number, viewY: number, viewWidth: number, viewHeight: number }
 
--- data is entitySnapshot's, and starts says where in it each entity begins.
-function EntityDeltas.source(sync: number, data: buffer, starts: { number }, places: { number }?): Source
-	local source: Source = { kind = PACKET, sync = sync, ids = {}, versions = {}, deltas = {}, made = {} }
-	EntityDeltas.add(source, data, starts, places)
+-- data is entitySnapshot's, and starts says where in it each entity begins. forms has what each is written as, or is nil: all are OTHER.
+function EntityDeltas.source(
+	sync: number,
+	data: buffer,
+	starts: { number },
+	places: { number }?,
+	forms: { number }?
+): Source
+	local source: Source = { kind = PACKET, sync = sync, ids = {}, versions = {}, deltas = {}, units = {}, made = {} }
+	EntityDeltas.add(source, data, starts, places, forms)
 	return source
 end
 
 -- The entities of another entitySnapshot that belongs to the same: before any packet is made of it. Both have places, or neither.
-function EntityDeltas.add(source: Source, data: buffer, starts: { number }, places: { number }?)
+function EntityDeltas.add(source: Source, data: buffer, starts: { number }, places: { number }?, forms: { number }?)
 	local count = #source.ids
 	for i, from in starts do
 		local to = starts[i + 1] or buffer.len(data)
 		local bytes = buffer.create(to - from - 5)
 		buffer.copy(bytes, 0, data, from + 5, to - from - 5)
 		source.ids[count + i] = bit32.byteswap(buffer.readu32(data, from))
-		source.versions[count + i] = { sync = source.sync, class = buffer.readu8(data, from + 4), bytes = bytes }
+		source.versions[count + i] = {
+			sync = source.sync,
+			class = buffer.readu8(data, from + 4),
+			bytes = bytes,
+			form = if forms ~= nil then forms[i] else 0,
+		}
 		source.deltas[count + i] = {}
 	end
 	if places ~= nil then
@@ -220,14 +242,14 @@ end
 
 -- Buildings, which data has as blockSnapshot does: each its position, its block and its bytes, from where starts says.
 function EntityDeltas.blocks(sync: number, data: buffer, starts: { number }): Source
-	local source: Source = { kind = BLOCKS, sync = sync, ids = {}, versions = {}, deltas = {}, made = {} }
+	local source: Source = { kind = BLOCKS, sync = sync, ids = {}, versions = {}, deltas = {}, units = {}, made = {} }
 	for i, from in starts do
 		local to = starts[i + 1] or buffer.len(data)
 		local bytes = buffer.create(to - from - 4)
 		buffer.copy(bytes, 0, data, from + 4, to - from - 4)
 		source.ids[i] = bit32.byteswap(buffer.readu16(data, from + 2)) // 65536 * ROW
 			+ bit32.byteswap(buffer.readu16(data, from)) // 65536
-		source.versions[i] = { sync = sync, class = 0, bytes = bytes }
+		source.versions[i] = { sync = sync, class = 0, bytes = bytes, form = 0 }
 		source.deltas[i] = {}
 	end
 	return source
@@ -235,8 +257,8 @@ end
 
 -- The packet stateSnapshot, as its bytes.
 function EntityDeltas.state(sync: number, data: buffer): Source
-	local version: Version = { sync = sync, class = 0, bytes = data }
-	return { kind = STATE, sync = sync, ids = { 0 }, versions = { version }, deltas = { {} }, made = {} }
+	local version: Version = { sync = sync, class = 0, bytes = data, form = 0 }
+	return { kind = STATE, sync = sync, ids = { 0 }, versions = { version }, deltas = { {} }, units = {}, made = {} }
 end
 
 local Writer = {}
@@ -365,7 +387,13 @@ local function make(source: Source, known: { Known }): { Made }
 			if version ~= nil then
 				delta = source.deltas[i][version]
 				if delta == nil then
-					delta = difference(version.bytes, now.bytes) or false
+					if now.form ~= 0 and version.form == now.form then
+						delta = UnitDelta.write(version.bytes, now.bytes, now.form == MECH)
+						if delta ~= nil then
+							source.units[delta] = true
+						end
+					end
+					delta = delta or difference(version.bytes, now.bytes) or false
 					source.deltas[i][version] = delta
 				end
 			end
@@ -391,8 +419,10 @@ local function make(source: Source, known: { Known }): { Made }
 			at = writeVarint(out, at, if step >= 0 then step * 2 else -step * 2 - 1)
 			local size = buffer.len(now.bytes)
 			if version ~= nil and delta then
-				local changed = buffer.len(version.bytes) ~= size
-				at = writeVarint(out, at, (source.sync - version.sync) * 2 + (if changed then 1 else 0))
+				local unit = source.units[delta] == true
+				local changed = not unit and buffer.len(version.bytes) ~= size
+				local how = if unit then UNITS + (if now.form == MECH then 1 else 0) elseif changed then 1 else 0
+				at = writeVarint(out, at, (source.sync - version.sync) * 2 + how)
 				if changed then
 					at = writeVarint(out, at, size)
 				end
@@ -591,6 +621,10 @@ function Reader.read(self: Reader, data: buffer): (buffer?, number, number?)
 			buffer.copy(bytes, 0, data, at, length)
 			at += length
 		else
+			local unit = kind == PACKET and head >= UNITS
+			if unit then
+				head -= UNITS
+			end
 			base = after(head // 2, sync)
 			local from: Kept? = nil
 			for _, kept in (self.versions[more + id] or {}) :: { Kept } do
@@ -603,14 +637,19 @@ function Reader.read(self: Reader, data: buffer): (buffer?, number, number?)
 				return nil, 0
 			end
 			class, length = from.class, buffer.len(from.bytes)
-			if head % 2 == 1 then
-				length, at = readVarint(data, at)
-				-- A difference takes a bit of its first bytes for every 64.
-				if length > (buffer.len(data) - at) * 64 then
-					error("EntityDeltas: an entity is longer than its packet", 0)
+			if unit then
+				bytes, at = UnitDelta.read(from.bytes, data, at, head % 2 == 1)
+				length = buffer.len(bytes)
+			else
+				if head % 2 == 1 then
+					length, at = readVarint(data, at)
+					-- A difference takes a bit of its first bytes for every 64.
+					if length > (buffer.len(data) - at) * 64 then
+						error("EntityDeltas: an entity is longer than its packet", 0)
+					end
 				end
+				bytes, at = apply(from.bytes, length, data, at)
 			end
-			bytes, at = apply(from.bytes, length, data, at)
 		end
 		size += lead + length
 		local n = #got + 1
