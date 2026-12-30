@@ -334,6 +334,60 @@ return keep({ Core, Vars, DrawList, Draw, Reach }, {
 		end)
 	end,
 
+	["enemies in the fog of war are a crowd too, of which those that the player's team sees are drawn"] = function()
+		world(function(rigs)
+			local rand: any = Rand.new(31)
+			local rules, player, fog = Vars.state.rules, Vars.player, Vars.fogControl
+			local ok, why = pcall(function()
+				rules.fog = true
+				Vars.player = setmetatable({ team = Team.sharded }, { __index = player })
+				Vars.fogControl = {
+					isVisible = function(_self: any, team: any, x: number, _y: number): boolean
+						assert.equal(team, Team.sharded)
+						return x < X + 30
+					end,
+				}
+				local pictures, joined = rigs.crowd.list.pictures, 0
+				function pictures.join(self: any, ...: any): boolean
+					local joins = Pictures.join(self, ...)
+					joined += if joins then 1 else 0
+					return joins
+				end
+				for _, name in { "dagger", "atrax" } do
+					local units, notes = spawn(Vars.content:unit(name), 14), {}
+					local some = false
+					for turn = 1, 60 do
+						for _, unit in units do
+							change(unit, rand)
+							unit.x += rand:range(6)
+						end
+						joined = 0
+						local why = both(rigs, units, notes)
+						if why ~= nil then
+							error(`{name}, picture {turn}: {why}`, 0)
+						end
+						local seen = 0
+						for _, unit in units do
+							seen += if unit:inFogTo(Team.sharded) then 0 else 1
+						end
+						-- Until then they have no sheet. Fewer than four insects draw their own legs.
+						if turn > 30 and seen > 5 then
+							assert.equal(joined, #units, "nobody draws itself")
+							some = some or seen < #units
+						end
+					end
+					assert.truthy(some)
+					remove(units)
+				end
+				pictures.join = nil
+			end)
+			rules.fog, Vars.player, Vars.fogControl = false, player, fog
+			if not ok then
+				error(why, 0)
+			end
+		end)
+	end,
+
 	["each gives the light that it gives alone, from where its body is, in view and beside it"] = function()
 		world(function(rigs)
 			local rand: any = Rand.new(29)
