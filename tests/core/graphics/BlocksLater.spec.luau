@@ -250,4 +250,37 @@ return keep({ Core, Vars }, {
 			assert.truthy(whole.blockTree.totalObjects > 1000)
 		end)
 	end,
+
+	["a place that is made ready comes in pieces, and then a frame there has nothing left to get"] = function()
+		scene(3, function(later, whole)
+			local camera, blockRenderer = Core.camera, BlockRenderer
+			camera.position:set(1200, 800)
+			camera:update()
+			local all, pieces, most = later.waiting.count, 0, 0
+			local cached, cacheChunk = 0, blockRenderer.cacheChunk
+			function blockRenderer.cacheChunk(...: any)
+				cached += 1
+				return cacheChunk(...)
+			end
+			local ok, why = pcall(function()
+				local before = all
+				while later:cacheAhead() do
+					pieces += 1
+					most = math.max(most, before - later.waiting.count)
+					before = later.waiting.count
+				end
+				assert.truthy(pieces > 5 and most <= 8, `{pieces} pieces of {most} squares at most`)
+				assert.truthy(before < all and before > 0, `{before} of {all} still wait`)
+				assert.truthy(cached > 0, "none has cached blocks")
+				cached = 0
+				later:processBlocks()
+				later:drawBlocks()
+				assert.equal({ later.waiting.count, cached }, { before, 0 })
+				whole:processBlocks()
+				compare(found(later), found(whole), "made ahead")
+			end)
+			blockRenderer.cacheChunk = cacheChunk
+			assert.equal({ ok, why }, { true } :: any)
+		end)
+	end,
 })

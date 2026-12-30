@@ -871,4 +871,39 @@ return keep({ Core, Vars, Time }, {
 		})
 		assert.equal(none, 1)
 	end,
+
+	["what stands where the host will look next is live as well, and the server is asked for its belts"] = function()
+		local asked: { [number]: boolean } = {}
+		local ask = Horizon.ask
+		Horizon.ask = function(places: { number })
+			for _, place in places do
+				asked[place] = true
+			end
+		end
+		local during, after = 0, 0
+		local ok, why = pcall(play, {
+			blocks = { { "conveyor", 20, 20 }, { "mender", 24, 20 }, { "mender", 150, 20 } },
+			frames = 400,
+			each = function(frame: number, at: At, updates: Counts)
+				if frame == 100 then
+					assert.equal(updates[at(24, 20)], 0)
+					Horizon.beside = { 10 * 8, 30 * 8, 10 * 8, 30 * 8 }
+				elseif frame == 200 then
+					during = updates[at(24, 20)]
+					Horizon.beside = nil
+				elseif frame == 300 then
+					after = updates[at(24, 20)]
+				elseif frame == 400 then
+					assert.equal(updates[at(24, 20)], after, "it stands still again")
+					assert.equal(updates[at(150, 20)], 0)
+				end
+			end,
+		})
+		Horizon.ask, Horizon.beside = ask, nil
+		if not ok then
+			error(why, 0)
+		end
+		assert.truthy(during > 0, `{during} updates`)
+		assert.equal(asked[20 * 32768 + 20], true)
+	end,
 })

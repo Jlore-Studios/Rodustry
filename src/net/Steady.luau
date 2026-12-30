@@ -1,4 +1,5 @@
 --!strict
+--!native
 -- Rodustry: original file (GPL-3.0).
 -- Which units needn't be written into a snapshot, since each client works out by itself where they are.
 --
@@ -276,6 +277,14 @@ local function keep(self: Steady, unit: any, had: Had, mech: boolean, mind: numb
 	for i, mount in unit.mounts do
 		had[i * 3 - 2] = (if mount.shoot then 1 else 0) + (if mount.rotate then 2 else 0)
 		had[i * 3 - 1], had[i * 3] = mount.aimX, mount.aimY
+	end
+end
+
+-- A unit that isn't written into this snapshot since nobody sees it. What clients have of it stays as it is, and how fast it goes is known at the next.
+function Steady.skips(self: Steady, entity: any)
+	local had = self.had[entity.id]
+	if had ~= nil and had.at ~= nil then
+		had.seen, had.at, had.atX, had.atY = self.count, self.now, entity.x, entity.y
 	end
 end
 

@@ -12,7 +12,8 @@
 -- ever holds anything of the other's. Players are their user ids.
 --
 -- The game is loaded at once, which takes a server some seconds, so that it is there by the time that the place starts it. With the attribute
--- RodustryLater on this script, by the place's project, it is loaded only as the place does: for one that may never need it.
+-- RodustryLater on this script, by the place's project, it is loaded only as the place does: for one that may never need it. If that is for
+-- a world behind a menu (`backdrop`), it is loaded piece by piece, for the place has players to answer then (roblox/server/Ahead).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
@@ -20,8 +21,12 @@ local ServerStorage = game:GetService("ServerStorage")
 
 local Server: any = nil
 
-local function load()
+local function load(beside: boolean?)
 	if Server == nil then
+		if beside then
+			local Ahead = require(ServerScriptService:WaitForChild("RodustryServer"):WaitForChild("Ahead")) :: any
+			Ahead.load()
+		end
 		local Rodustry = require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("api")) :: any
 		Server = require(ServerScriptService:WaitForChild("RodustryServer")) :: any
 		print(`Rodustry server, built on Mindustry {Rodustry.upstream.MINDUSTRY_TAG} by Anuke and contributors`)
@@ -160,7 +165,7 @@ end
 -- Server.start by a message: its options, but for what isn't data.
 local function start(said: any)
 	check(said)
-	load()
+	load(said.backdrop == true)
 	local options = table.clone(said)
 	options.playlist, options.admins, options.leaves, options.questions = nil, nil, nil, nil
 
