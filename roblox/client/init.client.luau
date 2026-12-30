@@ -135,6 +135,11 @@ end
 local camera = workspace.CurrentCamera or workspace:WaitForChild("Camera") :: Camera
 local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
 local stage = Stage.new(camera, workspace)
+-- Until the game is up (Launcher). Behind a place's own menu, which somebody uses meanwhile, less of each frame.
+Breaks.loads(true)
+if behind then
+	Breaks.LOADING = 0.008
+end
 -- The sprites' images, if tools/upload has put them on Roblox. Whether they are there is only known once all is.
 if not game:IsLoaded() then
 	game.Loaded:Wait()
@@ -233,6 +238,8 @@ Arrivals.MOST = 32
 SettingsMenuDialog.once = true
 -- The loading screen's lattice: a hundred sprites in place of 17,500.
 LoadRenderer.stripes = true
+-- And the end of a list of a thousand lines.
+LoadRenderer.tail = true
 -- With so many units on the small map, those that lie on each other there are one dot. A dot is three pixels wide.
 Panes.SPECKS = 60
 -- While the client has much to do, what hardly changes in the interface may take up to half a second.

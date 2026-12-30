@@ -7,12 +7,16 @@
 -- a place is published, and while the server is asked.
 --
 -- BY=function has the functions that took the most in each step (ROWS of them), which makes it all slower. FOLDER=build/before/ is another checkout's.
+-- What Roblox does itself, decoding images above all, is not in it.
+--
+-- EACH=5 has each module and each function that took so many ms, in the order that they began, and where one of Roblox's frames ended.
 -- SPEED=0.5 is a computer half as fast as this one: a frame's work goes by the clock (Launcher), so it has more frames then.
 local fs = require("@lune/fs") :: any
 local luau = require("@lune/luau") :: any
 local process = require("@lune/process") :: any
 
 local checkout = require("../frame/checkout")
+local frameClock = require("../frame/clock")
 local loader = require("../../bench/loader") :: any
 local Profiler = require("../../bench/Profiler")
 local side = require("../frame/side")
@@ -20,6 +24,8 @@ local standins = require("../frame/standins")
 
 local FOLDER = process.env.FOLDER or ""
 local byFunction = process.env.BY == "function"
+-- From how many seconds on each piece is told, or nil.
+local EACH: number? = if process.env.EACH ~= nil then assert(tonumber(process.env.EACH)) / 1000 else nil
 local SPEED = tonumber(process.env.SPEED) or 1
 local ROWS = tonumber(process.env.ROWS) or 30
 -- What Roblox itself takes of a frame, and what one lasts at least, in seconds.
@@ -70,7 +76,7 @@ local STAGES = {
 	"Screen.frame",
 }
 local stages: { [string]: boolean }? = nil
-if not byFunction then
+if not byFunction and EACH == nil then
 	stages = {}
 	for _, name in STAGES do
 		(stages :: any)[name] = true
@@ -84,8 +90,28 @@ local function now(): number
 	return (clock() - without) / SPEED
 end
 
+-- With EACH, what took that long: when it began and ended, and how much of it was its own and not another's of these.
+type Piece = { name: string, began: number, ended: number, took: number }
+local pieces: { Piece } = {}
+local function piece(name: string, began: number, took: number)
+	if EACH ~= nil and took >= EACH then
+		table.insert(pieces, { name = name, began = began, ended = now(), took = took })
+	end
+end
+
+-- What is Roblox's to do: decoding a page of sprites, writing into an image.
+local outside = frameClock.outside
+function frameClock.outside(run: (...any) -> ...any, ...: any): ...any
+	local began, out = clock(), without
+	local answers = table.pack(outside(run, ...))
+	without = out + (clock() - began)
+	return table.unpack(answers, 1, answers.n)
+end
+
 local own = setmetatable({ clock = now }, { __index = os })
 local modules, unpacking = 0, 0
+-- What the modules took that the one which runs has required.
+local nested = 0
 
 -- As the loader's, with this clock, and without what it takes to find a module and to compile it.
 function loader.run(file: string, text: string, native: boolean, names: { string }, values: { any }): any
@@ -110,11 +136,16 @@ function loader.run(file: string, text: string, native: boolean, names: { string
 	local source = `{if native then "--!native\n" else "--!strict\n"}local {table.concat(newNames, ", ")} = ...; {text}`
 	local code = luau.compile(source, { optimizationLevel = 2, debugLevel = 1 })
 	modules += 1
-	local began, out = clock(), without
+	local began, out, before, others = clock(), without, now(), nested
+	nested = 0
 	local chunk: any = luau.load(code, { debugName = file, codegenEnabled = native })
 	unpacking += clock() - began
 	local value = chunk(table.unpack(newValues, 1, #newNames))
-	ran += (clock() - began) - (without - out)
+	local took = (clock() - began) - (without - out)
+	ran += took
+	-- Without the modules that it requires.
+	piece(`{file}, its own code`, before, (took - nested) / SPEED)
+	nested = others + took
 	return value
 end
 
@@ -160,6 +191,11 @@ loader.fs = {
 
 local profiler = Profiler.new()
 profiler.clock = now
+if EACH ~= nil then
+	profiler.heard = function(row: any, started: number, took: number)
+		piece(row.name, started, took)
+	end
+end
 local client = side((process.env.KIND or "none") :: any, FOLDER, given, function(file: string, module: any)
 	profiler:watch(file, module, stages)
 end, standins.tell)
@@ -206,7 +242,22 @@ local function finish()
 			table.concat(most, " ")
 		)
 	)
-	if not byFunction then
+	if EACH ~= nil then
+		table.sort(pieces, function(a, b): boolean
+			return if a.began ~= b.began then a.began < b.began else a.ended > b.ended
+		end)
+		local within: { Piece } = {}
+		for _, each in pieces do
+			while #within > 0 and within[#within].ended <= each.began do
+				table.remove(within)
+			end
+			print(string.format("   %7.1f  %s%s", each.took * 1000, string.rep("  ", #within), each.name))
+			if each.ended > each.began then
+				table.insert(within, each)
+			end
+		end
+		table.clear(pieces)
+	elseif not byFunction then
 		for _, stage in STAGES do
 			for _, row in profiler.rows do
 				if row.name == stage and row.total > 0.02 then
@@ -246,6 +297,9 @@ function meter.frame()
 	-- What Lune takes to read them has frames of its own.
 	if phase ~= nil and not waiting then
 		table.insert(phase.frames, at - since)
+		if EACH ~= nil then
+			table.insert(pieces, { name = "---- a frame ends", began = at, ended = at, took = at - since })
+		end
 	end
 	since = at
 end
@@ -273,15 +327,59 @@ function clients.entry(player: any): (any, any)
 	end
 	meter.step("the scripts begin")
 	since = now()
+	-- tools/play has its own once the entry script is through.
+	player.world.task.wait = function(): number
+		meter.frame()
+		return SCREEN
+	end
 	local rendered, hidden = entry(player)
 	meter.frame()
 	meter.step("the loading screen")
 	stood = clock()
+	-- What runs beside the game's frames (Breaks.beside) goes on in each of Roblox's.
+	local besides: { thread } = {}
+	local function goOn(thread: thread)
+		local ok, fault = coroutine.resume(thread)
+		if not ok then
+			error(debug.traceback(thread, tostring(fault)), 0)
+		elseif coroutine.status(thread) == "dead" then
+			table.remove(besides, table.find(besides, thread) :: number)
+		end
+	end
+	local patched = false
+	local function patch()
+		patched = true
+		local tasks = player.world.task
+		local spawnNow, waitNow = tasks.spawn, tasks.wait
+		function tasks.spawn(run: any, ...: any): any
+			if debug.info(2, "n") ~= "beside" then
+				return spawnNow(run, ...)
+			end
+			local thread = coroutine.create(run)
+			table.insert(besides, thread)
+			goOn(thread)
+			return thread
+		end
+		function tasks.wait(...: any): any
+			if table.find(besides, coroutine.running()) == nil then
+				return waitNow(...)
+			end
+			coroutine.yield()
+			return SCREEN
+		end
+	end
 	local Vars, up = player.world.load("src/core/Vars"), false
 	return {
 		fire = function(seconds: number)
 			without += clock() - stood
 			since = now()
+			if not patched then
+				-- After tools/play has put its own there.
+				patch()
+			end
+			for _, thread in table.clone(besides) do
+				goOn(thread)
+			end
 			rendered.fire(seconds)
 			if not up and Vars.clientLoaded then
 				up = true

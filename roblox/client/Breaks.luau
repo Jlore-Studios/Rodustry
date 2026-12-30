@@ -4,7 +4,9 @@
 -- nothing while a frame runs, so one of three seconds looks like a crash.
 --
 --   Breaks.begin()   a frame begins
---   Breaks.rest()    where the frame can wait: does so for one of Roblox's frames if there was none for LONGEST seconds
+--   Breaks.rest()    where the frame can wait: does so for one of Roblox's frames if there was none for LONGEST seconds, or for LOADING
+--                    while something loads
+--   Breaks.loads(is) whether something loads: the game itself, or a world. Nobody plays then, and what is on the screen still moves
 --   Breaks.beside(f) work the game doesn't wait for: runs beside its frames, SHARE seconds of it in each of Roblox's, or as
 --                    many as it is given besides f, or PART of a frame's time, whichever is more: where frames are long there are few of
 --                    them, and it would go on for as many times longer
@@ -22,6 +24,8 @@ local Breaks = {}
 
 -- Long enough that no frame of a game being played has a break.
 Breaks.LONGEST = 0.05
+-- While something loads each frame has less, so that with the longest piece between two places to rest none takes over 25 ms.
+Breaks.LOADING = 0.014
 
 -- Little enough that a frame with it is still a short one.
 Breaks.SHARE = 0.004
@@ -35,6 +39,7 @@ Breaks.DEAR_PART = 0.35
 Breaks.DEAR_MOST = 0.05
 
 local since = 0
+local loading = false
 -- The thread of the game's frame, if it has slices.
 local frame: thread? = nil
 local worker: thread? = nil
@@ -47,6 +52,10 @@ local last = 0
 
 function Breaks.begin()
 	since = os.clock()
+end
+
+function Breaks.loads(is: boolean)
+	loading = is
 end
 
 -- The game's frame that waits at a slice's end, and when the one that runs now is over.
@@ -156,7 +165,7 @@ function Breaks.rest()
 		end
 		return
 	end
-	if os.clock() - since > Breaks.LONGEST and coroutine.isyieldable() then
+	if os.clock() - since > (if loading then Breaks.LOADING else Breaks.LONGEST) and coroutine.isyieldable() then
 		task.wait()
 		since = os.clock()
 	end

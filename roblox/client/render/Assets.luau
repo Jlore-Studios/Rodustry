@@ -6,6 +6,8 @@
 --
 -- A skin's images are sprites too, named as what they stand in for with the skin's id behind: "dagger@gold",
 -- "dagger-leg@gold". Each is as large as the sprite's own image. What a skin has no image for shows as it is.
+local Breaks = require("../Breaks")
+
 local Assets = {}
 Assets.__index = Assets
 
@@ -64,6 +66,8 @@ end
 function Assets.parse(text: string): { [string]: Asset }
 	local pack: { [string]: Asset } = {}
 	for line in string.gmatch(text, "[^\n]+") do
+		-- There are thousands, and this is among the first things that a client does.
+		Breaks.rest()
 		local name, id, width, height, rest = string.match(line, "^(.+) (%d+) (%d+) (%d+)(.*)$")
 		local paged, asset, wide, tall, left, top = string.match(line, "^(.+) (%d+) (%d+) (%d+) @(%-?%d+) (%-?%d+)$")
 		if paged ~= nil then

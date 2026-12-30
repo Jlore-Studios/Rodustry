@@ -100,6 +100,8 @@ Launcher.__index = Launcher
 local LOADING_FPS = 10
 -- How many times as long as its picture took the loading goes on until the next: on a slow computer a picture takes 0.2 s.
 local LOADS = 4
+-- After how many frames of a world that has come it is on the screen: its first picture is the longest there is.
+local SHOWN = 10
 -- The ticks after which a game that has begun has settled.
 local CALM = 600
 
@@ -142,6 +144,8 @@ function Launcher.new(
 	-- Whether the server was asked for the world before the game was up.
 	self.asked = false
 	self.loader = nil
+	-- For how many frames yet a world that came counts as one that loads (Breaks.loads).
+	self.comes = 0
 	self.beginTime = 0
 	return self
 end
@@ -454,6 +458,13 @@ local function start(self: Launcher)
 		previews(self.place, pictured)
 	end)
 	self.finished = true
+	-- The player's own worlds, and the server's.
+	Events.on(EventType.WorldLoadBeginEvent, function()
+		Breaks.loads(true)
+	end)
+	Events.on(EventType.WorldLoadEvent, function()
+		self.comes = SHOWN
+	end)
 	Events.fire(EventType.ClientLoadEvent.new())
 	if self.opening ~= nil then
 		self.opening:into(Vars.control.sound)
@@ -478,6 +489,7 @@ local function start(self: Launcher)
 	end
 	after(4, function()
 		resize()
+		Breaks.loads(false)
 		-- Marks the start as done.
 		Vars.finishLaunch()
 		self.place:start()
@@ -523,11 +535,18 @@ function Launcher.update(self: Launcher)
 				start(self)
 			end
 			shows = shows or (not written and Core.assets:isLoaded("tech"))
+			Breaks.rest()
 		until done or shows or asks or os.clock() - before > most
 	else
 		Vars.asyncCore:begin()
 		ApplicationCore.update(self)
 		Vars.asyncCore:end_()
+		if self.comes > 0 then
+			self.comes -= 1
+			if self.comes == 0 then
+				Breaks.loads(false)
+			end
+		end
 	end
 
 	PerfCounter.update:end_()
