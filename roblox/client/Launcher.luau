@@ -105,20 +105,23 @@ local SHOWN = 10
 -- The ticks after which a game that has begun has settled.
 local CALM = 600
 
--- Core.assets tells what it loads apart by its class, whose names Class has only for what content is made of.
-for name, module in
-	{
-		["mindustry.core.ContentLoader"] = ContentLoader,
-		["mindustry.core.Control"] = Control,
-		["mindustry.core.UI"] = UI,
-		["mindustry.ctype.Content"] = Content,
-		["mindustry.game.Schematics"] = Schematics,
-		["mindustry.mod.Mods"] = Mods,
-		["arc.graphics.g2d.PixmapPacker"] = PixmapPacker,
-	} :: { [string]: any }
-do
-	if Class.ofModule(module) == nil then
-		Class.define(module, { name = name, kind = "class", opaque = true })
+-- Core.assets tells what it loads apart by its class, whose names Class has only for what content is made of. Asking for one looks through
+-- all of Class's, so this isn't done as this module loads: the entry script has gone through them before (Class.scan).
+local function named()
+	for name, module in
+		{
+			["mindustry.core.ContentLoader"] = ContentLoader,
+			["mindustry.core.Control"] = Control,
+			["mindustry.core.UI"] = UI,
+			["mindustry.ctype.Content"] = Content,
+			["mindustry.game.Schematics"] = Schematics,
+			["mindustry.mod.Mods"] = Mods,
+			["arc.graphics.g2d.PixmapPacker"] = PixmapPacker,
+		} :: { [string]: any }
+	do
+		if Class.ofModule(module) == nil then
+			Class.define(module, { name = name, kind = "class", opaque = true })
+		end
 	end
 end
 
@@ -132,6 +135,7 @@ function Launcher.new(
 	later: Later.Later,
 	backdrop: Backdrop.Backdrop?
 ): Launcher
+	named()
 	local self: any = setmetatable({}, Launcher)
 	ApplicationCore.construct(self)
 	self.stage, self.screen, self.provider, self.place, self.later = stage, screen, provider, place, later

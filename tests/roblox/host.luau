@@ -46,6 +46,9 @@ local function node(path: string): any
 		WaitForChild = function(_self: any, name: string): any
 			return node(`{path}/{name}`)
 		end,
+		FindFirstChild = function(_self: any, name: string): any
+			return node(`{path}/{name}`)
+		end,
 	}
 end
 
@@ -109,7 +112,8 @@ function host.new(): World
 	world.scripts = {}
 	function world.script(path: string): any
 		local entry = (string.gsub(path, "/init[%.%a]*$", ""))
-		world.scripts[entry] = world.scripts[entry] or host.attributed({ Name = entry })
+		world.scripts[entry] = world.scripts[entry]
+			or host.attributed({ Name = entry, Parent = node(string.match(entry, "^(.*)/") or "") })
 		return world.scripts[entry]
 	end
 	world.replicated = {}

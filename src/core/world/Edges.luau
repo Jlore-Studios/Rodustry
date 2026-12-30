@@ -1,12 +1,12 @@
 --!strict
 --!native
 -- Rodustry: derived from Mindustry core/src/mindustry/world/Edges.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: the three getFacingEdge forms are one dispatching function.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: the three getFacingEdge forms are one dispatching function, and polygons are made on demand.
 
 -- The tiles around a block: for each block size, the ring of points just outside it (sorted by
 -- angle) and the same ring clamped onto the block, plus the pixel-circle polygons the
--- renderer walks. The tables are built when this module loads, as upstream's static block
--- builds them, and getEdges and getInsideEdges hand out the shared arrays themselves, as
+-- renderer walks. The rings are built when this module loads, as upstream's static block
+-- builds them, a polygon when it is first asked for, and getEdges and getInsideEdges hand out the shared arrays themselves, as
 -- Java's do (Java's edges[j] is edges[j + 1] here).
 --
 -- The translation:
@@ -40,10 +40,6 @@ local maxBlockSize = Vars.maxBlockSize
 local edges: { { any } } = {}
 local edgeInside: { { any } } = {}
 local polygons: { { any } } = {}
-
-for i = 0, maxRadius * 2 - 1 do
-	polygons[i + 1] = Geometry.pixelCircle(f32((i + 1) / 2))
-end
 
 for i = 0, maxBlockSize - 1 do
 	local half = f32(i / 2)
@@ -133,7 +129,14 @@ function Edges.getPixelPolygon(radius: number): { any }
 	if r < 1 or r > maxRadius then
 		error(`Polygon size must be between 1 and {maxRadius}`, 2)
 	end
-	return polygons[toInt(f32(r * 2))]
+	-- Each when it is first asked for: the 24 take most of this module's time, and nothing in the game asks.
+	local index = toInt(f32(r * 2))
+	local polygon = polygons[index]
+	if polygon == nil then
+		polygon = Geometry.pixelCircle(f32(index / 2))
+		polygons[index] = polygon
+	end
+	return polygon
 end
 
 function Edges.getEdges(size: number): { any }

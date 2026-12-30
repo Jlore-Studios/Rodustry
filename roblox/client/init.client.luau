@@ -20,10 +20,26 @@ if behind then
 	Backdrop.awaits(Players.LocalPlayer)
 end
 
+-- All that the lines below require, and the game after them, frame by frame. Behind a place's own menu, which somebody uses meanwhile, with
+-- less of each frame. Until the game is up (Launcher) something loads.
+local Ahead = require("@self/Ahead")
+local Breaks = require("@self/Breaks")
+local Modules = require("@self/Modules")
+if behind then
+	Breaks.LOADING = 0.008
+end
+Breaks.begin()
+Breaks.loads(true)
+Ahead.load(Modules, Breaks.rest)
+-- Launcher asks for the Java class of some tables, and the first such question would look through all of them at once.
+local Class = require(
+	ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core"):WaitForChild("java"):WaitForChild("Class")
+) :: any
+Class.scan(Breaks.rest)
+
 local Arriving = require("@self/Arriving")
 local Assets = require("@self/render/Assets")
 local WorldView = require("@self/render/WorldView")
-local Breaks = require("@self/Breaks")
 local ChatNames = require("@self/ChatNames")
 local Detail = require("@self/Detail")
 local Ease = require("@self/Ease")
@@ -135,11 +151,6 @@ end
 local camera = workspace.CurrentCamera or workspace:WaitForChild("Camera") :: Camera
 local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
 local stage = Stage.new(camera, workspace)
--- Until the game is up (Launcher). Behind a place's own menu, which somebody uses meanwhile, less of each frame.
-Breaks.loads(true)
-if behind then
-	Breaks.LOADING = 0.008
-end
 -- The sprites' images, if tools/upload has put them on Roblox. Whether they are there is only known once all is.
 if not game:IsLoaded() then
 	game.Loaded:Wait()
