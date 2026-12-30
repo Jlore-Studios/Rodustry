@@ -71,6 +71,23 @@ async function draw([shown, files, WIDTH, HEIGHT, FONT, LINE]) {
     return canvas;
   };
 
+  // An image that is sliced: its corners are so large, and what is between them is stretched.
+  const sliced = (picture, width, height, [left, top, right, bottom, scale]) => {
+    const canvas = document.createElement('canvas');
+    [canvas.width, canvas.height] = [Math.max(1, Math.round(width * devicePixelRatio)), Math.max(1, Math.round(height * devicePixelRatio))];
+    const context = canvas.getContext('2d');
+    context.scale(canvas.width / width, canvas.height / height);
+    const fits = Math.min(scale, width / (left + picture.width - right), height / (top + picture.height - bottom));
+    const [us, vs] = [[0, left, right, picture.width], [0, top, bottom, picture.height]];
+    const xs = [0, left * fits, width - (picture.width - right) * fits, width];
+    const ys = [0, top * fits, height - (picture.height - bottom) * fits, height];
+    for (let row = 0; row < 3; row++) for (let column = 0; column < 3; column++) {
+      const [wide, high] = [xs[column + 1] - xs[column], ys[row + 1] - ys[row]];
+      if (wide > 0 && high > 0) context.drawImage(picture, us[column], vs[row], us[column + 1] - us[column], vs[row + 1] - vs[row],
+        xs[column], ys[row], wide, high);
+    }
+    return canvas;
+  };
   // An image that repeats, in tiles of so many pixels, over a canvas whose left top is so far into the first.
   const tiled = (picture, width, height, tile, offset) => {
     const canvas = canvasOf(width, height);
@@ -158,6 +175,8 @@ async function draw([shown, files, WIDTH, HEIGHT, FONT, LINE]) {
       if (object.tile) {
         const [across, wide, down, tall] = object.tile;
         picture = tiled(picture, width, height, [across * width + wide, down * height + tall], [0, 0]);
+      } else if (object.slice) {
+        picture = sliced(picture, width, height, object.slice);
       }
       picture.style.cssText = `position:absolute;width:${width}px;height:${height}px;opacity:${1 - object.clear}`;
       box.append(picture);

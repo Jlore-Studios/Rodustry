@@ -1331,6 +1331,9 @@ local function screen(object: any): any
 		if object.ScaleType == roblox.Enum.ScaleType.Tile then
 			local tile = object.TileSize
 			of.tile = { tile.X.Scale, tile.X.Offset, tile.Y.Scale, tile.Y.Offset }
+		elseif object.ScaleType == roblox.Enum.ScaleType.Slice then
+			local center = object.SliceCenter
+			of.slice = { center.Min.X, center.Min.Y, center.Max.X, center.Max.Y, object.SliceScale }
 		end
 	elseif of.class == "TextLabel" then
 		of.text, of.color, of.clear = object.Text, color(object.TextColor3), object.TextTransparency

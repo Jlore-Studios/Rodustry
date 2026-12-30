@@ -14,6 +14,7 @@ local Gl = require("../../src/core/arc/graphics/Gl")
 local Fill = require("../../src/core/arc/graphics/g2d/Fill")
 local Levels = require("../../roblox/client/render/Levels")
 local Mat = require("../../src/core/arc/math/Mat")
+local NinePatch = require("../../src/core/arc/graphics/g2d/NinePatch") :: any
 local Num = require("../../src/core/java/Num")
 local Lines = require("../../src/core/arc/graphics/g2d/Lines")
 local Rand = require("../../src/core/arc/math/Rand")
@@ -1796,6 +1797,84 @@ return {
 			return #backend.visible()
 		end
 		assert.equal({ count(nil), count(10), count(30), count(0) }, { 1, 2, 3, 1 })
+		cleanup()
+	end,
+
+	["a nine patch is one sprite where the backend slices, and nine where one can't show it"] = function()
+		local list, sprites, backend = setup()
+		local texture = Texture.new(40, 20)
+		texture.name = "button"
+		-- The corners are 6 and 8 wide, and 3 (above) and 5 high. The image has a pixel around them that isn't shown.
+		local patch = NinePatch.new(TextureRegion.newInt(texture, 1, 1, 38, 18), 6, 8, 3, 5)
+		local function draw(x: number, y: number, width: number, height: number, scale: number?, turn: number?)
+			frame(list, sprites, function()
+				Draw.color(1, 0.5, 0, 0.5)
+				if scale ~= nil then
+					patch:draw(x, y, 0, 0, width / scale, height / scale, scale, scale, turn or 0)
+				else
+					patch:draw(x, y, width, height)
+				end
+			end, 500)
+			return backend.visible()
+		end
+		-- A backend that doesn't say that it slices gets the pieces, as before.
+		assert.equal(#draw(10, 20, 100, 60), 9)
+		sprites:destroy()
+		backend.slices = true
+		function backend.setCut() end
+		sprites = SpriteFrame.new(backend)
+
+		for _, scale in { 1, 2.5 } do
+			local seen = draw(10, 20, 100, 60, scale)
+			assert.equal(#seen, 1)
+			local one = seen[1]
+			assert.equal({ one.x, one.y, one.width, one.height, one.rotation }, { 60, 50, 100, 60, 0 })
+			assert.equal(one.look.image, "button")
+			for i, value in { one.look.u, one.look.v, one.look.u2, one.look.v2 } do
+				assert.near(value, ({ 1 / 40, 1 / 20, 39 / 40, 19 / 20 })[i], 1e-6)
+			end
+			-- Where the middle begins, from the left, the top, the right and the bottom.
+			for i, value in one.look.slice do
+				assert.near(value, ({ 6 / 40, 3 / 20, 8 / 40, 5 / 20 })[i], 1e-6)
+			end
+			assert.near(one.u, 40 * scale, 1e-3)
+			assert.near(one.a, 0.5, 0.01)
+			assert.near(one.g, 0.5, 0.01)
+		end
+
+		-- Too small for its corners, turned, and one that a scissor cuts.
+		assert.truthy(#draw(10, 20, 12, 60) > 1)
+		assert.equal(#draw(10, 20, 100, 60, 1, 30), 9)
+		local function cut(x: number, width: number): number
+			frame(list, sprites, function()
+				list:call({ name = "scissor", x = x, y = 0, width = width, height = 1000 })
+				patch:draw(10, 20, 100, 60)
+				list:call({ name = "scissor" })
+			end, 500)
+			return #backend.visible()
+		end
+		-- To its left edge and beyond, through its middle, and beside it.
+		assert.equal({ cut(500, 200), cut(500, 50), cut(700, 100) }, { 1, 6, 0 })
+
+		-- Nine quads that are others aren't one: in any place, of any part, of another color.
+		local function changed(at: number, by: number): number
+			frame(list, sprites, function()
+				local vertices = table.create(9 * 24, 0)
+				patch:draw(10, 20, 100, 60)
+				list:begin()
+				for i, value in patch.vertices do
+					vertices[i] = value
+				end
+				vertices[at] += by
+				Draw.vert(texture, vertices, 0, 9 * 24)
+			end, 500)
+			return #backend.visible()
+		end
+		assert.equal(changed(1, 0), 1)
+		-- The fifth's right side, the last's top, and the image of the second.
+		assert.truthy(changed(4 * 24 + 13, 3) > 1)
+		assert.truthy(changed(8 * 24 + 8, 3) > 1)
+		assert.truthy(changed(24 + 4, 0.1) > 1)
 		cleanup()
 	end,
 }

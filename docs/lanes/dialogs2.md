@@ -43,6 +43,28 @@ What is told in the largest frame of an opening, for the first and for the secon
 3,148 and 1,010, now 4,743 and 601; a block's page 7,465 and 2,660, now 10,241 and 1,605. **So the first opening of each costs more**, since it makes
 its own letters where it had another's, and every one after it about half.
 
+## 2. A nine patch is one object
+
+Upstream draws a button, a pane or a window as nine quads (`NinePatch.draw`), and each was an `ImageLabel`. Roblox has a label for that,
+`ScaleType.Slice`, whose corners keep their size (`SliceCenter`, `SliceScale`). So nine quads in a row that make a nine patch, with corners of one scale,
+are one sprite (`SpriteFrame`'s `sliced`), if the backend can show it (`Backend.slices`: the screen's does, the world's doesn't). What it can't show stays
+nine: one that is turned, one that a scissor cuts, one that is smaller than its corners.
+
+The middle is the same part of the image as before, so the picture is the same: `tools/play`'s pictures of the HUD, research, settings and the database at
+1366x768 and 2560x1440 have no pixel that is off by more than 1 of 255.
+
+Objects that show, 1366x768, before and after:
+
+| | |
+|---|---|
+| Research, at its full size | 188, 74 |
+| Research, zoomed out to 0.45 | 286, 105 |
+| Paused | 160, 88 |
+| Settings | 113, 89 |
+| Database | 226, 186 |
+
+`SpriteFrame.SLICES = false` draws the nine again, for a comparison.
+
 ## Left
 
 - Research: a frame of its own for the tree (#785) tells Roblox 23 things for 176, but lays out as many objects, 601 for 533. It needs a gui of its own.

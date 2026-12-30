@@ -206,6 +206,27 @@ local tests = {
 		assert.equal(vector(second.ImageRectSize), "16 16")
 	end,
 
+	["a nine patch is one image, sliced, whose corners are as large as they are told"] = function()
+		local backend, given, gui = setup()
+		given.assets:add({ button = { image = "rbxassetid://9", width = 40, height = 20, left = 100, top = 200 } })
+		local patch = look("image", "button")
+		patch.u, patch.v, patch.u2, patch.v2 = 1 / 40, 1 / 20, 39 / 40, 19 / 20
+		patch.cells, patch.slice = true, { 6 / 40, 3 / 20, 8 / 40, 5 / 20 }
+		local sprite = backend:create(patch)
+		backend:setPart(sprite, 40 * 1.5, 0, 0, 0)
+		backend:setSize(sprite, 100, 60)
+		put(backend, sprite, 60, 50, 1)
+		assert.equal(#gui:GetChildren(), 1)
+		local label = gui:GetChildren()[1]
+		assert.equal(box(label), "10 20 100 60")
+		assert.equal(vector(label.ImageRectOffset), "101 201")
+		assert.equal(vector(label.ImageRectSize), "38 18")
+		assert.equal(label.ScaleType, roblox.Enum.ScaleType.Slice)
+		-- From the corner of the part that is shown, in the image's pixels.
+		assert.equal(label.SliceCenter, roblox.Rect.new(6, 3, 30, 13))
+		assert.near(label.SliceScale, 1.5, 1e-6)
+	end,
+
 	["an image on a page shows its place there"] = function()
 		local backend, scene, gui = setup()
 		scene.assets:add({ duo = { image = "rbxassetid://7", width = 32, height = 64, left = 100, top = -2 } })

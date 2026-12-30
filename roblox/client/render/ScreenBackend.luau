@@ -4,6 +4,7 @@
 -- image is an ImageLabel, a plain rectangle a Frame, a triangle an ImageLabel of a white one, and a character a TextLabel,
 -- with the border and the shadow its font asks for. An image that repeats is an ImageLabel of whole images in a Frame that
 -- clips it. Roblox clips nothing that is turned, so a turned one begins with a whole image, whatever part it is to show.
+-- A nine patch is one ImageLabel too, sliced (ScaleType.Slice).
 --
 -- Everything lies side by side in a ScreenGui, or in that of its layer, placed from its bottom edge, and a ZIndex is a level. Offsets are whole pixels in Roblox, so a sprite
 -- that isn't turned has its edges rounded, each by itself: sprites that touch still do.
@@ -109,6 +110,7 @@ export type ScreenBackend = typeof(setmetatable(
 ))
 
 ScreenBackend.runs = true
+ScreenBackend.slices = true
 -- The name of a layer's ScreenGui.
 ScreenBackend.LAYER = "RodustryLayer"
 
@@ -362,6 +364,16 @@ function ScreenBackend.create(self: ScreenBackend, look: Backend.Look): ScreenSp
 				image.Image = asset.image
 			end
 			sprite.image, sprite.object, sprite.asset = image, image, asset
+			local slice = look.slice
+			if slice ~= nil then
+				image.ScaleType = Enum.ScaleType.Slice
+				image.SliceCenter = Rect.new(
+					math.round(slice[1] * asset.width),
+					math.round(slice[2] * asset.height),
+					math.round((look.u2 - look.u - slice[3]) * asset.width),
+					math.round((look.v2 - look.v - slice[4]) * asset.height)
+				)
+			end
 			if look.repeats and (asset :: Assets.Asset).left == nil then
 				local frame = Instance.new("Frame")
 				plain(frame)
@@ -415,6 +427,13 @@ function ScreenBackend.setPart(self: ScreenBackend, sprite: ScreenSprite, u: num
 		run.to = Color3.fromRGB(bit32.extract(u, 0, 8), bit32.extract(u, 8, 8), bit32.extract(u, 16, 8))
 		run.toClear, run.told = 1 - v, false
 		change(self, sprite)
+		return
+	end
+	if sprite.look.slice ~= nil then
+		local image, asset = sprite.image, sprite.asset
+		if image ~= nil and asset ~= nil then
+			image.SliceScale = u / asset.width
+		end
 		return
 	end
 	local shows = sprite.shows
