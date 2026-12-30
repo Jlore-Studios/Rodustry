@@ -70,14 +70,16 @@ What was counted and stays: items on belts (some 180 sprites, of which 12 are mo
 
 | a frame, on average | campaign, before | campaign | hex, before | hex |
 |---|---|---|---|---|
-| calls | 15,819 | 9,797 | 17,379 | 11,027 |
-| sprites that stand | 1,004 | 772 | 1,180 | 940 |
-| moved | 191 | 126 | 289 | 199 |
-| resized | 69 | 28 | 124 | 56 |
-| recolored | 103 | 60 | 128 | 81 |
+| calls | 15,807 | 9,793 | 17,387 | 11,023 |
+| sprites that stand | 1,004 | 772 | 1,181 | 942 |
+| moved | 169 | 121 | 231 | 182 |
+| resized | 69 | 29 | 116 | 55 |
+| recolored | 95 | 54 | 106 | 69 |
 | re-imaged | 21 | 7 | 30 | 12 |
 
-One by one, in `campaign`, calls and sprites: a picture every four ticks 10,897 and 1,021, no corners 14,632 and 813, the effects of a client that is wholly late 14,726 and 941. A look at a place with nothing in it, 10,580 calls, has 6,557.
+One by one, in `campaign`, calls and sprites: a picture every four ticks 10,897 and 1,021, no corners 14,632 and 813, the effects of a client that is wholly late 14,726 and 941. A look at a place with nothing in it, 10,452 calls, has 6,541.
+
+A picture is drawn when a place that was made ready is turned to, and has what four ticks brought: the most calls in a frame of that change are 56,468 to `hex` and 69,670 to `towers`.
 
 ## Next
 
