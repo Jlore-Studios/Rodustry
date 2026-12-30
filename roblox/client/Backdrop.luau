@@ -1,12 +1,13 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- A world behind a menu (docs/API.md, "A world behind a menu"): the place has a menu of its own, and this client only shows the server's
--- world behind it. It has no interface, hears no key and makes no sound, and if it fails, the player loses a picture and not their game.
+-- world behind it. It has no interface, hears no key and makes no sound but the music that the place asks for, and if it fails, the player loses
+-- a picture and not their game.
 --
 --   if Backdrop.isOn(script) then             the place's project gives this client's script the attribute RodustryBackdrop
 --   Backdrop.cover(playerGui, script)         a sheet of that color lies over everything of this client's from its first moment
 --   Backdrop.awaits(player)                   returns once there is somewhere to look: until then nothing has been loaded
---   local backdrop = Backdrop.new(player, said.views, sheet)
+--   local backdrop = Backdrop.new(player, said.views, sheet, said.music)
 --   backdrop:prepare()                        once the settings are there
 --   backdrop:update(seconds)                  before each of the game's frames is drawn
 --
@@ -46,6 +47,8 @@ export type Backdrop = typeof(setmetatable(
 		player: Player,
 		views: { any },
 		sheet: Frame,
+		-- Whether the world has its music: the place said when (Server.start's music).
+		music: boolean,
 		core: any,
 		vars: any,
 		-- What is looked at now, as it was asked for, and for how many frames yet it isn't there.
@@ -86,13 +89,14 @@ function Backdrop.awaits(player: Player)
 	end
 end
 
--- views: what the server says of them (Remotes.Said).
-function Backdrop.new(player: Player, views: string?, sheet: Frame): Backdrop
+-- views, music: what the server says of them (Remotes.Said).
+function Backdrop.new(player: Player, views: string?, sheet: Frame, music: string?): Backdrop
 	local core = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core")
 	return setmetatable({
 		player = player,
 		views = Views.read(views or ""),
 		sheet = sheet,
+		music = music ~= nil,
 		core = require(core:WaitForChild("arc"):WaitForChild("Core")) :: any,
 		vars = require(core:WaitForChild("Vars")) :: any,
 		looks = nil :: string?,
@@ -103,7 +107,9 @@ end
 
 function Backdrop.prepare(self: Backdrop)
 	for name, value in SETTINGS do
-		self.core.settings:put(name, value)
+		if name ~= "musicvol" or not self.music then
+			self.core.settings:put(name, value)
+		end
 	end
 end
 

@@ -83,6 +83,7 @@ local SettingsMenuDialog =
 local Renderer = require(core:WaitForChild("core"):WaitForChild("Renderer")) :: any
 local Rules = require(core:WaitForChild("game"):WaitForChild("Rules")) :: any
 local Schematics = require(core:WaitForChild("game"):WaitForChild("Schematics")) :: any
+local SoundControl = require(core:WaitForChild("audio"):WaitForChild("SoundControl")) :: any
 local Teams = require(core:WaitForChild("game"):WaitForChild("Teams")) :: any
 local UI = require(core:WaitForChild("core"):WaitForChild("UI")) :: any
 local Vars = require(core:WaitForChild("Vars")) :: any
@@ -166,8 +167,8 @@ local own = HostFiles.new(kept, sounds:files(files.resource, files.has))
 local app = HostApplication.new(playerGui, stage.assets, own)
 -- What is drawn into buffers is there to read, as for a schematic's preview.
 app.graphics.images = stage.images
--- A place can keep the schematics alone.
-if saving or listed ~= nil then
+-- A place can keep the schematics alone. A backdrop's settings, silence among them, aren't the player's.
+if (saving or listed ~= nil) and not behind then
 	app.keep = Kept.keep
 end
 if not saving and not keepsNone then
@@ -295,13 +296,18 @@ end, {
 })
 provider = HostNet.new(link :: any)
 if sheet ~= nil then
-	local picture = Backdrop.new(Players.LocalPlayer, link:said().views, sheet)
+	local picture = Backdrop.new(Players.LocalPlayer, link:said().views, sheet, link:said().music)
 	picture:prepare()
 	app.over = function()
 		picture:over()
 	end
 	backdrop = picture
 end
+-- In ticks: a track a second after the one of the menu is gone, and 20 seconds between two. At half of upstream's loudness they are as loud as
+-- the menu's track, and a shot is heard over them.
+SoundControl.always = if link:said().music == "always"
+	then { begins = 60, pause = 20 * 60, patience = 20 * 60, level = 0.5 }
+	else nil
 local styles = NameStyles.read(link:said().nameStyles or "")
 stage.nameStyles = styles
 local skins = link:said().skins

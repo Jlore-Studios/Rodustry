@@ -108,6 +108,9 @@ export type Options = {
 	robloxList: boolean?,
 	-- Who hears a player who talks: "everyone", or "team" for those of the same one. Nobody, if nil.
 	voice: string?,
+	-- When a world has music, if the place has any: "always", a track after another from its beginning, or "sometimes", as upstream has it,
+	-- which is what counts if nil. A backdrop is silent if nil.
+	music: string?,
 	-- What a friend whom a player invites from the game brings along, a text of 200 letters at most (Player:GetJoinData().LaunchData):
 	-- nothing, if nil. Asked as the player presses the button for it, and may yield for a second or two. friend is the user id of whom
 	-- the invite is for, or nil if the player has yet to choose.
@@ -142,6 +145,7 @@ local OPTIONS: { [string]: string } = {
 	skins = "table",
 	robloxList = "boolean",
 	voice = "string",
+	music = "string",
 	launchData = "function",
 	onLeave = "function",
 	onEvent = "function",
@@ -200,6 +204,8 @@ Server.MENU = table.freeze({
 })
 -- On a phone "database" is in the place of "load", and "invite" is in that of "host" for who can invite.
 Server.PAUSED = table.freeze({ "settings", "save", "load", "database", "host", "invite", "players", "quit" })
+-- What the option music can be.
+local MUSIC = table.freeze({ "always", "sometimes" })
 
 local function checkEntries(name: string, entries: { string }?, all: { string })
 	if entries == nil then
@@ -263,6 +269,9 @@ local function check(options: Options)
 	end
 	if options.voice ~= nil and table.find(Voice.WHO, options.voice) == nil then
 		error(`Rodustry: the option "voice" is "everyone" or "team"`, 0)
+	end
+	if options.music ~= nil and table.find(MUSIC, options.music) == nil then
+		error(`Rodustry: the option "music" is "always" or "sometimes"`, 0)
 	end
 	checkEntries("menu", options.menu, Server.MENU)
 	Entries.check(options.paused, Server.PAUSED, Iconc.NAMES)
@@ -479,6 +488,7 @@ local function start(given: Options): Server
 			robloxList = options.robloxList,
 			bannedBlocks = options.bannedBlocks,
 			views = if views ~= nil then Views.write(views) else nil,
+			music = options.music,
 		}
 	)
 	local playing = Game.new({
