@@ -15,11 +15,15 @@
 -- The one thing that isn't as Java leaves it: a mount that doesn't turn knows where it aims (targetRotation) only while it shoots,
 -- since nothing else asks. What holds for a type and a weapon is asked once in each pass, since a content patch may change it.
 --
+-- Ranks.crowd, which upstream doesn't have, makes a large crowd cheaper and its game another one. A host may set it: from so many units on
+-- each soldier decides in every second update only, half of them in the one and half in the other (`decide`).
+--
 -- A client that only shows a server's game has src/view/UnitSteps in place of this.
 local Angles = require("../arc/math/Angles")
 local EntityCollisions = require("./EntityCollisions")
 local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
+local Predict = require("./Predict")
 local Sounds = require("../gen/Sounds")
 local Squares = require("./Squares")
 local Time = require("../arc/util/Time")
@@ -75,6 +79,9 @@ local function f32(x: number): number
 end
 
 local Ranks = {}
+
+-- From how many units on they decide in every second update. Never, as in Java, unless a host says so.
+Ranks.crowd = math.huge
 
 -- Vars.tilesize, EntityCollisions' seg, HealthComp's HIT_DURATION, UnitComp's GROUNDED and FLYING, Mathf.FLOAT_ROUNDING_ERROR
 local tilesize, seg, HIT_DURATION = 8, 1, 9
@@ -357,6 +364,49 @@ local function arms(entity: any, delta: number, headless: boolean)
 	end
 end
 
+-- The controllers that decide less often in a crowd: those of soldiers that walk or fly to who they fight. Others count on each update.
+local soldiers = lazy(function(): any
+	local load: any = require
+	return {
+		[load("../ai/types/GroundAI")] = true,
+		[load("../ai/types/FlyingAI")] = true,
+		[load("../ai/types/CommandAI")] = true,
+	}
+end)
+
+-- controller:updateUnit() in a crowd. In every second update a unit decides for two: it turns and picks up speed for both. In the other its
+-- weapons go on as they were told, and if it was on its way, it makes up for what drag took, so it goes on as fast.
+local function decide(entity: any, controller: any, delta: number, turn: number)
+	if
+		not soldiers()[getmetatable(controller)]
+		-- one with an order of its own, a builder or a miner, say
+		or controller.commandController ~= nil
+		or controller.stances ~= nil and not controller.stances:isEmpty()
+	then
+		controller:updateUnit()
+		return
+	end
+	local vel = entity.vel
+	if controller.goesX ~= nil and (entity.id + turn) % 2 == 1 then
+		local lost = math.clamp(entity.drag * delta, 0, 1)
+		vel.x = f32(vel.x + f32(controller.goesX * lost))
+		vel.y = f32(vel.y + f32(controller.goesY * lost))
+		return
+	end
+	local x, y = vel.x, vel.y
+	Time.delta = delta * 2
+	Predict.during(delta)
+	controller:updateUnit()
+	Predict.during(nil)
+	Time.delta = delta
+	vel = entity.vel
+	if vel.x ~= x or vel.y ~= y then
+		controller.goesX, controller.goesY = vel.x, vel.y
+	else
+		controller.goesX, controller.goesY = 0, 0
+	end
+end
+
 -- Groups.unit's `fly`: EntityGroup.update calls it in place of its own loop.
 function Ranks.update(group: any)
 	local Vars = vars()
@@ -379,6 +429,7 @@ function Ranks.update(group: any)
 	local cooled, healed = f32(delta / HIT_DURATION), f32(delta / 20)
 	-- whose width EntityCollisions.overlapsTile reads, as the last move leaves it
 	local box = collisions.r1
+	local crowded, turn = array.size >= Ranks.crowd, state.updateId
 	passes += 1
 	table.clear(plain)
 	group.indexField = 0
@@ -707,7 +758,11 @@ function Ranks.update(group: any)
 			end
 
 			if not entity.dead then
-				entity.controller:updateUnit()
+				if crowded then
+					decide(entity, entity.controller, delta, turn)
+				else
+					entity.controller:updateUnit()
+				end
 			end
 			if entity.controller.isValidController ~= always and not entity.controller:isValidController() then
 				entity:resetController()

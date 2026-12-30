@@ -12,6 +12,7 @@ local host = require("./host")
 local hosted = require("./hosted")
 local keep = require("../keep")
 local messaging = require("./messaging")
+local Ranks = require("../../src/core/entities/Ranks") :: any
 local Rodustry = require("../../src/api") :: any
 local Vars = require("../../src/core/Vars") :: any
 
@@ -42,7 +43,7 @@ end
 
 local ROUNDS = { mode = "survival", maps = "ridges", seed = 3 }
 
-return keep({ Core, Vars, FileSystem.current }, {
+return keep({ Core, Vars, FileSystem.current, Ranks }, {
 	["a place starts the game by a message, hears it, and has it"] = function()
 		hosted.setup(function(it)
 			local self = begin(it)
@@ -359,6 +360,20 @@ return keep({ Core, Vars, FileSystem.current }, {
 			end
 			self.ask("start", { playlist = ROUNDS, leastLight = 0.4 })
 			assert.equal(it.place.said, { straight = false, leaves = false, leastLight = 0.4 } :: any)
+		end)
+	end,
+
+	["how large a crowd is whose soldiers decide less often is an option of start, by a message too"] = function()
+		hosted.setup(function(it)
+			local self = begin(it)
+			for _, wrong in { 0, -5, 0 / 0 } do
+				local ok, why = self.try("start", { playlist = ROUNDS, crowd = wrong })
+				assert.equal(ok, false)
+				assert.truthy(string.find(why, `"crowd" is a number from 1`, 1, true), why)
+			end
+			assert.equal(Ranks.crowd, math.huge)
+			self.ask("start", { playlist = ROUNDS, crowd = 200 })
+			assert.equal(Ranks.crowd, 200)
 		end)
 	end,
 

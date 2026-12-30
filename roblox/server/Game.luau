@@ -1917,18 +1917,21 @@ local function advance(self: Game, due: number)
 end
 
 -- Runs the game on by so many ticks, 1 if nil, as one step.
-function Game.tick(self: Game, ticks: number?)
+function Game.tick(self: Game, ticks: number?): number
 	if self.closed or busy(self) then
-		return
+		return 0
 	elseif self.fault ~= nil then
 		error(self.fault, 0)
 	end
 	local began = self.options.clock()
 	advance(self, ticks or 1)
 	deliver(self)
-	if #self.works > 0 and not self.closed and not busy(self) then
-		work(self, math.clamp(1 / 60 - (self.options.clock() - began), Game.WORK_LEAST, Game.WORK_MOST))
+	if #self.works == 0 or self.closed or busy(self) then
+		return 0
 	end
+	local ended = self.options.clock()
+	work(self, math.clamp(1 / 60 - (ended - began), Game.WORK_LEAST, Game.WORK_MOST))
+	return self.options.clock() - ended
 end
 
 return Game
