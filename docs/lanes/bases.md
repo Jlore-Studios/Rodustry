@@ -180,8 +180,8 @@ until the world does. By `tools/bases/makes.txt`, which zooms out as far as a pl
 
 | | factory | now | sector 27 | now |
 |---|---|---|---|---|
-| parts made in the first zoom out, and after it | 5,643, 2,051 | 11, 367 | 3,187, 177 | 366, 81 |
-| parts that come from where they wait in the worst frame | 3,789 | 1,306 | 1,140 | 1,140 |
+| parts made in the first zoom out, and after it | 5,643, 2,051 | 11, 40 | 3,187, 177 | 366, 81 |
+| parts that come from where they wait in the worst frame | 3,789 | 1,444 | 1,140 | 1,140 |
 
 Three things of the belts are in that too. Those that come side by side in one frame are a line at once, if its image is loaded and as sharp as the screen needs. A line takes a part that a belt by itself left. And one more layer under the belts
 lifts their parts: before, all were let go of, and taken anew in each of the four pictures. What is still made in a sector are the plain shapes of lights and lasers.

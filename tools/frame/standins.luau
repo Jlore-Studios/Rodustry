@@ -38,6 +38,12 @@ function Frame.__mul(a: any, b: any): any
 	end
 	return new
 end
+-- And a Vector3 further on.
+function Frame.__add(a: any, b: any): any
+	local new = frame(a.X + b.X, a.Y + b.Y, a.Z + b.Z)
+	new.over = a.over
+	return new
+end
 function Frame.Inverse(self: any): any
 	return self
 end
