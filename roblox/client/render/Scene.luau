@@ -61,15 +61,15 @@ local KEEP = 1200
 -- How many frames all of them keep theirs when none is drawn.
 local IDLE = 120
 
--- The sides of the sky: the image, the way to it and the way up on it. OpenGL's cube is mirrored for who is inside it. An
+-- The sides of the sky: the image, the way to it, the way up on it and the way across it. OpenGL's cube is mirrored for who is inside it. An
 -- image can't be here, so the whole sky is, from left to right.
 local SIDES = {
-	{ image = "right", out = Vector3.new(-1, 0, 0), up = Vector3.new(0, 1, 0) },
-	{ image = "left", out = Vector3.new(1, 0, 0), up = Vector3.new(0, 1, 0) },
-	{ image = "top", out = Vector3.new(0, 1, 0), up = Vector3.new(0, 0, -1) },
-	{ image = "bottom", out = Vector3.new(0, -1, 0), up = Vector3.new(0, 0, 1) },
-	{ image = "front", out = Vector3.new(0, 0, 1), up = Vector3.new(0, 1, 0) },
-	{ image = "back", out = Vector3.new(0, 0, -1), up = Vector3.new(0, 1, 0) },
+	{ image = "right", out = Vector3.new(-1, 0, 0), up = Vector3.new(0, 1, 0), across = Vector3.new(0, 0, 1) },
+	{ image = "left", out = Vector3.new(1, 0, 0), up = Vector3.new(0, 1, 0), across = Vector3.new(0, 0, -1) },
+	{ image = "top", out = Vector3.new(0, 1, 0), up = Vector3.new(0, 0, -1), across = Vector3.new(1, 0, 0) },
+	{ image = "bottom", out = Vector3.new(0, -1, 0), up = Vector3.new(0, 0, 1), across = Vector3.new(1, 0, 0) },
+	{ image = "front", out = Vector3.new(0, 0, 1), up = Vector3.new(0, 1, 0), across = Vector3.new(1, 0, 0) },
+	{ image = "back", out = Vector3.new(0, 0, -1), up = Vector3.new(0, 1, 0), across = Vector3.new(-1, 0, 0) },
 }
 
 -- One of a body's meshes, and the number that each of its tiles' color has in it.
@@ -95,7 +95,7 @@ type Body = {
 	alpha: number,
 }
 
-type Sky = { folder: string, parts: { { part: BasePart, model: Model, out: Vector3, up: Vector3 } } }
+type Sky = { folder: string, parts: { { part: BasePart, model: Model, out: Vector3, up: Vector3, across: Vector3 } } }
 
 type Picture = {
 	image: EditableImage?,
@@ -483,7 +483,10 @@ local function showSky(self: Scene, eye: Eye.Eye, folder: string)
 				decal.Parent = part
 				local model = alone(part)
 				model.Parent = self.frame
-				table.insert(new.parts, { part = part :: BasePart, model = model, out = side.out, up = side.up })
+				table.insert(
+					new.parts,
+					{ part = part :: BasePart, model = model, out = side.out, up = side.up, across = side.across }
+				)
 			end
 		end
 		self.sky, sky = new, new
@@ -491,7 +494,7 @@ local function showSky(self: Scene, eye: Eye.Eye, folder: string)
 	assert(sky, "Scene: no sky")
 	local middle = Vector3.new(eye.x, eye.y, eye.z) * STUDS
 	for _, side in sky.parts do
-		side.part.CFrame = CFrame.fromMatrix(middle + side.out * SKY, side.up:Cross(side.out), side.up, side.out)
+		side.part.CFrame = CFrame.fromMatrix(middle + side.out * SKY, side.across, side.up, side.out)
 	end
 end
 

@@ -1,0 +1,296 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- What the client tells Roblox to show the map of the planets, frame by frame, as a player turns it, zooms it or leaves it alone. The dialog's
+-- own draw list goes through the client's own Scene, SpriteFrame and ScreenBackend, whose objects only count here (tools/frame/standins).
+-- These are counts, so they are the same on every machine.
+--
+--   local map = count.open(it, 1140, 520)      in a client that was loaded (tests/roblox/screens.luau)
+--   map.rest()                                 lets it come to rest, however many frames that takes
+--   map.frames("turned", 30)                   { told = what was told a frame, objects = how many heard of it a frame, most =
+--                                              the most told in one of them, by = the same by what was told }
+local host = require("../../tests/roblox/host")
+local standins = require("../frame/standins")
+
+local Core = require("../../src/core/arc/Core") :: any
+local DrawList = require("../../src/view/DrawList") :: any
+local HostFonts = require("../../src/view/HostFonts") :: any
+local Items = require("../../src/core/content/Items") :: any
+local Mathf = require("../../src/core/arc/math/Mathf") :: any
+local SectorPresets = require("../../src/core/content/SectorPresets") :: any
+local Time = require("../../src/core/arc/util/Time") :: any
+local Tmp = require("../../src/core/arc/util/Tmp") :: any
+local Vars = require("../../src/core/Vars") :: any
+local Vec3 = require("../../src/core/arc/math/geom/Vec3") :: any
+
+local count = {}
+
+-- How long the port has drawn into the list, and the client shown it, in seconds.
+count.drawing, count.showing = 0, 0
+
+local LIGHT = { "CFrame", "Color3", "Enum", "Instance", "UDim2", "Vector2", "Vector3" }
+
+export type Kind = "standing" | "turned" | "zoomed"
+export type Told = { told: number, objects: number, most: number, by: { [string]: number } }
+export type Map = {
+	scene: any,
+	draw: (kind: Kind) -> (),
+	rest: () -> number,
+	frames: (kind: Kind, frames: number) -> Told,
+}
+
+-- What was told since it was cleared, and by whom.
+local told: { [string]: number } = {}
+local objects: { [any]: boolean } = {}
+
+local function tell(object: any, name: string)
+	told[name] = (told[name] or 0) + 1
+	objects[object] = true
+end
+
+-- An object whose methods and properties count: a mesh, an image, a part of a mesh.
+local function counted(class: string, own: { [string]: any }): any
+	local object: any = {}
+	return setmetatable(object, {
+		__index = function(_: any, name: string): any
+			local value = own[name]
+			if value ~= nil then
+				return value
+			end
+			return function(): any
+				tell(object, `{class}:{name}`)
+				return nil
+			end
+		end,
+		__newindex = function(_: any, name: string, value: any)
+			tell(object, `{class}.{name}`)
+			own[name] = value
+		end,
+	})
+end
+
+local function service(): any
+	local ids = 0
+	local function id(object: any, name: string): number
+		tell(object, name)
+		ids += 1
+		return ids
+	end
+	local function mesh(): any
+		local own: any = {}
+		local object = counted("EditableMesh", own)
+		for _, name in { "AddVertex", "AddColor", "AddTriangle" } do
+			own[name] = function(): number
+				return id(object, `EditableMesh:{name}`)
+			end
+		end
+		return object
+	end
+	return {
+		CreateEditableMesh = mesh,
+		CreateEditableMeshAsync = function(_self: any, content: any): any
+			return content
+		end,
+		CreateMeshPartAsync = function(): any
+			return standins.Instance.new("MeshPart")
+		end,
+		CreateEditableImage = function(_self: any, options: any): any
+			return counted("EditableImage", { Size = options.Size })
+		end,
+	}
+end
+
+-- The instances are tools/frame's, which count by their class. Here who was told counts too.
+local function instances(): any
+	return {
+		new = function(class: string): any
+			local inner = standins.Instance.new(class)
+			local object: any = {}
+			tell(object, `new {class}`)
+			return setmetatable(object, {
+				__index = function(_: any, name: string): any
+					local value = inner[name]
+					if type(value) ~= "function" then
+						return value
+					end
+					return function(_self: any, ...: any): any
+						if name == "Destroy" then
+							tell(object, `{class}:Destroy`)
+						end
+						return value(inner, ...)
+					end
+				end,
+				__newindex = function(_: any, name: string, value: any)
+					tell(object, `{class}.{name}`)
+					inner[name] = value
+				end,
+			})
+		end,
+	}
+end
+
+-- A campaign with some sectors of the player's own, one that sends to another, and one chosen.
+local function campaign()
+	local zero, forest = SectorPresets.groundZero.sector, SectorPresets.frozenForest.sector
+	local shores = SectorPresets.ruinousShores.sector
+	for _, sector in { zero, forest, shores } do
+		sector.save = sector.save or {}
+		sector.info.hasCore, sector.info.waves, sector.info.attack = true, sector == forest, false
+	end
+	SectorPresets.frozenForest:quietUnlock()
+	SectorPresets.ruinousShores:quietUnlock()
+	forest.info.destination = zero
+	forest.info.export:put(Items.copper, { mean = 1 })
+	return zero
+end
+
+function count.open(it: any, width: number, height: number): Map
+	Core.settings:put("campaignselect", true)
+	Core.settings:put("atmosphere", true)
+	local dialog = Vars.ui.planet
+	dialog:show()
+	for _ = 1, 3 do
+		it.settle()
+	end
+	local zero = campaign()
+	local state = dialog.state
+	state.planet = zero.planet
+	zero.planet:lookAt(zero, state.camPos)
+	state.zoom, state.uiAlpha, state.otherCamPos, state.otherCamAlpha = 1, 1, nil, 0
+	dialog.selected, dialog.hoveredField = zero, nil
+
+	local world = host.new()
+	world.services.AssetService = service()
+	local run = host.run
+	function host.run(path: string, source: string, environment: { [string]: any }): any
+		for _, name in LIGHT do
+			environment[name] = (standins :: any)[name]
+		end
+		environment.Instance = instances()
+		environment.Content = {
+			fromObject = function(object: any): any
+				return object
+			end,
+			fromUri = function(uri: string): any
+				return uri
+			end,
+		}
+		return run(path, source, environment)
+	end
+	local assets = world.load("roblox/client/render/Assets").new()
+	-- Every image is there, as in a place that has upstream's.
+	assets.assets = setmetatable({}, {
+		__index = function(_all: any, name: string): any
+			return { image = `rbxasset://{name}`, width = 64, height = 64 }
+		end,
+	})
+	local backend = world.load("roblox/client/render/ScreenBackend").new(assets, instances().new("Folder"))
+	-- A mesh is made while frames go by.
+	local waiting: { thread } = {}
+	local scene = world.load("roblox/client/render/Scene").new(assets, function()
+		if coroutine.isyieldable() then
+			table.insert(waiting, coroutine.running())
+			coroutine.yield()
+		end
+	end)
+	local frame = world.load("roblox/client/render/SpriteFrame").new(backend, {
+		find = HostFonts.find,
+		cell = 100,
+		scenes = scene,
+	})
+	host.run = run
+
+	local list = DrawList.new()
+	local mouseX, mouseY = width / 2 + 40, height / 2 + 30
+	local frames = 0
+	local function draw(kind: Kind)
+		for _, thread in waiting do
+			waiting = {}
+			local ok, err = coroutine.resume(thread)
+			if not ok then
+				error(err, 0)
+			end
+		end
+		frames += 1
+		Time.time += 1
+		Time.globalTime += 1
+		Vars.universe.secondsField += 1 / 60
+		for _, planet in Vars.content:planets() do
+			planet:getWorldPosition(planet.position)
+		end
+		local before, graphics, input = Core.batch, Core.graphics, Core.input
+		if kind == "turned" then
+			-- PlanetDialog's own way with a drag of 6 and 1 pixels, there and back.
+			local cx, cy = if frames % 80 < 40 then 6 else -6, if frames % 40 < 20 then 1 else -1
+			local pos = state.camPos
+			local up = pos:angle(Vec3.Y)
+			pos:rotate(state.camUp, cx / 9 * (1 - math.abs(up - 90) / 90))
+			pos:rotate(Tmp.v31:set(state.camUp):rotate(state.camDir, 90), Mathf.clamp(up + cy / 10, 1, 179) - up)
+			mouseX, mouseY = mouseX + cx, mouseY + cy
+		elseif kind == "zoomed" then
+			state.zoom = 1 + 0.35 * math.sin(frames / 15)
+		end
+		Core.graphics = setmetatable({
+			getWidth = function(): number
+				return width
+			end,
+			getHeight = function(): number
+				return height
+			end,
+		}, { __index = graphics })
+		Core.input = setmetatable({
+			mouseX = function(): number
+				return mouseX
+			end,
+			mouseY = function(): number
+				return mouseY
+			end,
+		}, { __index = input })
+		Core.batch = list
+		dialog.hoveredField =
+			state.planet:getSector(dialog.planets.cam:getMouseRay(), dialog.planets.outlineRad * state.planet.radius)
+		local began = os.clock()
+		list:begin()
+		dialog.planets:render(state)
+		list:finish()
+		local drawn = os.clock()
+		Core.batch, Core.graphics, Core.input = before, graphics, input
+		frame:show(list, 0, 0, width, height)
+		count.drawing += drawn - began
+		count.showing += os.clock() - drawn
+		scene:next()
+	end
+	return {
+		scene = scene,
+		draw = draw,
+		rest = function(): number
+			local turns = 0
+			repeat
+				draw("standing")
+				turns += 1
+			until (turns > 60 and scene:settled() and #waiting == 0) or turns > 1000
+			return turns
+		end,
+		frames = function(kind: Kind, much: number): Told
+			local by: { [string]: number } = {}
+			local sum, heard, most = 0, 0, 0
+			for _ = 1, much do
+				table.clear(told)
+				table.clear(objects)
+				draw(kind)
+				local all = 0
+				for name, n in told do
+					by[name] = (by[name] or 0) + n / much
+					all += n
+				end
+				for _ in objects do
+					heard += 1
+				end
+				sum += all
+				most = math.max(most, all)
+			end
+			return { told = sum / much, objects = heard / much, most = most, by = by }
+		end,
+	}
+end
+
+return count
