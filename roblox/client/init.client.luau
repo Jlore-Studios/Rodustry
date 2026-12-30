@@ -23,6 +23,7 @@ end
 -- All that the lines below require, and the game after them, frame by frame. Behind a place's own menu, which somebody uses meanwhile, with
 -- less of each frame. Until the game is up (Launcher) something loads.
 local Ahead = require("@self/Ahead")
+local Asking = require("@self/Asking")
 local Breaks = require("@self/Breaks")
 local Modules = require("@self/Modules")
 if behind then
@@ -30,6 +31,7 @@ if behind then
 end
 Breaks.begin()
 Breaks.loads(true)
+local asking = Asking.begin()
 Ahead.load(Modules, Breaks.rest)
 -- Launcher asks for the Java class of some tables, and the first such question would look through all of them at once.
 local Class = require(
@@ -43,7 +45,6 @@ local WorldView = require("@self/render/WorldView")
 local ChatNames = require("@self/ChatNames")
 local Detail = require("@self/Detail")
 local Ease = require("@self/Ease")
-local Files = require("@self/Files")
 local Friends = require("@self/Friends")
 local PlayerStats = require("@self/PlayerStats")
 local HostApplication = require("@self/host/HostApplication")
@@ -175,14 +176,14 @@ local function getPacks()
 	end)
 end
 getPacks()
-local files = Files.new()
-files.ahead(Interface.files())
+local files = asking.files()
 -- The sounds, if tools/sounds has put them on Roblox. Without any, the game is silent.
 local heard = ReplicatedStorage:FindFirstChild("RodustrySounds")
 local sounds = SoundPack.new(if heard ~= nil then SoundPack.parse(require(heard) :: any) else nil)
 Notices.heard = sounds:credits()
-local kept, saving, keepsNone, most, listed = Kept.get()
+local kept, saving, keepsNone, most, listed = asking.kept()
 local own = HostFiles.new(kept, sounds:files(files.resource, files.has))
+Breaks.rest()
 local app = HostApplication.new(playerGui, stage.assets, own)
 -- What is drawn into buffers is there to read, as for a schematic's preview.
 app.graphics.images = stage.images
@@ -216,6 +217,7 @@ if most ~= nil then
 	})
 	Schematics.room = room
 end
+Breaks.rest()
 local screen = Screen.new(stage.assets, playerGui, stage.images)
 TextSize.follow(playerGui, workspace)
 Breaks.rest()

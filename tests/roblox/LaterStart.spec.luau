@@ -101,6 +101,57 @@ tests["the menu is up before the planets and the maps' pictures are, and they co
 	end
 )
 
+local load: any = nil
+tests["a world that has come counts as loading until its player has been in it for a second"] = clients.playing(
+	false,
+	function(shown: Shown)
+		withMaps(function()
+			shown.load()
+			shown.frame(40)
+			local Breaks = load("roblox/client/Breaks")
+			local said, there, dead = {}, 0, true
+			with(Breaks, "loads", function(is: boolean)
+				table.insert(said, is)
+			end, function()
+				with(getmetatable(Vars.player), "dead", function(): boolean
+					return dead
+				end, function()
+					local function until_(most: number): number
+						world()
+						table.clear(said)
+						there = 0
+						while said[1] == nil do
+							shown.frame(1)
+							there += 1
+							assert.truthy(there <= most, `{there} frames`)
+							if there == 100 then
+								dead = false
+							end
+						end
+						assert.equal(said, { false })
+						return there
+					end
+					local alive = until_(200)
+					assert.truthy(
+						alive >= 159 and alive <= 161,
+						`the unit is there after 100, and it ends after {alive}`
+					)
+					-- Who watches has no unit.
+					with(getmetatable(Vars.player), "dead", function(): boolean
+						return true
+					end, function()
+						assert.truthy(until_(400) >= 180)
+					end)
+				end)
+			end)
+		end)
+	end,
+	function(player)
+		straight(player)
+		load = player.world.load
+	end
+)
+
 tests["the enemies' base parts are read when somebody asks for one, once"] = clients.playing(
 	false,
 	function(shown: Shown)

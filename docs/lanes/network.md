@@ -80,7 +80,7 @@ client's `Api.packetReader` makes upstream's stream of that again, to the byte, 
 
 To write a building settles it (`Idle.settled`), which changes nothing in the world: the hashes of `tools/wire` are what they were.
 
-**Entering a place.** What a start asks the server for is what the first screens show (`Interface.files`, all at once: `Files.ahead`). Upstream's maps and their pictures aren't among it: they are
+**Entering a place.** What a start asks the server for is what the first screens show (`Asking`, all at once and from the first line on: `Files.ahead`). Upstream's maps and their pictures aren't among it: they are
 two thirds of what it was, and only a player's own games and the campaign's screens need them. `roblox/client/Later` has them come after:
 - They are asked for once the menu has been seen for `Later.SOON` frames, one folder after the other, and only if the menu has an entry that leads to them. A player in the server's world is sent none of it.
   The parts of the enemies' bases follow, which the game reads in the middle of a frame.

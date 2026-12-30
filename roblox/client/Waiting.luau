@@ -11,6 +11,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local KeptFiles = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitForChild("KeptFiles")) :: any
 
 local Arriving = require("./Arriving")
+local Breaks = require("./Breaks")
 
 local Waiting = {}
 
@@ -84,6 +85,7 @@ function Waiting.forServer(playerGui: Instance)
 			offer(gui)
 		end
 		task.wait()
+		Breaks.begin()
 	end
 	if gui ~= nil then
 		gui:Destroy()
@@ -93,6 +95,7 @@ end
 function Waiting.quietly()
 	while ReplicatedStorage:FindFirstChild(LAST) == nil do
 		task.wait()
+		Breaks.begin()
 	end
 end
 
