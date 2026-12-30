@@ -30,6 +30,19 @@ Part 1 is complete:
   60 ticks a second.
 - M17: the bench (`bench/README.md`), native code where it helps, and its check in CI.
 
+- **The first minutes of a player** (2026-12-30, on `main`, for the next release), after somebody played v0.1.8 and said what was wrong:
+  - The map of the planets has no slow frame of its own any more (#770): 13 to 16 frames a second were 60 at rest in Studio. Moving a part in a
+    ViewportFrame has Roblox sort all of its still parts anew, 25 to 35 ms; a part in a Model of its own with a Humanoid moves for nothing.
+  - The menu in a world leads to the map of the planets and to research, fits low windows, and can hold entries of a place's own (#771,
+    `roblox/shared/Entries.luau`). One band at the top beside Roblox's own buttons, and the key under Escape opens the menu too (#779, `roblox/client/Band.luau`).
+  - A sector that is lost can be started again, nothing leads back into a dead world, and a captured one says where to go (#776, `src/view/NextSector.luau`).
+  - What takes long is spread over frames: a map that grows (#772), schematics, rules and unlocks (#777).
+  - Music within seconds of a world's beginning, if the place says so (`music = "always"`), and on the loading screen (#775).
+  - Boxes and lines meet at their corners (#773). At night the pools of light are smooth, there is no bright border, and a place can set
+    a least light (#778, `leastLight`).
+
+  Played in Studio on 2026-12-30, all of it but #778 and #779: a new campaign from its first second, giving up and starting again, the capture, each dialog,
+  a base of 560 buildings and 100 enemies in it. 60 frames a second, but for the map of the planets while it is turned (39) and over that base (37).
 - **A unit that walks into view no longer ends the picture** (2026-12-30 UTC, in v0.1.8): a unit that strolled out of view with
   another ability than a repair field, such as a pulsar's plates, failed each frame of the client from the one in which it came into view, and
   the world stayed black. In v0.1.4 to v0.1.7. Seen in Studio at wave 28 of a survival map; `src/view/FarUnits.luau`, `tests/view/UnitSteps.spec.luau`.
