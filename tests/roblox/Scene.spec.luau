@@ -133,7 +133,7 @@ end
 -- The parts of the bodies that show, and the mesh of each.
 local function bodies(set: any): { { part: any, mesh: any } }
 	local out = {}
-	for _, part in set.scene.frame:GetChildren() do
+	for _, part in set.scene.frame:GetDescendants() do
 		local mesh = set.service.meshOf[part]
 		if mesh ~= nil then
 			table.insert(out, { part = part, mesh = mesh })
@@ -197,6 +197,52 @@ return keep({ Core, Vars, Time }, {
 			end
 		end
 		assert.truthy(seen > 50)
+	end),
+
+	["each part is in a character of its own, so that one that moves leaves the others as they are"] = planets(
+		function(set)
+			set.assets:add({ ["cubemaps/stars/top.png"] = { image = "rbxassetid://1", width = 1024, height = 1024 } })
+			set.frame()
+			local seen = 0
+			for _, part in set.scene.frame:GetDescendants() do
+				if part:IsA("BasePart") then
+					seen += 1
+					assert.equal(part.Parent.ClassName, "Model")
+					assert.equal(part.Parent.Parent, set.scene.frame)
+					assert.truthy(part.Parent:FindFirstChildOfClass("Humanoid") ~= nil)
+					assert.equal(#part.Parent:GetChildren(), 2)
+				end
+			end
+			assert.truthy(seen > 2, `{seen} parts`)
+		end
+	),
+
+	["a planet that turns a little keeps its colors, and one that turned further is lit anew"] = planets(function(set)
+		local function lit(): number
+			local n = 0
+			for mesh in set.service.meshes do
+				n += mesh.set
+			end
+			return n
+		end
+		for _ = 1, 40 do
+			set.frame()
+		end
+		local rest, turned = lit(), Planets.serpulo.rotateTime / 360
+		-- A third of a degree.
+		Vars.universe.secondsField = turned / 3
+		for _ = 1, 40 do
+			set.frame()
+		end
+		assert.equal(lit(), rest)
+		Vars.universe.secondsField = turned * 30
+		for _ = 1, 40 do
+			set.frame()
+		end
+		assert.truthy(lit() > rest + 20, `{lit() - rest} tiles were lit anew`)
+		rest = lit()
+		set.frame()
+		assert.equal(lit(), rest)
 	end),
 
 	["a mesh faces out, and has its two specks that keep it around its middle"] = planets(function(set)
@@ -517,7 +563,7 @@ return keep({ Core, Vars, Time }, {
 	["the sky is around the camera, as each side's image says"] = planets(function(set)
 		local function sides(): { any }
 			local out = {}
-			for _, part in set.scene.frame:GetChildren() do
+			for _, part in set.scene.frame:GetDescendants() do
 				if part.ClassName == "Part" then
 					table.insert(out, part)
 				end
@@ -690,7 +736,7 @@ return keep({ Core, Vars, Time }, {
 		assert.equal({ sprite.x, sprite.y, sprite.width, sprite.height }, { 200, 100, 400, 400 })
 		local function count_(): number
 			local n = 0
-			for _, child in background.scene.frame:GetChildren() do
+			for _, child in background.scene.frame:GetDescendants() do
 				n += if set.service.meshOf[child] ~= nil then 1 else 0
 			end
 			return n
