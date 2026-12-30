@@ -79,6 +79,8 @@ export type Campaign = typeof(setmetatable(
 		-- Whether the store has yet to get the newest state, and whether something has happened that is worth a save.
 		unsaved: boolean,
 		due: boolean,
+		-- When the store was last asked for anything.
+		asked: number,
 		-- When it was last saved, or that was tried, and the world and its tick that the newest state is of.
 		saved: number,
 		world: any,
@@ -125,6 +127,7 @@ function Campaign.new(options: Options, host: Host): Campaign
 		held = false,
 		unsaved = false,
 		due = false,
+		asked = host.clock(),
 		saved = host.clock(),
 		world = nil :: any,
 		tick = 0,
@@ -244,7 +247,7 @@ end
 local function save(self: Campaign, leaving: boolean): boolean
 	local store = self.options.store :: CampaignStore.Interface
 	local state = if self.unsaved then self.made.campaign.state else nil
-	self.busy, self.unsaved = true, false
+	self.busy, self.unsaved, self.asked = true, false, self.host.clock()
 	local ok, ours: any = pcall(function(): any
 		return store:save(state, leaving)
 	end)
@@ -297,13 +300,6 @@ end
 
 function Campaign.update(self: Campaign, world: any?, later: ((run: () -> ()) -> ())?)
 	local since = self.host.clock() - self.saved
-	if self.closed or self.busy or since < (if self.due then Campaign.SOON else Campaign.EVERY) then
-		return
-	elseif self.writing ~= nil and since < Campaign.LONGEST then
-		-- One after the other, or a slow server might never be through with any.
-		return
-	end
-	self.saved = self.host.clock()
 	local function keep()
 		if self.held and not self.busy then
 			self.host.spawn(function()
@@ -311,6 +307,16 @@ function Campaign.update(self: Campaign, world: any?, later: ((run: () -> ()) ->
 			end)
 		end
 	end
+	if self.closed or self.busy or since < (if self.due then Campaign.SOON else Campaign.EVERY) then
+		return
+	elseif self.writing ~= nil and since < Campaign.LONGEST then
+		-- One after the other, or a slow server might never be through with any. The campaign is held meanwhile.
+		if self.host.clock() - self.asked >= Campaign.EVERY then
+			keep()
+		end
+		return
+	end
+	self.saved = self.host.clock()
 	local takes = world ~= nil and (self.due or moved(self, world))
 	if takes and later ~= nil then
 		takeLater(self, world, later, keep)

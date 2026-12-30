@@ -89,7 +89,10 @@ of each, the middle one and the range:
 - What was looked for afterwards, by a server, its store and the next server (`roblox/ServerCampaignSafe`, `Closed`, `Cut`): what v0.1.8 kept, whatever the game
   does meanwhile, a close, a crash, an owner who leaves, a launch, a lost or captured sector, two saves at once and an error. It found three things, now fixed. What a
   unit took out of a crafter or brought to a turret meanwhile was saved twice or not at all (`Idle.handed`). A server so slow that the next save was due before one was
-  through never finished any. And after an error the next save waits as briefly as the failed one did, and is written in one go.
+  through never finished any: now they come one after the other, and the campaign is held meanwhile. And after an error the next save waits as briefly as the failed one did, and is written in one go.
+- How much older what belts hold is, in sector 27 with its 14,833 buildings: 25 to 36 ticks where a server has time left in each, and 103 to 107 where it has none
+  (three saves of each, interpreted). An unloader moves 11 items a second, so 20 of them that begin just then have put 130 on belts that the save doesn't know, or 390.
+  Once the belts give away as much as they get, it is next to nothing.
 - Found on the way: a processor's program was deflated for each save and each player who joins, 1.3 ms each. It is kept until it changes. `writeUTF` writes
   a text of plain ASCII in one step, which is every name in a save's or a world's head.
 

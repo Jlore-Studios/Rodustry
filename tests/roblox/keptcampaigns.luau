@@ -195,15 +195,19 @@ function keptcampaigns.newest(data: any): buffer?
 	return Base64Coder.decode(table.concat(parts))
 end
 
--- The rules' set of what is researched, in order: in Java, too, it is written as its content's identity hashes have it, other ones each time.
-local function sorted(bytes: buffer): string
-	return (
-		string.gsub(buffer.tostring(bytes), "(researched:{values:%[)([^%]]*)", function(before: string, names: string)
+-- A save without what is another each time that it is written: its date, and the order of the rules' set of what is researched, which in Java, too, is as
+-- its content's identity hashes have it.
+local function plainly(bytes: buffer): string
+	local text = string.gsub(
+		buffer.tostring(bytes),
+		"(researched:{values:%[)([^%]]*)",
+		function(before: string, names: string): string
 			local all = string.split(names, ",")
 			table.sort(all)
 			return before .. table.concat(all, ",")
-		end)
+		end
 	)
+	return (string.gsub(text, "(%z\5saved%z.)%d+", "%1", 1))
 end
 
 -- What files a state has, by name, each as a hash of what is in it. How it is deflated doesn't count.
@@ -220,7 +224,7 @@ function keptcampaigns.files(state: buffer): { [string]: string }
 		if string.sub(name, -5) == ".msav" then
 			bytes = Zlib.inflate(bytes)
 		end
-		out[name] = serde.hash("sha256", sorted(bytes))
+		out[name] = serde.hash("sha256", plainly(bytes))
 	end
 	zip:close()
 	file:delete()

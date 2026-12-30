@@ -185,6 +185,9 @@ return keep({ Core, Vars, FileSystem }, {
 					number = kept(it).state.number
 					saves += 1
 				end
+				-- After 300 seconds without a word another server could have it.
+				local silent = 1000000 + it.place.now - kept(it).at
+				assert.truthy(silent < 200, `not heard of for {silent} seconds`)
 			end
 			assert.truthy(saves >= 3, `{saves} in {beats} ticks`)
 			it.leave(ana)

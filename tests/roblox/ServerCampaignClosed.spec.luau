@@ -89,6 +89,59 @@ return keep({ Core, Vars, FileSystem }, {
 		end
 	end,
 
+	["a server that has lost the campaign to another in the middle writes nothing over it, and says so once"] = function()
+		-- As the world is written, and as the store writes the parts.
+		for _, storing in { false, true } do
+			local what = if storing then "in the store" else "in the game"
+			setup(function(it: any)
+				local slow = keptcampaigns.slowly(it)
+				local options, heard = campaign(it), {} :: { any }
+				function options.onEvent(event: any)
+					if event.type == "campaignNotKept" then
+						table.insert(heard, { event.problem, event.over })
+					end
+				end
+				begun(it, options)
+				local before = text(it.data)
+				local function lose()
+					-- The other one goes on with what was saved last.
+					kept(it).holder = "another server"
+				end
+				slow.done = function(request: string)
+					if storing and request == "SetAsync" then
+						lose()
+					end
+				end
+				slow.seconds = 1
+				due(it)
+				if not storing then
+					goOn(it, 7)
+					lose()
+				end
+				goOn(it, 5000)
+				it.beat(400)
+				assert.equal(heard, { { "another server has this campaign", true } }, what)
+				-- Nothing of what was written is left, and nothing more comes, neither later nor as this server closes.
+				local state = kept(it).state
+				it.look = 0
+				for _ = 1, 3 do
+					mark(it)
+					pass(it, 130)
+				end
+				keptcampaigns.closes(it)
+				assert.equal(text(it.data), before, what)
+				assert.equal(kept(it).state, state, what)
+				assert.equal(kept(it).holder, "another server", what)
+				local parts = 0
+				for key in it.data do
+					parts += if string.find(key, "campaign_ana/", 1, true) == 1 then 1 else 0
+				end
+				assert.equal(parts, 1, what)
+				assert.equal(#heard, 1, what)
+			end)()
+		end
+	end,
+
 	["an owner who leaves in the middle has it all saved, and what happens after that too"] = function()
 		local data: any, live: any, last: any, after: any
 		setup(function(it: any)

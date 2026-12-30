@@ -155,6 +155,43 @@ return keep({ Core, Vars, FileSystem }, {
 		assert.equal(now, file.files)
 	end,
 
+	["what unloaders put on belts meanwhile is missing at most, and only as much as they can move in that time"] = function()
+		local UNLOADERS = 6
+		local data: any, live: any, ticks = nil, nil, 0
+		setup(function(it: any)
+			begun(it)
+			local x, y = keptcampaigns.at()
+			it.look = 0
+			it.beat(1)
+			it.look = keptcampaigns.LOOK
+			for i = -1, 1 do
+				for side = -1, 1, 2 do
+					local from = x + 10 + side * 2
+					for step = 1, 7 do
+						put("titanium-conveyor", from + side * step, y + 10 + i, if side == 1 then 0 else 2)
+					end
+				end
+			end
+			due(it)
+			ticks, live = written(it, function(beat: number)
+				if beat == 0 then
+					-- They begin with it, which is the worst that can be: later the belts give away as much as they get.
+					for i = -1, 1 do
+						for side = -1, 1, 2 do
+							put("unloader", x + 10 + side * 2, y + 10 + i):configure(item("silicon"))
+						end
+					end
+				end
+			end)
+			data = table.clone(it.data)
+		end)()
+		local found = keptcampaigns.found(data)
+		same(found, live, "the storage")
+		local missing = (live.plain.silicon or 0) - (found.plain.silicon or 0)
+		assert.truthy(live.plain.silicon > UNLOADERS, `{live.plain.silicon} on the belts`)
+		assert.truthy(missing >= 0 and missing <= UNLOADERS * (11 / 60 * ticks + 1), `{missing} in {ticks} ticks`)
+	end,
+
 	["whatever happens while a save is written, the next server finds what was there as it was taken"] = function()
 		local most = 0
 		for _, happens in HAPPENS do
