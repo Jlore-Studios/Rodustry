@@ -102,7 +102,7 @@ local LOADING_FPS = 10
 local LOADS = 4
 -- After how many frames with their unit in a world that has come it is on the screen: its first pictures are the longest there are. And how many
 -- frames that is waited for at most: who watches has none.
-local SHOWN, APPEARS = 10, 180
+local SHOWN, APPEARS = 60, 180
 -- The ticks after which a game that has begun has settled.
 local CALM = 600
 

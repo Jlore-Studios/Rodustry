@@ -486,13 +486,13 @@ end
 -- Every place that lets a frame go by, the core's Threads.rest or the client's own.
 local Breaks = world.load("roblox/client/Breaks")
 local rest = Breaks.rest
-function Breaks.rest()
+function Breaks.rest(alone: boolean?)
 	if decoding then
 		return
 	end
 	-- Where a thread can't wait, no frame goes by.
 	if least == nil or not coroutine.isyieldable() then
-		rest()
+		rest(alone)
 		return
 	end
 	local file, line = debug.info(2, "sl")
@@ -501,7 +501,7 @@ function Breaks.rest()
 	end
 	local place = `{string.match(file, '[^/]*/[^/"]*"?%]?$') or file}:{line}`
 	could(place)
-	rest()
+	rest(alone)
 	since, came = os.clock(), place
 end
 
