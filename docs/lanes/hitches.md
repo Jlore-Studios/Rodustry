@@ -34,7 +34,8 @@ frame had enough, 2 ms for all who spread something (`roblox/client/Spreading`).
 
 The whole map is done after some 26 of the game's frames, and what is on the screen after 3.
 
-The minimap (`MinimapRenderer.later`) was spread before.
+The minimap (`MinimapRenderer.later`) was spread before. `FogControl` stays as upstream has it: the rules read what it finds in the same tick, and the
+circles of 700 buildings at once took it 1.4 ms with a radius of 10 tiles, 2.7 with 20 and 5.4 with 40.
 
 ## The ten worst frames, after slice 1
 
