@@ -37,8 +37,8 @@ here after 15 seconds, the loading screen's button brings them back.
   puts it over the player's core on a small screen. What it takes the place of there is the number of enemy cores.
 - **A notice that waits for an OK** (`infoMessage`) closes as another world comes, by `HostNet`, which has the packets in their
   order. Upstream's stays over the next round.
-- **`client/MenuKey`** puts a button for the menu over the box with the waves at a computer, with its key, Backspace. It goes into
-  the hud from outside, so the ported `HudFragment` stays upstream's.
+- **`client/Band`** (it was `MenuKey`) puts a button for the menu at the top left at a computer, with its key. It goes into the hud from
+  outside, so the ported `HudFragment` stays upstream's. [hud.md](hud.md) has the rest of what it does.
 
 ### Units that jumped
 
