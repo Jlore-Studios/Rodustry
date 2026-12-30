@@ -159,10 +159,23 @@ return keep({ Core, Vars, FileSystem.current }, {
 			it.leave(ana)
 			it.beat(2)
 			assert.equal(goOn(), { "campaign", "towers" })
+			-- The rock in the middle of all four, for a client behind whose pages nothing of them is seen.
+			it.server:look(bo.player, "128,92,8,4")
+			it.beat(2)
+			assert.equal(goOn(), { "campaign" })
+			it.server:look(bo.player, "towers")
+			it.beat(2)
+			assert.equal(goOn(), { "campaign", "towers" })
 			-- Another world hears of it as well.
 			assert.equal(it.server:nextRound(), true)
 			it.beat(4)
 			assert.equal(goOn(), { "campaign", "towers" })
+			-- Who is left hasn't looked at any yet.
+			it.enter("cem")
+			it.beat(4)
+			it.leave(bo)
+			it.beat(2)
+			assert.equal(goOn(), { "campaign" })
 		end)
 	end,
 

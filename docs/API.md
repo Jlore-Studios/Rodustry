@@ -1689,7 +1689,8 @@ menu ([A world behind a menu](#a-world-behind-a-menu)). It makes its map itself 
   from top to bottom. The names are `"campaign"`, a base that takes another with its units, `"survival"`, one that holds out against waves, `"hex"`, several
   around a middle, and `"towers"`, a path between turrets. Other worlds have none.
 - The guns are fed by belts and by power, as a player's would be. Only the cores are filled up for ever, and what is destroyed is built again after a while.
-- `world:look(places)` says where somebody looks, as a list of views or of other `{ x, y, width, height }` in tiles. From then on the battles that nobody sees rest,
+- `world:look(places)` says where somebody looks, as a list of views or of other `{ x, y, width, height }` in tiles. A battle is seen if a place comes within 4 tiles
+  (`seenFrom`) of its open ground: the rock between them is none's. An empty list is nobody. From then on the battles that nobody sees rest,
   each once it has gone on for `ready` ticks (1200, in `config`), one of them after another. One that is looked at goes on from where it stood. `world:look(nil)` has all go on, as they do if it
   is never called. `status().units` doesn't count those who rest. A server with the option `backdrop` does this by itself. In other worlds it changes nothing.
 - `status().round` is there too, with the `mode` `"show"`. The round never ends.
