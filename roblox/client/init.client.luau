@@ -20,10 +20,26 @@ if behind then
 	Backdrop.awaits(Players.LocalPlayer)
 end
 
+-- All that the lines below require, and the game after them, frame by frame. Behind a place's own menu, which somebody uses meanwhile, with
+-- less of each frame. Until the game is up (Launcher) something loads.
+local Ahead = require("@self/Ahead")
+local Breaks = require("@self/Breaks")
+local Modules = require("@self/Modules")
+if behind then
+	Breaks.LOADING = 0.008
+end
+Breaks.begin()
+Breaks.loads(true)
+Ahead.load(Modules, Breaks.rest)
+-- Launcher asks for the Java class of some tables, and the first such question would look through all of them at once.
+local Class = require(
+	ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core"):WaitForChild("java"):WaitForChild("Class")
+) :: any
+Class.scan(Breaks.rest)
+
 local Arriving = require("@self/Arriving")
 local Assets = require("@self/render/Assets")
 local WorldView = require("@self/render/WorldView")
-local Breaks = require("@self/Breaks")
 local ChatNames = require("@self/ChatNames")
 local Detail = require("@self/Detail")
 local Ease = require("@self/Ease")
@@ -202,6 +218,7 @@ if most ~= nil then
 end
 local screen = Screen.new(stage.assets, playerGui, stage.images)
 TextSize.follow(playerGui, workspace)
+Breaks.rest()
 Interface.prepare(stage.assets:get(OwnName.SPRITE))
 local backdrop: Backdrop.Backdrop? = nil
 BlockRenderer.joins, BlockRenderer.later = true, true
@@ -234,6 +251,8 @@ Arrivals.MOST = 32
 SettingsMenuDialog.once = true
 -- The loading screen's lattice: a hundred sprites in place of 17,500.
 LoadRenderer.stripes = true
+-- And the end of a list of a thousand lines.
+LoadRenderer.tail = true
 -- With so many units on the small map, those that lie on each other there are one dot. A dot is three pixels wide.
 Panes.SPECKS = 60
 -- While the client has much to do, what hardly changes in the interface may take up to half a second.
