@@ -13,6 +13,8 @@ CameraRig.__index = CameraRig
 -- How far below the world the black lies, and how wide it is, in studs: as wide as a part can be.
 local DEPTH = 1
 local WIDE = 2048
+-- Where the camera is while nobody sees the world, in studs: under it, right over that black, so that nothing of the world is in its view.
+local UNDER, OVER = -50, 10
 
 export type CameraRig = typeof(setmetatable({} :: { camera: Camera, ground: BasePart }, CameraRig))
 
@@ -71,6 +73,18 @@ function CameraRig.look(self: CameraRig, x: number, y: number, viewHeight: numbe
 	self.camera.FieldOfView = fieldOfView
 	self.camera.Focus = CFrame.new(studsX, 0, studsZ)
 	self.ground.CFrame = CFrame.new(studsX, -DEPTH, studsZ)
+end
+
+-- Sees nothing of the world but black, until it looks somewhere again. All that stands there stays, and is seen again in the same frame.
+function CameraRig.away(self: CameraRig)
+	local at = self.ground.CFrame.Position
+	self.camera.CFrame = CFrame.fromMatrix(
+		Vector3.new(at.X, UNDER, at.Z),
+		Vector3.new(1, 0, 0),
+		Vector3.new(0, 0, -1),
+		Vector3.new(0, 1, 0)
+	)
+	self.ground.CFrame = CFrame.new(at.X, UNDER - OVER, at.Z)
 end
 
 return CameraRig

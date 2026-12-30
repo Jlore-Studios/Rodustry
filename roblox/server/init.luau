@@ -191,6 +191,8 @@ export type Server = typeof(setmetatable(
 		-- Where each player looks at it, and the same as a list, or nil while that is nobody.
 		looks: { [Player]: any },
 		sees: { any }?,
+		-- The view that they saw last: a client has that one ready.
+		saw: { [Player]: string },
 	},
 	Running
 ))
@@ -664,6 +666,7 @@ local function start(given: Options): Server
 		views = views,
 		looks = {},
 		sees = nil :: { any }?,
+		saw = {},
 	}, Running)
 	table.insert(
 		self.connections,
@@ -672,6 +675,7 @@ local function start(given: Options): Server
 			playing:remove(player)
 			kept:leave(player)
 			looksAt(self, player, nil)
+			self.saw[player] = nil
 		end)
 	)
 	running = self
@@ -849,10 +853,14 @@ end
 -- Has the client of a player look at another part of a world behind a menu (docs/API.md, "A world behind a menu"): a view of
 -- `world:views()` by its name, or a place of its own, "x,y,width,height" in tiles. Returns whether there is such a view. A client loads the
 -- game once it is told for the first time, so they needn't be in the world. This never yields.
-function Running.look(self: Server, player: Player, view: string): boolean
+-- seen: how much of it they see, "all", "dimmed" or "none". Nobody looks at a battle of which they see none, but for one that they haven't seen yet: their
+-- client makes that one ready.
+function Running.look(self: Server, player: Player, view: string, seen: string?): boolean
 	checkPlayer("look", player)
 	if type(view) ~= "string" then
 		error("Rodustry: look takes the view as a text", 2)
+	elseif seen ~= nil and table.find(Views.HOW, seen) == nil then
+		error('Rodustry: look takes how much is seen as "all", "dimmed" or "none"', 2)
 	elseif self.views == nil then
 		error("Rodustry: look is for a server with the option backdrop", 2)
 	end
@@ -860,7 +868,12 @@ function Running.look(self: Server, player: Player, view: string): boolean
 	if place == nil then
 		return false
 	end
-	looksAt(self, player, place)
+	local none = seen == "none"
+	looksAt(self, player, if none and self.saw[player] == view then nil else place)
+	if not none then
+		self.saw[player] = view
+	end
+	player:SetAttribute(Views.SEEN, seen)
 	player:SetAttribute(Views.LOOK, view)
 	return true
 end

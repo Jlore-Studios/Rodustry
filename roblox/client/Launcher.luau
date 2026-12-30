@@ -509,6 +509,25 @@ local function start(self: Launcher)
 	end)
 end
 
+-- Whether nobody sees the world, all of which was drawn. Its sprites are off the screen from this frame on, or back.
+local function rests(self: Launcher, backdrop: Backdrop.Backdrop): boolean
+	local still = backdrop:rests(self.stage:whole())
+	self.stage:turnAway(still)
+	return still
+end
+
+-- A frame of such a world. No tick of it is worked out, and nothing is drawn. What the server sends has come before (HostNet), and what that has the
+-- game do a little later goes on, without the sparks and the smoke (Effect.spares). So does the place's music.
+local function unseen(self: Launcher, backdrop: Backdrop.Backdrop)
+	Core.assets:update()
+	Vars.control.sound:update()
+	Time.update()
+	backdrop:clean()
+	self.provider:update()
+	self.place:update()
+	Vars.netClient:update()
+end
+
 function Launcher.update(self: Launcher)
 	PerfCounter.update:begin()
 
@@ -550,6 +569,8 @@ function Launcher.update(self: Launcher)
 			shows = shows or (not written and Core.assets:isLoaded("tech"))
 			Breaks.rest()
 		until done or shows or asks or os.clock() - before > most
+	elseif self.backdrop ~= nil and rests(self, self.backdrop) then
+		unseen(self, self.backdrop)
 	else
 		Vars.asyncCore:begin()
 		ApplicationCore.update(self)
