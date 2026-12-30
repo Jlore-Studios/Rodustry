@@ -729,7 +729,7 @@ function Campaign.tell(self: Campaign, connections: { any })
 	end
 end
 
-local LOST_TICKS = 60 * 3
+local LOST_TICKS = 60 * 4
 
 -- What core/Control does each frame on the host's machine. The world calls it after each of the game's.
 function Campaign.update(self: Campaign, owners: { any })
@@ -739,6 +739,7 @@ function Campaign.update(self: Campaign, owners: { any })
 	end
 	if state.gameOver then
 		-- Upstream's host stops a sector that is lost as GameOverDialog comes, three seconds after (Control.update).
+		-- A client counts them itself, and only while the game goes on: so there is a second more for one that is late.
 		if state:isPlaying() and self.hooks.now() - self.lostAt >= LOST_TICKS then
 			state:set(GameState.State.paused)
 		end
