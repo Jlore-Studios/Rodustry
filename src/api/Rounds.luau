@@ -65,6 +65,8 @@ export type Status = {
 export type Hex = { x: number, y: number, team: string }
 
 export type View = Show.View
+-- A part of the world that somebody sees: its middle, its width and its height, in tiles.
+export type Place = Show.Place
 
 export type Round = {
 	name: string,
@@ -335,6 +337,13 @@ function Rounds.views(round: Round): { View }
 	return if round.name == Show.name then round.mode:views() else table.freeze({})
 end
 
+-- Says where in the world somebody looks, or nil if that isn't known.
+function Rounds.look(round: Round, places: { Place }?)
+	if round.name == Show.name then
+		round.mode:look(places)
+	end
+end
+
 -- Why a vote can't be called or cast, as BuildGuard says it, in words.
 local VOTES = {
 	notPlaying = "the player isn't in the round",
@@ -447,6 +456,12 @@ function Rounds.write(round: Round, out: any)
 			for _, one in wave.living do
 				out:i(one.unit.id)
 				out:d(one.born)
+			end
+		end
+		if mode.told then
+			for _, stage in mode.stages do
+				out:d(stage.elapsed)
+				out:i(if stage.resting ~= nil then #stage.resting else -1)
 			end
 		end
 		return

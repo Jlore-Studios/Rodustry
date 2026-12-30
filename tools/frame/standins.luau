@@ -5,7 +5,8 @@
 -- no picture can be taken of them.
 --
 -- standins.told has how often each property was set and each object made or moved, by "Part.Size", since it was cleared.
--- With CENSUS=1, standins.census() says which objects there are (tools/memory).
+-- With CENSUS=1, standins.census() says which objects there are (tools/memory), and with GUIS=1 standins.guis() what became of each
+-- ScreenGui (tools/play/stands.txt).
 local process = require("@lune/process") :: any
 local roblox: any = require("@lune/roblox")
 
@@ -142,6 +143,39 @@ local function defaults(class: string): any
 	}
 end
 
+-- What was told in each ScreenGui since standins.guis() was called last: how often, and how often what has it laid out.
+type Told = { told: number, laid: number }
+local toldIn: { [any]: Told }? = if process.env.GUIS ~= nil then setmetatable({}, { __mode = "k" }) :: any else nil
+-- What has Roblox lay out the whole of a ScreenGui (docs/lanes/roughscreen.md).
+local LAYS = { Position = true, Size = true, Rotation = true, Visible = true, Parent = true, Enabled = true }
+
+-- The ScreenGui that an object is in, or is.
+local function guiOf(object: any): any
+	local at = object
+	while type(at) == "table" and rawget(at, PROPERTIES) ~= nil do
+		local properties = at[PROPERTIES]
+		if properties.ClassName == "ScreenGui" then
+			return at
+		end
+		at = properties.Parent
+	end
+	return nil
+end
+
+local function note(object: any, lays: boolean)
+	local gui = guiOf(object)
+	if gui == nil or toldIn == nil then
+		return
+	end
+	local own = toldIn[gui]
+	if own == nil then
+		own = { told = 0, laid = 0 }
+		toldIn[gui] = own
+	end
+	(own :: Told).told += 1
+	(own :: Told).laid += if lays then 1 else 0
+end
+
 local Object: any = {}
 function Object.__index(self: any, name: string): any
 	local value = rawget(self, PROPERTIES)[name]
@@ -151,7 +185,14 @@ function Object.__newindex(self: any, name: string, value: any)
 	local properties = rawget(self, PROPERTIES)
 	local key = `{properties.ClassName}.{name}`
 	told[key] = (told[key] or 0) + 1
+	if toldIn ~= nil and name == "Parent" then
+		-- What it leaves is laid out too.
+		note(self, true)
+	end
 	properties[name] = value
+	if toldIn ~= nil then
+		note(self, LAYS[name] == true)
+	end
 	if name == "Texture" and jump.on then
 		jump.shows(value)
 	end
@@ -161,7 +202,7 @@ function Object.__newindex(self: any, name: string, value: any)
 end
 
 -- Every object that something still holds, for the census.
-local objects: { [any]: boolean }? = if process.env.CENSUS ~= nil
+local objects: { [any]: boolean }? = if process.env.CENSUS ~= nil or toldIn ~= nil
 	then setmetatable({}, { __mode = "k" }) :: any
 	else nil
 
@@ -190,6 +231,7 @@ function methods.Destroy(self: any)
 		recorder.destroy(self)
 	end
 	if objects ~= nil then
+		note(self, true)
 		self[PROPERTIES].destroyed = true
 	end
 end
@@ -222,6 +264,66 @@ function standins.image(size: any): any
 			end
 		end,
 	})
+end
+
+export type Gui = {
+	gui: any,
+	name: string,
+	on: boolean,
+	order: number,
+	objects: number,
+	texts: number,
+	told: number,
+	laid: number,
+}
+
+-- The ScreenGuis there are, from the back: how many GuiObjects each has, how many of them are texts, how often one of them was told something since the last
+-- call, and how often something that has Roblox lay the whole of it out.
+function standins.guis(): { Gui }
+	local found: { [any]: Gui } = {}
+	local list: { Gui } = {}
+	local tells = assert(toldIn, "standins.guis: GUIS=1")
+	for object in assert(objects, "standins.guis: GUIS=1") do
+		local at: any = object
+		local gone = false
+		while type(at) == "table" and rawget(at, PROPERTIES) ~= nil do
+			local properties = at[PROPERTIES]
+			gone = gone or properties.destroyed == true
+			if properties.ClassName == "ScreenGui" then
+				break
+			end
+			at = properties.Parent
+		end
+		if gone or type(at) ~= "table" or rawget(at, PROPERTIES) == nil or at.Parent == nil then
+			continue
+		end
+		local gui = found[at]
+		if gui == nil then
+			local was = tells[at]
+			gui = {
+				gui = at,
+				name = at.Name,
+				on = at.Enabled ~= false,
+				order = at.DisplayOrder or 0,
+				objects = 0,
+				texts = 0,
+				told = if was ~= nil then was.told else 0,
+				laid = if was ~= nil then was.laid else 0,
+			}
+			found[at] = gui
+			table.insert(list, gui)
+		end
+		local class = object.ClassName
+		if class ~= "ScreenGui" and string.sub(class, 1, 2) ~= "UI" then
+			(gui :: Gui).objects += 1
+			(gui :: Gui).texts += if class == "TextLabel" then 1 else 0
+		end
+	end
+	table.clear(tells)
+	table.sort(list, function(a, b)
+		return a.order < b.order
+	end)
+	return list
 end
 
 export type Living = { place: string, class: string, count: number, away: number }

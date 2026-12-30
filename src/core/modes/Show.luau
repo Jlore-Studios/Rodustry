@@ -6,9 +6,14 @@
 --
 -- The host makes one Show for its Logic, and calls start. What is real: every shot is fired by what a belt or a line of power
 -- brought, and whoever comes is aimed at and hit. What isn't: the cores never run out, and what falls is there again after a while.
+--
+-- A host that knows where somebody looks says so (look). Then the other scenes rest: nothing in them has an update, and no time passes there
+-- (rest). Each comes to that once it has gone on for long enough that there is something to see (ShowConfig.ready), one after another.
 local Build = require("../world/Build")
 local Events = require("../arc/Events")
 local EventType = require("../game/EventType")
+local Groups: any = require("../gen/Groups")
+local Idle = require("../entities/Idle")
 local Mathf = require("../arc/math/Mathf")
 local ModeEvents = require("./ModeEvents")
 local ModeRules = require("./ModeRules")
@@ -50,10 +55,17 @@ type Stage = {
 	path: TowerPath.TowerPath?,
 	kept: { Kept },
 	crew: { Hand },
+	-- For how many ticks it has gone on, and whether somebody looks at it.
+	elapsed: number,
+	looked: boolean,
+	-- While it rests, its units, its bullets and what else was about.
+	resting: { any }?,
 }
 
 -- Where a scene is to be seen: the middle of the view, in tiles, and how many of them from left to right and from top to bottom.
 export type View = { name: string, x: number, y: number, width: number, height: number }
+
+export type Place = { x: number, y: number, width: number, height: number }
 
 type Fields = {
 	config: ShowConfig.ShowConfig,
@@ -66,6 +78,8 @@ type Fields = {
 	elapsed: number,
 	-- When the cores and the blocks were seen to last.
 	kept: number,
+	-- Whether the host says who looks where. Until then every scene goes on.
+	told: boolean,
 	-- As every mode has them. Nobody is ever in it.
 	players: { any },
 	drop: () -> (),
@@ -115,6 +129,7 @@ function Show.new(logic: any, config: ShowConfig.ShowConfig?, scenes: { ShowScen
 			running = false,
 			elapsed = 0,
 			kept = 0,
+			told = false,
 			players = {},
 			drop = Events.collect(function()
 				Events.run(EventType.Trigger.afterGameUpdate, function()
@@ -320,6 +335,9 @@ function Show.start(self: Show, seed: number?)
 			path = if scene.path ~= nil then TowerPath.new(scene.path) else nil,
 			kept = {},
 			crew = {},
+			elapsed = 0,
+			looked = false,
+			resting = nil,
 		}
 		for at, placed in scene.blocks do
 			stage.kept[at] = {
@@ -365,6 +383,9 @@ end
 function Show.fill(self: Show)
 	local content = vars().content
 	for _, stage in self.stages do
+		if stage.resting ~= nil then
+			continue
+		end
 		for _, kept in stage.kept do
 			local build = vars().world:build(kept.x, kept.y)
 			if build ~= nil and kept.block.unitType ~= nil and build.storageCapacity ~= nil then
@@ -380,15 +401,18 @@ end
 -- Sees to it that the crews are there: all of them at the start, and whoever has been gone for long enough.
 function Show.man(self: Show, begins: boolean?)
 	for _, stage in self.stages do
+		if stage.resting ~= nil then
+			continue
+		end
 		for _, hand in stage.crew do
 			local unit = hand.unit
 			if unit ~= nil and not unit.dead and unit:isAdded() then
 				hand.gone = nil
-			elseif begins or (hand.gone ~= nil and self.elapsed - hand.gone >= self.config.restoreTicks) then
+			elseif begins or (hand.gone ~= nil and stage.elapsed - hand.gone >= self.config.restoreTicks) then
 				hand.unit = hand.type:spawn(hand.team, hand.x * Vars.tilesize, hand.y * Vars.tilesize)
 				hand.gone = nil
 			else
-				hand.gone = hand.gone or self.elapsed
+				hand.gone = hand.gone or stage.elapsed
 			end
 		end
 	end
@@ -399,6 +423,9 @@ function Show.mend(self: Show)
 	local config, world = self.config, vars().world
 	local Units = (require :: any)("../entities/Units")
 	for _, stage in self.stages do
+		if stage.resting ~= nil then
+			continue
+		end
 		for _, kept in stage.kept do
 			local tile = world:tile(kept.x, kept.y)
 			local build = tile.build
@@ -408,8 +435,8 @@ function Show.mend(self: Show)
 					build:heal(build.maxHealth * config.mends)
 				end
 			elseif kept.gone == nil then
-				kept.gone = self.elapsed
-			elseif self.elapsed - kept.gone >= config.restoreTicks then
+				kept.gone = stage.elapsed
+			elseif stage.elapsed - kept.gone >= config.restoreTicks then
 				local size = kept.block.size * Vars.tilesize
 				local left = kept.x * Vars.tilesize + kept.block.offset - size / 2
 				local low = kept.y * Vars.tilesize + kept.block.offset - size / 2
@@ -442,7 +469,7 @@ function Show.come(self: Show, wave: Wave)
 			if unit == nil then
 				continue
 			end
-			table.insert(wave.living, { unit = unit, born = self.elapsed })
+			table.insert(wave.living, { unit = unit, born = stage.elapsed })
 			if path ~= nil then
 				unit:setController(PathAI.new(self:worldPath(stage), TowerConfig.with(), tilesize * 2, function(it: any)
 					(require :: any)("../gen/Call").unitDespawn(it)
@@ -470,15 +497,21 @@ function Show.update(self: Show)
 		return
 	end
 	self.elapsed += Time.delta
+	for _, stage in self.stages do
+		if stage.resting == nil then
+			stage.elapsed += Time.delta
+		end
+	end
 	for _, wave in self.waves do
-		if self.elapsed < wave.next then
+		local elapsed = wave.stage.elapsed
+		if elapsed < wave.next then
 			continue
 		end
-		wave.next = self.elapsed + wave.attack.every
+		wave.next = elapsed + wave.attack.every
 		local living = {}
 		for _, one in wave.living do
 			if not one.unit.dead and one.unit:isAdded() then
-				if self.elapsed - one.born < self.config.life then
+				if elapsed - one.born < self.config.life then
 					table.insert(living, one)
 				else
 					one.unit:kill()
@@ -496,7 +529,132 @@ function Show.update(self: Show)
 		self:mend()
 		self:man()
 	end
+	if self.told then
+		self:arrange()
+	end
 end
+
+--#region who looks, and what rests
+
+-- Says where in the world somebody looks: views, or places of their own, in tiles. Nil if it isn't known. Not while the game is in an update.
+function Show.look(self: Show, places: { Place }?)
+	local config = self.config
+	self.told = places ~= nil
+	for _, stage in self.stages do
+		stage.looked = places == nil
+		for _, place_ in places or ({} :: { Place }) do
+			if
+				math.abs(place_.x - stage.x) < (config.apartX + place_.width) / 2
+				and math.abs(place_.y - stage.y) < (config.apartY + place_.height) / 2
+			then
+				stage.looked = true
+			end
+		end
+	end
+	self:arrange()
+end
+
+-- The scene on whose ground this is, or nil.
+local function stageAt(self: Show, x: number, y: number): Stage?
+	local config = self.config
+	local column, row = x // (config.apartX * Vars.tilesize), y // (config.apartY * Vars.tilesize)
+	if column < 0 or column >= config.columns then
+		return nil
+	end
+	return self.stages[row * config.columns + column + 1]
+end
+
+-- What moves by itself, and rests with its scene. Power is with the buildings.
+local MOVES = { "all", "unit", "bullet" }
+
+-- Takes one out of the game as it is, without anybody hearing of it, or puts it back.
+local function leaves(entity: any)
+	for _, name in entity.groups do
+		local index = `index__{name}`
+		Groups[name]:removeIndex(entity, entity[index])
+		entity[index] = -1
+	end
+	-- So the units' physics let go of it, too.
+	entity.added = false
+end
+
+local function comesBack(entity: any)
+	for _, name in entity.groups do
+		entity[`index__{name}`] = Groups[name]:addIndex(entity)
+	end
+	entity.added = true
+	if entity.hasPhysicsRef ~= nil then
+		vars().unitPhysics:add(entity)
+	end
+end
+
+-- Has the scenes go on that somebody looks at, and the first of the others that isn't ready yet, and all else rest.
+function Show.arrange(self: Show)
+	local ready = self.config.ready
+	local changed, all, warms = false, true, false
+	local rests: { [Stage]: boolean } = {}
+	for _, stage in self.stages do
+		local goes = stage.looked
+		if not goes and not warms and stage.elapsed < ready then
+			goes, warms = true, true
+		end
+		rests[stage] = not goes
+		all = all and goes
+		changed = changed or goes == (stage.resting ~= nil)
+	end
+	local idle = Groups.build.idle
+	-- Horizon reads what is in there on a client. Here nobody does.
+	table.clear(idle.news)
+	if not changed then
+		return
+	end
+
+	for _, stage in self.stages do
+		if rests[stage] and stage.resting == nil then
+			stage.resting = {}
+		elseif not rests[stage] and stage.resting ~= nil then
+			for _, entity in stage.resting do
+				comesBack(entity)
+			end
+			stage.resting = nil
+		end
+	end
+	local gone: { any } = {}
+	for _, name in MOVES do
+		for _, entity in Groups[name] do
+			local stage = stageAt(self, entity.x, entity.y)
+			if stage ~= nil and rests[stage] then
+				table.insert(stage.resting :: { any }, entity)
+				table.insert(gone, entity)
+			end
+		end
+	end
+	for _, entity in gone do
+		leaves(entity)
+	end
+
+	Idle.limit(idle, not all)
+	for _, build in Groups.build do
+		local stage = stageAt(self, build.x, build.y)
+		local still = stage ~= nil and rests[stage]
+		if still then
+			Idle.lower(idle, build)
+		else
+			Idle.raise(idle, build)
+		end
+		local graph = if build.power ~= nil then build.power.graph else nil
+		local entity = if graph ~= nil then graph.entity else nil
+		if entity ~= nil then
+			if still then
+				entity:remove()
+			else
+				entity:add()
+			end
+		end
+	end
+end
+
+--#endregion
 
 -- Nobody plays here: whoever connects only looks.
 function Show.teamOf(_self: Show, _player: any): any

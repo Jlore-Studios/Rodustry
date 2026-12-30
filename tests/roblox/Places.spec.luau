@@ -327,12 +327,15 @@ return keep({ Core, Vars }, {
 					})
 				end
 			end
-			it.start({ rounds = hosted.options, store = it.Server.dataStore() })
+			-- With each option that has a name of its own there.
+			it.start({ rounds = hosted.options, store = it.Server.dataStore(), frameReport = {} })
 			local server, client, attributes = string.match(taken, "^(.-)PlayerGui(.+)on a `Player` (.+)$")
 			local Remotes = it.place.server.load("roblox/shared/Remotes")
+			local FRAMES =
+				string.match(fs.readFile("roblox/client/FrameReport.luau"), '\nFrameReport%.SHOWS = "(%w+)"') :: string
 			assert.equal(
 				found(attributes :: string, "`(Rodustry%w+)`"),
-				{ Remotes.HELD, Remotes.NAME, Remotes.NAME_STYLE, Remotes.TITLE }
+				{ FRAMES, Remotes.HELD, Remotes.NAME, Remotes.NAME_STYLE, Remotes.TITLE }
 			)
 			assert.equal(found(server :: string, "`(Rodustry%w+)`"), sorted(made))
 			-- What the client puts there, by where each is named.
@@ -351,6 +354,7 @@ return keep({ Core, Vars }, {
 				true
 			guis[string.match(fs.readFile("roblox/first/init.client.luau"), 'ATTRIBUTE = "(%w+)"') :: string] = true
 			guis[it.place.server.load("roblox/server/Packs").FOLDER] = true
+			guis[FRAMES] = true
 			assert.equal(found(client :: string, "`(Rodustry%w*)`"), sorted(guis))
 		end)
 	end,
