@@ -77,16 +77,16 @@ local function run(scene: Scene): { Counts.State }
 end
 
 local found: { { Counts.State } } = {}
-local at, busy, failed = 0, 0, nil :: string?
+local at, busy, failed = 0, 0, {} :: { string }
 local function work()
-	while at < #scenes and failed == nil do
+	while at < #scenes do
 		at += 1
 		local i = at
 		local ok, states: any = pcall(run, scenes[i])
 		if ok then
 			found[i] = states
 		else
-			failed = tostring(states)
+			table.insert(failed, tostring(states))
 		end
 	end
 	busy -= 1
@@ -98,11 +98,9 @@ end
 while busy > 0 do
 	task.wait(0.1)
 end
-if failed ~= nil then
-	error(failed, 0)
-end
 local states: { Counts.State } = {}
-for _, some in found do
+for i in scenes do
+	local some = found[i] or {}
 	table.move(some, 1, #some, #states + 1, states)
 end
 print(Counts.text(states))
@@ -136,7 +134,10 @@ end
 for _, name in missing do
 	print(`{name}: not in {KEPT}`)
 end
-if keep then
+if #failed > 0 then
+	print(table.concat(failed, "\n"))
+	process.exit(1)
+elseif keep then
 	fs.writeFile(KEPT, Counts.write(Counts.merge(kept, states, next(wanted) == nil)))
 	print(`wrote {KEPT}`)
 elseif worse > 0 or #missing > 0 then

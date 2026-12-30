@@ -15,7 +15,7 @@ while Core.scene:getDialog() ~= nil do
 	play(20)
 end
 counter.begin()
-module("net/OwnedCampaign").ask({ type = "playSector", sector = "frozenForest" })
+module("net/OwnedCampaign").ask({ type = "playSector", sector = Vars.content:getByName(module("ctype/ContentType").sector, "frozenForest").sector })
 play(900)
 counter.ends("from one sector to the next", true)
 local sector = Vars.state.rules.sector

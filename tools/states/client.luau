@@ -32,6 +32,26 @@ local client = side("none", FOLDER, given, function(file: string, module: any)
 	profiler:watch(file, module)
 end, standins.tell, true)
 
+-- The planets are meshes (roblox/client/render/Scene). These hold nothing, and are counted. A Vector3's methods can't be given to Luau's own vector.
+local pixels = client.load("tests/roblox/pixels")
+local service = pixels.service
+function pixels.service(): any
+	local assets = service()
+	function assets.CreateEditableMesh(): any
+		return standins.mesh()
+	end
+	assets.CreateEditableMeshAsync = assets.CreateEditableMesh
+	function assets.CreateMeshPartAsync(): any
+		return standins.Instance.new("MeshPart")
+	end
+	return assets
+end
+local host = client.load("tests/roblox/host")
+local run = host.run
+function host.run(path: string, source: string, environment: { [string]: any }): any
+	return run(path, (string.gsub(source, "([%w_%.]+):Cross%(", "vector.cross(%1, ")), environment)
+end
+
 counter.told = standins.told
 standins.hears = counter.hears
 client.meter.told = standins.told

@@ -233,6 +233,20 @@ function standins.image(size: any): any
 	})
 end
 
+-- A mesh that is made as the game runs. What is made in it has a number, and what is done to it is counted.
+function standins.mesh(): any
+	local made = 0
+	return setmetatable({}, {
+		__index = function(_: any, name: string): any
+			return function(): number
+				tell(`EditableMesh:{name}`, 1)
+				made += 1
+				return made
+			end
+		end,
+	})
+end
+
 export type Living = { place: string, class: string, count: number, away: number }
 
 -- The objects that are in the game, by the folder or the gui they are in and their class: how many, and how many of them are

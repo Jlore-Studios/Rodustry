@@ -5,11 +5,12 @@ local Counts = {}
 
 -- `share` is how much more a count may be before the check fails, and `least` what is no difference at all, in a frame. Every run of the same code
 -- has nearly the same: what is left is work that is spread over frames and the order of tables.
+type Column = { name: string, share: number, least: number, stands: boolean? }
 Counts.COLUMNS = {
 	{ name = "calls", share = 0.05, least = 50 },
 	{ name = "calls, most", share = 0.15, least = 500 },
-	{ name = "sprites", share = 0.03, least = 3 },
-	{ name = "interface", share = 0.03, least = 3 },
+	{ name = "sprites", share = 0.03, least = 3, stands = true },
+	{ name = "interface", share = 0.03, least = 3, stands = true },
 	{ name = "created", share = 0.1, least = 1 },
 	{ name = "destroyed", share = 0.1, least = 1 },
 	{ name = "moved", share = 0.05, least = 3 },
@@ -20,8 +21,9 @@ Counts.COLUMNS = {
 	{ name = "guis laid out", share = 0.1, least = 0.2 },
 	{ name = "objects laid out", share = 0.1, least = 20 },
 	{ name = "images written", share = 0.1, least = 0.5 },
+	{ name = "tiles lit", share = 0.05, least = 10 },
 	{ name = "bytes", share = 0.1, least = 40 },
-}
+} :: { Column }
 
 export type State = { state: string, frames: number, counts: { [string]: number }, functions: { { any } }? }
 export type Change = { state: string, count: string, before: number, now: number, worse: boolean }
@@ -47,6 +49,8 @@ function Counts.kindOf(key: string): string?
 		return "created"
 	elseif string.sub(key, 1, 14) == "EditableImage:" then
 		return if string.find(key, ":Read", 1, true) ~= nil then nil else "images written"
+	elseif key == "EditableMesh:SetColor" then
+		return "tiles lit"
 	elseif string.sub(key, -8) == ":Destroy" then
 		return "destroyed"
 	end

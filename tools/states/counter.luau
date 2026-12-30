@@ -148,7 +148,9 @@ function counter.ends(name: string, whole: boolean?)
 	end
 	local out: { [string]: number } = {}
 	for _, column in Counts.COLUMNS do
-		out[column.name] = math.round((sums[column.name] or 0) / by * 100) / 100
+		-- What stands is no sum, whatever the state.
+		local over = if column.stands then math.max(frames, 1) else by
+		out[column.name] = math.round((sums[column.name] or 0) / over * 100) / 100
 	end
 	out["calls, most"] = most
 	-- The functions that are called the most, for whoever asks what got worse.
