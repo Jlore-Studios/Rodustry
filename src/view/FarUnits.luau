@@ -283,7 +283,8 @@ local function stroll(unit: any, kind: any, owed: Owed, delta: number)
 	local period = if inView then FarUnits.CALM else FarUnits.SPAN
 	local late = owed.late or (clock - span + unit.id) // period ~= (clock + unit.id) // period
 	local comes = inView and owed.far
-	local stirs = if inView then not idles(unit, ticks) else unit.isShooting
+	-- One that comes was calm for nobody (it strolled as one that is far, with any ability), and has its step whatever it does.
+	local stirs = if comes then false elseif inView then not idles(unit, ticks) else unit.isShooting
 	owed.far = not inView
 	if not (comes or (turn and (late or stirs))) then
 		owed.ticks, owed.late = ticks, late
@@ -292,7 +293,7 @@ local function stroll(unit: any, kind: any, owed: Owed, delta: number)
 		end
 		return
 	end
-	if stirs and inView and not comes and ticks ~= turnTicks then
+	if stirs and inView and ticks ~= turnTicks then
 		-- As in steps(). One that is far has all the time that went by, and may have any ability.
 		UnitSteps.wake(unit, ticks - turnTicks)
 		ticks = turnTicks

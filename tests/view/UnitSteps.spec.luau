@@ -1194,6 +1194,35 @@ local tests = {
 		end
 	end,
 
+	["a far one that strolls and has any ability may come into view"] = function()
+		-- Those that come have a step at once, or in the frame after if they are only carried on in the first.
+		for _, comes in { 41, 42 } do
+			local able = 0
+			local got = play(function(frame: number)
+				FarUnits.update(frame % 2 == 1)
+			end, {
+				frames = 60,
+				peace = true,
+				quiet = true,
+				x = 4000,
+				before = function(frame, units)
+					if frame == comes then
+						busyworld.look(360, 260, 1)
+						for _, unit in units do
+							able += #unit.abilities
+						end
+					end
+				end,
+			})
+			assert.truthy(able > 5)
+			for i, name in got.names do
+				if got.short[name] ~= nil and not got.rows[comes][i].dead then
+					assert.truthy(got.steps[i][comes] or got.steps[i][comes + 1], `{name}, coming at {comes}`)
+				end
+			end
+		end
+	end,
+
 	["one that was passed over is where it belongs before a picture that nobody expected"] = function()
 		local how: Play = { frames = 240, peace = true, quiet = true, dry = true }
 		local each = play(all, how)

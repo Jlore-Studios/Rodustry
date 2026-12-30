@@ -30,6 +30,9 @@ Part 1 is complete:
   60 ticks a second.
 - M17: the bench (`bench/README.md`), native code where it helps, and its check in CI.
 
+- **A unit that walks into view no longer ends the picture** (2026-12-30 UTC, on main, not in v0.1.7): a unit that strolled out of view with
+  another ability than a repair field, such as a pulsar's plates, failed each frame of the client from the one in which it came into view, and
+  the world stayed black. In v0.1.4 to v0.1.7. Seen in Studio at wave 28 of a survival map; `src/view/FarUnits.luau`, `tests/view/UnitSteps.spec.luau`.
 - **A world behind a menu** (2026-12-29, in v0.1.7): the mode `"show"`, four battles that go on by themselves (`src/core/modes/Show.luau`, `ShowScenes.luau`,
   `ShowConfig.luau`), the server's option `backdrop` with `server:look`, and a client that only shows the world (`roblox/client/Backdrop.luau`).
   A tick of all four takes 8 ms under Lune on the laptop.
