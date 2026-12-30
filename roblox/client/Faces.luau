@@ -85,6 +85,11 @@ function Faces.text(font: Enum.Font, icons: { [number]: string }?): any
 		boxHeight = boxHeight(shape),
 		metrics = metrics(shape),
 		images = if icons ~= nil then nameOf(icons) else nil,
+		-- How wide Roblox sets a text of several characters, in ems: it may move two of them closer than each is wide.
+		wide = function(text: string): number
+			local now = TextSize.shown(MEASURED)
+			return (widthOf(`|{text}|`, font) - bars * (now / measured)) / now * shape.line
+		end,
 		advance = function(code: number, size: number): number?
 			if icons ~= nil and icons[code] ~= nil then
 				return size

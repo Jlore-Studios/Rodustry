@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- A character of a font as Roblox's objects, for both backends: a TextLabel, with a stroke for the font's border and a
+-- A character of a font, or a text of several, as Roblox's objects, for both backends: a TextLabel, with a stroke for the font's border and a
 -- second one behind it for its shadow. A character that is an image (an icon) has only its name here.
 local Backend = require("./Backend")
 local TextSize = require("../TextSize")
@@ -46,13 +46,13 @@ export type Letter = {
 -- The image a character is, for one of upstream's icons.
 function Letters.image(look: Backend.Look): string?
 	local images = look.font.face.images
-	return if images ~= nil then images(look.code) else nil
+	return if images ~= nil and look.text == nil then images(look.code) else nil
 end
 
 local function newText(look: Backend.Look): TextLabel
 	local label = Instance.new("TextLabel")
 	Letters.plain(label)
-	label.Text = Letters.of(look.code or 0)
+	label.Text = look.text or Letters.of(look.code or 0)
 	label.Font = look.font.face.font
 	label.TextWrapped = false
 	return label
@@ -85,6 +85,14 @@ function Letters.new(look: Backend.Look): Letter
 		letter.shadow, letter.object = shadow, shadow
 	end
 	return letter
+end
+
+-- Has the letter be another text.
+function Letters.say(letter: Letter, text: string)
+	letter.text.Text = text
+	if letter.shadow ~= nil then
+		letter.shadow.Text = text
+	end
 end
 
 -- How wide a character's border is in a box that is height pixels high.

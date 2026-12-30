@@ -36,6 +36,9 @@ export type Look = {
 	-- A glyph's: its character, and what its font's page notes (HostFonts): the face the host gave and how it's drawn.
 	code: number?,
 	font: any?,
+	-- Or several of its characters in place of code, a text that is one sprite, and the font's page. Only of a backend with setText.
+	text: string?,
+	page: any?,
 }
 
 -- A backend's own handle for a sprite.
@@ -53,6 +56,8 @@ export type Backend = {
 	setColor: (self: any, sprite: Sprite, red: number, green: number, blue: number, alpha: number) -> (),
 	-- Has a sprite of an image show another, where it is and as large and as colored as it is. False if it can't.
 	setLook: ((self: any, sprite: Sprite, look: Look) -> boolean)?,
+	-- Has a sprite of a text show another one.
+	setText: ((self: any, sprite: Sprite, text: string) -> ())?,
 	-- Whether it can show a look that runs.
 	runs: boolean?,
 	-- Whether it can show a look with a slice.

@@ -421,6 +421,12 @@ function ScreenBackend.setSize(self: ScreenBackend, sprite: ScreenSprite, width:
 	change(self, sprite)
 end
 
+function ScreenBackend.setText(_self: ScreenBackend, sprite: ScreenSprite, text: string)
+	if sprite.letter ~= nil then
+		Letters.say(sprite.letter, text)
+	end
+end
+
 function ScreenBackend.setPart(self: ScreenBackend, sprite: ScreenSprite, u: number, v: number, u2: number, v2: number)
 	local run = sprite.run
 	if run ~= nil then
