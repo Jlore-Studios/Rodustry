@@ -315,6 +315,18 @@ local function follow(self: any)
 	end
 end
 
+-- The dialog that lies over all others, whatever has the keyboard.
+local function topmost(): any
+	local children = Core.scene.root.children
+	for i = children.size, 1, -1 do
+		local one = children.items[i]
+		if one.visibleField and Obj.instanceOf(one, Dialog) then
+			return one
+		end
+	end
+	return nil
+end
+
 -- The map of the planets is the dearest dialog there is, and it always turns. So it has every frame only while the player turns it, it
 -- goes to a sector or something of it fades.
 local function turnPlanets(self: any, seconds: number)
@@ -336,7 +348,7 @@ local function turnPlanets(self: any, seconds: number)
 		was[n] = value
 	end
 	self.orbits = if moves then MAP_SETTLES else self.orbits - seconds
-	local under = Core.scene:getDialog() ~= dialog
+	local under = topmost() ~= dialog
 	self.panes:rest(dialog, if self.orbits > 0 then 0 elseif under then MAP_UNDER else MAP_RESTS)
 end
 
