@@ -10,16 +10,17 @@
 --
 --   scene:settled()    whether there is nothing left to do for the last scene
 --   scene:again()      does some more for it, and gives what to show
---   scene:next()       each frame of the screen ends with this. After IDLE of them that didn't show the scene, it lets go
---                      of all it has made: a client has 80 MB for all the meshes and images it can edit
+--   scene:next()       each frame of the screen ends with this. After scene.keeps of them that didn't show the scene (IDLE, unless who
+--                      shows it says more), it lets go of all it has made: a client has 80 MB for all the meshes and images it can edit
+--   scene:spare()      a world goes, and no more than IDLE frames count from here on
 --
--- A body's mesh is made once. It takes a while, a part of it each frame, and the body shows when all of it is there. One is
+-- A body's mesh is read and made once. That takes a while, a part of it each frame, and the body shows when all of it is there. One is
 -- made after another: while it can grow, a mesh takes 10 MB, however small it is, and then what it needs. The
 -- light is Globe's, a color to a tile: the frame itself lights nothing. Each frame works out some tiles anew, and only
 -- once the light or the camera has moved by as much as can be seen (TURNED). So the light may be some frames late.
 --
--- What lies on a planet are meshes too (Surface), if PlanetRenderer.marks has it come by name. The planet that is looked at is where
--- the ViewportFrame has its zero, so what goes around the sun with it stands still there, and a map that is turned moves its camera, the
+-- What lies on a planet are meshes too (Surface), if PlanetRenderer.marks has it come by name. The ViewportFrame goes with the
+-- planet that is looked at, so what goes around the sun with it stands still there, and a map that is turned moves its camera, the
 -- sky and nothing else. Nothing is told that is as it was. While the camera moves (MOVES) the light and the air follow later.
 --
 -- What it doesn't show as upstream has it: nothing glows (bloom), and an atmosphere lies over a moon that is before it.
@@ -60,13 +61,13 @@ local STUDS = 4
 local SKY = 1000
 -- An EditableMesh takes 20,000 triangles.
 local MOST_TRIANGLES = 9000
--- How many tiles to make before a frame gets to go by, and how many to light a frame.
-local TILES_AT_ONCE, LIT_AT_ONCE, LIT_MOVED = 250, 1500, 200
+-- How many triangles to make, of whatever bodies, before a frame gets to go by, and how many to light a frame.
+local TRIANGLES_AT_ONCE, LIT_AT_ONCE, LIT_MOVED = 1500, 1500, 200
 -- By how much of 255 a tile's color may be off, as the map stands and while the camera moves.
 local DIM, DIM_MOVED = 2, 10
 -- An atmosphere's image: its sides at least and at most, how many of the screen's pixels go to one of its own, and how
 -- many of its own are drawn a frame.
-local SMALL, LARGE, COARSE, AIR_AT_ONCE = 16, 128, 4, 1280
+local SMALL, LARGE, COARSE, AIR_AT_ONCE = 16, 128, 4, 640
 -- How many of them while the camera moves, and how many on a side are one in a new one's first picture.
 local AIR_MOVED, ROUGH = 320, 4
 -- By how much what lights a body changes before its tiles are lit anew: the ways to the light and of the body's axes are 1 long, and
@@ -81,7 +82,7 @@ local MOVES, STAYS = 2e-3, 6
 local STANDS, BODY_STANDS = 1e-4, 1e-3
 -- How many frames a body that isn't drawn keeps its mesh.
 local KEEP = 1200
--- How many frames all of them keep theirs when none is drawn.
+-- How many frames all of them keep theirs when none is drawn, if who shows them says nothing else (scene.keeps).
 local IDLE = 120
 
 -- The sides of the sky: the image, the way to it, the way up on it and the way across it. OpenGL's cube is mirrored for who is inside it. An
@@ -99,7 +100,8 @@ local SIDES = {
 type Piece = { mesh: EditableMesh, part: MeshPart?, model: Model?, colors: { [number]: number } }
 
 type Body = {
-	globe: Globe.Globe,
+	-- Nil until its tiles have been read, which takes some twenty frames.
+	globe: Globe.Globe?,
 	mesh: any,
 	pieces: { Piece },
 	-- By tile, from 1.
@@ -189,11 +191,17 @@ export type Scene = typeof(setmetatable(
 		-- What makes the meshes that are to be made, and whether they are being made.
 		queue: { () -> () },
 		building: boolean,
+		-- How many triangles were made since a frame went by.
+		made: number,
 		-- How many of them come before the bodies'.
 		early: number,
 		-- Whether it was shown in this frame of the screen, and how many it wasn't since.
 		used: boolean,
 		idle: number,
+		-- For how many it keeps its meshes.
+		keeps: number,
+		-- Whether a world went since it was shown, and it keeps them no longer than IDLE.
+		short: boolean,
 	},
 	Scene
 ))
@@ -246,9 +254,12 @@ function Scene.new(assets: Assets.Assets, pause: () -> ()): Scene
 		airs = 0,
 		queue = {},
 		building = false,
+		made = 0,
 		early = 0,
 		used = false,
 		idle = 0,
+		keeps = IDLE,
+		short = false,
 	}, Scene)
 	return self
 end
@@ -304,10 +315,11 @@ local function colorOf(packed: number): Color3
 end
 
 -- Makes a body's meshes, a few tiles a frame.
-local function build(self: Scene, body: Body)
-	local globe = body.globe
+local function build(self: Scene, body: Body, globe: Globe.Globe, finish: () -> ())
 	local positions, triangles, tiles = globe.positions, globe.triangles, globe.triangleTiles
-	local at, made, last = 1, 0, -1
+	local at, last = 1, -1
+	-- The colors that the tiles were made with.
+	local first = table.create(globe.count, -1)
 	while at <= #tiles do
 		local mesh = Solid.mesh()
 		local piece: Piece = { mesh = mesh, part = nil, model = nil, colors = {} }
@@ -328,14 +340,8 @@ local function build(self: Scene, body: Body)
 			local tile = tiles[at]
 			if tile ~= last then
 				last = tile
-				made += 1
-				if made % TILES_AT_ONCE == 0 then
-					self.pause()
-					if body.gone then
-						return
-					end
-				end
-				piece.colors[tile] = mesh:AddColor(colorOf(math.max(globe.told[tile + 1], 0)), 1)
+				first[tile + 1] = math.max(globe.told[tile + 1], 0)
+				piece.colors[tile] = mesh:AddColor(colorOf(first[tile + 1]), 1)
 				body.pieceOf[tile + 1] = piece
 			end
 			local color, n = piece.colors[tile], (at - 1) * 3
@@ -343,6 +349,14 @@ local function build(self: Scene, body: Body)
 			mesh:SetFaceColors(face, { color, color, color })
 			at += 1
 			count += 1
+			self.made += 1
+			if self.made >= TRIANGLES_AT_ONCE then
+				self.made = 0
+				self.pause()
+				if body.gone then
+					return
+				end
+			end
 		end
 		local solid = Solid.make(mesh, globe.reach * STUDS, function(): boolean
 			return body.gone
@@ -352,10 +366,14 @@ local function build(self: Scene, body: Body)
 		end
 		piece.mesh, piece.part, piece.model = solid.mesh, solid.part, solid.model
 	end
+	finish()
+	if body.gone then
+		return
+	end
 	-- What was lit since a tile's color was made.
 	for tile = 0, globe.count - 1 do
 		local piece = body.pieceOf[tile + 1]
-		if piece ~= nil and globe.told[tile + 1] >= 0 then
+		if piece ~= nil and globe.told[tile + 1] >= 0 and globe.told[tile + 1] ~= first[tile + 1] then
 			piece.mesh:SetColor(piece.colors[tile], colorOf(globe.told[tile + 1]))
 		end
 	end
@@ -365,6 +383,8 @@ end
 -- Makes the meshes that wait for it.
 local function work(self: Scene)
 	self.building = true
+	-- Until all that the frame wants is in it, for the small ones to be first.
+	self.pause()
 	while self.queue[1] ~= nil do
 		(table.remove(self.queue, 1) :: () -> ())()
 	end
@@ -401,6 +421,9 @@ end
 -- Works out the colors of some of a body's tiles, if what lights them isn't what it was.
 local function light(body: Body, shader: any, budget: number, moves: boolean): number
 	local uniforms, globe = shader.uniforms, body.globe
+	if globe == nil then
+		return 0
+	end
 	local same
 	if shader.name == "planet" then
 		-- Where the camera is matters by its way from the body, as the light does by the body's axes.
@@ -452,7 +475,7 @@ local function bodyOf(self: Scene, step: any): Body
 		return body
 	end
 	local new: Body = {
-		globe = Globe.of(step),
+		globe = nil,
 		mesh = step.mesh,
 		pieces = {},
 		pieceOf = {},
@@ -471,13 +494,30 @@ local function bodyOf(self: Scene, step: any): Body
 		shown = false,
 	}
 	self.bodies[step.vertices] = new
-	-- All of it once, so that it never shows without its colors.
-	light(new, step.shader, new.globe.count, false)
 	self:make(function()
 		if new.gone then
 			return
 		end
-		local ok, err = pcall(build :: any, self, new)
+		local function make()
+			local globe = Globe.of(step, function()
+				self.pause()
+				if new.gone then
+					error("gone")
+				end
+			end)
+			new.globe = globe
+			-- The frames light it as it is made (finish), and what they haven't got to by then is done here, so that it never shows without
+			-- its colors.
+			build(self, new, globe, function()
+				while light(new, step.shader, LIT_AT_ONCE, false) >= LIT_AT_ONCE do
+					self.pause()
+					if new.gone then
+						return
+					end
+				end
+			end)
+		end
+		local ok, err = pcall(make :: any)
 		if not ok and not new.gone then
 			warn(`Rodustry: a planet has no mesh: {err}`)
 		end
@@ -665,13 +705,14 @@ local function finish(self: Scene, view: Flat.View): Shown
 		if BODIES[shader.name] then
 			local body = bodyOf(self, step)
 			body.seen = self.count
-			budget -= light(body, shader, budget, moves)
+			budget -= if body.ready then light(body, shader, budget, moves) else light(body, shader, LIT_AT_ONCE, false)
 			self.whole = self.whole and body.ready and body.left <= 0
 			local m = uniforms.u_trans
-			if shader.name ~= "clouds" then
-				table.insert(view.balls, { x = m[13], y = m[14], z = m[15], radius = body.globe.radius })
+			local globe = body.globe
+			if globe ~= nil and shader.name ~= "clouds" then
+				table.insert(view.balls, { x = m[13], y = m[14], z = m[15], radius = globe.radius })
 			end
-			if body.ready then
+			if globe ~= nil and body.ready then
 				local px, py, pz = (m[13] - ox) * STUDS, (m[14] - oy) * STUDS, (m[15] - oz) * STUDS
 				local goes = not near(
 					body.placed,
@@ -692,7 +733,7 @@ local function finish(self: Scene, view: Flat.View): Shown
 				local at = if goes
 					then CFrame.new(px, py, pz, m[1], m[5], m[9], m[2], m[6], m[10], m[3], m[7], m[11])
 					else nil
-				local alpha = if shader.name == "clouds" then body.globe.alpha * uniforms.u_alpha else 1
+				local alpha = if shader.name == "clouds" then globe.alpha * uniforms.u_alpha else 1
 				for _, piece in body.pieces do
 					local part = piece.part :: MeshPart
 					if at ~= nil then
@@ -928,9 +969,24 @@ local function free(self: Scene)
 end
 
 function Scene.next(self: Scene)
+	if self.used and self.idle > 0 then
+		self.short = false
+	end
+	if self.used and self.idle > 0 then
+		self.short = false
+	end
 	self.idle = if self.used then 0 else self.idle + 1
 	self.used = false
-	if self.idle == IDLE then
+	if self.idle == (if self.short then math.min(IDLE, self.keeps) else self.keeps) then
+		free(self)
+	end
+end
+
+-- A world goes, and the next may need the memory: what is kept for longer than IDLE goes too.
+function Scene.spare(self: Scene)
+	self.short = true
+	if self.idle >= IDLE and self.idle < self.keeps then
+		self.idle = self.keeps
 		free(self)
 	end
 end

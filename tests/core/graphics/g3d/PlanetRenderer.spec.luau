@@ -31,6 +31,7 @@ local MeshBuilder = require("../../../../src/core/graphics/g3d/MeshBuilder")
 local MultiMesh = require("../../../../src/core/graphics/g3d/MultiMesh")
 local NoiseMesh = require("../../../../src/core/graphics/g3d/NoiseMesh")
 local PlanetGrid = require("../../../../src/core/graphics/g3d/PlanetGrid")
+local PlanetMarks = require("../../../../src/core/graphics/g3d/PlanetMarks")
 local PlanetParams = require("../../../../src/core/graphics/g3d/PlanetParams")
 local PlanetRenderer = require("../../../../src/core/graphics/g3d/PlanetRenderer")
 local Planets = require("../../../../src/core/content/Planets")
@@ -557,6 +558,90 @@ return keep({ Core, Vars, Time }, {
 				sameVec(params.camUp, scene.after[2], `{what}: camUp after`)
 				sameVec(params.camDir, scene.after[3], `{what}: camDir after`)
 			end
+		end, true)
+	end,
+
+	["what a host has come by name is what would have been drawn"] = function()
+		setup(function(planets, renderer)
+			local list = Core.batch
+			-- The corners of all that isn't a planet's or the grid's, in any order, and how many steps with names there were.
+			local function corners(scene: any, marks: boolean): ({ string }, number)
+				place(planets, scene.seconds, scene.globalTime)
+				Core.input.at[1], Core.input.at[2] = scene.mouse[1], scene.mouse[2]
+				Core.settings:put("atmosphere", scene.atmosphere)
+				local params = PlanetParams.new()
+				params.planet = Planets[scene.planet]
+				params.camPos = vec(scene.camPos)
+				params.zoom, params.uiAlpha = float(scene.zoom), float(scene.uiAlpha)
+				if scene.otherCamPos ~= nil then
+					params.otherCamPos, params.otherCamAlpha = vec(scene.otherCamPos), float(scene.otherCamAlpha)
+				end
+				params.drawUi, params.drawSkybox = scene.drawUi, scene.drawSkybox
+				params.alwaysDrawAtmosphere = scene.alwaysDrawAtmosphere
+				params.viewW, params.viewH = scene.view[1], scene.view[2]
+				if scene.acts then
+					params.renderer = interface(renderer, scene)
+				end
+				PlanetRenderer.marks = marks
+				list:begin()
+				local ok, err = pcall(renderer.render, renderer, params)
+				list:finish()
+				PlanetRenderer.marks = false
+				assert.truthy(ok, tostring(err))
+				local out, named = {}, 0
+				local function add(step: any)
+					if step.name ~= "mesh" or step.shader.name ~= "vertexbatch" then
+						return
+					end
+					local size, m = step.mesh.vertexSize, step.shader.uniforms.u_proj
+					for i = 0, step.vertexCount - 1 do
+						local at = i * size
+						local x, y, z =
+							buffer.readf32(step.vertices, at),
+							buffer.readf32(step.vertices, at + 4),
+							buffer.readf32(step.vertices, at + 8)
+						local shown = `{step.primitive}`
+						for row = 1, 4 do
+							shown ..= string.format(" %.3f", m[row] * x + m[row + 4] * y + m[row + 8] * z + m[row + 12])
+						end
+						for n = 0, 3 do
+							-- A color that was a float has lost the lowest bit of its alpha.
+							shown ..= ` {buffer.readu8(step.vertices, at + 12 + n) // 2}`
+						end
+						table.insert(out, shown)
+					end
+				end
+				for i = 0, list.count - 1 do
+					local step = list:source(i)
+					if step.name == "mesh" and step.shader.name == "marks" then
+						named += 1
+						for _, one in PlanetMarks.meshes(renderer, step) do
+							add(one)
+						end
+					else
+						add(step)
+					end
+				end
+				table.sort(out)
+				return out, named
+			end
+			-- One way after the other: a camera that looks straight down needs the direction of the scene before.
+			local before = {}
+			for i, scene in vectors.scenes do
+				before[i] = { corners(scene, false) }
+			end
+			local all = 0
+			for i, scene in vectors.scenes do
+				local plain, none = before[i][1] :: any, before[i][2]
+				local back, named = corners(scene, true)
+				assert.equal(none, 0)
+				all += named
+				assert.equal(#back, #plain, `scene {i - 1}: how many corners`)
+				for n, corner in plain do
+					assert.equal(back[n], corner, `scene {i - 1}`)
+				end
+			end
+			assert.truthy(all >= 2, `{all} steps with names`)
 		end, true)
 	end,
 

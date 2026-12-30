@@ -42,7 +42,7 @@ local CLEAR = 0.02
 -- By how much of the way to the camera one mesh is nearer than the one under it.
 local APART = 0.002
 -- How many blocks a mesh has more than are needed as it's made, and how many corners are made before a frame gets to go by.
-local SPARE, CORNERS_AT_ONCE = 24, 1500
+local SPARE, CORNERS_AT_ONCE = 24, 1000
 -- How wide a line of a pixel is, in pixels, and by how much of it that may be off.
 local LINE, OFF = 0.9, 0.12
 -- By how much of 255 a line's color may be off, and how many of its ends are told theirs in a frame, while the map is turned and as it stands.
@@ -153,6 +153,8 @@ export type Surface = typeof(setmetatable(
 		mesh: Grid?,
 		orbits: { [any]: Orbit },
 		count: number,
+		-- How many corners were made since a frame went by, of whatever meshes.
+		since: number,
 		whole: boolean,
 	},
 	Surface
@@ -281,6 +283,7 @@ function Surface.new(pause: () -> (), later: (run: () -> ()) -> ()): Surface
 		mesh = nil :: Grid?,
 		orbits = {},
 		count = 0,
+		since = 0,
 		whole = true,
 	}, Surface)
 end
@@ -304,12 +307,11 @@ local function making(self: Surface, holder: any, make: (rest: (corners: number)
 		if self.gone[holder] then
 			return
 		end
-		local since = 0
 		local ok, err = pcall(function()
 			make(function(corners: number)
-				since += corners
-				if since >= CORNERS_AT_ONCE then
-					since = 0
+				self.since += corners
+				if self.since >= CORNERS_AT_ONCE then
+					self.since = 0
 					self.pause()
 				end
 			end)
@@ -666,9 +668,9 @@ local function plan(self: Surface, renderer: any, marks: any)
 			dark.places[key] = function(): { number }
 				local from = PlanetMarks.shape(renderer, kind, sector, a, b)
 				local out = {}
-				local sides = #from // 9
+				local count = #from // 9
 				for corner = 0, 5 do
-					local n = (if corner < sides then corner else 0) * 9
+					local n = (if corner < count then corner else 0) * 9
 					for k = 1, 3 do
 						out[corner * 3 + k] = from[n + k] * darkScale
 					end

@@ -5,6 +5,7 @@
 -- These are counts, so they are the same on every machine.
 --
 --   local map = count.open(it, 1140, 520)      in a client that was loaded (tests/roblox/screens.luau)
+--   map.opening(90)                            the first frames, each with what was told and how long it took, if nothing was drawn before
 --   map.rest()                                 lets it come to rest, however many frames that takes
 --   map.frames("turned", 30)                   { told = what was told a frame, objects = how many heard of it a frame, most =
 --                                              the most told in one of them, by = the same by what was told }
@@ -27,6 +28,8 @@ local count = {}
 
 -- How long the port has drawn into the list, and the client shown it, in seconds.
 count.drawing, count.showing = 0, 0
+-- And how long what waits for a frame to go by, as the making of the meshes does, has run.
+count.making = 0
 -- Whether what lies on a planet comes by name (PlanetRenderer.marks), as it does in the game.
 count.marks = true
 
@@ -39,7 +42,11 @@ export type Map = {
 	draw: (kind: Kind) -> (),
 	rest: () -> number,
 	frames: (kind: Kind, frames: number) -> Told,
+	opening: (frames: number) -> { First },
 }
+
+-- One of the first frames: how long it took in Lune, for which the meshes' threads, the dialog and the scene are, and what was told.
+export type First = { made: number, drawn: number, shown: number, told: number, by: { [string]: number } }
 
 -- What was told since it was cleared, and by whom.
 local told: { [string]: number } = {}
@@ -206,6 +213,7 @@ function count.open(it: any, width: number, height: number): Map
 	local mouseX, mouseY = width / 2 + 40, height / 2 + 30
 	local frames = 0
 	local function draw(kind: Kind)
+		local start = os.clock()
 		for _, thread in waiting do
 			waiting = {}
 			local ok, err = coroutine.resume(thread)
@@ -252,6 +260,7 @@ function count.open(it: any, width: number, height: number): Map
 		dialog.hoveredField =
 			state.planet:getSector(dialog.planets.cam:getMouseRay(), dialog.planets.outlineRad * state.planet.radius)
 		local began = os.clock()
+		count.making += began - start
 		list:begin()
 		-- As roblox/client/init.client has it.
 		PlanetRenderer.marks = count.marks
@@ -275,6 +284,27 @@ function count.open(it: any, width: number, height: number): Map
 				turns += 1
 			until (turns > 60 and scene:settled() and #waiting == 0) or turns > 1000
 			return turns
+		end,
+		-- Before all else: the first frames of the map.
+		opening = function(much: number): { First }
+			local out = {}
+			for n = 1, much do
+				table.clear(told)
+				count.making, count.drawing, count.showing = 0, 0, 0
+				draw("standing")
+				local all = 0
+				for _, times in told do
+					all += times
+				end
+				out[n] = {
+					made = count.making,
+					drawn = count.drawing,
+					shown = count.showing,
+					told = all,
+					by = table.clone(told),
+				}
+			end
+			return out
 		end,
 		frames = function(kind: Kind, much: number): Told
 			local by: { [string]: number } = {}
