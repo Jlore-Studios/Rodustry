@@ -77,6 +77,9 @@ way. Everything else is `can't tell`, which isn't "the same". With five rounds, 
 one or two may be wrong by chance: one that nothing else goes with (`p99` alone, in one state) is worth a second run before anybody believes it. It says so if the two
 had another window or device.
 
+Tried under Lune on a busy container, five rounds a side: with a flag that changes nothing all 12 comparisons of two states said `can't tell`, though middles were
+up to 25% apart. With `view/Panes.KEEPS=false`, an interface that keeps nothing, the script of a small world was `worse`, 3.08 ms to 3.64, 18% in ms and in pulses.
+
 ## In Lune
 
 `MODE=campaign MENU=1 OWNERS=Ana ONLY=small,planets sh tools/play/run.sh tools/states/play.txt` plays the same states beside the client under Lune, to see that they can
