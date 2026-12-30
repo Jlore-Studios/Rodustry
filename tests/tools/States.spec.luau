@@ -11,11 +11,12 @@ local encode = require("../../tools/states/beside").encode
 
 -- A state's rounds, which have these frames in ms, with pulses of so many. Everything else goes by the frame.
 local function row(frames: { number }, pulse: number, variant: string?): Results.Row
-	local rounds = {}
+	local rounds, costs = {}, {}
 	for i, ms in frames do
+		costs[i] = { ms / 2, pulse }
 		rounds[i] = { 1000 / ms, ms, ms, ms, ms, ms, ms, ms, pulse, 100, 10, 1000 }
 	end
-	return { state = "small world", variant = variant or "a", first = { 1, 2, 3, 4 }, rounds = rounds }
+	return { state = "small world", variant = variant or "a", first = { 1, 2, 3, 4 }, rounds = rounds, costs = costs }
 end
 local function verdict(a: Results.Row, b: Results.Row): string
 	local all = Results.compare({ a }, { b })
@@ -71,6 +72,40 @@ return {
 		)
 		assert.equal(table.concat(round, " "), "96.618 10.35 20 60 4.2 4 4 1 2 10 2 100")
 	end,
+	["what a frame costs is told over the empty place, and held to another's"] = function()
+		local empty = row({ 16, 16 }, 2)
+		empty.state = "empty"
+		local own, other = row({ 30, 31, 32, 33 }, 2), row({ 22, 23, 24, 25 }, 2)
+		local text = Results.text({ about = { burn = 14 }, failed = {}, rows = { empty, own } }, encode)
+		assert.truthy(string.find(text, "| cost (burn 14) | over empty |", 1, true), text)
+		-- The middle of 15, 15.5, 16 and 16.5, and that less 8.
+		assert.truthy(string.find(text, "| 15.8 (15.4 to 16.1) | 7.8 |", 1, true), text)
+		local said = Results.compare({ own }, { other })
+		assert.equal({ said[#said].column, said[#said].verdict }, { "cost", "better" })
+		-- A result of before there was one.
+		other.costs = nil
+		assert.equal(#Results.compare({ own }, { other }), #Results.COMPARED - 1)
+		assert.truthy(#Results.text({ about = {}, failed = {}, rows = { other } }, encode) > 0)
+	end,
+	["late frames are said with when they came, the longest of them"] = function()
+		local slow, frames, scripts = {}, {}, {}
+		for i = 1, 100 do
+			frames[i], scripts[i] = 10, 4
+		end
+		frames[11], scripts[11], frames[21] = 80, 60, 26
+		Results.late(slow, 0, frames, scripts)
+		assert.equal(slow, { { 0, 0.1, 80, 60 }, { 0, 0.27, 26, 4 } })
+		for i = 1, 40 do
+			frames[i] = 30 + i
+		end
+		Results.late(slow, 1, frames, scripts)
+		assert.equal(#slow, 2 + Results.KEPT)
+		assert.equal(slow[3][3], 71 - Results.KEPT)
+		local one = row({ 10 }, 2)
+		one.slow = slow
+		local text = Results.text({ about = {}, failed = {}, rows = { one } }, encode)
+		assert.truthy(string.find(text, "| small world | 0 | 0.10 s: 80 (60), 0.27 s: 26 (4) |", 1, true), text)
+	end,
 	["a result comes back from a log that it was printed in"] = function()
 		local result: Results.Result = {
 			about = { label = "x", viewport = "911x416" },
@@ -115,10 +150,20 @@ return {
 		assert.truthy(count >= 5, `{count} paths`)
 		assert.equal(before.ReplicatedStorage.Rodustry["$path"], "../build/before/src")
 		assert.equal(before.StarterPlayer.StarterPlayerScripts.RodustryClient["$path"], "../build/before/roblox/client")
+		-- The place without the game is played before it begins.
+		assert.equal(own.ReplicatedFirst.RodustryFirst["$properties"].Enabled, false)
+		assert.equal(own.StarterPlayer.StarterPlayerScripts.RodustryClient["$properties"].Enabled, false)
 		-- What measures is the same for both.
 		for _, tree in { own, before } do
 			local states = tree.ReplicatedStorage.RodustryStates
-			for _, path in { states.States["$path"], states.Results["$path"], states.pulse["$path"] } do
+			for _, path in
+				{
+					states.States["$path"],
+					states.Results["$path"],
+					states.pulse["$path"],
+					tree.ServerScriptService.RodustryScenes["$path"],
+				}
+			do
 				assert.truthy(fs.isFile((string.gsub(path, "^%.%./", ""))), path)
 			end
 		end

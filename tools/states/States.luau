@@ -13,6 +13,10 @@
 --
 -- The rounds before all others, 0, is the first time that the game shows any of it: that is in `first`, and in no middle.
 --
+-- 60 frames a second hide what a frame costs below 16.7 ms. So there are rounds after the others in which nothing is done but to burn a fixed time in
+-- each frame, on top of it: the frame's length less that is what it costs, Roblox's part too. A client takes itself for slow then, as it is, so it
+-- has rounds of its own, and is in no other number.
+--
 -- With a flag, the rounds take turns: as it is, a, and with the flag's value, b, in the order a b b a, so that a computer that becomes slower
 -- does so for both. A flag is a text, "core/graphics/FloorRenderer.jumps=false": a module under Rodustry, or "client/Pace.BUDGET=0.008" for one of the
 -- client's own, a field of it, and true, false, nil or a number. It has to be a field that the game reads as it goes.
@@ -24,14 +28,25 @@ local Stats = game:GetService("Stats")
 local Results = require("./Results")
 
 local core = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core")
-local Core = require(core:WaitForChild("arc"):WaitForChild("Core")) :: any
-local Vars = require(core:WaitForChild("Vars")) :: any
+local Core: any, OwnedCampaign: any, Vars: any
 
 local States = {}
 
+-- The game's modules, which the state "empty" is without. Returns Core.
+function States.core(): any
+	if Core == nil then
+		Core = require(core:WaitForChild("arc"):WaitForChild("Core"))
+		OwnedCampaign = require(core:WaitForChild("net"):WaitForChild("OwnedCampaign"))
+		Vars = require(core:WaitForChild("Vars"))
+	end
+	return Core
+end
+
 -- What the groups have, in the order they are played.
-States.GROUPS = { "menu", "small", "flying", "planets", "research" }
+States.GROUPS = { "menu", "entering", "small", "flying", "planets", "research", "base", "fight", "sector" }
 States.ROUNDS, States.SECONDS = 5, 4
+-- The rounds that say what a frame costs, how long each burns, in seconds, and how long in each frame, in ms.
+States.COSTS, States.BURNS, States.BURN = 4, 3, 20
 -- How long opening and closing a dialog is timed, in seconds, with all that comes after it.
 States.OPENS = 1
 -- How long nothing is timed after the world came, and after the camera or a dialog moved, in seconds.
@@ -40,6 +55,8 @@ States.ARRIVES, States.RESTS = 4, 0.75
 States.PULSES = 8
 -- How far the camera flies, in tiles a second, and how much of the world's half its way goes around the middle.
 States.SPEED, States.AROUND = 24, 0.5
+-- And over a base how far from its core, in tiles.
+States.BASE = 15
 -- How long the world may take to come, or to be left, in seconds.
 States.PATIENCE = 90
 -- How long the game may take to load, in seconds.
@@ -57,6 +74,14 @@ export type Options = {
 	say: ((text: string) -> ())?,
 	-- os.clock, unless a test has its own.
 	clock: (() -> number)?,
+	-- How many rounds say what a frame costs, 0 for none, and how many ms are burned in each frame.
+	costs: number?,
+	burn: number?,
+	-- Lets so much time go by with work, in seconds, unless a test has its own.
+	burns: ((seconds: number) -> ())?,
+	-- Has the server set a scene, Scenes' "base", "fight", "clear" or "sector": returns once it stands. The states that need one can't be
+	-- played without it.
+	scene: ((name: string) -> ())?,
 }
 export type Run = { done: boolean, result: Results.Result, stop: () -> () }
 
@@ -95,6 +120,95 @@ local function stat(name: string): number
 	return if ok and type(value) == "number" then value else 0
 end
 
+local function burner(clock: () -> number): (seconds: number) -> ()
+	return function(seconds: number)
+		local till = clock() + seconds
+		repeat
+			local now = clock()
+		until now >= till
+	end
+end
+
+-- What frames cost that each had so much burned in them: the middle one's length without that, in ms.
+function States.cost(frames: { number }, burned: { number }): number
+	local own = table.create(#frames)
+	for i, ms in frames do
+		own[i] = ms - burned[i]
+	end
+	return (Results.spread(own))
+end
+
+local function none(): { cpu: number, gpu: number, draws: number, guis: number, instances: number }
+	return { cpu = 0, gpu = 0, draws = 0, guis = 0, instances = 0 }
+end
+local function add(sums: { cpu: number, gpu: number, draws: number, guis: number, instances: number })
+	-- Roblox has these in seconds.
+	sums.cpu += stat("RenderCPUFrameTime") * 1000
+	sums.gpu += stat("RenderGPUFrameTime") * 1000
+	sums.draws += stat("SceneDrawcallCount")
+	sums.guis += stat("UI2DDrawcallCount")
+	sums.instances += stat("InstanceCount")
+end
+
+-- The same place before the game's client runs: what Roblox and Studio cost by themselves. It has as many rounds as another state. `wait` lets a frame of
+-- Roblox's go by. Goes into the result as its first row.
+function States.empty(options: Options, wait: () -> ()): Results.Row
+	local clock = options.clock or os.clock
+	local burns = options.burns or burner(clock)
+	local row: Results.Row = { state = "empty", variant = "a", first = nil, rounds = {}, costs = {}, slow = {} }
+	local say: (text: string) -> () = options.say or function(_text) end
+	-- So many seconds of frames, with so much burned in each: how long they were, and how long of that burned.
+	local function frames(seconds: number, burn: number, each: (() -> ())?): ({ number }, { number })
+		local lengths, burned = {}, {}
+		wait()
+		local start = clock()
+		local from = start
+		repeat
+			local before = clock()
+			if burn > 0 then
+				burns(burn / 1000)
+			end
+			table.insert(burned, (clock() - before) * 1000)
+			wait()
+			local now = clock()
+			table.insert(lengths, (now - from) * 1000)
+			from = now
+			if each ~= nil then
+				each()
+			end
+		until from - start >= seconds
+		return lengths, burned
+	end
+	local function beat(): { number }
+		local out = {}
+		for i = 1, States.PULSES do
+			out[i] = options.pulse()
+			wait()
+		end
+		return out
+	end
+	say("empty")
+	frames(States.ARRIVES, 0)
+	for i = 0, options.rounds or States.ROUNDS do
+		local pulses, sums = beat(), none()
+		local lengths = frames(options.seconds or States.SECONDS, 0, function()
+			add(sums)
+		end)
+		table.move(beat(), 1, States.PULSES, #pulses + 1, pulses)
+		local numbers = Results.round(lengths, table.create(#lengths, 0), sums, pulses)
+		if i == 0 then
+			row.first = numbers
+		else
+			table.insert(row.rounds, numbers)
+		end
+	end
+	for _ = 1, options.costs or States.COSTS do
+		local pulse = Results.spread(beat())
+		table.insert(row.costs :: any, { States.cost(frames(States.BURNS, options.burn or States.BURN)), pulse })
+	end
+	return row
+end
+
 function States.start(options: Options): Run
 	local clock = options.clock or os.clock
 	local rounds, seconds = options.rounds or States.ROUNDS, options.seconds or States.SECONDS
@@ -106,14 +220,19 @@ function States.start(options: Options): Run
 		end
 	end
 	local flag = if options.flag ~= nil then States.flag(options.flag) else nil
-	local app = Core.app
+	local app = States.core().app
 	local result: Results.Result = { about = table.clone(options.about or {}), rows = {}, failed = {} }
 	local run: Run = { done = false, result = result, stop = nil :: any }
 
 	-- What the frames came to that are timed now. began: when the one that is under way did.
 	local recording = false
 	local frames: { number }, scripts: { number } = {}, {}
-	local sums = { cpu = 0, gpu = 0, draws = 0, guis = 0, instances = 0 }
+	local sums = none()
+	-- What is burned in each frame now, in seconds, and what was in those that are timed. costing: these rounds are for that.
+	local burns = options.burns or burner(clock)
+	local burning, costing = 0, false
+	local burned: { number } = {}
+	local lastBurned = 0
 	local began, script = 0, 0
 	local now = clock()
 
@@ -161,33 +280,70 @@ function States.start(options: Options): Run
 				return row
 			end
 		end
-		local row: Results.Row = { state = state, variant = variant, first = nil, rounds = {} }
+		local row: Results.Row = { state = state, variant = variant, first = nil, rounds = {}, costs = {}, slow = {} }
 		table.insert(result.rows, row)
 		return row
 	end
-	-- Times what goes on for so long. each hears how many seconds it is since the start, in each frame, the first one too.
-	local function time(state: string, length: number, each: ((at: number) -> ())?)
+	local function record(length: number, each: ((at: number) -> ())?, till: (() -> boolean)?): number
 		table.clear(frames)
 		table.clear(scripts)
-		sums = { cpu = 0, gpu = 0, draws = 0, guis = 0, instances = 0 }
-		local before = pulses
+		table.clear(burned)
+		sums = none()
 		recording = true
 		local start = now
+		local from = start
 		repeat
 			if each ~= nil then
 				each(now - start)
 			end
 			frame()
-		until now - start >= length
+			if till ~= nil then
+				from = now
+				if till() then
+					till = nil
+				elseif now - start > States.PATIENCE then
+					recording = false
+					error(`waited {States.PATIENCE} s`, 0)
+				end
+			end
+		until till == nil and now - from >= length
 		recording = false
+		return start
+	end
+	-- What was recorded is a round of a state.
+	local function keep(state: string)
+		local both = table.clone(pulses)
 		pulses = beat()
-		local both = table.clone(before)
 		table.move(pulses, 1, #pulses, #both + 1, both)
 		local row, numbers = rowOf(state), Results.round(frames, scripts, sums, both)
+		Results.late(row.slow :: any, round, frames, scripts)
 		if round == 0 then
 			row.first = numbers
 		else
 			table.insert(row.rounds, numbers)
+		end
+	end
+	-- Times what goes on for so long. each hears how many seconds it is since the start, in each frame, the first one too.
+	local function time(state: string, length: number, each: ((at: number) -> ())?)
+		if not costing then
+			record(length, each)
+			keep(state)
+			return
+		end
+		burning = (options.burn or States.BURN) / 1000
+		-- One without, so that the first has it from its beginning.
+		frame()
+		record(States.BURNS, each)
+		burning = 0
+		local cost = States.cost(frames, burned)
+		pulses = beat()
+		table.insert(rowOf(state).costs :: any, { cost, (Results.spread(pulses)) })
+	end
+	-- What happens once, and so many seconds after it is over, if its end can be told. No frame of it is like the next, so it has no cost.
+	local function passes(state: string, length: number, each: (at: number) -> (), till: (() -> boolean)?)
+		record(length, each, till)
+		if not costing then
+			keep(state)
 		end
 	end
 	local function once(what: () -> ()): (at: number) -> ()
@@ -257,16 +413,18 @@ function States.start(options: Options): Run
 		end
 		return Vars.world:width() / 2, Vars.world:height() / 2
 	end
+	local function join()
+		Vars.ui.join:connect("roblox", Vars.port)
+	end
+	local function stands(): boolean
+		return Vars.state:isGame() and not loads() and not Vars.renderer:isCutscene()
+	end
 	local function enter()
 		if not Vars.state:isGame() or loads() then
 			if Vars.state:isMenu() then
-				act(function()
-					Vars.ui.join:connect("roblox", Vars.port)
-				end)
+				act(join)
 			end
-			await("the world", function(): boolean
-				return Vars.state:isGame() and not loads() and not Vars.renderer:isCutscene()
-			end)
+			await("the world", stands)
 			pass(States.ARRIVES)
 		end
 		clear()
@@ -274,6 +432,74 @@ function States.start(options: Options): Run
 		point(3, Core.graphics:getHeight() / 2)
 		pass(States.RESTS)
 		pulses = beat()
+	end
+
+	local function leave()
+		clear()
+		if not Vars.state:isMenu() then
+			act(function()
+				Vars.ui.paused:runExitSave()
+			end)
+			await("the menu", function(): boolean
+				return Vars.state:isMenu() and not loads()
+			end)
+			pass(States.ARRIVES)
+		end
+		clear()
+		point(3, 3)
+		pass(States.RESTS)
+		pulses = beat()
+	end
+	-- Has the server set a scene, and waits until the client has all of it.
+	local function set(name: string)
+		local ask = options.scene or error("the server sets no scenes here", 0)
+		local done, why = false, nil :: any
+		-- It waits for the server, which this thread can't: the frames go on with it.
+		task.spawn(function()
+			local ok, thrown: any = pcall(ask, name)
+			done, why = true, if ok then nil else thrown
+		end)
+		await(`the server's "{name}"`, function(): boolean
+			return done
+		end)
+		if why ~= nil then
+			error(`the server's "{name}": {why}`, 0)
+		end
+		pass(States.ARRIVES)
+	end
+	-- States over what the server has put there, and without it again whatever comes of them.
+	local function over(name: string, states: () -> ())
+		enter()
+		set(name)
+		look(home())
+		pass(States.RESTS)
+		pulses = beat()
+		local ok, why: any = pcall(states)
+		set("clear")
+		if not ok then
+			error(why, 0)
+		end
+	end
+	-- A flight in a circle, in tiles.
+	local function around(x: number, y: number, reach: number): (at: number) -> ()
+		return function(at: number)
+			local turn = at * States.SPEED / reach
+			look(x + reach * math.sin(turn), y + reach * math.cos(turn))
+		end
+	end
+	-- To another sector, as from the map of the planets.
+	local function go(name: string): () -> ()
+		return function()
+			local preset = Vars.content:sector(name) or error(`no sector "{name}"`, 0)
+			local asks = OwnedCampaign.ask or error("only a campaign's owner goes to another sector", 0)
+			asks({ type = "playSector", sector = preset.sector })
+		end
+	end
+	local function on(name: string): () -> boolean
+		return function(): boolean
+			local sector = Vars.state.rules.sector
+			return stands() and sector ~= nil and sector.preset ~= nil and sector.preset.name == name
+		end
 	end
 
 	-- What a dialog has to say, for whoever reads why something couldn't be played.
@@ -293,7 +519,7 @@ function States.start(options: Options): Run
 	-- A dialog that is opened, stands, is dragged and zoomed, and closed.
 	local function dialog(name: string, drags: string, it: any)
 		enter()
-		time(
+		passes(
 			`{name} opens`,
 			States.OPENS,
 			once(function()
@@ -320,15 +546,21 @@ function States.start(options: Options): Run
 		pass(States.RESTS)
 		-- Six turns of the wheel out and six in.
 		local turns = 0
+		local function turn()
+			wheel(if turns % 12 < 6 then 1 else -1)
+			turns += 1
+		end
 		time(`{name} zoomed`, seconds, function(at: number)
-			local wants = math.min(11, math.floor(at / seconds * 12))
+			local wants = math.floor(at / seconds * 12)
 			while turns <= wants do
-				wheel(if turns < 6 then 1 else -1)
-				turns += 1
+				turn()
 			end
 		end)
+		while turns % 12 ~= 0 do
+			turn()
+		end
 		pass(States.RESTS)
-		time(
+		passes(
 			`{name} closes`,
 			States.OPENS,
 			once(function()
@@ -341,21 +573,15 @@ function States.start(options: Options): Run
 	local opening: any = nil
 	local plays: { [string]: () -> () } = {
 		menu = function()
-			clear()
-			if not Vars.state:isMenu() then
-				act(function()
-					Vars.ui.paused:runExitSave()
-				end)
-				await("the menu", function(): boolean
-					return Vars.state:isMenu() and not loads()
-				end)
-				pass(States.ARRIVES)
-			end
-			clear()
-			point(3, 3)
-			pass(States.RESTS)
-			pulses = beat()
+			leave()
 			time("menu", seconds)
+		end,
+		entering = function()
+			if costing then
+				return
+			end
+			leave()
+			passes("a world entered", States.ARRIVES, once(join), stands)
 		end,
 		small = function()
 			enter()
@@ -363,15 +589,39 @@ function States.start(options: Options): Run
 		end,
 		flying = function()
 			enter()
-			local wide, high = Vars.world:width(), Vars.world:height()
-			local reach = math.min(wide, high) / 2 * States.AROUND
-			local function fly(at: number)
-				local turn = at * States.SPEED / reach
-				look(wide / 2 + reach * math.sin(turn), high / 2 + reach * math.cos(turn))
-			end
+			local wide, high = Vars.world:width() / 2, Vars.world:height() / 2
+			local fly = around(wide, high, math.min(wide, high) * States.AROUND)
 			fly(0)
 			pass(States.RESTS)
 			time("flying", seconds, fly)
+		end,
+		base = function()
+			over("base", function()
+				time("a base of 2,000", seconds)
+				local x, y = home()
+				local fly = around(x, y, States.BASE)
+				fly(0)
+				pass(States.RESTS)
+				time("flying over a base", seconds, fly)
+			end)
+		end,
+		fight = function()
+			over("fight", function()
+				time("300 units fight", seconds)
+			end)
+		end,
+		sector = function()
+			if costing then
+				return
+			end
+			enter()
+			set("sector")
+			local from = Vars.state.rules.sector.preset.name
+			pulses = beat()
+			passes("another sector", States.ARRIVES, once(go("frozenForest")), on("frozenForest"))
+			act(go(from))
+			await("the first sector", on(from))
+			pass(States.ARRIVES)
 		end,
 		planets = function()
 			dialog("planets", "turned", Vars.ui.planet)
@@ -401,9 +651,11 @@ function States.start(options: Options): Run
 		local detached = Core.settings:getBool("detach-camera")
 		pass(States.ARRIVES)
 		local order = if flag ~= nil then { "a", "b", "b", "a" } else { "a" }
-		local count = if flag ~= nil then rounds * 2 else rounds
+		local costs = options.costs or States.COSTS
+		local timed = if flag ~= nil then rounds * 2 else rounds
+		local count = timed + (if flag ~= nil then costs * 2 else costs)
 		for i = 0, count do
-			round = i
+			round, costing = i, i > timed
 			variant = if i == 0 then "a" else order[(i - 1) % #order + 1]
 			if flag ~= nil then
 				local value = if variant == "b" then flag.after else flag.before
@@ -418,7 +670,7 @@ function States.start(options: Options): Run
 				say(`round {i} of {count}{if flag ~= nil then `, {variant}` else ""}: {name}`)
 				local ok, why: any = pcall(plays[name] :: any)
 				if not ok then
-					recording = false
+					recording, burning = false, 0
 					Core.input:release()
 					table.insert(result.failed, `{name}, round {i}: {why}`)
 				end
@@ -475,14 +727,14 @@ function States.start(options: Options): Run
 		if recording then
 			table.insert(frames, (now - began) * 1000)
 			table.insert(scripts, script)
-			-- Roblox has these in seconds.
-			sums.cpu += stat("RenderCPUFrameTime") * 1000
-			sums.gpu += stat("RenderGPUFrameTime") * 1000
-			sums.draws += stat("SceneDrawcallCount")
-			sums.guis += stat("UI2DDrawcallCount")
-			sums.instances += stat("InstanceCount")
+			table.insert(burned, lastBurned)
+			add(sums)
 		end
-		began, script = now, 0
+		began, script, lastBurned = now, 0, 0
+		if burning > 0 then
+			burns(burning)
+			lastBurned = (clock() - now) * 1000
+		end
 		local ok, why = count(coroutine.resume, thread)
 		if not ok then
 			table.insert(result.failed, tostring(why))
