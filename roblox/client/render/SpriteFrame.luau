@@ -4445,6 +4445,28 @@ function SpriteFrame.release(self: SpriteFrame, most: number): number
 	return most
 end
 
+-- Destroys at most so many of the sprites that the last frame didn't show, but leaves some for the next one. Gives how many more it could have: above 0 it is
+-- done. For a host that shows it seldom: without this they go once so many frames were shown (keep).
+function SpriteFrame.trim(self: SpriteFrame, most: number, leaves: number): number
+	local backend, waiting = self.backend, -leaves
+	for _, pool in self.order do
+		waiting += #pool.slots - pool.used
+	end
+	for _, pool in self.order do
+		local slots = pool.slots
+		while waiting > 0 and #slots > pool.used do
+			if most <= 0 then
+				return 0
+			end
+			backend:destroy((table.remove(slots) :: Slot).sprite)
+			self.made -= 1
+			most -= 1
+			waiting -= 1
+		end
+	end
+	return most
+end
+
 -- Destroys every sprite. spares: others will be made soon (Backend.spare).
 function SpriteFrame.destroy(self: SpriteFrame, spares: boolean?)
 	local backend = self.backend
