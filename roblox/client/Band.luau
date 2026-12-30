@@ -298,12 +298,12 @@ function Band.blocks(): (number, number, number)
 	end
 	stack:localToStageCoordinates(at:set(0, 0))
 	local left, top = at.x, at.y + stack:getHeight()
-	local full = top
+	local whole = top
 	if box.visibleField then
 		box:localToStageCoordinates(at:set(0, 0))
-		full = math.max(top, at.y + box:getHeight() + EDGE * Scl.scl(1))
+		whole = math.max(top, at.y + box:getHeight() + EDGE * Scl.scl(1))
 	end
-	return left, top, full
+	return left, top, whole
 end
 
 -- What lies at the top and could be over the map where it is beside the blocks: how low the lowest of it goes, from the window's bottom.

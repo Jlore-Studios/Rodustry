@@ -37,9 +37,10 @@ local places: { [any]: { up: number, left: number } } = setmetatable({} :: any, 
 -- What stands there in this frame, from the lowest.
 local standing: { any } = {}
 
+-- What came last is the lowest: a schematic's controls lie under the hints that fade away as they come, and don't move once those are gone.
 local function gather(group: any)
 	local children = group.children
-	for i = 0, children.size - 1 do
+	for i = children.size - 1, 0, -1 do
 		local child = children:get(i)
 		if not child.visibleField or not child.fillParent or not Obj.instanceOf(child, Table) then
 			continue
@@ -67,6 +68,9 @@ end
 -- How high the chat's lines go that are read now, and how far to the right, as ChatFragment.draw has them.
 local function chat(): (number, number)
 	local fragment, scene = Vars.ui.chatfrag, Core.scene
+	if not fragment.visibleField then
+		return 0, 0
+	end
 	local high, i = 0, 0
 	while
 		i < fragment.messages.size - fragment.scrollPos
