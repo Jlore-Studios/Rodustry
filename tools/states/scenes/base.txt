@@ -1,7 +1,7 @@
 -- For lune run tools/states, with MODE=towerDefense: a base of 560 buildings around the core.
 local counter = load("tools/states/counter")
 counter.settle()
-print("put " .. server([[
+local put = server([[
 local rules = Vars.state.rules
 rules.waveTimer, rules.canGameOver = false, false
 Call.setRules(rules)
@@ -13,7 +13,7 @@ for ring = 4, 40 do
 		for x = -ring, ring do
 			if put < 560 and math.max(math.abs(x), math.abs(y)) == ring then
 				local tile = Vars.world:tile(core.tile.x + x, core.tile.y + y)
-				if tile ~= nil and tile:block() == module("content/Blocks").air and not tile:floor().isDeep then
+				if tile ~= nil and tile:block() == module("content/Blocks").air and not tile:floor():isDeep() then
 					put += 1
 					tile:setNet(Vars.content:block(NAMES[(x * 3 + y * 5) % #NAMES + 1]), Team.sharded, 0)
 				end
@@ -22,7 +22,8 @@ for ring = 4, 40 do
 	end
 end
 return put
-]]))
+]])
+assert(put == "560", put)
 play(240)
 local core = Vars.player.team:core()
 look(core.tile.x, core.tile.y)

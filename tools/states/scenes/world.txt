@@ -10,9 +10,11 @@ local function whole(name, count, run)
 	play(count)
 	counter.ends(name, true)
 end
+-- The maps' previews are made in the menu's first seconds.
+play(300)
 counter.ends("loading", true)
 counter.settle()
-play(120)
+play(60)
 state("menu", 60)
 whole("joining", 240, function() Vars.ui.join:connect("roblox", Vars.port) end)
 local function clear()
@@ -29,6 +31,12 @@ look(x, y)
 move(3, 300)
 play(120)
 state("small world", 120)
+-- What a menu over the whole screen leaves of the world behind it.
+Vars.ui.paused:show()
+play(60)
+state("a world behind a menu", 60)
+Vars.ui.paused:hide()
+play(60)
 
 local wide, high = Vars.world:width(), Vars.world:height()
 local reach = math.min(wide, high) / 4
