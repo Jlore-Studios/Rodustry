@@ -2,12 +2,15 @@
 -- Rodustry: original file (GPL-3.0).
 -- What isn't done while a dialog is open: the world behind it is drawn less often (roblox/client/Behind), and the database acts and
 -- draws the icons in view alone, and makes them as it fades in.
+local Actions = require("../../src/core/arc/scene/actions/Actions") :: any
 local assert = require("../assert")
 local BaseDialog = require("../../src/core/ui/dialogs/BaseDialog") :: any
 local clients = require("./clients")
 local Core = require("../../src/core/arc/Core") :: any
 local FarUnits = require("../../src/view/FarUnits") :: any
 local FileSystem = require("../../src/core/java/FileSystem") :: any
+local Fx = require("../../src/core/content/Fx") :: any
+local Groups = require("../../src/core/gen/Groups") :: any
 local Group = require("../../src/core/arc/scene/Group") :: any
 local Image = require("../../src/core/arc/scene/ui/Image") :: any
 local ingame = require("./ingame")
@@ -32,7 +35,7 @@ local function each(element: any, run: (any) -> ())
 end
 
 return keep({ Core, FarUnits, FileSystem, Renderer, Time, UI, Vars }, {
-	["the world is drawn less often behind a dialog, and as often as ever without one"] = ingame(
+	["the world is drawn twice a second behind a dialog, and as often as ever without one"] = ingame(
 		function(shown: clients.Shown)
 			local drawn, ticks = 0, 0
 			local draw = Renderer.draw
@@ -54,17 +57,18 @@ return keep({ Core, FarUnits, FileSystem, Renderer, Time, UI, Vars }, {
 				-- It fades in.
 				shown.frame(30)
 				ticks = 0
-				assert.equal(draws(64), 8, name)
+				assert.equal(draws(60), 2, name)
 				-- What fades by the time has all of it.
-				assert.near(ticks, 64, 1e-6)
-				-- A press is seen at once.
+				assert.near(ticks, 60, 1e-6)
+				-- A press is the dialog's.
 				shown.frame(3)
 				shown.player.uis.InputBegan:fire(players.event("Keyboard", "Semicolon"), false)
-				assert.equal(draws(1), 1)
+				assert.truthy(draws(8) <= 1, name)
 				shown.player.uis.InputEnded:fire(players.event("Keyboard", "Semicolon"), false)
 				shown.frame(4)
 				Vars.ui[name]:hide()
-				assert.truthy(draws(2) >= 1, `{name} goes`)
+				-- Nothing of the world waits once it goes.
+				assert.equal(draws(1), 1, `{name} goes`)
 				shown.frame(30)
 				assert.equal(draws(64), 32, `after {name}`)
 			end
@@ -89,10 +93,209 @@ return keep({ Core, FarUnits, FileSystem, Renderer, Time, UI, Vars }, {
 			shown.frame(30)
 			assert.equal(draws(60), 2)
 			dark:hide()
-			shown.frame(30)
+			-- Every ten seconds the floor is looked through again, for which the world is drawn in four frames in a row. That is over by then.
+			shown.frame(80)
 			assert.equal(draws(64), 32)
 		end
 	),
+
+	["what is in the world stands still behind a dialog, without effects, and is back as it goes"] = ingame(
+		function(shown: clients.Shown)
+			local moved = 0
+			local bulk = shown.player.world.workspace.BulkMoveTo
+			shown.player.world.workspace.BulkMoveTo = function(...: any)
+				moved += 1
+				bulk(...)
+			end
+			local position = Core.camera.position
+			local effects = 0
+			local render = Fx.coreBurn.render
+			Fx.coreBurn.render = function(...: any): any
+				effects += 1
+				return render(...)
+			end
+			local looks = 0
+			local rig = shown.player.world.load("roblox/client/render/CameraRig")
+			local look = rig.look
+			rig.look = function(...: any)
+				looks += 1
+				look(...)
+			end
+			local function goes()
+				moved, effects, looks = 0, 0, 0
+				Fx.coreBurn:at(position.x, position.y)
+				-- The camera goes on, as with a unit that drifts.
+				for _ = 1, 28 do
+					position.x += 3
+					shown.frame(1)
+				end
+			end
+			goes()
+			assert.truthy(moved > 0 and effects > 0 and looks == 28, `{moved} {effects} {looks}`)
+			Vars.ui.paused:show()
+			shown.frame(10)
+			goes()
+			-- One picture may be due meanwhile.
+			assert.equal(effects, 0)
+			assert.truthy(moved <= 1 and looks <= 1, `{moved} {looks}`)
+			-- Another picture a while later, and it stands again.
+			goes()
+			assert.equal(effects, 0)
+			assert.truthy(moved <= 1 and looks <= 1, `{moved} {looks}`)
+			Fx.coreBurn:at(position.x, position.y)
+			Vars.ui.paused:hide()
+			effects, looks = 0, 0
+			shown.frame(1)
+			assert.truthy(effects > 0 and looks == 1, `{effects} {looks}`)
+			Fx.coreBurn.render, rig.look = render, look
+		end
+	),
+
+	["what lies behind a dialog waits, and a dialog behind another one isn't seen"] = ingame(
+		function(shown: clients.Shown)
+			local hud = Core.scene.panes
+			local function pane(element: any): any
+				return hud:find(element)
+			end
+			local minimap = Core.scene.root:find("minimap")
+			local acts = 0
+			local act = minimap.act
+			minimap.act = function(self: any, delta: number)
+				acts += 1
+				act(self, delta)
+			end
+			-- What moves there all the time.
+			minimap:addAction(Actions.forever(Actions.rotateBy(360, 1)))
+			shown.frame(30)
+			assert.truthy(acts >= 28, tostring(acts))
+			local before = pictures.of(shown.player)
+			Vars.ui.paused:show()
+			shown.frame(30)
+			acts = 0
+			shown.frame(60)
+			assert.truthy(acts >= 1 and acts <= 3, `{acts} in a second`)
+
+			local paused, settings = Vars.ui.paused, Vars.ui.settings
+			local alone = pictures.of(shown.player)
+			settings:show()
+			shown.frame(4)
+			local own = pane(paused).view
+			assert.equal(own.backend.seen, true, "while the other fades in")
+			shown.frame(30)
+			assert.equal(own.backend.seen, false)
+			assert.equal(pane(settings).view.backend.seen, true)
+			-- Only its black is there.
+			local through = 0
+			for _, object in clients.interface(shown.player) do
+				if object.ClassName == "TextLabel" and object.Text == "Menu" then
+					through += 1
+				end
+			end
+			assert.equal(through, 0)
+			settings:hide()
+			shown.frame(1)
+			assert.equal(pane(paused).view, own)
+			assert.equal(own.backend.seen, true, "as the other goes")
+			shown.frame(30)
+			assert.equal(pictures.differs(pictures.of(shown.player), alone), {})
+			paused:hide()
+			acts = 0
+			shown.frame(1)
+			assert.equal(acts, 1)
+			minimap:clearActions()
+			minimap.act = act
+			minimap.rotation = 0
+			assert.truthy(#before > 0)
+		end
+	),
+
+	["a loading screen under a notice goes in the half second that it takes without one"] = ingame(
+		function(shown: clients.Shown)
+			local ui = Vars.ui
+			-- How many frames it takes to be gone.
+			local function goes(notice: boolean): number
+				ui.loadfrag:show()
+				shown.frame(10)
+				assert.equal(ui.loadfrag:shown(), true)
+				if notice then
+					ui:showInfo("It didn't come")
+					shown.frame(20)
+				end
+				ui.loadfrag:hide()
+				if notice then
+					Core.scene:getDialog():toFront()
+				end
+				local frames = 0
+				while ui.loadfrag:shown() and frames < 200 do
+					shown.frame(1)
+					frames += 1
+				end
+				return frames
+			end
+			local alone = goes(false)
+			assert.truthy(alone >= 28 and alone <= 34, tostring(alone))
+			assert.near(goes(true), alone, 2)
+			-- And nothing of it is left on the screen.
+			local loading = 0
+			shown.frame(2)
+			for _, object in clients.interface(shown.player) do
+				loading += if object.ClassName == "TextLabel" and object.Text == "Loading..." then 1 else 0
+			end
+			assert.equal(loading, 0)
+			Core.scene:getDialog():hide()
+			shown.frame(30)
+		end
+	),
+
+	["a dialog fades in though the frame that made it was long"] = ingame(function(shown: clients.Shown)
+		local paused = Vars.ui.paused
+		paused:show()
+		-- It has its action from here on.
+		shown.frame(1)
+		local seen = {}
+		for i = 1, 4 do
+			shown.frame(1, 1 / 5)
+			seen[i] = paused.color.a
+		end
+		assert.truthy(seen[1] > 0 and seen[1] < 0.6, `{seen[1]}`)
+		assert.truthy(seen[2] > seen[1] and seen[2] < 1, `{seen[2]}`)
+		assert.equal(seen[4], 1)
+		paused:hide()
+		shown.frame(1, 1 / 5)
+		assert.truthy(paused.color.a > 0.4, `{paused.color.a}`)
+		shown.frame(4, 1 / 5)
+		assert.equal(paused:isShown(), false)
+	end),
+
+	["a world that is paused and one's own isn't drawn again behind a dialog"] = ingame(function(shown: clients.Shown)
+		local drawn = 0
+		local draw = Renderer.draw
+		Renderer.draw = function(self: any)
+			drawn += 1
+			draw(self)
+		end
+		Vars.ui.paused:show()
+		shown.frame(30)
+		local is, size = Vars.state.isPaused, Groups.player.size
+		Vars.state.isPaused = function(): boolean
+			return true
+		end
+		shown.frame(40)
+		drawn = 0
+		shown.frame(120)
+		assert.equal(drawn, 0)
+		-- Somebody else may do something in it.
+		Groups.player.size = function(): number
+			return 2
+		end
+		shown.frame(120)
+		assert.equal(drawn, 4)
+		Vars.state.isPaused, Groups.player.size = is, size
+		Vars.ui.paused:hide()
+		drawn = 0
+		shown.frame(1)
+		assert.equal(drawn, 1)
+	end),
 
 	["the database shows the same with all of its icons acted and drawn"] = ingame(function(shown: clients.Shown)
 		local database = Vars.ui.database
