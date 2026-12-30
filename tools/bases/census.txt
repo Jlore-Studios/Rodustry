@@ -202,10 +202,18 @@ if board ~= nil then
 		boards += #group.members
 	end
 end
+-- Those in a line are one part (BoardLines).
+local parts, shown = boards, (frame.boards :: any).lines
+if shown ~= nil then
+	parts = 0
+	for _, known in shown.known do
+		parts += #known.out.members
+	end
+end
 local plated = 0
 for _, kept in frame.kept do
 	if kept.standing ~= nil and kept.standing.picture ~= nil and kept.seen == frame.frame then
 		plated += 1
 	end
 end
-print(`on the screen: {single} sprites of a pool, {standing} of chunks, {boards} belts, {plated} chunks as an image`)
+print(`on the screen: {single} sprites of a pool, {standing} of chunks, {boards} belts as {parts} parts, {plated} chunks as an image`)

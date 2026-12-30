@@ -135,9 +135,14 @@ image goes in the same frame and the sprites are back. The images are content th
 more are seen; the canvases are the floor's. In script it costs and saves nothing that `tools/frame/pair.sh` can tell: 0.993 of the time in a flight over sector 27 (one run of 170 frames),
 within the 1 or 2 % that the tool is good to. The scene `stands` of `tools/sight` holds the images to upstream's picture, in the frame right after a change too.
 
+**`lane/fast-bases-02-belts`** (`roblox/client/render/BoardLines.luau`, `WorldView.LINES`): belts that lie in a line, up to 16, are one part once they have stood for 20 frames, which shows
+as much as it needs of an image with the belt's picture 16 times in a row. The factory's 1,745 belts are 719 parts, and the whole screen 4,043 sprites. A belt that goes or turns takes its line away in the
+same frame. All belts turn to their next picture some times a second, and then every part of the old one goes and every one of the new comes: 1,211 parts moved a
+frame, from 2,826 (`MODE=factory sh tools/frame/pair.sh build/before tools/bases/overbelts.txt`, a camera that stands at a zoom of 0.5).
+
 What is left on the screen, the largest first:
 
-1. Items on belts: some 2,900 of a factory's sprites, and the belts themselves 1,745. All of them move, or are held up and stand still.
+1. Items on belts: some 2,900 of a factory's sprites. Most of them move.
 2. Power lines: 3 sprites each, two of them the ends, which hardly show from far above.
 3. Buildings that are drawn anew in each frame though they look the same: the bases of drills, crafters and turrets, bridges' ends. About 480 on layer 30 in sector 27
    and 280 in the factory, and 350 of turrets at rest. An image of those needs the renderer to know that they are still.

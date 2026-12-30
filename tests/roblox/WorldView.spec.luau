@@ -9,6 +9,7 @@ local keep = require("../keep")
 local meshes = require("./meshes")
 local pixels = require("./pixels")
 local roblox: any = require("@lune/roblox")
+local Board = require("../../src/view/Board")
 local Assets = require("../../roblox/client/render/Assets")
 local Blocks = require("../../src/core/content/Blocks") :: any
 local BlockRenderer = require("../../src/core/graphics/BlockRenderer") :: any
@@ -1679,6 +1680,52 @@ local tests = {
 			WorldView.PLATES = false
 			frames(1)
 			assert.equal({ walls(), floors(shown) }, { all - 1, floor }, "and all of them where it no longer does")
+		end)
+	end,
+
+	["belts in a line are one part where a host says so, and are seen where they were"] = function()
+		with(true, nil, function(shown)
+			local WorldView = shown.host.load("roblox/client/render/WorldView")
+			shown.service.stays = true
+			-- As the stage has it.
+			shown.busy.list.board = Board.new()
+			-- The tiles of the belt that goes up beside the drills that parts show, and how many parts that takes.
+			local function belts(): ({ [number]: boolean }, number)
+				local tiles, count = {}, 0
+				for _, part in shown.parts() do
+					local x, y = Space.toWorld(part.CFrame.X, part.CFrame.Z)
+					if part.CFrame.Y < -5000 or math.abs(x - 128) > 1 then
+						continue
+					end
+					local long = part.Size.X / Space.STUDS_PER_UNIT / 8
+					local decal = part:FindFirstChildOfClass("Decal")
+					local lined = decal ~= nil and math.abs(decal.UVScale.X * 16 - long) < 1e-3
+					if lined or string.find(textureOf(part), "conveyor", 1, true) ~= nil then
+						count += 1
+						-- It is turned: its length is up.
+						for n = 0, (if lined then math.round(long) else 1) - 1 do
+							tiles[math.round((y - (if lined then long - 1 else 0) * 4) / 8) + n] = true
+						end
+					end
+				end
+				return tiles, count
+			end
+			for _ = 1, 60 do
+				shown.frame(240, 260)
+			end
+			local before, many = belts()
+			assert.truthy(many > 10, tostring(many))
+			shown.view:hide(shown.busy.list)
+
+			WorldView.LINES = true
+			shown.view = WorldView.new(shown.assets, shown.folder)
+			shown.folder:FindFirstChild("Sprites"):Destroy()
+			for _ = 1, 60 do
+				shown.frame(240, 260)
+			end
+			local after, few = belts()
+			assert.equal(after, before)
+			assert.truthy(few < many / 3, `{few} parts, {many} before`)
 		end)
 	end,
 

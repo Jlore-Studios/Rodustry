@@ -228,6 +228,8 @@ WorldView.comes = 400
 WorldView.bursts = 200
 -- Walls, routers and what else only changes when something happens to it are an image a chunk.
 WorldView.PLATES = true
+-- And belts in a line are one part.
+WorldView.LINES = true
 -- A crowd that is too large for it has each unit as one sprite, and a little off (src/view/Rough).
 Wholes.on = true
 -- Units that nothing announced, in a view that stands still.

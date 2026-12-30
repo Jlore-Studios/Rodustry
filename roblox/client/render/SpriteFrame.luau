@@ -201,7 +201,17 @@ export type Sheets = {
 
 -- BoardParts.luau's side of this.
 export type Boards = {
-	see: (self: any, step: any, level: number) -> (),
+	-- The box is what is seen, and pixels how many of the screen's go to a unit.
+	see: (
+		self: any,
+		step: any,
+		level: number,
+		left: number?,
+		bottom: number?,
+		right: number?,
+		top: number?,
+		pixels: number?
+	) -> (),
 	finish: (self: any) -> (),
 	destroy: (self: any) -> (),
 }
@@ -2202,7 +2212,7 @@ local function step(
 	elseif source.name == "board" then
 		if self.boards ~= nil then
 			self.runLayer = nil
-			self.boards:see(source, levelsFor(self):over(nil, source))
+			self.boards:see(source, levelsFor(self):over(nil, source), left, bottom, right, top, pixels)
 		end
 	elseif source.name == "lightEnd" then
 		ambient(self, source.ambient, left, bottom, right, top)

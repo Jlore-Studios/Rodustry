@@ -55,7 +55,7 @@ for _, name in names do
 	local began = os.clock()
 	local eye = Eye.new(options)
 	-- The most that sheets showed in one look: a scene is worth little for what it never has.
-	local sheets = { bodies = 0, legs = 0, crowds = 0, effects = 0, plates = 0 }
+	local sheets = { bodies = 0, legs = 0, crowds = 0, effects = 0, plates = 0, lines = 0 }
 	local function note(kind: string, shown: { [any]: any }?)
 		local count = 0
 		for _ in shown or {} do
@@ -70,6 +70,7 @@ for _, name in names do
 		note("crowds", eye.joined)
 		note("effects", eye.burst)
 		note("plates", eye.plated)
+		note("lines", eye.lined)
 		looks += 1
 		if #patches > 0 then
 			local stays = true
@@ -120,14 +121,15 @@ for _, name in names do
 	end
 	print(
 		string.format(
-			"%s: %.1f s, with up to %d bodies, %d legs, %d units of crowds and %d effects from sheets, and %d sprites in images of blocks",
+			"%s: %.1f s, with up to %d bodies, %d legs, %d units of crowds and %d effects from sheets, %d sprites in images of blocks and %d lines of belts",
 			name,
 			os.clock() - began,
 			sheets.bodies,
 			sheets.legs,
 			sheets.crowds,
 			sheets.effects,
-			sheets.plates
+			sheets.plates,
+			sheets.lines
 		)
 	)
 end

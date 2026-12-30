@@ -20,6 +20,7 @@ the server have it, doesn't do it: `roblox/client/init.client.luau` turns it on 
 | A sprite takes a part of its own size, however far down its pool, before the next one | `WorldView.SIZES = false` |
 | All of it below but `sees`, `rests` and `drawGroup` at once | the setting `pixelate`, which has upstream's own way through a buffer: `Stage.game` then takes the board, pictures, bursts, lasers and files away |
 | Belts stand as parts, one for each picture (`Board`, `render/BoardParts`) | `list.board = nil` as `Stage`'s `draw` has made it |
+| Belts in a line are one part (`BoardLines`) | `WorldView.LINES = false` (default), before there is a view |
 | A unit's body is kept while it stays as it is (`Pictures`) | `list.pictures = nil`, there too |
 | A crowd's legs are cells of a sheet (`Strides`) | `view.strides = nil`, or `Strides`'s `MANY` above any count |
 | A crowd's bodies are cells of a sheet (`Bodies`) | `view.bodies = nil`, or `Bodies`'s `MANY` |

@@ -325,7 +325,8 @@ function Eye.new(options: Options): any
 	self.assets.assets = self.images.assets
 	-- As init.client.luau has it.
 	self.WorldView = world.load("roblox/client/render/WorldView")
-	self.WorldView.jumps, self.WorldView.comes, self.WorldView.PLATES = true, 400, true
+	self.WorldView.jumps, self.WorldView.comes = true, 400
+	self.WorldView.PLATES, self.WorldView.LINES = true, true
 	short(true)
 	local Stage = world.load("roblox/client/Stage")
 	local camera = { ViewportSize = roblox.Vector2.new(options.width, options.height) }
@@ -432,6 +433,16 @@ function Eye.kept(self: any, settles: number?): Shown
 		self:frame(0)
 	end
 	Stage.RESTS, Mathf.rand, pictures.join = rests, random, nil
+	-- The parts that show more than one belt.
+	self.lined = {}
+	local boards = view.sprites.boards
+	for _, known in if boards ~= nil and boards.lines ~= nil then boards.lines.known else {} do
+		for _, member in known.out.members do
+			if member.looks ~= nil then
+				self.lined[member] = true
+			end
+		end
+	end
 	-- What images of blocks show in place of their sprites.
 	self.plated = {}
 	for _, record in if view.plates ~= nil then view.plates.records else {} do

@@ -17,6 +17,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Assets = require("./Assets")
 local Background = require("./Background")
+local BoardLines = require("./BoardLines")
 local BoardParts = require("./BoardParts")
 local Breaks = require("../Breaks")
 local Cells = require("./Cells")
@@ -70,6 +71,9 @@ WorldView.EARLY = true
 -- Whether the walls and what else of the buildings only changes when something happens to them become an image, a chunk at a time, once they have
 -- stood for some seconds (Plates): read in every frame. A host sets it.
 WorldView.PLATES = false
+
+-- Whether belts that lie in a line are one part (BoardLines). A host sets it before there is a view.
+WorldView.LINES = false
 
 -- A tile's sprites start half a tile before it, so cells that do too are fewer to a sprite (Levels.new).
 local HALF_TILE = 4
@@ -283,7 +287,11 @@ function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ()
 		floors = self.floors,
 		lights = self.lights :: any,
 		boards = function(resolve: any): any
-			return BoardParts.new(self.backend, resolve)
+			-- Belts in a line are one part each.
+			local lines = if WorldView.LINES
+				then BoardLines.new({ read = Cells.reader(sources) :: any, make = Cells.make })
+				else nil
+			return BoardParts.new(self.backend, resolve, lines)
 		end,
 		background = self.background :: any,
 		fades = self.fades,
