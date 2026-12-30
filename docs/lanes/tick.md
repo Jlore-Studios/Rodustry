@@ -57,7 +57,7 @@ A lobby's scripts answer players while the game's server starts beside them, at 
 | before | 10 to 12 | 255 (241 to 390) | 236 (191 to 250) | 1,318 (1,293 to 1,643) |
 | after | 87 to 93 | 43 (42 to 68) | 28 (27 to 35) | 1,419 (1,408 to 1,550) |
 
-The longest that is left is the blocks' data, which is one module. Every rest gives Roblox a frame, so with 90 of them the start takes some 1.5 s of frames besides.
+The longest that is left is the blocks' data, which is one module: with `lane/fast-start-02-change`, which splits it, the longest was 22 ms. Every rest gives Roblox a frame, so with 90 of them the start takes some 1.5 s of frames besides.
 
 ### Only the battles of the show that somebody looks at go on (`lane/fast-tick-01-show`)
 
