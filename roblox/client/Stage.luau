@@ -598,6 +598,8 @@ function Stage.game(self: Stage)
 		list:finish()
 		if not Vars.state:isMenu() then
 			view:ready(list, self.last.margin, Breaks.slice)
+			-- A world's first pictures are its longest.
+			Breaks.rest(true)
 		end
 		-- From here on it is shown, all at once.
 		Breaks.slice("the world")

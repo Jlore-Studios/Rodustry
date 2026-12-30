@@ -100,8 +100,9 @@ Launcher.__index = Launcher
 local LOADING_FPS = 10
 -- How many times as long as its picture took the loading goes on until the next: on a slow computer a picture takes 0.2 s.
 local LOADS = 4
--- After how many frames of a world that has come it is on the screen: its first picture is the longest there is.
-local SHOWN = 10
+-- After how many frames with their unit in a world that has come it is on the screen: its first pictures are the longest there are. And how many
+-- frames that is waited for at most: who watches has none.
+local SHOWN, APPEARS = 10, 180
 -- The ticks after which a game that has begun has settled.
 local CALM = 600
 
@@ -149,7 +150,7 @@ function Launcher.new(
 	self.asked = false
 	self.loader = nil
 	-- For how many frames yet a world that came counts as one that loads (Breaks.loads).
-	self.comes = 0
+	self.comes, self.appears = 0, 0
 	self.beginTime = 0
 	return self
 end
@@ -468,7 +469,7 @@ local function start(self: Launcher)
 		Breaks.loads(true)
 	end)
 	Events.on(EventType.WorldLoadEvent, function()
-		self.comes = SHOWN
+		self.comes, self.appears = SHOWN, APPEARS
 	end)
 	Events.fire(EventType.ClientLoadEvent.new())
 	if self.opening ~= nil then
@@ -548,7 +549,10 @@ function Launcher.update(self: Launcher)
 		ApplicationCore.update(self)
 		Vars.asyncCore:end_()
 		if self.comes > 0 then
-			self.comes -= 1
+			self.appears -= 1
+			if self.appears <= 0 or not Vars.player:dead() then
+				self.comes -= 1
+			end
 			if self.comes == 0 then
 				Breaks.loads(false)
 			end
