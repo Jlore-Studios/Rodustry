@@ -18,3 +18,6 @@ is its main menu, which a server's campaign doesn't have: a player who gave Grou
 
 The specs: `tests/api/CampaignLost`, `tests/roblox/LostSector` (the owner), `LostSectorGuests` (who comes along, or later) and
 `NextSector`. `tests/roblox/losing.luau` has the server play first and then shows each player's client what it was sent.
+
+The box lies between the unit's buttons and the blocks to build, clear of both at 911x416 and on phones of 720x360 and 844x390.
+To see all of it without Studio: `MODE=campaign OWNERS=Ana sh tools/play/run.sh <script> <picture.png>`, with `say("Abandon")` in the menu.
