@@ -230,6 +230,22 @@ local function campaign(planet: string?)
 	return zero
 end
 
+-- Whether nothing of a scene is late. Not Scene.settled: planets go on turning, so some piece of one waits for its light in nearly every frame of
+-- a map that has stood for longer than some two seconds.
+local function caughtUp(scene: any): boolean
+	for _, body in scene.bodies do
+		if not body.ready or body.late then
+			return false
+		end
+	end
+	for _, picture in scene.pictures do
+		if picture.next ~= nil or picture.rough or picture.finer then
+			return false
+		end
+	end
+	return scene.surface:settled()
+end
+
 function count.open(it: any, width: number, height: number, of: string?): Map
 	Core.settings:put("campaignselect", true)
 	Core.settings:put("atmosphere", true)
@@ -373,7 +389,7 @@ function count.open(it: any, width: number, height: number, of: string?): Map
 			repeat
 				draw("standing")
 				turns += 1
-			until (turns > 60 and scene:settled() and #waiting == 0) or turns > 1000
+			until (turns > 60 and caughtUp(scene) and #waiting == 0) or turns > 1000
 			return turns
 		end,
 		-- Before all else: the first frames of the map.
