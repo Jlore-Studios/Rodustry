@@ -22,6 +22,23 @@ See [LANES.md](../LANES.md). What a server's tick costs, everything interpreted,
 | `factory` | 4.5 | 6.5 | 11.1 | 30 |
 | `tower` | 3.0 | 4.4 | 9.2 | 18 |
 
+Where a tick goes: in 100 of it, the five largest parts, by the sampler (`sh bench/native-falls.sh <name> 40 spent`, 60 ticks of `serpulo`).
+
+| | |
+|---|---|
+| `serpulo` | units 40, buildings 40, the teams' statistics 6, power 5, who pushes whom 4 |
+| `hex` | units 42, buildings 27, bullets 12, who pushes whom 5, statistics 4 |
+| `logic` | buildings 67 (41 the processors), units 19, statistics 5, who pushes whom 2, bullets 3 |
+| `fight` | units 54, bullets 16, who pushes whom 8, buildings 7, statistics 7 |
+| `works` | buildings 87 (belts 38), power 7, statistics 3 |
+| `hex15` | buildings 42, units 34, statistics 5, clients 4, who pushes whom 4 |
+| `tower40` | units 31, buildings 24, who pushes whom 11, statistics 10, bullets 8 |
+| `tower60` | buildings 30, units 22, bullets 14, who pushes whom 8, statistics 8 |
+| `ducts` | buildings 91, statistics 4 |
+| `factory` | buildings 86, statistics 5, power 4 |
+
+The longest ticks of `hex` (`lune run bench/longest hex`): every 20th, in which all turrets look for a target at once, since the bench places them in one tick; ticks in which many lancers' lasers begin; and the first.
+
 ## Done
 
 ### Only the battles of the show that somebody looks at go on (`lane/fast-tick-01-show`)
@@ -49,5 +66,11 @@ What it costs in looks: a screen that is much higher than it is wide sees some o
 
 ## Next
 
-- The longest ticks of the other scenes, `serpulo` and `hex` first.
-- Saving a large world while it runs.
+- Saving a large world while it runs, in slices.
+- The teams' statistics, which cost 0.3 ms where nobody has a unit.
+- The longest ticks of `serpulo`.
+
+## Seen on the way
+
+- `tests/roblox/Host.spec` fails its test of the gamepad if `roblox/Backdrop` runs before it in the same process (`lune run tests/run roblox/Backdrop roblox/Host`). So it does on `main` without any of this.
+  Alone it passes.
