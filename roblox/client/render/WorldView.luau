@@ -280,6 +280,7 @@ function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ()
 		still = STILL,
 		waiting = WAITING,
 		ahead = AHEAD,
+		together = true,
 	})
 	return setmetatable(self, WorldView) :: any
 end

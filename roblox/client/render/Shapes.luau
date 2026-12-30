@@ -143,7 +143,7 @@ end
 
 -- The rectangle to show for a segment of a ring: a quad with two parallel sides, one a little longer, and two equal
 -- ones. It is as long as the longer side, so that the ring has no gaps, and its segments overlap inside. Nil for any
--- other quad.
+-- other quad. And how far two of them cover each other at a corner, in the line's widths: 1 in a square, 0.58 with six sides, 0.41 with eight.
 function Shapes.strip(
 	x1: number,
 	y1: number,
@@ -153,8 +153,19 @@ function Shapes.strip(
 	y3: number,
 	x4: number,
 	y4: number
-): Rect?
-	return stripOf(x1, y1, x2, y2, x4, y4, x3, y3, true) or stripOf(x1, y1, x4, y4, x2, y2, x3, y3, false)
+): (Rect?, number)
+	local rect = stripOf(x1, y1, x2, y2, x4, y4, x3, y3, true)
+	if rect ~= nil then
+		-- Its sides are the first to the second corner and the fourth to the third.
+		local apart = math.sqrt((x2 - x1) ^ 2 + (y2 - y1) ^ 2) - math.sqrt((x3 - x4) ^ 2 + (y3 - y4) ^ 2)
+		return rect, math.abs(apart) / 2 / rect.width
+	end
+	rect = stripOf(x1, y1, x4, y4, x2, y2, x3, y3, false)
+	if rect ~= nil then
+		local apart = math.sqrt((x4 - x1) ^ 2 + (y4 - y1) ^ 2) - math.sqrt((x3 - x2) ^ 2 + (y3 - y2) ^ 2)
+		return rect, math.abs(apart) / 2 / rect.height
+	end
+	return nil, 0
 end
 
 -- A segment of a line whose ends are cut askew where it bends: a quad with two parallel sides, far longer than it is
