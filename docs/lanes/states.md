@@ -127,6 +127,9 @@ lune run tools/states keep                                # the same, and writes
 FOLDER=build/before/ lune run tools/states                # the client of another checkout (tools/before.sh)
 ```
 
+With `FOLDER` the server is still this checkout's. Where the two don't speak alike any more, the old client misses half of what is sent, and looks cheap: 600 units had 376 sprites that way,
+for 1,353. Then play the other checkout as a whole (`git worktree add`), with its own `tools/states`.
+
 All of it takes some three minutes: nine scenes (`tools/states/scenes`, in `tools/play`'s language), two at a time, each a server and a client of its own. The client is
 the whole game with its entry script. Its clock stands, so nothing in it goes by how fast the computer is, and one tick is one frame. `JOBS=1` plays one
 scene at a time, on a computer with little memory.
@@ -184,14 +187,31 @@ a `pairs()` whose order matters.
 
 The last two are the price: a dialog that has a gui of its own makes more, once.
 
-### What the first table says
+The next round (#811), and main after it with what the counts found there:
 
-Where a frame at rest does more than one would think. Each of these is in one state that stands, so nothing in it has to change:
+| | before | #811 | now |
+|---|---|---|---|
+| planets stands: calls | 93,693 | 14,133 | 14,128 |
+| planets stands: recolored | 2,527 | 72 | 70 |
+| planets stands: objects laid out | 1,799 | 327 | 230 |
+| planets stands: instances created, destroyed, a frame | 0.7, 0 | 3.7, 3 | 0.7, 0 |
+| flying: interface | 196 | 148 | 148 |
+| a base of 3,000 from afar: moved | 1,336 | 945 | 945 |
+
+**What they found**: where more than 40 outlines pulse on the planets' map, as for an owner who can go to 28 sectors next, the mesh of the others was made anew in every frame, for as long as the map was open
+(`client/render/Surface`, `share`). `roblox/PlanetMap` holds that now.
+
+What grew and is meant, or isn't waste: `tiles lit` as the map is zoomed (11 to 38: it was 98 to 29 as it is dragged, and 51 to 3 as it closes), the parts that belts from afar make ahead (0.9 to 1.9
+a frame), and the calls of 600 units (7%: the client has 16% more bullets there).
+
+### What the first table said
+
+Where a frame at rest does more than one would think, before #811. Each of these is in one state that stands, so nothing in it has to change:
 
 - **The map of the planets, open and left alone**, has 94,000 calls a frame where a small world has 4,300. It tells 2,500 colors, and its ScreenGui of some 1,800 objects is laid out in
-  every frame. What is called most is `Vec3.set`, and `Eye.project`, 9,400 times: everything in it is projected anew.
+  every frame. What is called most is `Vec3.set`, and `Eye.project`, 9,400 times: everything in it is projected anew. (Since then: see above.)
 - **A tower defense base of 560 at rest** recolors 405 objects of the interface a frame: 101 letters get another color, in four properties each.
-- **A world behind a menu** still has 62% of the calls that the same world has without one.
+- **A world behind a menu** still has 62% of the calls that the same world has without one. The same after #811.
 - **Rain** has three times the calls of the same world without it.
 - **Loading's longest stretch without a break by the clock** is the previews of the maps in the menu: 12 million calls. There they have breaks (`Breaks`), and take their time.
 - **Schematics, open and left alone**, lays out a ScreenGui in every twentieth frame.
