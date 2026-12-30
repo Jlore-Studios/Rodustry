@@ -1078,14 +1078,14 @@ local tests = {
 			if table.find(kinds, name) == nil then
 				continue
 			end
-			local all, some = steps(ever, i), steps(few, i)
-			assert.truthy(some <= all * 0.4, `{name} had {some} steps, and {all} without a gap`)
+			local every, some = steps(ever, i), steps(few, i)
+			assert.truthy(some <= every * 0.4, `{name} had {some} steps, and {every} without a gap`)
 			-- It shoots all the while, only less often.
 			assert.truthy(few.fired[i] >= ever.fired[i] * 0.45, `{name} fired {few.fired[i]} for {ever.fired[i]}`)
 			if name == "dagger" then
 				-- Those that the player looks at or is shot by.
 				for what, got in { ["that is aimed at"] = aimed, ["that aims"] = aims } do
-					assert.truthy(steps(got, i) >= all * 0.85, `one {what} had {steps(got, i)} steps of {all}`)
+					assert.truthy(steps(got, i) >= every * 0.85, `one {what} had {steps(got, i)} steps of {every}`)
 					assert.truthy(
 						got.fired[i] >= ever.fired[i] * 0.9,
 						`one {what} fired {got.fired[i]} for {ever.fired[i]}`

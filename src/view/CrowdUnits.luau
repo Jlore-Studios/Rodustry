@@ -82,10 +82,10 @@ end
 
 -- Where the player's unit is and where it aims, or nowhere, and the edges of what is seen, with a margin.
 local ownX, ownY, aimX, aimY = math.huge, math.huge, math.huge, math.huge
-local left, bottom, right, top = -math.huge, -math.huge, math.huge, math.huge
+local west, south, east, north = -math.huge, -math.huge, math.huge, math.huge
 
-function CrowdUnits.watch(own: any, west: number, south: number, east: number, north: number)
-	left, bottom, right, top = west, south, east, north
+function CrowdUnits.watch(own: any, left: number, bottom: number, right: number, top: number)
+	west, south, east, north = left, bottom, right, top
 	if own ~= nil then
 		ownX, ownY, aimX, aimY = own.x, own.y, own.aimX, own.aimY
 	else
@@ -113,7 +113,7 @@ local function gaps(unit: any): (number, number)
 		return 0, short
 	elseif close(unit.aimX, unit.aimY, ownX, ownY) then
 		return math.min(CrowdUnits.GAP * (much :: number), CrowdUnits.AIMS), short
-	elseif x < left or x > right or y < bottom or y > top then
+	elseif x < west or x > east or y < south or y > north then
 		return long, long
 	end
 	return CrowdUnits.GAP * (much :: number), short + (long - short) * (much :: number)
@@ -207,11 +207,9 @@ local function look(unit: any, rough: Rough, clock: number)
 		rough.base = deg(atan2(wayY, wayX))
 	end
 	rough.till = if rate <= 0
-		then math.huge	-- The clock has whole milliseconds. A fast one is looked at in each frame, or it would be off by what it flies in one of them.
+		then math.huge -- The clock has whole milliseconds. A fast one is looked at in each frame, or it would be off by what it flies in one of them.
 
-		elseif
-			rough.speed > FAST
-		then 0
+		elseif rough.speed > FAST then 0
 		else clock + ((if goesOn then 1 else TWICE) - alpha) / rate
 end
 

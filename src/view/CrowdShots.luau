@@ -17,7 +17,6 @@ local BulletType = require("../core/entities/bullet/BulletType") :: any
 local CrowdUnits = require("./CrowdUnits")
 local Flight = require("../core/entities/Flight") :: any
 local LiquidBulletType = require("../core/entities/bullet/LiquidBulletType") :: any
-local Time = require("../core/arc/util/Time") :: any
 local Vars = require("../core/Vars") :: any
 
 local CrowdShots = {}
@@ -111,10 +110,10 @@ end
 -- Whether a bullet that has just had its update flies roughly from here on: how far, and whom it is to meet. again: whether it was looked at before.
 function CrowdShots.plan(bullet: any, group: any, own: any, again: boolean): boolean
 	local type_ = bullet.type
-	local kind = kinds[type_]
+	local kind: Kind | false = kinds[type_]
 	if kind == nil then
-		kind = kindOf(type_)
-		kinds[type_] = kind
+		local found: any = kindOf(type_)
+		kinds[type_], kind = found, found
 	end
 	if kind == false or bullet.mover ~= nil or bullet.stickyTarget ~= nil or (own ~= nil and bullet.owner == own) then
 		return false

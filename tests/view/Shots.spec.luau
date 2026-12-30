@@ -341,7 +341,7 @@ return {
 	["in a crowd a bullet hits what it hits, and ends when it does, with few updates of its own"] = function()
 		local Bullet: any = require("../../src/core/entities/Bullet")
 		local update, updates = Bullet.update, 0
-		local each, want, got
+		local each, got
 		local ok, why = pcall(function()
 			function Bullet.update(self: any)
 				local kind = self.type
@@ -350,7 +350,7 @@ return {
 				end
 				update(self)
 			end
-			want = flights({ update = Shots.updateBullets }, 170)
+			flights({ update = Shots.updateBullets }, 170)
 			each, updates = updates, 0
 			got = flights({ update = crowded }, 170)
 		end)
