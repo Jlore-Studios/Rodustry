@@ -395,6 +395,9 @@ local function checkCollide(self: EntityCollisions, a: any, b: any)
 	end
 end
 
+-- For a client, which knows whom a bullet may meet (src/view/CrowdShots).
+EntityCollisions.meet = checkCollide
+
 -- Whether two moving boxes touch within a frame, and where the first one's center is when they do.
 function EntityCollisions.collide(
 	x1: number,

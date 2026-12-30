@@ -31,6 +31,7 @@ local Angles = require("../core/arc/math/Angles")
 local Core = require("../core/arc/Core") :: any
 local CrowdUnits = require("./CrowdUnits")
 local Groups = require("../core/gen/Groups") :: any
+local LateTree = require("../core/entities/LateTree") :: any
 local LongFrames = require("./LongFrames")
 local Mathf = require("../core/arc/math/Mathf")
 local Rect = require("../core/arc/math/geom/Rect") :: any
@@ -101,6 +102,8 @@ local passed, passedTicks = false, 0
 local inSight, counted, crowded = 0, -math.huge, false
 -- How often they are counted, in ticks.
 local COUNTED = 20
+-- One in so many of a crowd's units is heard in a frame, by turns, and for all of these: the loops' volumes are smoothed over the frames.
+local HEARD = 4
 
 local function busy(unit: any): boolean
 	return unit.isShooting
@@ -480,6 +483,7 @@ end
 function FarUnits.update(waits: boolean?, rests: boolean?, draws: boolean?)
 	local units = Groups.unit
 	if not Vars.net:client() then
+		LateTree.live = false
 		units:update()
 		return
 	end
@@ -510,9 +514,11 @@ function FarUnits.update(waits: boolean?, rests: boolean?, draws: boolean?)
 		end
 	end
 	crowded = CrowdUnits.many(inSight)
+	LateTree.live = crowded
 	-- One that isn't known to be undrawn may be drawn.
 	local seen = if draws ~= nil then draws elseif rests ~= nil then true else waits ~= false
 	local roughs, own = CrowdUnits.roughs, if Vars.player ~= nil then Vars.player.unit else nil
+	CrowdUnits.watch(own, left, bottom, right, top)
 	UnitSteps.begin(FarUnits.ONCE)
 	-- EntityGroup.update: one that is removed meanwhile moves the group's index back.
 	local array = units.array
@@ -521,6 +527,9 @@ function FarUnits.update(waits: boolean?, rests: boolean?, draws: boolean?)
 		local unit = array.items[units.indexField + 1]
 		local rough = roughs[unit]
 		if rough ~= nil then
+			if rough.kind.loud and sound ~= nil and (serial + unit.id) % HEARD == 0 then
+				UnitSteps.loops(sound, unit, HEARD)
+			end
 			if
 				not seen
 				and clock < rough.due

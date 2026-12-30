@@ -286,9 +286,7 @@ local function kindOf(unit: any): Kind
 		rough = knows
 			and not eager
 			and not loudWeapons
-			and kind.loopSound == Sounds.none
-			and kind.moveSound == Sounds.none
-			and (components.MechComp == true or components.LegsComp == true)
+			and (components.MechComp == true or components.LegsComp == true or (kind.flying and not kind.canBoost))
 			and components.CrawlComp ~= true
 			and components.TankComp ~= true
 			and components.PayloadComp ~= true,
@@ -471,21 +469,21 @@ function UnitSteps.stroll(
 	return far, vx, vy, holds
 end
 
--- The loops that UnitComp.update plays.
-function UnitSteps.loops(control: any, unit: any)
-	local kind = unit.type
+-- The loops that UnitComp.update plays. many: for how many frames.
+function UnitSteps.loops(control: any, unit: any, many: number?)
+	local kind, loud = unit.type, many or 1
 	if kind.loopSound ~= Sounds.none then
-		control:loop(kind.loopSound, unit, kind.loopSoundVolume)
+		control:loop(kind.loopSound, unit, kind.loopSoundVolume * loud)
 	end
 	if kind.moveSound ~= Sounds.none then
 		local progress = Mathf.clamp(f32(unit.vel:len() / kind.speed))
 		local pitch = Mathf.lerp(kind.moveSoundPitchMin, kind.moveSoundPitchMax, progress)
-		control:loop(kind.moveSound, unit, f32(kind.moveSoundVolume * progress), pitch)
+		control:loop(kind.moveSound, unit, f32(kind.moveSoundVolume * progress) * loud, pitch)
 	end
 end
 
 -- UnitComp.update, as long as all that it does is to count, to raise dust and to be heard.
-local function live(unit: any, kind: Kind)
+local function live(unit: any, kind: Kind, silent: boolean?)
 	local x, y = unit.x, unit.y
 	local grounded = unit.elevation < f32(0.001)
 	local floor, tile = groundAt(x, y)
@@ -534,7 +532,7 @@ local function live(unit: any, kind: Kind)
 	end
 	unit.healTime = f32(healTime - f32(Time.delta / 20))
 
-	if kind.loud and sound ~= nil then
+	if kind.loud and sound ~= nil and not silent then
 		UnitSteps.loops(sound, unit)
 	end
 
@@ -668,8 +666,8 @@ function UnitSteps.wake(unit: any, ticks: number)
 end
 
 -- A unit's update, with Time.delta, deltaX and deltaY those of all the time since its last. Returns whether all its weapons rested.
--- there: whether it is already where it goes in this frame (stroll).
-function UnitSteps.step(unit: any, kind: Kind, there: boolean?): boolean
+-- there: whether it is already where it goes in this frame (stroll). silent: whether its loops are somebody else's to play (FarUnits, for a crowd).
+function UnitSteps.step(unit: any, kind: Kind, there: boolean?, silent: boolean?): boolean
 	if kind.builds and (unit.lastActive ~= nil or unit.buildAlpha ~= 0 or unit.buildCounter < 10) then
 		BuilderComp.update(unit)
 	end
@@ -709,7 +707,7 @@ function UnitSteps.step(unit: any, kind: Kind, there: boolean?): boolean
 	if kind.env ~= env then
 		kind.env, kind.lives = env, unit.type:supportsEnv(env)
 	end
-	live(unit, kind)
+	live(unit, kind, silent)
 	if kind.swims ~= nil then
 		kind.swims(unit)
 	end

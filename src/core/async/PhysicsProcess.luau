@@ -13,6 +13,7 @@
 --   - PerfCounter.nanos is the clock that times the bodies' update, as it is PerfCounter's.
 --   - PhysicsBody's `local`, a Luau keyword, is local_.
 --   - On a client begin() does nothing while no unit is near enough to its own to push it, which is nearly always (untouched).
+--     If one is, only the bodies of its own unit's layer go where their units are.
 --   - A layer's bodies are in a grid that is kept from tick to tick, and not in a quad tree that is made in each. It answers as that
 --     tree would (BodyGrid), but only with those that a body can push.
 --   - PhysicRef, PhysicsWorld and PhysicsBody are Java's nested classes, as fields of this module.
@@ -401,11 +402,29 @@ function PhysicsProcess.begin(self: PhysicsProcess)
 	if plainLayer == nil then
 		plainLayer = (require :: any)("../entities/comp/UnitComp").collisionLayer
 	end
+	-- A client's own is the only body that anything moves, and only those of its layer are asked who is near it. The others stay where they were noted.
+	local place = if isLocal then 0 else ownPlace(self)
+	local ownLayer = if place > 0 then items[place].entity:collisionLayer() else -1
 	-- move entities
 	for i = 1, refs.size do
 		local ref = items[i]
 		-- move by delta
 		local body, entity = ref.body, ref.entity
+		if place > 0 and i ~= place and entity.collisionLayer == plainLayer then
+			local type_ = entity.type
+			local layer = if type_.allowLegStep and type_.legPhysicsLayer
+				then LEGS
+				elseif entity.elevation < GROUNDED then GROUND
+				else FLYING
+			if changed or layer ~= ref.lastLayer or not entity.added then
+				changed = true
+			elseif layer == ownLayer then
+				local x, y = entity.x, entity.y
+				body.x, ref.startX, body.y, ref.startY = x, x, y, y
+			end
+			body.local_ = false
+			continue
+		end
 		local dx, dy = body.x - ref.startX, body.y - ref.startY
 		-- Those that nobody pushed don't move. On a server that would still make a float of a place, and 0 of -0.
 		if dx ~= 0 or dy ~= 0 then
