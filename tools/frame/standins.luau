@@ -27,18 +27,24 @@ local function tell(name: string, count: number)
 end
 standins.tell = tell
 
--- A CFrame that is nowhere: what is made of it costs as much, and nobody looks. over: it is turned over, so a picture on it looks down (census).
-local CENSUS = process.env.CENSUS ~= nil
-local Frame: any = {}
+-- A CFrame that is nowhere: what is made of it costs as much, and nobody looks. over: it is turned over, so a picture on it looks down.
+local Frame: any = { UpVector = { X = 0, Y = 1, Z = 0 } }
 Frame.__index = Frame
+local DOWN = { X = 0, Y = -1, Z = 0 }
 local function frame(x: number, y: number, z: number): any
 	return setmetatable({ X = x, Y = y, Z = z }, Frame)
 end
 function Frame.__mul(a: any, b: any): any
 	local new = frame(a.X, a.Y, a.Z)
-	if b.over then
-		new.over = not a.over
+	if b.over and not a.over then
+		new.over, new.UpVector = true, DOWN
 	end
+	return new
+end
+-- And a Vector3 further on.
+function Frame.__add(a: any, b: any): any
+	local new = frame(a.X + b.X, a.Y + b.Y, a.Z + b.Z)
+	new.over, new.UpVector = a.over, a.UpVector
 	return new
 end
 function Frame.Inverse(self: any): any
@@ -48,8 +54,8 @@ standins.CFrame = {
 	new = function(x: any, y: number?, z: number?, ...: number): any
 		if type(x) == "number" then
 			local new = frame(x, y or 0, z or 0)
-			if CENSUS and select(5, ...) == -1 then
-				new.over = true
+			if select(5, ...) == -1 then
+				new.over, new.UpVector = true, DOWN
 			end
 			return new
 		elseif x ~= nil then

@@ -38,6 +38,10 @@ local function setup(lined: boolean): any
 		self.sprites[sprite] = true
 		return sprite
 	end
+	function backend.setLook(_self: any, sprite: any, look: any): boolean
+		sprite.look = look
+		return true
+	end
 	function backend.setColor() end
 	function backend.setSize(_self: any, sprite: any, width: number, height: number)
 		self.told += 1
@@ -51,6 +55,11 @@ local function setup(lined: boolean): any
 	end
 	function backend.frameOf(_self: any, _sprite: any, x: number, y: number, level: number, rotation: number): any
 		return { x = x, y = y, level = level, rotation = rotation }
+	end
+	function backend.lifted(_self: any, frame: any, levels: number): any
+		return if frame == AWAY
+			then AWAY
+			else { x = frame.x, y = frame.y, level = frame.level + levels, rotation = frame.rotation }
 	end
 	function backend.backOf(): any
 		return AWAY
@@ -189,6 +198,38 @@ return {
 		set.frame(belts, 1)
 		assert.equal(set.moved, 6, "to turn to the next picture moves 3 away and 3 there")
 		assert.equal(set.made[1].width, 512)
+	end,
+
+	["those that come side by side are a line at once, if its image has been on the screen for long enough"] = function()
+		local set, belts = setup(true), row(16, belt(1))
+		-- They share their pictures with these.
+		local others = row(40, belts[1].regions, 3)
+		set.box = { -400, -400, 400, 400 }
+		for _ = 1, 50 do
+			set.frame(belts, 0)
+		end
+		assert.equal(count(set), 1)
+		local before = 0
+		for _ in set.sprites do
+			before += 1
+		end
+		for _, one in others do
+			table.insert(belts, one)
+		end
+		set.frame(belts, 0)
+		assert.equal(count(set), 4, "16, 16 and 8, and the one that was there")
+		local plain = setup(false)
+		plain.box = set.box
+		local alike = row(16, belts[1].regions)
+		for _, one in row(40, belts[1].regions, 3) do
+			table.insert(alike, one)
+		end
+		plain.frame(alike, 0)
+		assert.equal((set.seen()), (plain.seen()))
+		-- One by itself is one by itself.
+		table.insert(belts, { x = 3, y = 9, turn = 0, regions = belts[1].regions })
+		set.frame(belts, 0)
+		assert.equal(count(set), 5)
 	end,
 
 	["what a line takes the place of stays under it while its image loads"] = function()

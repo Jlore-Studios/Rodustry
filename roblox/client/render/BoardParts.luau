@@ -2,8 +2,8 @@
 -- Rodustry: original file (GPL-3.0).
 -- Shows what stands in its place and only turns from picture to picture (src/view/Board.luau). Each member of a group has a part for
 -- each picture, made when that is first shown. All parts of a picture are in one array, and beside it is where they go. So a
--- group that turns to its next picture is two calls, however many are in it: the old picture's parts turn over where they lie, so that their picture looks
--- down, and the new one's turn up (PartBackend.backOf). Given BoardLines, those that lie in a line are one part.
+-- group that turns to its next picture is two calls, however many are in it: the old picture's parts lie down where nobody sees them, and the new one's come
+-- from there (PartBackend.backOf). Given BoardLines, those that lie in a line are one part.
 --
 -- They don't go away in between: Roblox keeps parts that are near each other together, and puts one that went far into that anew. All belts of a base turn
 -- several times a second.
@@ -27,11 +27,22 @@ type Piece = {
 	-- Whether it is among those that come in this turn, and whether it is in its place, up or down.
 	comes: boolean,
 	lies: boolean,
+	-- Where it is in the picture that has it, or had it last.
+	place: any,
 }
 
 -- A picture of a group: by member's place, its piece, its part, where that goes, and how it lies there while another picture shows.
 -- late: the group's ops that it hasn't heard of yet, as it isn't shown, and how many of these it has by now.
-type Picture = { pieces: { Piece }, parts: { any }, frames: { any }, backs: { any }, late: { any }, had: number }
+-- boxes: how often the camera had another box by then (PartBackend.watch), which the places they lie at go by.
+type Picture = {
+	pieces: { Piece },
+	parts: { any },
+	frames: { any },
+	backs: { any },
+	boxes: number,
+	late: { any },
+	had: number,
+}
 
 type Shown = {
 	-- How many of the group's ops it knows, the level it is on, and which picture it shows, from 0.
@@ -74,14 +85,16 @@ export type BoardParts = typeof(setmetatable(
 		comeTo: { any },
 		-- How many ops of pictures that aren't shown this frame still does.
 		soon: number,
+		-- How many parts were made for it so far.
+		made: number,
 	},
 	BoardParts
 ))
 
--- So many frames a piece is kept that nobody has, or up to twice as many.
+-- So many frames a piece is kept that nobody has, or up to twice as many. Then it is the backend's again (PartBackend.spare).
 local KEEP = 600
--- How many ops of pictures that aren't shown a frame does.
-local SOON = 40
+-- How many ops of pictures that aren't shown a frame does, and as how many of them one counts for which no part has to be made.
+local SOON, READY = 40, 1 / 8
 
 function BoardParts.new(backend: any, resolve: Resolve, lines: BoardLines.BoardLines?): BoardParts
 	return setmetatable({
@@ -99,6 +112,7 @@ function BoardParts.new(backend: any, resolve: Resolve, lines: BoardLines.BoardL
 		comeParts = {},
 		comeTo = {},
 		soon = SOON,
+		made = 0,
 	}, BoardParts)
 end
 
@@ -109,8 +123,28 @@ local function take(self: BoardParts, look: Backend.Look): Piece
 			return piece
 		end
 	end
-	local sprite = self.backend:create(look)
-	self.backend:setColor(sprite, 1, 1, 1, 1)
+	-- One that showed something else, of the look that has the most of them, before one is made.
+	local sprite, most = nil, 0
+	local from: { Piece }? = nil
+	for _, all in { self.old, self.spare } do
+		for _, pieces in all do
+			if #pieces > most then
+				from, most = pieces, #pieces
+			end
+		end
+	end
+	if from ~= nil and self.backend:setLook(from[most].sprite, look) then
+		sprite = (table.remove(from) :: Piece).sprite
+		self.backend:setFlip(sprite, false, false)
+	else
+		local before = self.backend.fresh
+		sprite = self.backend:create(look)
+		self.backend:setColor(sprite, 1, 1, 1, 1)
+		-- The backend may have had one that waits.
+		if self.backend.fresh ~= before then
+			self.made += 1
+		end
+	end
 	return {
 		sprite = sprite,
 		look = look,
@@ -120,10 +154,11 @@ local function take(self: BoardParts, look: Backend.Look): Piece
 		flipY = false,
 		comes = false,
 		lies = false,
+		place = nil,
 	}
 end
 
--- Nobody has it any more. It goes away if it was there.
+-- Nobody has it any more. It lies down if it was there.
 local function release(self: BoardParts, piece: Piece)
 	if piece.comes then
 		-- It came and leaves in the same turn.
@@ -134,7 +169,7 @@ local function release(self: BoardParts, piece: Piece)
 		piece.comes = false
 	elseif piece.lies then
 		table.insert(self.gone, piece.sprite.part)
-		table.insert(self.goneTo, self.backend.AWAY)
+		table.insert(self.goneTo, self.backend:backOf(piece.sprite, piece.place))
 	end
 	piece.lies = false
 	local pieces = self.spare[piece.look]
@@ -161,7 +196,7 @@ local function put(
 	table.insert(picture.parts, sprite.part)
 	table.insert(picture.frames, frame)
 	table.insert(picture.backs, backend:backOf(sprite, frame))
-	piece.lies = true
+	piece.lies, piece.place = true, frame
 end
 
 -- The same for a line of them (BoardLines).
@@ -204,7 +239,7 @@ end
 local function pictureOf(self: BoardParts, shown: Shown, group: any, n: number): Picture
 	local picture = shown.pictures[n]
 	if picture == nil then
-		picture = { pieces = {}, parts = {}, frames = {}, backs = {}, late = {}, had = 0 }
+		picture = { pieces = {}, parts = {}, frames = {}, backs = {}, boxes = self.backend.boxes, late = {}, had = 0 }
 		shown.pictures[n] = picture
 		for _, member in group.members do
 			add(self, picture, group, n, shown.level, member)
@@ -243,19 +278,38 @@ local function hear(self: BoardParts, shown: Shown, group: any, n: number, pictu
 	end
 end
 
--- Has one that isn't shown hear of up to so many of those that it hasn't, or of all if it is to be sent now. Returns how many it did.
+-- Has one that isn't shown hear of up to so many of those that it hasn't, or of all if it is to be sent now. Returns how many it did, by what they cost.
 local function catchUp(self: BoardParts, shown: Shown, group: any, n: number, picture: Picture, most: number?): number
-	local late, from = picture.late, picture.had
-	local to = if most ~= nil then math.min(#late, from + most) else #late
-	for i = from + 1, to do
-		hear(self, shown, group, n, picture, late[i], most == nil)
+	local late, to = picture.late, picture.had
+	local cost = 0
+	while to < #late and (most == nil or cost < most) do
+		to += 1
+		local made = self.made
+		hear(self, shown, group, n, picture, late[to], most == nil)
+		cost += if self.made > made then 1 else READY
 	end
 	picture.had = to
 	if to == #late and to > 0 then
 		table.clear(late)
 		picture.had = 0
 	end
-	return to - from
+	return cost
+end
+
+-- The group is on another level, as there is one more under it now: all keep their parts. What isn't shown gets there when it is.
+local function lift(self: BoardParts, shown: Shown, level: number)
+	local backend = self.backend
+	for n, picture in shown.pictures do
+		for _, list in { picture.frames, picture.backs } do
+			for i, frame in list do
+				list[i] = backend:lifted(frame, level - shown.level)
+			end
+		end
+		if n == shown.frame + 1 then
+			backend:send(picture.parts, picture.frames)
+		end
+	end
+	shown.level = level
 end
 
 -- What changed in a group since the last frame.
@@ -318,12 +372,14 @@ function BoardParts.see(
 			table.insert(self.order, group)
 		end
 		shown.seen = self.turn
-		if shown.total ~= group.total or shown.level ~= level then
-			if shown.level == level and shown.total == group.total - #group.ops then
+		if shown.level ~= level then
+			lift(self, shown, level)
+		end
+		if shown.total ~= group.total then
+			if shown.total == group.total - #group.ops then
 				follow(self, shown, group)
 			else
 				forget(self, shown)
-				shown.level = level
 			end
 			shown.total = group.total
 		end
@@ -335,6 +391,12 @@ function BoardParts.see(
 			-- One that left may be another's now.
 			flush(self)
 			if before ~= nil then
+				if before.boxes ~= backend.boxes then
+					before.boxes = backend.boxes
+					for i, piece in before.pieces do
+						before.backs[i] = backend:backOf(piece.sprite, before.frames[i])
+					end
+				end
 				backend:send(before.parts, before.backs)
 			end
 			backend:send(picture.parts, picture.frames)
@@ -371,7 +433,7 @@ function BoardParts.finish(self: BoardParts)
 	if self.turn % KEEP == 0 then
 		for _, pieces in self.old do
 			for _, piece in pieces do
-				self.backend:destroy(piece.sprite)
+				self.backend:spare(piece.sprite)
 			end
 		end
 		self.old, self.spare = self.spare, {}
