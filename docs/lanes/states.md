@@ -113,7 +113,7 @@ of all of it together, but for `sprites` and `interface`, which are always what 
 | `interface` | the same for the interface, with the letters | 3% |
 | `created`, `destroyed` | instances | 10% |
 | `moved`, `resized`, `recolored`, `re-imaged`, `shown` | properties set, by what they are, and parts moved with `BulkMoveTo`. A color and its transparency are two. `shown` is `Visible` and `Enabled` | 5%, `shown` 10% |
-| `guis laid out` | ScreenGuis of which any object was moved, sized, shown, added or given another text. Roblox then works out the place of all that is in it | 10% |
+| `guis laid out` | ScreenGuis of which any object was moved, sized, turned, shown, hidden, added or taken out, or that were switched on. Roblox then works out the place of all that is in it ([roughscreen.md](roughscreen.md)) | 10% |
 | `objects laid out` | how many objects those have | 10% |
 | `images written` | writes to EditableImages: the minimap, lights, fog, the planets' air | 10% |
 | `tiles lit` | tiles of a planet's mesh that got another color | 5% |

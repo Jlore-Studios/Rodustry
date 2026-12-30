@@ -33,12 +33,12 @@ end
 counter.told = {} :: { [string]: number }
 counter.bytes = 0
 
--- The objects of each ScreenGui, whose place Roblox works out anew, all of them, when one is moved, sized or shown.
+-- The objects of each ScreenGui, whose place Roblox works out anew, all of them, when one is told any of these (docs/lanes/roughscreen.md, seen
+-- in Studio), or it is switched on itself.
 local parents: { [any]: any } = setmetatable({}, { __mode = "k" }) :: any
 local sizes: { [any]: number } = setmetatable({}, { __mode = "k" }) :: any
 local laid: { [any]: boolean } = {}
-local LAYS =
-	{ Position = true, Size = true, Visible = true, Parent = true, AnchorPoint = true, Text = true, TextSize = true }
+local LAYS = { Position = true, Size = true, Rotation = true, Visible = true, Enabled = true }
 
 local function top(object: any): any
 	while parents[object] ~= nil do
@@ -54,7 +54,7 @@ local function add(object: any, count: number)
 end
 local function lays(object: any)
 	local gui = top(object)
-	if type(gui) == "table" and gui.ClassName == "ScreenGui" and gui ~= object and gui.Enabled ~= false then
+	if type(gui) == "table" and gui.ClassName == "ScreenGui" and gui.Enabled ~= false then
 		laid[gui] = true
 	end
 end

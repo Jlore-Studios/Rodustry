@@ -90,7 +90,7 @@ return {
 			return frame
 		end
 		local first = gui(10)
-		gui(200)
+		local off = gui(200)
 		-- What was made isn't the state's.
 		counter.frame()
 		local lines: { any } = {}
@@ -102,6 +102,9 @@ return {
 		first.Size = standins.UDim2.new()
 		counter.frame()
 		first.BackgroundTransparency = 1
+		-- One that is off isn't laid out at all.
+		off.Parent.Enabled = false
+		off.Position = standins.UDim2.new()
 		counter.frame()
 		counter.ends("one moves")
 		counter.begin()
