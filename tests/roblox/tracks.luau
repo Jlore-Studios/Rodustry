@@ -48,6 +48,9 @@ do
 	pack ..= "sounds/loops/loopDrill 99 5 4\n"
 end
 
+-- How far the client's clock is ahead of the machine's, in seconds.
+local ahead = 0
+
 -- music: what the place says of it. loads: what happens in place of the loading screen's frames.
 function tracks.visit(
 	test: (shown: clients.Shown) -> (),
@@ -68,6 +71,11 @@ function tracks.visit(
 		player.world.replicated.RodustrySounds = { value = pack }
 		player.lengths = lengths
 		player.said.music = music
+		ahead = 0
+		player.world.os = table.clone(os)
+		player.world.os.clock = function(): number
+			return os.clock() + ahead
+		end
 		player.kept = kept or player.kept
 	end)
 end
@@ -132,12 +140,12 @@ function tracks.await(shown: clients.Shown, most: number): (number, string, any)
 	error(`no music in {most} seconds`)
 end
 
--- To the end of the track that plays.
+-- To the end of the track that plays. Frames this long are all the same to the game.
 function tracks.finish(shown: clients.Shown)
 	local name, sound = tracks.track(shown)
-	tracks.pass(shown, (tracks.TRACKS :: any)[name :: string] - sound.TimePosition - 1, 0.5)
+	tracks.pass(shown, math.floor((tracks.TRACKS :: any)[name :: string] - sound.TimePosition - 1), 1)
 	assert.equal(tracks.track(shown), name)
-	for _ = 1, 30 do
+	for _ = 1, 45 do
 		tracks.pass(shown, 1 / 15)
 		if tracks.track(shown) ~= name then
 			return
@@ -162,6 +170,8 @@ function tracks.loading(shown: clients.Shown, held: number, each: (name: string?
 			waits -= 1
 			Core.assets.update = if waits > 0
 				then function(): boolean
+					-- The launcher goes on for a tenth of a second by this clock.
+					ahead += 1
 					return false
 				end
 				else nil
