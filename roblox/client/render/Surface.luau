@@ -61,7 +61,7 @@ local ARC = 26
 local STRIDE = PlanetMarks.STRIDE
 local FILL, BORDERS = PlanetMarks.FILL, PlanetMarks.BORDERS
 
-local clamp, floor, max, min, sqrt = math.clamp, math.floor, math.max, math.min, math.sqrt
+local floor, max, min, sqrt = math.floor, math.max, math.min, math.sqrt
 local word = buffer.create(4)
 
 export type View = {

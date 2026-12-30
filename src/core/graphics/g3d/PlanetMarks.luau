@@ -174,7 +174,7 @@ local function caught(run: () -> ()): { any }
 			end
 		end,
 	}
-	local ok, err = pcall(run)
+	local ok, err = pcall(run :: any)
 	Core.batch = before
 	if not ok then
 		error(err, 0)

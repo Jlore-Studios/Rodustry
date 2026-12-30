@@ -74,6 +74,7 @@ local Skins = require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("n
 local LightRenderer = require(core:WaitForChild("graphics"):WaitForChild("LightRenderer")) :: any
 local PlayerListFragment =
 	require(core:WaitForChild("ui"):WaitForChild("fragments"):WaitForChild("PlayerListFragment")) :: any
+local PlanetRenderer = require(core:WaitForChild("graphics"):WaitForChild("g3d"):WaitForChild("PlanetRenderer")) :: any
 local Planet = require(core:WaitForChild("type"):WaitForChild("Planet")) :: any
 local Logic = require(core:WaitForChild("core"):WaitForChild("Logic")) :: any
 local NetClient = require(core:WaitForChild("core"):WaitForChild("NetClient")) :: any
@@ -214,6 +215,8 @@ Teams.COUNT = 25
 UnitSteps.RANKS = 30
 -- A world is there before all of its floor and of its small map are, and the game before the planets.
 FloorRenderer.dynamic, MinimapRenderer.later, Planet.later, EffectsDialog.later = true, true, true, true
+-- What lies on a planet is a few meshes that stay (render/Surface), so that turning the map only moves the camera.
+PlanetRenderer.marks = true
 -- What is unlocked in a game that is played needs no tree of all there is until somebody looks at it.
 ResearchDialog.rests = true
 -- Its darkness and its fog, where a large part of them changes at once, come in as many frames as they need.

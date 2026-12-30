@@ -164,6 +164,8 @@ export type Scene = typeof(setmetatable(
 		surface: Surface.Surface,
 		-- The camera as it was told, and for how many more pictures it counts as moved.
 		seen: { number },
+		-- The body that the ViewportFrame goes with, and where that was as it came to be looked at.
+		home: { of: any, x: number, y: number, z: number },
 		sized: number,
 		looked: { number },
 		turns: number,
@@ -225,6 +227,7 @@ function Scene.new(assets: Assets.Assets, pause: () -> ()): Scene
 			self:make(run, true)
 		end),
 		seen = {},
+		home = { of = nil, x = 0, y = 0, z = 0 },
 		sized = -1,
 		looked = {},
 		turns = 0,
@@ -363,7 +366,7 @@ end
 local function work(self: Scene)
 	self.building = true
 	while self.queue[1] ~= nil do
-		table.remove(self.queue, 1)()
+		(table.remove(self.queue, 1) :: () -> ())()
 	end
 	self.building = false
 end
@@ -608,8 +611,9 @@ local function finish(self: Scene, view: Flat.View): Shown
 	table.clear(view.balls)
 	local list = self.list
 	list:begin()
-	-- The camera looks at a planet's middle: the body that is nearest to the way it looks is where the ViewportFrame has its zero.
-	local ox, oy, oz, least = 0, 0, 0, math.huge
+	-- The camera looks at a planet's middle, which goes around its sun. So all is where it is by the space's zero as the planet came to be
+	-- looked at, and the ViewportFrame goes with the planet from there on: the body that is nearest to the way the camera looks.
+	local ox, oy, oz, least, stays = 0, 0, 0, math.huge, nil :: any
 	for _, step in steps do
 		if BODIES[step.shader.name] then
 			local m = step.shader.uniforms.u_trans
@@ -619,10 +623,15 @@ local function finish(self: Scene, view: Flat.View): Shown
 			local aside = x * x + y * y + z * z - deep * deep
 			-- A planet and its clouds have one middle.
 			if deep > 0 and aside < least - 1e-6 then
-				ox, oy, oz, least = m[13], m[14], m[15], aside
+				ox, oy, oz, least, stays = m[13], m[14], m[15], aside, step.vertices
 			end
 		end
 	end
+	local home = self.home
+	if home.of ~= stays then
+		home.of, home.x, home.y, home.z = stays, ox, oy, oz
+	end
+	ox, oy, oz = ox - home.x, oy - home.y, oz - home.z
 	local x, y, z = eye.x - ox, eye.y - oy, eye.z - oz
 	local looked, by = self.looked, 0
 	for n, value in { x, y, z, eye.forward[1], eye.forward[2], eye.forward[3] } do
