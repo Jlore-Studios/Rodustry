@@ -92,6 +92,8 @@ LoadRenderer.__index = LoadRenderer
 
 -- Whether the square matrix is drawn as stripes, for a host that makes a sprite of each shape. Off, it is drawn as upstream does.
 LoadRenderer.stripes = false
+-- Whether of the names of what is loaded only those are laid out that are in their panel, which shows the last ones. Off, all are, as upstream does.
+LoadRenderer.tail = false
 
 export type LoadRenderer = typeof(setmetatable(
 	{} :: {
@@ -218,8 +220,19 @@ end
 -- The panel of all that is loaded, its end if there is no room for all.
 local function drawAssets(self: LoadRenderer, font: any, layout: any, minx: number, miny: number, maxy: number)
 	local pad = 4
-	layout:setText(font, self.assetText)
-	font:draw(self.assetText, minx + pad, maxy - pad + math.max(0, layout.height - (maxy - miny)))
+	local text, above = self.assetText, 0
+	if LoadRenderer.tail then
+		-- The lines that end above the panel, all of which are as high as the next.
+		local down = math.abs(font:getData().down)
+		local most = math.ceil((maxy - miny) / down) + 2
+		local lines = string.split(text, "\n")
+		if #lines > most then
+			above = (#lines - most) * down
+			text = table.concat(lines, "\n", #lines - most + 1)
+		end
+	end
+	layout:setText(font, text)
+	font:draw(text, minx + pad, maxy - pad + math.max(0, layout.height + above - (maxy - miny)) - above)
 end
 
 -- The panel of bars.
