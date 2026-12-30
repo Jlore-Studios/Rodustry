@@ -9,6 +9,7 @@
 --   Backdrop.awaits(player)                   returns once there is somewhere to look: until then nothing has been loaded
 --   local backdrop = Backdrop.new(player, said.views, sheet, said.music)
 --   backdrop:prepare()                        once the settings are there
+--   backdrop:quiet(Vars.control.sound)        once the game's modules are there
 --   backdrop:update(seconds)                  before each of the game's frames is drawn
 --   if backdrop:rests(whole) then             as each of the game's frames begins: whether it has nothing to do, for nobody sees the world. whole:
 --                                             whether what is looked at was drawn, all of it (Stage.whole)
@@ -133,6 +134,12 @@ function Backdrop.prepare(self: Backdrop)
 			self.core.settings:put(name, value)
 		end
 	end
+end
+
+-- Nothing that stands in the world is asked for its sound any more, as each belt is by itself. sound: the game's, which goes on with the music.
+function Backdrop.quiet(_self: Backdrop, sound: any)
+	sound.updateLoops = function() end
+	sound.addAmbientSource = function() end
 end
 
 local function clears(self: Backdrop, clear: number)

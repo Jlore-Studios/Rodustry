@@ -465,6 +465,9 @@ local function start(self: Launcher)
 		PlayerStats.useRobloxList()
 	end
 	MapObjectives.drawText = Signs.draw
+	if self.backdrop ~= nil then
+		self.backdrop:quiet(Vars.control.sound)
+	end
 	self.place:prepare()
 	self.later:install(function(pictured: () -> ())
 		previews(self.place, pictured)

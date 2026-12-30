@@ -16,7 +16,16 @@ local WIDE = 2048
 -- Where the camera is while nobody sees the world, in studs: under it, right over that black, so that nothing of the world is in its view.
 local UNDER, OVER = -50, 10
 
-export type CameraRig = typeof(setmetatable({} :: { camera: Camera, ground: BasePart }, CameraRig))
+export type CameraRig = typeof(setmetatable(
+	{} :: {
+		camera: Camera,
+		ground: BasePart,
+		-- Over which place of the world it is, in studs.
+		studsX: number,
+		studsZ: number,
+	},
+	CameraRig
+))
 
 -- Shows parts and decals in their own colors. Roblox's light darkens them, its fog pales what is as far away as this
 -- camera is, and its tone curve makes white grey and the dark darker.
@@ -53,7 +62,7 @@ function CameraRig.new(camera: Camera, parent: Instance): CameraRig
 	ownColors()
 	local ground = black()
 	ground.Parent = parent
-	return setmetatable({ camera = camera, ground = ground }, CameraRig)
+	return setmetatable({ camera = camera, ground = ground, studsX = 0, studsZ = 0 }, CameraRig)
 end
 
 -- A view's width and height in world units on this screen, at so many pixels to a world unit.
@@ -65,6 +74,7 @@ end
 -- Looks at a world position with viewHeight world units from the screen's top to its bottom.
 function CameraRig.look(self: CameraRig, x: number, y: number, viewHeight: number)
 	local studsX, studsZ = Space.toStuds(x, y)
+	self.studsX, self.studsZ = studsX, studsZ
 	local studsY, fieldOfView = Space.camera(viewHeight)
 	local position = Vector3.new(studsX, studsY, studsZ)
 	-- Right is +X, up on the screen is -Z, and a camera looks along its own -Z: down.
@@ -77,14 +87,14 @@ end
 
 -- Sees nothing of the world but black, until it looks somewhere again. All that stands there stays, and is seen again in the same frame.
 function CameraRig.away(self: CameraRig)
-	local at = self.ground.CFrame.Position
+	local studsX, studsZ = self.studsX, self.studsZ
 	self.camera.CFrame = CFrame.fromMatrix(
-		Vector3.new(at.X, UNDER, at.Z),
+		Vector3.new(studsX, UNDER, studsZ),
 		Vector3.new(1, 0, 0),
 		Vector3.new(0, 0, -1),
 		Vector3.new(0, 1, 0)
 	)
-	self.ground.CFrame = CFrame.new(at.X, UNDER - OVER, at.Z)
+	self.ground.CFrame = CFrame.new(studsX, UNDER - OVER, studsZ)
 end
 
 return CameraRig
