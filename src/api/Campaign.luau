@@ -17,6 +17,7 @@ local CoreBlock: any = require("../core/world/blocks/storage/CoreBlock")
 local EventType = require("../core/game/EventType")
 local Events = require("../core/arc/Events")
 local FileSystem = require("../core/java/FileSystem")
+local GameState = require("../core/core/GameState")
 local Files = require("./Files")
 local ItemSeq = require("../core/type/ItemSeq")
 local JsonIO: any = require("../core/io/JsonIO")
@@ -142,6 +143,8 @@ export type Campaign = {
 	marks: { [any]: string },
 	-- whether the last sector to start did so by a launch
 	launched: boolean,
+	-- the world's tick when the core fell
+	lostAt: number,
 	files: FileSystem.FileSystem,
 	-- what was in Core and Vars, to put back
 	before: { files: FileSystem.FileSystem, core: { [string]: any }, vars: { [string]: any } },
@@ -537,6 +540,10 @@ local function listen(self: Campaign)
 		Vars.net:send({ call = "gameOver", winner = e.winner }, true)
 		-- save gameover state immediately
 		save(self)
+		-- What it had to be done there is over, for whoever is in it and whoever joins.
+		state.markers:clear();
+		(require :: any)("../core/gen/Call").clearObjectives()
+		self.lostAt = self.hooks.now()
 		tell(self, "sectorLost", state:getSector(), { wave = state.wave })
 	end)
 	Events.on(EventType.SectorInvasionEvent, function(e: any)
@@ -595,6 +602,7 @@ function Campaign.new(planets: { any }?, hooks: Hooks): Campaign
 		aside = {},
 		marks = {},
 		launched = false,
+		lostAt = 0,
 		files = files,
 		before = {
 			files = previous,
@@ -721,10 +729,19 @@ function Campaign.tell(self: Campaign, connections: { any })
 	end
 end
 
+local LOST_TICKS = 60 * 3
+
 -- What core/Control does each frame on the host's machine. The world calls it after each of the game's.
 function Campaign.update(self: Campaign, owners: { any })
 	local state = Vars.state
 	if not state:isCampaign() then
+		return
+	end
+	if state.gameOver then
+		-- Upstream's host stops a sector that is lost as GameOverDialog comes, three seconds after (Control.update).
+		if state:isPlaying() and self.hooks.now() - self.lostAt >= LOST_TICKS then
+			state:set(GameState.State.paused)
+		end
 		return
 	end
 	if not state:isPaused() then
