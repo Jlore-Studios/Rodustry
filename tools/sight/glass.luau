@@ -74,7 +74,8 @@ local function viewport(
 	local tall = 1 / math.tan(math.rad(camera.FieldOfView) / 2)
 	local across = tall * high / wide
 	local solid, clear = {}, {}
-	for _, part in object:GetChildren() do
+	-- Each is in a model of its own (roblox/client/render/Scene).
+	for _, part in object:GetDescendants() do
 		if part.ClassName == "MeshPart" then
 			local transparency = read(part, "Transparency", 0)
 			if transparency < 1 then

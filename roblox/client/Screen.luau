@@ -52,6 +52,13 @@ local STANDS = 1 / 30
 local SETTLES = 1
 -- How long the small map stands, in seconds, while the camera does and while it moves.
 local MAP_STANDS, MAP_MOVES = 1 / 7, 1 / 15
+-- How long the map of the planets rests between two frames, in seconds, while the player leaves it as it is: a planet turns by less than a
+-- pixel in that time. And while another dialog lies over it.
+local MAP_RESTS, MAP_UNDER = 1 / 15, 1
+-- By how much its camera, its zoom or its lines' alpha change in a frame while they still move.
+local MAP_MOVED = 1e-3
+-- And for how long after that it still has every frame, in seconds: not all of them draw the interface.
+local MAP_SETTLES = 1 / 4
 -- The same at each step of a client that has much to do (Ease), and how long a pane that shows the same waits at most and one whose numbers
 -- run at least. What the player does has all of it as soon as ever, and for BRISK seconds after that.
 type Eased = { stands: number, mapStands: number, mapMoves: number, longest: number, tells: number }
@@ -95,6 +102,10 @@ export type Screen = typeof(setmetatable(
 		-- Where the camera was.
 		cameraX: number,
 		cameraY: number,
+		-- Where the camera of the planets' map was, with its zoom and its lines' alpha.
+		orbit: { number },
+		-- For how long it still counts as moving.
+		orbits: number,
 		scenes: Scene.Scene,
 		backend: ScreenBackend.ScreenBackend,
 		charts: Charts.Charts?,
@@ -172,6 +183,8 @@ function Screen.new(assets: Assets.Assets, parent: Instance, images: Images.Imag
 		pointed = 0,
 		cameraX = 0,
 		cameraY = 0,
+		orbit = { 0, 0, 0, 0, 0 },
+		orbits = 0,
 		backend = backend,
 		charts = charts,
 		sheets = sheets,
@@ -302,6 +315,43 @@ local function follow(self: any)
 	end
 end
 
+-- The dialog that lies over all others, whatever has the keyboard.
+local function topmost(): any
+	local children = Core.scene.root.children
+	for i = children.size, 1, -1 do
+		local one = children.items[i]
+		if one.visibleField and Obj.instanceOf(one, Dialog) then
+			return one
+		end
+	end
+	return nil
+end
+
+-- The map of the planets is the dearest dialog there is, and it always turns. So it has every frame only while the player turns it, it
+-- goes to a sector or something of it fades.
+local function turnPlanets(self: any, seconds: number)
+	local dialog = if Vars.ui ~= nil then Vars.ui.planet else nil
+	if dialog == nil or dialog.stage == nil then
+		return
+	end
+	local state, was = dialog.state, self.orbit
+	local at, top = state.camPos, dialog.sectorTop
+	local moves = state.otherCamPos ~= nil
+		or dialog.launching
+		or dialog:showing()
+		or math.abs(dialog.zoom - state.zoom) > MAP_MOVED
+		or (top ~= nil and top.color.a < 1 - MAP_MOVED * 10)
+	for n, value in { at.x, at.y, at.z, state.zoom, state.uiAlpha } do
+		if math.abs(value - was[n]) > MAP_MOVED then
+			moves = true
+		end
+		was[n] = value
+	end
+	self.orbits = if moves then MAP_SETTLES else self.orbits - seconds
+	local under = topmost() ~= dialog
+	self.panes:rest(dialog, if self.orbits > 0 then 0 elseif under then MAP_UNDER else MAP_RESTS)
+end
+
 -- What may not wait though the client has much to do: how the player's unit is, and warnings.
 local function warn(self: any)
 	local unit, hud = Vars.player.unit, Vars.ui.hudfrag
@@ -370,6 +420,9 @@ function Screen.turn(self: Screen, draw: () -> (), rests: boolean?)
 	local eased = EASED[self.ease]
 	local stands = if eased ~= nil and not self.follows then eased.stands else STANDS
 	local due = self.seconds + seconds / 2 >= stands and self.stood and not turns
+	if scene ~= nil then
+		turnPlanets(self, seconds)
+	end
 	if
 		not due
 		and scene ~= nil
