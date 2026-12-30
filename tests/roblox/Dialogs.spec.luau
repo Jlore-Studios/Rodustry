@@ -354,6 +354,8 @@ return keep({ Core, FarUnits, FileSystem, Renderer, Time, UI, Vars }, {
 			-- What tells of the unlocked is gone by then. What the chat says of the mode would go between two of the looks.
 			shown.frame(400)
 			Vars.ui.chatfrag:clearMessages()
+			-- What is behind the dialog is drawn twice a second.
+			shown.frame(40)
 			-- The same twice: as one, and each node by itself.
 			local function both(name: string)
 				shown.frame(4)

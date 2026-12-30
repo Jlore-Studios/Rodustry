@@ -542,8 +542,8 @@ return keep({ Core, Vars, Time }, {
 			return count_
 		end
 		local some = 0
-		for at = 0, buffer.len(image.data) - 4, 4 do
-			some += if buffer.readu32(image.data, at) ~= 0 then 1 else 0
+		for i = 0, buffer.len(image.data) - 4, 4 do
+			some += if buffer.readu32(image.data, i) ~= 0 then 1 else 0
 		end
 		assert.truthy(some > 1000, tostring(some))
 		assert.equal(mixed(), 0)

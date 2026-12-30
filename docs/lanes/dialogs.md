@@ -36,8 +36,40 @@ without what Roblox does with it. Milliseconds a frame, the mean and what 95 in 
 | Lost sector | 3.3 (7) | 2.2 (3) | 4.4 (9) | 2.3 (3) |
 | Confirmation | 2.7 (7) | 1.3 (3) | 4.0 (8) | 1.6 (3) |
 
+`dialogs.txt` opens the real map of the planets since the second pull request. Before, a client there was a guest, and what it measured as "Planets"
+was the notice that the map is the owner's.
+
+## Research moves as one
+
+`ResearchDialog`'s tree is drawn once into a list of its own (`batch:slide`, `src/view/Slide`), and `ScreenSlide` shows that in a frame of its own.
+Dragging moves the frame. The nodes are drawn anew only when something in them changes, when the zoom does, or when the tree has gone further
+than the 128 pixels around the view that are drawn too. With `Panes.SLIDES` false each node moves by itself, and the picture is the same.
+
+## The map of the planets while it is turned
+
+`Scene` tells from the camera whether the map is turned or zoomed (`MOVES`, `STAYS`). Meanwhile, and for six pictures after:
+
+- The lines between the sectors near the pointer have one color each. Some 300 of them were UIGradients that got new colors in each frame.
+- The image of the filled sectors (`Fills`) has pixels twice as large: a quarter to fill and to hand to Roblox.
+
+The first picture of a new atmosphere is a rough one, of 4 by 4 pixels, and the next frames draw it as it is. It took 44 ms in one frame.
+
+Both run side by side as above, milliseconds a frame, the middle one and the longest:
+
+| | before | now |
+|---|---|---|
+| The map opens | 39 (177) | 32 (104) |
+| The map is turned | 48 (70) | 42 (81) |
+| The map is zoomed | 47 (79) | 41 (72) |
+| The map closes | 33 (47) | 28 (42) |
+| Research is dragged | 5.1 (11) | 4.1 (9) |
+| Research is zoomed | 6.2 (14) | 4.8 (10) |
+
+Over two frames, a dragged research tells Roblox 25 things in place of 181, a turned map 2970 in place of 3290, none of them a gradient's where 560
+were.
+
 ## Left
 
-- Research: dragging sets the place of each of its sprites in each frame (some 120 writes, 9 ms). It should move as one layer.
+- The turned map: the sides of the sectors are some 500 turned frames and triangles, each told its place and often its color in each frame.
 - The database: a pointer over it and scrolling cost 8 ms, and it opens in 16 ms and five frames of 10 to 17 after.
 - The custom game's dialog takes 290 ms to open, research over the planets 150 ms the first time.
