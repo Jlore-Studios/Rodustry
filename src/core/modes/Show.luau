@@ -310,6 +310,8 @@ function Show.furnish(self: Show)
 			end)
 		end
 		for _, kept in stage.kept do
+			-- The first one of a kind takes longest, and there are hundreds of blocks.
+			Threads.rest()
 			place(kept)
 		end
 	end
@@ -371,9 +373,12 @@ function Show.start(self: Show, seed: number?)
 		self:generate(tiles)
 	end)
 	self:furnish()
+	Threads.rest()
 	self.logic:play()
+	Threads.rest()
 	-- Every core has the rules' first items by now, and nothing else.
 	self:fill()
+	Threads.rest()
 	self:man(true)
 	self.running = true
 	Events.fire(ModeEvents.RoundStartEvent.new(Show.name, seed or 1))
