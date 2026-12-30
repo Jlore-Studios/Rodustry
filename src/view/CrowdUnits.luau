@@ -8,12 +8,15 @@
 -- also turns, its legs walk, and its flash fades. All else, its weapons, abilities, statuses, dust, footfalls and what it stands on, comes in a
 -- step now and then (UnitSteps.step), with the time of all the frames since the last: the more units there are the later, up to MOST ticks, and
 -- at the most SHOOTS ticks late for one that shoots, or whose weapons haven't come to rest. A unit that begins to shoot, or stops, has a step at once.
+-- The larger the crowd is, the longer one that shoots waits too, up to GAP ticks between two steps, in each of which a weapon has one shot at most: so
+-- one that would shoot more often doesn't. Not one that is aimed at by the player's unit, which shoots as ever, and one that aims
+-- at that unit has at least AIMS ticks between two, in which hardly a shot is lost.
 --
--- What a player can notice: a weapon that turns in steps of SHOOTS ticks, a shot a few ticks late, less dust, fewer steps heard, and a mine that a
--- crowd crosses without a spark. Health, team, place and who is there are a snapshot's, and never late.
+-- What a player can notice: a weapon that turns in steps, a shot some ticks late, up to a third of the shots not at all and half of the quickest weapons', less dust, fewer
+-- steps heard, and a mine that a crowd crosses without a spark. Whom a shot hurts is the server's to say, so none of that is less. Health, team, place and who is there are a snapshot's, and never late.
 --
--- Not this way: a player's unit, one that builds, mines, falls or carries, tanks, ships, crawlers, whatever draws a trail, holds a beam, is heard by
--- itself, or reloads so fast that shots would be swallowed, one with a shield, or an ability other than to repair or to be plated, and an insect whose own legs are drawn.
+-- Not this way: a player's unit, one that builds, mines, falls or carries, tanks, ships, crawlers, whatever draws a trail, holds a beam, has a weapon
+-- that is heard by itself, or reloads so fast that shots would be swallowed, one with a shield, or an ability other than to repair or to be plated, and an insect whose own legs are drawn.
 local Angles = require("../core/arc/math/Angles")
 local EntityIO = require("../core/entities/EntityIO") :: any
 local ArmorPlateAbility = require("../core/entities/abilities/ArmorPlateAbility") :: any
@@ -28,12 +31,19 @@ CrowdUnits.FROM = nil :: number?
 -- For how many ticks a unit goes without a step with FROM of them in view, and at most, with as many times more.
 CrowdUnits.LEAST, CrowdUnits.MOST = 12, 48
 CrowdUnits.SHOOTS = 8
+-- How many ticks lie at least between two steps of one that shoots in the largest crowd, or 0: never more than its weapons ask for, as in a crowd of
+-- FROM. A host's to say. And how far from the player's unit somebody may aim, or be from where that aims, and is still as with FROM, in world units.
+CrowdUnits.GAP, CrowdUnits.CLOSE = 0, 24
+-- And how many ticks at least between those of one that aims at the player's unit.
+CrowdUnits.AIMS = 3
 
 -- A snapshot that is late has a unit go on for this long after it, and then stand (SyncComp.interpolate): twice its spacing. One that a server may pass over
 -- (goesOn) goes that way for one spacing only, and from then on at its own speed (EntityIO.beyond).
 local TWICE = 2
 -- What `till` is once a snapshot has come.
 local HEARD = -math.huge
+-- How fast one is that can't be off by a millisecond, in world units a tick: a flare.
+local FAST = 1.7
 -- HealthComp's hitDuration and what UnitComp takes for healing.
 local HIT, HEAL = 9, 20
 
@@ -68,6 +78,45 @@ local much: number? = nil
 
 function CrowdUnits.much(): number?
 	return much
+end
+
+-- Where the player's unit is and where it aims, or nowhere, and the edges of what is seen, with a margin.
+local ownX, ownY, aimX, aimY = math.huge, math.huge, math.huge, math.huge
+local west, south, east, north = -math.huge, -math.huge, math.huge, math.huge
+
+function CrowdUnits.watch(own: any, left: number, bottom: number, right: number, top: number)
+	west, south, east, north = left, bottom, right, top
+	if own ~= nil then
+		ownX, ownY, aimX, aimY = own.x, own.y, own.aimX, own.aimY
+	else
+		ownX, ownY, aimX, aimY = math.huge, math.huge, math.huge, math.huge
+	end
+end
+
+local function close(x: number, y: number, x2: number, y2: number): boolean
+	local far = CrowdUnits.CLOSE
+	return math.abs(x - x2) < far and math.abs(y - y2) < far
+end
+
+-- How near a way comes to the player's unit: from a place, so far in a direction.
+function CrowdUnits.passes(x: number, y: number, ux: number, uy: number, far: number): boolean
+	local dx, dy = ownX - x, ownY - y
+	local along = math.clamp(dx * ux + dy * uy, 0, far)
+	return close(ux * along, uy * along, dx, dy)
+end
+
+-- For how long one that shoots, or cools down, goes without a step at least, and at most.
+local function gaps(unit: any): (number, number)
+	local short, long = math.min(CrowdUnits.SHOOTS, period :: number), period :: number
+	local x, y = unit.x, unit.y
+	if CrowdUnits.GAP <= 0 or close(x, y, aimX, aimY) then
+		return 0, short
+	elseif close(unit.aimX, unit.aimY, ownX, ownY) then
+		return math.min(CrowdUnits.GAP * (much :: number), CrowdUnits.AIMS), short
+	elseif x < west or x > east or y < south or y > north then
+		return long, long
+	end
+	return CrowdUnits.GAP * (much :: number), short + (long - short) * (much :: number)
 end
 
 -- Before a frame's units: how many are in view. Whether there is a crowd.
@@ -130,10 +179,10 @@ local function look(unit: any, rough: Rough, clock: number)
 		if rough.kind.mech then
 			unit.baseRotation = unit.baseRotation_TARGET_
 			rough.base = 0
-		elseif rough.speed > 0 then
+		elseif rough.kind.legs and rough.speed > 0 then
 			rough.base = deg(atan2(vy, vx))
 		end
-		rough.till = clock + left
+		rough.till = if rough.speed > FAST then 0 else clock + left
 		return
 	end
 	-- Snapshots count milliseconds.
@@ -154,10 +203,14 @@ local function look(unit: any, rough: Rough, clock: number)
 		way = (unit.baseRotation_TARGET_ - from + 540) % 360 - 180
 		unit.baseRotation = (from + way * alpha) % 360
 		rough.base = way * rate
-	elseif rough.speed > 0 then
+	elseif rough.kind.legs and rough.speed > 0 then
 		rough.base = deg(atan2(wayY, wayX))
 	end
-	rough.till = if rate > 0 then clock + ((if goesOn then 1 else TWICE) - alpha) / rate else math.huge
+	rough.till = if rate <= 0
+		then math.huge -- The clock has whole milliseconds. A fast one is looked at in each frame, or it would be off by what it flies in one of them.
+
+		elseif rough.speed > FAST then 0
+		else clock + ((if goesOn then 1 else TWICE) - alpha) / rate
 end
 
 -- A unit walks for so many ticks at its speed.
@@ -170,7 +223,7 @@ local function walk(unit: any, rough: Rough, ticks: number)
 	rough.walked += far
 	if rough.kind.mech then
 		unit.walkTime += far
-	else
+	elseif rough.kind.legs then
 		unit.totalLength += far
 		unit.baseRotation = Angles.moveToward(unit.baseRotation, rough.base, unit.type.rotateSpeed * ticks)
 	end
@@ -234,7 +287,7 @@ local function step(unit: any, rough: Rough, clock: number, delta: number): bool
 		unit.deltaX, unit.deltaY = cos(way) * walked, sin(way) * walked
 	end
 	Time.delta = ticks
-	local resting = UnitSteps.step(unit, kind, true)
+	local resting = UnitSteps.step(unit, kind, true, true)
 	Time.delta = delta
 	unit.deltaX, unit.deltaY = dx, dy
 	if period == nil or UnitSteps.of(unit) ~= kind or not simple(unit, kind) then
@@ -244,16 +297,26 @@ local function step(unit: any, rough: Rough, clock: number, delta: number): bool
 	local shoots = unit.isShooting
 	rough.shoots = shoots
 	local rests = not shoots and unit.statuses.size == 0 and unit.drownTime == 0 and (resting or UnitSteps.idle(unit))
-	local due = after(unit, clock, if rests then period else math.min(CrowdUnits.SHOOTS, period))
-	if shoots then
-		-- As soon as a weapon has reloaded, or half, when the other of its pair may take its turn.
-		for _, mount in unit.mounts do
-			local left = mount.reload
-			if left > 0 then
-				local half = left - mount.weapon.reload / 2
-				due = math.min(due, clock + (if half > 0 then half else left))
+	local due
+	if rests then
+		due = after(unit, clock, period)
+	else
+		local least, most = gaps(unit)
+		due = after(unit, clock, most)
+		if shoots then
+			-- As soon as a weapon has reloaded, or half, when the other of its pair may take its turn.
+			for _, mount in unit.mounts do
+				local left = mount.reload
+				if left > 0 then
+					local half = left - mount.weapon.reload / 2
+					due = math.min(due, clock + (if half > 0 then half else left))
+				elseif mount.shoot then
+					-- It is ready, and still turns or lets the other of its pair go first.
+					due = math.min(due, clock + math.min(CrowdUnits.SHOOTS, most))
+				end
 			end
 		end
+		due = math.max(due, clock + least)
 	end
 	rough.due = due
 	return true
@@ -293,7 +356,7 @@ function CrowdUnits.begin(unit: any, kind: UnitSteps.Kind, clock: number, unwalk
 		rough.walked = far
 		if kind.mech then
 			unit.walkTime += far
-		else
+		elseif kind.legs then
 			unit.totalLength += far
 		end
 	end

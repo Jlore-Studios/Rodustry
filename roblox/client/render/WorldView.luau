@@ -43,6 +43,7 @@ local Shaders = require(core:WaitForChild("graphics"):WaitForChild("Shaders")) :
 local Texture = require(core:WaitForChild("arc"):WaitForChild("graphics"):WaitForChild("Texture")) :: any
 local Vars = require(core:WaitForChild("Vars")) :: any
 local Bolts = require(rodustry:WaitForChild("view"):WaitForChild("Bolts")) :: any
+local CrowdUnits = require(rodustry:WaitForChild("view"):WaitForChild("CrowdUnits")) :: any
 local Bursts = require(rodustry:WaitForChild("view"):WaitForChild("Bursts")) :: any
 local Bodies = require(rodustry:WaitForChild("view"):WaitForChild("Bodies")) :: any
 local Sheets = require(rodustry:WaitForChild("view"):WaitForChild("Sheets")) :: any
@@ -58,6 +59,8 @@ WorldView.__index = WorldView
 -- Whether the camera may be put elsewhere in the world, as a player's is: then what it sees there comes at once, and what it could
 -- see is got ahead (Foresight). A host sets it before there is a view.
 WorldView.jumps = false
+-- With a crowd of at least CROWD (CrowdUnits.much, of 0 to 1) each unit of it goes on in one of TURNS frames between two pictures. 1: in each, to compare.
+WorldView.TURNS, WorldView.CROWD = 2, 0.25
 -- How many sprites that aren't there yet come at most in each frame after a jump, the lowest first: read in every frame. All at once without it.
 WorldView.comes = nil :: number?
 -- How many of those that are drawn anew in each frame come at most in one where the camera didn't jump, the lowest first: read in every
@@ -471,8 +474,11 @@ function WorldView.show(self: WorldView, list: any, width: number, margin: numbe
 end
 
 -- For a frame without a list: what entities drew in the last one goes where they went since, or to where xs and ys have them.
+-- In a crowd its units go by turns (TURNS), but for the player's own.
 function WorldView.glide(self: WorldView, xs: { number }?, ys: { number }?)
-	self.sprites:glide(xs, ys)
+	local much = CrowdUnits.much()
+	self.sprites.turns = if much ~= nil and much >= WorldView.CROWD then WorldView.TURNS else 1
+	self.sprites:glide(xs, ys, if Vars.player ~= nil then Vars.player.unit else nil)
 end
 
 -- Shows nothing until the next frame: a menu is up. What a list of it draws into buffers is drawn all the same: the

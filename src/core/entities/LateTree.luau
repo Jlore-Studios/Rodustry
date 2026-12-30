@@ -18,19 +18,25 @@ local f32 = Num.f32
 
 local LateTree = {}
 
+-- Whether a tree has what is in the group as it is asked, where that is by then, so that nobody has to be noted. The host of a client sets it for a crowd
+-- (src/view/FarUnits), whose server says what is hit.
+LateTree.live = false
+
 export type LateTree = {
 	-- Whether the tree is still to be filled with these.
 	waits: boolean,
 	-- Who is in the tree, filled or not. Without `whole` it holds others.
 	entities: Seq.Seq,
 	whole: boolean,
+	-- The group's own, if it is filled with what is in that (live).
+	array: Seq.Seq?,
 	xs: { number },
 	ys: { number },
 	sizes: { number },
 }
 
 function LateTree.new(): LateTree
-	return { waits = false, entities = Seq.new(false, 32), whole = true, xs = {}, ys = {}, sizes = {} }
+	return { waits = false, entities = Seq.new(false, 32), whole = true, array = nil, xs = {}, ys = {}, sizes = {} }
 end
 
 -- Fills the tree with these entities, where they are now, once it is asked.
@@ -38,7 +44,14 @@ function LateTree.note(late: LateTree, tree: QuadTree.QuadTree, array: Seq.Seq)
 	local entities, xs, ys, sizes = late.entities, late.xs, late.ys, late.sizes
 	local items, size, plain = array.items, array.size, QuadTree.sized.hitbox
 	entities:clear()
-	late.waits, late.whole = false, false
+	late.waits, late.whole, late.array = false, false, nil
+	if LateTree.live then
+		if tree.totalObjects > 0 then
+			tree:clear()
+		end
+		late.waits, late.array = true, array
+		return
+	end
 	for i = 1, size do
 		local entity = items[i]
 		if plain == nil or entity.hitbox ~= plain then
@@ -59,6 +72,10 @@ end
 
 function LateTree.fill(late: LateTree, tree: QuadTree.QuadTree)
 	late.waits = false
+	if late.array ~= nil then
+		tree:fill(late.array)
+		return
+	end
 	local entities, xs, ys, sizes = late.entities, late.xs, late.ys, late.sizes
 	local items, size = entities.items, entities.size
 	local function swap(i: number)
@@ -92,6 +109,24 @@ function LateTree.shield(
 	rotation: number,
 	consumer: (any) -> ()
 )
+	if late.array ~= nil then
+		-- Backwards, as what is taken goes.
+		local far, array = radius + 1, late.array :: Seq.Seq
+		for i = array.size, 1, -1 do
+			local bullet = array.items[i]
+			local bx, by = if bullet ~= nil then bullet.x else x + 2 * far, if bullet ~= nil then bullet.y else y
+			if math.abs(bx - x) < far and math.abs(by - y) < far and bullet.team ~= team then
+				local type_ = bullet.type
+				if
+					type_ == nil
+					or type_.absorbable and Intersector.isInRegularPolygon(sides, x, y, radius, rotation, bx, by)
+				then
+					consumer(bullet)
+				end
+			end
+		end
+		return
+	end
 	-- others may have been put into it since it was filled
 	local only, alone = nil :: any, late.whole and (late.waits or group.treeField.totalObjects == late.entities.size)
 	if alone then
