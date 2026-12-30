@@ -290,6 +290,23 @@ return keep({ Core, Vars }, {
 		assert.equal(Tally.table(leaf), FOUR)
 	end,
 
+	["a large heap has room for its garbage, and a mistake doesn't take the machine's memory"] = function()
+		local GB = 1048576
+		for _, had in { 0.1, 1, 2, 2.5, 3 } do
+			-- As much as it has, and what a collector that is only begun lets come.
+			local most = heap.most(had * GB)
+			assert.truthy(most >= (2 * had + 2) * GB, `{had} GB: {most / GB}`)
+		end
+		for _, had in { 0, 1, 3, 5, 9, 100 } do
+			assert.truthy(heap.most(had * GB) <= 8 * GB, `{had} GB`)
+		end
+		-- And it collects.
+		local gone: { [any]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+		gone[{}] = true
+		heap.collect()
+		assert.equal(next(gone), nil)
+	end,
+
 	["a building that doesn't update takes half the room of one that does"] = function()
 		local world = open(40)
 		local wall = Vars.world.tiles:get(5, 5).build

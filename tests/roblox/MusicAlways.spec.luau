@@ -2,6 +2,7 @@
 -- Rodustry: original file (GPL-3.0).
 -- A place whose worlds have music all the time (Server.start's music = "always"): when a track comes, and which.
 local assert = require("../assert")
+local clients = require("./clients")
 local Core = require("../../src/core/arc/Core") :: any
 local FileSystem = require("../../src/core/java/FileSystem") :: any
 local GameState = require("../../src/core/core/GameState") :: any
@@ -14,6 +15,41 @@ local await, finish, land, made, names, pass, track, visit =
 	tracks.await, tracks.finish, tracks.land, tracks.made, tracks.names, tracks.pass, tracks.track, tracks.visit
 
 local INGAME = tracks.INGAME
+
+-- On the way from one of a server's worlds to its next the music fades out, and the menu's doesn't come between.
+local function between(shown: clients.Shown)
+	local name = track(shown)
+	assert.truthy(table.find(INGAME, name) ~= nil, tostring(name))
+	local net, active = Vars.net, Vars.net.active
+	net.active = function()
+		return true
+	end
+	local ok, thrown = pcall(function()
+		Vars.logic:reset()
+		for _ = 1, 5 * 15 do
+			pass(shown, 1 / 15)
+			local now = track(shown)
+			assert.truthy(now == nil or now == name, now)
+		end
+		assert.equal(track(shown), nil)
+		Vars.control:playSector(Vars.content:sector("groundZero").sector)
+		for _ = 1, 30 do
+			if Vars.state:isGame() then
+				break
+			end
+			pass(shown, 1 / 15)
+		end
+	end)
+	net.active = active
+	assert.truthy(ok, tostring(thrown))
+	-- And one who only watches hears the next world's.
+	Vars.player.team = Team.derelict
+	local waited, own, sound = await(shown, 5)
+	assert.truthy(waited < 4, waited)
+	pass(shown, 5)
+	assert.equal({ track(shown) }, { own, sound } :: any)
+	assert.equal(sound.Volume, 0.5)
+end
 
 local tests = {
 	["the loading screen has the menu's music, which fades in and goes on in the menu, from one Sound"] = function()
@@ -79,7 +115,7 @@ local tests = {
 		)()
 	end,
 
-	["with music always a world has a track within seconds, the next after a pause, each another, and one Sound at a time"] = visit(
+	["with music always a world has a track within seconds, the next after a pause, each another, and one Sound at a time; none on the way to a server's next world"] = visit(
 		function(shown)
 			pass(shown, 3)
 			assert.equal(track(shown), "menu")
@@ -130,6 +166,8 @@ local tests = {
 			pass(shown, 1.5)
 			assert.truthy((await(shown, 3)) < 2)
 			assert.equal(made(shown).menu, 1)
+
+			between(shown)
 		end,
 		nil,
 		"always"
@@ -187,46 +225,6 @@ local tests = {
 			pass(shown, 18)
 			local asked = track(shown)
 			assert.equal(asked, "editor")
-		end,
-		nil,
-		"always"
-	),
-
-	["on the way from one of a server's worlds to its next the music fades out, and the menu's doesn't come between"] = visit(
-		function(shown)
-			land(shown)
-			pass(shown, 4)
-			local name = track(shown)
-			assert.truthy(table.find(INGAME, name) ~= nil, tostring(name))
-			local net, active = Vars.net, Vars.net.active
-			net.active = function()
-				return true
-			end
-			local ok, thrown = pcall(function()
-				Vars.logic:reset()
-				for _ = 1, 5 * 15 do
-					pass(shown, 1 / 15)
-					local now = track(shown)
-					assert.truthy(now == nil or now == name, now)
-				end
-				assert.equal(track(shown), nil)
-				Vars.control:playSector(Vars.content:sector("groundZero").sector)
-				for _ = 1, 30 do
-					if Vars.state:isGame() then
-						break
-					end
-					pass(shown, 1 / 15)
-				end
-			end)
-			net.active = active
-			assert.truthy(ok, tostring(thrown))
-			-- And one who only watches hears the next world's.
-			Vars.player.team = Team.derelict
-			local waited, own, sound = await(shown, 5)
-			assert.truthy(waited < 4, waited)
-			pass(shown, 5)
-			assert.equal({ track(shown) }, { own, sound } :: any)
-			assert.equal(sound.Volume, 0.5)
 		end,
 		nil,
 		"always"
