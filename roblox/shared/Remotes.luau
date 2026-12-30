@@ -16,6 +16,8 @@
 -- client can find the folder, and don't change.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Entries = require("./Entries")
+
 local Remotes = {}
 
 local FOLDER = "RodustryRemotes"
@@ -38,7 +40,7 @@ export type Remotes = {
 }
 
 -- straight: into the world at once, without the main menu. leaves: the server hears of who leaves the world, and the place
--- sends them elsewhere. menu, paused: which entries the main menu and the menu in the world have, all if nil. source: where the
+-- sends them elsewhere. menu, paused: which entries the main menu and the menu in the world have, all if nil, the second with a place's own (Entries). source: where the
 -- source code of what the place runs is, for its credits: this repository, if nil. nameStyles: those there are, as
 -- src/net/NameStyles writes them. skins: those that clients paint, as src/net/Skins writes them. robloxList: whether Roblox's own list of players takes the place of the game's.
 -- bannedBlocks: the blocks that the server has nowhere, by name. views: where the camera may be in a world behind a menu (Views).
@@ -46,7 +48,7 @@ export type Said = {
 	straight: boolean,
 	leaves: boolean,
 	menu: { string }?,
-	paused: { string }?,
+	paused: Entries.List?,
 	source: string?,
 	nameStyles: string?,
 	skins: string?,
@@ -78,7 +80,11 @@ function Remotes.create(said: Said?): Remotes
 		folder:SetAttribute("Straight", said.straight)
 		folder:SetAttribute("Leaves", said.leaves)
 		folder:SetAttribute("Menu", if said.menu ~= nil then table.concat(said.menu, ",") else nil)
-		folder:SetAttribute("Paused", if said.paused ~= nil then table.concat(said.paused, ",") else nil)
+		if said.paused ~= nil then
+			local names, own = Entries.write(said.paused)
+			folder:SetAttribute("Paused", names)
+			folder:SetAttribute("PausedOwn", own)
+		end
 		folder:SetAttribute("Source", said.source)
 		folder:SetAttribute("NameStyles", said.nameStyles)
 		folder:SetAttribute("Skins", said.skins)
@@ -116,11 +122,14 @@ function Remotes.said(): Said
 		end
 		return if text == "" then {} else string.split(text, ",")
 	end
+	local paused = folder:GetAttribute("Paused")
 	return {
 		straight = folder:GetAttribute("Straight") == true,
 		leaves = folder:GetAttribute("Leaves") == true,
 		menu = list("Menu"),
-		paused = list("Paused"),
+		paused = if type(paused) == "string"
+			then Entries.read(paused, folder:GetAttribute("PausedOwn") :: string?)
+			else nil,
 		source = folder:GetAttribute("Source") :: string?,
 		nameStyles = folder:GetAttribute("NameStyles") :: string?,
 		skins = folder:GetAttribute("Skins") :: string?,

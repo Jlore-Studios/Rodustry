@@ -373,6 +373,8 @@ Besides the world's there are:
 - `schematicsFull`: a `player` wanted to keep or change a schematic and has no room by `mostSchematics`. `count` is how many they have, and
   `most` how many they may. They needn't be in the world: the main menu has the schematics too. It comes no more than ten times
   in a row for one player, and then every five seconds at most.
+- `pressed`: a `player` has pressed an entry of your own in the menu ([Entries of your own](#entries-of-your-own)), the one with the
+  `id`. Their client says so.
 - `inviteClosed`: a `player` has closed the window for invites ([Invites](#invites)). Their client says so.
 - `campaignNotKept`: the campaign couldn't be saved. `problem` says why, and `over` whether another server has it by now, so
   that this one won't save it any more. If not, it tries again.
@@ -387,7 +389,7 @@ Join Game or play games of their own, and whoever leaves the world is in the mai
 | `straight` | `true`: a player whose game has loaded goes into the world at once and doesn't see the main menu. |
 | `onLeave(player)` | Hears a player who is done here, so that you send them elsewhere (`TeleportAsync`, say). They are out of the world by then, and see "Leaving..." instead of the main menu. |
 | `menu` | The entries of the main menu, a list of names: `"campaign"`, `"join"`, `"custom"`, `"load"`, `"schematics"`, `"database"`, `"about"`, `"editor"`, `"mods"`, `"settings"`, `"quit"`. The game's order counts, not the list's. All, if nil. |
-| `paused` | The entries of the menu in the server's world, besides Back (its button is at the top left, and at a computer Backspace opens it too, since Escape is Roblox's own): `"settings"`, `"save"`, `"load"`, `"database"`, `"host"`, `"invite"`, `"players"`, `"quit"`. `"players"` is only there with `robloxList`, at a computer. `"database"` is only a phone's, and `"load"` and `"host"` can't be used in a server's world anyway. `"invite"` is in the place of `"host"` for a player who can invite friends ([Invites](#invites)). All, if nil. |
+| `paused` | The entries of the menu in the server's world, besides Back (its button is at the top left, and at a computer Backspace opens it too, since Escape is Roblox's own): `"settings"`, `"save"`, `"load"`, `"database"`, `"host"`, `"invite"`, `"players"`, `"quit"`. `"players"` is only there with `robloxList`, at a computer. `"database"` is only a phone's, and `"load"` and `"host"` can't be used in a server's world anyway. `"invite"` is in the place of `"host"` for a player who can invite friends ([Invites](#invites)). Tables among the names are [entries of your own](#entries-of-your-own). In a campaign the menu also has World Map and Research, whatever this says. All, if nil. |
 
 - `onLeave` hears who chose Quit, in the world or in the main menu, and who was let out (`letOut`, a kick, `mayEnter`, `stop`) once they
   have read why. It hears nobody who only leaves the place: that is Roblox's `PlayerRemoving`. Nor does it hear who leaves a game
@@ -399,6 +401,36 @@ Join Game or play games of their own, and whoever leaves the world is in the mai
 - With `straight` and no `onLeave`, who leaves is in the main menu. Leave them a way on there: `"join"` at least.
 - The game's credits are in `"about"` ([Whose work it is](#whose-work-it-is)). If players never see that entry, with `straight` or because `menu` leaves
   it out, it is in the menu in the server's world, whatever `paused` says.
+
+#### Entries of your own
+
+`paused` may have tables among its names. Each is a button of yours in the menu in the server's world:
+
+```lua
+Server.start({
+	rounds = Server.playlist({ mode = "survival" }),
+	paused = { "settings", { id = "shop", text = "Shop", icon = "star" }, "players", "invite", "quit" },
+	onEvent = function(event)
+		if event.type == "pressed" and event.id == "shop" then
+			openShop(event.player) -- a user id, as a text
+		end
+	end,
+})
+```
+
+| Field | |
+|---|---|
+| `id` | What you know it by: 1 to 32 letters, digits, `_` and `-`. No two have the same, and none has the name of one of the game's. |
+| `text` | What the button says, in one line of 32 letters at most. One that begins with `@` is a text of the game's, `"@database"`, in the player's language. |
+| `icon?` | The picture beside it, by a name of the game's icons (`Iconc.NAMES` in `src/core/gen/Iconc.luau`): `"star"`, `"players"`, `"chat"`, `"map"`. Without it there is only the text. |
+
+- **Where it stands:** before the next of the game's names in the list, or at the end if none follows. The game's own keep the game's order.
+- When a player presses one, the menu closes, and you hear the event `pressed` with the `player` and the `id`, by `onEvent` and by
+  messages alike. Those who watch have the menu too: `server:players()` says who does.
+- The server takes only ids that you named, only from who is in the world, and from one player three at once and two a second after
+  that. A changed client can say that it pressed one at any time, as any player can: what the button gives is yours to check.
+- There are 12 at most. With many, or on a low window, the buttons are smaller and in more columns.
+- By messages it is the same: `paused` in `start`, and `Told` with `"event"`.
 
 #### Who watches
 

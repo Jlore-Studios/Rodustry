@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/dialogs/PausedDialog.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the button for hosting is disabled where that can't be (Net.canHost), a host may leave entries out and add the way to the credits and buttons for invites and for the list of players, and the campaign can be the player's own on a server (OwnedCampaign).
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the button for hosting is disabled where that can't be (Net.canHost), a host may leave entries out, add the way to the credits, buttons for invites, for the list of players, to a campaign's planets and of its own, and have the menu fit low windows, and the campaign can be the player's own on a server (OwnedCampaign).
 
 -- The menu of a game that's paused.
 --
@@ -14,6 +14,13 @@
 -- In a server's world it is in the place of the one for hosting, which is no use there, as upstream has it on Steam.
 -- players is one that opens the list of players, where the key for it opens another (PlayerListFragment.instead): at a computer it has a
 -- button beside that one. A phone has its own on the screen.
+--
+-- ways is the host's: whether a campaign's menu has World Map and Research at a computer too, over all else, as upstream has them on a phone.
+-- Upstream's keys for them are the only way there otherwise.
+-- own is the host's: the entries of a place's own in a server's world, { id, text, icon?, before? }: before is the one of ENTRIES that it
+-- stands before, and without it it is the last. pressed hears the id of one that was pressed, once the menu is closed.
+-- room is a function of the host's: how wide and high the menu may be, in the scene's pixels. With it nothing of the menu lies over its title or
+-- off the screen: where there is little room the buttons are lower, or in more columns. Upstream's first row lies over the title there.
 local BaseDialog = require("./BaseDialog")
 local Class = require("../../java/Class")
 local Core = require("../../arc/Core") :: any
@@ -24,6 +31,7 @@ local Log = require("../../arc/util/Log")
 local MapProcessorsDialog = require("../../editor/MapProcessorsDialog") :: any
 local OwnedCampaign = require("../../net/OwnedCampaign")
 local SaveDialog = require("./SaveDialog")
+local Scl = require("../../arc/scene/ui/layout/Scl")
 local Table = require("../../arc/scene/ui/layout/Table") :: any
 local Throwable = require("../../java/Throwable")
 local Vars = require("../../Vars") :: any
@@ -40,6 +48,30 @@ PausedDialog.ENTRIES = table.freeze({ "settings", "save", "load", "database", "h
 -- Whether the menu has one of them.
 local function has(self: any, entry: string): boolean
 	return self.entries == nil or not Vars.net:client() or self.entries[entry] == true
+end
+
+-- The entries of ENTRIES that share a row at a computer, or a place on a phone, by the one that stands for them.
+local TOGETHER: { [string]: string } = { load = "save", database = "save", invite = "host", players = "host" }
+
+-- The place's own entries that stand before one of upstream's, or after them all if at is nil.
+local function ownAt(self: any, at: string?): { any }
+	local out = {}
+	if self.own ~= nil and Vars.net:client() then
+		for _, one in self.own do
+			local before = if one.before ~= nil then TOGETHER[one.before] or one.before else nil
+			if before == at then
+				table.insert(out, one)
+			end
+		end
+	end
+	return out
+end
+
+local function press(self: any, id: string): () -> ()
+	return function()
+		self:hide()
+		self.pressed(id)
+	end
 end
 
 -- What the button for inviting does in a server's world, or nil.
@@ -64,6 +96,10 @@ function PausedDialog.new(): PausedDialog
 	self.credits = false
 	self.invites = nil
 	self.players = nil
+	self.ways = false
+	self.own = nil
+	self.pressed = nil
+	self.room = nil
 
 	self:clearChildren()
 	self:add(self.titleTable):growX():row()
@@ -148,7 +184,55 @@ local function rebuildDesktop(self: any, hide: () -> ())
 	local dw = 220
 	cont:defaults():width(dw):height(55):pad(5)
 
+	-- One without the other has the whole row.
+	local function alone(button: any)
+		button:colspan(2):width(dw * 2 + 10)
+	end
+
+	-- Ends the row, unless a row has just ended.
+	local function row()
+		local cells = cont:getCells()
+		if cells.size > 0 and not cells:peek():isEndRow() then
+			cont:row()
+		end
+	end
+
+	-- The place's own, two in a row.
+	local function own(at: string?)
+		local all = ownAt(self, at)
+		if #all > 0 then
+			row()
+		end
+		for i, one in all do
+			local icon = if one.icon ~= nil then Icon[one.icon] else nil
+			local button = if icon ~= nil
+				then cont:button(one.text, icon, press(self, one.id))
+				else cont:button(one.text, press(self, one.id))
+			button:name(one.id)
+			button:get():getLabel():setEllipsisBool(true)
+			button:get():getLabelCell():minWidth(0)
+			if i % 2 == 1 and i == #all then
+				alone(button)
+			end
+			if i % 2 == 0 or i == #all then
+				cont:row()
+			end
+		end
+	end
+
 	local sector = state.rules.sector
+	if self.room ~= nil and sector ~= nil then
+		tpad = 5
+	end
+	if self.ways and state:isCampaign() then
+		tpad = 5
+		cont:button("@planetmap", Icon.map, function()
+			hide()
+			ui.planet:show()
+		end):name("planetmap")
+		cont:button("@research", Icon.tree, showLater(ui.research)):name("research"):row()
+	end
+
 	local showObjective = sector ~= nil and sector.preset ~= nil and sector.preset.description ~= nil
 
 	if showObjective then
@@ -175,20 +259,17 @@ local function rebuildDesktop(self: any, hide: () -> ())
 		end)
 		:row()
 
-	-- One without the other has the whole row.
-	local function alone(button: any)
-		button:colspan(2):width(dw * 2 + 10)
-	end
-
+	own("settings")
 	local back = cont:button("@back", Icon.left, hide):name("back")
 	if has(self, "settings") then
 		cont:button("@settings", Icon.settings, showLater(ui.settings)):name("settings")
 	else
 		alone(back)
 	end
+	row()
+	own("save")
 
 	if not state:isCampaign() and not state:isEditor() then
-		cont:row()
 		local save: any, load: any
 		if has(self, "save") then
 			save = cont:button("@savegame", Icon.save, showLater(self.saveDialog))
@@ -203,7 +284,8 @@ local function rebuildDesktop(self: any, hide: () -> ())
 		end
 	end
 
-	cont:row()
+	row()
+	own("host")
 
 	local invites = inviting(self)
 	local players = self.players ~= nil and net:client() and has(self, "players")
@@ -249,7 +331,8 @@ local function rebuildDesktop(self: any, hide: () -> ())
 		end)
 	end
 
-	cont:row()
+	row()
+	own("quit")
 
 	if self.credits and net:client() then
 		cont:button("@about.button", Icon.info, showLater(ui.about)):colspan(2):width(dw + 10):row()
@@ -265,15 +348,30 @@ local function rebuildDesktop(self: any, hide: () -> ())
 				s:setText(quitText())
 			end)
 	end
+	own(nil)
 end
 
 local function rebuildMobile(self: any, hide: () -> ())
 	local cont, state, net, ui = self.cont, Vars.state, Vars.net, Vars.ui
 	cont:defaults():size(130):pad(5)
+	local function own(at: string?)
+		for _, one in ownAt(self, at) do
+			local icon = if one.icon ~= nil then Icon[one.icon] else nil
+			if icon ~= nil then
+				cont:buttonRow(one.text, icon, press(self, one.id)):name(one.id)
+			else
+				local button = cont:button(one.text, press(self, one.id)):name(one.id):get()
+				button:getLabelCell():pad(4):growX():wrap()
+			end
+		end
+	end
+
 	cont:buttonRow("@back", Icon.play, hide)
+	own("settings")
 	if has(self, "settings") then
 		cont:buttonRow("@settings", Icon.settings, showLater(ui.settings))
 	end
+	own("save")
 
 	if not state:isCampaign() and not state:isEditor() then
 		if has(self, "save") then
@@ -307,6 +405,7 @@ local function rebuildMobile(self: any, hide: () -> ())
 	else
 		cont:row()
 	end
+	own("host")
 
 	local invites = inviting(self)
 	if invites ~= nil then
@@ -319,6 +418,7 @@ local function rebuildMobile(self: any, hide: () -> ())
 		end)
 	end
 
+	own("quit")
 	if self.credits and net:client() then
 		cont:buttonRow("@about.button", Icon.info, showLater(ui.about))
 	end
@@ -330,6 +430,97 @@ local function rebuildMobile(self: any, hide: () -> ())
 			s:setText(quitText())
 			s:getLabelCell():growX():wrap()
 		end)
+	end
+	own(nil)
+end
+
+-- The buttons as they are in the rows of the menu, without a hidden one that takes no room.
+local function rowsOf(cont: any): { { any } }
+	local out: { { any } } = { {} }
+	for _, cell in cont:getCells() do
+		local button = cell:get()
+		if button ~= nil and (Vars.state.rules.sector ~= nil or cell.padTopField >= 0) then
+			table.insert(
+				out[#out],
+				{ button = button, columns = cell.colspanField, width = cell.minWidthField / Scl.scl(1) }
+			)
+		end
+		if cell:isEndRow() and #out[#out] > 0 then
+			table.insert(out, {})
+		end
+	end
+	if #out[#out] == 0 then
+		table.remove(out)
+	end
+	return out
+end
+
+-- The heights that a computer's buttons may have where there is little room, the least that one is wide where rows stand beside each
+-- other, and a phone's sizes.
+local HIGHEST, LOWEST, NARROWEST = 55, 40, 150
+local LARGEST, SMALLEST, STEP = 130, 80, 10
+
+-- At a computer: rows that don't fit are lower, down to LOWEST, or else stand beside each other.
+local function fitDesktop(cont: any, rows: { { any } }, width: number, height: number)
+	local beside, high = 1, 0
+	local most = math.max(1, math.floor(width / (2 * NARROWEST + 20)))
+	for count = 1, most do
+		beside = count
+		high = math.min(HIGHEST, math.floor(height / math.ceil(#rows / count)) - 10)
+		if high >= LOWEST then
+			break
+		end
+	end
+	local half = math.min(220, math.floor((width / beside - 20) / 2))
+	cont:clear()
+	cont:defaults():height(math.max(high, 10)):pad(5)
+	for i, row in rows do
+		for _, one in row do
+			local whole = if one.columns == 2 then half * 2 + 10 else half
+			cont:add(one.button):colspan(one.columns):width(math.min(one.width, whole))
+		end
+		if i % beside == 0 then
+			cont:row()
+		end
+	end
+end
+
+-- On a phone: in as many columns as it takes, as large as they can be.
+local function fitMobile(cont: any, rows: { { any } }, width: number, height: number)
+	local all: { any } = {}
+	for _, row in rows do
+		table.move(row, 1, #row, #all + 1, all)
+	end
+	local size, columns = SMALLEST, math.max(1, math.floor(width / (SMALLEST + 10)))
+	for try = LARGEST, SMALLEST, -STEP do
+		local down, across = math.floor(height / (try + 10)), math.floor(width / (try + 10))
+		if down * across >= #all then
+			size, columns = try, math.min(across, math.max(3, math.ceil(#all / down)))
+			break
+		end
+	end
+	cont:clear()
+	cont:defaults():size(size):pad(5)
+	for i, one in all do
+		cont:add(one.button)
+		if i % columns == 0 then
+			cont:row()
+		end
+	end
+end
+
+-- Has the menu fit in the host's room, if it doesn't as upstream lays it out.
+local function fit(self: any)
+	local cont, unit = self.cont, Scl.scl(1)
+	local width, height = self.room()
+	width -= self:getMarginLeft() + self:getMarginRight()
+	height -= self:getMarginTop() + self:getMarginBottom() + self.titleTable:getPrefHeight()
+	if cont:getPrefWidth() > width or cont:getPrefHeight() > height then
+		if Vars.mobile then
+			fitMobile(cont, rowsOf(cont), width / unit, height / unit)
+		else
+			fitDesktop(cont, rowsOf(cont), width / unit, height / unit)
+		end
 	end
 end
 
@@ -349,6 +540,9 @@ function PausedDialog.rebuild(self: PausedDialog)
 		rebuildDesktop(self, hide)
 	else
 		rebuildMobile(self, hide)
+	end
+	if self.room ~= nil then
+		fit(self)
 	end
 end
 
