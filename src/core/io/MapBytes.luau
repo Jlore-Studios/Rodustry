@@ -241,7 +241,7 @@ export type Ahead = {
 	-- The map that it is of.
 	of: any,
 	filled: { Filled },
-	-- Those that have changed since, but for what they hold (Idle.changed, Idle.relinked).
+	-- Those that have changed since, but for what they hold (Idle.changed, Idle.relinked, Idle.handed).
 	changed: { [any]: boolean },
 }
 
