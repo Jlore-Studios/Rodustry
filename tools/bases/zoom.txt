@@ -1,0 +1,31 @@
+-- What a zoom over a large base does to a client's longest frame (tools/frame/spikes.luau): out from the usual zoom to four times as far in half a
+-- second, and back, three times. WHAT=factory is bench/scenarios/factory.luau's base, and without it a sector's:
+--
+--   SPIKES=1 FRAME=1 WINDOW=1920x1080 MODE=factory WHAT=factory sh tools/play/run.sh tools/bases/zoom.txt
+--   SPIKES=1 FRAME=1 WINDOW=1920x1080 MENU=1 MODE=campaign SECTOR=serpulo-27 sh tools/play/run.sh tools/bases/zoom.txt
+local factory = env.WHAT == "factory"
+if factory then
+	pass(200)
+else
+	Vars.ui.join:connect("roblox", Vars.port)
+	while Groups.build:size() == 0 or Vars.player:dead() do
+		pass(1)
+	end
+end
+local x, y = if factory then 100 else 520, if factory then 95 else 54
+look(x, y, 1)
+play(200)
+spikes("zooming out and in", function()
+	for _ = 1, 3 do
+		for n = 1, 30 do
+			look(x, y, 1 - 0.75 * n / 30)
+			play(1)
+		end
+		play(40)
+		for n = 1, 30 do
+			look(x, y, 0.25 + 0.75 * n / 30)
+			play(1)
+		end
+		play(40)
+	end
+end)
