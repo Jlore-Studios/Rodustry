@@ -225,8 +225,9 @@ function BlockIndexer.new(): BlockIndexer
 		self.blocksPresent = table.create(content:blocks().size, false)
 
 		-- so WorldLoadEvent gets called twice sometimes... ugh
+		-- Upstream makes the data of those that have none here. Teams.updateTeamStats would go over it in each tick.
 		for _, team in Team.all do
-			local data = state.teams:get(team)
+			local data = state.teams:getOrNull(team)
 			if data ~= nil then
 				if data.buildingTree ~= nil then
 					data.buildingTree:clear()
@@ -285,9 +286,9 @@ function BlockIndexer.new(): BlockIndexer
 		self:updatePresentOres()
 
 		for _, team in Team.all do
-			local data = state.teams:get(team)
+			local data = state.teams:getOrNull(team)
 
-			if team:rules().prebuildAi and data:hasCore() then
+			if data ~= nil and team:rules().prebuildAi and data:hasCore() then
 				(require :: any)("./types/PrebuildAI").sortPlans(data.plans)
 			end
 		end
