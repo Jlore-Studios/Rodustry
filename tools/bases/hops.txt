@@ -47,6 +47,7 @@ local function add(sprite: any, column: number)
 		row[column] += 1
 	end
 end
+-- Of sprites, whose places are in the world's units.
 local move, create = PartBackend.move, PartBackend.create
 PartBackend.move = function(self: any, sprites: any, placements: any, count: number, hidden: any, hides: number?)
 	for i = 1, count do
@@ -94,7 +95,26 @@ PartBackend.create = function(self: any, look: any)
 	end
 	return sprite
 end
--- Those that the belts' own parts are (BoardParts) go by themselves.
+-- The belts' own parts, which turn from picture to picture (BoardParts).
+local lay: { [any]: any } = setmetatable({}, { __mode = "k" }) :: any
+local BOARD = { look = { image = "belts" } }
+local send = PartBackend.send
+PartBackend.send = function(self: any, parts: any, frames: any)
+	for i, part in parts do
+		local was, now = lay[part], frames[i]
+		if on then
+			local there, here = was ~= nil and was.Y > -5000, now.Y > -5000
+			if there and here then
+				local far = math.sqrt((now.X - was.X) ^ 2 + (now.Z - was.Z) ^ 2)
+				add(BOARD, if far < 0.5 then 1 elseif far < 5 then 2 elseif far < 20 then 3 else 4)
+			else
+				add(BOARD, if here then 5 else 6)
+			end
+		end
+		lay[part] = now
+	end
+	return send(self, parts, frames)
+end
 local pictures = 0
 local show = SpriteFrame.show
 SpriteFrame.show = function(self: any, ...)

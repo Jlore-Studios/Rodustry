@@ -52,6 +52,9 @@ local function setup(lined: boolean): any
 	function backend.frameOf(_self: any, _sprite: any, x: number, y: number, level: number, rotation: number): any
 		return { x = x, y = y, level = level, rotation = rotation }
 	end
+	function backend.backOf(): any
+		return AWAY
+	end
 	function backend.send(_self: any, parts: { any }, frames: { any })
 		self.moved += #parts
 		for n, sprite in parts do

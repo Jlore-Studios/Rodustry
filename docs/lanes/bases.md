@@ -171,6 +171,10 @@ What goes far in a fight are the cells of sheets (units, effects), which this le
 keeping some 1,500 of them by tile took 1.07 of the frame (one run). Looking further down the list when one is somebody else's found fewer, 82 stayed, and took 1.11 in two runs, as the looks of different units take turns in a file. For the lane `units`: one that goes by whose cell it is
 would need neither.
 
+**`lane/fast-bases-05-turned`** (`PartBackend.backOf`): a picture of the belts that isn't shown lies in its place with its picture down, where it went 10,000 studs away and came back. All belts turn to their next picture several times a second. By `tools/bases/hops.txt`,
+belts' parts a picture that go away or come from there: 720, now 25, and while flying 837, now 110. 709 turn over instead. What is let go of still goes away. A part of one color, a wedge and one with a gui are seen from other
+sides too, so they go away as before.
+
 What is left on the screen, the largest first:
 
 1. Items on belts: some 2,900 of a factory's sprites. Most of them move, a little way each.
