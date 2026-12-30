@@ -103,6 +103,27 @@ local function read(step: any, view: View, n: number, into: Point)
 	into.color = readu32(data, at + 12)
 end
 
+-- The same as it was read into another point.
+local function copy(from: Point, into: Point)
+	into.sx, into.sy, into.w, into.color = from.sx, from.sy, from.w, from.color
+	into.x, into.y, into.z = from.x, from.y, from.z
+end
+
+-- Whether two of a mesh's elements, from 0, are the same vertex by all they have.
+local function alike(step: any, n: number, other: number): boolean
+	local data, indices, size = step.vertices, step.indices, step.mesh.vertexSize
+	local i, j = step.offset + n, step.offset + other
+	if indices ~= nil then
+		i, j = buffer.readu16(indices, i * 2), buffer.readu16(indices, j * 2)
+	end
+	for byte = 0, 12, 4 do
+		if readu32(data, i * size + byte) ~= readu32(data, j * size + byte) then
+			return false
+		end
+	end
+	return true
+end
+
 -- Whether the middle of the first count points is on the screen and nothing hides it.
 local function seen(view: View, count: number): boolean
 	local x, y, z = 0, 0, 0
@@ -228,20 +249,7 @@ end
 -- Whether two triangles of a step, by their first elements, end in the same point: as those of one fan do, whose last
 -- one is its middle (Planet.fill).
 local function fan(step: any, n: number, other: number): boolean
-	if other < 0 or other + 3 > step.count then
-		return false
-	end
-	local data, indices, size = step.vertices, step.indices, step.mesh.vertexSize
-	local i, j = step.offset + n + 2, step.offset + other + 2
-	if indices ~= nil then
-		i, j = buffer.readu16(indices, i * 2), buffer.readu16(indices, j * 2)
-	end
-	for byte = 0, 12, 4 do
-		if readu32(data, i * size + byte) ~= readu32(data, j * size + byte) then
-			return false
-		end
-	end
-	return true
+	return other >= 0 and other + 3 <= step.count and alike(step, n + 2, other + 2)
 end
 
 -- How far a triangle's element is from the middle of its planet, squared.
@@ -256,10 +264,18 @@ local function triangles(list: any, view: View, step: any)
 	local n, fills, highest = 0, view.fills, 0
 	-- Of the last sector, where its middle is.
 	local sx, w, under = nil :: number?, nil :: number?, false
+	-- From which element on the three points were read last. In a fan, the next triangle has two of them too.
+	local from = -1
 	while n + 3 <= step.count do
-		for k = 1, 3 do
-			read(step, view, n + k - 1, points[k])
+		if from == n - 3 and from >= 0 and alike(step, n, n - 2) and alike(step, n + 2, n - 1) then
+			copy(points[2], points[1])
+			read(step, view, n + 1, points[2])
+		else
+			for k = 1, 3 do
+				read(step, view, n + k - 1, points[k])
+			end
 		end
+		from = n
 		local a, b, c = points[1], points[2], points[3]
 		if view.culls and facing(a, b, c) <= 0 then
 			n += 3

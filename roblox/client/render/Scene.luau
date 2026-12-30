@@ -16,7 +16,11 @@
 -- A body's mesh is made once. It takes a while, a part of it each frame, and the body shows when all of it is there. One is
 -- made after another: while it can grow, a mesh takes 10 MB, however small it is, and then what it needs. The
 -- light is Globe's, a color to a tile: the frame itself lights nothing. Each frame works out some tiles anew, and only
--- while the light or the camera moves. So the light may be some frames late.
+-- once the light or the camera has moved by as much as can be seen (TURNED). So the light may be some frames late.
+--
+-- Each part is in a model of its own with a Humanoid, as a character's are. Roblox puts all the other parts of a ViewportFrame
+-- together into one shape, and does that again whenever one of them moves: 35 ms for these, in each frame, as a planet always
+-- turns. The parts of a character are moved without that.
 --
 -- What it doesn't show as upstream has it: nothing glows (bloom), and an atmosphere lies over a moon that is before it.
 local AssetService = game:GetService("AssetService")
@@ -47,6 +51,11 @@ local TILES_AT_ONCE, LIT_AT_ONCE = 250, 1500
 -- An atmosphere's image: its sides at least and at most, how many of the screen's pixels go to one of its own, and how
 -- many of its own are drawn a frame.
 local SMALL, LARGE, COARSE, AIR_AT_ONCE = 16, 128, 4, 1280
+-- By how much what lights a body changes before its tiles are lit anew: the ways to the light and of the body's axes are 1 long, and
+-- the camera is some 5 away. A planet turns by that in two seconds or so.
+local TURNED, WENT = 0.01, 0.1
+-- The same for an atmosphere's image, whose box and ways are 1 long too. It is a small part of one of its pixels.
+local SHIFTED = 1e-3
 -- How many frames a body that isn't drawn keeps its mesh.
 local KEEP = 1200
 -- How many frames all of them keep theirs when none is drawn.
@@ -64,7 +73,7 @@ local SIDES = {
 }
 
 -- One of a body's meshes, and the number that each of its tiles' color has in it.
-type Piece = { mesh: EditableMesh, part: MeshPart?, colors: { [number]: number } }
+type Piece = { mesh: EditableMesh, part: MeshPart?, model: Model?, colors: { [number]: number } }
 
 type Body = {
 	globe: Globe.Globe,
@@ -79,10 +88,14 @@ type Body = {
 	next: number,
 	left: number,
 	by: { number },
+	-- The way to the light, and to the camera with the body's axes, as they were then. from: as they are now.
+	lit: { number },
+	seenFrom: { number },
+	from: { number },
 	alpha: number,
 }
 
-type Sky = { folder: string, parts: { { part: BasePart, out: Vector3, up: Vector3 } } }
+type Sky = { folder: string, parts: { { part: BasePart, model: Model, out: Vector3, up: Vector3 } } }
 
 type Picture = {
 	image: EditableImage?,
@@ -206,6 +219,30 @@ local function kept(by: { number }, ...: any): boolean
 	return same
 end
 
+-- The same, but as long as each number is within some of what it was, all of them stay.
+local function near(by: { number }, most: number, ...: any): boolean
+	local n = 0
+	for i = 1, select("#", ...) do
+		local value = select(i, ...)
+		if type(value) == "table" then
+			for _, one in value do
+				n += 1
+				if by[n] == nil or math.abs(by[n] - one) > most then
+					kept(by, ...)
+					return false
+				end
+			end
+		else
+			n += 1
+			if by[n] == nil or math.abs(by[n] - value) > most then
+				kept(by, ...)
+				return false
+			end
+		end
+	end
+	return true
+end
+
 local function colorOf(packed: number): Color3
 	return Color3.new(packed % 256 / 255, packed // 256 % 256 / 255, packed // 65536 / 255)
 end
@@ -218,6 +255,17 @@ local function plain(part: BasePart)
 	part.CastShadow = false
 end
 
+-- Puts a part into a model that lets it move by itself.
+local function alone(part: BasePart): Model
+	local model = Instance.new("Model")
+	local humanoid = Instance.new("Humanoid")
+	-- It is nobody, and has nothing to work out.
+	humanoid.EvaluateStateMachine = false
+	humanoid.Parent = model
+	part.Parent = model
+	return model
+end
+
 -- Makes a body's meshes, a few tiles a frame.
 local function build(self: Scene, body: Body)
 	local globe = body.globe
@@ -228,7 +276,7 @@ local function build(self: Scene, body: Body)
 		if mesh == nil then
 			error("no memory for a mesh")
 		end
-		local piece: Piece = { mesh = mesh, part = nil, colors = {} }
+		local piece: Piece = { mesh = mesh, part = nil, model = nil, colors = {} }
 		table.insert(body.pieces, piece)
 		-- By the corner's number, the vertex.
 		local vertices: { [number]: number } = {}
@@ -296,7 +344,7 @@ local function build(self: Scene, body: Body)
 		plain(part)
 		part.Material = Enum.Material.SmoothPlastic
 		part.Color = Color3.new(1, 1, 1)
-		piece.part = part
+		piece.part, piece.model = part, alone(part)
 	end
 	-- What was lit since a tile's color was made.
 	for tile = 0, globe.count - 1 do
@@ -327,8 +375,8 @@ local function drop(self: Scene, key: buffer, body: Body)
 	self.bodies[key] = nil
 	body.gone = true
 	for _, piece in body.pieces do
-		if piece.part ~= nil then
-			piece.part:Destroy()
+		if piece.model ~= nil then
+			piece.model:Destroy()
 		end
 		piece.mesh:Destroy()
 	end
@@ -339,16 +387,19 @@ local function light(body: Body, shader: any, budget: number): number
 	local uniforms, globe = shader.uniforms, body.globe
 	local same
 	if shader.name == "planet" then
-		same = kept(
-			body.by,
-			uniforms.u_lightdir,
-			uniforms.u_ambientColor,
-			uniforms.u_campos,
-			uniforms.u_emissive,
-			uniforms.u_trans
-		)
+		-- Where the camera is matters by its way from the body, as the light does by the body's axes.
+		local m, eye, from = uniforms.u_trans, uniforms.u_campos, body.from
+		for n = 1, 3 do
+			from[n] = eye[n] - m[12 + n]
+			from[3 + n], from[6 + n], from[9 + n] =
+				m[n] / TURNED * WENT, m[4 + n] / TURNED * WENT, m[8 + n] / TURNED * WENT
+		end
+		same = kept(body.by, uniforms.u_ambientColor, uniforms.u_emissive)
+		same = near(body.lit, TURNED, uniforms.u_lightdir) and same
+		same = near(body.seenFrom, WENT, from) and same
 	elseif shader.name == "clouds" then
-		same = kept(body.by, uniforms.u_lightdir, uniforms.u_ambientColor)
+		same = kept(body.by, uniforms.u_ambientColor)
+		same = near(body.lit, TURNED, uniforms.u_lightdir) and same
 	else
 		same = kept(body.by, 1)
 	end
@@ -394,6 +445,9 @@ local function bodyOf(self: Scene, step: any): Body
 		next = 0,
 		left = 0,
 		by = {},
+		lit = {},
+		seenFrom = {},
+		from = {},
 		alpha = 1,
 	}
 	self.bodies[step.vertices] = new
@@ -412,7 +466,7 @@ local function showSky(self: Scene, eye: Eye.Eye, folder: string)
 		self.version = self.assets.version
 		if sky ~= nil then
 			for _, side in sky.parts do
-				side.part:Destroy()
+				side.model:Destroy()
 			end
 		end
 		local new: Sky = { folder = folder, parts = {} }
@@ -427,8 +481,9 @@ local function showSky(self: Scene, eye: Eye.Eye, folder: string)
 				decal.Face = Enum.NormalId.Front
 				decal.Texture = asset.image
 				decal.Parent = part
-				part.Parent = self.frame
-				table.insert(new.parts, { part = part :: BasePart, out = side.out, up = side.up })
+				local model = alone(part)
+				model.Parent = self.frame
+				table.insert(new.parts, { part = part :: BasePart, model = model, out = side.out, up = side.up })
 			end
 		end
 		self.sky, sky = new, new
@@ -476,8 +531,9 @@ local function drawAir(self: Scene, step: any, view: Flat.View, budget: number):
 	end
 	picture.box, picture.seen = box, self.count
 	if
-		not kept(
+		not near(
 			picture.by,
+			SHIFTED,
 			box.left,
 			box.right,
 			box.bottom,
@@ -555,8 +611,9 @@ local function finish(self: Scene, view: Flat.View): Shown
 					if body.alpha ~= alpha then
 						part.Transparency = 1 - alpha
 					end
-					if part.Parent ~= self.frame then
-						part.Parent = self.frame
+					local model = piece.model :: Model
+					if model.Parent ~= self.frame then
+						model.Parent = self.frame
 					end
 				end
 				body.alpha = alpha
@@ -620,7 +677,7 @@ local function finish(self: Scene, view: Flat.View): Shown
 				drop(self, key, body)
 			elseif body.ready then
 				for _, piece in body.pieces do
-					(piece.part :: MeshPart).Parent = nil
+					(piece.model :: Model).Parent = nil
 				end
 			end
 		end
@@ -637,7 +694,7 @@ local function finish(self: Scene, view: Flat.View): Shown
 	self.frame.BackgroundTransparency = if self.skyDrawn then 0 else 1
 	if self.sky ~= nil then
 		for _, side in self.sky.parts do
-			side.part.Parent = if self.skyDrawn then self.frame else nil
+			side.model.Parent = if self.skyDrawn then self.frame else nil
 		end
 	end
 	self.camera.CFrame = CFrame.fromMatrix(
