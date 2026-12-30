@@ -1,0 +1,77 @@
+-- For lune run tools/states: each dialog over a campaign's first sector. The second from the call that opens it, a second at rest, with the pointer over
+-- it, scrolled or dragged, and the second from the call that closes it. ONLY=planet,research has those alone, and without it all but those.
+local counter = load("tools/states/counter")
+counter.settle()
+local only = env.ONLY ~= nil and string.split(env.ONLY, ",")
+if only then
+	-- As its owner has it after some days: a tree with much in it.
+	for _, planet in Vars.content:planets() do
+		if planet.techTree ~= nil then
+			planet.techTree:each(function(node) node.content:unlock() end)
+		end
+	end
+end
+play(300)
+while Core.scene:getDialog() ~= nil do
+	Core.scene:getDialog():hide()
+	play(20)
+end
+local ui = Vars.ui
+local wide, high = Core.graphics:getWidth(), Core.graphics:getHeight()
+local function dialog(name, title, open, close, drags)
+	if (only and table.find(only, name) == nil) or (not only and (name == "planet" or name == "research")) then
+		return
+	end
+	move(3, 300)
+	play(30)
+	counter.begin()
+	open()
+	play(60)
+	counter.ends(`{title} opens`)
+	play(20)
+	counter.state(play, `{title} stands`, 60)
+	move(wide / 2, high / 2)
+	if drags then
+		down()
+	end
+	counter.state(play, if drags then `{title} dragged` else `the pointer over {title}`, 60, function(i)
+		local turn = i / 60 * 4 * math.pi
+		player.mouse = setmetatable({ X = math.floor(wide / 2 + wide * 0.2 * math.sin(turn)), Y = math.floor(high / 2 + high * 0.1 * math.sin(turn * 2)) }, { __index = player.mouse })
+		player.uis.InputChanged:fire(events("MouseMovement"), false)
+	end)
+	if drags then
+		up()
+	end
+	counter.state(play, if drags then `{title} zoomed` else `{title} scrolled`, 60, function(i)
+		if i % 5 == 1 then
+			player.uis.InputChanged:fire(events("MouseWheel", nil, 0, 0, if i <= 30 then -1 else 1), false)
+		end
+	end)
+	play(20)
+	counter.begin()
+	close()
+	play(60)
+	counter.ends(`{title} closes`)
+	while Core.scene:getDialog() ~= nil do
+		Core.scene:getDialog():hide()
+		play(20)
+	end
+end
+local function of(name, title, drags)
+	dialog(name, title, function() ui[name]:show() end, function() ui[name]:hide() end, drags)
+end
+of("planet", "planets", true)
+of("research", "research", true)
+of("paused", "menu")
+of("settings", "settings")
+of("database", "database")
+of("schematics", "schematics")
+of("custom", "custom game")
+dialog("rules", "custom rules", function()
+	local Rules = module("game/Rules")
+	kept.rules = kept.rules or module("ui/dialogs/CustomRulesDialog").new()
+	kept.rules:show(Rules.new(), function() return Rules.new() end)
+end, function() kept.rules:hide() end)
+dialog("block", "a block's page", function() ui.content:show(Vars.content:block("ripple")) end, function() ui.content:hide() end)
+dialog("players", "players", function() ui.listfrag:toggle() end, function() ui.listfrag:toggle() end)
+dialog("chat", "chat", function() ui.chatfrag:toggle() end, function() ui.chatfrag:toggle() end)

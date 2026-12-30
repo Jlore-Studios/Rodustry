@@ -1,0 +1,108 @@
+-- For lune run tools/states: a campaign's first sector from the start of the client, and what comes over it. MENU=1.
+local counter = load("tools/states/counter")
+local function state(name, count, each)
+	counter.state(play, name, count, each)
+end
+-- What takes its frames once, however many: of all of them together.
+local function whole(name, count, run)
+	counter.begin()
+	run()
+	play(count)
+	counter.ends(name, true)
+end
+counter.ends("loading", true)
+counter.settle()
+play(120)
+state("menu", 60)
+whole("joining", 240, function() Vars.ui.join:connect("roblox", Vars.port) end)
+local function clear()
+	while Core.scene:getDialog() ~= nil do
+		Core.scene:getDialog():hide()
+		play(20)
+	end
+end
+play(300)
+clear()
+local core = Vars.player.team:core()
+local x, y = core.tile.x, core.tile.y
+look(x, y)
+move(3, 300)
+play(120)
+state("small world", 120)
+
+local wide, high = Vars.world:width(), Vars.world:height()
+local reach = math.min(wide, high) / 4
+local function fly(i)
+	local turn = i * 24 / 60 / reach
+	Core.camera.position:set((wide / 2 + reach * math.sin(turn)) * 8, (high / 2 + reach * math.cos(turn)) * 8)
+end
+fly(0)
+play(60)
+state("flying", 180, fly)
+look(x, y)
+play(60)
+state("zooming", 120, function(i)
+	if i % 10 == 1 then
+		player.uis.InputChanged:fire(events("MouseWheel", nil, 0, 0, if i <= 60 then -1 else 1), false)
+	end
+end)
+look(x, y)
+play(60)
+
+server([[
+local rules = Vars.state.rules
+rules.infiniteResources = true
+Call.setRules(rules)
+]])
+play(10)
+pick("conveyor")
+local fromX, fromY = at(x - 6, y + 5)
+local toX, toY = at(x + 6, y + 5)
+move(fromX, fromY)
+down()
+state("drawing a line of conveyors", 60, function(i)
+	player.mouse = setmetatable({ X = fromX + (toX - fromX) * i / 60 }, { __index = player.mouse })
+	player.uis.InputChanged:fire(events("MouseMovement"), false)
+end)
+up()
+pick(nil)
+state("building", 120)
+move(3, 300)
+play(120)
+
+server([[
+local rules = Vars.state.rules
+rules.lighting = true
+rules.ambientLight.a = 0.75
+Call.setRules(rules)
+for i, name in { "illuminator", "battery", "illuminator", "surge-wall" } do
+	local core = Team.sharded:core()
+	Vars.world:tile(core.tile.x - 8 + i * 3, core.tile.y - 5):setNet(Vars.content:block(name), Team.sharded, 0)
+end
+]])
+play(120)
+state("night with lights", 120)
+server([[
+local rules = Vars.state.rules
+rules.lighting = false
+Call.setRules(rules)
+Vars.content:getByName(module("ctype/ContentType").weather, "rain"):create(1, 100000)
+]])
+play(240)
+state("rain", 120)
+server([[
+module("gen/Groups").weather:clear()
+local rules = Vars.state.rules
+rules.fog, rules.staticFog = true, true
+Call.setRules(rules)
+local core = Team.sharded:core()
+-- One that flies away from the core, by hand, and sees as it goes.
+kept.eye = Vars.content:unit("horizon"):spawn(Team.sharded, core.x, core.y)
+]])
+play(120)
+state("fog that opens", 120, function(i)
+	if i % 5 == 1 then
+		server(`local core = Team.sharded:core(); kept.eye:set(core.x + {i} * 1.5, core.y + {i})`)
+	end
+end)
+for _, line in warnings() do print("WARNING " .. line) end

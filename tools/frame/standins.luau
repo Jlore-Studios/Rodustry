@@ -18,6 +18,9 @@ standins.told = {} :: { [string]: number }
 jump.told = standins.told
 local told = standins.told
 
+-- Hears of each property that is set, and "Destroy" of an object that is gone (tools/states/counter).
+standins.hears = nil :: ((object: any, name: string, value: any) -> ())?
+
 local function tell(name: string, count: number)
 	told[name] = (told[name] or 0) + count
 end
@@ -152,6 +155,9 @@ function Object.__newindex(self: any, name: string, value: any)
 	local key = `{properties.ClassName}.{name}`
 	told[key] = (told[key] or 0) + 1
 	properties[name] = value
+	if standins.hears ~= nil then
+		standins.hears(self, name, value)
+	end
 	if name == "Texture" and jump.on then
 		jump.shows(value)
 	end
@@ -186,6 +192,9 @@ function methods.Clone(self: any): any
 end
 function methods.Destroy(self: any)
 	tell(`{self.ClassName}:Destroy`, 1)
+	if standins.hears ~= nil then
+		standins.hears(self, "Destroy", nil)
+	end
 	if recorder.path ~= nil then
 		recorder.destroy(self)
 	end
