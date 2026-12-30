@@ -158,7 +158,7 @@ if not game:IsLoaded() then
 end
 local images = ReplicatedStorage:FindFirstChild("RodustryImages")
 if images ~= nil then
-	stage.assets:add(Assets.parse(require(images) :: any))
+	stage.assets:add(Assets.parse(require(images) :: any, Breaks.rest))
 end
 
 -- Nothing is asked of the server before: Roblox would warn of a wait without an end after five seconds, and a world can
