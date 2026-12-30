@@ -9,7 +9,7 @@
 --
 -- What differs from upstream's picture:
 --
---   its size          goes in SIZES steps, a quarter of a unit of its radius each
+--   its size          goes in SIZES steps, about a third of a unit of its radius each
 --   who lies on whom  of two liquids that meet, the one with the higher number is on top, where upstream has the one that came later. Two of one
 --                     liquid can't be told apart
 --
