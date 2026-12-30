@@ -505,11 +505,11 @@ export type SpriteFrame = typeof(setmetatable(
 local STILL = 0.0025
 local STILL_TURN = 0.01
 -- How many numbers a shape that waits has (piece), how many wait at most, and how far apart, in units, two may be that belong together: a
--- dash and the next. The opposite sides of a box may be further apart (across).
+-- dash and the next. The opposite sides of a box may be further apart (opposite).
 local PIECE, PIECES, NEAR_PIECE = 13, 1024, 12
 -- After how many runs of one color those that wait are shown before one of another color that touches none of them, which begins another
 -- shape, and before any: each is compared with the runs before it. Drawf.dashRect has eight.
-local RUNS, MOST_RUNS = 4, 32
+local FEW_RUNS, MOST_RUNS = 8, 32
 -- Shapes that cover each other by less than this, in units, only touch.
 local TOUCH = 1e-3
 -- How many images a fluid has (Liquid.animationFrames), and how many of them a frame may be ahead of the last one.
@@ -1423,8 +1423,8 @@ local function overPieces(
 	return level
 end
 
--- Whether one is across from the first that waits, as long as it and in line with it: a box's top, which Lines.rect draws right after its bottom.
-local function across(self: SpriteFrame, x: number, y: number, halfX: number, halfY: number): boolean
+-- Whether one is opposite the first that waits, as long as it and in line with it: a box's top, which Lines.rect draws right after its bottom.
+local function opposite(self: SpriteFrame, x: number, y: number, halfX: number, halfY: number): boolean
 	local first = self.pieceNumbers
 	return (math.abs(x - first[1]) < TOUCH and math.abs(halfX - first[3]) < TOUCH)
 		or (math.abs(y - first[2]) < TOUCH and math.abs(halfY - first[4]) < TOUCH)
@@ -1455,11 +1455,11 @@ local function piece(
 	if
 		count > 0
 		and (count >= PIECES or left > box[3] + NEAR_PIECE or right < box[1] - NEAR_PIECE or bottom > box[4] + NEAR_PIECE or top < box[2] - NEAR_PIECE)
-		and (count >= PIECES or not across(self, boxX, boxY, halfX, halfY))
+		and (count >= PIECES or not opposite(self, boxX, boxY, halfX, halfY))
 	then
 		layPieces(self)
 		count = 0
-	elseif count > 0 and self.runCount >= RUNS then
+	elseif count > 0 and self.runCount >= FEW_RUNS then
 		local run = self.pieceRuns[self.runCount]
 		if
 			(run.color ~= color or run.alpha ~= alpha)
@@ -1504,7 +1504,7 @@ local function piece(
 end
 
 -- Whether a shape in a box waits (piece). One that is over everything, and any other backend's, has a level at once.
-local function waits(self: SpriteFrame, halfX: number, halfY: number): boolean
+local function mayWait(self: SpriteFrame, halfX: number, halfY: number): boolean
 	if not self.options.together then
 		return false
 	end
@@ -1530,7 +1530,7 @@ local function plainRect(
 		halfX, halfY = cos * halfX + sin * halfY, sin * halfX + cos * halfY
 	end
 	rotation %= 360
-	if waits(self, halfX, halfY) then
+	if mayWait(self, halfX, halfY) then
 		piece(self, x, y, halfX, halfY, x, y, rotation, width, height, color, alpha, 0)
 		return
 	end
@@ -3441,7 +3441,7 @@ function run(self: SpriteFrame, list: any, left: number, bottom: number, right: 
 						continue
 					end
 					local image, color = quick.image, bit32.band(packed, 0xffffff)
-					if quick.pool == self.rects and waits(self, halfX, halfY) then
+					if quick.pool == self.rects and mayWait(self, halfX, halfY) then
 						piece(self, x, y, halfX, halfY, x, y, 0, width, height, color, alpha, 0)
 						continue
 					elseif self.pieces > 0 then
@@ -3515,7 +3515,7 @@ function run(self: SpriteFrame, list: any, left: number, bottom: number, right: 
 					continue
 				end
 				local mixed = readu8(data, at + 11)
-				if mixed == 0 and quick.pool == self.rects and waits(self, halfX, halfY) then
+				if mixed == 0 and quick.pool == self.rects and mayWait(self, halfX, halfY) then
 					local color = bit32.band(packed, 0xffffff)
 					piece(self, x, y, halfX, halfY, x, y, rotation, width, height, color, alpha, 0)
 					continue
@@ -4099,7 +4099,7 @@ function SpriteFrame.quad(self: SpriteFrame, list: any, i: number, outside: (num
 			local cut = self.cut
 			cut[1], cut[2], cut[3], cut[4] = 0, 0, 0, 0
 			local halfX, halfY = (maxX - minX) / 2, (maxY - minY) / 2
-			if waits(self, halfX, halfY) then
+			if mayWait(self, halfX, halfY) then
 				piece(self, centerX, centerY, halfX, halfY, x, y, rotation % 360, width, height, color, alpha, 0)
 				return
 			end
@@ -4148,7 +4148,7 @@ function SpriteFrame.quad(self: SpriteFrame, list: any, i: number, outside: (num
 					local cut = self.cut
 					cut[1], cut[2], cut[3], cut[4] = 0, 0, 0, 0
 					local halfX, halfY = (maxX - minX) / 2, (maxY - minY) / 2
-					if known.pool == self.rects and waits(self, halfX, halfY) then
+					if known.pool == self.rects and mayWait(self, halfX, halfY) then
 						piece(self, centerX, centerY, halfX, halfY, x, y, rotation, width, height, color, alpha, 0)
 						return
 					end
@@ -4343,7 +4343,7 @@ function SpriteFrame.wedges(self: SpriteFrame, shapes: { { number } }, color: nu
 		return
 	end
 	local halfX, halfY = (right - left) / 2, (top - bottom) / 2
-	if waits(self, halfX, halfY) then
+	if mayWait(self, halfX, halfY) then
 		-- No backend of these has joins to cover.
 		for _, t in triangles do
 			local form, turned = if t.flipped then 2 else 1, t.rotation % 360
