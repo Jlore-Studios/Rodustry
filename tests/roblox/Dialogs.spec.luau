@@ -323,12 +323,12 @@ return keep({ Core, FarUnits, FileSystem, Renderer, Time, UI, Vars }, {
 				Panes.SLIDES = false
 				Core.scene.panes:forget()
 				shown.frame(4)
-				local each, none = look()
+				local apart, none = look()
 				Panes.SLIDES = true
 				Core.scene.panes:forget()
 				shown.frame(4)
 				assert.equal(#none, 0)
-				assert.equal(pictures.differs(one, each), {}, name)
+				assert.equal(pictures.differs(one, apart), {}, name)
 			end
 			both("at first")
 			local _, before, moves = look()

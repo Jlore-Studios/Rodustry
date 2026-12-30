@@ -466,6 +466,95 @@ return keep({ Core, Vars, Time }, {
 		assert.truthy(red > 200 and red < seen / 4, `{red} of {seen}`)
 	end),
 
+	["a map that is turned or zoomed has plain lines and sectors half as sharp, and is as ever once it stands"] = planets(
+		function(set)
+			local renderer = Vars.renderer.planets
+			set.params.renderer = {
+				renderSectors = function(_self: any, planet: any)
+					for _, sector in planet.sectors do
+						renderer:fill(sector, Color.new(0, 0, 0, 0.7), -0.001)
+					end
+					renderer.batch:flush(Gl.triangles)
+				end,
+				renderProjections = function() end,
+			}
+			-- How many lines run from one color to another, how many there are, and how many of the screen's pixels one of the sectors' covers.
+			local function look(): (number, number, number)
+				local shown = set.frame()
+				local runs, lines = 0, 0
+				for i = 0, shown.list.count - 1 do
+					if shown.list:kind(i) == shown.list.QUAD then
+						lines += 1
+						local first, last = select(3, shown.list:corner(i, 0)), select(3, shown.list:corner(i, 2))
+						runs += if first ~= last then 1 else 0
+					end
+				end
+				return runs, lines, shown.airs[1].width / shown.airs[1].image.Size.X
+			end
+			for _ = 1, 40 do
+				set.frame()
+			end
+			local runs, lines, coarse = look()
+			assert.truthy(runs > 50 and lines > 50, `{runs} of {lines}`)
+			assert.equal({ coarse, set.scene:settled() }, { 1, true })
+			local position = set.params.camPos
+			for name, move in
+				{
+					turned = function()
+						position:rotate(Vec3.Y, 2)
+					end,
+					zoomed = function()
+						set.params.zoom *= 1.02
+					end,
+				}
+			do
+				move()
+				local some, all, wide = look()
+				assert.equal({ some, wide }, { 0, 2 }, name)
+				assert.truthy(all > 50, name)
+				assert.equal(set.scene:settled(), false, name)
+				for _ = 1, 40 do
+					set.frame()
+				end
+				some, all, wide = look()
+				assert.truthy(some > 50, name)
+				assert.equal({ wide, set.scene:settled() }, { 1, true }, name)
+			end
+		end
+	),
+
+	["a new atmosphere is there at once, roughly, and is drawn as it is in the frames after"] = planets(function(set)
+		local image = set.frame().airs[1].image
+		-- How many of its squares of 4 by 4 pixels aren't of one color.
+		local function mixed(): number
+			local size, count_ = image.Size.X, 0
+			for y = 0, size - 4, 4 do
+				for x = 0, size - 4, 4 do
+					local color = buffer.readu32(image.data, (y * size + x) * 4)
+					for n = 1, 15 do
+						if buffer.readu32(image.data, ((y + n // 4) * size + x + n % 4) * 4) ~= color then
+							count_ += 1
+							break
+						end
+					end
+				end
+			end
+			return count_
+		end
+		local some = 0
+		for at = 0, buffer.len(image.data) - 4, 4 do
+			some += if buffer.readu32(image.data, at) ~= 0 then 1 else 0
+		end
+		assert.truthy(some > 1000, tostring(some))
+		assert.equal(mixed(), 0)
+		assert.equal(set.scene:settled(), false)
+		for _ = 1, 40 do
+			set.frame()
+		end
+		assert.truthy(mixed() > 50, tostring(mixed()))
+		assert.equal(set.scene:settled(), true)
+	end),
+
 	["what is down from a filled sector is hidden by it: a color below, and the sides of a sector"] = planets(
 		function(set)
 			local renderer, serpulo = Vars.renderer.planets, Planets.serpulo

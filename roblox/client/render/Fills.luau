@@ -7,6 +7,7 @@
 -- both: a turned one's place and size are whole pixels, so the planet shone through between two dark sectors. Here a pixel
 -- is of the one triangle that its middle is in, as it is for OpenGL.
 --
+--   Fills.new(coarser)                          coarser: how many times as large its pixels are, or as they are if it's left out
 --   fills:begin()
 --   fills:add(ax, ay, bx, by, cx, cy, color, under)    a triangle, y up, and its color as a draw list has it. One that
 --                                               is under those before it shows only where none of them is
@@ -33,6 +34,7 @@ export type Placed = { image: EditableImage, x: number, y: number, width: number
 
 export type Fills = typeof(setmetatable(
 	{} :: {
+		coarser: number,
 		-- This frame's triangles, and those that the image has.
 		new: { number },
 		count: number,
@@ -51,8 +53,9 @@ export type Fills = typeof(setmetatable(
 	Fills
 ))
 
-function Fills.new(): Fills
+function Fills.new(coarser: number?): Fills
 	return setmetatable({
+		coarser = coarser or 1,
 		new = {},
 		count = 0,
 		old = {},
@@ -203,7 +206,7 @@ function Fills.finish(self: Fills, left: number, bottom: number, right: number, 
 	if minX >= maxX or minY >= maxY then
 		return nil
 	end
-	local coarse = max(1, ceil(max(maxX - minX, maxY - minY) / LARGEST))
+	local coarse = max(1, ceil(max(maxX - minX, maxY - minY) / LARGEST)) * self.coarser
 	local wide = ceil((maxX - minX) / coarse / STEP) * STEP
 	local high = ceil((maxY - minY) / coarse / STEP) * STEP
 

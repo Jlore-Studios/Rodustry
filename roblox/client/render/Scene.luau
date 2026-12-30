@@ -51,25 +51,32 @@ local TILES_AT_ONCE, LIT_AT_ONCE = 250, 1500
 -- An atmosphere's image: its sides at least and at most, how many of the screen's pixels go to one of its own, and how
 -- many of its own are drawn a frame.
 local SMALL, LARGE, COARSE, AIR_AT_ONCE = 16, 128, 4, 1280
+-- How many of its own pixels on a side are one in a new one's first picture.
+local ROUGH = 4
 -- By how much what lights a body changes before its tiles are lit anew: the ways to the light and of the body's axes are 1 long, and
 -- the camera is some 5 away. A planet turns by that in two seconds or so.
 local TURNED, WENT = 0.01, 0.1
 -- The same for an atmosphere's image, whose box and ways are 1 long too. It is a small part of one of its pixels.
 local SHIFTED = 1e-3
+-- And by how much the way that the camera looks, or how far it is, changes from one frame to the next while a player turns or zooms the map. As it
+-- stands, it goes with the planet by less than a tenth of that.
+local MOVES = 2e-3
+-- For how many more pictures it counts as turned: a pointer isn't heard of in each frame.
+local STAYS = 6
 -- How many frames a body that isn't drawn keeps its mesh.
 local KEEP = 1200
 -- How many frames all of them keep theirs when none is drawn.
 local IDLE = 120
 
--- The sides of the sky: the image, the way to it and the way up on it. OpenGL's cube is mirrored for who is inside it. An
+-- The sides of the sky: the image, the way to it, the way up on it and the way across it. OpenGL's cube is mirrored for who is inside it. An
 -- image can't be here, so the whole sky is, from left to right.
 local SIDES = {
-	{ image = "right", out = Vector3.new(-1, 0, 0), up = Vector3.new(0, 1, 0) },
-	{ image = "left", out = Vector3.new(1, 0, 0), up = Vector3.new(0, 1, 0) },
-	{ image = "top", out = Vector3.new(0, 1, 0), up = Vector3.new(0, 0, -1) },
-	{ image = "bottom", out = Vector3.new(0, -1, 0), up = Vector3.new(0, 0, 1) },
-	{ image = "front", out = Vector3.new(0, 0, 1), up = Vector3.new(0, 1, 0) },
-	{ image = "back", out = Vector3.new(0, 0, -1), up = Vector3.new(0, 1, 0) },
+	{ image = "right", out = Vector3.new(-1, 0, 0), up = Vector3.new(0, 1, 0), across = Vector3.new(0, 0, 1) },
+	{ image = "left", out = Vector3.new(1, 0, 0), up = Vector3.new(0, 1, 0), across = Vector3.new(0, 0, -1) },
+	{ image = "top", out = Vector3.new(0, 1, 0), up = Vector3.new(0, 0, -1), across = Vector3.new(1, 0, 0) },
+	{ image = "bottom", out = Vector3.new(0, -1, 0), up = Vector3.new(0, 0, 1), across = Vector3.new(1, 0, 0) },
+	{ image = "front", out = Vector3.new(0, 0, 1), up = Vector3.new(0, 1, 0), across = Vector3.new(1, 0, 0) },
+	{ image = "back", out = Vector3.new(0, 0, -1), up = Vector3.new(0, 1, 0), across = Vector3.new(-1, 0, 0) },
 }
 
 -- One of a body's meshes, and the number that each of its tiles' color has in it.
@@ -95,7 +102,7 @@ type Body = {
 	alpha: number,
 }
 
-type Sky = { folder: string, parts: { { part: BasePart, model: Model, out: Vector3, up: Vector3 } } }
+type Sky = { folder: string, parts: { { part: BasePart, model: Model, out: Vector3, up: Vector3, across: Vector3 } } }
 
 type Picture = {
 	image: EditableImage?,
@@ -129,6 +136,8 @@ export type Scene = typeof(setmetatable(
 		sky: Sky?,
 		list: any,
 		fills: Fills.Fills,
+		-- Those while the map is turned: a quarter of the pixels to fill and to hand over in each frame.
+		quick: Fills.Fills,
 		lines: any,
 		count: number,
 		-- The scene that is being drawn.
@@ -141,6 +150,9 @@ export type Scene = typeof(setmetatable(
 		-- The meshes of the last one, and how it was seen.
 		done: { any },
 		view: Flat.View?,
+		-- Which way the camera looked then and how far it was, and for how many more pictures it counts as turned.
+		looked: { number },
+		turns: number,
 		-- Whether all of it was there when it was shown last.
 		whole: boolean,
 		skyDrawn: boolean,
@@ -178,6 +190,7 @@ function Scene.new(assets: Assets.Assets, pause: () -> ()): Scene
 		sky = nil :: Sky?,
 		list = DrawList.new(),
 		fills = Fills.new(),
+		quick = Fills.new(2),
 		lines = DrawList.new(),
 		count = 0,
 		open = false,
@@ -187,6 +200,8 @@ function Scene.new(assets: Assets.Assets, pause: () -> ()): Scene
 		wait = {},
 		done = {},
 		view = nil :: Flat.View?,
+		looked = {},
+		turns = 0,
 		whole = false,
 		skyDrawn = false,
 		airs = 0,
@@ -483,7 +498,10 @@ local function showSky(self: Scene, eye: Eye.Eye, folder: string)
 				decal.Parent = part
 				local model = alone(part)
 				model.Parent = self.frame
-				table.insert(new.parts, { part = part :: BasePart, model = model, out = side.out, up = side.up })
+				table.insert(
+					new.parts,
+					{ part = part :: BasePart, model = model, out = side.out, up = side.up, across = side.across }
+				)
 			end
 		end
 		self.sky, sky = new, new
@@ -491,7 +509,7 @@ local function showSky(self: Scene, eye: Eye.Eye, folder: string)
 	assert(sky, "Scene: no sky")
 	local middle = Vector3.new(eye.x, eye.y, eye.z) * STUDS
 	for _, side in sky.parts do
-		side.part.CFrame = CFrame.fromMatrix(middle + side.out * SKY, side.up:Cross(side.out), side.up, side.out)
+		side.part.CFrame = CFrame.fromMatrix(middle + side.out * SKY, side.across, side.up, side.out)
 	end
 end
 
@@ -510,7 +528,7 @@ local function drawAir(self: Scene, step: any, view: Flat.View, budget: number):
 	while size < LARGE and size * COARSE < wide do
 		size *= 2
 	end
-	local picture = self.pictures[self.airs]
+	local picture, made = self.pictures[self.airs], false
 	if picture == nil or picture.size ~= size then
 		if picture ~= nil and picture.image ~= nil then
 			picture.image:Destroy()
@@ -526,8 +544,7 @@ local function drawAir(self: Scene, step: any, view: Flat.View, budget: number):
 			seen = 0,
 		}
 		self.pictures[self.airs] = picture
-		-- A new one is drawn whole.
-		budget = size * size
+		made = true
 	end
 	picture.box, picture.seen = box, self.count
 	if
@@ -548,6 +565,12 @@ local function drawAir(self: Scene, step: any, view: Flat.View, budget: number):
 		)
 	then
 		picture.left = size
+	end
+	if made and picture.image ~= nil then
+		-- All of a new one is there at once, if roughly. The next frames draw it as it is.
+		Air.write(picture.pixels, size, 0, size, box, eye, uniforms, ROUGH)
+		picture.image:WritePixelsBuffer(Vector2.zero, Vector2.new(size, size), picture.pixels)
+		return (size // ROUGH) ^ 2, picture
 	end
 	local rows = math.min(picture.left, budget // size)
 	if picture.image ~= nil and rows > 0 then
@@ -637,8 +660,21 @@ local function finish(self: Scene, view: Flat.View): Shown
 			showSky(self, eye, step.texture.name)
 		end
 	end
+	-- Whether a player turns or zooms the map.
+	local ahead, looked, away = eye.forward, self.looked, math.huge
+	for _, ball in view.balls do
+		away = math.min(away, math.sqrt((ball.x - eye.x) ^ 2 + (ball.y - eye.y) ^ 2 + (ball.z - eye.z) ^ 2))
+	end
+	local by = 0
+	for n, value in { ahead[1], ahead[2], ahead[3], if away < math.huge then math.log(away) else 0 } do
+		by += math.abs(value - (looked[n] or value))
+		looked[n] = value
+	end
+	self.turns = if by > MOVES then STAYS else math.max(self.turns - 1, 0)
+	view.moves = self.turns > 0
+	self.whole = self.whole and not view.moves
 	-- What is flat comes over them all, once every body that may hide it is known.
-	local fills, balls = self.fills, view.balls
+	local fills, balls = if view.moves then self.quick else self.fills, view.balls
 	fills:begin()
 	local walls: { number } = {}
 	view.fills, view.walls = fills :: any, walls
@@ -796,6 +832,7 @@ local function free(self: Scene)
 	end
 	table.clear(self.pictures)
 	self.fills:free()
+	self.quick:free()
 	self.whole = false
 end
 

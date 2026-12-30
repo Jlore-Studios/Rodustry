@@ -28,6 +28,8 @@ export type View = {
 	culls: boolean,
 	-- What the meshes with texture coordinates show.
 	texture: any,
+	-- Whether the camera goes by so much from frame to frame that nobody sees how a short line fades.
+	moves: boolean?,
 	-- What takes the sectors that are filled (Fills), if anything does.
 	fills: Fills?,
 	-- The sides of sectors (Planet.drawBorders), which are down from what is filled, until Flat.walls: for each
@@ -172,6 +174,11 @@ local function line(list: any, a: Point, b: Point, width: number)
 	list:drawVertices(WHITE, quad, 0, 24)
 end
 
+-- The color between two.
+local function middle(a: number, b: number): number
+	return bit32.band(bit32.rshift(a, 1), 0x7f7f7f7f) + bit32.band(bit32.rshift(b, 1), 0x7f7f7f7f)
+end
+
 -- The lines between a planet's sectors: planetgrid.frag shows them near the mouse, and fainter the farther they are.
 function Flat.grid(list: any, view: View, step: any)
 	local data, size, uniforms = step.vertices, step.mesh.vertexSize, step.shader.uniforms
@@ -202,6 +209,12 @@ function Flat.grid(list: any, view: View, step: any)
 			into.w = w
 		end
 		if bit32.rshift(a.color, 24) + bit32.rshift(b.color, 24) > FAINT * 2 and seen(view, 2) then
+			if view.moves then
+				-- Its ends differ by a tenth at most. A line that runs from one color to another is a UIGradient on the screen, and there are
+				-- 300 of them, which would all be told another in each frame.
+				a.color = middle(a.color, b.color)
+				b.color = a.color
+			end
 			line(list, a, b, LINE)
 		end
 	end
