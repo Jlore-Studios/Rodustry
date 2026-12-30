@@ -23,7 +23,9 @@ function Spread.each(step: () -> boolean): boolean
 	if run ~= nil then
 		return run(step)
 	end
-	while step() do
+	local more = true
+	while more do
+		more = step()
 	end
 	return false
 end

@@ -676,7 +676,7 @@ local function areaOf(world: any, rules: any): Sweep.Box
 end
 
 -- What both boxes have, without so many tiles at its edges.
-local function shared(a: Sweep.Box, b: Sweep.Box, edge: number): Sweep.Box
+local function common(a: Sweep.Box, b: Sweep.Box, edge: number): Sweep.Box
 	return {
 		math.max(a[1], b[1]) + edge,
 		math.max(a[2], b[2]) + edge,
@@ -689,11 +689,11 @@ end
 local function sweep(self: BlockRenderer)
 	local world, rules = Vars().world, Vars().state.rules
 	local area = areaOf(world, rules)
-	local from = shared(self.darkArea, area, EDGE)
+	local from = common(self.darkArea, area, EDGE)
 	-- While one goes on, what is between its area and the one before is only partly there.
 	local under = self.sweep
 	if under ~= nil then
-		from = shared(from, under.from, 0)
+		from = common(from, under.from, 0)
 	end
 	self.darkArea = area
 	self.sweep = { from = from, area = area, edge = world:edgeDarkness(), rows = nil }
@@ -711,7 +711,7 @@ local function sweepOn(self: BlockRenderer)
 			width,
 			height,
 			under.from,
-			shared({ 0, 0, width - 1, height - 1 }, {
+			common({ 0, 0, width - 1, height - 1 }, {
 				bounds.x // tilesize - 1,
 				bounds.y // tilesize - 1,
 				(bounds.x + bounds.width) // tilesize + 2,
@@ -755,9 +755,9 @@ local function sweepOn(self: BlockRenderer)
 		fill(start, last, y, if before > 0 then brightness(before) else 1)
 		fill(last + 1, x2, y, 0)
 	end
-	local rows = under.rows
+	local order = under.rows
 	local more = Spread.each(function(): boolean
-		return rows:step(draw)
+		return order:step(draw)
 	end)
 	if not more then
 		self.sweep = nil

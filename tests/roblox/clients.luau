@@ -33,6 +33,7 @@ local Rules = require("../../src/core/game/Rules") :: any
 local Schematics = require("../../src/core/game/Schematics") :: any
 local sounds = require("./sounds")
 local Scl = require("../../src/core/arc/scene/ui/layout/Scl") :: any
+local Spread = require("../../src/core/graphics/Spread")
 local Threads = require("../../src/core/arc/util/Threads")
 local UI = require("../../src/core/core/UI") :: any
 local UnitSteps = require("../../src/view/UnitSteps") :: any
@@ -290,7 +291,7 @@ function clients.playing(phone: boolean, test: (shown: Shown) -> (), ready: ((pl
 		Logic.updateGraphs, Logic.updateBullets, Logic.updateEffects, Logic.updateAll = nil, nil, nil, nil
 		DrawList.sees, Schematics.room, MapObjectives.drawText = nil, nil, nil
 		table.clear(Rules.nowhere)
-		NetClient.hears = nil
+		NetClient.hears, Spread.run = nil, nil
 		Arrivals.MOST, CrowdUnits.FROM = nil, nil
 		NetClient.randomBytes, Links.links, UI.printed = bytes, links, nil
 		Control.DesktopInput, Control.MobileInput = desktop, mobile

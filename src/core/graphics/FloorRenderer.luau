@@ -404,10 +404,14 @@ local function cacheChunkLayer(
 end
 
 local function cacheChunk(self: FloorRenderer, cx: number, cy: number, ignoreWalls: boolean, waits: (() -> ())?)
-	local world, used = Vars().world, self.used
+	-- Another chunk may be looked through while this one waits.
+	local world, used = Vars().world, if waits ~= nil then {} else self.used
 	table.clear(used)
 
 	for tilex = math.max(cx * chunksize - 1, 0), math.min((cx + 1) * chunksize, world:width() - 1) do
+		if waits ~= nil and Spread.on() then
+			waits()
+		end
 		for tiley = math.max(cy * chunksize - 1, 0), math.min((cy + 1) * chunksize, world:height() - 1) do
 			local tile = world:rawTile(tilex, tiley)
 			local cacheLayer = tile:block().cacheLayer
