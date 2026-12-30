@@ -85,8 +85,61 @@ With `Threads.rest(true)`, two runs more: the loading screen's longest are 31 an
 **What it costs.** Every rest gives Roblox a frame. The tool counts 8 ms for each, and by that the whole start takes 3.5 s for 3.2 s, though it is less script (1.9 to 2.1 s for 2.1 to 2.5). Where Roblox needs less for the
 loading screen it is less. The time itself is the next part.
 
-## Next: 02
+In Studio, into the same sector (the coordinator's, two runs each): the first frame 3,678 ms before and 2,407 to 2,556 after, where an empty place has 2,461; the longest after it 279
+before and 237 to 242 after; the world stands after 7.1 s before and 6.2 to 6.8 after.
 
-- The way from a sector to the next, a new round, the next world of a show, coming back from a lost sector.
-- The time: dialogs that nobody has opened yet are 150 ms and could be made beside the game; so could the research tree's.
-- The first second's frames of 27 to 34 ms, whose beside-work is on top of a full frame.
+## The change between worlds, and a shorter start: 02
+
+`tools/arrive/change.txt` measures a change: with `OWNERS=Ana STRAIGHT=1 MODE=campaign SECTOR=serpulo-170` a launch to the next sector, with `STRAIGHT=1 MODE=hexPvp` the next round.
+
+**What a client does while it changes worlds** is what it does for its first one, but for the content and the interface, which stay. `World.addDarkness`, the floor's chunks and the
+buildings' trees are of that world and are made anew.
+
+- **Loading lasts until one sees the world**: 60 frames after the player's unit is there, and at most 180 frames for who watches (`Launcher`'s `SHOWN`, `APPEARS`). It had been ten frames after
+  the world, and the longest come later: the first picture, and for a campaign's owner the news of the whole campaign, which had one of 60 ms (`OwnerCampaign`: the research tree is remade, the content reads all of it).
+  `Threads.rest(true)` counts only while something loads. The floor's chunks in view rest too (`FloorRenderer`'s `pause`).
+- **The content's data in parts.** `src/core/content/data` was 7.8 MB in thirteen modules, and a client took each in one piece, blocks a 3.3 MB one: 227 ms in Studio. A large type now has its entries in
+  `src/core/content/parts`, modules of at most 100 kB, and writes once what most of its entries have alike (`DataType`): 3.8 MB. They load while the loading screen is up, with a rest after each, and not ahead of it.
+  Lune's own `require` takes longer for 43 modules than for seven, 0.5 s for each process of the tests that makes the content.
+- **`ContentData.finish`** makes no list of an entry's fields and no path for a plain value.
+- **`World.addDarkness`** goes inward from the darkened tiles' edge, where upstream goes four times over all of them. A test compares it with upstream's four passes.
+- **The sun's mesh** is made as it is first drawn, or beside the menu, as the planets' (`SunMesh.later`).
+- **The map editor and seven dialogs** (`UI.later`: colors, effects, bans, admins, traces, long texts, the end of a campaign) are made as somebody opens them, and 28 modules load then. The settings', the languages'
+  and the pause menu's stay: they register the settings' defaults, or a place sets their fields at the start.
+- **The server is asked in the client's first lines** (`Asking`): for the files a player keeps, which it may have to get from the store, and for upstream's that the start reads. Both had waited for all modules, over a second
+  in Studio.
+
+**The data alone** (compiled, loaded and made, interpreted, three runs each): 335 351 340 ms before and 167 164 167 after; the longest piece 147 153 149 and 6 5 5; 6,028 kB of bytecode and 3,266.
+`addDarkness` on 300 by 300 tiles, nine calls, the middle: 65 ms and 23. `ContentData.finish`, five runs: 216 to 237 ms and 186 to 192.
+
+**A client**, before (`main` before 01) and after 02, side by side, script in ms and in brackets the longest frame:
+
+| straight into groundZero, four runs | before | after |
+|---|---|---|
+| the scripts begin | 206 to 241 (130 to 156) | 229 to 325 (21 to 34) |
+| the loading screen | 885 to 1,382 (55 to 100) | 746 to 993 (22 to 31) |
+| until the world is there | 512 to 802 (53 to 89) | 378 to 621 (21 to 27) |
+| until the player is there | 126 to 156 (28 to 41) | 115 to 147 (14 to 26) |
+| the first second | 606 to 663 (39 to 46) | 600 to 656 (39 to 47) |
+| all of it | 2,459 2,598 3,048 3,328 | 2,165 2,368 2,398 2,493 |
+
+| a change, three runs | before | after |
+|---|---|---|
+| launch, the old world's end | 795 865 1,115 (63 70 76) | 716 737 822 (20 22 22) |
+| launch, until the player is there | 621 643 665 (54 47 50) | 568 651 668 (20 21 20) |
+| next round, the old world's end | 678 839 942 (67 65 61) | 533 560 819 (24 26 21) |
+| next round, until the player is there | 294 316 324 (70 86 93) | 272 283 378 (21 20 24) |
+
+In Studio, to see it: log each piece over 26 ms in `Breaks.rest`, play into Ground Zero, launch to a neighbor as the campaign's owner, and let a round of Hex PvP end. `Blocks.load`, `Bullets`, `Planets`, `UnitTypes`, `loadTree` and
+`SectorPresets` should be gone from the log. Then open the map editor from the menu's maps: it comes a moment later than before the first time, and as before after that.
+
+What the tool can't tell: it counts no compiling and no way to the server, which are what the parts and `Asking` save. The frames of the first second that are over 25 ms in it decode a PNG file, which
+is the tool's stand-in for Roblox loading an image. The time on the screen is no shorter in it (3.5 to 4.5 s before, 4.3 to 4.7 after), as it counts 8 ms of Roblox's for each frame and there are more of them. Half the time from joining to the
+first picture isn't reached.
+
+## Next
+
+- `ResearchDialog`'s tree, 25 ms at the start and once more for a campaign's owner, could wait until somebody opens it. Another lane works on that file.
+- `SettingsMenuDialog`, 25 ms: its pages could wait, its defaults can't.
+- The modules: in this container their own code takes 0.2 s and compiling them, which Studio does and a published place's client doesn't, 0.7 s. The blocks' classes are an eighth of that, and the content needs all of them.
+- The server's part of a join, and what a lost sector and the next world of a show do beyond a launch.

@@ -18,7 +18,6 @@ local Cell = require(scene:WaitForChild("ui"):WaitForChild("layout"):WaitForChil
 local Core = require(core:WaitForChild("arc"):WaitForChild("Core")) :: any
 local Dialog = require(scene:WaitForChild("ui"):WaitForChild("Dialog")) :: any
 local Image = require(scene:WaitForChild("ui"):WaitForChild("Image")) :: any
-local MapEditorDialog = require(core:WaitForChild("editor"):WaitForChild("MapEditorDialog")) :: any
 local Obj = require(core:WaitForChild("java"):WaitForChild("Obj")) :: any
 local Scl = require(scene:WaitForChild("ui"):WaitForChild("layout"):WaitForChild("Scl")) :: any
 local ScrollPane = require(scene:WaitForChild("ui"):WaitForChild("ScrollPane")) :: any
@@ -189,7 +188,7 @@ function Fitting.fit()
 	end
 	local width, height = room()
 	for _, child in shown.root:getChildren() do
-		if Obj.instanceOf(child, MapEditorDialog) then
+		if child == Vars.ui.editor then
 			editor(child, height)
 		elseif Obj.instanceOf(child, Dialog) then
 			dialog(child, width, height)
