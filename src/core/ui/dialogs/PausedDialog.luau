@@ -15,7 +15,7 @@
 -- players is one that opens the list of players, where the key for it opens another (PlayerListFragment.instead): at a computer it has a
 -- button beside that one. A phone has its own on the screen.
 --
--- ways is the host's: whether a campaign's menu has World Map and Research at a computer too, over all else, as upstream has them on a phone.
+-- ways is the host's: whether a campaign's menu has Planet Map and Research at a computer too, over all else, as upstream has them on a phone.
 -- Upstream's keys for them are the only way there otherwise.
 -- own is the host's: the entries of a place's own in a server's world, { id, text, icon?, before? }: before is the one of ENTRIES that it
 -- stands before, and without it it is the last. pressed hears the id of one that was pressed, once the menu is closed.
@@ -509,13 +509,14 @@ local function fitMobile(cont: any, rows: { { any } }, width: number, height: nu
 	end
 end
 
--- Has the menu fit in the host's room, if it doesn't as upstream lays it out.
+-- Has the menu fit in the host's room, if it doesn't as upstream lays it out. A phone's rows are as long as each other with a place's own.
 local function fit(self: any)
 	local cont, unit = self.cont, Scl.scl(1)
 	local width, height = self.room()
 	width -= self:getMarginLeft() + self:getMarginRight()
 	height -= self:getMarginTop() + self:getMarginBottom() + self.titleTable:getPrefHeight()
-	if cont:getPrefWidth() > width or cont:getPrefHeight() > height then
+	local mixed = Vars.mobile and self.own ~= nil and Vars.net:client()
+	if mixed or cont:getPrefWidth() > width or cont:getPrefHeight() > height then
 		if Vars.mobile then
 			fitMobile(cont, rowsOf(cont), width / unit, height / unit)
 		else

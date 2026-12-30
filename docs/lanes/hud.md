@@ -110,6 +110,12 @@ What one time of each costs in a container, in ms, interpreted (`interface.txt`)
    a frame at 60 frames a second and 1.75 → 1.46 at 30, and what the map tells Roblox (place, turn, level) 45 → 30 and 87 → 56 a frame. By
    `tools/frame/pair` the whole frame is the same, within 2 in 100, and so are the long ones.
 
+7. `lane/hud-07-menu`: the menu in a world. In a campaign a computer's has Planet Map and Research on top, as upstream's phone has them
+   (`PausedDialog.ways`). It lays itself out for the room there is (`PausedDialog.room`, `Fitting.add`): upstream's first row lies over the
+   title on a low window, and nothing scrolls there, since the content is in a stack. Rows get lower, down to 40, and then stand beside each other; a phone's
+   buttons get smaller, in more columns. A place has entries of its own in it (`PausedDialog.own`, `roblox/shared/Entries`), and hears `pressed`.
+   `tests/roblox/Entries.spec` has the menu in seven windows with 0, 1, 4 and 12 of them, and each step from the option to the event.
+
 ## Tried, and left out
 
 - Polling a pane 30 times a second for 1.25 seconds after each change, for the steps: right too, but each kill then has the waves' pane drawn
