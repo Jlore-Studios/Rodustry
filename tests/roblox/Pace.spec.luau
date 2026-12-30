@@ -118,15 +118,15 @@ local tests: { [string]: () -> () } = {
 
 	["what nobody waits for has smaller slices, and what comes after it whole ones again"] = function()
 		local it = played()
-		local small = pieces(it, 40, 0.0003)
+		local small, whole = pieces(it, 26, 0.0003), pieces(it, 16, 0.0003)
 		it.run = function()
 			it.Breaks.small(small, 0.004)
-			small()
+			whole()
 		end
 		for _ = 1, 100 do
 			it.step()
 		end
-		-- 12 ms in slices of 4, and 12 more in slices of 6: the one in the middle has some of both.
+		-- 7.8 ms in slices of 4, and 4.8 more in whole ones.
 		local longest, few = 0, 0
 		for _, seconds in it.frames do
 			longest = math.max(longest, seconds)
@@ -140,7 +140,8 @@ local tests: { [string]: () -> () } = {
 				error("broken")
 			end, 0.004)
 			assert.equal(ok, false)
-			small()
+			whole()
+			whole()
 		end
 		local from = #it.frames
 		for _ = 1, 40 do

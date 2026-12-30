@@ -257,16 +257,27 @@ return keep({ Core, Vars }, {
 			camera.position:set(1200, 800)
 			camera:update()
 			local all, pieces, most = later.waiting.count, 0, 0
-			local cached, cacheChunk = 0, blockRenderer.cacheChunk
-			function blockRenderer.cacheChunk(...: any)
+			local cached, chunks, cacheChunk = 0, {}, blockRenderer.cacheChunk
+			function blockRenderer.cacheChunk(self: any, i: number, x: number, y: number)
 				cached += 1
-				return cacheChunk(...)
+				chunks[`{x} {y}`] = true
+				return cacheChunk(self, i, x, y)
 			end
 			local ok, why = pcall(function()
 				local before = all
 				while later:cacheAhead() do
 					pieces += 1
-					most = math.max(most, before - later.waiting.count)
+					if next(chunks) == nil then
+						most = math.max(most, before - later.waiting.count)
+					else
+						-- A chunk's list has the squares at its sides too.
+						local count = 0
+						for _ in chunks do
+							count += 1
+						end
+						assert.equal(count, 1, "one chunk in a piece")
+						table.clear(chunks)
+					end
 					before = later.waiting.count
 				end
 				assert.truthy(pieces > 5 and most <= 8, `{pieces} pieces of {most} squares at most`)
@@ -274,8 +285,8 @@ return keep({ Core, Vars }, {
 				assert.truthy(cached > 0, "none has cached blocks")
 				cached = 0
 				later:processBlocks()
-				later:drawBlocks()
-				assert.equal({ later.waiting.count, cached }, { before, 0 })
+				-- Each frame gets one square of what is farther off.
+				assert.equal({ later.waiting.count, cached }, { before - 1, 0 })
 				whole:processBlocks()
 				compare(found(later), found(whole), "made ahead")
 			end)

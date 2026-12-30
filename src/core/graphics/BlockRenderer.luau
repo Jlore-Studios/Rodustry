@@ -1081,7 +1081,6 @@ function BlockRenderer.drawShadows(self: BlockRenderer)
 	Draw.shader()
 end
 
--- Process all blocks to draw.
 -- Not upstream's: for a host that makes another place ready to be seen (roblox/client/Stage). Gets some squares of what is near the camera into the trees, or
 -- draws the cached blocks of one chunk that processBlocks would, and returns whether there was one.
 function BlockRenderer.cacheAhead(self: BlockRenderer): boolean
@@ -1091,28 +1090,29 @@ function BlockRenderer.cacheAhead(self: BlockRenderer): boolean
 	if fetch(self, left, bottom, right, top, SQUARES) > 0 then
 		return true
 	end
+	-- The first of those that processBlocks would find to have no list, or an old one. A block that reaches into the view may be of one beside it.
 	local chunks, pteam = self.cacheChunks, playerTeam()
-	for cx = math.max(left // chunkSize, 0), math.min(right // chunkSize, #chunks - 1) do
-		for cy = math.max(bottom // chunkSize, 0), math.min(top // chunkSize, #chunks[1] - 1) do
-			local chunk = chunks[cx + 1][cy + 1]
-			if chunk and chunk.lastSeenTeam == pteam then
-				continue
-			end
-			local size, found = chunkSize * tilesize, false
-			self.blockCachedTree:intersect(cx * size, cy * size, size, size, function(_tile: any)
-				found = true
-			end)
-			if found then
-				for i = 0, amount - 1 do
-					self:cacheChunk(i, cx, cy)
-				end
-				return true
-			end
+	local cx: number?, cy = nil, 0
+	self.blockTree:intersect(bounds, function(tile: any)
+		if cx ~= nil or not tile:block().drawCached then
+			return
 		end
+		local x, y = idiv(tile.x, chunkSize), idiv(tile.y, chunkSize)
+		local chunk = chunks[x + 1][y + 1]
+		if not chunk or chunk.lastSeenTeam ~= pteam or table.find(chunk.dirty, true) ~= nil then
+			cx, cy = x, y
+		end
+	end)
+	if cx == nil then
+		return false
 	end
-	return false
+	for i = 0, amount - 1 do
+		self:cacheChunk(i, cx, cy)
+	end
+	return true
 end
 
+-- Process all blocks to draw.
 function BlockRenderer.processBlocks(self: BlockRenderer)
 	local camera, state = Core.camera, Vars().state
 	local avgx, avgy = toInt(f32(camera.position.x / tilesize)), toInt(f32(camera.position.y / tilesize))
