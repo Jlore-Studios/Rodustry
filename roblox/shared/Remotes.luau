@@ -14,6 +14,7 @@
 --
 -- The folder's attributes are what the place says of the way into the world and out of it (Said). They are set before a
 -- client can find the folder, and don't change.
+-- "Paused" has the names of the entries and the ids of the place's own, and "PausedOwn" what those ids stand for (Entries).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Entries = require("./Entries")
