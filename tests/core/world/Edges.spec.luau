@@ -7,6 +7,7 @@
 local fs = require("@lune/fs")
 local assert = require("../../assert")
 local json = require("../../../tools/json")
+local loader = require("../../../bench/loader") :: any
 local Block = require("../../../src/core/world/Block")
 local Edges = require("../../../src/core/world/Edges")
 local Num = require("../../../src/core/java/Num")
@@ -48,6 +49,22 @@ local function fakeWorld(tiles: { any }): any
 end
 
 return {
+	["a polygon is made when somebody asks, and then once"] = function()
+		-- Another copy of the modules, as they are when a client starts.
+		local fresh = loader.new("none")
+		local geometry, asked = fresh("src/core/arc/math/geom/Geometry"), 0
+		local circle = geometry.pixelCircle
+		geometry.pixelCircle = function(...: any): any
+			asked += 1
+			return circle(...)
+		end
+		local edges = fresh("src/core/world/Edges")
+		assert.equal(asked, 0)
+		local polygon = edges.getPixelPolygon(3)
+		assert.truthy(rawequal(polygon, edges.getPixelPolygon(3)))
+		assert.equal(asked, 1)
+	end,
+
 	["the edge rings, inside rings and polygons are Java's, table by table"] = function()
 		for _, entry in vectors.sizes do
 			assert.equal(points(Edges.getEdges(entry.size)), entry.edges, `edges of size {entry.size}`)

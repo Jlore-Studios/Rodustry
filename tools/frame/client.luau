@@ -72,6 +72,7 @@ if budget ~= nil then
 	budget.profiler, budget.told = profiler, standins.told
 end
 meter.profiler, meter.told, meter.census = profiler, standins.told, standins.census
+meter.guis = standins.guis
 if recorder.path ~= nil then
 	meter.recorder = recorder
 end

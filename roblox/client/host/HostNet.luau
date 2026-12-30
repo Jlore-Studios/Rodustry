@@ -18,6 +18,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Breaks = require("../Breaks")
 local Outbox = require("./Outbox")
 
 local core = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core")
@@ -160,6 +161,7 @@ end
 function HostNet.connectClient(self: HostNet, ip: string, _port: number, success: () -> ())
 	self.number += 1
 	self.connected = true
+	Breaks.loads(true)
 	self.confirming = false
 	if self.early == nil then
 		self.reader = Api.packetReader()
@@ -228,7 +230,10 @@ end
 -- Hands a packet to the game. A notice of the server's that waits for an OK is about the world it came in, as the one that says
 -- when the next game begins: it closes as another world comes. Upstream leaves it over the next round.
 local function handle(self: HostNet, packet: any)
-	if packet.call == "infoMessage" then
+	if packet.call == "worldDataBegin" then
+		-- Another world is on its way. Until it has been on the screen for some frames nobody plays (Launcher).
+		Breaks.loads(true)
+	elseif packet.call == "infoMessage" then
 		local before = dialogs()
 		Vars.net:handleClientReceived(packet)
 		for notice in dialogs() do
@@ -289,6 +294,7 @@ function HostNet.lost(self: HostNet, reason: string)
 	if not self.connected then
 		return
 	end
+	Breaks.loads(false)
 	self.connected = false
 	local packet = Packets.Disconnect.new()
 	packet.reason = reason
@@ -297,6 +303,7 @@ end
 
 function HostNet.disconnectClient(self: HostNet)
 	if self.connected then
+		Breaks.loads(false)
 		self.early = nil
 		self.link:leave()
 		self:lost("closed")

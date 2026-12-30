@@ -19,6 +19,7 @@ local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
 local Seq = require("../arc/struct/Seq")
 local StatusEffects = require("../content/StatusEffects")
+local Threads = require("../arc/util/Threads")
 local Time = require("../arc/util/Time")
 local Tmp = require("../arc/util/Tmp")
 local Vars = require("../Vars")
@@ -309,7 +310,10 @@ function WaveSpawner.reset(self: WaveSpawner)
 	self.spawns:clear()
 
 	local spawnBlock = Vars.content:block("spawn")
-	for _, tile in Vars.world.tiles do
+	for i, tile in Vars.world.tiles.array do
+		if i % 512 == 0 then
+			Threads.rest()
+		end
 		if tile:overlay() == spawnBlock then
 			self.spawns:add(tile)
 		end
