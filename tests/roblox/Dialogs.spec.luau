@@ -210,6 +210,44 @@ return keep({ Core, FarUnits, FileSystem, Renderer, Time, UI, Vars }, {
 		end
 	),
 
+	["a loading screen under a notice goes in the half second that it takes without one"] = ingame(
+		function(shown: clients.Shown)
+			local ui = Vars.ui
+			-- How many frames it takes to be gone.
+			local function goes(notice: boolean): number
+				ui.loadfrag:show()
+				shown.frame(10)
+				assert.equal(ui.loadfrag:shown(), true)
+				if notice then
+					ui:showInfo("It didn't come")
+					shown.frame(20)
+				end
+				ui.loadfrag:hide()
+				if notice then
+					Core.scene:getDialog():toFront()
+				end
+				local frames = 0
+				while ui.loadfrag:shown() and frames < 200 do
+					shown.frame(1)
+					frames += 1
+				end
+				return frames
+			end
+			local alone = goes(false)
+			assert.truthy(alone >= 28 and alone <= 34, tostring(alone))
+			assert.near(goes(true), alone, 2)
+			-- And nothing of it is left on the screen.
+			local loading = 0
+			shown.frame(2)
+			for _, object in clients.interface(shown.player) do
+				loading += if object.ClassName == "TextLabel" and object.Text == "Loading..." then 1 else 0
+			end
+			assert.equal(loading, 0)
+			Core.scene:getDialog():hide()
+			shown.frame(30)
+		end
+	),
+
 	["a dialog fades in though the frame that made it was long"] = ingame(function(shown: clients.Shown)
 		local paused = Vars.ui.paused
 		paused:show()
@@ -313,8 +351,9 @@ return keep({ Core, FarUnits, FileSystem, Renderer, Time, UI, Vars }, {
 				node.content:unlock()
 			end)
 			dialog:show()
-			-- What tells of the unlocked is gone by then.
+			-- What tells of the unlocked is gone by then. What the chat says of the mode would go between two of the looks.
 			shown.frame(400)
+			Vars.ui.chatfrag:clearMessages()
 			-- The same twice: as one, and each node by itself.
 			local function both(name: string)
 				shown.frame(4)

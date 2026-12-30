@@ -28,8 +28,9 @@
 --
 -- Behind a dialog that a host says is over all else (cover), a pane is acted and drawn twice a second (UNDER), or when it shows or hides: a
 -- tenth of its light is seen. If it shows something else then, and not because it moves, it has the next frame too: what an act changes may
--- only be laid out by another. Another dialog there is acted as ever, and not drawn at all: the host doesn't show it then. A press has all
--- of them acted. Once the dialog goes, they are due at once.
+-- only be laid out by another. One that comes or goes, as the loading screen does, has every frame until it's done: its actions take turns,
+-- and half a second for each would leave it there for long. Another dialog there is acted as ever, and not drawn at all: the host doesn't
+-- show it then. A press has all of them acted. Once the dialog goes, they are due at once.
 --
 -- A host whose client has too much to do may have those that change little wait longer (longest), and have labels asked less often (tells).
 --
@@ -44,6 +45,7 @@ local Element = require("../core/arc/scene/Element") :: any
 local Group = require("../core/arc/scene/Group") :: any
 local Num = require("../core/java/Num")
 local Obj = require("../core/java/Obj")
+local RepeatAction = require("../core/arc/scene/actions/RepeatAction") :: any
 local Slide = require("./Slide")
 local Specks = require("./Specks")
 local Time = require("../core/arc/util/Time") :: any
@@ -621,6 +623,18 @@ function Panes.forget(self: Panes)
 	end
 end
 
+-- Whether an element is moved, faded or taken away by an action of its own that comes to an end.
+local function passes(element: any): boolean
+	local actions = element.actionsField
+	for i = 1, actions.size do
+		local action = actions.items[i]
+		if not Obj.instanceOf(action, RepeatAction) or action.repeatCount ~= RepeatAction.FOREVER then
+			return true
+		end
+	end
+	return false
+end
+
 -- What Scene.act does for the root and all that is in it. delta: in seconds.
 function Panes.act(self: Panes, root: any, delta: number)
 	local current = self.acting
@@ -689,7 +703,12 @@ function Panes.act(self: Panes, root: any, delta: number)
 		end
 		if under and not pane.dialog then
 			pane.past = -math.huge
-			if pane.again or clock - pane.acted + late >= Panes.UNDER or pane.element.visibleField ~= pane.seen then
+			if
+				pane.again
+				or clock - pane.acted + late >= Panes.UNDER
+				or pane.element.visibleField ~= pane.seen
+				or passes(pane.element)
+			then
 				pane.now = true
 			end
 			continue
