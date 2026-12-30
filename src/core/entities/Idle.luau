@@ -150,6 +150,8 @@ export type Idle = {
 Idle.on = true
 -- Whether there is a net under a wake that somebody forgot (tidy). Only tools/agree takes it away, to find such a wake, for KEPT passes at most.
 Idle.net = true
+-- Those that `changed` and `relinked` were told of go in here while a save is written beside the game (MapBytes.ahead). Nil else.
+Idle.heard = nil :: { [any]: boolean }?
 Idle.check = nil :: ((build: any, idle: Idle) -> ())?
 
 function Idle.new(): Idle
@@ -549,6 +551,10 @@ function Idle.changed(build: any)
 	if making or hushed then
 		return
 	end
+	local heard = Idle.heard
+	if heard ~= nil then
+		heard[build] = true
+	end
 	wake(build)
 	if build.wakeLinked ~= nil then
 		build:wakeLinked()
@@ -563,6 +569,14 @@ function Idle.changed(build: any)
 		end
 	end
 	Idle.tell(build)
+end
+
+-- A power link of it came or went, which is at both its ends. Its graph wakes whom that concerns: only a save that is being written has to know.
+function Idle.relinked(build: any)
+	local heard = Idle.heard
+	if heard ~= nil then
+		heard[build] = true
+	end
 end
 
 -- Has one that rests hold what it would if it didn't, for whoever reads that. It rests on.

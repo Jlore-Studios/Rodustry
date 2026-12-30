@@ -20,7 +20,7 @@ local Throwable = require("../../java/Throwable")
 
 local Threads = {}
 
-local resting: (() -> ())? = nil
+local resting: ((long: boolean?) -> ())? = nil
 local slicing: (() -> ())? = nil
 local besides: ((() -> (), number?, (() -> number)?) -> ())? = nil
 
@@ -93,10 +93,11 @@ function Threads.sleep(_ms: number, _ns: number?)
 end
 
 -- Not upstream's: work that takes long calls this where a host can stop for a moment to show something. Without such a
--- host it goes straight on.
-function Threads.rest()
+-- host it goes straight on. long: what comes next can't be cut into pieces and takes some ms, so a host does better to stop
+-- here, if it has done anything since it last did.
+function Threads.rest(long: boolean?)
 	if resting ~= nil then
-		resting()
+		resting(long)
 	end
 end
 
@@ -114,12 +115,12 @@ function Threads.setSlice(run: (() -> ())?)
 end
 
 -- What rest() does: a host's to say, or nil. Not upstream's.
-function Threads.setRest(run: (() -> ())?)
+function Threads.setRest(run: ((long: boolean?) -> ())?)
 	resting = run
 end
 
 -- Not upstream's: rest() does this while `work` runs, and afterwards what it did before. Returns what `work` does.
-function Threads.restingBy(run: (() -> ())?, work: () -> ...any): ...any
+function Threads.restingBy(run: ((long: boolean?) -> ())?, work: () -> ...any): ...any
 	local before = resting
 	resting = run
 	local results = table.pack(pcall(work))

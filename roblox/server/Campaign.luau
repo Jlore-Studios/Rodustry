@@ -250,23 +250,21 @@ local function save(self: Campaign, leaving: boolean): boolean
 	return ok
 end
 
--- take(), but for what the tick must have, later has it. done runs once it is there, and not if another came first.
+-- take(), but later has it, some ms after each tick: first the writing of the world, which goes on meanwhile, and then the rest. done runs once it is
+-- there, and not if another came first.
 local function takeLater(self: Campaign, world: any, later: (run: () -> ()) -> (), done: () -> ())
 	self.taken += 1
-	local taken, tick = self.taken, world:status().tick
-	local ok, finish: any = pcall(function(): any
-		return world:captureCampaign()
-	end)
-	if not ok then
-		self.host.notKept(tostring(finish), false)
-		done()
-		return
-	end
+	local taken = self.taken
 	later(function()
 		if self.closed or self.taken ~= taken then
 			return
 		end
-		local made, state: any = pcall(finish)
+		local tick = 0
+		local made, state: any = pcall(function(): any
+			local finish = world:captureCampaign(true)
+			tick = world:status().tick
+			return finish()
+		end)
 		if self.closed or self.taken ~= taken then
 			return
 		elseif made then

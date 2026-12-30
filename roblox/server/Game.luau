@@ -77,6 +77,8 @@ Game.PACK_SECONDS, Game.PACK_SHARE, Game.PACK_SECONDS_ALONE = 0.008, 0.25, 0.25
 -- For how many seconds after an update it goes on with what nobody waits for (Game.later): what is left of a tick, but at least so many, or a
 -- server that is late would never be through, and at most.
 Game.WORK_LEAST, Game.WORK_MOST = 0.003, 0.012
+-- After how many seconds of that a step that takes some ms by itself waits for the next update.
+Game.WORK_BEGUN = 0.001
 -- Of how many belts and pipes that come to their view the server tells one player what they hold: a burst, and as many again each second. A
 -- client asks for 256 at once and 320 a second at most (src/view/Asks), and each is some 40 bytes.
 Game.SHOWS, Game.SHOWS_PER_SECOND = 640, 320
@@ -748,8 +750,8 @@ local function callVote(self: Game, id: string, intent: any): (boolean, string?)
 	return called, why
 end
 
--- Runs this after the updates, some ms after each. It reads nothing of the game, and rests as Api's own work does. Once the world is another
--- one, what isn't through is dropped.
+-- Runs this after the updates, some ms after each. It rests as Api's own work does, and what it reads of the game may have changed each time that
+-- it did. Once the world is another one, what isn't through is dropped.
 function Game.later(self: Game, run: () -> ())
 	table.insert(self.works, run)
 end
@@ -757,11 +759,13 @@ end
 -- Goes on with the first of it, for so many seconds.
 local function work(self: Game, seconds: number)
 	local clock = self.options.clock
-	local till = clock() + seconds
+	local began = clock()
+	local till = began + seconds
 	local thread = self.working or coroutine.create(self.works[1])
 	self.working = thread
-	Api.setRest(function()
-		if clock() >= till and coroutine.running() == thread then
+	Api.setRest(function(long: boolean?)
+		-- What takes long begins with a tick's whole time.
+		if coroutine.running() == thread and clock() >= (if long then began + Game.WORK_BEGUN else till) then
 			coroutine.yield()
 		end
 	end)
