@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/graphics/MinimapRenderer.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: update() draws its pixels into the texture at once, not one by one, a host can have the picture made a few rows a frame, and for panes the units come in their group's order.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: update() draws its pixels into the texture at once, not one by one, a host can have the picture made a few rows a frame, and for panes the units come as dots (view/Dots) in their group's order, on the big map too.
 
 -- The map in the corner, and the big one: a picture of the world, a pixel a tile, and what is drawn over it.
 --

@@ -62,7 +62,7 @@ Counts of `lune run tools/planet`, vertices of what was told in a frame, the sam
 | Serpulo, 2560x1440 | | 5 | 2 |
 | Serpulo, 812x375 | | 12 | 0 |
 | Erekir, 1140x520 | 590 to 251 | 469 to 104 | 438 to 93 |
-| Everything researched, its owner on a server | 2,795 to 1,699 | 1,925 to 635 | 1,934 to 152 |
+| Everything researched, its owner on a server | 2,790 to 1,699 | 1,925 to 635 | 1,932 to 152 |
 
 - **What pulses is a mesh of its own** (`Surface.live`), of four outlines. Erekir's were in one with 16 that don't.
 - **More than 40 outlines that pulse had a new large mesh made in each frame, for as long as the map was open.** They can't be in the large one, and so were
