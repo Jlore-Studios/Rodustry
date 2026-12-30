@@ -14,6 +14,7 @@
 -- them elsewhere. If it doesn't, a button brings them back.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Entries = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitForChild("Entries")) :: any
 local HostNet = require("./host/HostNet")
 local Notices = require("./Notices")
 
@@ -33,7 +34,7 @@ Place.__index = Place
 -- How long the place has to send a player elsewhere before they may come back, in ticks.
 Place.PATIENCE = 15 * 60
 
-export type Said = { straight: boolean, leaves: boolean, menu: { string }?, paused: { string }?, source: string? }
+export type Said = { straight: boolean, leaves: boolean, menu: { string }?, paused: { any }?, source: string? }
 
 export type Place = typeof(setmetatable(
 	{} :: {
@@ -79,8 +80,18 @@ function Place.prepare(self: Place)
 		ui.menufrag.entries, ui.menufrag.desktopButtons = setOf(said.menu), nil
 	end
 	if said.paused ~= nil then
-		ui.paused.entries = setOf(said.paused)
+		local names = {}
+		for _, entry in said.paused do
+			if type(entry) == "string" then
+				table.insert(names, entry)
+			end
+		end
+		ui.paused.entries, ui.paused.own = setOf(names), Entries.own(said.paused)
+		function ui.paused.pressed(id: string)
+			self.provider:pressed(id)
+		end
 	end
+	ui.paused.ways = true
 	-- The license wants that everyone can read whose work this is, so it is where they do come by, whatever the place has in
 	-- its menus.
 	ui.paused.credits = said.straight or (said.menu ~= nil and table.find(said.menu, "about") == nil)
