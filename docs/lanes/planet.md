@@ -53,6 +53,56 @@ are there after 6 to 19 frames (in the first on main), the planet after some 50 
 
 What still is told in a turned frame: the sectors' icons, some 14, the sky's 6 parts, the atmosphere's place, the camera, and what is under the pointer.
 
+## Other screens, Erekir and many sectors
+
+Counts of `lune run tools/planet`, vertices of what was told in a frame, the same in each run. `tests/roblox/PlanetSizes.spec.luau` holds them.
+
+| | standing | turned | zoomed |
+|---|---|---|---|
+| Serpulo, 2560x1440 | | 5 | 2 |
+| Serpulo, 812x375 | | 12 | 0 |
+| Erekir, 1140x520 | 590 to 251 | 469 to 104 | 438 to 93 |
+| Everything researched, its owner on a server | 2,795 to 1,699 | 1,925 to 635 | 1,934 to 152 |
+
+- **What pulses is a mesh of its own** (`Surface.live`), of four outlines. Erekir's were in one with 16 that don't.
+- **More than 40 outlines that pulse had a new large mesh made in each frame, for as long as the map was open.** They can't be in the large one, and so were
+  always missing from it. An owner on a server with everything researched has 52, and a map that never came to rest. Now only what the large one could
+  hold counts. More than four of them are told their colors in every third frame, and stand while the map moves, as the arcs do.
+- **On a large screen the atmosphere's picture is finer once the camera stands**, 256 pixels a side in place of 128: a texel was more than six of the
+  screen's pixels. It takes twice as many frames, and isn't made while the map moves.
+- **A sector's sides may be off by a part of a pixel**, 0.025 at rest, however large the screen and however near the camera.
+
+## A core that starts or lands
+
+`lune run tools/states launch` has the loadout, a start and a landing. Nothing was changed for them: the loadout tells Roblox nothing once it stands (0.1
+moved a frame), a start moves 148 sprites a frame and a landing 261, all of them upstream's lines and dust, where 100 units that fight move 690.
+`tests/roblox/Launch.spec.luau` holds that.
+
+## The map over the whole screen
+
+The key M (`MinimapFragment`), in a world of 500x500 with 300 units. `lune run tools/states map`, 1366x768, a frame's, before and after:
+
+| | calls | moved | resized | recolored |
+|---|---|---|---|---|
+| Map opens | 22,042 to 11,311 | 71 to 22 | 6 to 2 | 103 to 99 |
+| Map stands | 23,523 to 13,647 | 207 to 25 | 55 to 2 | 128 to 56 |
+| Map dragged | 33,654 to 20,470 | 313 to 48 | 50 to 1 | 117 to 49 |
+| Map zoomed | 33,518 to 21,143 | 246 to 47 | 52 to 16 | 96 to 48 |
+| Map with fog opens | 39,601 to 26,424 | 265 to 30 | 69 to 13 | 225 to 29 |
+| Map with fog stands | 41,173 to 26,730 | 271 to 32 | 74 to 14 | 226 to 27 |
+| Map with fog dragged | 42,900 to 31,689 | 340 to 97 | 65 to 23 | 187 to 50 |
+| Map with fog zoomed | 45,431 to 32,594 | 262 to 62 | 90 to 49 | 182 to 39 |
+
+- **The world waits behind it** (`Behind.MAPPED`): it is drawn once in two seconds, as nothing of it is seen, and is there in the frame in which the
+  map closes. Behind a dialog, which lets some of it through, it is still drawn twice a second.
+- **Fog is drawn without the world** every 15 ticks then (`Behind.FOG`), since the map shows it. That draws upstream's circles on the CPU, and is what the
+  longest of its frames are.
+- **Its units are labels in one frame** (`Dots.whole`), as on the small map. A drag moves that frame, and of them only the units that walk.
+- **It is drawn 15 times a second as it stands**, and in each frame while it is dragged or zoomed.
+- Not done: what is left of its calls is the client's game, which goes on.
+
+`tests/roblox/FullMap.spec.luau` holds these.
+
 ## How it looks
 
 `lune run tools/sight/globe` compares the client's picture with upstream's shaders. Each moment is within what was known to differ, and most are nearer to
