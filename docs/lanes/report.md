@@ -9,6 +9,7 @@ See [LANES.md](../LANES.md). Frame times from players' devices, for a place that
    - `roblox/client/FrameReport`: `follow(app, behind)` lays itself around `app.step`, if the server has the remote. A frame counts for what the client shows once its script
      is done, so the frame in which a dialog is made is the dialog's.
    - `roblox/server/FrameReport`: the remote `RodustryFrameReport` with the option as its attributes, made before the others, and at most two reports in `seconds`, three at once.
+   - 22 mutants of the new lines each fail `tests/api/FrameReport.spec` or `tests/roblox/FrameReport.spec`.
 
 ## What it costs
 

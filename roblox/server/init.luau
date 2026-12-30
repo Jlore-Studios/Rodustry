@@ -468,9 +468,18 @@ local function start(given: Options): Server
 		FrameReport.new(options.frameReport, {
 			tell = function(player: Player, report: any)
 				if current ~= nil then
-					report.type, report.player = "frameReport", tostring(player.UserId)
-					report.tick = if current.world:isClosed() then nil else current.world:status().tick
-					current:tell(report)
+					current:tell({
+						type = "frameReport",
+						tick = if current.world:isClosed() then nil else current.world:status().tick,
+						player = tostring(player.UserId),
+						input = report.input,
+						display = report.display,
+						screen = report.screen,
+						quality = report.quality,
+						memory = report.memory,
+						seconds = report.seconds,
+						states = report.states,
+					})
 				end
 			end,
 			clock = os.clock,

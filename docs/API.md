@@ -379,8 +379,9 @@ Besides the world's there are:
 - `pressed`: a `player` has pressed an entry of your own in the menu ([Entries of your own](#entries-of-your-own)), the one with the
   `id`. Their client says so.
 - `inviteClosed`: a `player` has closed the window for invites ([Invites](#invites)). Their client says so.
-- `frameReport`: how the game has run for a `player` of late, if you asked for it with the option `frameReport` ([How it runs for your
-  players](#how-it-runs-for-your-players)). Their client says so.
+- `frameReport`: how the game has run for a `player` of late, if you asked for it with the option of that name: for each of the `states` that
+  their game was in how long its frames took, for how many `seconds`, and roughly what they play on, as `input`, `display`, `screen`, `quality`
+  and `memory` ([How it runs for your players](#how-it-runs-for-your-players)). Their client says so.
 - `campaignNotKept`: the campaign couldn't be saved. `problem` says why, and `over` whether another server has it by now, so
   that this one won't save it any more. If not, it tries again.
 

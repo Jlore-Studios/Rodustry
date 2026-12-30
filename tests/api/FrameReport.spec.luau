@@ -1,6 +1,8 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- How a client's frames are counted, and what of it goes to the server and is believed there (src/api/FrameReport).
+local fs = require("@lune/fs")
+
 local assert = require("../assert")
 local FrameReport = require("../../src/api/FrameReport")
 
@@ -235,6 +237,37 @@ tests["a line for a person has the state, its frames and their parts"] = functio
 		}
 	do
 		assert.truthy(string.find(line, part, 1, true), line)
+	end
+end
+
+tests["docs/API.md has every state, every dialog and every step, and no other"] = function()
+	local page = fs.readFile("docs/API.md")
+	local section = string.match(page, "\n#### How it runs for your players\n(.-)\n### ") :: string
+	local function row(field: string): string
+		return string.match(section, `\n| \`{field}\` | ([^\n]+)`) or error(field)
+	end
+	local function sorted(names: { any }): { any }
+		local out = table.clone(names)
+		table.sort(out)
+		return out
+	end
+	for field, names in { state = FrameReport.STATES, dialog = FrameReport.DIALOGS, input = FrameReport.INPUTS } do
+		local said = {}
+		for name in string.gmatch(row(field), '`"(%w+)"`') do
+			table.insert(said, name)
+		end
+		assert.equal(sorted(said), sorted(names), field)
+	end
+	for field, steps in
+		{
+			units = FrameReport.UNITS,
+			buildings = FrameReport.BUILDINGS,
+			screen = FrameReport.SCREENS,
+			memory = FrameReport.MEMORY,
+		}
+	do
+		local said = `{table.concat(steps, ", ", 1, #steps - 1)} and {steps[#steps]}`
+		assert.truthy(string.find(row(field), said, 1, true), `{field}: {said}`)
 	end
 end
 
