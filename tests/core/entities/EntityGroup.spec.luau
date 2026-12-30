@@ -131,6 +131,7 @@ return {
 	end,
 
 	["a tree that is asked late is the one that updatePhysics would have filled"] = function()
+		LateTree.live = false
 		local rand = Rand.new(7)
 		local group = EntityGroup.new(true, false)
 		group:resize(0, 0, 400, 400)

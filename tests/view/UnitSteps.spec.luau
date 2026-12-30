@@ -7,6 +7,7 @@ local ArmorPlateAbility: any = require("../../src/core/entities/abilities/ArmorP
 local Blocks: any = require("../../src/core/content/Blocks")
 local Core: any = require("../../src/core/arc/Core")
 local CrowdUnits = require("../../src/view/CrowdUnits")
+local LateTree: any = require("../../src/core/entities/LateTree")
 local EntityGroup: any = require("../../src/core/entities/EntityGroup")
 local EntityIO: any = require("../../src/core/entities/EntityIO")
 local Env: any = require("../../src/core/world/meta/Env")
@@ -174,6 +175,8 @@ type Play = {
 	sheeted: boolean?,
 	-- From which frame on the server says nothing more.
 	silent: number?,
+	-- Whether all units are in view.
+	wide: boolean?,
 	-- What else happens before a frame's update.
 	before: ((frame: number, units: { any }) -> ())?,
 }
@@ -197,6 +200,9 @@ local function played(run: (frame: number) -> (), how: Play): Played
 	local frames = how.frames or FRAMES
 	local ok, why = pcall(function()
 		busyworld.look(how.x or 360, 260, 1)
+		if how.wide then
+			Core.camera:resize(4000, 4000)
+		end
 		if how.dry then
 			local tiles = Vars.world.tiles
 			for i = 0, tiles.width * tiles.height - 1 do
@@ -366,13 +372,13 @@ local function plain(run: (frame: number) -> ()): (frame: number) -> ()
 	end
 end
 
--- With so many units in view being a crowd: with 1, all go as roughly as any do.
-local function rough(run: (frame: number) -> (), from: number?): (frame: number) -> ()
+-- With so many units in view being a crowd: with 1, all go as roughly as any do. gap: CrowdUnits.GAP. A client that another spec started may have left its own.
+local function rough(run: (frame: number) -> (), from: number?, gap: number?): (frame: number) -> ()
 	return function(frame: number)
-		local before = CrowdUnits.FROM
-		CrowdUnits.FROM = from or 1
+		local before, gapBefore = CrowdUnits.FROM, CrowdUnits.GAP
+		CrowdUnits.FROM, CrowdUnits.GAP = from or 1, gap or 0
 		local ok, why = pcall(run, frame)
-		CrowdUnits.FROM = before
+		CrowdUnits.FROM, CrowdUnits.GAP = before, gapBefore
 		if not ok then
 			error(why, 0)
 		end
@@ -984,6 +990,7 @@ local tests = {
 			quiet = true,
 			dry = true,
 			sheeted = true,
+			wide = true,
 			before = function(frame, units)
 				for _, unit in units do
 					if frame >= 61 and frame <= 201 then
@@ -999,8 +1006,15 @@ local tests = {
 			FarUnits.update(frame % 2 == 1)
 		end
 		local want, got = play(plain(run), how), play(rough(run), how)
+		-- With a gap one whose weapon is ready and still turns, or lets its pair go first, isn't left until the crowd's next period.
+		local gapped = play(rough(run, 1, 20), how)
 		for i, name in got.names do
 			if table.find(CROWD, name) then
+				assert.truthy(
+					gapped.fired[i] >= want.fired[i] * 0.45,
+					`{name} fired {gapped.fired[i]} for {want.fired[i]}`
+				)
+				assert.truthy(gapped.shots[i][2] <= 80, `{name} was left until {gapped.shots[i][2]}`)
 				assert.truthy(want.fired[i] >= 3, `{name} fired {want.fired[i]}`)
 				assert.truthy(
 					got.fired[i] >= want.fired[i] * 0.7 and got.fired[i] <= want.fired[i],
@@ -1023,8 +1037,7 @@ local tests = {
 		-- What a player's unit is to CrowdUnits. By the case, how it stands to the units.
 		local own = { x = -2000, y = -2000, aimX = -2000, aimY = -2000 }
 		local function go(gap: number, seen: ((unit: any) -> ())?): Played
-			local before, watch = CrowdUnits.GAP, CrowdUnits.watch
-			CrowdUnits.GAP = gap
+			local watch = CrowdUnits.watch
 			function CrowdUnits.watch(_: any, ...: number)
 				watch(own, ...)
 			end
@@ -1034,9 +1047,10 @@ local tests = {
 				got = play(
 					rough(function(frame: number)
 						FarUnits.update(frame % 2 == 1)
-					end),
+					end, 1, gap),
 					{
 						frames = 300,
+						wide = true,
 						peace = true,
 						quiet = true,
 						dry = true,
@@ -1054,7 +1068,7 @@ local tests = {
 					}
 				)
 			end)
-			CrowdUnits.GAP, CrowdUnits.watch = before, watch
+			CrowdUnits.watch = watch
 			if not ok then
 				error(why, 0)
 			end
@@ -1407,4 +1421,4 @@ local tests = {
 	end,
 }
 
-return keep({ Core, Vars, UnitSteps, EntityIO }, tests)
+return keep({ Core, Vars, UnitSteps, EntityIO, LateTree }, tests)

@@ -32,6 +32,8 @@ local f32 = Num.f32
 local function client(run: (units: { any }) -> (), own: boolean?)
 	keep({ Core, Vars }, {
 		run = function()
+			-- No crowd that another spec had.
+			CrowdUnits.many(0)
 			local busy = busyworld.new(0, 900, 400)
 			local net = Vars.net
 			local clientOf, delta, internal = rawget(net, "client"), Time.delta, Time.getInternalTime()

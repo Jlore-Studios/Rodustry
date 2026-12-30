@@ -254,7 +254,8 @@ what a client works out for others' units and bullets is for the eye only, and m
 client's host: 40), and rougher up to four times as many. The player's own unit, its shots, and whom it aims at are as ever.
 
 - **Units that shoot have fewer steps** (`CrowdUnits.GAP`, 0 without a host, 20 ticks in ours): at the most one shot of each weapon in a step. One that aims at
-  the player's unit has at least 3 ticks between two (`AIMS`) and fires 19 of 20 shots. The others fire two in three, a dagger one in two.
+  the player's unit has at least 3 ticks between two (`AIMS`) and fires 19 of 20 shots. Of the others, in the largest crowd, a dagger and a nova fire half of
+  their shots, a zenith seven in nine and a fortress five in six.
   One out of view has a step every 48 ticks. Fliers are part of a crowd now too.
 - **A bullet flies without an update of its own** (`src/view/CrowdShots.luau`). As it is shot, its line is held once against the units near it and the buildings on it, and until
   it is there a frame only adds its speed. No tree or square is filled for it. One that seeks or weaves is asked every 8 ticks, one near the player's
@@ -268,12 +269,13 @@ Counts of a frame, `lune run tools/states crowd300` and `crowd600`, before and a
 
 | | 300 units | 600 units |
 |---|---|---|
-| Calls of our functions | 50,727 to 27,721 | 89,972 to 42,318 |
-| The same, in the longest frame | 89,003 to 56,903 | 138,822 to 94,412 |
-| Parts moved | 792 to 487 | 1,139 to 673 |
-| Sprites that stand | 988 to 585 | 1,361 to 794 |
-| Another size | 164 to 109 | 223 to 147 |
-| Another color | 311 to 170 | 409 to 222 |
+| Calls of our functions | 50,727 to 29,109 | 89,972 to 42,846 |
+| The same, in the longest frame | 89,003 to 55,886 | 138,822 to 84,622 |
+| Parts moved | 792 to 535 | 1,139 to 717 |
+| Sprites that stand | 988 to 662 | 1,361 to 870 |
+| Another size | 164 to 132 | 223 to 162 |
+| Another color | 311 to 211 | 409 to 247 |
+| Hidden sprites shown again | 3.5 to 5.4 | 2.9 to 5.6 |
 
 The sprites are fewer because there are fewer shots, and so fewer bullets, flashes and hits. `tools/crowds/battle.txt` plays Studio's scene (its first lines say how). With 300 units,
 two runs each: `Logic.update` 10.2 and 10.2 ms before, 5.3 and 5.5 after; its units 4.5 to 2.2, its bullets 3.5 to 1.7.

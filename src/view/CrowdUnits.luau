@@ -12,7 +12,7 @@
 -- one that would shoot more often doesn't. Not one that is aimed at by the player's unit, which shoots as ever, and one that aims
 -- at that unit has at least AIMS ticks between two, in which hardly a shot is lost.
 --
--- What a player can notice: a weapon that turns in steps, a shot some ticks late, a third of the shots not at all and half of the quickest weapons', less dust, fewer
+-- What a player can notice: a weapon that turns in steps, a shot some ticks late, up to a third of the shots not at all and half of the quickest weapons', less dust, fewer
 -- steps heard, and a mine that a crowd crosses without a spark. Whom a shot hurts is the server's to say, so none of that is less. Health, team, place and who is there are a snapshot's, and never late.
 --
 -- Not this way: a player's unit, one that builds, mines, falls or carries, tanks, ships, crawlers, whatever draws a trail, holds a beam, has a weapon
@@ -310,6 +310,9 @@ local function step(unit: any, rough: Rough, clock: number, delta: number): bool
 				if left > 0 then
 					local half = left - mount.weapon.reload / 2
 					due = math.min(due, clock + (if half > 0 then half else left))
+				elseif mount.shoot then
+					-- It is ready, and still turns or lets the other of its pair go first.
+					due = math.min(due, clock + math.min(CrowdUnits.SHOOTS, most))
 				end
 			end
 		end
