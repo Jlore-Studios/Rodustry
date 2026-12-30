@@ -9,7 +9,8 @@ are in [hud.md](hud.md).
   weather (`Reach.plain`). Nothing glides on and the camera stays between two of those. While a dialog fades in the world is drawn 4 times a
   second at most and glides on, so the frames are the dialog's. A world that is paused and has one player isn't drawn again at all. In the
   frame in which the dialog begins to go, all of it is there again.
-- **The rest of the interface** (`Panes.cover`, `Panes.UNDER`): acted and drawn twice a second, or when something shows or hides.
+- **The rest of the interface** (`Panes.cover`, `Panes.UNDER`): acted and drawn twice a second, or when something shows or hides. What comes or
+  goes by an action of its own, as the loading screen does under a notice, has every frame until it's done.
 - **A dialog under another one**: acted as ever, and neither drawn nor shown. `Screen`'s `shade` puts its black there by itself, so the picture is
   as dark as before and only the other's texts are gone from it.
 - **A dialog that has shown the same for a second** waits 1/10 s between two looks (`DIALOG_STANDS`). A press or the pointer over it has it due at once.
@@ -29,7 +30,6 @@ without what Roblox does with it. Milliseconds a frame, the mean and what 95 in 
 | Menu | 4.4 (8) | 2.9 (4) | 4.7 (9) | 3.6 (9) |
 | Settings | 3.4 (7) | 2.6 (4) | 4.3 (7) | 3.4 (6) |
 | Research, all of it open | 3.5 (6) | 2.6 (5) | 4.7 (7) | 3.9 (7) |
-| Planets | 2.7 (6) | 2.2 (3) | 3.6 (7) | 2.8 (5) |
 | Database | 4.0 (6) | 3.0 (6) | 9.1 (12) | 7.9 (11) |
 | A block's page | 3.8 (7) | 2.5 (4) | 6.8 (11) | 4.5 (6) |
 | Schematics | 3.2 (7) | 2.6 (4) | 3.7 (7) | 2.9 (6) |
