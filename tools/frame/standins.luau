@@ -155,14 +155,14 @@ function Object.__newindex(self: any, name: string, value: any)
 	local key = `{properties.ClassName}.{name}`
 	told[key] = (told[key] or 0) + 1
 	properties[name] = value
-	if standins.hears ~= nil then
-		standins.hears(self, name, value)
-	end
 	if name == "Texture" and jump.on then
 		jump.shows(value)
 	end
 	if recorder.path ~= nil then
 		recorder.set(self, name, value)
+	end
+	if standins.hears ~= nil then
+		standins.hears(self, name, value)
 	end
 end
 
@@ -221,18 +221,6 @@ function methods.SetAttribute(_self: any, _name: string, _value: any) end
 
 standins.Instance = { new = make }
 
--- An image that is made as the game runs, of which nobody sees the pixels. What is done to it is counted.
-function standins.image(size: any): any
-	return setmetatable({ Size = size }, {
-		__index = function(_: any, name: string): any
-			return function(): any
-				tell(`EditableImage:{name}`, 1)
-				return nil
-			end
-		end,
-	})
-end
-
 -- A mesh that is made as the game runs. What is made in it has a number, and what is done to it is counted.
 function standins.mesh(): any
 	local made = 0
@@ -242,6 +230,18 @@ function standins.mesh(): any
 				tell(`EditableMesh:{name}`, 1)
 				made += 1
 				return made
+			end
+		end,
+	})
+end
+
+-- An image that is made as the game runs, of which nobody sees the pixels. What is done to it is counted.
+function standins.image(size: any): any
+	return setmetatable({ Size = size }, {
+		__index = function(_: any, name: string): any
+			return function(): any
+				tell(`EditableImage:{name}`, 1)
+				return nil
 			end
 		end,
 	})
