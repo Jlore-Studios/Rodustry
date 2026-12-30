@@ -5,6 +5,7 @@
 local Api = require("../../../src/api")
 local Core: any = require("../../../src/core/arc/Core")
 local LAccess: any = require("../../../src/core/logic/LAccess")
+local LogicBlock: any = require("../../../src/core/world/blocks/logic/LogicBlock")
 local SaveAhead = require("../../../src/core/io/SaveAhead")
 local SaveIO: any = require("../../../src/core/io/SaveIO")
 local Team: any = require("../../../src/core/game/Team")
@@ -27,6 +28,9 @@ local function create(): any
 		{ block = "battery", x = 24, y = 24 },
 		{ block = "battery", x = 20, y = 24 },
 		{ block = "ground-factory", x = 40, y = 10 },
+		{ block = "beam-node", x = 70, y = 20 },
+		{ block = "world-processor", x = 60, y = 30 },
+		{ block = "beam-node", x = 74, y = 20 },
 		{ block = "conveyor", x = 50, y = 10 },
 	}
 	for i = 0, ROUTERS - 1 do
@@ -146,6 +150,22 @@ local CHANGES: { { name: string, change: () -> () } } = {
 		end,
 	},
 	{
+		name = "two beam nodes that find each other",
+		change = function()
+			assert.equal(build(74, 20).power.links.size, 0)
+			build(70, 20):updateDirections()
+			assert.equal(build(74, 20).power.links.size, 1)
+		end,
+	},
+	{
+		name = "and lose each other",
+		change = function()
+			Vars.world:tile(72, 20):setBlock(Vars.content:block("plastanium-wall"), Team.sharded, 0)
+			build(70, 20):updateDirections()
+			assert.equal(build(74, 20).power.links.size, 0)
+		end,
+	},
+	{
 		name = "what a core and a storage hold",
 		change = function()
 			build(10, 10).items:add(item("copper"), 100)
@@ -156,6 +176,17 @@ local CHANGES: { { name: string, change: () -> () } } = {
 		name = "a factory",
 		change = function()
 			build(40, 10).progress = 77
+		end,
+	},
+	{
+		name = "what a map's program has got to",
+		change = function()
+			build(60, 30):updateCode("set done 0\nset done 1\nwait 1000")
+			assert.truthy(same(before(function()
+				build(60, 30).executor:runOnce()
+				build(60, 30).executor:runOnce()
+			end)))
+			assert.equal(build(60, 30).executor:optionalVar("done").numval, 1)
 		end,
 	},
 	{
@@ -175,6 +206,35 @@ return keep({ Core, Vars }, {
 			end
 		end
 	),
+
+	["a processor's program is deflated once, until it or a link changes"] = closing(function()
+		local processor, compress, count = build(60, 30), LogicBlock.compress, 0
+		LogicBlock.compress = function(...: any): any
+			count += 1
+			return compress(...)
+		end
+		local ok, err = pcall(function()
+			local function written(times: number, what: string)
+				count = 0
+				local kept = SaveIO.capture()
+				SaveIO.capture()
+				assert.truthy(count == times, `{what}: {count}`)
+				processor.packed = false
+				assert.truthy(buffer.tostring(SaveIO.capture()) == buffer.tostring(kept), what)
+			end
+			processor:updateCode("set a 1")
+			written(1, "a program")
+			written(0, "the same")
+			processor:updateCode("set a 2")
+			written(1, "another")
+			processor.links:add(LogicBlock.LogicLink.new(30, 10, "vault1", true))
+			written(1, "a link")
+			processor.links:first().name = "other"
+			written(1, "its name")
+		end)
+		LogicBlock.compress = compress
+		assert.truthy(ok, tostring(err))
+	end),
 
 	["a rule that changes after the rules were written is saved, too"] = closing(function()
 		local longs = 0

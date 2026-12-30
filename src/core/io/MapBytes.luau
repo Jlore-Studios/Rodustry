@@ -203,12 +203,14 @@ end
 
 -- By block, whether its buildings are always written in the end: the rest of a save has what they hold, or had it a moment ago, and it would be lost
 -- or there twice. That is a core's and a storage's items, which the sector's info has and which research and builders are paid with, and whatever
--- takes in units and buildings, gives them out, or has one of its own.
+-- takes in units and buildings, gives them out, or has one of its own. And what runs a map's program: a processor that is older than the units that it
+-- just made would make them again.
 local last: { [any]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 local function atLast(block: any): boolean
 	local is = last[block]
 	if is == nil then
-		is = block.acceptsPayload
+		is = block.privileged
+			or block.acceptsPayload
 			or block.outputsPayload
 			or block.acceptsUnitPayloads
 			or block.unitType ~= nil

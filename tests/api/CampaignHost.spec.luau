@@ -221,6 +221,56 @@ return keep({ Core, Vars, FileSystem }, {
 		assert.equal(buffer.tostring(other()) == buffer.tostring(now), true)
 	end),
 
+	["a campaign is written ahead while its world goes on, and is what saving it gives then"] = closing(function()
+		local function begin(): any
+			local world = create()
+			world:join({ id = "a", name = "Ana", owner = true })
+			stock({ copper = 400, lead = 30 })
+			world:step(30)
+			return world
+		end
+		local world = begin()
+		local rests, longs = 0, 0
+		Api.setRest(function(long: boolean?)
+			longs += if long then 1 else 0
+			if longs == 2 then
+				-- The rules are written, and they have how long it is until the weather changes: a tick less in the next.
+				return
+			end
+			rests += 1
+			world:step(1)
+			if rests == 20 then
+				assert.equal({ world:apply("a", { type = "research", content = "conveyor" }) }, { true })
+			end
+		end)
+		local ok, finish = pcall(world.captureCampaign, world, true)
+		Api.setRest(nil)
+		assert.truthy(ok, tostring(finish))
+		assert.truthy(rests > 30, `{rests}`)
+		local hash, status = world:hash(), world:campaign()
+		assert.truthy(has(world, "conveyor"))
+		-- No plain building of this sector has changed since it was written.
+		local state = finish()
+		assert.truthy(buffer.tostring(state) == buffer.tostring(world:saveCampaign()))
+		world:close()
+
+		-- The world is what it is if it is saved in that tick alone.
+		local other = begin()
+		for i = 1, rests do
+			other:step(1)
+			if i == 20 then
+				other:apply("a", { type = "research", content = "conveyor" })
+			end
+		end
+		other:saveCampaign()
+		assert.equal(other:hash(), hash)
+		other:close()
+
+		local loaded = create({ campaign = { state = state }, seed = 9 })
+		assert.equal(loaded:campaign().sector.items, status.sector.items)
+		assert.equal(loaded:campaign().researched, status.researched)
+	end),
+
 	["it goes on in the sector that was played last, not in the one that was landed on last"] = closing(function()
 		local world = create()
 		world:join({ id = "a", name = "Ana", owner = true })

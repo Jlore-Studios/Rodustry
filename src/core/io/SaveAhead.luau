@@ -5,9 +5,10 @@
 -- still for that. So what takes long is written ahead, a bit at a time, resting where a host may go on with the game (Threads.rest), and
 -- then the save itself is written in one go, as the world is then, with that in it.
 --
--- What is written ahead is as old as that, a second or so: what conveyors, turrets, factories and other buildings hold, and how damaged they are. All
--- else is as it is in the end: the map and what stands on it, cores and storages, units and the buildings that make or hold them, what
--- buildings are configured to, whose they are and what they are linked with, waves, research and the sector's statistics. MapBytes says how.
+-- What is written ahead is as old as that, a second or so: what conveyors, turrets, factories and other buildings hold, and how damaged they are. The
+-- rules' objectives and weather are a tick old. All else is as it is in the end: the map and what stands on it, cores and storages, units
+-- and the buildings that make or hold them, a map's own processors, what buildings are configured to, whose they are and what they are linked
+-- with, waves, research and the sector's statistics. MapBytes says how.
 local JsonIO = require("./JsonIO")
 local MapBytes = require("./MapBytes")
 local SaveOptions = require("./SaveOptions")
