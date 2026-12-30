@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/game/FogControl.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: what Java's threads do is run(), once an update.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: what Java's threads do is run(), once an update; the circles of a turn are put together before any bit is set.
 
 -- What each team sees through the fog of war: the tiles it has discovered (static fog) and those in its sight now
 -- (dynamic fog).
@@ -135,6 +135,97 @@ function FogControl.circle(arr: Bits.Bits, x: number, y: number, radius: number)
 end
 
 local circle = FogControl.circle
+
+-- By radius: how far circle goes to either side of its middle, in the row that is so many off it, from 1 for its own.
+local reaches: { [number]: { number } } = {}
+
+local function reachOf(radius: number): { number }
+	local reach = reaches[radius]
+	if reach == nil then
+		reach = table.create(radius + 1, 0)
+		reach[1] = radius
+		local f = 1 - radius
+		local ddFx, ddFy = 1, -2 * radius
+		local px, py = 0, radius
+		while px < py do
+			if f >= 0 then
+				py -= 1
+				ddFy += 2
+				f += ddFy
+			end
+			px += 1
+			ddFx += 2
+			f += ddFx
+			reach[py + 1] = math.max(reach[py + 1], px)
+			reach[px + 1] = math.max(reach[px + 1], py)
+		end
+		reaches[radius] = reach
+	end
+	return reach
+end
+
+-- What cover has of each row and hasn't set yet: from one x to another, or none (-1).
+local lows: { number }, highs: { number } = {}, {}
+
+-- The same bits as circle for each of some events, up to one of another team. In a crowd most circles lie in what the others have, so each row keeps
+-- what hangs together, and only that is set. Returns the first event that isn't one of these.
+local function cover(arr: Bits.Bits, events: any, first: number, team: number): number
+	for y = #lows + 1, wh do
+		lows[y], highs[y] = -1, -1
+	end
+	local at, bottom, top = first, wh, -1
+	while at < events.size do
+		local hi, lo = events:get(at)
+		if FogEvent.team(hi, lo) ~= team then
+			break
+		end
+		at += 1
+		local radius = FogEvent.radius(hi, lo)
+		if radius <= 0 then
+			continue
+		end
+		-- radius is always +1 to keep up with visuals
+		radius += 1
+		local x, y, reach = FogEvent.x(hi, lo), FogEvent.y(hi, lo), reachOf(radius)
+		local from, to = math.max(y - radius, 0), math.min(y + radius, wh - 1)
+		bottom, top = math.min(bottom, from), math.max(top, to)
+		for row = from, to do
+			local half = reach[(if row < y then y - row else row - y) + 1]
+			local x1, x2 = x - half, x + half
+			if x1 >= ww or x2 < 0 then
+				continue
+			end
+			if x1 < 0 then
+				x1 = 0
+			end
+			if x2 >= ww then
+				x2 = ww - 1
+			end
+			local low, high = lows[row + 1], highs[row + 1]
+			if low < 0 then
+				lows[row + 1], highs[row + 1] = x1, x2
+			elseif x1 > high + 1 or x2 < low - 1 then
+				arr:set(row * ww + low, row * ww + high + 1)
+				lows[row + 1], highs[row + 1] = x1, x2
+			else
+				if x1 < low then
+					lows[row + 1] = x1
+				end
+				if x2 > high then
+					highs[row + 1] = x2
+				end
+			end
+		end
+	end
+	for row = bottom, top do
+		local low = lows[row + 1]
+		if low >= 0 then
+			arr:set(row * ww + low, row * ww + highs[row + 1] + 1)
+			lows[row + 1] = -1
+		end
+	end
+	return at
+end
 
 local function hasFogRadius(tile: any): boolean
 	return tile.build ~= nil and not tile.build.team:isOnlyAI() and tile:block().flags:contains(BlockFlag.hasFogRadius)
@@ -453,26 +544,24 @@ function FogControl.updateDynamic(self: FogControl, cleared: Bits.Bits)
 	cleared:clear()
 
 	-- draw step
-	for i = 0, self.dynamicEvents.size - 1 do
-		local hi, lo = self.dynamicEvents:get(i)
+	local events, i = self.dynamicEvents, 0
+	while i < events.size do
+		local hi, lo = events:get(i)
 		local rad, team = FogEvent.radius(hi, lo), FogEvent.team(hi, lo)
-
-		if rad <= 0 then
+		local data = self.fogField[team + 1]
+		if rad <= 0 or data == nil then
+			i += 1
 			continue
 		end
 
-		local data = self.fogField[team + 1]
-		if data ~= nil then
-			-- clear the buffer, since it is being re-drawn
-			if not cleared:get(team) then
-				cleared:set(team)
+		-- clear the buffer, since it is being re-drawn
+		if not cleared:get(team) then
+			cleared:set(team)
 
-				data.write:clear()
-			end
-
-			-- radius is always +1 to keep up with visuals
-			circle(data.write, FogEvent.x(hi, lo), FogEvent.y(hi, lo), rad + 1)
+			data.write:clear()
 		end
+
+		i = cover(data.write, events, i, team)
 	end
 	self.dynamicEvents:clear()
 

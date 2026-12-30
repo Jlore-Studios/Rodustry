@@ -43,6 +43,7 @@ local Board = require(rodustry:WaitForChild("view"):WaitForChild("Board")) :: an
 local Turrets = require(rodustry:WaitForChild("view"):WaitForChild("Turrets")) :: any
 local Pictures = require(rodustry:WaitForChild("view"):WaitForChild("Pictures")) :: any
 local Lasers = require(rodustry:WaitForChild("view"):WaitForChild("Lasers")) :: any
+local FogRenderer = require(rodustry:WaitForChild("core"):WaitForChild("graphics"):WaitForChild("FogRenderer")) :: any
 local Load = require(rodustry:WaitForChild("view"):WaitForChild("Load")) :: any
 local Space = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitForChild("Space")) :: any
 local Reach = require(rodustry:WaitForChild("view"):WaitForChild("Reach")) :: any
@@ -78,6 +79,8 @@ export type Stage = typeof(setmetatable(
 		view: WorldView.WorldView?,
 		-- What is drawn into buffers, there and in the interface (Screen.new).
 		images: any,
+		-- FogRenderer.stands for them.
+		fogs: (frameBuffer: any) -> boolean,
 		parent: Instance,
 		-- Pixels to a world unit: upstream's renderer scale.
 		scale: number,
@@ -158,6 +161,7 @@ function Stage.new(camera: Camera, parent: Instance): Stage
 		sprites = nil :: SpriteFrame.SpriteFrame?,
 		view = nil :: WorldView.WorldView?,
 		images = WorldView.pictures(assets),
+		fogs = nil :: any,
 		parent = parent,
 		scale = 4,
 		heard = nil :: any,
@@ -195,6 +199,10 @@ function Stage.new(camera: Camera, parent: Instance): Stage
 		end
 		return if entity == Vars.player then self.playerAhead else nil
 	end)
+	-- The fog's image is made anew in every sixth picture, so in the others nobody draws what goes into it.
+	self.fogs = function(frameBuffer: any): boolean
+		return self.images:stands(frameBuffer)
+	end
 	return setmetatable(self, Stage) :: any
 end
 
@@ -373,6 +381,7 @@ local function draw(self: Stage, renderer: any)
 	self.list.pictures.wholes = wholes
 	self.list.bursts = if self.view ~= nil then self.view.bursts else nil
 	self.list.spills = if self.view ~= nil then self.view.spills else nil
+	FogRenderer.stands = self.fogs
 	self.list.lasers = self.list.lasers or Lasers.new()
 	self.list.filed = Stage.FILES
 	-- What changes as it is drawn changes by what went by since it was.

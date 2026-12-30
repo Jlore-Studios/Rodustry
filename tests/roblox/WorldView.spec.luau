@@ -23,6 +23,8 @@ local PlanetRenderer = require("../../src/core/graphics/g3d/PlanetRenderer") :: 
 local Planets = require("../../src/core/content/Planets") :: any
 local Appearance = require("../../src/net/Appearance")
 local FarUnits = require("../../src/view/FarUnits") :: any
+local Fill = require("../../src/core/arc/graphics/g2d/Fill") :: any
+local FogRenderer = require("../../src/core/graphics/FogRenderer") :: any
 local Fonts = require("../../src/core/ui/Fonts") :: any
 local gamefonts = require("../gamefonts")
 local Groups = require("../../src/core/gen/Groups") :: any
@@ -282,6 +284,38 @@ local tests = {
 				shown.frame(240, 360)
 			end
 			assert.equal(seen.writes - writes, 2)
+			-- And one that asks draws it only then, to the same picture.
+			local function rows(): { number }
+				local out = {}
+				for x = 0, world:width() - 1, 3 do
+					for y = 0, world:height() - 1, 3 do
+						table.insert(out, (select(4, pixels.at(seen, x, y))))
+					end
+				end
+				return out
+			end
+			local before, circles, poly = rows(), 0, Fill.poly
+			function Fill.poly(...: any)
+				circles += 1
+				poly(...)
+			end
+			shown.frame(240, 360)
+			local each = circles
+			assert.truthy(each > 0)
+			circles, writes = 0, seen.writes
+			FogRenderer.stands = function(frameBuffer: any): boolean
+				return shown.view.images:stands(frameBuffer)
+			end
+			local ok, fault = pcall(function()
+				for _ = 1, 12 do
+					shown.frame(240, 360)
+				end
+			end)
+			FogRenderer.stands, Fill.poly = nil, poly
+			assert.truthy(ok, tostring(fault))
+			assert.equal(seen.writes - writes, 2)
+			assert.equal(circles, 2 * each)
+			assert.equal(rows(), before)
 		end)
 	end,
 
