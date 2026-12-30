@@ -84,4 +84,5 @@ A picture is drawn when a place that was made ready is turned to, and has what f
 ## Next
 
 - Whether 0.11 s each way through the menu's color is as good to look at as a real fade has to be seen in Studio (`Backdrop.DIPS`), and what 100 new sprites a piece cost there (`Ready.COMES`).
+- Whether drills, belts' items and flames look even at 15 pictures a second in Studio. `Slow.least = 0` in the client has them as in play, and 3 is between.
 - A client whose look is at a place with nothing in it still has 6,600 calls a frame, for the battles that rest on the server.
