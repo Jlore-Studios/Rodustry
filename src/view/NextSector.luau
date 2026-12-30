@@ -142,24 +142,35 @@ local function fill(c: any)
 	c:add(text):left():padBottom(6):row()
 	c:tableCons(function(buttons: any)
 		buttons:defaults():height(50)
+		-- Smaller pictures than upstream's 32, so that no text breaks and the box is no wider than there is room for beside the blocks to build.
 		buttons
-			:button("@planetmap", Icon.map, function()
+			:button("@planetmap", Icon.map, 24, function()
 				local sector = NextSector.find()
 				close()
 				Vars.ui.planet:showAt(sector)
 			end)
-			:width(158)
+			:width(152)
 			:name("planetmap")
 		if first ~= nil then
 			buttons
-				:button("@research", Icon.tree, function()
+				:button("@research", Icon.tree, 24, function()
 					Vars.ui.research:showAt(first)
 				end)
-				:width(130)
+				:width(136)
 				:padLeft(4)
 				:name("research")
 		end
 	end)
+end
+
+-- Whether a hint is to wait until the box is gone (HintsFragment.rests).
+local function rests(hint: any): boolean
+	if box == nil then
+		return false
+	end
+	-- A hint's text and its margins, from the left edge.
+	local wide = Scl.scl(if Vars.mobile then 282 else 412)
+	return hint:name() == "launch" or box:getChildren():first().x < wide
 end
 
 function NextSector.open()
@@ -168,6 +179,7 @@ function NextSector.open()
 		fill(box:getChildren():first())
 		return
 	end
+	Vars.ui.hints.rests = rests
 	Vars.ui.hudGroup:fill(function(t: any)
 		box = t
 		t.name = NextSector.NAME
@@ -196,20 +208,9 @@ function NextSector.refresh()
 	end
 end
 
--- Whether a hint is to wait until the box is gone (HintsFragment.rests).
-local function rests(hint: any): boolean
-	if box == nil then
-		return false
-	end
-	-- A hint's text and its margins, from the left edge.
-	local wide = Scl.scl(if Vars.mobile then 282 else 412)
-	return hint:name() == "launch" or box:getChildren():first().x < wide
-end
-
 function NextSector.listen()
 	-- Whether objectives have been seen to run in this world.
 	local running = false
-	Vars.ui.hints.rests = rests
 	Events.on(EventType.ResetEvent, function()
 		running = false
 		close()
