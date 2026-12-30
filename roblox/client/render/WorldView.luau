@@ -56,6 +56,9 @@ WorldView.__index = WorldView
 WorldView.jumps = false
 -- How many sprites that aren't there yet come at most in each frame after a jump, the lowest first: read in every frame. All at once without it.
 WorldView.comes = nil :: number?
+-- How many of those that are drawn anew in each frame come at most in one where the camera didn't jump, the lowest first: read in every
+-- frame. What stands in chunks comes at once. All at once without it.
+WorldView.bursts = nil :: number?
 -- Whether a sprite takes a part that has its size already, before one that must be told a new one (SpriteFrame's ofSize): read in every
 -- frame. False as to compare.
 WorldView.SIZES = true
@@ -374,7 +377,7 @@ function WorldView.show(self: WorldView, list: any, width: number, margin: numbe
 	end
 	local left, bottom = seen.x - seen.width / 2, seen.y - seen.height / 2
 	local right, top = left + seen.width, bottom + seen.height
-	self.sprites.comes = WorldView.comes
+	self.sprites.comes, self.sprites.bursts = WorldView.comes, WorldView.bursts
 	self.sprites.sized = WorldView.SIZES
 	self.sprites.parted = Core.camera.detail ~= nil
 	self.sprites:show(list, left, bottom, right, top, width / seen.width, margin)

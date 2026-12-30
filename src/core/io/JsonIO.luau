@@ -16,6 +16,7 @@
 --   be used while this one loads, so the tags are added when a tag or a class name is first looked for.
 -- - A MapObjectives reads and writes through its fields: all, and each objective's parents, editorX, editorY and
 --   validate().
+-- - readSliced isn't upstream's: read, for what comes while a world is played, as its rules do.
 local Attribute = require("../world/meta/Attribute")
 local Class = require("../java/Class")
 local Color = require("../arc/graphics/Color")
@@ -31,6 +32,7 @@ local MusicContainer = require("../audio/MusicContainer")
 local Point2 = require("../arc/math/geom/Point2")
 local Strings = require("../arc/util/Strings")
 local Team = require("../game/Team")
+local Threads = require("../arc/util/Threads")
 local UBJsonReader = require("../arc/util/serialization/UBJsonReader")
 local UBJsonWriter = require("../arc/util/serialization/UBJsonWriter")
 local Vars = require("../Vars")
@@ -185,6 +187,17 @@ end
 
 function JsonIO.read(type: any, string_: string): any
 	return json:fromJson(type, withoutOldPackage(string_))
+end
+
+-- Not upstream's: read, where a host whose frames are too long can go on in the next one between its parts (Threads.slice).
+function JsonIO.readSliced(type: any, string_: string): any
+	local text = withoutOldPackage(string_)
+	Threads.slice()
+	local value = JsonReader.new():parse(text)
+	Threads.slice()
+	local object = json:readValueKeyed(type, nil, value, nil)
+	Threads.slice()
+	return object
 end
 
 function JsonIO.readBase(base: any, string_: string): any
