@@ -8,7 +8,8 @@
 --                    is off never adds up. Between two pictures too (glide)
 --                    A shadow that lies apart from its unit may be off by more (slack)
 --   its level        never: the whole crowd has so many (TALL), and each sprite one of them for good. So of two units that touch the same one is
---                    always on top, and that is the larger one if their types are of different sizes
+--                    always on top, and that is the larger one if their types are of different sizes. A file that is flat, as the puddles' (Spills), has
+--                    one level for all
 --
 -- Only what can be off by so little is here. The player's own unit isn't (Pictures).
 local Backend = require("./Backend")
@@ -135,7 +136,7 @@ function Herd.show(
 	may: number
 ): (number, boolean)
 	local slack = file.slack
-	local shades = slack ~= 1
+	local shades, flat = slack ~= 1, file.flat
 	local backend, frame, still, turnStill = self.backend, self.shown, self.still * slack, Herd.STILL_TURN * slack
 	local entityX, entityY, cast, castBy, casts = list.entityX, list.entityY, self.cast, self.castBy, self.casts
 	if shades then
@@ -151,7 +152,7 @@ function Herd.show(
 		local least, most, lowest, highest = left - reach, right + reach, bottom - reach, top + reach
 		local pen = penOf(self, regions[from].texture, shades)
 		local of, seen = pen.of, 0
-		local floor = if width >= LARGE then base + HALF else base
+		local floor = if flat then base + regions[from].lift elseif width >= LARGE then base + HALF else base
 		for i = from, to do
 			local x, y = xs[i], ys[i]
 			if not (x >= least and x <= most and y >= lowest and y <= highest) then
@@ -219,7 +220,7 @@ function Herd.show(
 				slot.region = region
 				backend:setPart(slot.sprite, region.u, region.v, region.u2, region.v2)
 			end
-			local level, turn = floor + slot.number % HALF, turns[i] % 360
+			local level, turn = if flat then floor else floor + slot.number % HALF, turns[i] % 360
 			local dx, dy, turned = x - slot.x, y - slot.y, turn - slot.rotation
 			if
 				dx > still

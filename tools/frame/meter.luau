@@ -11,6 +11,7 @@ local process = require("@lune/process") :: any
 local Groups = require("../../src/core/gen/Groups") :: any
 local changes = require("./changes")
 local sparks = require("./sparks")
+local stands = require("./stands")
 local kinds = require("../bases/kinds")
 local Profiler = require("../../bench/Profiler")
 local stages = require("./stages")
@@ -28,6 +29,8 @@ meter.memory = process.env.BY == "memory"
 meter.changes = process.env.CHANGES == "1"
 -- What effects and bullets are in it, and what shows them (sparks.luau). The same goes for the times.
 meter.sparks = process.env.SPARKS == "1"
+-- Whose the sprites are that stand, and what is told of them (stands.luau). And the same again.
+meter.stands = process.env.STANDS == "1"
 -- The profiler, and what Roblox was told, if tools/frame/client is what loaded this.
 meter.profiler = nil :: Profiler.Profiler?
 meter.told = nil :: { [string]: number }?
@@ -37,6 +40,8 @@ meter.side = nil :: string?
 meter.recorder = nil :: any
 -- Which objects there are, with CENSUS=1 (standins.census), for tools/memory.
 meter.census = nil :: (() -> { any })?
+-- And what became of each ScreenGui, with GUIS=1 (standins.guis), for tools/play/stands.txt.
+meter.guis = nil :: (() -> { any })?
 
 -- Of what a SpriteFrame showed, in all the frames: the draw list's commands, and the sprites that showed them.
 type Drawn = { name: string, commands: number, sprites: number }
@@ -86,6 +91,9 @@ function meter.shown(frame: any, list: any)
 	end
 	if meter.sparks and frame.options.lights ~= nil then
 		sparks.see(frame, list, meter.pixels)
+	end
+	if meter.stands and frame.options.lights ~= nil then
+		stands.see(frame)
 	end
 	local function count(one: any)
 		for _, pool in one.order do
@@ -231,6 +239,9 @@ function meter.measure(name: string, count: number, play: (count: number) -> ())
 	end
 	if meter.sparks then
 		sparks.print()
+	end
+	if meter.stands then
+		stands.print(#times)
 	end
 	if found ~= nil then
 		kinds.print(found, count, 32)

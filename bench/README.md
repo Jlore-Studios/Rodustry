@@ -10,6 +10,7 @@ How long the port takes for a tick (docs/PLAN.md, M17), on worlds of `src/api` t
 | `tower60` | Wave 60 of a round of 8 on Switchback: the units of three waves on the road, 136 turrets as eight players would have built them, their drills, smelters and power, and clients that are sent everything |
 | `tower20`, `tower40` | The same at waves 20 and 40, with 44 and 90 turrets. Only by name |
 | `show` | The four battles that play behind a menu (`src/core/modes/ShowScenes.luau`), 20 seconds in. Only by name |
+| `show1` | The same, while somebody looks at one of them, so that the other three rest. Only by name |
 | `fight` | 90 units against 40 and 36 turrets, 4 players who shoot, and hardly anything else. Nobody dies |
 | `logic` | 300 processors with six programs, 3,400 instructions a tick: math, memory, sensors, messages, turrets, 50 units, and 200 displays that are drawn |
 | `factory` | A base of a player's own at its best: 3,000 conveyors with items on them, 312 drills, 200 crafters, some ducts, nobody at war |
