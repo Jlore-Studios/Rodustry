@@ -98,7 +98,7 @@ before) and `units600` every 395 ms (625 before). The world on joining is 4.5 KB
    | Hex PvP with fog, 8 teams | 5.7 (5.5 to 6.5) | 3.8 (3.3 to 3.9) |
    | the same, units written | 381 | 107 |
 
-   What clients are sent is the same to the byte in each scene, and so are the hashes. Spread over the twelve ticks it is 0.1 to 0.2 ms of each, so
+   Clients are sent as many bytes and events in each scene as before, and the hashes are the same. Spread over the twelve ticks it is 0.1 to 0.2 ms of each, so
    of a crowd's 16 to 18 ms on a server nearly all is the game itself. In `tools/place` (1, 8 and 16 players) `sync` is 0.1 ms of a tick, before and after: units are capped there.
 
 ## Tried and dropped
