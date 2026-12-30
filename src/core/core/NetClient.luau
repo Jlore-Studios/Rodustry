@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/core/NetClient.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: an asset stream comes whole, with no thread to read it; a block snapshot wakes only what it changes.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: an asset stream comes whole, with no thread to read it; a block snapshot wakes only what it changes; a new connection forgets the last server's time (Universe).
 
 -- A client's side of a game on a server: it joins, takes the world and what the server says of it, and tells the server
 -- what its player does. A host makes one on a client, once Vars.net and Vars.player are there, puts it in Vars.netClient
@@ -121,6 +121,9 @@ local function connect(self: NetClient, packet: Packets.Connect)
 	player.admin = false
 
 	self:reset()
+	if Vars.universe ~= nil then
+		Vars.universe:forgetNetSeconds()
+	end
 
 	-- connection after reset
 	if not Vars.net:client() then

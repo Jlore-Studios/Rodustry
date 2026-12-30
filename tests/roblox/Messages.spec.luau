@@ -347,6 +347,19 @@ return keep({ Core, Vars, FileSystem.current }, {
 		end)
 	end,
 
+	["the least light at night is an option of start, by a message too"] = function()
+		hosted.setup(function(it)
+			local self = begin(it)
+			for _, wrong in { -0.1, 1.5, 0 / 0 } do
+				local ok, why = self.try("start", { playlist = ROUNDS, leastLight = wrong })
+				assert.equal(ok, false)
+				assert.truthy(string.find(why, `"leastLight" is a number from 0 to 1`, 1, true), why)
+			end
+			self.ask("start", { playlist = ROUNDS, leastLight = 0.4 })
+			assert.equal(it.place.said, { straight = false, leaves = false, leastLight = 0.4 } :: any)
+		end)
+	end,
+
 	["a campaign is its owner's by the place's answer, and is kept and given as data"] = campaigns.setup(function(it)
 		local self = begin(it)
 		local ana = it.place.machine("who").player.UserId + 1

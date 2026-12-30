@@ -420,6 +420,7 @@ return {
 				{ straight = true, leaves = false, menu = {}, paused = nil },
 				{ straight = false, leaves = true, menu = nil, paused = {} },
 				{ straight = false, leaves = false, robloxList = true },
+				{ straight = false, leaves = false, leastLight = 0.25 },
 				{ straight = false, leaves = false, bannedBlocks = { "canvas", "logic-display" } },
 				{ straight = true, leaves = false, views = "campaign,64,45,74,38;hex,64,137,80,40" },
 			} :: { any }

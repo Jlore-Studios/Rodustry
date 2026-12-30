@@ -8,6 +8,7 @@ local Core = require("../../../src/core/arc/Core")
 local Draw = require("../../../src/core/arc/graphics/g2d/Draw")
 local drawn = require("../../drawn")
 local Fill = require("../../../src/core/arc/graphics/g2d/Fill")
+local LightRenderer = require("../../../src/core/graphics/LightRenderer")
 local Num = require("../../../src/core/java/Num")
 local Vars = require("../../../src/core/Vars")
 
@@ -73,6 +74,31 @@ return {
 		Vars.state.rules.ambientLight.a = 0
 		assert.equal(added(), 0)
 		drawn.teardownRenderer()
+	end,
+
+	["a host says the least light there is, and the rules stay"] = function()
+		local list = drawn.setupRenderer()
+		local lights, rules = Vars.renderer.lights, Vars.state.rules
+		-- How dark it is drawn, and whether lights are taken.
+		local function dark(least: number, alpha: number): (number, boolean)
+			LightRenderer.least = least
+			rules.ambientLight.a = alpha
+			list:begin()
+			lights:draw()
+			list:finish()
+			local ambient = list:source(list.count - 1).ambient
+			assert.equal(rules.ambientLight.a, alpha)
+			return ambient.a, lights:enabled()
+		end
+		local ok, err = pcall(function()
+			assert.equal({ dark(0, 0.75) }, { 0.75, true } :: any)
+			assert.equal({ dark(0.5, 0.75) }, { 0.5, true } :: any)
+			assert.equal({ dark(0.5, 0.25) }, { 0.25, true } :: any)
+			assert.equal({ dark(1, 0.75) }, { 0, false } :: any)
+		end)
+		LightRenderer.least = 0
+		drawn.teardownRenderer()
+		assert.truthy(ok, tostring(err))
 	end,
 
 	["draw drops the lights when lights are off"] = function()

@@ -286,6 +286,7 @@ to leave.
 | `nameStyles` | The colors that a player's name can have, by the ids that `setAppearance` takes ([Name styles](#name-styles)). |
 | `skins` | The skins that units and turrets can have, by the ids that `setAppearance` takes ([Skins](#skins)). |
 | `robloxList` | `true` for Roblox's own list of players, with its tabs Friends and Global, in place of the game's ([The list of players](#the-list-of-players)). |
+| `leastLight` | The least light there is at night, a number from 0 to 1, for a place whose players find the nights too dark. 0, if nil: as dark as Mindustry has it (the middle of a night in Frozen Forest takes 0.68 of the light). With `0.5` a night takes half of it at most, and with `1` nothing is ever dark. Only what players see changes: the day goes on, and a solar panel makes at night what it did. |
 | `voice` | Who hears a player who talks: `"everyone"` in the place, or `"team"` for those who play for the same one. Nobody, if nil ([Voice](#voice)). |
 | `launchData(player, friend)` | What a friend brings along who comes by an invite of this player's, a text of 200 letters at most, or nil for nothing ([Invites](#invites)). |
 | `straight`, `menu`, `paused`, `onLeave(player)` | The way into the world and out of it ([How players come and go](#how-players-come-and-go)). |

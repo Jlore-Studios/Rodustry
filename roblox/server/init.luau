@@ -103,6 +103,8 @@ export type Options = {
 	skins: { [string]: { colors: { string }, pattern: string?, paint: { string }?, glows: boolean? } }?,
 	-- Whether players have Roblox's own list of who plays, with its tabs for friends and the whole world, in place of the game's.
 	robloxList: boolean?,
+	-- The least light there is at night, for those who look, from 0 to 1: 0, as dark as Mindustry has it, if nil.
+	leastLight: number?,
 	-- Who hears a player who talks: "everyone", or "team" for those of the same one. Nobody, if nil.
 	voice: string?,
 	-- What a friend whom a player invites from the game brings along, a text of 200 letters at most (Player:GetJoinData().LaunchData):
@@ -138,6 +140,7 @@ local OPTIONS: { [string]: string } = {
 	nameStyles = "table",
 	skins = "table",
 	robloxList = "boolean",
+	leastLight = "number",
 	voice = "string",
 	launchData = "function",
 	onLeave = "function",
@@ -234,6 +237,9 @@ local function check(options: Options)
 	end
 	if options.mostWatchers ~= nil and not (options.mostWatchers >= 0 and options.mostWatchers % 1 == 0) then
 		error(`Rodustry: the option "mostWatchers" is a whole number from 0`, 0)
+	end
+	if options.leastLight ~= nil and not (options.leastLight >= 0 and options.leastLight <= 1) then
+		error(`Rodustry: the option "leastLight" is a number from 0 to 1`, 0)
 	end
 	local store: any = options.store
 	if store ~= nil and (type(store.load) ~= "function" or type(store.save) ~= "function") then
@@ -474,6 +480,7 @@ local function start(given: Options): Server
 			nameStyles = if styles ~= nil then NameStyles.write(styles) else nil,
 			skins = if options.skins ~= nil then Skins.write(Skins.check(options.skins)) else nil,
 			robloxList = options.robloxList,
+			leastLight = options.leastLight,
 			bannedBlocks = options.bannedBlocks,
 			views = if views ~= nil then Views.write(views) else nil,
 		}
