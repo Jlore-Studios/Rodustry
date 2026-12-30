@@ -119,7 +119,9 @@ export type WorldView = typeof(setmetatable(
 		calm: boolean,
 		background: Background.Background,
 		floors: Floors.Floors,
-		plates: Plates.Plates,
+		-- Made when WorldView.PLATES first asks for it.
+		plates: Plates.Plates?,
+		newPlates: () -> Plates.Plates,
 		sprites: SpriteFrame.SpriteFrame,
 		hidden: boolean,
 		-- The tiles of the world whose images were asked for ahead, or are being (Foresight).
@@ -262,7 +264,10 @@ function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ()
 		pause = pause,
 		jump = if WorldView.jumps then JUMP else nil,
 	})
-	self.plates = Plates.new(FloorBaker.new(assets, parent, sources, canvases), { limit = PLATES, pause = pause })
+	self.plates = nil :: Plates.Plates?
+	self.newPlates = function(): Plates.Plates
+		return Plates.new(FloorBaker.new(assets, parent, sources, canvases), { limit = PLATES, pause = pause })
+	end
 	self.lights, self.slow, self.calm = Lights.new(LIGHTS_EVERY), false, false
 	self.background = Background.new(assets, function(): any
 		return if Vars.renderer ~= nil then Vars.renderer.backgroundBuffer else nil
@@ -370,7 +375,9 @@ function WorldView.show(self: WorldView, list: any, width: number, margin: numbe
 		self.sources:retry()
 		self.whites:retry()
 		self.floors:forget()
-		self.plates:forget(0, 0)
+		if self.plates ~= nil then
+			self.plates:forget(0, 0)
+		end
 	end
 	-- A mod can make other shaders, and init() makes them anew.
 	table.clear(self.fades)
@@ -391,11 +398,19 @@ function WorldView.show(self: WorldView, list: any, width: number, margin: numbe
 	self.sprites.comes, self.sprites.bursts = WorldView.comes, WorldView.bursts
 	self.sprites.sized = WorldView.SIZES
 	self.sprites.parted = Core.camera.detail ~= nil
+	local plates = self.plates
 	if WorldView.PLATES then
-		self.sprites.plates = self.plates :: any
-	elseif self.sprites.plates ~= nil then
-		self.sprites.plates = nil
-		self.plates:forget(seen.x, seen.y)
+		if plates == nil then
+			plates = self.newPlates()
+			self.plates = plates
+		end
+		self.sprites.plates = plates :: any
+	elseif plates ~= nil then
+		if self.sprites.plates ~= nil then
+			self.sprites.plates = nil
+			plates:forget(seen.x, seen.y)
+		end
+		plates = nil
 	end
 	self.sprites:show(list, left, bottom, right, top, width / seen.width, margin)
 	local detail = Core.camera.detail
@@ -413,15 +428,17 @@ function WorldView.show(self: WorldView, list: any, width: number, margin: numbe
 			)
 		end
 		self.settled = false
-		self.plates:finish(width / seen.width, false)
+		if plates ~= nil then
+			plates:finish(width / seen.width, false)
+		end
 		self.background:next()
 		return seen
 	end
 	local floored = not self.floors:finish(left, bottom, right, top, width / seen.width, self.calm)
 		and not self.floors.busy
 	self.settled = floored and not self.sprites.pending
-	if WorldView.PLATES then
-		self.plates:finish(width / seen.width, self.settled)
+	if plates ~= nil then
+		plates:finish(width / seen.width, self.settled)
 	end
 	if self.settled and WorldView.jumps and not self.calm then
 		foresee(self)
@@ -448,7 +465,9 @@ function WorldView.hide(self: WorldView, list: any)
 	if not self.hidden then
 		self.hidden = true
 		self.sprites:destroy()
-		self.plates:forget(0, 0)
+		if self.plates ~= nil then
+			self.plates:forget(0, 0)
+		end
 		self.backend:clear()
 		-- The units that drew the last frame.
 		table.clear(list.entities)

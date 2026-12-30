@@ -1624,6 +1624,64 @@ local tests = {
 		end)
 	end,
 
+	["walls that stand for some seconds are an image where a host says so, and one that breaks is seen to in that frame"] = function()
+		with(true, nil, function(shown)
+			local WorldView = shown.host.load("roblox/client/render/WorldView")
+			local view = shown.view
+			-- From here on a frame is a quarter of a second.
+			local clock = os.clock()
+			-- The walls of one of the front's chunks that parts show. Sprites are 32 units wide here, and in the chunk above it they reach
+			-- farther than an image does.
+			local function walls(): number
+				local count = 0
+				for _, part in shown.parts() do
+					local _, y = Space.toWorld(part.CFrame.X, part.CFrame.Z)
+					local seen = part.CFrame.Y > -5000
+						and y < 236
+						and string.find(textureOf(part), "-wall", 1, true) ~= nil
+					count += if seen then 1 else 0
+				end
+				return count
+			end
+			local function frames(count: number)
+				for _ = 1, count do
+					shown.frame(480, 180)
+					clock += 0.25
+				end
+			end
+			frames(40)
+			local all = walls()
+			assert.truthy(all >= 30, tostring(all))
+			assert.equal(view.plates, nil, "not where nobody asked for it")
+			local floor = floors(shown)
+
+			WorldView.PLATES = true
+			frames(1)
+			view.plates.now = function(): number
+				return clock
+			end
+			frames(40)
+			assert.equal(walls(), 0)
+			local images = floors(shown) - floor
+			assert.truthy(images >= 1, tostring(images))
+			shown.frame(480, 180)
+			assert.equal(shown.moved, 0, "it stands still")
+
+			local tile = Vars.world:tile(60, 20)
+			assert.equal(tile:block(), Blocks.titaniumWall)
+			tile:setBlock(Blocks.air)
+			shown.frame(480, 180)
+			assert.equal(walls(), all - 1, "the others are parts again")
+			assert.equal(floors(shown) - floor, images - 1)
+			frames(40)
+			assert.equal({ walls(), floors(shown) - floor }, { 0, images })
+
+			WorldView.PLATES = false
+			frames(1)
+			assert.equal({ walls(), floors(shown) }, { all - 1, floor }, "and all of them where it no longer does")
+		end)
+	end,
+
 	["what left the screen is made what comes into it, and a menu holds nothing of the world"] = function()
 		with(true, nil, function(shown)
 			local view, list = shown.view, shown.busy.list
