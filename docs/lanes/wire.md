@@ -42,19 +42,18 @@ Bytes a second to one client, with what `Frames` puts around each packet, before
 | watch | 5,103 to 4,311 | 2,791 to 2,004 | 6,791 to 5,697 |
 | show | 3,563 to 3,185 | 2,197 to 1,820 | 5,327 to 4,680 |
 | fight | 11,093 to 9,603 | 6,747 to 5,003 | 14,701 to 12,903 |
-| units300 | 39,010 to 27,528 | 38,526 to 27,044 | 45,533 to 32,553 |
-| units600 | 40,667 to 27,660 | 39,930 to 26,937 | 51,942 to 36,715 |
+| units300 | 39,010 to 34,884 | 38,526 to 34,381 | 45,533 to 37,581 |
+| units600 | 40,667 to 40,890 | 39,930 to 40,118 | 51,942 to 52,946 |
 
-`units300` has a snapshot every 273 ms (276 before) and `units600` every 613 ms (625 before): with fewer bytes to a unit the lower limit doesn't
-make them rarer. The world on joining is 4.5 KB for the base, 21 KB for `hex` and `units300`, 37 KB for the fight and 38 KB for `units600`.
+`Game.SNAPSHOT_BYTES` holds the crowds to some 40 KB, so there the smaller units come more often instead: `units300` has a snapshot every 200 ms (276
+before) and `units600` every 395 ms (625 before). The world on joining is 4.5 KB for the base, 21 KB for `hex` and `units300`, 37 KB for the fight and 38 KB for `units600`.
 
 ## What was done
 
 1. `lane/fast-wire-01-states`: the worlds above, and `src/net/UnitDelta`. A unit that changed went as the bytes that differ, and in a fight a float's
    low bytes nearly all do. Now what goes is what it did: a step, a turn, where it aims, and only those guns that aim elsewhere than the unit and the gun
    before them. A unit takes 21.8 bytes instead of 30.3 in `units300`, and 13.2 instead of 17.7 in the fight. The client still puts together the server's
-   bytes exactly. What the form has no place for (plans, a queue of orders, a stance) goes as bytes that differ. `Game.SNAPSHOT_BYTES` is 28,000
-   instead of 40,000.
+   bytes exactly. What the form has no place for (plans, a queue of orders, a stance) goes as bytes that differ.
 
    It costs the client about 1 µs a unit (3 to 4 µs interpreted, in a noisy container): with 1,000 units a second, 0.02 ms a frame.
 
@@ -89,4 +88,5 @@ make them rarer. The world on joining is 4.5 KB for the base, 21 KB for `hex` an
 - A phone gets as much as a desktop.
 - A world behind a menu and one that is watched get snapshots as often as one that is played.
 - `buildHealthUpdate` is 2.2 KB a second in `hex16`, on the reliable stream, to everyone.
-- In a crowd, the most in one second is still over 30 KB.
+- Crowds are over 30 KB a second. With `Game.SNAPSHOT_BYTES` at 28,000 instead of 40,000, `units300` has 27,528 bytes at 273 ms and `units600` 27,660 at
+  613 ms, so as often as before `UnitDelta`. `roblox/Game.spec` expects what 40,000 gives, so whether to change both is the coordinator's to say.
