@@ -105,7 +105,26 @@ return keep({ Core, Vars, FileSystem }, {
 			assert.equal(restart:isShown(), true)
 			assert.equal(ui.hudfrag:shown(), false)
 
+			-- Who lost it before is asked first whether to change the difficulty, as upstream asks on the way to the map, and once.
+			local sector = Vars.state:getSector()
+			sector.info.attempts = 2
 			table.clear(shown.player.sent)
+			restart.buttons:find("again"):fireClick()
+			shown.frame(40)
+			local guide = Core.scene:getDialog()
+			assert.equal(tostring(guide.title:getText()), Core.bundle:get("difficulty.guide.title"))
+			assert.equal(owning.sent(shown, "playSector"), {})
+			assert.equal(
+				losing.buttons(guide),
+				{ Core.bundle:get("hide"), Core.bundle:get("difficulty.guide.confirm") }
+			)
+			guide.buttons:getChildren():get(1):fireClick()
+			shown.frame(40)
+			assert.equal(ui.campaignRules:isShown(), true)
+			ui.campaignRules:hide()
+			shown.frame(40)
+			assert.equal(rawequal(Core.scene:getDialog(), restart), true)
+
 			restart.buttons:find("again"):fireClick()
 			shown.frame(40)
 			assert.equal(owning.sent(shown, "playSector"), { { type = "playSector", sector = ground } })
