@@ -1356,8 +1356,9 @@ On the client:
   wrong raise their error there. Upstream then shows it and closes the connection.
 - `Rodustry.packetReader()`: for a player who joined with `deltas`, a new one each time their client connects. It goes on from one
   world of this server to the next, and from one sector of a campaign to another. Its `read(data)` takes every
-  packet, as `readPacket` does, and returns `nil` too for a snapshot that came so late that newer ones have replaced it. Its
-  `received()` is the intent `packetsReceived`, for what came since the last call, or `nil`. Send it once for each batch of
+  packet, as `readPacket` does, and returns `nil` too for a snapshot that came so late that newer ones have replaced it. With `read(data, true)`, a
+  snapshot that is read after a newer one has only the units that the newer hasn't, so a client that has several waiting can read the
+  newest first. Its `received()` is the intent `packetsReceived`, for what came since the last call, or `nil`. Send it once for each batch of
   packets, some five times a second, over the `RemoteEvent`. Snapshots that are lost, late or doubled do no harm: nothing is
   sent against one that the client hasn't confirmed. One whose confirmation is lost is written whole after 30 snapshots at most.
 - The client's own `connectConfirm`, which `NetClient` calls once the world is loaded, has to reach the server.
@@ -1371,6 +1372,9 @@ What to count on:
   transport has a limit.
 - A player is sent snapshots every `Administration.Config.snapshotInterval` milliseconds, 200 unless set. Have the client know it, in
   `EntityIO.leastSpacing`: two snapshots that arrive at once would have a fast unit jump otherwise. Rodustry's own host does.
+- A crowd of 300 units is a dozen packets in one frame, and some 9 ms of a client's time if it reads them all there. `src/net/Intake` spreads
+  them over the frames until half of the time to the next snapshot has passed, the player's own unit first. `HostNet` does it, and
+  `HostNet.SHARE` is that half.
 
 ## Appearance
 

@@ -4,6 +4,7 @@
 --
 --   lune run tools/wire [base|large|sector|fight|hex|hex16|tower|units300|units600|show|watch] [--seconds 12] [--settle 3]
 --                       [--as server|none|native] [--delay 0] [--loss 0] [--entities 1] [--host 1] [--from build/before]
+--                       [--client none|native] [--hold 0]
 --
 -- One world at a time, the ones of worlds.luau, whose players say what they got as the demo place's clients do. It prints for the
 -- middle player, a second: packets, bytes with what roblox/shared/Frames puts around them, and the most bytes of any one second;
@@ -17,8 +18,11 @@
 -- --host 0 leaves out what the demo place's server sets for its world: that units are passed over from 60 on (src/net/Steady), and that
 -- snapshots are further apart when a client gets too much (roblox/server/Game, pace): more than --most bytes a second.
 -- --entities 1 says of which kinds of entity the entity snapshots are, before what hasn't changed is left out.
+-- --client has a client's game take in what came (client.luau), interpreted as a player's computer has it with none, and --hold has what
+-- comes in so many ticks come all at once in the last of them, as after a connection that stood still.
 -- --from is another checkout inside of this one, for the same numbers of older code (tools/bases/pair says how to make one).
 local process = require("@lune/process")
+local client = require("@self/client")
 local Line = require("@self/line")
 local loader = require("../bench/loader")
 local parts = require("@self/parts")
@@ -34,6 +38,8 @@ local options: { [string]: string } = {
 	entities = "0",
 	host = "1",
 	most = "28000",
+	client = "",
+	hold = "0",
 	from = "",
 }
 local name = "base"
@@ -76,12 +82,20 @@ load("bench/players").join = function(world: any, id: string, team: string?, wat
 	)
 	local took = (os.clock() - began) * 1000
 	local bytes = 0
+	local came: { client.Came } = {}
 	for _, sent in world:packets(id) do
 		bytes += buffer.len(sent.data)
+		table.insert(came, { tick = 1, data = sent.data })
 	end
 	table.insert(joins, { bytes = bytes, took = took })
 	assert(world:apply(id, { type = "connectConfirm" }))
-	table.insert(lines, Line.new(world, id, load, { delay = number("delay"), loss = number("loss") / 100 }))
+	table.insert(
+		lines,
+		Line.new(world, id, load, { delay = number("delay"), loss = number("loss") / 100, hold = number("hold") })
+	)
+	if options.client ~= "" then
+		lines[#lines].came = came
+	end
 end
 
 local spent = { sync = 0, worst = 0 }
@@ -172,7 +186,10 @@ if options.host == "1" then
 end
 local it = worlds.make(load, name)
 for _, id in it.players or {} do
-	table.insert(lines, Line.new(it.world, id, load, { delay = number("delay"), loss = number("loss") / 100 }))
+	table.insert(
+		lines,
+		Line.new(it.world, id, load, { delay = number("delay"), loss = number("loss") / 100, hold = number("hold") })
+	)
 end
 Api.settleClasses()
 local status = it.world:status()
@@ -300,6 +317,11 @@ if #joins > 0 then
 			stats.percentile(times, 0.5)
 		)
 	)
+end
+if options.client ~= "" then
+	assert(line.came ~= nil, "nothing has this world's first packets")
+	local between = if #intervals > 0 then stats.percentile(intervals, 0.5) else interval.defaultValue
+	client.play(options.client, from, line.came, number("settle") * 60, between)
 end
 if #it.world:players() > 0 then
 	parts.print(load)

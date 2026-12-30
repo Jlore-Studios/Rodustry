@@ -13,6 +13,8 @@
 -- leastSpacing is not upstream's: the fewest milliseconds that a client takes for the way from one state to the next. A
 -- host sets it to what the server has between two snapshots. Upstream takes the time between their arrivals, so of two that
 -- come at once an entity jumps to the second, and of two that come close together it goes past it by as much again.
+-- While a host has `hurried` on, what is read is the newest of several states that came at once, after a while without any. An entity
+-- takes no longer for that way than for its last one.
 --
 -- short is not upstream's either: while a host has it on, writeSync rounds where a thing is, goes and turns to what no one can tell
 -- from it (SHORT). A float that is a multiple of 1/16 ends in bytes that are 0, which src/net/EntityDeltas needn't send.
@@ -317,6 +319,7 @@ local function plainOf(read: any): any
 end
 
 EntityIO.leastSpacing = 0
+EntityIO.hurried = false
 EntityIO.short = false
 -- One more than between two snapshots that each unit is in (Steady.EVERY).
 EntityIO.GOES = 6
@@ -542,8 +545,11 @@ function EntityIO.define(class: any, entity: Fields)
 		local now = EntityIO.millis()
 		if self.lastUpdated ~= 0 then
 			-- One that goes on by itself was passed over since, and is where it was expected.
-			self.updateSpacing = EntityIO.spacing
-				or math.max(if self.goesOn then 1 else now - self.lastUpdated, EntityIO.leastSpacing)
+			local since = if self.goesOn then 1 else now - self.lastUpdated
+			if EntityIO.hurried then
+				since = math.min(since, self.updateSpacing)
+			end
+			self.updateSpacing = EntityIO.spacing or math.max(since, EntityIO.leastSpacing)
 		end
 		self.lastUpdated = now
 		local islocal = self:isLocal()
