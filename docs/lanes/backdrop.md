@@ -57,5 +57,6 @@ An ordinary picture there has 45,000 to 60,000. While a place is made ready the 
 
 ## Next
 
+- Whether 0.11 s each way through the menu's color is as good to look at as a real fade has to be seen in Studio (`Backdrop.DIPS`), and what 100 new sprites a piece cost there (`Ready.COMES`).
 - A client whose look is at a place with nothing in it still has 10,600 calls a frame: it works out the battles that rest on the server, turrets that shoot at units which stand still among them.
 - What nobody misses in a battle that is only watched: by kind, from the draw list.
