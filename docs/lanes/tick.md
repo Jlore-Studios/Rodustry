@@ -49,7 +49,7 @@ unloaders 6, units 5. The loop looks at all of them, 11,400 of which rest, and v
 
 ### The teams' statistics (`lane/fast-tick-05-teams`)
 
-`Teams.updateTeamStats` made the data of all 256 teams and went over them two or three times in each tick. Now it goes over those that anybody ever asked for: 2 or 3 of 256 in most scenes, 19 in `hex`. The block indexer made the others' as a world
+`Teams.updateTeamStats` made the data of all 256 teams and went over them two or three times in each tick. Now it goes over those that anybody ever asked for: of 256, 2 in `tower40` and `fight`, 3 in `factory`, 19 in `hex`. The block indexer made the others' as a world
 loads, and no longer does. Interpreted, by `bench/pair`, three pairs each: `tower40` and `factory` take 6 to 9 in 100 less. One pair each: `fight` 4, `hex` 2. Sector 27 is the same within what two runs differ.
 
 ### Only the battles of the show that somebody looks at go on (`lane/fast-tick-01-show`)
