@@ -33,6 +33,7 @@ local SCENES: { Scene } = {
 	{ name = "watching", script = "watching", env = { MODE = "campaign", OWNERS = "Ana" } },
 	-- 500 tiles a side, of which each of four camps has a quarter.
 	{ name = "map", script = "map", env = { MODE = "crowd", UNITS = "300", TEAMS = "4", ROOM = "833.3333" } },
+	{ name = "show", script = "show", env = { MODE = "show" } },
 	crowd(100),
 	crowd(300),
 	crowd(600),
