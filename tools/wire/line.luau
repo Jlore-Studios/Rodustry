@@ -3,7 +3,8 @@
 -- One player's connection, for tools/wire: takes what the world has for them, puts it into events as roblox/server/Link does, has
 -- those arrive after a while or not at all, reads them as a client would, and tells the world which came (packetsReceived).
 -- What arrives reliably does so in order. Chance is a sequence of its own, the same every time.
-export type Conditions = { delay: number, loss: number }
+-- hold is so many ticks whose packets come together, 0 for none.
+export type Conditions = { delay: number, loss: number, hold: number }
 type Tally = { packets: number, bytes: number, read: number, reliable: boolean }
 
 local Line = {}
@@ -72,10 +73,13 @@ local function open(self: Line, data: buffer): (string, number)
 	return packet.call or packet.kind.name, took
 end
 
-function Line.update(self: Line, tick: number)
+-- Returns how many bytes there were of what may be lost, as roblox/server/Link's send does.
+function Line.update(self: Line, tick: number): number
 	local Frames, conditions = self.Frames, self.conditions
 	local may: { buffer } = {}
+	local loose = 0
 	for _, sent in self.world:packets(self.id) do
+		loose += if sent.reliable then 0 else buffer.len(sent.data)
 		if sent.reliable or not Frames.fits(sent.data) then
 			self.events += 1
 			table.insert(
@@ -99,13 +103,17 @@ function Line.update(self: Line, tick: number)
 		end
 	end
 	local left, came = {}, false
+	local still = conditions.hold > 1 and tick % conditions.hold ~= 0
 	for _, event in self.coming do
-		if event.at > tick then
+		if still or event.at > tick then
 			table.insert(left, event)
 			continue
 		end
 		came = true
 		for _, data in event.packets do
+			if self.came ~= nil then
+				table.insert(self.came, { tick = tick, data = data })
+			end
 			local name, took = open(self, data)
 			count(self, name, buffer.len(data) + event.head, event.reliable, took)
 		end
@@ -131,6 +139,7 @@ function Line.update(self: Line, tick: number)
 		self.peak = math.max(self.peak, self.second)
 		self.second = 0
 	end
+	return loose
 end
 
 function Line.print(self: Line, seconds: number)

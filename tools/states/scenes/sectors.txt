@@ -1,0 +1,22 @@
+-- For lune run tools/states: a campaign's owner goes on from its first sector to the second.
+local counter = load("tools/states/counter")
+counter.settle()
+play(300)
+server([[
+Call.sectorCapture()
+Vars.content:getByName(module("ctype/ContentType").sector, "frozenForest"):unlock()
+for _, name in { "copper", "lead" } do
+	Vars.state.rules.defaultTeam:core().items:set(Vars.content:item(name), 4000)
+end
+]])
+play(120)
+while Core.scene:getDialog() ~= nil do
+	Core.scene:getDialog():hide()
+	play(20)
+end
+counter.begin()
+module("net/OwnedCampaign").ask({ type = "playSector", sector = Vars.content:getByName(module("ctype/ContentType").sector, "frozenForest").sector })
+play(900)
+counter.ends("from one sector to the next", true)
+local sector = Vars.state.rules.sector
+assert(sector ~= nil and sector.preset ~= nil and sector.preset.name == "frozenForest", "it is there")

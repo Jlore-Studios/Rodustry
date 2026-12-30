@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/graphics/g3d/PlanetRenderer.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: it draws into the draw list; the overloads dispatch on their arguments.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: it draws into the draw list; the overloads dispatch on their arguments; marks.
 
 -- Draws the planets, for the planet dialog, the menu and a map's background: render(params) puts a whole scene on the
 -- draw list (Core.batch), as meshes with their shaders (arc/graphics/Mesh) between steps of Gl and Bloom.
@@ -9,6 +9,8 @@
 --   - PlanetInterfaceRenderer, which the ui implements, is a table with renderSectors(planet), renderProjections(planet)
 --     and, if it has one, renderOverProjections(planet).
 --   - drawArc and drawArcLine take their defaults for the arguments that are left out.
+--   - PlanetRenderer.marks isn't upstream's, and a host's to set: what lies on the planet that is looked at, the arcs over it and the
+--     orbits are then one step that names them (PlanetMarks), and not triangles and lines.
 local Angles = require("../../arc/math/Angles")
 local Bloom = require("../../arc/graphics/g2d/Bloom")
 local Camera3D = require("../../arc/graphics/g3d/Camera3D")
@@ -23,6 +25,7 @@ local Mat3D = require("../../arc/math/geom/Mat3D")
 local MeshBuilder = require("./MeshBuilder")
 local Num = require("../../java/Num")
 local Pal = require("../Pal")
+local PlanetMarks = require("./PlanetMarks")
 local PlaneBatch3D = require("../../arc/graphics/g3d/PlaneBatch3D")
 local Tmp = require("../../arc/util/Tmp")
 local Vec3 = require("../../arc/math/geom/Vec3")
@@ -38,6 +41,7 @@ export type PlanetRenderer = any
 
 PlanetRenderer.outlineRad = f32(1.17)
 PlanetRenderer.camLength = 4
+PlanetRenderer.marks = false
 PlanetRenderer.outlineColor = Pal.accent:cpy():aFloat(1)
 PlanetRenderer.hoverColor = Pal.accent:cpy():aFloat(0.5)
 PlanetRenderer.borderColor = Pal.accent:cpy():aFloat(f32(0.3))
@@ -51,6 +55,9 @@ function PlanetRenderer.new(): PlanetRenderer
 		cam = Camera3D.new(),
 		-- Raw vertex batch.
 		batch = VertexBatch3D.new(20000, false, true, 0),
+
+		-- The marks of the frame that is being drawn, if a host wants them.
+		marked = nil :: any,
 
 		projector = PlaneBatch3D.new(),
 		mat = (Mat3D :: any).new(),
@@ -132,6 +139,9 @@ function PlanetRenderer.render(self: PlanetRenderer, params: any)
 
 	Events.fire(Trigger.universeDraw)
 
+	local marks = if PlanetRenderer.marks then PlanetMarks.new() else nil
+	self.marked = marks
+
 	local solarSystem = params.planet.solarSystem
 	self:renderPlanet(solarSystem, params)
 	self:renderTransparent(solarSystem, params)
@@ -141,6 +151,14 @@ function PlanetRenderer.render(self: PlanetRenderer, params: any)
 		batch:proj():mul(params.planet:getTransform(self.mat))
 		if params.renderer.renderOverProjections ~= nil then
 			params.renderer:renderOverProjections(params.planet)
+		end
+	end
+
+	if marks ~= nil then
+		self.marked = nil
+		if marks.count > 0 or #marks.arcs > 0 or #marks.orbits > 0 then
+			marks.planet, marks.renderer, marks.alpha = params.planet, self, math.max(params.uiAlpha, 0.01)
+			marks:flush(cam.combined.val, params.planet:getTransform(self.mat).val)
 		end
 	end
 
@@ -166,7 +184,10 @@ function PlanetRenderer.renderPlanet(self: PlanetRenderer, planet: any, params: 
 	end
 
 	local cam = self.cam
-	cam:update()
+	-- Java's updates it for each planet. Nothing moves it between the sun and the last of them.
+	if planet.parent == nil then
+		cam:update()
+	end
 
 	if cam.frustum:containsSphere(planet.position, planet.clipRadius) then
 		-- render planet at offsetted position in the world
@@ -184,7 +205,11 @@ function PlanetRenderer.renderTransparent(self: PlanetRenderer, planet: any, par
 	end
 
 	local cam = self.cam
-	planet:drawClouds(params, cam.combined, planet:getTransform(self.mat))
+	-- Java's works out the place of one without clouds as well.
+	planet:loadMeshes()
+	if planet.cloudMesh ~= nil then
+		planet:drawClouds(params, cam.combined, planet:getTransform(self.mat))
+	end
 
 	if planet:hasGrid() and planet == params.planet and params.drawUi then
 		self:renderSectors(planet, params)
@@ -215,11 +240,20 @@ function PlanetRenderer.renderOrbit(self: PlanetRenderer, planet: any, params: a
 		return
 	end
 
+	local points = Num.toInt(f32(planet.orbitRadius * 10))
+	local color = Pal.gray:write(Tmp.c1):aFloat(params.uiAlpha)
+	if self.marked ~= nil then
+		self.marked:orbit(planet, points, color)
+		return
+	end
+	self:orbitLine(planet, points, color)
+end
+
+-- The rest of renderOrbit, apart for who keeps the line (PlanetMarks).
+function PlanetRenderer.orbitLine(self: PlanetRenderer, planet: any, points: number, color: any)
 	local center = planet.parent.position
-	local radius = planet.orbitRadius
-	local points = Num.toInt(f32(radius * 10))
-	Angles.circleVectors(points, radius, function(cx: number, cy: number)
-		self.batch:vertex(Tmp.v32:set(center):add(cx, 0, cy), Pal.gray:write(Tmp.c1):aFloat(params.uiAlpha))
+	Angles.circleVectors(points, planet.orbitRadius, function(cx: number, cy: number)
+		self.batch:vertex(Tmp.v32:set(center):add(cx, 0, cy), color)
 	end)
 	self.batch:flush(Gl.lineLoop)
 end
@@ -243,17 +277,13 @@ function PlanetRenderer.drawArcLine(
 	pointCount: number?,
 	stroke: number?
 )
-	planet:drawArcLine(
-		self.batch,
-		a,
-		b,
-		from or Pal.accent,
-		to or Tmp.c3:set(Pal.accent):aFloat(0),
-		length or 1,
-		timeScale or 80,
-		pointCount or 25,
-		stroke or f32(0.006)
-	)
+	from, to = from or Pal.accent, to or Tmp.c3:set(Pal.accent):aFloat(0)
+	length, timeScale, pointCount, stroke = length or 1, timeScale or 80, pointCount or 25, stroke or f32(0.006)
+	if self.marked ~= nil then
+		self.marked:arc(planet, a, b, from, to, length, timeScale, pointCount, stroke)
+		return
+	end
+	planet:drawArcLine(self.batch, a, b, from, to, length, timeScale, pointCount, stroke)
 end
 
 function PlanetRenderer.drawArc(
@@ -267,19 +297,20 @@ function PlanetRenderer.drawArc(
 	timeScale: number?,
 	pointCount: number?
 )
-	planet:drawArc(
-		self.batch,
-		a,
-		b,
-		from or Pal.accent,
-		to or Color.clear,
-		length or 1,
-		timeScale or 80,
-		pointCount or 25
-	)
+	from, to = from or Pal.accent, to or Color.clear
+	length, timeScale, pointCount = length or 1, timeScale or 80, pointCount or 25
+	if self.marked ~= nil then
+		self.marked:arc(planet, a, b, from, to, length, timeScale, pointCount, nil)
+		return
+	end
+	planet:drawArc(self.batch, a, b, from, to, length, timeScale, pointCount)
 end
 
 function PlanetRenderer.drawBorders(self: PlanetRenderer, sector: any, base: any, alpha: number)
+	if self.marked ~= nil then
+		self.marked:add(PlanetMarks.BORDERS, sector, 0, 0, sector.planet.sidesColor(base, alpha))
+		return
+	end
 	sector.planet:drawBorders(self.batch, sector, base, alpha)
 	if self.batch:getNumVertices() >= self.batch:getMaxVertices() - 6 * 6 then
 		self.batch:flush(Gl.triangles)
@@ -298,6 +329,10 @@ function PlanetRenderer.setPlane(self: PlanetRenderer, sector: any)
 end
 
 function PlanetRenderer.fill(self: PlanetRenderer, sector: any, color: any, offset: number)
+	if self.marked ~= nil then
+		self.marked:add(PlanetMarks.FILL, sector, offset, 0, color)
+		return
+	end
 	sector.planet:fill(self.batch, sector, color, offset)
 end
 
@@ -305,6 +340,10 @@ end
 function PlanetRenderer.drawSelection(self: PlanetRenderer, sector: any, color: any, stroke: number?, length: number?)
 	if type(color) == "number" then
 		color, stroke, length = Tmp.c1:set(Pal.accent):aFloat(color), f32(0.04), f32(0.001)
+	end
+	if self.marked ~= nil then
+		self.marked:add(PlanetMarks.SELECTION, sector, stroke :: number, length :: number, color)
+		return
 	end
 	sector.planet:drawSelection(self.batch, sector, color, stroke, length)
 end
@@ -317,6 +356,10 @@ function PlanetRenderer.drawSpecialSelection(
 	stroke: number,
 	length: number
 )
+	if self.marked ~= nil then
+		self.marked:add(PlanetMarks.SPECIAL, sector, stroke, length, color)
+		return
+	end
 	self:drawSelection(sector, color, stroke, length)
 
 	local arad = f32(f32(outlineRad + length) * sector.planet.radius)

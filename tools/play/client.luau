@@ -486,13 +486,13 @@ end
 -- Every place that lets a frame go by, the core's Threads.rest or the client's own.
 local Breaks = world.load("roblox/client/Breaks")
 local rest = Breaks.rest
-function Breaks.rest()
+function Breaks.rest(alone: boolean?)
 	if decoding then
 		return
 	end
 	-- Where a thread can't wait, no frame goes by.
 	if least == nil or not coroutine.isyieldable() then
-		rest()
+		rest(alone)
 		return
 	end
 	local file, line = debug.info(2, "sl")
@@ -501,7 +501,7 @@ function Breaks.rest()
 	end
 	local place = `{string.match(file, '[^/]*/[^/"]*"?%]?$') or file}:{line}`
 	could(place)
-	rest()
+	rest(alone)
 	since, came = os.clock(), place
 end
 
@@ -1331,6 +1331,9 @@ local function screen(object: any): any
 		if object.ScaleType == roblox.Enum.ScaleType.Tile then
 			local tile = object.TileSize
 			of.tile = { tile.X.Scale, tile.X.Offset, tile.Y.Scale, tile.Y.Offset }
+		elseif object.ScaleType == roblox.Enum.ScaleType.Slice then
+			local center = object.SliceCenter
+			of.slice = { center.Min.X, center.Min.Y, center.Max.X, center.Max.Y, object.SliceScale }
 		end
 	elseif of.class == "TextLabel" then
 		of.text, of.color, of.clear = object.Text, color(object.TextColor3), object.TextTransparency

@@ -150,6 +150,25 @@ function FloorBaker.paint(
 			if texture == nil then
 				continue
 			end
+			if texture.name == "white" then
+				-- The one white pixel: a rectangle.
+				local x, y, width, height, turn = list:rect(i)
+				if turn % 90 ~= 0 then
+					continue
+				elseif turn % 180 ~= 0 then
+					width, height = height, width
+				end
+				local red, green, blue, alpha = list.components(list:color(i))
+				local wide, tall = math.abs(width) * sharp, math.abs(height) * sharp
+				image:DrawRectangle(
+					Vector2.new((x - left) * sharp - wide / 2, (top - y) * sharp - tall / 2),
+					Vector2.new(wide, tall),
+					Color3.fromRGB(red, green, blue),
+					1 - alpha / 255,
+					Enum.ImageCombineType.BlendSourceOver
+				)
+				continue
+			end
 			local u, v, u2, v2 = list:uv(i)
 			local x, y, width, height, rotation = list:rect(i)
 			if width < 0 then

@@ -5,7 +5,8 @@
 --   glass.draw(target, gui, find)      over what a target (space.luau) has already
 --
 -- find gives what there is of an image: { width, height, data } of an EditableImage, or nil for a sprite, which shows space.pattern in place
--- of its picture. A viewport shows its MeshParts, unlit: a color for each side, what is nearer over what is farther, clear ones last.
+-- of its picture. A viewport shows its MeshParts, unlit, by the colors of their corners: what is nearer over what is farther, and then the clear ones, whose mesh
+-- may have clear colors too, from the part whose middle is farthest to the nearest.
 local space = require("./space")
 
 local glass = {}
@@ -83,23 +84,26 @@ local function viewport(
 			end
 		end
 	end
+	local eye = camera.CFrame.Position
+	table.sort(clear, function(a, b)
+		return (a.CFrame.Position - eye).Magnitude > (b.CFrame.Position - eye).Magnitude
+	end)
 	for _, parts in { solid, clear } do
 		for _, part in parts do
 			local mesh = find.mesh(part)
 			local alpha = 1 - read(part, "Transparency", 0)
 			local seen = camera.CFrame:Inverse() * part.CFrame
-			local corners: { [number]: { number } } = {}
+			local places: { [number]: { number } } = {}
 			for i, vertex in mesh.vertices do
 				local p = seen * vertex
 				-- Any projection will do, as the depths are only held to each other.
-				corners[i] = { p.X * across, p.Y * tall, -p.Z - 2 * NEAR, -p.Z }
+				places[i] = { p.X * across, p.Y * tall, -p.Z - 2 * NEAR, -p.Z }
 			end
-			local r, g, b = 0, 0, 0
 			local paint: space.Paint = {
-				shade = function()
-					return r, g, b, alpha
+				shade = function(v)
+					return v[1], v[2], v[3], if alpha < 1 then v[4] * alpha else 1
 				end,
-				varyings = 0,
+				varyings = 4,
 				culls = true,
 				tests = true,
 				writes = alpha == 1,
@@ -107,11 +111,14 @@ local function viewport(
 				adds = false,
 			}
 			for face, of in mesh.faces do
-				local id = mesh.of[face][1]
-				if mesh.alphas[id] > 0 then
-					local color = mesh.colors[id]
-					r, g, b = color.R, color.G, color.B
-					space.triangle(target, corners[of[1]], corners[of[2]], corners[of[3]], paint)
+				local ids = mesh.of[face]
+				if mesh.alphas[ids[1]] > 0 or mesh.alphas[ids[2]] > 0 or mesh.alphas[ids[3]] > 0 then
+					local corners = {}
+					for n = 1, 3 do
+						local color, at = mesh.colors[ids[n]], places[of[n]]
+						corners[n] = { at[1], at[2], at[3], at[4], color.R, color.G, color.B, mesh.alphas[ids[n]] }
+					end
+					space.triangle(target, corners[1], corners[2], corners[3], paint)
 				end
 			end
 		end

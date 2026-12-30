@@ -72,7 +72,7 @@ local function opening(open)
 	return string.format("%5d made %5d gone %6d told, %5d in a frame", made2 - made, gone2 - gone, all2 - all, worst)
 end
 local only = env.ONLY
-local function dialog(name, open, close)
+local function dialog(name, open, close, far)
 	if only ~= nil and not table.find(string.split(only, ","), name) then return end
 	move(3, 300)
 	local opened = opening(open)
@@ -89,7 +89,8 @@ local function dialog(name, open, close)
 	end
 	print("   nothing   " .. state(30))
 	print("   pointer   " .. state(30, function(i) move(width * (0.3 + 0.013 * i), height * (0.35 + 0.009 * i)) end))
-	print("   scrolled  " .. state(30, function(i) if i % 5 == 1 then scroll(if i < 16 then -1 else 1) end end))
+	-- A tree isn't scrolled: that zooms it.
+	if far ~= nil then far() play(5) print("   " .. stands()) else print("   scrolled  " .. state(30, function(i) if i % 5 == 1 then scroll(if i < 16 then -1 else 1) end end)) end
 	move(width * 0.5, height * 0.8)
 	down()
 	print("   dragged   " .. state(30, function(i) move(width * 0.5 + i * 6, height * 0.8 - i * 4) end))
@@ -107,6 +108,11 @@ dialog("no dialog", function() end)
 for _, name in { "paused", "settings", "research", "database", "schematics", "custom", "load", "maps", "join", "mods", "about", "bans", "admins" } do
 	local it = ui[name]
 	if it ~= nil then dialog(name, function() it:show() end, function() it:hide() end) end
+end
+for _, scale in { 1, 0.7, 0.45 } do
+	dialog("tree " .. scale, function() ui.research:show() end, function() ui.research:hide() end, function()
+		ui.research.view:setScale(scale)
+	end)
 end
 dialog("sound", function() ui.settings:show(); play(5); say("Sound") end)
 dialog("block", function() ui.content:show(Vars.content:block("ripple")) end)

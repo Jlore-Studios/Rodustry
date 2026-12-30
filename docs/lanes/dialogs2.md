@@ -43,9 +43,50 @@ What is told in the largest frame of an opening, for the first and for the secon
 3,148 and 1,010, now 4,743 and 601; a block's page 7,465 and 2,660, now 10,241 and 1,605. **So the first opening of each costs more**, since it makes
 its own letters where it had another's, and every one after it about half.
 
+## 2. A nine patch is one object
+
+Upstream draws a button, a pane or a window as nine quads (`NinePatch.draw`), and each was an `ImageLabel`. Roblox has a label for that,
+`ScaleType.Slice`, whose corners keep their size (`SliceCenter`, `SliceScale`). So nine quads in a row that make a nine patch, with corners of one scale,
+are one sprite (`SpriteFrame`'s `sliced`), if the backend can show it (`Backend.slices`: the screen's does, the world's doesn't). What it can't show stays
+nine: one that is turned, one that a scissor cuts, one that is smaller than its corners.
+
+The middle is the same part of the image as before, so the picture is the same: `tools/play`'s pictures of the HUD, research, settings and the database at
+1366x768 and 2560x1440 have no pixel that is off by more than 1 of 255.
+
+Objects that show, 1366x768, before and after:
+
+| | |
+|---|---|
+| Research, at its full size | 188, 74 |
+| Research, zoomed out to 0.45 | 286, 105 |
+| Paused | 160, 88 |
+| Settings | 113, 89 |
+| Database | 226, 186 |
+
+`SpriteFrame.SLICES = false` draws the nine again, for a comparison.
+
+## 3. The tree of the research moves as one
+
+From #785. `src/view/Slide` has the tree drawn into a list of its own, as if it weren't dragged, with 128 pixels more on each side. `ScreenSlide` shows that in
+one frame among the pane's sprites, and dragging moves the frame. A node that changes is drawn anew at once, and a node's details come along.
+
+In Studio it was faster than main at normal zoom and slower at 0.45. What is told can't be why: that fell at each zoom. But Roblox lays out what is in a
+frame that moves, so there was as much of that as before, and what lies in the 128 pixels besides, which is the more nodes the smaller they are. Which of it
+cost the 2 ms was not measured. A nine patch that is one object (2.) takes away two thirds of what is in the frame.
+
+A dragged frame, 1366x768 (`ONLY="tree 1,tree 0.7,tree 0.45"`), told and laid out:
+
+| Zoom | main | with 1. and 2. | and the frame |
+|---|---|---|---|
+| 1 | 175, 350 | 64, 222 | 15, 234 |
+| 0.7 | 310, 575 | 90, 395 | 5, 397 |
+| 0.45 | 369, 595 | 104, 401 | 6, 402 |
+
+**The frame stays in the dialog's gui.** One of its own would need three, since the buttons lie over the tree and the black behind it, and would save the
+dialog's own 31 objects.
+
 ## Left
 
-- Research: a frame of its own for the tree (#785) tells Roblox 23 things for 176, but lays out as many objects, 601 for 533. It needs a gui of its own.
 - A list that is scrolled tells each of its sprites its place, 870 to 2,400 a frame.
 - The first opening: what isn't at the top could come some frames later.
 - Texts are half of all objects: each letter is one, and its shadow another.

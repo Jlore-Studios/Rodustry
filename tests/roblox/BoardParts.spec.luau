@@ -258,6 +258,44 @@ local tests: { [string]: () -> () } = {
 		assert.equal(rig.list.count, 1, "one step for all")
 	end,
 
+	["those that come have a part for the picture that is shown, and for the others later"] = function()
+		local rig = setup(true)
+		local belts = beltsOf()
+		local owners: { any } = {}
+		local function parts(): number
+			return #rig.folder:FindFirstChild("Sprites"):GetChildren()
+		end
+		local function frame(clock: number)
+			frameOf(rig, function()
+				Draw.z(29.8)
+				for i, owner in owners do
+					Draw.stand(owner, belts[1], 1, clock % 4, i % 20 * 8 - 80, i // 20 * 8 - 80, 8, 8, 0)
+				end
+			end)
+			show(rig)
+			assert.equal(#(seen(rig)), #owners)
+		end
+		owners[1] = {}
+		for clock = 0, 4 do
+			frame(clock)
+		end
+		assert.equal(parts(), 4)
+		for i = 2, 201 do
+			owners[i] = {}
+		end
+		frame(4)
+		assert.equal(parts(), 4 + 200 + 40)
+		frame(4)
+		assert.equal(parts(), 4 + 200 + 80)
+		-- All of the next one has to be there now.
+		frame(5)
+		assert.equal(parts(), 4 + 400 + 40)
+		for _ = 1, 20 do
+			frame(5)
+		end
+		assert.equal(parts(), 201 * 4)
+	end,
+
 	["one that is drawn twice in a frame stands where it was drawn last"] = function()
 		local rig = setup(true)
 		local belts = beltsOf()

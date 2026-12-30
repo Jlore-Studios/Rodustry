@@ -29,6 +29,65 @@ return keep({ Vars }, {
 		assert.equal(made, 2)
 	end,
 
+	["a large type's entries come in parts, with a rest after each, and have what most have alike"] = function()
+		local asked = 0
+		local function part(...: any): () -> () -> { any }
+			local own = { ... }
+			return function(): () -> { any }
+				asked += 1
+				return function(): { any }
+					return own
+				end
+			end
+		end
+		local shared = { 1, 2 }
+		local data = DataType(
+			"planet",
+			{
+				{
+					base = function(): { [string]: any }
+						return { size = 1, solid = true, list = shared }
+					end,
+					parts = {
+						part({ name = "a" }, { name = "b", size = 2 }),
+						part({ name = "c", sectors = {}, ["$without"] = { "solid", "list" } }),
+					},
+				},
+				{
+					entry = 3,
+					field = "sectors",
+					base = function(): { [string]: any }
+						return { threat = 0 }
+					end,
+					parts = { part({ id = 0 }), part({ id = 1, threat = 5 }) },
+				},
+			} :: { any }
+		)
+		assert.errors(function()
+			return data.entries
+		end, "planet isn't loaded")
+		assert.equal(asked, 0)
+		local seen = {}
+		local function rest()
+			table.insert(seen, asked)
+		end
+		data.load(rest)
+		assert.equal(seen, { 1, 2, 3, 4 }, "a rest after each part")
+		assert.equal(
+			data.entries,
+			{
+				{ name = "a", size = 1, solid = true, list = shared },
+				{ name = "b", size = 2, solid = true, list = shared },
+				{ name = "c", size = 1, sectors = { { id = 0, threat = 0 }, { id = 1, threat = 5 } } },
+			} :: any
+		)
+		data.load(rest)
+		assert.equal(asked, 4, "they are there")
+		data.release()
+		data.load(rest)
+		assert.equal(asked, 8)
+	end,
+
 	["nothing holds one once the content is made"] = function()
 		local held: { [string]: any } = setmetatable({}, { __mode = "v" }) :: any
 		for _, name in TYPES do
