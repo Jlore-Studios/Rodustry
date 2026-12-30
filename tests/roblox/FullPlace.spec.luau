@@ -11,15 +11,16 @@ local Groups = require("../../src/core/gen/Groups") :: any
 local keep = require("../keep")
 local Vars = require("../../src/core/Vars") :: any
 
--- Two rounds in one of the place's modes, with at least so many buildings by the end of the first. Returns the crowd, for what was sent.
-local function run(mode: string, least: number): any
+-- Two rounds in one of the place's modes, with at least so many buildings by the end of the first, and an army of so many. Returns the crowd, for
+-- what was sent.
+local function run(mode: string, least: number, army: number?): any
 	local crowd = Crowd.new({
 		players = 14,
 		seed = 5,
 		arrive = 60 * 8,
 		stay = { 60 * 6, 60 * 20 },
 		away = { 30, 60 * 4 },
-		army = 8,
+		army = army or 8,
 		troll = 4,
 		strangers = true,
 		mode = mode,
@@ -83,6 +84,7 @@ return keep({ Core, Vars }, {
 	end,
 
 	["so does one that plays Tower Defense"] = function()
-		assert.truthy(run("towerDefense", 15).sent.infoMessage ~= nil)
+		-- Its waves are few units, and since a unit takes fewer bytes (UnitDelta) an army of 8 besides them doesn't fill a second as asked above.
+		assert.truthy(run("towerDefense", 15, 12).sent.infoMessage ~= nil)
 	end,
 })

@@ -44,6 +44,7 @@ local Shaders = require(core:WaitForChild("graphics"):WaitForChild("Shaders")) :
 local Texture = require(core:WaitForChild("arc"):WaitForChild("graphics"):WaitForChild("Texture")) :: any
 local Vars = require(core:WaitForChild("Vars")) :: any
 local BlockGroup = require(core:WaitForChild("world"):WaitForChild("meta"):WaitForChild("BlockGroup")) :: any
+local Bolts = require(rodustry:WaitForChild("view"):WaitForChild("Bolts")) :: any
 local Bursts = require(rodustry:WaitForChild("view"):WaitForChild("Bursts")) :: any
 local Bodies = require(rodustry:WaitForChild("view"):WaitForChild("Bodies")) :: any
 local Sheets = require(rodustry:WaitForChild("view"):WaitForChild("Sheets")) :: any
@@ -148,6 +149,8 @@ export type WorldView = typeof(setmetatable(
 		bursts: any,
 		-- The same for puddles (DrawList.spills).
 		spills: any,
+		-- And for bullets (BasicBulletType.joined).
+		bolts: any,
 		-- For what keeps units' pictures, which has their legs and a crowd's bodies by these (Pictures.strides, Pictures.bodies).
 		strides: any,
 		bodies: any,
@@ -265,6 +268,7 @@ function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ()
 		whites = Whites.new(sources),
 		bursts = Bursts.new(Cells.make),
 		spills = Spills.new(Cells.make),
+		bolts = Bolts.new(Cells.reader(sources), Cells.make),
 		strides = Strides.new(sheets),
 		bodies = Bodies.new(sheets),
 		wholes = Wholes.new(sheets),

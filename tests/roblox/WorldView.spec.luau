@@ -19,11 +19,14 @@ local Draw = require("../../src/core/arc/graphics/g2d/Draw") :: any
 local DrawList = require("../../src/view/DrawList") :: any
 local MenuRenderer = require("../../src/core/graphics/MenuRenderer") :: any
 local Core = require("../../src/core/arc/Core") :: any
+local OverlayRenderer = require("../../src/core/graphics/OverlayRenderer") :: any
 local PlanetParams = require("../../src/core/graphics/g3d/PlanetParams") :: any
 local PlanetRenderer = require("../../src/core/graphics/g3d/PlanetRenderer") :: any
 local Planets = require("../../src/core/content/Planets") :: any
 local Appearance = require("../../src/net/Appearance")
 local FarUnits = require("../../src/view/FarUnits") :: any
+local Fill = require("../../src/core/arc/graphics/g2d/Fill") :: any
+local FogRenderer = require("../../src/core/graphics/FogRenderer") :: any
 local Fonts = require("../../src/core/ui/Fonts") :: any
 local gamefonts = require("../gamefonts")
 local Groups = require("../../src/core/gen/Groups") :: any
@@ -283,6 +286,38 @@ local tests = {
 				shown.frame(240, 360)
 			end
 			assert.equal(seen.writes - writes, 2)
+			-- And one that asks draws it only then, to the same picture.
+			local function rows(): { number }
+				local out = {}
+				for x = 0, world:width() - 1, 3 do
+					for y = 0, world:height() - 1, 3 do
+						table.insert(out, (select(4, pixels.at(seen, x, y))))
+					end
+				end
+				return out
+			end
+			local before, circles, poly = rows(), 0, Fill.poly
+			function Fill.poly(...: any)
+				circles += 1
+				poly(...)
+			end
+			shown.frame(240, 360)
+			local each = circles
+			assert.truthy(each > 0)
+			circles, writes = 0, seen.writes
+			FogRenderer.stands = function(frameBuffer: any): boolean
+				return shown.view.images:stands(frameBuffer)
+			end
+			local ok, fault = pcall(function()
+				for _ = 1, 12 do
+					shown.frame(240, 360)
+				end
+			end)
+			FogRenderer.stands, Fill.poly = nil, poly
+			assert.truthy(ok, tostring(fault))
+			assert.equal(seen.writes - writes, 2)
+			assert.equal(circles, 2 * each)
+			assert.equal(rows(), before)
 		end)
 	end,
 
@@ -1049,7 +1084,7 @@ local tests = {
 
 				-- Turrets look for better targets less often from half of the load on, and not only while frames hold more time (Longer).
 				local Stage, on, forced, was = getmetatable(stage).__index, Load.on, Load.forced, Turrets.late
-				local net = Vars.net
+				local net, marks = Vars.net, OverlayRenderer.apart
 				Vars.net = {
 					client = function(): boolean
 						return true
@@ -1061,12 +1096,20 @@ local tests = {
 					return Turrets.late
 				end
 				local seldom = { looks(0.03, 0), looks(0.03, 0.4), looks(0.03, 0.5), looks(0.03, 0.4), looks(0.05, 0) }
+				-- And there are fewer marks around the player.
+				local ways = {}
+				for i, level in { 0, 0.4, 0.5, 1, 0 } do
+					looks(0.03, level)
+					ways[i] = OverlayRenderer.apart
+				end
 				looks(0.02, 0)
 				Stage.LATE = math.huge
 				table.insert(seldom, looks(0.03, 1))
 				Stage.LATE = 0.5
 				Load.on, Load.forced, Turrets.late, Vars.net = on, forced, was, net
+				OverlayRenderer.apart = marks
 				Load.reset()
+				assert.equal(ways, { 2, 2, 4, 4, 2 })
 				assert.equal(seldom, { false, false, true, false, true, false })
 			end)
 			Slow.reset()

@@ -9,10 +9,18 @@
 --   Backdrop.awaits(player)                   returns once there is somewhere to look: until then nothing has been loaded
 --   local backdrop = Backdrop.new(player, said.views, sheet, said.music)
 --   backdrop:prepare()                        once the settings are there
+--   backdrop:quiet(Vars.control.sound)        once the game's modules are there
 --   backdrop:update(seconds)                  before each of the game's frames is drawn
+--   if backdrop:rests(whole) then             as each of the game's frames begins: whether it has nothing to do, for nobody sees the world. whole:
+--                                             whether what is looked at was drawn, all of it (Stage.whole)
 --
 -- Where to look is the player's attribute RodustryLook: the name of a view, or "x,y,width,height" in tiles. The server sets it
 -- (Server.look), or whatever script the place has for it. As it changes, the sheet comes over what was seen, and goes when the next is there.
+--
+-- How much of it is seen is the player's attribute RodustrySeen, which the server sets with it (Views.HOW). Behind a page that covers it, "none", nothing
+-- is drawn or worked out, and nothing of it is on the screen (Launcher), but it is all there and back in the frame in which that ends. Behind one
+-- that dims it, "dimmed", it is drawn every DIMMED ticks and stands between, and the game has a frame in three of the screen's. Both begin once what
+-- is looked at has been drawn as a whole, so that is made ready behind any page.
 --
 -- What it needs of the game it requires as late as it can: the game takes seconds to load, and the place's menu is already in use.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -22,7 +30,7 @@ local Views = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitForCh
 local Backdrop = {}
 Backdrop.__index = Backdrop
 
-Backdrop.MARK, Backdrop.LOOK = "RodustryBackdrop", Views.LOOK
+Backdrop.MARK, Backdrop.LOOK, Backdrop.SEEN = "RodustryBackdrop", Views.LOOK, Views.SEEN
 
 -- Over all of this client's ScreenGuis, which are far behind 0, and under the place's.
 Backdrop.ORDER = -1
@@ -31,6 +39,8 @@ Backdrop.ORDER = -1
 Backdrop.COMES, Backdrop.SETTLES = 60, 8
 -- Seconds that the sheet takes to come, and to go.
 Backdrop.FADES = 0.35
+-- After how many ticks a world that is dimmed is drawn again.
+Backdrop.DIMMED = 15
 
 -- The settings that a menu's picture has: no sound, no shaking, and nothing that is there to help a player.
 local SETTINGS: { [string]: any } = {
@@ -51,11 +61,19 @@ export type Backdrop = typeof(setmetatable(
 		music: boolean,
 		core: any,
 		vars: any,
+		groups: any,
 		-- What is looked at now, as it was asked for, and for how many frames yet it isn't there.
 		looks: string?,
 		waits: number,
+		-- Of which world that was.
+		tiles: any,
 		-- How clear the sheet is, from 0 to 1.
 		clear: number,
+		-- Whether nothing of the world is worked out now, and how many bullets there were as that began.
+		resting: boolean,
+		bullets: number,
+		-- The host's: has the world drawn every so many ticks, or as ever for 0.
+		dims: ((ticks: number) -> ())?,
 	},
 	Backdrop
 ))
@@ -99,9 +117,14 @@ function Backdrop.new(player: Player, views: string?, sheet: Frame, music: strin
 		music = music ~= nil,
 		core = require(core:WaitForChild("arc"):WaitForChild("Core")) :: any,
 		vars = require(core:WaitForChild("Vars")) :: any,
+		groups = require(core:WaitForChild("gen"):WaitForChild("Groups")) :: any,
 		looks = nil :: string?,
 		waits = 0,
+		tiles = nil :: any,
 		clear = 0,
+		resting = false,
+		bullets = 0,
+		dims = nil :: any,
 	}, Backdrop)
 end
 
@@ -111,6 +134,12 @@ function Backdrop.prepare(self: Backdrop)
 			self.core.settings:put(name, value)
 		end
 	end
+end
+
+-- Nothing that stands in the world is asked for its sound any more, as each belt is by itself. sound: the game's, which goes on with the music.
+function Backdrop.quiet(_self: Backdrop, sound: any)
+	sound.updateLoops = function() end
+	sound.addAmbientSource = function() end
 end
 
 local function clears(self: Backdrop, clear: number)
@@ -123,6 +152,49 @@ end
 -- There is no picture any more, and there won't be.
 function Backdrop.over(self: Backdrop)
 	clears(self, 0)
+end
+
+-- How much of the world is seen, as the place has it.
+local function seen(self: Backdrop): string
+	local said = self.player:GetAttribute(Backdrop.SEEN)
+	return if type(said) == "string" and table.find(Views.HOW, said) ~= nil then said else "all"
+end
+
+local function asks(self: Backdrop): string
+	local said = self.player:GetAttribute(Backdrop.LOOK)
+	return if type(said) == "string" then said else ""
+end
+
+-- Whether what is looked at is what the place asked for, and has been there for long enough.
+local function there(self: Backdrop): boolean
+	return self.vars.state:isGame()
+		and self.looks == asks(self)
+		and self.waits == 0
+		and self.tiles == self.vars.world.tiles
+end
+
+function Backdrop.rests(self: Backdrop, whole: boolean): boolean
+	local how = seen(self)
+	local rests = how == "none" and there(self) and (self.resting or whole)
+	if rests ~= self.resting then
+		self.resting = rests
+		-- The sheet has the menu's color, and the camera sees black then.
+		self.clear = 1
+		self.sheet.BackgroundTransparency = if rests then 0 else 1
+		self.bullets = self.groups.bullet:size()
+	end
+	return rests
+end
+
+-- In each frame that rests: a bullet that the server told of stays nowhere, for nothing moves that would end it.
+function Backdrop.clean(self: Backdrop)
+	local bullets = self.groups.bullet
+	while bullets:size() > self.bullets do
+		local bullet = bullets:index(bullets:size() - 1)
+		-- Not one that comes to its end, which has sparks and pieces.
+		bullet.hit = true
+		bullet:remove()
+	end
 end
 
 -- Has the camera where it is to look.
@@ -147,8 +219,12 @@ function Backdrop.update(self: Backdrop, seconds: number)
 		clears(self, 0)
 		return
 	end
-	local said = self.player:GetAttribute(Backdrop.LOOK)
-	local asked = if type(said) == "string" then said else ""
+	local asked = asks(self)
+	if self.tiles ~= self.vars.world.tiles then
+		-- Another one came while nobody saw it.
+		self.tiles, self.looks = self.vars.world.tiles, nil
+		clears(self, 0)
+	end
 	local step = seconds / Backdrop.FADES
 	if self.looks == nil then
 		self.looks, self.waits = asked, Backdrop.COMES
@@ -163,6 +239,9 @@ function Backdrop.update(self: Backdrop, seconds: number)
 		clears(self, math.min(self.clear + step, 1))
 	end
 	look(self)
+	if self.dims ~= nil then
+		self.dims(if seen(self) == "dimmed" and there(self) then Backdrop.DIMMED else 0)
+	end
 end
 
 return Backdrop

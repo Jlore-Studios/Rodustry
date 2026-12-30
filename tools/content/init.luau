@@ -2,7 +2,8 @@
 -- Rodustry: original file (GPL-3.0).
 -- The content data's command line (docs/PLAN.md, M4), run from the repository root:
 --
---   lune run tools/content generate   write src/core/content/data/<type>.luau from data/upstream/content/constructed
+--   lune run tools/content generate   write src/core/content/data/<type>.luau, and what it has in src/core/content/parts, from
+--                                     data/upstream/content/constructed
 --   lune run tools/content check      fail if a data module isn't what generate writes (CI's content job)
 --   lune run tools/content parity     the content check (parity.luau): the port's content after init against upstream's
 --                                     (--suggest: the pending strings that would cover its failures, to judge)
@@ -14,6 +15,7 @@ local lib = require("@self/lib")
 
 local SOURCE = "data/upstream/content/constructed"
 local TARGET = "src/core/content/data"
+local PARTS = "src/core/content/parts"
 
 -- Each dump file and the module it makes, by module path.
 local function build(): { [string]: string }
@@ -21,7 +23,11 @@ local function build(): { [string]: string }
 	for _, file in fs.readDir(SOURCE) do
 		if string.match(file, "%.json$") then
 			local name = string.gsub(file, "%.json$", "")
-			out[`{TARGET}/{name}.luau`] = lib.module(file, fs.readFile(`{SOURCE}/{file}`))
+			local module, parts = lib.modules(file, fs.readFile(`{SOURCE}/{file}`))
+			out[`{TARGET}/{name}.luau`] = module
+			for part, text in parts do
+				out[`{PARTS}/{part}.luau`] = text
+			end
 		end
 	end
 	return out
@@ -29,11 +35,19 @@ end
 
 local command = process.args[1]
 if command == "generate" then
-	if not fs.isDir(TARGET) then
-		fs.writeDir(TARGET)
+	local built = build()
+	for _, folder in { TARGET, PARTS } do
+		if not fs.isDir(folder) then
+			fs.writeDir(folder)
+		end
 	end
-	for path, text in build() do
+	for path, text in built do
 		fs.writeFile(path, text)
+	end
+	for _, file in fs.readDir(PARTS) do
+		if built[`{PARTS}/{file}`] == nil then
+			fs.removeFile(`{PARTS}/{file}`)
+		end
 	end
 	print(`content: wrote {TARGET}`)
 elseif command == "check" then
@@ -44,9 +58,11 @@ elseif command == "check" then
 			table.insert(stale, path)
 		end
 	end
-	for _, file in fs.readDir(TARGET) do
-		if built[`{TARGET}/{file}`] == nil then
-			table.insert(stale, `{TARGET}/{file} (no dump makes it)`)
+	for _, folder in { TARGET, PARTS } do
+		for _, file in fs.readDir(folder) do
+			if built[`{folder}/{file}`] == nil then
+				table.insert(stale, `{folder}/{file} (no dump makes it)`)
+			end
 		end
 	end
 	table.sort(stale)

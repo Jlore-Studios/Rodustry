@@ -1,0 +1,17 @@
+-- For lune run tools/states, with MODE=factory: a base of thousands of buildings that all work (bench/scenarios/factory), from one hall, and further out.
+local counter = load("tools/states/counter")
+counter.settle()
+play(60)
+local x, y = Vars.world:width() / 2, Vars.world:height() / 2
+print(`{built()} buildings`)
+look(x, y)
+play(120)
+counter.state(play, "a base of 3,000", 120)
+look(x, y, 0.5)
+play(120)
+counter.state(play, "a base of 3,000 from afar", 60)
+look(x, y)
+play(120)
+counter.state(play, "flying over a base of 3,000", 120, function(i)
+	Core.camera.position:set((x + i * 24 / 60) * 8, y * 8)
+end)

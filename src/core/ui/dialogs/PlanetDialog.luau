@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/dialogs/PlanetDialog.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: overloads renamed; the hovered sector's label is written whole; the campaign can be the player's own on a server (OwnedCampaign), whose map marks where to go next, says what giving up does and can land on a lost sector again.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: overloads renamed; the hovered sector's label is written whole; the campaign can be the player's own on a server (OwnedCampaign), whose map marks where to go next, says what giving up does and can land on a lost sector again; PlanetDialog.stands.
 
 -- The campaign's map: the planets, their sectors, and what a player launches from one to another.
 --
@@ -103,6 +103,9 @@ local look, select_, planetLaunch = Mode.look, Mode.select, Mode.planetLaunch
 PlanetDialog.debugSelect = false
 PlanetDialog.debugSectorAttackEdit = false
 PlanetDialog.debugShowNumbers = false
+-- A host's to set, with PlanetRenderer.marks: for how many frames what the sectors look like and their icons are used again, if the planet, the
+-- sector that is chosen, the mode and the interface's alpha stay as they are. 0 has all of them looked at in each frame, as Java's.
+PlanetDialog.stands = 0
 
 PlanetDialog.sectorShowDuration = f32(60 * f32(2.4))
 
@@ -336,6 +339,9 @@ function PlanetDialog.construct(self: any)
 	self:addCaptureListener(gestures)
 
 	self:shown(function()
+		-- What was kept is of when it was open before.
+		rawset(self, "sectorsHeld", nil)
+		rawset(self, "iconsHeld", nil)
 		self:setup()
 	end)
 
@@ -666,29 +672,91 @@ local function sectorColor(sec: any): any?
 	return if sec:hasEnemyBase() then Team.crux.color else nil
 end
 
+-- What was kept under a name (stands), or a new table for it if that is too old or of something else: what is nil then.
+local function holds(self: any, name: string, planet: any): any?
+	if PlanetDialog.stands <= 0 then
+		rawset(self, name, nil)
+		return nil
+	end
+	local state, held = self.state, rawget(self, name)
+	if
+		held == nil
+		or held.left <= 0
+		or held.planet ~= planet
+		or held.selected ~= self.selected
+		or held.mode ~= self.mode
+		or held.launchSector ~= self.launchSector
+		or held.alpha ~= state.uiAlpha
+	then
+		held = {
+			left = PlanetDialog.stands,
+			planet = planet,
+			selected = self.selected,
+			mode = self.mode,
+			launchSector = self.launchSector,
+			alpha = state.uiAlpha,
+			what = nil,
+		}
+		rawset(self, name, held)
+	end
+	held.left -= 1
+	return held
+end
+
+-- What a sector that isn't chosen looks like.
+local function markSector(self: PlanetDialog, sec: any)
+	local state, planets = self.state, self.planets
+	if self:canSelect(sec) or sec:unlocked() or PlanetDialog.debugSelect then
+		local color = sectorColor(sec)
+
+		if color ~= nil then
+			local destColor = Tmp.c1:set(color):mul(f32(0.8)):aFloat(state.uiAlpha)
+			if not sec:isCaptured() and sec.preset ~= nil and sec.preset.showHidden then
+				planets:drawSpecialSelection(sec, destColor, f32(0.026), f32(-0.001))
+			else
+				planets:drawSelection(sec, destColor, f32(0.026), f32(-0.001))
+			end
+		end
+	else
+		planets:fill(sec, Tmp.c1:set(shadowColor):mul(1, 1, 1, state.uiAlpha), f32(-0.001))
+	end
+end
+
+-- Whether a sector's color may change in each frame (sectorColor).
+local function pulses(sec: any): boolean
+	local preset = sec.preset
+	return preset ~= nil and preset.requireUnlock and not sec:hasBase() and preset:isUnlocked()
+end
+
 function PlanetDialog.renderSectors(self: PlanetDialog, planet: any)
 	local state, planets, selected, hovered = self.state, self.planets, self.selected, self.hoveredField
 
-	if state.uiAlpha > f32(0.01) then
-		for _, sec in planet.sectors do
-			if sec == selected then
-				continue
-			end
-
-			if self:canSelect(sec) or sec:unlocked() or PlanetDialog.debugSelect then
-				local color = sectorColor(sec)
-
-				if color ~= nil then
-					local destColor = Tmp.c1:set(color):mul(f32(0.8)):aFloat(state.uiAlpha)
-					if not sec:isCaptured() and sec.preset ~= nil and sec.preset.showHidden then
-						planets:drawSpecialSelection(sec, destColor, f32(0.026), f32(-0.001))
-					else
-						planets:drawSelection(sec, destColor, f32(0.026), f32(-0.001))
-					end
+	-- What all but the chosen one look like: kept for some frames, for a host that has them come by name, but for those that pulse.
+	local marked = planets.marked
+	local held = if marked ~= nil and marked.count == 0 then holds(self, "sectorsHeld", planet) else nil
+	if held ~= nil and held.what ~= nil then
+		marked:take(held.what)
+	else
+		local pulsing = {}
+		if state.uiAlpha > f32(0.01) then
+			for _, sec in planet.sectors do
+				if sec == selected then
+					continue
 				end
-			else
-				planets:fill(sec, Tmp.c1:set(shadowColor):mul(1, 1, 1, state.uiAlpha), f32(-0.001))
+				if held ~= nil and pulses(sec) then
+					table.insert(pulsing, sec)
+				else
+					markSector(self, sec)
+				end
 			end
+		end
+		if held ~= nil then
+			held.what, held.pulsing = marked:keep(), pulsing
+		end
+	end
+	if held ~= nil then
+		for _, sec in held.pulsing do
+			markSector(self, sec)
 		end
 	end
 
@@ -853,7 +921,20 @@ function PlanetDialog.renderProjections(self: PlanetDialog, planet: any)
 	local state, planets, hovered = self.state, self.planets, self.hoveredField
 	local iw = 64 / 4
 
-	for _, sec in planet.sectors do
+	local held = if PlanetRenderer.marks and not PlanetDialog.debugShowNumbers
+		then holds(self, "iconsHeld", planet)
+		else nil
+	if held ~= nil and held.what == nil then
+		held.what = {}
+		for _, sec in planet.sectors do
+			local preficon = sec:icon()
+			local icon = projectedIcon(self, sec, preficon)
+			if icon ~= nil then
+				table.insert(held.what, sec)
+			end
+		end
+	end
+	for _, sec in if held ~= nil then held.what else planet.sectors do
 		if sec ~= hovered then
 			local preficon = sec:icon()
 			local icon = projectedIcon(self, sec, preficon)

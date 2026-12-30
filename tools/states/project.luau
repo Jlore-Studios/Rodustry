@@ -28,7 +28,13 @@ return function(demo: any, folder: string?, label: string): any
 		States = { ["$path"] = "../tools/states/States.luau" },
 		Results = { ["$path"] = "../tools/states/Results.luau" },
 		pulse = { ["$path"] = "../bench/pulse.luau" },
+		Scene = { ["$className"] = "RemoteFunction" },
 	}
+	-- They begin when Run.client says so: the place without them is a state too. A place's file has Disabled, and Rojo leaves out Enabled without a word.
+	for _, script in { tree.ReplicatedFirst.RodustryFirst, tree.StarterPlayer.StarterPlayerScripts.RodustryClient } do
+		script["$properties"] = { Disabled = true }
+	end
+	tree.ServerScriptService.RodustryScenes = { ["$path"] = "../tools/states/Scenes.luau" }
 	tree.ServerScriptService.RodustryDemo = { ["$path"] = "../tools/states/Place.server.luau" }
 	tree.StarterPlayer.StarterPlayerScripts.RodustryStatesRun = { ["$path"] = "../tools/states/Run.client.luau" }
 	tree.Workspace["$attributes"] = {
@@ -36,6 +42,8 @@ return function(demo: any, folder: string?, label: string): any
 		StatesOnly = "",
 		StatesRounds = 5,
 		StatesSeconds = 4,
+		StatesCosts = 4,
+		StatesBurn = 20,
 		StatesFlag = "",
 		StatesLabel = label,
 	}

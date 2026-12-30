@@ -1,0 +1,31 @@
+-- For lune run tools/states, with MODE=towerDefense: a base of 560 buildings around the core.
+local counter = load("tools/states/counter")
+counter.settle()
+local put = server([[
+local rules = Vars.state.rules
+rules.waveTimer, rules.canGameOver = false, false
+Call.setRules(rules)
+local core = Team.sharded:core()
+local NAMES = { "conveyor", "duo", "copper-wall", "conveyor", "mender", "conveyor", "router", "junction" }
+local put = 0
+for ring = 4, 40 do
+	for y = -ring, ring do
+		for x = -ring, ring do
+			if put < 560 and math.max(math.abs(x), math.abs(y)) == ring then
+				local tile = Vars.world:tile(core.tile.x + x, core.tile.y + y)
+				if tile ~= nil and tile:block() == module("content/Blocks").air and not tile:floor():isDeep() then
+					put += 1
+					tile:setNet(Vars.content:block(NAMES[(x * 3 + y * 5) % #NAMES + 1]), Team.sharded, 0)
+				end
+			end
+		end
+	end
+end
+return put
+]])
+assert(put == "560", put)
+play(240)
+local core = Vars.player.team:core()
+look(core.tile.x, core.tile.y)
+play(120)
+counter.state(play, "a base of 560", 120)

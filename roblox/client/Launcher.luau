@@ -100,8 +100,9 @@ Launcher.__index = Launcher
 local LOADING_FPS = 10
 -- How many times as long as its picture took the loading goes on until the next: on a slow computer a picture takes 0.2 s.
 local LOADS = 4
--- After how many frames of a world that has come it is on the screen: its first picture is the longest there is.
-local SHOWN = 10
+-- After how many frames with their unit in a world that has come it is on the screen: its first pictures are the longest there are. And how many
+-- frames that is waited for at most: who watches has none.
+local SHOWN, APPEARS = 60, 180
 -- The ticks after which a game that has begun has settled.
 local CALM = 600
 
@@ -149,7 +150,7 @@ function Launcher.new(
 	self.asked = false
 	self.loader = nil
 	-- For how many frames yet a world that came counts as one that loads (Breaks.loads).
-	self.comes = 0
+	self.comes, self.appears = 0, 0
 	self.beginTime = 0
 	return self
 end
@@ -237,7 +238,13 @@ local function planets(place: any)
 	local waiting, loaded = {}, 0
 	for _, planet in Vars.content:planets() do
 		if planet.unmade then
-			table.insert(waiting, planet)
+			table.insert(waiting, function()
+				planet:loadMeshes()
+			end)
+		elseif planet.mesh ~= nil and planet.mesh.unmade ~= nil then
+			table.insert(waiting, function()
+				planet.mesh:make()
+			end)
 		end
 	end
 	Events.on(EventType.WorldLoadEvent, function()
@@ -247,9 +254,9 @@ local function planets(place: any)
 		if #waiting == 0 then
 			return
 		elseif inMenu(place) or (Vars.state:isCampaign() and Time.globalTime - loaded > CALM) then
-			local planet = table.remove(waiting, 1) :: any
+			local make = table.remove(waiting, 1) :: any
 			Threads.beside(function()
-				planet:loadMeshes()
+				make()
 				Core.app:post(next_)
 			end)
 		else
@@ -458,6 +465,9 @@ local function start(self: Launcher)
 		PlayerStats.useRobloxList()
 	end
 	MapObjectives.drawText = Signs.draw
+	if self.backdrop ~= nil then
+		self.backdrop:quiet(Vars.control.sound)
+	end
 	self.place:prepare()
 	self.later:install(function(pictured: () -> ())
 		previews(self.place, pictured)
@@ -468,7 +478,7 @@ local function start(self: Launcher)
 		Breaks.loads(true)
 	end)
 	Events.on(EventType.WorldLoadEvent, function()
-		self.comes = SHOWN
+		self.comes, self.appears = SHOWN, APPEARS
 	end)
 	Events.fire(EventType.ClientLoadEvent.new())
 	if self.opening ~= nil then
@@ -500,6 +510,25 @@ local function start(self: Launcher)
 		self.place:start()
 		planets(self.place)
 	end)
+end
+
+-- Whether nobody sees the world, all of which was drawn. Its sprites are off the screen from this frame on, or back.
+local function rests(self: Launcher, backdrop: Backdrop.Backdrop): boolean
+	local still = backdrop:rests(self.stage:whole())
+	self.stage:turnAway(still)
+	return still
+end
+
+-- A frame of such a world. No tick of it is worked out, and nothing is drawn. What the server sends has come before (HostNet), and what that has the
+-- game do a little later goes on, without the sparks and the smoke (Effect.spares). So does the place's music.
+local function unseen(self: Launcher, backdrop: Backdrop.Backdrop)
+	Core.assets:update()
+	Vars.control.sound:update()
+	Time.update()
+	backdrop:clean()
+	self.provider:update()
+	self.place:update()
+	Vars.netClient:update()
 end
 
 function Launcher.update(self: Launcher)
@@ -543,12 +572,17 @@ function Launcher.update(self: Launcher)
 			shows = shows or (not written and Core.assets:isLoaded("tech"))
 			Breaks.rest()
 		until done or shows or asks or os.clock() - before > most
+	elseif self.backdrop ~= nil and rests(self, self.backdrop) then
+		unseen(self, self.backdrop)
 	else
 		Vars.asyncCore:begin()
 		ApplicationCore.update(self)
 		Vars.asyncCore:end_()
 		if self.comes > 0 then
-			self.comes -= 1
+			self.appears -= 1
+			if self.appears <= 0 or not Vars.player:dead() then
+				self.comes -= 1
+			end
 			if self.comes == 0 then
 				Breaks.loads(false)
 			end

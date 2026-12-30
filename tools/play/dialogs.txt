@@ -77,6 +77,9 @@ local function dialog(name, open, close)
 	end
 end
 local ui = Vars.ui
+-- The client is a guest, who is told that the map is the owner's in place of it.
+module("net/OwnedCampaign").ask = function() end
+Core.settings:put("campaignselect", true)
 for _, name in { "paused", "settings", "research", "planet", "database", "coreinfo", "schematics", "effects", "traces", "bans", "admins", "about", "custom", "load", "maps", "join", "host", "mods", "campaignComplete", "content" } do
 	local it = ui[name]
 	if it == nil or name == "content" or name == "effects" or name == "host" or name == "traces" then continue end

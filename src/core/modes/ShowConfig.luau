@@ -35,6 +35,8 @@ export type ShowConfig = {
 	spread: number,
 	-- After how many ticks a scene at which nobody looks rests, if the host says where somebody does (Show.look): its battle is on by then.
 	ready: number,
+	-- How far from a scene's open ground a place that somebody looks at still counts as one of it, in tiles: a gun that stands at its edge is seen.
+	seenFrom: number,
 	-- How much stronger the blocks of a scene are than a player's.
 	blockHealth: number,
 
@@ -70,6 +72,7 @@ local defaults: ShowConfig = {
 	life = 5400,
 	spread = 3,
 	ready = 1200,
+	seenFrom = 4,
 	blockHealth = 3,
 
 	pathFloor = "metal-floor",

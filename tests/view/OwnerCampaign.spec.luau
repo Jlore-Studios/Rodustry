@@ -15,6 +15,7 @@ local OwnedCampaign: any = require("../../src/core/net/OwnedCampaign")
 local OwnerCampaign = require("../../src/view/OwnerCampaign")
 local Schematics: any = require("../../src/core/game/Schematics")
 local SchematicText = require("../../src/api/SchematicText")
+local Threads = require("../../src/core/arc/util/Threads")
 local Vars: any = require("../../src/core/Vars")
 
 type Client = {
@@ -88,6 +89,23 @@ return keep({ Core, Vars, FileSystem }, {
 		stop()
 		assert.equal(came, { { "serpulo", 15 } } :: { any })
 	end),
+
+	["all of a campaign at once has a frame of its own before the content reads it, and a change has none"] = client(
+		function(it)
+			local rests: { any } = {}
+			Threads.setRest(function(long: boolean?)
+				table.insert(rests, long == true)
+			end)
+			local ok, why = pcall(function()
+				it.hear({ whole = true })
+				assert.equal(rests, { true, false })
+				it.hear({})
+				assert.equal(#rests, 2)
+			end)
+			Threads.setRest(nil)
+			assert.truthy(ok, why)
+		end
+	),
 
 	["what a server said last comes to nothing once the player has left"] = client(function(it)
 		it.hear({ settings = { { key = "duo-unlocked", value = true } } })

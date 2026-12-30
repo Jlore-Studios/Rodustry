@@ -23,6 +23,7 @@ local OwnedCampaign = require("../core/net/OwnedCampaign")
 local Settings: any = require("../core/arc/Settings")
 local Sounds: any = require("../core/gen/Sounds")
 local Strings = require("../core/arc/util/Strings")
+local Threads = require("../core/arc/util/Threads")
 local Vars: any = require("../core/Vars")
 
 local OwnerCampaign = {}
@@ -276,7 +277,13 @@ local function hear(news: CampaignNews.News)
 	for _, preset in Vars.content:sectors() do
 		shown[preset.sector] = not news.whole and preset.sector.info.shown
 	end
+	if news.whole then
+		Threads.rest(true)
+	end
 	CampaignContent.read(anything, if news.whole then nil else changed)
+	if news.whole then
+		Threads.rest()
+	end
 	for sector, was in shown do
 		sector.info.shown = sector.info.shown or was
 	end

@@ -486,13 +486,13 @@ end
 -- Every place that lets a frame go by, the core's Threads.rest or the client's own.
 local Breaks = world.load("roblox/client/Breaks")
 local rest = Breaks.rest
-function Breaks.rest()
+function Breaks.rest(alone: boolean?)
 	if decoding then
 		return
 	end
 	-- Where a thread can't wait, no frame goes by.
 	if least == nil or not coroutine.isyieldable() then
-		rest()
+		rest(alone)
 		return
 	end
 	local file, line = debug.info(2, "sl")
@@ -501,7 +501,7 @@ function Breaks.rest()
 	end
 	local place = `{string.match(file, '[^/]*/[^/"]*"?%]?$') or file}:{line}`
 	could(place)
-	rest()
+	rest(alone)
 	since, came = os.clock(), place
 end
 
@@ -552,8 +552,21 @@ if spikes.on and Breaks.beside ~= nil then
 end
 
 -- As Server.start's `straight`: the client goes into the world by itself.
-local straight = process.env.STRAIGHT ~= nil and process.env.MENU == nil
+-- MODE=show is a world behind a menu (docs/API.md): a client that only shows it. seen("hex", "dimmed") is the server's look.
+local shows = process.env.MODE == "show"
+local straight = shows or (process.env.STRAIGHT ~= nil and process.env.MENU == nil)
 player.said = { straight = straight, leaves = false }
+local function pageLeaves(view: string, how: string?)
+	ask("/eval", `return look("{me}", "{view}", {if how == nil then "nil" else `"{how}"`})`)
+	local self = world.services.Players.LocalPlayer
+	self:SetAttribute("RodustrySeen", how)
+	self:SetAttribute("RodustryLook", view)
+end
+if shows then
+	world.script("roblox/client"):SetAttribute("RodustryBackdrop", "14171c")
+	player.said.views = ask("/eval", "return views()")
+	pageLeaves(process.env.VIEW or "campaign")
+end
 -- What shows the world, and where the camera looks: what the player sees (evenness).
 local stage: any, eye: { number }? = nil, nil
 local Stage, CameraRig = world.load("roblox/client/Stage"), world.load("roblox/client/render/CameraRig")
@@ -1331,6 +1344,9 @@ local function screen(object: any): any
 		if object.ScaleType == roblox.Enum.ScaleType.Tile then
 			local tile = object.TileSize
 			of.tile = { tile.X.Scale, tile.X.Offset, tile.Y.Scale, tile.Y.Offset }
+		elseif object.ScaleType == roblox.Enum.ScaleType.Slice then
+			local center = object.SliceCenter
+			of.slice = { center.Min.X, center.Min.Y, center.Max.X, center.Max.Y, object.SliceScale }
 		end
 	elseif of.class == "TextLabel" then
 		of.text, of.color, of.clear = object.Text, color(object.TextColor3), object.TextTransparency
@@ -1759,6 +1775,7 @@ environment = {
 	play = play,
 	pass = pass,
 	server = server,
+	seen = pageLeaves,
 	at = at,
 	move = move,
 	click = click,

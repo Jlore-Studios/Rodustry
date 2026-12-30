@@ -105,7 +105,10 @@ local function loadFrom(properties: ObjectMap.ObjectMap, reader: any)
 	local buf = buffer.create(2 * 40)
 	local offset, keyLength = 0, -1
 	local firstChar = true
+	-- The text of a whole language is read in one go.
+	Threads.rest(true)
 	local text = textOf(reader)
+	Threads.rest()
 	-- A "\r" ends a line too: then each char is looked at.
 	local plain = string.find(text, "\r", 1, true) == nil
 	-- The line that is read char by char, how far, and where the next one begins.

@@ -54,8 +54,9 @@ end
 export type PacketReader = {
 	-- Which names of content this client has, for the option `names` of World.join: nil before it has any content.
 	names: string?,
-	-- As readPacket, but nil too for a snapshot that came too late to be of use.
-	read: (self: PacketReader, data: buffer) -> any,
+	-- As readPacket, but nil too for a snapshot that came too late to be of use. With `fresh`, one that is read after a newer one
+	-- has only the units that the newer hasn't.
+	read: (self: PacketReader, data: buffer, fresh: boolean?) -> any,
 	-- The intent that tells the server what has come since the last call, or nil if there is nothing to tell.
 	received: (self: PacketReader) -> { type: "packetsReceived", ranges: { number } }?,
 }
@@ -65,13 +66,13 @@ local function packetReader(): PacketReader
 	local names = if Vars.content ~= nil then WorldPack.names() else nil
 	return table.freeze({
 		names = if names ~= nil then WorldPack.id(names) else nil,
-		read = function(_self: PacketReader, data: buffer): any
+		read = function(_self: PacketReader, data: buffer, fresh: boolean?): any
 			if WorldPack.is(data) then
 				return Packets.Streamable.new(Packets.WorldStream, WorldPack.unpack(data, names), buffer.len(data))
 			elseif not EntityDeltas.is(data) then
 				return PacketCodec.read(data, true)
 			end
-			local bytes, amount, spacing = entities:read(data)
+			local bytes, amount, spacing = entities:read(data, fresh)
 			if bytes == nil then
 				return nil
 			elseif buffer.readu8(data, 0) == EntityDeltas.STATE then

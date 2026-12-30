@@ -85,6 +85,8 @@ return {
 		-- Before something long that can't wait, a frame that has done a quarter of that ends.
 		local before = longest(true, true)
 		assert.truthy(before > 0.004 and before < 0.0065, `{before}`)
+		-- Where somebody plays, that would take a frame from them each time.
+		assert.equal(longest(false, true), playing)
 	end,
 
 	["it takes as long at 8 frames a second as at 60, and no frame is a fifth longer for it"] = function()

@@ -34,6 +34,7 @@ local Link = require("@self/Link")
 local Packs = require("@self/Packs")
 local NameStyles = require(rodustry:WaitForChild("net"):WaitForChild("NameStyles")) :: any
 local Skins = require(rodustry:WaitForChild("net"):WaitForChild("Skins")) :: any
+local Pauses = require("@self/Pauses")
 local Playlist = require("@self/Playlist")
 local Runner = require("@self/Runner")
 local SchematicStore = require("@self/SchematicStore")
@@ -48,8 +49,6 @@ local Voice = require("@self/Voice")
 
 -- How often what players changed is looked at. Kept says how often it is saved.
 local KEEP_SECONDS = 5
--- How long the making of a world goes on before it lets everything else have its turn.
-local REST_SECONDS = 0.1
 -- How long saveCampaign waits at most for a world that is being made as the server closes.
 local CLOSING_SECONDS = 15
 -- What the players hear when the server stops, if the place says nothing.
@@ -191,6 +190,8 @@ export type Server = typeof(setmetatable(
 		-- Where each player looks at it, and the same as a list, or nil while that is nobody.
 		looks: { [Player]: any },
 		sees: { any }?,
+		-- The view that they saw last: a client has that one ready.
+		saw: { [Player]: string },
 	},
 	Running
 ))
@@ -325,28 +326,14 @@ function Server.admins(ids: unknown): (player: Player) -> boolean
 	return Admins.of(ids)
 end
 
--- What rests while a world is made: Roblox stops for good a script that runs for ten seconds or so, and nothing else on the
--- server runs meanwhile, not even what the players send. Each piece of work gets its own, and is told before it waits.
-local function resting(waits: (() -> ())?): () -> ()
-	local since, thread = os.clock(), coroutine.running()
-	return function()
-		-- The core has threads of its own (ControlPathfinder), which it goes on with itself.
-		if os.clock() - since >= REST_SECONDS and coroutine.running() == thread and coroutine.isyieldable() then
-			if waits ~= nil then
-				waits()
-			end
-			task.wait()
-			since = os.clock()
-		end
+-- Makes the first world, before there is a game, and rests meanwhile after so many seconds.
+local function making(seconds: number): (made: any, name: any) -> any
+	return function(made: any, name: any): any
+		Api.setRest(Pauses.new(seconds))
+		local ok, world = pcall(Game.make :: any, made, name)
+		Api.setRest(nil)
+		return if ok then world else error(world, 0)
 	end
-end
-
--- The first world, before there is a game.
-local function make(made: any, name: any): any
-	Api.setRest(resting())
-	local ok, world = pcall(Game.make :: any, made, name)
-	Api.setRest(nil)
-	return if ok then world else error(world, 0)
 end
 
 -- What this server's campaign is played in, or nil: there is another world, or one that failed. Not while the game loads.
@@ -381,7 +368,8 @@ local function show(_round: number): (Made, string?)
 	return { mode = "show" }, nil
 end
 
--- Keeps where a player looks, or that they don't any more, for the world to know which parts of it are seen.
+-- Keeps where a player looks, or nil once they don't, for the world to know which parts of it are seen. Until the first of them looks somewhere
+-- nothing is known.
 local function looksAt(self: any, player: Player, view: any)
 	if self.looks[player] == view then
 		return
@@ -393,7 +381,7 @@ local function looksAt(self: any, player: Player, view: any)
 			table.insert(sees, one)
 		end
 	end
-	self.sees = if #sees > 0 then sees else nil
+	self.sees = sees
 end
 
 -- Lets whoever may enter a backdrop in to look, whatever else the place says of them.
@@ -478,6 +466,8 @@ local function start(given: Options): Server
 		game:BindToClose(closing)
 	end
 	-- Before anything that a client can find: if this can't be, the place may start with something else.
+	local pause = if options.backdrop then Pauses.BESIDE else Pauses.SECONDS
+	local make = making(pause)
 	first.world = if campaign ~= nil then campaign:begin(make) else make(first.options, first.name)
 
 	local views = if options.backdrop then first.world:views() else nil
@@ -579,7 +569,9 @@ local function start(given: Options): Server
 					options.onEvent(event)
 				end
 			end,
-		rest = resting,
+		rest = function(waits: () -> ()): () -> ()
+			return Pauses.new(pause, waits)
+		end,
 	})
 	current = playing
 	-- With as many units, clients aren't told in each snapshot of one that goes on as it went. math.huge turns it off, while the game runs too.
@@ -663,6 +655,7 @@ local function start(given: Options): Server
 		views = views,
 		looks = {},
 		sees = nil :: { any }?,
+		saw = {},
 	}, Running)
 	table.insert(
 		self.connections,
@@ -671,6 +664,7 @@ local function start(given: Options): Server
 			playing:remove(player)
 			kept:leave(player)
 			looksAt(self, player, nil)
+			self.saw[player] = nil
 		end)
 	)
 	running = self
@@ -848,10 +842,14 @@ end
 -- Has the client of a player look at another part of a world behind a menu (docs/API.md, "A world behind a menu"): a view of
 -- `world:views()` by its name, or a place of its own, "x,y,width,height" in tiles. Returns whether there is such a view. A client loads the
 -- game once it is told for the first time, so they needn't be in the world. This never yields.
-function Running.look(self: Server, player: Player, view: string): boolean
+-- seen: how much of it they see, "all", "dimmed" or "none". Nobody looks at a battle of which they see none, but for one that they haven't seen yet: their
+-- client makes that one ready.
+function Running.look(self: Server, player: Player, view: string, seen: string?): boolean
 	checkPlayer("look", player)
 	if type(view) ~= "string" then
 		error("Rodustry: look takes the view as a text", 2)
+	elseif seen ~= nil and table.find(Views.HOW, seen) == nil then
+		error('Rodustry: look takes how much is seen as "all", "dimmed" or "none"', 2)
 	elseif self.views == nil then
 		error("Rodustry: look is for a server with the option backdrop", 2)
 	end
@@ -859,7 +857,12 @@ function Running.look(self: Server, player: Player, view: string): boolean
 	if place == nil then
 		return false
 	end
-	looksAt(self, player, place)
+	local none = seen == "none"
+	looksAt(self, player, if none and self.saw[player] == view then nil else place)
+	if not none then
+		self.saw[player] = view
+	end
+	player:SetAttribute(Views.SEEN, seen)
 	player:SetAttribute(Views.LOOK, view)
 	return true
 end

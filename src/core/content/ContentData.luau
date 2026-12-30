@@ -53,7 +53,7 @@ local ContentData = {}
 type Entry = { [string]: any }
 type Data = DataType.DataType
 
--- The data modules, required on first use: block's is 3 MB.
+-- The data modules, required on first use.
 local DATA: { [string]: () -> Data } = {
 	block = function()
 		return require("./data/block")
@@ -1221,6 +1221,7 @@ local function dataOf(typeName: string): Data
 	end
 	local data = get()
 	asked[typeName] = data
+	data.load(Threads.rest)
 	return data
 end
 
@@ -1417,31 +1418,6 @@ local STACKS: { [string]: boolean } = {
 	["mindustry.type.PayloadStack"] = true,
 }
 
--- What fill sets from one of the dump's tables, its markers ("$class") left out: the fields that hold plain values, and
--- by name, the dump's order, which "$same" paths count on, those that hold tables. Found once in a build: many of the dump's
--- tables are filled in more than once.
-type Fields = { plain: { string }, values: { any }, tables: { string } }
-local fieldsOf: { [any]: Fields } = {}
-local function fieldsIn(value: { [string]: any }): Fields
-	local found = fieldsOf[value]
-	if found == nil then
-		found = { plain = {}, values = {}, tables = {} }
-		for key, held in value do
-			if string.sub(key, 1, 1) == "$" then
-				continue
-			elseif type(held) == "table" then
-				table.insert(found.tables, key)
-			else
-				table.insert(found.plain, key)
-				table.insert(found.values, held)
-			end
-		end
-		table.sort(found.tables)
-		fieldsOf[value] = found
-	end
-	return found
-end
-
 local function resolveRef(ref: string): any
 	local typeName, name = string.match(ref, "^([^/#]+)/(.+)$")
 	if typeName ~= nil then
@@ -1486,16 +1462,31 @@ local GENERATOR_FIELDS: { [string]: { [string]: string } } = {
 local function fill(object: any, value: { [string]: any }, path: string, seen: { [string]: any })
 	seen[path] = object
 	local renamed = GENERATOR_FIELDS[value["$class"]]
-	local function held(key: string): string
-		return if renamed ~= nil and renamed[key] ~= nil then renamed[key] else key
+	-- The fields that hold plain values, but for the markers ("$class"), and then those that hold tables, by name: the dump's order, which "$same"
+	-- paths count on.
+	local tables: { string } = {}
+	for key, plain in value do
+		if type(plain) == "table" then
+			-- "$"
+			if string.byte(key) ~= 36 then
+				table.insert(tables, key)
+			end
+		elseif string.byte(key) ~= 36 then
+			object[if renamed ~= nil then renamed[key] or key else key] = plain
+		end
 	end
-	local found = fieldsIn(value)
-	local values = found.values
-	for i, key in found.plain do
-		object[held(key)] = values[i]
+	if #tables > 1 then
+		table.sort(tables)
 	end
-	for _, key in found.tables do
-		object[held(key)] = decode(value[key], object[held(key)], `{path}.{key}`, seen)
+	for _, key in tables do
+		local field, inner = if renamed ~= nil then renamed[key] or key else key, value[key]
+		-- Most are a reference, which has no place of its own.
+		local ref = inner["$ref"]
+		if ref ~= nil and not inner["$null"] then
+			object[field] = resolveRef(ref)
+		else
+			object[field] = decode(inner, object[field], `{path}.{key}`, seen)
+		end
 	end
 end
 
@@ -1552,9 +1543,38 @@ function ContentData.interp(value: any): any?
 	return if name ~= nil then Interp[name].new(value.power) else nil
 end
 
+-- An array, a list or a set: item i's path is path[i - 1], its Java index. Most hold numbers and strings, which have no use for theirs.
+local function decodeArray(value: any, current: any, path: string, seen: { [string]: any }): any
+	if isA(current, Seq) or isA(current, ObjectSet) then
+		seen[path] = current
+		current:clear()
+		for i, item in value do
+			current:add(if type(item) == "table" then decode(item, nil, `{path}[{i - 1}]`, seen) else item)
+		end
+		return current
+	end
+	local out: any = table.create(#value)
+	seen[path] = out
+	for i, item in value do
+		if type(item) ~= "table" then
+			out[i] = item
+			continue
+		end
+		out[i] = decode(item, nil, `{path}[{i - 1}]`, seen)
+		if out[i] == nil then
+			-- A Java array with a null in it: n tells how long it is, as table.pack's does.
+			out.n = #value
+		end
+	end
+	return out
+end
+
 decode = function(value: any, current: any, path: string, seen: { [string]: any }): any
 	if type(value) ~= "table" then
 		return value
+	elseif value[1] ~= nil then
+		-- None of the marked ones has items of its own.
+		return decodeArray(value, current, path, seen)
 	end
 	if value["$null"] then
 		return nil
@@ -1737,25 +1757,7 @@ decode = function(value: any, current: any, path: string, seen: { [string]: any 
 		fill(object, value, path, seen)
 		return object
 	end
-	-- An array, a list or a set: item i's path is path[i - 1], its Java index.
-	if isA(current, Seq) or isA(current, ObjectSet) then
-		seen[path] = current
-		current:clear()
-		for i, item in value do
-			current:add(decode(item, nil, `{path}[{i - 1}]`, seen))
-		end
-		return current
-	end
-	local out: any = table.create(#value)
-	seen[path] = out
-	for i, item in value do
-		out[i] = decode(item, nil, `{path}[{i - 1}]`, seen)
-		if out[i] == nil then
-			-- A Java array with a null in it: n tells how long it is, as table.pack's does.
-			out.n = #value
-		end
-	end
-	return out
+	return decodeArray(value, current, path, seen)
 end
 
 -- Sets every loaded entry's values from the dump. ContentLoader.createBaseContent calls it once every type is loaded.
@@ -1830,7 +1832,6 @@ function ContentData.release()
 		data.release()
 	end
 	table.clear(asked)
-	table.clear(fieldsOf)
 end
 
 -- The classes that make effects of their own, by the lambda that renders one, as the dump names it: the ones in

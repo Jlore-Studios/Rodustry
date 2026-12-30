@@ -20,7 +20,7 @@ export type Side = {
 	start: () -> (),
 }
 
-local LIGHT = { "CFrame", "Color3", "Enum", "Instance", "UDim2", "Vector2", "Vector3" }
+local LIGHT = { "CFrame", "Color3", "Enum", "Instance", "Rect", "UDim2", "Vector2", "Vector3" }
 
 -- `watch` sees each module of the game before anything else does. `tell` hears what Roblox is told. With `still`, the client's clock
 -- stands: how many frames it takes to load, and whether a long one has a break (Breaks), then isn't up to the machine's speed.

@@ -16,7 +16,6 @@ local Num = require("../java/Num")
 local Angles = require("../arc/math/Angles")
 local Events = require("../arc/Events")
 local EventType = require("../game/EventType")
-local Geometry = require("../arc/math/geom/Geometry")
 local Groups = require("../gen/Groups")
 local Idle = require("../entities/Idle")
 local Log = require("../arc/util/Log")
@@ -650,107 +649,127 @@ function World.loadMap(self: World, map: any, checkRules: any?)
 	end
 end
 
+-- Of a tile that isn't darkened.
+local NONE = 255
+
 -- Upstream asks each tile up to four times whether it's darkened, and each of its neighbors through the tiles. Here it is
 -- asked once, for nothing in here changes the answer, and a tile without darkness is done at once: it can't get less.
 function World.addDarkness(_self: World, tiles: any)
 	local radius = darkRadius()
 	local width, height = tiles.width, tiles.height
 	local n = width * height
+	-- Of a darkened tile what it has in the end, which is radius unless a tile that isn't darkened is near. NONE for the others.
 	local dark = buffer.create(n)
-	local writeBuffer = buffer.create(n)
-	local darkened = buffer.create(n)
-
-	local darkIterations: number = radius
+	buffer.fill(dark, 0, NONE)
 
 	local Block = (require :: any)("../world/Block")
-	-- The darkened tiles, which are all that the loops below change, and where each row's begin in the list.
+	-- The darkened tiles, which are all that the loops below change, and where each half row's begin in the list: a host can rest that often, for a
+	-- large map's rows are long.
 	local list: { number } = {}
-	local starts = table.create(height + 1, 1)
+	local halves, half = height * 2, math.ceil(width / 2)
+	local starts = table.create(halves + 1, 1)
 	-- Of a block that answers as Block does and without its tile: whether it is darkened. "ask" for the others.
 	local always: { [any]: boolean | "ask" } = {}
-	for i, tile in tiles.array do
-		if (i - 1) % width == 0 then
-			Threads.rest()
-			starts[(i - 1) // width + 1] = #list + 1
-		end
-		local is: any
-		if getmetatable(tile) == Tile then
-			local block = tile.blockField
-			is = always[block]
-			if is == nil then
-				is = if block.isDarkened ~= Block.isDarkened
-					then "ask"
-					elseif not block.solid then false
-					elseif not block:synthetic() and block.fillsTile then true
-					else "ask"
-				always[block] = is
-			end
-		else
-			is = "ask"
-		end
-		if is == "ask" then
-			is = tile:isDarkened()
-		end
-		if is then
-			buffer.writeu8(darkened, i - 1, 1)
-			buffer.writeu8(dark, i - 1, darkIterations)
-			table.insert(list, i - 1)
-		end
-	end
-	starts[height + 1] = #list + 1
-
-	for _ = 1, darkIterations do
-		for y = 0, height - 1 do
-			Threads.rest()
-			for at = starts[y + 1], starts[y + 2] - 1 do
-				local idx = list[at]
-				local x = idx - y * width
-				local own = buffer.readu8(dark, idx)
-				if
-					own > 0
-					and (
-						(x + 1 < width and buffer.readu8(dark, idx + 1) < own)
-						or (y + 1 < height and buffer.readu8(dark, idx + width) < own)
-						or (x > 0 and buffer.readu8(dark, idx - 1) < own)
-						or (y > 0 and buffer.readu8(dark, idx - width) < own)
-					)
-				then
-					own -= 1
-				end
-				buffer.writeu8(writeBuffer, idx, own)
-			end
-		end
-
-		buffer.copy(dark, 0, writeBuffer, 0, n)
-	end
-
-	for y = 0, height - 1 do
+	local array = tiles.array
+	for h = 0, halves - 1 do
 		Threads.rest()
-		for at = starts[y + 1], starts[y + 2] - 1 do
+		starts[h + 1] = #list + 1
+		local row = h // 2 * width
+		for idx = row + h % 2 * half, row + (if h % 2 == 0 then half else width) - 1 do
+			local tile = array[idx + 1]
+			local is: any
+			if getmetatable(tile) == Tile then
+				local block = tile.blockField
+				is = always[block]
+				if is == nil then
+					is = if block.isDarkened ~= Block.isDarkened
+						then "ask"
+						elseif not block.solid then false
+						elseif not block:synthetic() and block.fillsTile then true
+						else "ask"
+					always[block] = is
+				end
+			else
+				is = "ask"
+			end
+			if is == "ask" then
+				is = tile:isDarkened()
+			end
+			if is then
+				buffer.writeu8(dark, idx, radius)
+				table.insert(list, idx)
+			end
+		end
+	end
+	starts[halves + 1] = #list + 1
+
+	-- Upstream takes one from each tile that has more than one of its four neighbors, radius times over all of them. So one with a neighbor that
+	-- isn't darkened ends with 0, the ones next to those with 1, and what is radius + 1 steps in and deeper keeps radius.
+	local edge: { number } = {}
+	for h = 0, halves - 1 do
+		Threads.rest()
+		local first = h // 2 * width
+		local last = first + width - 1
+		for at = starts[h + 1], starts[h + 2] - 1 do
 			local idx = list[at]
-			local x = idx - y * width
-			local isDarkened = buffer.readu8(darkened, idx) ~= 0
-			local own = buffer.readu8(dark, idx)
-
-			local data = if isDarkened then own else nil
-
-			if own == radius then
-				local full = true
-				for _, p in Geometry.d4Field do
-					local px, py = p.x + x, p.y + y
-					if tiles:inInt(px, py) and not (isDarkened and buffer.readu8(dark, py * width + px) == 4) then
-						full = false
-						break
-					end
-				end
-
-				if full then
-					data = radius + 1
-				end
+			if
+				(idx < last and buffer.readu8(dark, idx + 1) == NONE)
+				or (idx > first and buffer.readu8(dark, idx - 1) == NONE)
+				or (idx + width < n and buffer.readu8(dark, idx + width) == NONE)
+				or (idx >= width and buffer.readu8(dark, idx - width) == NONE)
+			then
+				table.insert(edge, idx)
 			end
-			if data ~= nil then
-				Tile.shade(tiles:geti(idx), data)
+		end
+	end
+	for _, idx in edge do
+		buffer.writeu8(dark, idx, 0)
+	end
+	for steps = 1, radius - 1 do
+		local inner: { number } = {}
+		for i, idx in edge do
+			if i % 256 == 0 then
+				Threads.rest()
 			end
+			local x = idx % width
+			if x + 1 < width and buffer.readu8(dark, idx + 1) == radius then
+				buffer.writeu8(dark, idx + 1, steps)
+				table.insert(inner, idx + 1)
+			end
+			if x > 0 and buffer.readu8(dark, idx - 1) == radius then
+				buffer.writeu8(dark, idx - 1, steps)
+				table.insert(inner, idx - 1)
+			end
+			if idx + width < n and buffer.readu8(dark, idx + width) == radius then
+				buffer.writeu8(dark, idx + width, steps)
+				table.insert(inner, idx + width)
+			end
+			if idx >= width and buffer.readu8(dark, idx - width) == radius then
+				buffer.writeu8(dark, idx - width, steps)
+				table.insert(inner, idx - width)
+			end
+		end
+		edge = inner
+	end
+
+	for h = 0, halves - 1 do
+		Threads.rest()
+		local first = h // 2 * width
+		local last = first + width - 1
+		for at = starts[h + 1], starts[h + 2] - 1 do
+			local idx = list[at]
+			local data = buffer.readu8(dark, idx)
+			-- 4 is upstream's, whatever the radius is.
+			if
+				data == radius
+				and (idx == last or buffer.readu8(dark, idx + 1) == 4)
+				and (idx == first or buffer.readu8(dark, idx - 1) == 4)
+				and (idx + width >= n or buffer.readu8(dark, idx + width) == 4)
+				and (idx < width or buffer.readu8(dark, idx - width) == 4)
+			then
+				data = radius + 1
+			end
+			Tile.shade(array[idx + 1], data)
 		end
 	end
 end

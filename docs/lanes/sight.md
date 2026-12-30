@@ -26,6 +26,7 @@ the server have it, doesn't do it: `roblox/client/init.client.luau` turns it on 
 | A crowd's bodies are cells of a sheet (`Bodies`) | `view.bodies = nil`, or `Bodies`'s `MANY` |
 | Effects are cells of a sheet, by kind and age (`Bursts`) | `view.bursts = nil` |
 | A puddle is one sprite in place of four circles (`Spills`) | `Spills.on = false` |
+| A bullet's back and front are one sprite (`Bolts`) | `Bolts.on = false` |
 | The lasers between power nodes are kept (`Lasers`) | `list.lasers = nil`, as `list.board` |
 | Entities out of view aren't asked to draw (`Reach`) | `DrawList.sees = nil` (default) |
 | The groups of units draw by kind, for the pictures (`Pictures.group`) | `Renderer.drawGroup = nil` (default) |
