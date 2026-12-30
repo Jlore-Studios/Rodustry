@@ -13,6 +13,7 @@ local Fx = require("../../src/core/content/Fx") :: any
 local Groups = require("../../src/core/gen/Groups") :: any
 local Group = require("../../src/core/arc/scene/Group") :: any
 local Image = require("../../src/core/arc/scene/ui/Image") :: any
+local guis = require("./guis") :: any
 local ingame = require("./ingame")
 local keep = require("../keep")
 local Obj = require("../../src/core/java/Obj")
@@ -258,6 +259,129 @@ return keep({ Core, FarUnits, FileSystem, Renderer, Time, UI, Vars }, {
 		shown.frame(1)
 		assert.equal(drawn, 1)
 	end),
+
+	["the tree of the research moves as one, and looks as if each of its nodes had moved"] = ingame(
+		function(shown: clients.Shown)
+			local Panes = require("../../src/view/Panes") :: any
+			local width, height = Core.graphics:getWidth(), Core.graphics:getHeight()
+			-- What is seen, with where that is on the whole, and what lies in the frame that moves, by itself.
+			local function look(): ({ string }, { string }, any)
+				local lines, within, moves = {}, {}, nil :: any
+				-- The small map's units have a frame of their own too.
+				local pane = Core.scene.panes:find(Vars.ui.research)
+				local own = if pane ~= nil and pane.view ~= nil then pane.view.backend.gui else nil
+				local function gather(parent: any, x: number, y: number, depth: number, moved: boolean)
+					for _, object in parent:GetChildren() do
+						if not object.Visible then
+							continue
+						end
+						local at = object.Position
+						if object.Name == "Layer" then
+							local moving = depth > 0 and parent.gui == own
+							moves = if moving then object else moves
+							gather(object, x + at.X.Offset, y + at.Y.Offset, depth + 1, moving)
+							continue
+						end
+						local left, top, size = x + at.X.Offset, height + y + at.Y.Offset, object.Size
+						-- Lune has no value for a property that wasn't set.
+						local _, text = pcall(function(): any
+							return if object.ClassName == "TextLabel" then object.Text else object.Image
+						end)
+						text = if type(text) == "string" then text else ""
+						if moved then
+							table.insert(within, `{object.Position} {size} {text}`)
+						end
+						if
+							left < width
+							and top < height
+							and left + size.X.Offset > 0
+							and top + size.Y.Offset > 0
+							and at.Y.Scale == 1
+						then
+							table.insert(lines, `{object.ClassName} {left} {top} {size} {text}`)
+						end
+					end
+				end
+				gather(guis.of(shown.player.parent), 0, 0, 0, false)
+				table.sort(lines)
+				return lines, within, moves
+			end
+			local dialog = Vars.ui.research
+			local view = dialog.view
+			local root = dialog.root.node
+			root:each(function(node: any)
+				node.content:unlock()
+			end)
+			dialog:show()
+			-- What tells of the unlocked is gone by then.
+			shown.frame(400)
+			-- The same twice: as one, and each node by itself.
+			local function both(name: string)
+				shown.frame(4)
+				local one, within = look()
+				assert.truthy(#within > 20, `{name}: {#within} of the tree`)
+				Panes.SLIDES = false
+				Core.scene.panes:forget()
+				shown.frame(4)
+				local each, none = look()
+				Panes.SLIDES = true
+				Core.scene.panes:forget()
+				shown.frame(4)
+				assert.equal(#none, 0)
+				assert.equal(pictures.differs(one, each), {}, name)
+			end
+			both("at first")
+			local _, before, moves = look()
+			local x = moves.Position.X.Offset
+			view.panX += 40
+			view.panY += 24
+			shown.frame(4)
+			-- More of it is there from the first time on.
+			_, before, moves = look()
+			assert.equal(moves.Position.X.Offset, x + 40)
+			for _ = 1, 10 do
+				view.panX += 6
+				view.panY -= 4
+				shown.frame(1)
+			end
+			shown.frame(3)
+			local _, after, moved = look()
+			assert.equal(moved.Position.X.Offset, x + 100)
+			assert.equal(after, before)
+			both("a little way")
+			view.panX -= 700
+			view.panY += 300
+			both("far")
+			view:setScale(0.5)
+			both("small")
+			view.panX += 200
+			both("small and moved")
+			view:setScale(1)
+			for _, button in view.children do
+				view.hoverNode = if button.userObject == root then button else view.hoverNode
+			end
+			view:rebuild()
+			view.panX, view.panY = 0, -100
+			both("with details")
+			-- What lies over the tree in the dialog lies over the frame.
+			_, _, moves = look()
+			local over = 0
+			for _, object in moves.Parent:GetChildren() do
+				if object.ClassName == "TextLabel" and object.Visible then
+					over += 1
+					assert.truthy(object.ZIndex > moves.ZIndex)
+				end
+			end
+			assert.truthy(over > 10, "the buttons' texts")
+			dialog:hide()
+			shown.frame(30)
+			-- Its layer may be another dialog's now.
+			Vars.ui.settings:show()
+			shown.frame(30)
+			local _, left = look()
+			assert.equal(#left, 0)
+		end
+	),
 
 	["the database shows the same with all of its icons acted and drawn"] = ingame(function(shown: clients.Shown)
 		local database = Vars.ui.database
