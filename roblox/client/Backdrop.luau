@@ -10,6 +10,7 @@
 --   local backdrop = Backdrop.new(player, said.views, sheet, said.music)
 --   backdrop:prepare()                        once the settings are there
 --   backdrop:quiet(Vars.control.sound)        once the game's modules are there
+--   backdrop:plain(Vars.content:blocks())     the same
 --   backdrop:update(seconds)                  before each of the game's frames is drawn
 --   if backdrop:rests(whole) then             as each of the game's frames begins: whether it has nothing to do, for nobody sees the world. whole:
 --                                             whether what is looked at was drawn, all of it (Stage.whole)
@@ -21,6 +22,10 @@
 -- is drawn or worked out, and nothing of it is on the screen (Launcher), but it is all there and back in the frame in which that ends. Behind one
 -- that dims it, "dimmed", it is drawn every DIMMED ticks and stands between, and the game has a frame in three of the screen's. Both begin once what
 -- is looked at has been drawn as a whole, so that is made ready behind any page.
+--
+-- A world that is only looked at does without what nobody misses there. It is drawn every DRAWN ticks, and what goes, glides on in every frame between
+-- (Stage.between). Of effects that lie on each other there is one, as on a client that is half late (Load.least, LATE). No building has the corner that
+-- says whose it is, which is for who plays. And a turret that is out of the view isn't kept awake to be heard (Horizon.EARSHOT). init.client sets these.
 --
 -- What it needs of the game it requires as late as it can: the game takes seconds to load, and the place's menu is already in use.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -41,6 +46,10 @@ Backdrop.COMES, Backdrop.SETTLES = 60, 8
 Backdrop.FADES = 0.35
 -- After how many ticks a world that is dimmed is drawn again.
 Backdrop.DIMMED = 15
+-- And one that is seen: 15 times a second, where play has 30.
+Backdrop.DRAWN = 4
+-- What part of a late client's sparing it has at the least (Load).
+Backdrop.LATE = 0.5
 
 -- The settings that a menu's picture has: no sound, no shaking, and nothing that is there to help a player.
 local SETTINGS: { [string]: any } = {
@@ -140,6 +149,13 @@ end
 function Backdrop.quiet(_self: Backdrop, sound: any)
 	sound.updateLoops = function() end
 	sound.addAmbientSource = function() end
+end
+
+-- No building says whose it is by its corner. blocks: all there are, a Seq.
+function Backdrop.plain(_self: Backdrop, blocks: any)
+	for i = 0, blocks.size - 1 do
+		blocks:get(i).drawTeamOverlay = false
+	end
 end
 
 local function clears(self: Backdrop, clear: number)

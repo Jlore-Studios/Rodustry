@@ -6,12 +6,15 @@
 local assert = require("../assert")
 local clients = require("./clients")
 local Core = require("../../src/core/arc/Core") :: any
+local DrawList = require("../../src/view/DrawList") :: any
 local FileSystem = require("../../src/core/java/FileSystem") :: any
 local Fx = require("../../src/core/content/Fx") :: any
 local Groups = require("../../src/core/gen/Groups") :: any
+local Horizon = require("../../src/view/Horizon") :: any
 local host = require("./host")
 local hosted = require("./hosted")
 local keep = require("../keep")
+local Load = require("../../src/view/Load") :: any
 local messaging = require("./messaging")
 local roblox: any = require("@lune/roblox")
 local rounds = require("../../roblox/server/Rounds")
@@ -457,7 +460,7 @@ return keep({ Core, Vars, FileSystem.current }, {
 				shown.frame(frames)
 				return { pictures, ticks }
 			end
-			assert.equal(counts(60), { 30, 60 })
+			assert.equal(counts(60), { 15, 60 })
 			me:SetAttribute("RodustrySeen", "dimmed")
 			Vars.state:set(State.playing)
 			shown.frame(30)
@@ -469,8 +472,50 @@ return keep({ Core, Vars, FileSystem.current }, {
 			assert.near(Vars.state.tick - tick, 60, 3.01)
 			me:SetAttribute("RodustrySeen", "all")
 			assert.equal(counts(1), { 1, 1 })
-			assert.equal(counts(60), { 30, 60 })
+			assert.equal(counts(60), { 15, 60 })
 			WorldView.show = show
+		end)
+	end,
+
+	["a world that is only looked at is drawn every four ticks and glides between, and has nothing that is for who plays"] = function()
+		local by = serve()
+		behind(function(shown, _look, _clear)
+			local player = shown.player
+			local WorldView = player.world.load("roblox/client/render/WorldView")
+			local pictures, corners, glided = 0, 0, 0
+			local show, glide = WorldView.show, WorldView.glide
+			WorldView.show = function(self: any, list: any, ...: any): any
+				pictures += 1
+				for i = 0, list.count - 1 do
+					local source = if list:kind(i) == DrawList.SPRITE then list:source(i) else nil
+					corners += if source ~= nil and source.name == "block-border" then 1 else 0
+				end
+				return show(self, list, ...)
+			end
+			WorldView.glide = function(...: any)
+				glided += 1
+				glide(...)
+			end
+			shown.load()
+			shown.frame(30)
+			for _, fired in by do
+				serving.fire(player, fired)
+				shown.frame(1)
+			end
+			shown.frame(90)
+			pictures, corners, glided = 0, 0, 0
+			local others = 0
+			for _, build in Groups.build do
+				others += if build.team ~= Vars.player.team then 1 else 0
+			end
+			assert.truthy(others > 0, "there are buildings of somebody else's")
+			shown.frame(60)
+			assert.equal({ pictures, corners } :: any, { 15, 0 } :: any)
+			assert.truthy(glided >= 45, `{glided} frames glided`)
+			-- A client in play that is as fast has none of it.
+			assert.equal(Load.level, 0.5)
+			assert.equal(Horizon.EARSHOT, 0)
+			WorldView.show, WorldView.glide = show, glide
 		end)
 	end,
 

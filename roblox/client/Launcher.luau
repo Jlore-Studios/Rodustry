@@ -467,6 +467,7 @@ local function start(self: Launcher)
 	MapObjectives.drawText = Signs.draw
 	if self.backdrop ~= nil then
 		self.backdrop:quiet(Vars.control.sound)
+		self.backdrop:plain(Vars.content:blocks())
 	end
 	self.place:prepare()
 	self.later:install(function(pictured: () -> ())

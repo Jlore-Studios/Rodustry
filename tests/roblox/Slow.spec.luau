@@ -303,6 +303,29 @@ return keep({ Core, Vars }, {
 		end)
 	end,
 
+	["a host whose world is only looked at says how long it waits at the least, and how much is spared"] = function()
+		local Slow, run = setup()
+		Vars.control, Vars.player = nil, nil
+		Vars.net = {
+			client = function(): boolean
+				return true
+			end,
+		}
+		loads(function()
+			Slow.least, Load.least = 4, 0.5
+			CrowdUnits.many(0)
+			Load.frame(1 / 60, 1 / 60)
+			assert.equal({ Load.level, Slow.waits() }, { 0.5, 4 })
+			-- A late one waits as long as ever.
+			assert.equal({ run(20, 0.8, 20), Slow.waits() }, { "12", 13 } :: { any })
+			for _ = 1, 60 * Load.UP do
+				Load.frame(1 / 20, 1 / 20)
+			end
+			assert.equal(Load.level, 1)
+		end)
+		Load.least = 0
+	end,
+
 	["who drags something is to see it at once, and who shoots isn't dragging"] = function()
 		local Slow = setup()
 		Vars.control, Vars.player = nil, nil
