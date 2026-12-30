@@ -3414,8 +3414,16 @@ local function showHerd(
 		herd:begin(self.frame, pixels)
 	end
 	local waits
-	self.left, waits =
-		herd:show(file, list, levelsFor(self):over(Herd.TALL, file.z), left, bottom, right, top, self.left)
+	self.left, waits = herd:show(
+		file,
+		list,
+		levelsFor(self):over(if file.flat then 1 else Herd.TALL, file.z),
+		left,
+		bottom,
+		right,
+		top,
+		self.left
+	)
 	self.pending = self.pending or waits
 end
 

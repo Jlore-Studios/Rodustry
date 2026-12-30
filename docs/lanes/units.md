@@ -188,6 +188,65 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
   once left its world's listeners behind and broke specs that shared its process, in CI only. The runner now names one
   that does.
 
+## A large fight on the screen
+
+What a frame costs Roblox grows with the sprites that stand, so that is what is counted. `STANDS=1` with `FRAME=1` says whose they are, and
+how many of each a frame moves, gives another image part or color, or another size (`tools/frame/stands.luau`). `tools/crowds/apart.txt` is a
+crowd around the player on a client that is late (`LATE=1`: all rough ways on) or exact (`LATE=0`):
+
+```sh
+STANDS=1 LATE=1 UNITS=300 ROOM=10 FRAME=1 FPS=20 MODE=crowd WINDOW=911x416 sh tools/play/run.sh tools/crowds/apart.txt
+```
+
+At 300 units, late, 1,211 sprites stood: 291 of units, 93 of bullets, 260 of effects, 241 of puddles, 74 marks around the player for enemies that
+are out of view, 50 scorches and wrecks, 183 of buildings.
+
+- **A puddle is one sprite** (`src/view/Spills.luau`), not four circles. All puddles of a liquid have the same shape, so it is painted once,
+  and each keeps its sprite for as long as it is seen. One run each, before and after:
+
+| Units | Sprites that stand | Of puddles | Moved a frame | Another size a frame |
+|---|---|---|---|---|
+| 100 | 624 to 558 | 89 to 23 | 222 to 203 | 59 to 41 |
+| 300 | 1,211 to 1,107 | 241 to 62 | 501 to 413 | 147 to 75 |
+| 600 | 1,775 to 1,342 | 573 to 146 | 651 to 511 | 231 to 98 |
+
+The units in view differ a little from run to run (114 and 121 at 300), so only the puddles' own column is the change's alone: a quarter.
+
+- **In the fog of war enemies are a crowd too** (`Pictures.join`), as without it: each is asked whether the player's team sees it. Before, every one
+  drew itself.
+- **The fog itself**: `FogControl` puts the circles of all units together row by row before it sets any bit, and `FogRenderer` draws the dynamic fog
+  only for the pictures in which its image is made anew, every sixth (`FogRenderer.stands`, which `Stage` sets).
+- **The marks around the player** are 4 degrees apart and not 2 while the client is late (`Stage.MARKS_LATE`, from `Stage.LATE` on): at 300 units 57 in
+  place of 78, at 600 70 in place of 112.
+
+- **A bullet is one sprite** (`src/view/Bolts.luau`), not its back and its front. Neither color changes as it flies, so each type's two are painted into
+  one image, which has every pixel they had. It is so whatever the load, and for the player's own bullets too. A type whose two sprites have different
+  sizes in pixels keeps both (`mine-bullet` on `large-bomb-back` is one). `BOLTS=0` leaves it out of the scene, to compare:
+
+| | Bullets' sprites | moved a frame | another color | another size |
+|---|---|---|---|---|
+| 300 units | 90 to 56 | 66 to 40 | 11 to 3 | 18 to 9 |
+| 400 on tower defense lanes, 93 in view | 20 to 11 | 12 to 6 | 0 | 4 to 2 |
+
+- **With no unit in sight** (a new world, a core and the player's unit, `FPS=60`) our script takes 1.7 ms a frame here with the profile's clock on: the
+  interface 0.7, the world's picture 0.4, the game's update 0.25, the input 0.2. It is spread over a hundred small things, of which the largest, a
+  quad's place on the screen, has 0.17. There is nothing there to take away at once.
+
+The same fight of 300 with `SKY` (`tools/crowds/apart.txt`). The scene is the same from run to run, so the counts are too:
+
+| | nothing | rain | sandstorm | night, 100 lamps | fog, before | fog, now |
+|---|---|---|---|---|---|---|
+| Sprites that stand | 1,107 | 1,163 | 1,068 | 1,116 | 1,070 | 963 |
+| Of units | 338 | 312 | 313 | 327 | 417 | 324 |
+| Moved a frame | 432 | 439 | 486 | 469 | 452 | 365 |
+| Commands of the world | 359 | 408 | 384 | 617 | 1,072 | 522 |
+| ms a frame here, one run | 24.0 | 26.3 | 25.3 | 27.5 | 32.8 | 27.0 |
+
+Rain, a sandstorm and the night cost little on top. In rain it is `Fx.wet`, 70 sprites for units that are wet.
+
+**What is left at 300 units**, late, of 1,052 sprites: units 338 (some 60 of them hit flashes and engines' glows), effects 289 (`melting`, `burning` and
+`ripple` are nearly half of them), buildings 184, puddles 62, bullets 56, marks 57, scorches and wrecks 50.
+
 ## Next
 
 The lane's row in LANES.md and the seven fragments of `mindustry/ui/fragments` are ported, and nothing of the lane's is

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/bullet/BasicBulletType.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: the constructors are one.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: the constructors are one; a host can have both sprites of a bullet in one (joined).
 
 -- An extended BulletType for most ammo-based bullets shot from turrets and units. Draws 1-2 sprites that can spin
 -- or shrink.
@@ -23,6 +23,9 @@ local BasicBulletType = setmetatable({}, BulletType)
 BasicBulletType.__index = BasicBulletType
 
 export type BasicBulletType = any
+
+-- For a host that has a bullet's back and its front in one image, in their colors (src/view/Bolts): the region of that, or nil while there is none.
+BasicBulletType.joined = nil :: ((kind: any) -> any)?
 
 -- BasicBulletType(speed, damage, bulletSprite), BasicBulletType(speed, damage) and BasicBulletType(), for mods.
 function BasicBulletType.construct(self: BasicBulletType, speed: number?, damage: number?, sprite: string?)
@@ -82,6 +85,17 @@ function BasicBulletType.drawSized(self: BasicBulletType, b: any, fullWidth: num
 	local mix = Tmp.c1:set(self.mixColorFrom):lerp(self.mixColorTo, b:fin())
 
 	Draw.mixcol(mix, mix.a)
+
+	local joined = BasicBulletType.joined
+	if joined ~= nil and self.backRegion:found() then
+		local both = joined(self)
+		if both ~= nil then
+			Draw.color()
+			Draw.rect(both, b.x, b.y, width, height, b:rotation() + offset)
+			Draw.reset()
+			return
+		end
+	end
 
 	if self.backRegion:found() then
 		Draw.color(self.backColor)

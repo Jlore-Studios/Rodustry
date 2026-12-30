@@ -17,6 +17,7 @@ local EventType = require("../../../src/core/game/EventType") :: any
 local Events = require("../../../src/core/arc/Events")
 local FogControl = require("../../../src/core/game/FogControl") :: any
 local Groups = require("../../../src/core/gen/Groups") :: any
+local Rand: any = require("../../../src/core/arc/math/Rand")
 local Team = require("../../../src/core/game/Team")
 local Time = require("../../../src/core/arc/util/Time")
 local Vars = require("../../../src/core/Vars") :: any
@@ -339,6 +340,56 @@ return pathworlds.tests({
 			local bits = Bits.new(case[1] * case[2])
 			FogControl.circle(bits, case[3], case[4], case[5])
 			assert.equal(runs(bits, case[1] * case[2]), case[6], tostring(i))
+		end
+	end,
+
+	["a crowd sees what each circle by itself would, and few bits are set for it"] = function()
+		local fog, rand = FogControl.new(), Rand.new(9)
+		local width, height = 130, 90
+		local bytes = ByteArrayOutputStream.new()
+		local out = DataOutputStream.new(bytes)
+		out:writeByte(0)
+		out:writeShort(width)
+		out:writeShort(height)
+		fog:read(DataInputStream.new(ByteArrayInputStream.new(bytes:toByteArray())))
+		local set = Bits.set
+		for round = 1, 60 do
+			local want = {}
+			for id = 1, 2 do
+				fog.fogField[id + 1] = FogControl.FogData.new()
+				want[id] = Bits.new(width * height)
+				-- What was there before is gone.
+				fog.fogField[id + 1].write:set(rand:random(0, 100) // 1, width * height)
+			end
+			-- Close together, or all over the map and its edges.
+			local wide = if round % 2 == 0 then 12 else 70
+			local widest = if round % 3 == 0 then 4 else 24
+			for id = 1, 2 do
+				for _ = 1, 60 do
+					local x = math.clamp(65 + rand:range(wide) // 1, 0, width - 1)
+					local y = math.clamp(45 + rand:range(wide) // 1, 0, height - 1)
+					local radius = rand:random(0, widest) // 1
+					fog.dynamicEvents:add(FogControl.FogEvent.get(x, y, radius, id))
+					if radius > 0 then
+						FogControl.circle(want[id], x, y, radius + 1)
+					end
+				end
+			end
+			local sets = 0
+			function Bits.set(...: any)
+				sets += 1
+				set(...)
+			end
+			local ok, fault = pcall(fog.updateDynamic, fog, Bits.new(256))
+			Bits.set = set
+			assert.truthy(ok, tostring(fault))
+			for id = 1, 2 do
+				assert.equal(runs(fog.fogField[id + 1].read, width * height), runs(want[id], width * height), `{round}`)
+			end
+			if wide == 12 and widest == 24 then
+				-- One for each row and team, or a few more. Circle by circle it was 4,491.
+				assert.truthy(sets < 2 * height + 40, `{sets} calls`)
+			end
 		end
 	end,
 })

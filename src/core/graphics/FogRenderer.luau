@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/graphics/FogRenderer.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: an event is two halves of a long, and a left team's isn't drawn.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: an event is two halves of a long, and a left team's isn't drawn. A host can say that the dynamic fog stays as it was drawn last (stands).
 
 -- Highly experimental fog-of-war renderer.
 --
@@ -36,6 +36,9 @@ local tilesize = Vars.tilesize
 
 local FogRenderer = {}
 FogRenderer.__index = FogRenderer
+
+-- Whether a buffer stays as it was drawn last, for a host that doesn't show each drawing of it: then drawFog leaves the dynamic one as it is.
+FogRenderer.stands = nil :: ((frameBuffer: any) -> boolean)?
 
 export type FogRenderer = typeof(setmetatable(
 	{} :: {
@@ -204,7 +207,8 @@ function FogRenderer.drawFog(self: FogRenderer)
 	local width, height = staticFog:getWidth(), staticFog:getHeight()
 
 	-- draw dynamic fog every frame
-	do
+	local stands = FogRenderer.stands
+	if stands == nil or not stands(dynamicFog) then
 		Draw.proj(0, 0, width * tilesize, height * tilesize)
 		dynamicFog:begin(Color.black)
 		ScissorStack.push(self.rect:set(1, 1, width - 2, height - 2))

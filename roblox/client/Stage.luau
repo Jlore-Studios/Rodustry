@@ -43,6 +43,12 @@ local Board = require(rodustry:WaitForChild("view"):WaitForChild("Board")) :: an
 local Turrets = require(rodustry:WaitForChild("view"):WaitForChild("Turrets")) :: any
 local Pictures = require(rodustry:WaitForChild("view"):WaitForChild("Pictures")) :: any
 local Lasers = require(rodustry:WaitForChild("view"):WaitForChild("Lasers")) :: any
+local BasicBulletType = require(
+	rodustry:WaitForChild("core"):WaitForChild("entities"):WaitForChild("bullet"):WaitForChild("BasicBulletType")
+) :: any
+local FogRenderer = require(rodustry:WaitForChild("core"):WaitForChild("graphics"):WaitForChild("FogRenderer")) :: any
+local OverlayRenderer =
+	require(rodustry:WaitForChild("core"):WaitForChild("graphics"):WaitForChild("OverlayRenderer")) :: any
 local Load = require(rodustry:WaitForChild("view"):WaitForChild("Load")) :: any
 local Space = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitForChild("Space")) :: any
 local Reach = require(rodustry:WaitForChild("view"):WaitForChild("Reach")) :: any
@@ -63,6 +69,9 @@ Stage.FILES = true
 -- From which load on (src/view/Load) a client counts as late for its turrets (Turrets.late) though its frames don't hold more time (Longer) yet, or just
 -- now: that comes and goes. math.huge: only while they do. It can change while the game runs.
 Stage.LATE = 0.5
+-- How many degrees apart the marks around the player are that point at enemies out of view (OverlayRenderer.apart), and those of a client that is as
+-- late. A mark is four wide where it stands, so then none lies on another.
+Stage.MARKS, Stage.MARKS_LATE = 2, 4
 
 -- How the world was drawn: by which renderer and of which world, where the camera was and how large its view, and how far
 -- outside that it was drawn too, which is how far the camera may go before it is drawn again.
@@ -78,6 +87,10 @@ export type Stage = typeof(setmetatable(
 		view: WorldView.WorldView?,
 		-- What is drawn into buffers, there and in the interface (Screen.new).
 		images: any,
+		-- FogRenderer.stands for them.
+		fogs: (frameBuffer: any) -> boolean,
+		-- BasicBulletType.joined for the view.
+		bolts: (kind: any) -> any,
 		parent: Instance,
 		-- Pixels to a world unit: upstream's renderer scale.
 		scale: number,
@@ -158,6 +171,8 @@ function Stage.new(camera: Camera, parent: Instance): Stage
 		sprites = nil :: SpriteFrame.SpriteFrame?,
 		view = nil :: WorldView.WorldView?,
 		images = WorldView.pictures(assets),
+		fogs = nil :: any,
+		bolts = nil :: any,
 		parent = parent,
 		scale = 4,
 		heard = nil :: any,
@@ -195,6 +210,14 @@ function Stage.new(camera: Camera, parent: Instance): Stage
 		end
 		return if entity == Vars.player then self.playerAhead else nil
 	end)
+	-- The fog's image is made anew in every sixth picture, so in the others nobody draws what goes into it.
+	self.fogs = function(frameBuffer: any): boolean
+		return self.images:stands(frameBuffer)
+	end
+	self.bolts = function(kind: any): any
+		local view = self.view
+		return if view ~= nil then view.bolts:of(kind) else nil
+	end
 	return setmetatable(self, Stage) :: any
 end
 
@@ -372,6 +395,9 @@ local function draw(self: Stage, renderer: any)
 	end
 	self.list.pictures.wholes = wholes
 	self.list.bursts = if self.view ~= nil then self.view.bursts else nil
+	self.list.spills = if self.view ~= nil then self.view.spills else nil
+	FogRenderer.stands = self.fogs
+	BasicBulletType.joined = self.bolts
 	self.list.lasers = self.list.lasers or Lasers.new()
 	self.list.filed = Stage.FILES
 	-- What changes as it is drawn changes by what went by since it was.
@@ -456,6 +482,7 @@ function Stage.between(self: Stage, seconds: number, at: number)
 		Longer.frame(apart)
 		Ease.frame(seconds, typical, apart)
 		Turrets.late = Longer.longest() == Longer.LONGEST or Load.level >= Stage.LATE
+		OverlayRenderer.apart = if Load.level >= Stage.LATE then Stage.MARKS_LATE else Stage.MARKS
 		if pace ~= nil and pace.longest ~= nil then
 			pace.longest = Longer.longest()
 		end
@@ -572,6 +599,7 @@ function Stage.game(self: Stage)
 		self.stands, self.behind = false, 0
 		self.x, self.y = camera.position.x, camera.position.y
 		list.board, list.pictures, list.bursts, list.lasers, list.filed = nil, nil, nil, nil, false
+		list.spills, BasicBulletType.joined = nil, nil
 		renderer:update()
 	else
 		function renderer.draw(own: any)
