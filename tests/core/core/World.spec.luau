@@ -16,6 +16,7 @@ local Mathf = require("../../../src/core/arc/math/Mathf")
 local Noise = require("../../../src/core/arc/util/noise/Noise")
 local Num = require("../../../src/core/java/Num")
 local Point2 = require("../../../src/core/arc/math/geom/Point2")
+local Rand = require("../../../src/core/arc/math/Rand")
 local Rect = require("../../../src/core/arc/math/geom/Rect")
 local Vars = require("../../../src/core/Vars")
 local Vec2 = require("../../../src/core/arc/math/geom/Vec2")
@@ -217,6 +218,65 @@ return keep({}, {
 		world:addDarkness(world.tiles)
 		for _, tile in world.tiles do
 			assert.equal(tile.data, 5)
+		end
+	end,
+
+	["addDarkness is what upstream's four passes give, and asks the grid for nothing"] = function()
+		local rand = Rand.new(0, 7)
+		for _, open in { 0.01, 0.05, 0.3, 0.9 } do
+			local size = 23
+			local world = darkWorld(size, nil, nil)
+			local solid, free = fakeWall(true), fakeWall(false)
+			local walls: { boolean } = {}
+			for i, tile in world.tiles.array do
+				walls[i] = rand:random(1) > open
+				tile.blockField = if walls[i] then solid else free
+			end
+			-- World.addDarkness as Java has it, over a list of numbers.
+			local dark: { number } = {}
+			for i, wall in walls do
+				dark[i] = if wall then 4 else 0
+			end
+			local function around(i: number, is: (other: number) -> boolean): boolean
+				local x, y = (i - 1) % size, (i - 1) // size
+				return (x + 1 < size and is(i + 1))
+					or (x > 0 and is(i - 1))
+					or (y + 1 < size and is(i + size))
+					or (y > 0 and is(i - size))
+			end
+			for _ = 1, 4 do
+				local before = table.clone(dark)
+				for i, own in before do
+					local less = around(i, function(other: number): boolean
+						return before[other] < own
+					end)
+					dark[i] = own - if less then 1 else 0
+				end
+			end
+			local asked = 0
+			local tiles = world.tiles
+			for _, name in { "inInt", "geti", "get" } do
+				local method = tiles[name]
+				tiles[name] = function(...: any): any
+					asked += 1
+					return method(...)
+				end
+			end
+			withDarkRadius(function()
+				world:addDarkness(tiles)
+			end)
+			assert.equal(asked, 0)
+			for i, tile in tiles.array do
+				local want = dark[i]
+				if
+					want == 4 and not around(i, function(other: number): boolean
+						return dark[other] ~= 4
+					end)
+				then
+					want = 5
+				end
+				assert.equal(tile.data, want, `{open}: tile {i - 1}`)
+			end
 		end
 	end,
 

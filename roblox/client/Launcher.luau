@@ -238,7 +238,13 @@ local function planets(place: any)
 	local waiting, loaded = {}, 0
 	for _, planet in Vars.content:planets() do
 		if planet.unmade then
-			table.insert(waiting, planet)
+			table.insert(waiting, function()
+				planet:loadMeshes()
+			end)
+		elseif planet.mesh ~= nil and planet.mesh.unmade ~= nil then
+			table.insert(waiting, function()
+				planet.mesh:make()
+			end)
 		end
 	end
 	Events.on(EventType.WorldLoadEvent, function()
@@ -248,9 +254,9 @@ local function planets(place: any)
 		if #waiting == 0 then
 			return
 		elseif inMenu(place) or (Vars.state:isCampaign() and Time.globalTime - loaded > CALM) then
-			local planet = table.remove(waiting, 1) :: any
+			local make = table.remove(waiting, 1) :: any
 			Threads.beside(function()
-				planet:loadMeshes()
+				make()
 				Core.app:post(next_)
 			end)
 		else

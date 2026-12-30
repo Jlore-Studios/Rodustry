@@ -81,6 +81,7 @@ local FloorRenderer = require(core:WaitForChild("graphics"):WaitForChild("FloorR
 local MobileInput = require(core:WaitForChild("input"):WaitForChild("MobileInput")) :: any
 local MinimapRenderer = require(core:WaitForChild("graphics"):WaitForChild("MinimapRenderer")) :: any
 local Events = require(core:WaitForChild("arc"):WaitForChild("Events")) :: any
+local SunMesh = require(core:WaitForChild("graphics"):WaitForChild("g3d"):WaitForChild("SunMesh")) :: any
 local Weather = require(core:WaitForChild("type"):WaitForChild("Weather")) :: any
 local EventType = require(core:WaitForChild("game"):WaitForChild("EventType")) :: any
 local Effect = require(core:WaitForChild("entities"):WaitForChild("Effect")) :: any
@@ -231,6 +232,7 @@ Teams.COUNT = 25
 UnitSteps.RANKS = 30
 -- A world is there before all of its floor and of its small map are, and the game before the planets.
 FloorRenderer.dynamic, MinimapRenderer.later, Planet.later, EffectsDialog.later = true, true, true, true
+SunMesh.later = true
 -- What is unlocked in a game that is played needs no tree of all there is until somebody looks at it.
 ResearchDialog.rests = true
 -- Its darkness and its fog, where a large part of them changes at once, come in as many frames as they need.
