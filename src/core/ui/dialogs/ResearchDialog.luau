@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/dialogs/ResearchDialog.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: checkNodes shows the items once, not once a node; the campaign can be the player's own on a server (OwnedCampaign); on a low screen the tree begins in view, and a node's details stay there (isLow); a branch of blocks that a server has nowhere isn't shown (TechNode.isNowhere).
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: checkNodes shows the items once, not once a node; the campaign can be the player's own on a server (OwnedCampaign); on a low screen the tree begins in view, and a node's details stay there (isLow); a branch of blocks that a server has nowhere isn't shown (TechNode.isNowhere); it can be opened at some content (showAt).
 
 -- The tech tree: what's researched, what can be, and what it costs, paid from every sector's core.
 --
@@ -622,6 +622,25 @@ function View.new(dialog: ResearchDialog): any
 	return self
 end
 
+-- Moves the tree until a node's details are in view.
+local function intoSight(self: any)
+	local infoTable = self.infoTable
+	local moveBy = math.max(f32(infoTable:getRight() - Core.graphics:getWidth()), 0)
+	-- Upstream moves the tree sideways only. On a low screen the details can also end below the view, behind the buttons.
+	local moveUp = if isLow() then math.max(math.min(-infoTable.y, f32(self.height - infoTable:getTop())), 0) else 0
+	if moveBy > 0 or moveUp > 0 then
+		local action: any = setmetatable({}, RelativeTemporalAction)
+		RelativeTemporalAction.construct(action)
+		action.duration = f32(0.1)
+		action.interpolation = Interp.fade
+		function action.updateRelative(_: any, percentDelta: number)
+			self.panX = f32(self.panX - f32(moveBy * percentDelta))
+			self.panY = f32(self.panY + f32(moveUp * percentDelta))
+		end
+		self:addAction(action)
+	end
+end
+
 -- What a click on a node's button does: a phone shows what's to know of it, and elsewhere it's paid for.
 local function clickNode(self: any, button: any, node: any)
 	if self.moved then
@@ -631,24 +650,46 @@ local function clickNode(self: any, button: any, node: any)
 	if Vars.mobile then
 		self.hoverNode = button
 		self:rebuild()
-		local infoTable = self.infoTable
-		local moveBy = math.max(f32(infoTable:getRight() - Core.graphics:getWidth()), 0)
-		-- Upstream moves the tree sideways only. On a low screen the details can also end below the view, behind the buttons.
-		local moveUp = if isLow() then math.max(math.min(-infoTable.y, f32(self.height - infoTable:getTop())), 0) else 0
-		if moveBy > 0 or moveUp > 0 then
-			local action: any = setmetatable({}, RelativeTemporalAction)
-			RelativeTemporalAction.construct(action)
-			action.duration = f32(0.1)
-			action.interpolation = Interp.fade
-			function action.updateRelative(_: any, percentDelta: number)
-				self.panX = f32(self.panX - f32(moveBy * percentDelta))
-				self.panY = f32(self.panY + f32(moveUp * percentDelta))
-			end
-			self:addAction(action)
-		end
+		intoSight(self)
 	elseif self:canSpend(node) and self.dialog:locked(node) then
 		self:spend(node)
 	end
+end
+
+-- The port's: opens the tree at some content, with what's to know of it, or at the one on the way there that can be researched now.
+function ResearchDialog.showAt(self: ResearchDialog, content: any)
+	self:show()
+	local at: any = nil
+	for _, node in self.nodes do
+		if node.node.content == content then
+			at = node
+			break
+		end
+	end
+	while at ~= nil and not at.visible do
+		at = at.parent
+	end
+	if at == nil then
+		return
+	end
+	local view = self.view
+	view:setScale(1)
+	view.panX, view.panY = f32(-at.x), f32(-at.y)
+	-- Once the view has its size and its buttons their places.
+	Core.app:post(function()
+		if not self:isShown() then
+			return
+		end
+		view:clamp()
+		view:act(0)
+		for _, button in view:getChildren():copy() do
+			if button.userObject == at.node then
+				view.hoverNode = button
+				view:rebuild()
+				intoSight(view)
+			end
+		end
+	end)
 end
 
 local function addNode(self: any, node: any)

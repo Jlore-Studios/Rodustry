@@ -38,6 +38,35 @@ local function strays(player: players.Player): number
 	return count
 end
 
+-- The layer of a dialog that another one is over, which is there without anything kept, or nil.
+local function covered(): any
+	for _, pane in Core.scene.panes.panes do
+		if pane.dialog and pane.under and pane.seen and pane.view ~= nil then
+			return pane
+		end
+	end
+	return nil
+end
+
+-- What the whole picture has to be with something kept: upstream's to the pixel, but of a dialog that another one is over its black alone, which is
+-- as large as the screen (roblox/client/Screen's shade).
+local function expected(player: players.Player, pane: any): { string }
+	local whole = picture(player)
+	if pane == nil or pane.view == nil then
+		return whole
+	end
+	local gui = pane.view.backend.gui
+	assert.equal(gui.Enabled, true)
+	-- The picture without that dialog.
+	gui.Enabled = false
+	local rest = picture(player)
+	gui.Enabled = true
+	assert.truthy(#rest < #whole, "it shows something")
+	local width, height = Core.graphics:getWidth(), Core.graphics:getHeight()
+	table.insert(rest, `Frame 0, 0, 1, -{height} 0, {width}, 0, {height} `)
+	return rest
+end
+
 local function compare(shown: clients.Shown, label: string)
 	-- No line of the chat goes between the two.
 	local chat = Vars.ui.chatfrag
@@ -46,15 +75,20 @@ local function compare(shown: clients.Shown, label: string)
 	end
 	-- A list that is made anew three times a second has its width the second time.
 	shown.frame(30)
+	if Core.scene.panes.cover ~= nil then
+		-- What is behind a dialog has a turn each Panes.UNDER, half a second, and the frame after that.
+		shown.frame(4)
+	end
 	local kept = picture(shown.player)
 	assert.truthy(#kept > 0, label)
 	assert.equal(strays(shown.player), 0, `layers of no pane: {label}`)
+	local under = covered()
 	Panes.KEEPS = false
 	-- A field's cursor comes and goes.
 	local without: { string }
 	for _ = 1, 15 do
 		shown.frame(3)
-		without = differs(kept, picture(shown.player))
+		without = differs(kept, expected(shown.player, under))
 		if #without == 0 then
 			break
 		end

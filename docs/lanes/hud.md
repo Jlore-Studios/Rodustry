@@ -125,6 +125,21 @@ What one time of each costs in a container, in ms, interpreted (`interface.txt`)
    on that key on the player's keyboard. While Roblox's own menu is open the game takes no key, and a text field gives up the focus.
    `tests/roblox/Band.spec` has it in five windows, and as Roblox takes its bar and gives it back.
 
+9. `lane/hud-09-meet`: nothing of the HUD meets in a low window.
+   - The small map gives way to the blocks to build (`Band`). It is as large as they leave it room for while they say what most blocks cost, down
+     to 90 units of its 150: about 110 at 1140x520 and 90 at 911x416. Where that is too little it goes to the left of them, under the band, and
+     back to its corner two seconds after there is room again, since that box comes and goes with the pointer. Where the blocks reach up to the
+     band itself, the items end before them, in up to four rows, and the menu's button may lose its word for that but keeps its key.
+   - What stands at the bottom in the middle has one place (`roblox/client/Foot`): the box after a captured sector, over it a schematic's controls and the
+     hints for building. Where they would reach the player's unit they stand to the left of the lowest. All of it is over the chat's lines while
+     these are read, and over the blocks to build on a phone held upright. It is found by its layout, a table over the whole screen with its content at
+     the bottom in the middle, so that what a later slice adds there needs no entry.
+   - The objectives' texts (`src/view/Signs`) go around all of that as before. With the box, the hints and a chosen block all at 911x416 no
+     free room is left for a long one, which then lies under the blocks; a captured sector has no objectives any more.
+   - The lines that a place tells (`Toasts`) go under the map and the box with the waves while the map is beside the blocks and there is too little
+     room between them, and are broken anew for the room that they have.
+   - `tests/roblox/Foot.spec` has the three together in three windows and the box on four phones, `Band.spec` the map in three windows and on three phones.
+
 ## Tried, and left out
 
 - Polling a pane 30 times a second for 1.25 seconds after each change, for the steps: right too, but each kill then has the waves' pane drawn

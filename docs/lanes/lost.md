@@ -11,9 +11,13 @@ is its main menu, which a server's campaign doesn't have: a player who gave Grou
   stands still. A client counts upstream's three by the game's own time, which must not stop before.
 - **Start Again is a launch** as the map makes it: with upstream's loadout screen if a base reaches the sector, else with a core
   alone. The campaign's rules decide, on the server.
-- **What is next** (`src/view/NextSector.luau`): the box over the bottom of the screen with World Map, for the owner alone, after a
-  capture. It names the open sector that wasn't landed on yet, or what the closed one that follows still needs. When the first
-  sector's objectives end it only says to hold out: they end before its last wave. On the map such sectors have a border that pulses.
+- **What is next** (`src/view/NextSector.luau`): the box over the bottom of the screen, for the owner alone, after a capture. It names the
+  open sector that wasn't landed on yet, or what the closed one that follows still needs, by name even where upstream's map has ???.
+  Planet Map opens the map there. Research opens the tech tree at the first thing that is missing, or at what leads there
+  (`ResearchDialog.showAt`), as long as something is. Upstream's hint about launching rests meanwhile (`HintsFragment.rests`), and in a
+  window so narrow that the box would lie over a hint, all do.
+- When the first sector's objectives end, a line only says to hold out: they end before its last wave. On the map, sectors that are open
+  and new have a border that pulses.
 - All of it is off where no server's campaign is played: upstream's own dialogs, held to Java's by the vector specs, stay.
 
 The specs: `tests/api/CampaignLost`, `tests/roblox/LostSector` (the owner), `LostSectorGuests` (who comes along, or later) and
