@@ -62,6 +62,10 @@ A second of the show, counted, 20 seconds in. The counts are the same on every r
 
 With all four watched the longest update is longer, since it has two ticks to do.
 
+A battle is seen from within 4 tiles of its open ground (`seenFrom`). A client that looks at the rock in the middle, `128,92,8,4`, sees none: an update takes
+0.24 ms (the middle of 200) where it took 10.2, with 0 units for 57 and 0 buildings gone over for 841. Once the server has been told of anybody's look, those
+who have none count for no battle: with only them there, all rest.
+
 What it costs in looks: a screen that is much higher than it is wide sees some of the neighbor's ground, where all may stand still.
 
 ## A save beside the game
