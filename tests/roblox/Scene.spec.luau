@@ -780,4 +780,99 @@ return keep({ Core, Vars, Time }, {
 		frame()
 		assert.equal(background.scene.count, steps + 1)
 	end),
+
+	["one that is asked to keeps its meshes for longer, unless a world goes"] = planets(function(set)
+		local scene, service = set.scene, set.service
+		scene.keeps = 600
+		local function show()
+			for _ = 1, 40 do
+				set.frame()
+				scene:next()
+			end
+		end
+		local function wait(frames: number)
+			for _ = 1, frames do
+				scene:next()
+			end
+		end
+		show()
+		local lit = service.used()
+		wait(599)
+		assert.equal(service.used(), lit)
+		wait(1)
+		assert.equal(service.used(), 0)
+		-- It was away for a while as the world goes.
+		show()
+		wait(200)
+		assert.equal(service.used(), lit)
+		scene:spare()
+		assert.equal(service.used(), 0)
+		-- It was there a moment ago, and goes as soon as it would have.
+		show()
+		wait(10)
+		scene:spare()
+		wait(109)
+		assert.equal(service.used(), lit)
+		wait(1)
+		assert.equal(service.used(), 0)
+		-- And the next time it is kept again.
+		show()
+		wait(200)
+		assert.equal(service.used(), lit)
+	end),
+
+	["what lies on a planet stays as the camera goes around it, and is let go with the rest"] = planets(function(set)
+		local renderer, sector = Vars.renderer.planets, Planets.serpulo.sectors:get(0)
+		set.params.renderer = {
+			renderSectors = function()
+				renderer:fill(sector, Color.new(0, 0, 0, 0.5), -0.02)
+				renderer:drawBorders(sector, Color.new(1, 0.8, 0.4, 1), 1)
+				renderer:drawSelection(sector, Color.new(1, 0.8, 0.4, 1), 0.04, 0.001)
+			end,
+			renderProjections = function() end,
+			renderOverProjections = function() end,
+		}
+		PlanetRenderer.marks = true
+		local ok, err = pcall(function()
+			for _ = 1, 60 do
+				set.frame()
+			end
+			assert.equal(set.world.warnings, {})
+			-- What a mesh was told, and where the parts are.
+			local function told(): number
+				local n = 0
+				for mesh in set.service.meshes do
+					n += mesh.set + mesh.moved
+				end
+				return n
+			end
+			local rest = told()
+			for _ = 1, 10 do
+				set.frame()
+			end
+			assert.equal(told(), rest, "nothing changed, and something was told")
+			local parts: { [any]: any } = {}
+			for _, body in bodies(set) do
+				parts[body.part] = body.part.CFrame.Position
+			end
+			local eye = set.scene.camera.CFrame.Position
+			set.params.camPos:rotate(Vec3.Y, 3)
+			local shown = set.frame()
+			assert.truthy((set.scene.camera.CFrame.Position - eye).Magnitude > 0.5)
+			local seen = 0
+			for _, body in bodies(set) do
+				local was = parts[body.part]
+				-- A layer goes toward the camera by a little, so it goes with it by as much.
+				assert.truthy(was ~= nil and (body.part.CFrame.Position - was).Magnitude < 0.05)
+				seen += 1
+			end
+			assert.truthy(seen >= 5, `{seen} parts`)
+			-- None of it is a frame on the screen.
+			assert.equal(shown.list.count, 0)
+			set.scene:destroy()
+			assert.equal(count(set.service.meshes), 0)
+		end)
+		PlanetRenderer.marks = false
+		assert.truthy(ok, tostring(err))
+	end),
 })

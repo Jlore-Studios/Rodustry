@@ -172,6 +172,8 @@ function Screen.new(assets: Assets.Assets, parent: Instance, images: Images.Imag
 		else nil
 	local sheets = if sources ~= nil then Sheets.new(assets, sources, task.wait :: any, room) else nil
 	local scenes = Scene.new(assets, task.wait :: any)
+	-- A map of the planets that was open once is there at once for a minute, for some 18 MB of 80, unless the world goes (spare).
+	scenes.keeps = 3600
 	local whites = if sources ~= nil then Whites.new(sources) else nil
 	local options: SpriteFrame.Options = {
 		find = HostFonts.find,
@@ -226,6 +228,7 @@ function Screen.new(assets: Assets.Assets, parent: Instance, images: Images.Imag
 		told = "",
 	}, Screen)
 	Events.on(EventType.ResetEvent, function()
+		scenes:spare()
 		self.left = true
 	end)
 	return self

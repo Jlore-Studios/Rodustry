@@ -16,7 +16,8 @@ local roblox: any = require("@lune/roblox")
 local meshes = {}
 
 local function newMesh(service: any): any
-	local mesh: any = { vertices = {}, colors = {}, alphas = {}, faces = {}, of = {}, set = 0, FixedSize = false }
+	local mesh: any =
+		{ vertices = {}, colors = {}, alphas = {}, faces = {}, of = {}, set = 0, moved = 0, FixedSize = false }
 	service.meshes[mesh] = true
 	local function alive()
 		assert.truthy(service.meshes[mesh], "the mesh is destroyed")
@@ -59,6 +60,19 @@ local function newMesh(service: any): any
 		assert.truthy(mesh.colors[id] ~= nil, "no such color")
 		mesh.colors[id] = color
 		mesh.set += 1
+	end
+	function mesh.SetColorAlpha(_self: any, id: number, alpha: number)
+		alive()
+		assert.truthy(mesh.colors[id] ~= nil, "no such color")
+		assert.truthy(alpha >= 0 and alpha <= 1, "an alpha is from 0 to 1")
+		mesh.alphas[id] = alpha
+		mesh.set += 1
+	end
+	function mesh.SetPosition(_self: any, vertex: number, at: any)
+		alive()
+		assert.truthy(mesh.vertices[vertex] ~= nil, "no such vertex")
+		mesh.vertices[vertex] = at
+		mesh.moved += 1
 	end
 	mesh.RemoveUnused = grows
 	function mesh.Destroy()
