@@ -275,6 +275,10 @@ end
 function MapBytes.ahead(self: MapBytes): Ahead?
 	local world = Vars.world
 	local tiles = world.tiles
+	-- Whether it is another world by now, or this one's map is being made anew, of which nobody tells.
+	local function gone(): boolean
+		return world.tiles ~= tiles or tiles.kept ~= self
+	end
 	local ahead: Ahead = { of = self, filled = {}, changed = setmetatable({}, { __mode = "k" }) :: any }
 	Idle.heard = ahead.changed
 	local scratch = buffer.create(SCRATCH)
@@ -283,7 +287,7 @@ function MapBytes.ahead(self: MapBytes): Ahead?
 	local from = 0
 	for section = 1, #self.blocks do
 		Threads.rest()
-		if world.tiles ~= tiles then
+		if gone() then
 			return nil
 		end
 		local floorFrom = if section == 1 then 0 else self.floorTo[section - 1]
@@ -309,7 +313,7 @@ function MapBytes.ahead(self: MapBytes): Ahead?
 		for place, tile in holders do
 			if place % HELD == 0 then
 				Threads.rest()
-				if world.tiles ~= tiles then
+				if gone() then
 					return nil
 				elseif self.blocks[section] ~= bytes then
 					torn = true

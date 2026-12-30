@@ -285,5 +285,19 @@ return keep({ Core, Vars }, {
 			tiles.kept = nil
 		end)
 		assert.truthy(same(options), "a map that isn't kept")
+		-- One that is made anew in the same tiles, while what its buildings hold is written.
+		SaveIO.capture()
+		local rests = 0
+		options = ahead(function()
+			rests += 1
+			if rests == 3 then
+				Vars.world.tiles.kept = nil
+				for i = 0, ROUTERS - 1 do
+					Vars.world:tile(2 + i % 90, 40 + 2 * (i // 90)):setAir()
+				end
+			end
+		end)
+		assert.equal(options.ahead, nil)
+		assert.truthy(same(options), "a map that is made anew")
 	end),
 })

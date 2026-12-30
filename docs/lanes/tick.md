@@ -86,6 +86,10 @@ of each, the middle one and the range:
   double it: cores, storages, pads, whatever makes or holds units and buildings, and a map's own processors.
 - Also written again are those that were placed, configured, turned, turned off, linked or taken meanwhile. `Idle.changed` hears of them.
 - `saveCampaign()`, `captureCampaign()` without `true` and a server's last save are written in one go, as they were.
+- What was looked for afterwards, by a server, its store and the next server (`roblox/ServerCampaignSafe`, `Closed`, `Cut`): what v0.1.8 kept, whatever the game
+  does meanwhile, a close, a crash, an owner who leaves, a launch, a lost or captured sector, two saves at once and an error. It found three things, now fixed. What a
+  unit took out of a crafter or brought to a turret meanwhile was saved twice or not at all (`Idle.handed`). A server so slow that the next save was due before one was
+  through never finished any. And after an error the next save waits as briefly as the failed one did, and is written in one go.
 - Found on the way: a processor's program was deflated for each save and each player who joins, 1.3 ms each. It is kept until it changes. `writeUTF` writes
   a text of plain ASCII in one step, which is every name in a save's or a world's head.
 

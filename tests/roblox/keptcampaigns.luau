@@ -5,6 +5,7 @@
 --
 -- goesOn(data) has a server go on with what a data store has, and says what is there, and what that server keeps in turn.
 local serde = require("@lune/serde")
+local assert = require("../assert")
 local Base64Coder = require("../../src/core/arc/util/serialization/Base64Coder") :: any
 local campaigns = require("./campaigns")
 local File = require("../../src/core/java/File") :: any
@@ -15,6 +16,7 @@ local Team = require("../../src/core/game/Team") :: any
 local savefiles = require("../savefiles")
 local Streams = require("../../src/core/arc/util/io/Streams") :: any
 local Vars = require("../../src/core/Vars") :: any
+local SaveIO = require("../../src/core/io/SaveIO") :: any
 local ZipFile = require("../../src/core/java/ZipFile") :: any
 local Zlib = require("../../src/core/java/Zlib") :: any
 
@@ -159,14 +161,14 @@ function keptcampaigns.base()
 	core.items:clear()
 	core.items:set(item("copper"), 1000)
 	core.items:set(item("lead"), 700)
-	local from = put("container", x + 4, y)
+	local from = put("container", x + 3, y)
 	from.items:set(item("titanium"), 200)
-	put("unloader", x + 3, y):configure(item("titanium"))
+	put("unloader", x + 2, y):configure(item("titanium"))
 	local far = put("vault", x + 10, y + 10)
 	far.items:set(item("silicon"), 300)
 	far.items:set(item("graphite"), 100)
 	for i = 0, 9 do
-		local belt = put("conveyor", x - 12 + i, y, 0)
+		local belt = put("conveyor", x - 11 + i, y, 0)
 		belt:handleStack(item("sand"), 2, nil)
 	end
 	put("graphite-press", x + 10, y - 6).items:set(item("graphite"), 8)
@@ -238,7 +240,7 @@ function keptcampaigns.goesOn(data: any): (Count, { [string]: string }, { [strin
 		it.enter("ana")
 		while data.campaign_ana.state.number == number do
 			campaigns.pass(it, 5)
-			assert(it.server:status().tick < 100, "it doesn't save")
+			assert.truthy(it.server:status().tick < 100, "it doesn't save")
 		end
 		files = keptcampaigns.files(keptcampaigns.newest(data) :: buffer)
 		now = keptcampaigns.files(it.server:saveCampaign())
@@ -255,6 +257,113 @@ function keptcampaigns.found(data: any): Count
 		count = keptcampaigns.count(it.server:campaignStatus())
 	end)()
 	return count
+end
+
+-- Seconds that go by each time that somebody looks at the clock: with it a save takes many ticks.
+keptcampaigns.LOOK = 0.002
+
+function keptcampaigns.counted(it: any): Count
+	return keptcampaigns.count(it.server:campaignStatus())
+end
+
+-- A server that has saved once, on groundZero with a base, and Ana, its owner.
+function keptcampaigns.begun(it: any, options: any?): any
+	it.start(options or campaigns.campaign(it))
+	local ana = it.enter("ana")
+	it.beat(2)
+	campaigns.capture()
+	keptcampaigns.base()
+	campaigns.pass(it, 35)
+	it.beat(1)
+	it.look = keptcampaigns.LOOK
+	return ana
+end
+
+-- Goes on until the next save begins to be written.
+function keptcampaigns.due(it: any)
+	local game = it.server.game
+	it.place.now += 130
+	for _ = 1, 100 do
+		if #game.works > 0 then
+			return
+		end
+		it.beat(1)
+	end
+	error("no save begins")
+end
+
+-- Goes on until there is nothing left to write, and does this before each tick, with how many there were. Returns how many ticks went by until the
+-- world was taken, and what was there then.
+function keptcampaigns.written(it: any, each: (beat: number) -> ()): (number, Count)
+	local game, capture = it.server.game, SaveIO.capture
+	local beat, took, live = 0, nil :: number?, nil :: any
+	SaveIO.capture = function(options: any): any
+		local raw = capture(options)
+		if options ~= nil and options.ahead ~= nil then
+			took, live = beat, keptcampaigns.counted(it)
+		end
+		return raw
+	end
+	local ok, err = pcall(function()
+		while #game.works > 0 do
+			if took == nil then
+				each(beat)
+			end
+			it.beat(1)
+			beat += 1
+			assert.truthy(beat < 5000, "it is never written")
+		end
+	end)
+	SaveIO.capture = capture
+	assert.truthy(ok, tostring(err))
+	assert.truthy(took ~= nil, "it was written ahead")
+	it.beat(1)
+	return took :: number, live
+end
+
+-- What the next server finds is what was there as the world was taken.
+function keptcampaigns.same(found: Count, live: Count, what: string)
+	for _, field in { "items", "blocks", "units", "configs", "researched", "sectors", "sector", "wave", "tick" } do
+		assert.equal((found :: any)[field], (live :: any)[field], `{what}: {field}`)
+	end
+end
+
+-- A data store that takes its time: from slow.seconds on, each request takes so many seconds, and is told of once it is done. To be asked for before the
+-- campaign's store is made.
+export type Slow = { seconds: number, done: (request: string) -> () }
+
+function keptcampaigns.slowly(it: any): Slow
+	local slow: Slow = { seconds = 0, done = function() end }
+	local world = it.place.server
+	local service = world.services.DataStoreService
+	local get = service.GetDataStore
+	service.GetDataStore = function(...: any): any
+		local store = get(...)
+		for request, run in table.clone(store) do
+			store[request] = function(...: any): any
+				if slow.seconds > 0 then
+					world.task.wait(slow.seconds)
+				end
+				local out = run(...)
+				slow.done(request)
+				return out
+			end
+		end
+		return store
+	end
+	return slow
+end
+
+-- As Roblox closes the server: what waits for that, in a thread of its own, goes on until it is through. Returns how many seconds that took.
+function keptcampaigns.closes(it: any): number
+	local thread = coroutine.create(it.closing[#it.closing])
+	local began = it.place.now
+	assert.truthy(coroutine.resume(thread))
+	while coroutine.status(thread) ~= "dead" do
+		it.beat(1)
+		assert.truthy(it.place.now < began + 1000, "it never closes")
+	end
+	return it.place.now - began
 end
 
 return keptcampaigns

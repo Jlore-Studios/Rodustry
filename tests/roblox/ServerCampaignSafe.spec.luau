@@ -13,80 +13,11 @@ local Groups = require("../../src/core/gen/Groups") :: any
 local json = require("../../tools/json")
 local keep = require("../keep")
 local keptcampaigns = require("./keptcampaigns")
-local SaveIO = require("../../src/core/io/SaveIO") :: any
 local Vars = require("../../src/core/Vars") :: any
 
-local setup, campaign, kept, pass = campaigns.setup, campaigns.campaign, campaigns.kept, campaigns.pass
-local item, put, core, count = keptcampaigns.item, keptcampaigns.put, keptcampaigns.core, keptcampaigns.count
-
--- Seconds that go by each time that somebody looks at the clock: with it a save takes many ticks.
-local LOOK = 0.002
-
-local function counted(it: any): keptcampaigns.Count
-	return count(it.server:campaignStatus())
-end
-
--- A server that has saved once, on groundZero with a base, and Ana, its owner.
-local function begun(it: any, options: any?): any
-	it.start(options or campaign(it))
-	local ana = it.enter("ana")
-	it.beat(2)
-	campaigns.capture()
-	keptcampaigns.base()
-	pass(it, 35)
-	it.beat(1)
-	it.look = LOOK
-	return ana
-end
-
--- Goes on until the next save begins to be written.
-local function due(it: any)
-	local game = it.server.game
-	it.place.now += 130
-	for _ = 1, 100 do
-		if #game.works > 0 then
-			return
-		end
-		it.beat(1)
-	end
-	error("no save begins")
-end
-
--- Goes on until there is nothing left to write, and does this before each tick, with how many there were. Returns how many ticks went by until the
--- world was taken, and what was there then.
-local function written(it: any, each: (beat: number) -> ()): (number, keptcampaigns.Count)
-	local game, capture = it.server.game, SaveIO.capture
-	local beat, took, live = 0, nil :: number?, nil :: any
-	SaveIO.capture = function(options: any): any
-		local raw = capture(options)
-		if options ~= nil and options.ahead ~= nil then
-			took, live = beat, counted(it)
-		end
-		return raw
-	end
-	local ok, err = pcall(function()
-		while #game.works > 0 do
-			if took == nil then
-				each(beat)
-			end
-			it.beat(1)
-			beat += 1
-			assert.truthy(beat < 5000, "it is never written")
-		end
-	end)
-	SaveIO.capture = capture
-	assert.truthy(ok, tostring(err))
-	assert.truthy(took ~= nil, "it was written ahead")
-	it.beat(1)
-	return took :: number, live
-end
-
--- What the next server finds is what was there as the world was taken.
-local function same(found: keptcampaigns.Count, live: keptcampaigns.Count, what: string)
-	for _, field in { "items", "blocks", "units", "configs", "researched", "sectors", "sector", "wave", "tick" } do
-		assert.equal((found :: any)[field], (live :: any)[field], `{what}: {field}`)
-	end
-end
+local setup, kept = campaigns.setup, campaigns.kept
+local item, put, core = keptcampaigns.item, keptcampaigns.put, keptcampaigns.core
+local begun, due, written, same = keptcampaigns.begun, keptcampaigns.due, keptcampaigns.written, keptcampaigns.same
 
 local function unit(name: string): any
 	for _, one in Groups.unit do
@@ -139,7 +70,7 @@ local HAPPENS: { Happens } = {
 	{
 		name = "items go from a storage by the core and from one far off into it",
 		each = function(_, x, y)
-			local near, far = Vars.world:build(x + 4, y), Vars.world:build(x + 10, y + 10)
+			local near, far = Vars.world:build(x + 3, y), Vars.world:build(x + 10, y + 10)
 			near.items:remove(item("titanium"), 1)
 			core().items:add(item("titanium"), 1)
 			far.items:remove(item("silicon"), 3)
@@ -225,16 +156,21 @@ return keep({ Core, Vars, FileSystem }, {
 	end,
 
 	["whatever happens while a save is written, the next server finds what was there as it was taken"] = function()
+		local most = 0
 		for _, happens in HAPPENS do
-			local data: any, live: any, ticks = nil, nil, 0
+			local data: any, live: any, ticks, sand = nil, nil, 0, 0
 			setup(function(it: any)
 				local ana = begun(it)
 				local x, y = keptcampaigns.at()
 				if happens.begin ~= nil then
 					happens.begin(it, x, y)
 				end
+				for i = 0, 9 do
+					Vars.world:build(x - 11 + i, y):handleStack(item("sand"), 3, nil)
+				end
 				local number = kept(it).state.number
 				due(it)
+				sand = keptcampaigns.counted(it).items.sand or 0
 				ticks, live = written(it, function(beat: number)
 					happens.each(beat, x, y, ana)
 				end)
@@ -246,11 +182,16 @@ return keep({ Core, Vars, FileSystem }, {
 			local found = keptcampaigns.found(data)
 
 			same(found, live, happens.name)
+			-- What a belt holds is as old as it was written, so what it brought to the core since is in both, and no more than that.
+			local twice, came = (found.plain.sand or 0) - (live.plain.sand or 0), live.items.sand - sand
+			most = math.max(most, twice)
+			assert.truthy(twice >= 0 and twice <= came, `{happens.name}: {twice} of {came}`)
 			for name, amount in live.plain do
 				if name ~= "sand" then
 					assert.equal(found.plain[name], amount, `{happens.name}: {name}`)
 				end
 			end
 		end
+		assert.truthy(most > 0, "the belts went on")
 	end,
 })
