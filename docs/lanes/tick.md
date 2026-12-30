@@ -64,9 +64,31 @@ With all four watched the longest update is longer, since it has two ticks to do
 
 What it costs in looks: a screen that is much higher than it is wide sees some of the neighbor's ground, where all may stand still.
 
+## A save beside the game
+
+A server saves its campaign every two minutes. Making the save small already went on beside the game, but the world was written in one tick, and in a base of
+15,000 buildings (sector 27 of `tools/bases` after a minute) everyone saw that.
+
+Now most of it is written ahead, for some ms after each tick (`src/core/io/SaveAhead.luau`), and the rest in one go. Measured here, interpreted, five saves
+of each, the middle one and the range:
+
+| | before | after |
+|:--|--:|--:|
+| Ticks that it takes part in | 1 | 76 (67 to 113) |
+| Its longest piece, ms | 274 (260 to 292) | 17.5 (17.5 to 25) |
+| Buildings written in the longest piece | 14,833 | 539 |
+
+- What plain buildings hold is a second or so older than the rest. What the rest of a save speaks of, too, is written in the end, or a crash and a load could
+  double it: cores, storages, pads, whatever makes or holds units and buildings, and a map's own processors.
+- Also written again are those that were placed, configured, turned, turned off, linked or taken meanwhile. `Idle.changed` hears of them.
+- `saveCampaign()`, `captureCampaign()` without `true` and a server's last save are written in one go, as they were.
+- Found on the way: a processor's program was deflated for each save and each player who joins, 1.3 ms each. It is kept until it changes. `writeUTF` writes
+  a text of plain ASCII in one step, which is every name in a save's or a world's head.
+
+What is left in the longest piece: 6 ms for the head (the sector's info, the tech tree), 8 for the map, of which most is copying 2.5 MB.
+
 ## Next
 
-- Saving a large world while it runs, in slices.
 - The teams' statistics, which cost 0.3 ms where nobody has a unit.
 - The longest ticks of `serpulo`.
 

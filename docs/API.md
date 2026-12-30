@@ -1121,7 +1121,7 @@ It is a frozen handle that holds nothing. What its methods return is frozen too,
 | `apply(id, intent)` | Does what a player asks, or says why not. |
 | `startRound(which?)`, `hexes()`, `views()`, `look(places)` | For modes that play in rounds ([Rounds](#rounds-hex-pvp-and-tower-defense)), and for [the show](#the-show). |
 | `campaign()`, `saveCampaign()` | What there is of a campaign, and all of it as a buffer ([The campaign](#the-campaign)). |
-| `captureCampaign()` | The same as `saveCampaign()` gives now, by a function that you call when there is time for it ([The campaign](#the-campaign)). |
+| `captureCampaign(ahead?)` | The same as `saveCampaign()` gives now, by a function that you call when there is time for it. With true it is written in slices, too ([The campaign](#the-campaign)). |
 | `status()` | `tick`, `wave`, `waveCountdown` (ticks), `enemies`, `gameOver`, `paused`, `units`, `buildings`, `teams`, those with a core, and `round` in a mode that plays in them. |
 | `events()` | What happened since the last call, in order. |
 | `schematicPlans(schematic, x, y, rotation?)` | What to build for a schematic ([Schematics](#schematics)). |
@@ -1709,3 +1709,10 @@ world down, and returns a function that does the rest and gives the buffer, the 
 whenever you like: the world may have gone on by then, or be closed. It runs through unless you let it wait, by what you give
 `setRest`: in a coroutine that yields there, it takes some ms after each update. A server with a `store` does this by itself for all but
 its last save.
+
+Writing the world down takes 0.3 seconds for a base of 15,000 buildings, which every player sees as a jerk. `captureCampaign(true)` is for a
+coroutine of that kind, too: it writes most of it ahead, calls what `setRest` was given on the way, and you may step the world whenever that yields.
+It returns some ticks later, and what its function gives is the campaign as it is then. Two things are older. What buildings hold is as old as it was
+written, a second or so, and so is their health; but not what cores, storages, a map's processors and whatever makes or takes in units or buildings
+hold. And the rules' objectives and weather are a tick old. Don't close the world meanwhile, or drop the coroutine then. Two steps in it can't be cut,
+and take 10 to 20 ms for such a base: before each, `setRest`'s function is called with `true`, so that you can yield at once and give it a tick of its own.

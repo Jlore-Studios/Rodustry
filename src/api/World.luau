@@ -1362,7 +1362,7 @@ end
 -- game, and is the function that this returns: call it once, whenever you like, and it gives the buffer. It calls what setRest was given where it can
 -- wait.
 -- ahead: a large base takes a third of a second to write, all in one tick. With true most of that is done before, and this calls what setRest was given
--- on the way, which may step the world meanwhile: this returns some ticks later, and what the function then gives is the campaign as it is by then.
+-- on the way, which may yield, and then the world may be stepped: this returns some ticks later, and what the function gives is the campaign as it is then.
 -- Only what buildings other than cores and storages hold, and their health, are a second or so older (SaveAhead). Errors if the world was closed.
 function World.captureCampaign(self: World, ahead: boolean?): () -> buffer
 	if open(self).campaign == nil then
