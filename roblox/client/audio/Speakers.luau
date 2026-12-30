@@ -12,6 +12,7 @@
 -- Of the filters, the lowpass, highpass and bandpass (biquad, the only one the game uses: a pause muffles the sounds) are an
 -- equalizer's three bands, each as loud as the filter leaves a tone in its middle. The echo is an echo. The others aren't
 -- heard.
+local ContentProvider = game:GetService("ContentProvider")
 local SoundService = game:GetService("SoundService")
 
 local Speakers = {}
@@ -223,6 +224,14 @@ end
 
 function Speakers.ready(_self: Speakers, channel: Channel): boolean
 	return channel.sound.IsLoaded
+end
+
+-- Whether Roblox has said that it won't load it: the asset isn't there, or isn't this place's to play.
+function Speakers.refused(_self: Speakers, channel: Channel): boolean
+	local ok, status = pcall(function(): Enum.AssetFetchStatus
+		return ContentProvider:GetAssetFetchStatus(channel.sound.SoundId)
+	end)
+	return ok and status == Enum.AssetFetchStatus.Failure
 end
 
 function Speakers.sounding(_self: Speakers, channel: Channel): boolean

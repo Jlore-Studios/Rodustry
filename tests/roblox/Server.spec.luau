@@ -1292,6 +1292,28 @@ return keep({ Core, Vars }, {
 		end)
 	end,
 
+	["the place says when its worlds have music, and nothing else than what there is"] = function()
+		setup(function(it)
+			for _, case in
+				{
+					{ "loud", `the option "music" is "always" or "sometimes"` },
+					{ true, `the option "music" is a string, not a boolean` },
+				} :: { { any } }
+			do
+				local ok, why = pcall(it.Server.start, { rounds = noting({}), music = case[1] })
+				assert.equal(ok, false)
+				assert.truthy(string.find(why :: any, case[2], 1, true), why :: any)
+			end
+			assert.equal(it.place.said, nil)
+			it.start({ rounds = noting({}), music = "sometimes" })
+			assert.equal(it.place.said.music, "sometimes")
+		end)
+		setup(function(it)
+			it.start({ rounds = noting({}) })
+			assert.equal(it.place.said.music, nil)
+		end)
+	end,
+
 	["a team's things keep their skins from round to round, and a skin that can't be is an error"] = function()
 		setup(function(it)
 			it.start({ rounds = noting({}), skins = { lava = { colors = { "000000", "ff0000" } } } })

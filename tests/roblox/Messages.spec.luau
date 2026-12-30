@@ -56,6 +56,7 @@ return keep({ Core, Vars, FileSystem.current }, {
 				nameStyles = { gold = { colors = { "ffd700" } } },
 				skins = { lava = { colors = { "000000", "FF0000" }, pattern = "cracks", paint = { "ffff00" } } },
 				bannedBlocks = { "logic-display" },
+				music = "always",
 			})
 			assert.equal(
 				it.place.said,
@@ -66,6 +67,7 @@ return keep({ Core, Vars, FileSystem.current }, {
 					nameStyles = "gold - ffd700",
 					skins = "lava cracks 0 000000,ff0000 ffff00",
 					bannedBlocks = { "logic-display" },
+					music = "always",
 				} :: any
 			)
 			assert.equal(it.dataName, "RodustryFiles")

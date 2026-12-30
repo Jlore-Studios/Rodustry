@@ -22,6 +22,7 @@ local Log = require("../../src/core/arc/util/Log") :: any
 local MenuFragment = require("../../src/core/ui/fragments/MenuFragment") :: any
 local MapObjectives = require("../../src/core/game/MapObjectives") :: any
 local OverlayRenderer = require("../../src/core/graphics/OverlayRenderer") :: any
+local SoundControl = require("../../src/core/audio/SoundControl") :: any
 local Teams = require("../../src/core/game/Teams") :: any
 local SettingsMenuDialog = require("../../src/core/ui/dialogs/SettingsMenuDialog") :: any
 local NetClient = require("../../src/core/core/NetClient") :: any
@@ -291,6 +292,7 @@ function clients.playing(phone: boolean, test: (shown: Shown) -> (), ready: ((pl
 		DrawList.sees, Schematics.room, MapObjectives.drawText = nil, nil, nil
 		table.clear(Rules.nowhere)
 		NetClient.hears = nil
+		SoundControl.always = nil
 		Arrivals.MOST, CrowdUnits.FROM = nil, nil
 		NetClient.randomBytes, Links.links, UI.printed = bytes, links, nil
 		Control.DesktopInput, Control.MobileInput = desktop, mobile
