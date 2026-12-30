@@ -127,6 +127,9 @@ export type Options = {
 	-- Has the kept lists that stand somewhere in the world (their spot's name) be put there by and by (Standing): all that is seen at once, and
 	-- in each frame at most so many of the sprites that aren't yet, but for the first frame. Without it they come and go as a whole.
 	ahead: number?,
+	-- Whether plain shapes that are drawn one after another and are near each other, as the sides of a box, lie on one level, or on as few as their
+	-- colors need (piece). For a camera that sees what lies higher further out: else a box is open at its corners.
+	together: boolean?,
 }
 
 -- Whites.luau's side of this.
@@ -278,6 +281,19 @@ type Kept = {
 	clip: { number }?,
 	seen: number,
 	hidden: boolean,
+}
+
+-- Plain shapes of one color that came one after another: the first and the last of them, the box around them and the highest level among them.
+type PieceRun = {
+	from: number,
+	to: number,
+	color: number,
+	alpha: number,
+	left: number,
+	bottom: number,
+	right: number,
+	top: number,
+	high: number,
 }
 
 type Mode = "screen" | "draw" | "skip" | "background" | "mask"
@@ -475,6 +491,12 @@ export type SpriteFrame = typeof(setmetatable(
 		part: { number },
 		-- What the frame sees: left, bottom, right, top.
 		box: { number },
+		-- The plain shapes that wait for their level (piece): how many, PIECE numbers of each, the box around them, and the runs of one color.
+		pieces: number,
+		pieceNumbers: { number },
+		pieceBox: { number },
+		pieceRuns: { PieceRun },
+		runCount: number,
 	},
 	SpriteFrame
 ))
@@ -482,6 +504,14 @@ export type SpriteFrame = typeof(setmetatable(
 -- Differences smaller than these aren't sent: a hundredth of a pixel, at 32 pixels to a tile.
 local STILL = 0.0025
 local STILL_TURN = 0.01
+-- How many numbers a shape that waits has (piece), how many wait at most, and how far apart, in units, two may be that belong together: a
+-- dash and the next. The opposite sides of a box may be further apart (opposite).
+local PIECE, PIECES, NEAR_PIECE = 13, 1024, 12
+-- After how many runs of one color those that wait are shown before one of another color that touches none of them, which begins another
+-- shape, and before any: each is compared with the runs before it. Drawf.dashRect has eight.
+local FEW_RUNS, MOST_RUNS = 8, 32
+-- Shapes that cover each other by less than this, in units, only touch.
+local TOUCH = 1e-3
 -- How many images a fluid has (Liquid.animationFrames), and how many of them a frame may be ahead of the last one.
 local FLUID_FRAMES, BACK = 50, 10
 -- By how many units what is drawn of a mask may be less than what is seen, and still all of it.
@@ -506,6 +536,9 @@ local AROUND = 0.01
 local RUNS = 24
 -- A ring has at least this many sides, and at this alpha it is solid.
 local LEAST_SIDES, SOLID = 8, 0.99
+-- The segments of a ring that isn't solid may cover each other at the corners by this much of the line's width (Shapes.strip): with nine sides or
+-- more. With fewer, each has its ends cut as they are, which takes three sprites for one.
+local COVERS = 0.4
 -- A mix color this faint, of 255, is only a tint: it isn't worth a sprite.
 local FAINT = 26
 -- Nor is one that no pixel of the sprite is further from, however strong: a mech's leg, that is drawn in two grays, turns toward
@@ -608,6 +641,11 @@ function SpriteFrame.new(backend: Backend.Backend, options: Options?): SpriteFra
 		cuts = false,
 		part = { 0, 0, 1, 1 },
 		box = { 0, 0, 0, 0 },
+		pieces = 0,
+		pieceNumbers = {},
+		pieceBox = { 0, 0, 0, 0 },
+		pieceRuns = {},
+		runCount = 0,
 	}, SpriteFrame)
 	if given.boards ~= nil then
 		self.boards = given.boards(function(...: any): ...any
@@ -1285,6 +1323,221 @@ local function show(
 	end
 end
 
+-- Shows the plain shapes that waited, each where it was asked for, all over what is beneath any of them.
+local function layPieces(self: SpriteFrame)
+	local count, numbers, levels = self.pieces, self.pieceNumbers, self.levels
+	self.pieces, self.runCount = 0, 0
+	local base = levels.base
+	for at = 0, (count - 1) * PIECE, PIECE do
+		local under = levels:beneath(numbers[at + 1], numbers[at + 2], numbers[at + 3], numbers[at + 4]) :: number
+		if under > base then
+			base = under
+		end
+	end
+	local box = self.pieceBox
+	base = levels:stay((box[1] + box[3]) / 2, (box[2] + box[4]) / 2, (box[3] - box[1]) / 2, (box[4] - box[2]) / 2, base)
+	-- What comes next may have its own already.
+	local cut, cuts, owner = self.cut, self.cuts, self.owner
+	local cutLeft, cutBottom, cutRight, cutTop = cut[1], cut[2], cut[3], cut[4]
+	cut[1], cut[2], cut[3], cut[4], self.cuts = 0, 0, 0, 0, false
+	local rects = rectPool(self)
+	local wedges: Pool? = nil
+	for at = 0, (count - 1) * PIECE, PIECE do
+		local level = base + numbers[at + 5]
+		levels:lay(numbers[at + 1], numbers[at + 2], numbers[at + 3], numbers[at + 4], level)
+		local form = numbers[at + 13]
+		local pool = rects
+		if form ~= 0 then
+			wedges = wedges or poolOf(self, "\0triangle", "triangle", nil, 0, 0, 1, 1)
+			pool = wedges :: Pool
+		end
+		self.owner = numbers[at + 12]
+		local run = self.pieceRuns[numbers[at + 11]]
+		show(
+			self,
+			pool,
+			numbers[at + 6],
+			numbers[at + 7],
+			level,
+			numbers[at + 8],
+			numbers[at + 9],
+			numbers[at + 10],
+			false,
+			form == 2,
+			run.color,
+			run.alpha
+		)
+	end
+	cut[1], cut[2], cut[3], cut[4], self.cuts, self.owner = cutLeft, cutBottom, cutRight, cutTop, cuts, owner
+end
+
+-- The levels, for what isn't a plain shape: those that wait are under it.
+local function levelsFor(self: SpriteFrame): Levels.Levels
+	if self.pieces > 0 then
+		layPieces(self)
+	end
+	return self.levels
+end
+
+-- The level among those that wait of a shape in a box: over each of another color that it may cover. What is of its own color can be on its level.
+local function overPieces(
+	self: SpriteFrame,
+	own: number,
+	left: number,
+	bottom: number,
+	right: number,
+	top: number
+): number
+	local numbers, runs, level = self.pieceNumbers, self.pieceRuns, 1
+	local mine = runs[own]
+	for r = own - 1, 1, -1 do
+		local other = runs[r]
+		if
+			other.high < level
+			or other.left >= right
+			or other.right <= left
+			or other.bottom >= top
+			or other.top <= bottom
+			or (other.color == mine.color and other.alpha == mine.alpha)
+		then
+			continue
+		end
+		-- A line is mostly drawn once wide and once thin, so the one it lies on is as far into its run as this one is.
+		local like = other.from + mine.to - mine.from
+		for i = if like <= other.to then other.from - 1 else other.from, other.to do
+			local at = ((if i < other.from then like else i) - 1) * PIECE
+			if
+				numbers[at + 5] >= level
+				and numbers[at + 1] - numbers[at + 3] < right - TOUCH
+				and numbers[at + 1] + numbers[at + 3] > left + TOUCH
+				and numbers[at + 2] - numbers[at + 4] < top - TOUCH
+				and numbers[at + 2] + numbers[at + 4] > bottom + TOUCH
+			then
+				level = numbers[at + 5] + 1
+				if level > other.high then
+					break
+				end
+			end
+		end
+	end
+	return level
+end
+
+-- Whether one is opposite the first that waits, as long as it and in line with it: a box's top, which Lines.rect draws right after its bottom.
+local function opposite(self: SpriteFrame, x: number, y: number, halfX: number, halfY: number): boolean
+	local first = self.pieceNumbers
+	return (math.abs(x - first[1]) < TOUCH and math.abs(halfX - first[3]) < TOUCH)
+		or (math.abs(y - first[2]) < TOUCH and math.abs(halfY - first[4]) < TOUCH)
+end
+
+-- Shows a plain shape: form 0 is a rectangle, 1 a triangle and 2 a mirrored one. boxX, boxY, halfX and halfY are the box around it, or around
+-- all the parts of a shape that this is one of.
+-- The camera is a perspective one, so what lies higher is drawn further out from the middle of the screen. With a level each, the sides of a box didn't meet
+-- at its corners, and a circle went up like a winding staircase. So where the host says so (together), they wait for the ones that are drawn next, until
+-- one isn't near them or something else is drawn. Then all go over what is beneath any of them.
+local function piece(
+	self: SpriteFrame,
+	boxX: number,
+	boxY: number,
+	halfX: number,
+	halfY: number,
+	x: number,
+	y: number,
+	rotation: number,
+	width: number,
+	height: number,
+	color: number,
+	alpha: number,
+	form: number
+)
+	local left, bottom, right, top = boxX - halfX, boxY - halfY, boxX + halfX, boxY + halfY
+	local box, count = self.pieceBox, self.pieces
+	if
+		count > 0
+		and (count >= PIECES or left > box[3] + NEAR_PIECE or right < box[1] - NEAR_PIECE or bottom > box[4] + NEAR_PIECE or top < box[2] - NEAR_PIECE)
+		and (count >= PIECES or not opposite(self, boxX, boxY, halfX, halfY))
+	then
+		layPieces(self)
+		count = 0
+	elseif count > 0 and self.runCount >= FEW_RUNS then
+		local run = self.pieceRuns[self.runCount]
+		if
+			(run.color ~= color or run.alpha ~= alpha)
+			and (self.runCount >= MOST_RUNS or left > box[3] or right < box[1] or bottom > box[4] or top < box[2])
+		then
+			layPieces(self)
+			count = 0
+		end
+	end
+	if count == 0 then
+		box[1], box[2], box[3], box[4] = left, bottom, right, top
+	else
+		box[1], box[2] = math.min(box[1], left), math.min(box[2], bottom)
+		box[3], box[4] = math.max(box[3], right), math.max(box[4], top)
+	end
+	count += 1
+	self.pieces = count
+	local runs, own = self.pieceRuns, self.runCount
+	local run = runs[own]
+	if own == 0 or run.color ~= color or run.alpha ~= alpha then
+		own += 1
+		self.runCount = own
+		run = runs[own]
+		if run == nil then
+			run = {} :: any
+			runs[own] = run
+		end
+		run.from, run.color, run.alpha, run.high = count, color, alpha, 0
+		run.left, run.bottom, run.right, run.top = left, bottom, right, top
+	else
+		run.left, run.bottom = math.min(run.left, left), math.min(run.bottom, bottom)
+		run.right, run.top = math.max(run.right, right), math.max(run.top, top)
+	end
+	run.to = count
+	local level = if own == 1 then 1 else overPieces(self, own, left, bottom, right, top)
+	run.high = math.max(run.high, level)
+	local numbers, at = self.pieceNumbers, (count - 1) * PIECE
+	numbers[at + 1], numbers[at + 2], numbers[at + 3], numbers[at + 4] = boxX, boxY, halfX, halfY
+	numbers[at + 5], numbers[at + 6], numbers[at + 7], numbers[at + 8] = level, x, y, rotation
+	numbers[at + 9], numbers[at + 10], numbers[at + 11], numbers[at + 12] = width, height, own, self.owner
+	numbers[at + 13] = form
+end
+
+-- Whether a shape in a box waits (piece). One that is over everything, and any other backend's, has a level at once.
+local function mayWait(self: SpriteFrame, halfX: number, halfY: number): boolean
+	if not self.options.together then
+		return false
+	end
+	local cell = self.levels.cell
+	return (halfX * 2 / cell + 2) * (halfY * 2 / cell + 2) <= Levels.MOST
+end
+
+-- Shows a plain rectangle.
+local function plainRect(
+	self: SpriteFrame,
+	x: number,
+	y: number,
+	width: number,
+	height: number,
+	rotation: number,
+	color: number,
+	alpha: number
+)
+	local halfX, halfY = width / 2, height / 2
+	if rotation ~= 0 then
+		local angle = math.rad(rotation)
+		local cos, sin = math.abs(math.cos(angle)), math.abs(math.sin(angle))
+		halfX, halfY = cos * halfX + sin * halfY, sin * halfX + cos * halfY
+	end
+	rotation %= 360
+	if mayWait(self, halfX, halfY) then
+		piece(self, x, y, halfX, halfY, x, y, rotation, width, height, color, alpha, 0)
+		return
+	end
+	local level = levelsFor(self):put(x, y, halfX, halfY)
+	show(self, rectPool(self), x, y, level, rotation, width, height, false, false, color, alpha)
+end
+
 -- Shows those that wait, each with the one that is nearest its size of those that the others left.
 local function settle(self: SpriteFrame)
 	local numbers, cut = self.waitNumbers, self.cut
@@ -1385,7 +1638,7 @@ local function tiled(
 		pool = poolOf(self, `{image}\0repeats`, "image", image, 0, 0, 1, 1)
 		pool.look.repeats = true
 	end
-	local level = self.levels:place(newX, newY, newWidth, newHeight, rotation)
+	local level = levelsFor(self):place(newX, newY, newWidth, newHeight, rotation)
 	show(self, pool, newX, newY, level, rotation, newWidth, newHeight, false, false, color, alpha)
 end
 
@@ -1776,7 +2029,7 @@ local function ambient(self: SpriteFrame, color: any, left: number, bottom: numb
 	end
 	local cut = self.cut
 	cut[1], cut[2], cut[3], cut[4] = 0, 0, 0, 0
-	local level = self.levels:over()
+	local level = levelsFor(self):over()
 	local packed = bit32.bor(
 		math.round(color.r * 255),
 		bit32.lshift(math.round(color.g * 255), 8),
@@ -1865,18 +2118,18 @@ local function scene(self: SpriteFrame, shown: any, left: number, bottom: number
 		local pool = poolOf(self, "\0scene", "rect", nil, 0, 0, 1, 1)
 		pool.look.scene = shown.frame
 		local x, y = (left + right) / 2, (bottom + top) / 2
-		show(self, pool, x, y, self.levels:over(), 0, right - left, top - bottom, false, false, 0xffffff, 1)
+		show(self, pool, x, y, levelsFor(self):over(), 0, right - left, top - bottom, false, false, 0xffffff, 1)
 	end
 	for _, air in shown.airs do
 		local image = objectPool(self, air.image, 0, 0, 1, 1)
-		show(self, image, air.x, air.y, self.levels:over(), 0, air.width, air.height, false, false, 0xffffff, 1)
+		show(self, image, air.x, air.y, levelsFor(self):over(), 0, air.width, air.height, false, false, 0xffffff, 1)
 	end
 	-- They are where they are on the screen already.
 	local transform = self.transform
 	self.transform, self.runLayer = nil, nil
 	keep(self, { name = "list", list = shown.list, spot = shown.list, disposed = false })
 	self.transform, self.runLayer = transform, nil
-	self.levels:over()
+	levelsFor(self):over()
 end
 
 -- Heeds a step that says how what follows is drawn. Scissors are in pixels, from the bottom left of what is shown.
@@ -1931,7 +2184,7 @@ local function step(
 	elseif source.name == "board" then
 		if self.boards ~= nil then
 			self.runLayer = nil
-			self.boards:see(source, self.levels:over(nil, source))
+			self.boards:see(source, levelsFor(self):over(nil, source))
 		end
 	elseif source.name == "lightEnd" then
 		ambient(self, source.ambient, left, bottom, right, top)
@@ -1954,9 +2207,7 @@ local function shield(self: SpriteFrame)
 			local shown, x, y, wide, high =
 				clipped(self, "rect", rect.x, rect.y, rect.width, rect.height, rect.rotation % 360)
 			if shown then
-				local level = self.levels:place(x, y, wide, high, rect.rotation)
-				local pool = rectPool(self)
-				show(self, pool, x, y, level, rect.rotation % 360, wide, high, false, false, color, fade)
+				plainRect(self, x, y, wide, high, rect.rotation, color, fade)
 			end
 			return
 		end
@@ -1969,7 +2220,7 @@ local function shield(self: SpriteFrame)
 				Shapes.triangle(triangles, x1, y1, points[i - 2], points[i - 1], points[i], points[i + 1])
 			end
 		end
-		local level = self.levels:place((left + right) / 2, (bottom + top) / 2, right - left, top - bottom, 0)
+		local level = levelsFor(self):place((left + right) / 2, (bottom + top) / 2, right - left, top - bottom, 0)
 		local pool = poolOf(self, "\0triangle", "triangle", nil, 0, 0, 1, 1)
 		for _, t in triangles do
 			if clipped(self, "triangle", t.x, t.y, t.width, t.height, t.rotation) then
@@ -1980,11 +2231,10 @@ local function shield(self: SpriteFrame)
 	self.shields:draw(width, function(x: number, y: number, length: number, rotation: number, color: number)
 		local shown, cx, cy, long, high = clipped(self, "rect", x, y, length, width, rotation)
 		if shown then
-			local level = self.levels:place(cx, cy, long, high, rotation)
-			local pool = rectPool(self)
-			show(self, pool, cx, cy, level, rotation % 360, long, high, false, false, color, 1)
+			plainRect(self, cx, cy, long, high, rotation, color, 1)
 		end
 	end)
+	levelsFor(self)
 	self.left = still
 end
 
@@ -2455,7 +2705,7 @@ function SpriteFrame.image(
 	end
 	if shown.grown and not self.scissored then
 		width, height = math.abs(width), math.abs(height)
-		local level = self.levels:place(x, y, width, height, rotation)
+		local level = levelsFor(self):place(x, y, width, height, rotation)
 		local moveX = shown.moveX * width * (if flipX then -1 else 1)
 		local moveY = shown.moveY * height * (if flipY then -1 else 1)
 		if rotation ~= 0 then
@@ -2475,8 +2725,10 @@ function SpriteFrame.image(
 	end
 	local any_: boolean
 	any_, x, y, width, height = clipped(self, pool.look.kind, x, y, math.abs(width), math.abs(height), rotation)
-	if any_ then
-		local level = self.levels:place(x, y, width, height, rotation)
+	if any_ and pool == self.rects then
+		plainRect(self, x, y, width, height, rotation, color, alpha)
+	elseif any_ then
+		local level = levelsFor(self):place(x, y, width, height, rotation)
 		show(self, pool, x, y, level, rotation, width, height, flipX, flipY, color, alpha)
 	end
 end
@@ -2531,7 +2783,7 @@ function SpriteFrame.over(
 )
 	width, height = math.abs(width), math.abs(height)
 	if clipped(self, "image", x, y, width, height, rotation) then
-		local level = self.levels:place(x, y, width, height, rotation)
+		local level = levelsFor(self):place(x, y, width, height, rotation)
 		local pool = objectPool(self, white, 0, 0, 1, 1, nil, sliding)
 		show(self, pool, x, y, level, rotation, width, height, flipX, flipY, color, alpha)
 	end
@@ -2614,10 +2866,11 @@ function SpriteFrame.shaded(
 			local x4, y4 = corner(far, bottom)
 			self:shape(x1, y1, x2, y2, x3, y3, x4, y4, color, whole * DASHED, false)
 		end
+		-- Around it, so that each is near the one before it: then they lie on one level, however large the block is (piece).
 		side(-right, -up, right, -up + BORDER)
+		side(right - BORDER, -up + BORDER, right, up - BORDER)
 		side(-right, up - BORDER, right, up)
 		side(-right, -up + BORDER, -right + BORDER, up - BORDER)
-		side(right - BORDER, -up + BORDER, right, up - BORDER)
 		return true
 	end
 	return false
@@ -2677,7 +2930,7 @@ local function disc(self: SpriteFrame, discs: Discs, list: any, i: number, count
 		local color, alpha = tint(list, part.color, list:mixColor(i))
 		alpha *= self.fade
 		if alpha > 0 and clipped(self, "image", x, y, size, size, 0) then
-			local level = self.levels:place(x, y, size, size, 0)
+			local level = levelsFor(self):place(x, y, size, size, 0)
 			local pool = objectPool(self, part.image, 0, 0, 1, 1)
 			show(self, pool, x, y, level, 0, size, size, false, false, color, alpha)
 		end
@@ -2995,7 +3248,7 @@ local function showShot(
 	if shot.count == 0 then
 		return
 	end
-	local level = self.levels:put(middleX, middleY, halfX, halfY, shot.tall)
+	local level = levelsFor(self):put(middleX, middleY, halfX, halfY, shot.tall)
 	local dx, dy, turned, still = shot.x - x, shot.y - y, math.abs(shot.turn - turn), self.still
 	if
 		shot.level == level
@@ -3131,7 +3384,8 @@ local function showHerd(
 		herd:begin(self.frame, pixels)
 	end
 	local waits
-	self.left, waits = herd:show(file, list, self.levels:over(Herd.TALL, file.z), left, bottom, right, top, self.left)
+	self.left, waits =
+		herd:show(file, list, levelsFor(self):over(Herd.TALL, file.z), left, bottom, right, top, self.left)
 	self.pending = self.pending or waits
 end
 
@@ -3166,6 +3420,9 @@ function run(self: SpriteFrame, list: any, left: number, bottom: number, right: 
 		local r = commands[i + 1]
 		local at = r * STRIDE
 		local kind = readu8(data, at)
+		if self.pieces > 0 and kind ~= SPRITE and kind ~= QUAD then
+			layPieces(self)
+		end
 		if owners ~= nil then
 			self.owner = owners[r + 1]
 		end
@@ -3224,8 +3481,14 @@ function run(self: SpriteFrame, list: any, left: number, bottom: number, right: 
 					then
 						continue
 					end
-					local level = levels:put(x, y, halfX, halfY, tall)
 					local image, color = quick.image, bit32.band(packed, 0xffffff)
+					if quick.pool == self.rects and mayWait(self, halfX, halfY) then
+						piece(self, x, y, halfX, halfY, x, y, 0, width, height, color, alpha, 0)
+						continue
+					elseif self.pieces > 0 then
+						layPieces(self)
+					end
+					local level = levels:put(x, y, halfX, halfY, tall)
 					show(
 						self,
 						quick.pool,
@@ -3292,6 +3555,14 @@ function run(self: SpriteFrame, list: any, left: number, bottom: number, right: 
 				then
 					continue
 				end
+				local mixed = readu8(data, at + 11)
+				if mixed == 0 and quick.pool == self.rects and mayWait(self, halfX, halfY) then
+					local color = bit32.band(packed, 0xffffff)
+					piece(self, x, y, halfX, halfY, x, y, rotation, width, height, color, alpha, 0)
+					continue
+				elseif self.pieces > 0 then
+					layPieces(self)
+				end
 				local level = levels:put(x, y, halfX, halfY, tall)
 				local middleX, middleY, wide, high = x, y, width, height
 				if quick.grown then
@@ -3305,7 +3576,6 @@ function run(self: SpriteFrame, list: any, left: number, bottom: number, right: 
 					flipX, flipY = false, false
 				end
 				local color = bit32.band(packed, 0xffffff)
-				local mixed = readu8(data, at + 11)
 				if mixed == 0 then
 					show(self, quick.pool, x, y, level, rotation, width, height, flipX, flipY, color, alpha)
 					continue
@@ -3495,6 +3765,9 @@ function run(self: SpriteFrame, list: any, left: number, bottom: number, right: 
 			changed = true
 		end
 	end
+	if self.pieces > 0 then
+		layPieces(self)
+	end
 end
 
 function SpriteFrame.draw(
@@ -3534,6 +3807,7 @@ function SpriteFrame.draw(
 		pool.sorted = false
 	end
 	self.waits = 0
+	self.pieces, self.runCount = 0, 0
 	self.ground = self.options.ground
 	run(self, list, left - beside, bottom - beside, right + beside, top + beside, pixels)
 	if self.waits > 0 then
@@ -3617,7 +3891,7 @@ function SpriteFrame.object(
 		pool.look.scene = behind
 		local cut = self.cut
 		cut[1], cut[2], cut[3], cut[4] = 0, 0, 0, 0
-		show(self, pool, x, y, self.levels:over(), 0, math.abs(width), math.abs(height), false, false, 0xffffff, 1)
+		show(self, pool, x, y, levelsFor(self):over(), 0, math.abs(width), math.abs(height), false, false, 0xffffff, 1)
 		return
 	end
 	local object, map, black = images:find(list:source(i), list:image(i))
@@ -3657,7 +3931,7 @@ function SpriteFrame.object(
 			local part = self.part
 			part[1], part[2], part[3], part[4] = minU, minV, maxU, maxV
 			local pool = objectPool(self, object, 0, 0, 1, 1, nil, true)
-			local level = self.levels:over()
+			local level = levelsFor(self):over()
 			show(
 				self,
 				pool,
@@ -3686,7 +3960,7 @@ function SpriteFrame.object(
 		end
 		if clipped(self, "image", x, y, width, height, rotation) then
 			local pool = objectPool(self, object, 0, 0, 1, 1)
-			show(self, pool, x, y, self.levels:over(), rotation, width, height, flipX, flipY, color, alpha)
+			show(self, pool, x, y, levelsFor(self):over(), rotation, width, height, flipX, flipY, color, alpha)
 		end
 		return
 	end
@@ -3694,7 +3968,7 @@ function SpriteFrame.object(
 	local any_: boolean
 	any_, x, y, width, height = clipped(self, "image", x, y, width, height, rotation)
 	if any_ then
-		local level = self.levels:place(x, y, width, height, rotation)
+		local level = levelsFor(self):place(x, y, width, height, rotation)
 		show(self, pool, x, y, level, rotation, width, height, flipX, flipY, color, alpha)
 	end
 end
@@ -3762,7 +4036,7 @@ local function ramp(
 	pool.look.runs = true
 	local part = self.part
 	part[1], part[2], part[3], part[4] = color2, alpha2 * self.fade, 0, 0
-	local level = self.levels:place(newX, newY, newWidth, newHeight, rotation)
+	local level = levelsFor(self):place(newX, newY, newWidth, newHeight, rotation)
 	show(self, pool, newX, newY, level, rotation, newWidth, newHeight, false, false, color, alpha * self.fade)
 	return true
 end
@@ -3865,7 +4139,12 @@ function SpriteFrame.quad(self: SpriteFrame, list: any, i: number, outside: (num
 		if x ~= nil and not self.scissored then
 			local cut = self.cut
 			cut[1], cut[2], cut[3], cut[4] = 0, 0, 0, 0
-			local level = self.levels:put(centerX, centerY, (maxX - minX) / 2, (maxY - minY) / 2)
+			local halfX, halfY = (maxX - minX) / 2, (maxY - minY) / 2
+			if mayWait(self, halfX, halfY) then
+				piece(self, centerX, centerY, halfX, halfY, x, y, rotation % 360, width, height, color, alpha, 0)
+				return
+			end
+			local level = levelsFor(self):put(centerX, centerY, halfX, halfY)
 			show(self, rectPool(self), x, y, level, rotation % 360, width, height, false, false, color, alpha)
 		else
 			self:shape(x1, y1, x2, y2, x3, y3, x4, y4, color, alpha, true)
@@ -3899,12 +4178,22 @@ function SpriteFrame.quad(self: SpriteFrame, list: any, i: number, outside: (num
 					if not left then
 						return
 					end
-					level = self.levels:place(inX, inY, width, height, rotation)
+					if known.pool == self.rects then
+						-- A line: the atlas's white pixel.
+						plainRect(self, inX, inY, width, height, rotation, color, alpha)
+						return
+					end
+					level = levelsFor(self):place(inX, inY, width, height, rotation)
 					show(self, known.pool, inX, inY, level, rotation, width, height, flipX, flipY, color, alpha)
 				else
 					local cut = self.cut
 					cut[1], cut[2], cut[3], cut[4] = 0, 0, 0, 0
-					level = self.levels:put(centerX, centerY, (maxX - minX) / 2, (maxY - minY) / 2)
+					local halfX, halfY = (maxX - minX) / 2, (maxY - minY) / 2
+					if known.pool == self.rects and mayWait(self, halfX, halfY) then
+						piece(self, centerX, centerY, halfX, halfY, x, y, rotation, width, height, color, alpha, 0)
+						return
+					end
+					level = levelsFor(self):put(centerX, centerY, halfX, halfY)
 					show(self, known.pool, x, y, level, rotation, width, height, flipX, flipY, color, alpha)
 				end
 				return
@@ -3957,8 +4246,10 @@ function SpriteFrame.quad(self: SpriteFrame, list: any, i: number, outside: (num
 		local rotation = rect.rotation % 360
 		local left, x, y, width, height =
 			clipped(self, pool.look.kind, rect.x, rect.y, rect.width, rect.height, rotation)
-		if left then
-			local level = self.levels:place(x, y, width, height, rotation)
+		if left and pool == self.rects then
+			plainRect(self, x, y, width, height, rotation, color, alpha)
+		elseif left then
+			local level = levelsFor(self):place(x, y, width, height, rotation)
 			show(self, pool, x, y, level, rotation, width, height, flipX, flipY, color, alpha)
 		end
 		return
@@ -4026,7 +4317,12 @@ function SpriteFrame.shape(
 )
 	local rect = Shapes.rect(x1, y1, x2, y2, x3, y3, x4, y4)
 	if rect == nil and loose then
-		rect = Shapes.strip(x1, y1, x2, y2, x3, y3, x4, y4)
+		local covers: number
+		rect, covers = Shapes.strip(x1, y1, x2, y2, x3, y3, x4, y4)
+		if covers > COVERS and alpha < SOLID and self.options.together then
+			-- Half clear, the corners of a square or a hexagon would be seen twice.
+			rect = nil
+		end
 	end
 	local ends: { { number } }? = nil
 	if rect == nil and loose then
@@ -4039,8 +4335,10 @@ function SpriteFrame.shape(
 	if rect ~= nil then
 		local pool, rotation = rectPool(self), rect.rotation % 360
 		local left, x, y, width, height = clipped(self, "rect", rect.x, rect.y, rect.width, rect.height, rotation)
-		if left then
-			local level = self.levels:place(x, y, width, height, rotation)
+		if left and self.options.together then
+			plainRect(self, x, y, width, height, rotation, color, alpha)
+		elseif left then
+			local level = levelsFor(self):place(x, y, width, height, rotation)
 			show(self, pool, x, y, level, rotation, width, height, false, false, color, alpha)
 			-- Where a line's rectangle meets its ends.
 			if ends ~= nil and rect.height >= 2 * JOIN and not self.scissored and joined(self) then
@@ -4085,7 +4383,30 @@ function SpriteFrame.wedges(self: SpriteFrame, shapes: { { number } }, color: nu
 	if #triangles == 0 then
 		return
 	end
-	local level = self.levels:place((left + right) / 2, (bottom + top) / 2, right - left, top - bottom, 0)
+	local halfX, halfY = (right - left) / 2, (top - bottom) / 2
+	if mayWait(self, halfX, halfY) then
+		-- No backend of these has joins to cover.
+		for _, t in triangles do
+			local form, turned = if t.flipped then 2 else 1, t.rotation % 360
+			piece(
+				self,
+				left + halfX,
+				bottom + halfY,
+				halfX,
+				halfY,
+				t.x,
+				t.y,
+				turned,
+				t.width,
+				t.height,
+				color,
+				alpha,
+				form
+			)
+		end
+		return
+	end
+	local level = levelsFor(self):put(left + halfX, bottom + halfY, halfX, halfY)
 	local pool = poolOf(self, "\0triangle", "triangle", nil, 0, 0, 1, 1)
 	for _, t in triangles do
 		show(self, pool, t.x, t.y, level, t.rotation % 360, t.width, t.height, false, t.flipped, color, alpha)

@@ -27,6 +27,7 @@ local Files = require("@self/Files")
 local Game = require("@self/Game")
 local Guard = require("@self/Guard")
 local Invites = require("@self/Invites")
+local Iconc = require(core:WaitForChild("gen"):WaitForChild("Iconc")) :: any
 local Kept = require("@self/Kept")
 local Link = require("@self/Link")
 local Packs = require("@self/Packs")
@@ -40,6 +41,7 @@ local Steady = require(rodustry:WaitForChild("net"):WaitForChild("Steady")) :: a
 local Store = require("@self/Store")
 local TextFilter = require("@self/TextFilter")
 local Texts = require("@self/Texts")
+local Entries = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitForChild("Entries")) :: any
 local Views = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitForChild("Views")) :: any
 local Voice = require("@self/Voice")
 
@@ -89,9 +91,10 @@ export type Options = {
 	backdrop: boolean?,
 	-- Whether players go straight into the world, without the main menu: they don't, if nil.
 	straight: boolean?,
-	-- Which entries the main menu has, by name (Server.MENU), and the menu in the world (Server.PAUSED): all, if nil.
+	-- Which entries the main menu has, by name (Server.MENU), and the menu in the world (Server.PAUSED): all, if nil. The second may
+	-- have some of the place's own among them (roblox/shared/Entries): onEvent hears "pressed" when a player presses one.
 	menu: { string }?,
-	paused: { string }?,
+	paused: { string | { id: string, text: string, icon: string? } }?,
 	-- Blocks, by name, that this server has in no world, whatever its rules, its map, its save or its campaign say.
 	bannedBlocks: { string }?,
 	-- Where the source code of what this place runs is, a text for its credits: this repository, if nil. A place that changed
@@ -268,7 +271,7 @@ local function check(options: Options)
 		error(`Rodustry: the option "voice" is "everyone" or "team"`, 0)
 	end
 	checkEntries("menu", options.menu, Server.MENU)
-	checkEntries("paused", options.paused, Server.PAUSED)
+	Entries.check(options.paused, Server.PAUSED, Iconc.NAMES)
 end
 
 -- What a playlist (server/Playlist) plays, as `rounds`: { mode?, maps?, seed?, read? }.
@@ -497,6 +500,7 @@ local function start(given: Options): Server
 		most = options.most or Players.MaxPlayers,
 		mostWatchers = options.mostWatchers,
 		goesOn = options.backdrop,
+		entries = Entries.ids(options.paused),
 		deltas = true,
 		isAdmin = options.isAdmin,
 		mayEnter = options.mayEnter,
