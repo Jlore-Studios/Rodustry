@@ -1,0 +1,21 @@
+-- For lune run tools/states: a player who only watches another, who flies.
+local counter = load("tools/states/counter")
+counter.settle()
+local bo = friend("Bo")
+play(120)
+server([[
+local ids = {}
+for _, one in game:players() do
+	ids[one.name] = one
+end
+assert(game:watch(ids.Ana.player, { watch = ids.Bo.player.UserId }))
+]])
+play(300)
+while Core.scene:getDialog() ~= nil do
+	Core.scene:getDialog():hide()
+	play(20)
+end
+bo.begin("hold('D', 200)")
+play(60)
+counter.state(play, "watching", 120)
+bo.finish()

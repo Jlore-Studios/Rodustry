@@ -381,7 +381,8 @@ local function show(_round: number): (Made, string?)
 	return { mode = "show" }, nil
 end
 
--- Keeps where a player looks, or that they don't any more, for the world to know which parts of it are seen.
+-- Keeps where a player looks, or nil once they don't, for the world to know which parts of it are seen. Until the first of them looks somewhere
+-- nothing is known.
 local function looksAt(self: any, player: Player, view: any)
 	if self.looks[player] == view then
 		return
@@ -393,7 +394,7 @@ local function looksAt(self: any, player: Player, view: any)
 			table.insert(sees, one)
 		end
 	end
-	self.sees = if #sees > 0 then sees else nil
+	self.sees = sees
 end
 
 -- Lets whoever may enter a backdrop in to look, whatever else the place says of them.

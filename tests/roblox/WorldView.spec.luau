@@ -9,6 +9,7 @@ local keep = require("../keep")
 local meshes = require("./meshes")
 local pixels = require("./pixels")
 local roblox: any = require("@lune/roblox")
+local Board = require("../../src/view/Board")
 local Assets = require("../../roblox/client/render/Assets")
 local Blocks = require("../../src/core/content/Blocks") :: any
 local BlockRenderer = require("../../src/core/graphics/BlockRenderer") :: any
@@ -18,11 +19,14 @@ local Draw = require("../../src/core/arc/graphics/g2d/Draw") :: any
 local DrawList = require("../../src/view/DrawList") :: any
 local MenuRenderer = require("../../src/core/graphics/MenuRenderer") :: any
 local Core = require("../../src/core/arc/Core") :: any
+local OverlayRenderer = require("../../src/core/graphics/OverlayRenderer") :: any
 local PlanetParams = require("../../src/core/graphics/g3d/PlanetParams") :: any
 local PlanetRenderer = require("../../src/core/graphics/g3d/PlanetRenderer") :: any
 local Planets = require("../../src/core/content/Planets") :: any
 local Appearance = require("../../src/net/Appearance")
 local FarUnits = require("../../src/view/FarUnits") :: any
+local Fill = require("../../src/core/arc/graphics/g2d/Fill") :: any
+local FogRenderer = require("../../src/core/graphics/FogRenderer") :: any
 local Fonts = require("../../src/core/ui/Fonts") :: any
 local gamefonts = require("../gamefonts")
 local Groups = require("../../src/core/gen/Groups") :: any
@@ -282,6 +286,38 @@ local tests = {
 				shown.frame(240, 360)
 			end
 			assert.equal(seen.writes - writes, 2)
+			-- And one that asks draws it only then, to the same picture.
+			local function rows(): { number }
+				local out = {}
+				for x = 0, world:width() - 1, 3 do
+					for y = 0, world:height() - 1, 3 do
+						table.insert(out, (select(4, pixels.at(seen, x, y))))
+					end
+				end
+				return out
+			end
+			local before, circles, poly = rows(), 0, Fill.poly
+			function Fill.poly(...: any)
+				circles += 1
+				poly(...)
+			end
+			shown.frame(240, 360)
+			local each = circles
+			assert.truthy(each > 0)
+			circles, writes = 0, seen.writes
+			FogRenderer.stands = function(frameBuffer: any): boolean
+				return shown.view.images:stands(frameBuffer)
+			end
+			local ok, fault = pcall(function()
+				for _ = 1, 12 do
+					shown.frame(240, 360)
+				end
+			end)
+			FogRenderer.stands, Fill.poly = nil, poly
+			assert.truthy(ok, tostring(fault))
+			assert.equal(seen.writes - writes, 2)
+			assert.equal(circles, 2 * each)
+			assert.equal(rows(), before)
 		end)
 	end,
 
@@ -1048,7 +1084,7 @@ local tests = {
 
 				-- Turrets look for better targets less often from half of the load on, and not only while frames hold more time (Longer).
 				local Stage, on, forced, was = getmetatable(stage).__index, Load.on, Load.forced, Turrets.late
-				local net = Vars.net
+				local net, marks = Vars.net, OverlayRenderer.apart
 				Vars.net = {
 					client = function(): boolean
 						return true
@@ -1060,12 +1096,20 @@ local tests = {
 					return Turrets.late
 				end
 				local seldom = { looks(0.03, 0), looks(0.03, 0.4), looks(0.03, 0.5), looks(0.03, 0.4), looks(0.05, 0) }
+				-- And there are fewer marks around the player.
+				local ways = {}
+				for i, level in { 0, 0.4, 0.5, 1, 0 } do
+					looks(0.03, level)
+					ways[i] = OverlayRenderer.apart
+				end
 				looks(0.02, 0)
 				Stage.LATE = math.huge
 				table.insert(seldom, looks(0.03, 1))
 				Stage.LATE = 0.5
 				Load.on, Load.forced, Turrets.late, Vars.net = on, forced, was, net
+				OverlayRenderer.apart = marks
 				Load.reset()
+				assert.equal(ways, { 2, 2, 4, 4, 2 })
 				assert.equal(seldom, { false, false, true, false, true, false })
 			end)
 			Slow.reset()
@@ -1621,6 +1665,110 @@ local tests = {
 			assert.equal(floors(shown), 0)
 			shown.frame(240, 200)
 			assert.equal(#shown.parts(), before)
+		end)
+	end,
+
+	["walls that stand for some seconds are an image where a host says so, and one that breaks is seen to in that frame"] = function()
+		with(true, nil, function(shown)
+			local WorldView = shown.host.load("roblox/client/render/WorldView")
+			local view = shown.view
+			-- From here on a frame is a quarter of a second.
+			local clock = os.clock()
+			-- The walls of one of the front's chunks that parts show. Sprites are 32 units wide here, and in the chunk above it they reach
+			-- farther than an image does.
+			local function walls(): number
+				local count = 0
+				for _, part in shown.parts() do
+					local _, y = Space.toWorld(part.CFrame.X, part.CFrame.Z)
+					local seen = part.CFrame.Y > -5000
+						and y < 236
+						and string.find(textureOf(part), "-wall", 1, true) ~= nil
+					count += if seen then 1 else 0
+				end
+				return count
+			end
+			local function frames(count: number)
+				for _ = 1, count do
+					shown.frame(480, 180)
+					clock += 0.25
+				end
+			end
+			frames(40)
+			local all = walls()
+			assert.truthy(all >= 30, tostring(all))
+			assert.equal(view.plates, nil, "not where nobody asked for it")
+			local floor = floors(shown)
+
+			WorldView.PLATES = true
+			frames(1)
+			view.plates.now = function(): number
+				return clock
+			end
+			frames(40)
+			assert.equal(walls(), 0)
+			local images = floors(shown) - floor
+			assert.truthy(images >= 1, tostring(images))
+			shown.frame(480, 180)
+			assert.equal(shown.moved, 0, "it stands still")
+
+			local tile = Vars.world:tile(60, 20)
+			assert.equal(tile:block(), Blocks.titaniumWall)
+			tile:setBlock(Blocks.air)
+			shown.frame(480, 180)
+			assert.equal(walls(), all - 1, "the others are parts again")
+			assert.equal(floors(shown) - floor, images - 1)
+			frames(40)
+			assert.equal({ walls(), floors(shown) - floor }, { 0, images })
+
+			WorldView.PLATES = false
+			frames(1)
+			assert.equal({ walls(), floors(shown) }, { all - 1, floor }, "and all of them where it no longer does")
+		end)
+	end,
+
+	["belts in a line are one part where a host says so, and are seen where they were"] = function()
+		with(true, nil, function(shown)
+			local WorldView = shown.host.load("roblox/client/render/WorldView")
+			shown.service.stays = true
+			-- As the stage has it.
+			shown.busy.list.board = Board.new()
+			-- The tiles of the belt that goes up beside the drills that parts show, and how many parts that takes.
+			local function belts(): ({ [number]: boolean }, number)
+				local tiles, count = {}, 0
+				for _, part in shown.parts() do
+					local x, y = Space.toWorld(part.CFrame.X, part.CFrame.Z)
+					if part.CFrame.Y < -5000 or math.abs(x - 128) > 1 then
+						continue
+					end
+					local long = part.Size.X / Space.STUDS_PER_UNIT / 8
+					local decal = part:FindFirstChildOfClass("Decal")
+					local lined = decal ~= nil and math.abs(decal.UVScale.X * 16 - long) < 1e-3
+					if lined or string.find(textureOf(part), "conveyor", 1, true) ~= nil then
+						count += 1
+						-- It is turned: its length is up.
+						for n = 0, (if lined then math.round(long) else 1) - 1 do
+							tiles[math.round((y - (if lined then long - 1 else 0) * 4) / 8) + n] = true
+						end
+					end
+				end
+				return tiles, count
+			end
+			for _ = 1, 60 do
+				shown.frame(240, 260)
+			end
+			local before, many = belts()
+			assert.truthy(many > 10, tostring(many))
+			shown.view:hide(shown.busy.list)
+
+			WorldView.LINES = true
+			shown.view = WorldView.new(shown.assets, shown.folder)
+			shown.folder:FindFirstChild("Sprites"):Destroy()
+			for _ = 1, 60 do
+				shown.frame(240, 260)
+			end
+			local after, few = belts()
+			assert.equal(after, before)
+			assert.truthy(few < many / 3, `{few} parts, {many} before`)
 		end)
 	end,
 

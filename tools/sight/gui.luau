@@ -96,7 +96,8 @@ local function thing(object: any, box: Box, clip: { number }?, find: Find): item
 				local scale = math.min(wide / math.abs(spanU), high / math.abs(spanV))
 				wide, high = math.abs(spanU) * scale, math.abs(spanV) * scale
 			else
-				assert(mode == "Stretch", `gui: ScaleType.{mode}`)
+				-- One that is sliced is put in its place by slices.
+				assert(mode == "Stretch" or mode == "Slice", `gui: ScaleType.{mode}`)
 			end
 			item.u, item.v, item.us, item.vt = u, v, spanU, spanV
 		end
@@ -127,6 +128,30 @@ local function thing(object: any, box: Box, clip: { number }?, find: Find): item
 	item.sx, item.sy, item.tx, item.ty = wide * cos, wide * sin, -high * sin, high * cos
 	item.x, item.y = middleX - (item.sx + item.tx) / 2, middleY - (item.sy + item.ty) / 2
 	return item
+end
+
+-- An image that is sliced is nine: its corners are as large as SliceScale says, or smaller where they wouldn't fit, and what is between them is stretched.
+local function slices(out: { items.Item }, object: any, whole: items.Item, box: Box)
+	assert(box.turn == 0, "gui: a turned slice")
+	local center, scale = object.SliceCenter, read(object, "SliceScale", 1)
+	local left, top = center.Min.X, center.Min.Y
+	local right, bottom = whole.us - center.Max.X, whole.vt - center.Max.Y
+	scale = math.min(scale, box.wide / (left + right), box.high / (top + bottom))
+	local xs = { 0, left * scale, box.wide - right * scale, box.wide }
+	local ys = { 0, top * scale, box.high - bottom * scale, box.high }
+	local us, vs = { 0, left, center.Max.X, whole.us }, { 0, top, center.Max.Y, whole.vt }
+	for row = 1, 3 do
+		for column = 1, 3 do
+			local item = table.clone(whole)
+			item.x, item.y = whole.x + xs[column], whole.y + ys[row]
+			item.sx, item.ty = xs[column + 1] - xs[column], ys[row + 1] - ys[row]
+			item.u, item.v = whole.u + us[column], whole.v + vs[row]
+			item.us, item.vt = us[column + 1] - us[column], vs[row + 1] - vs[row]
+			if item.sx > 0 and item.ty > 0 then
+				table.insert(out, item)
+			end
+		end
+	end
 end
 
 local function has(object: any, class: string): any
@@ -171,7 +196,10 @@ local function walk(out: { items.Item }, object: any, box: Box, clip: { number }
 			and has(child, "ImageLabel") ~= nil
 		if not shadow and not rim then
 			local item = thing(child, own, clip, find)
-			if item ~= nil then
+			local mode = if item ~= nil and child.ClassName == "ImageLabel" then read(child, "ScaleType", nil) else nil
+			if item ~= nil and mode ~= nil and mode.Name == "Slice" and item.pixels ~= nil then
+				slices(out, child, item, own)
+			elseif item ~= nil then
 				table.insert(out, item)
 			end
 		end

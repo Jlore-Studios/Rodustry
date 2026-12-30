@@ -1,0 +1,20 @@
+-- For tools/frame/pair.sh, with MODE=factory: a camera over bench/scenarios/factory.luau's base, whose belts are full, at ZOOM=0.5. It stands, or
+-- with FLIES=1 goes back and forth, 24 tiles a second:
+--
+--   MODE=factory WINDOW=1920x1080 sh tools/frame/pair.sh build/before tools/bases/overbelts.txt
+pass(200)
+local tile = Vars.tilesize
+look(100, 95, tonumber(env.ZOOM) or 0.5)
+play(300)
+if env.FLIES == nil then
+	measure("standing", 200)
+	return
+end
+local gone, way = 0, 1
+measure("flying", 200, function()
+	gone += 0.4 * way
+	if math.abs(gone) > 30 then
+		way = -way
+	end
+	Core.camera.position:set((100 + gone) * tile, (95 + gone / 2) * tile)
+end)

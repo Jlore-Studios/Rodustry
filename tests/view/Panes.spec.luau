@@ -444,6 +444,29 @@ return keep({ Core, Time, Panes }, {
 		assert.equal(#stage.panes.gone, 0)
 	end),
 
+	["those that go together go in the order they stood in"] = staged(function(stage)
+		local group, elements = holder(), {}
+		stage.scene:add(group)
+		for i = 1, 12 do
+			elements[i] = block(i * 25, 10)
+			group:addChild(elements[i])
+		end
+		stage.frame()
+		local wants = {}
+		for i, element in elements do
+			wants[i] = stage.pane(element)
+			wants[i].view = "a layer"
+		end
+		for _, i in { 7, 2, 12, 1, 9, 4, 11, 3, 10, 6, 8, 5 } do
+			elements[i]:remove()
+		end
+		stage.frame()
+		local gone = stage.panes.gone
+		assert.equal(#gone, 12)
+		for i, pane in gone do
+			assert.truthy(pane == wants[i], `the pane {i}`)
+		end
+	end),
 	["an action is acted in every frame, from the next on"] = staged(function(stage)
 		local element = block(0, 0)
 		stage.scene.root:addChild(element)

@@ -19,6 +19,9 @@ standins.told = {} :: { [string]: number }
 jump.told = standins.told
 local told = standins.told
 
+-- Hears of each property that is set, and "Destroy" of an object that is gone (tools/states/counter).
+standins.hears = nil :: ((object: any, name: string, value: any) -> ())?
+
 local function tell(name: string, count: number)
 	told[name] = (told[name] or 0) + count
 end
@@ -83,6 +86,12 @@ function Pair.__div(a: any, b: number): any
 	return pair(a.X / b, a.Y / b)
 end
 standins.Vector2 = { new = pair, zero = pair(0, 0), one = pair(1, 1) }
+
+standins.Rect = {
+	new = function(a: number, b: number, c: number, d: number): any
+		return { Min = pair(a, b), Max = pair(c, d), Width = c - a, Height = d - b }
+	end,
+}
 
 standins.UDim2 = {
 	new = function(a: number?, b: number?, c: number?, d: number?): any
@@ -199,6 +208,9 @@ function Object.__newindex(self: any, name: string, value: any)
 	if recorder.path ~= nil then
 		recorder.set(self, name, value)
 	end
+	if standins.hears ~= nil then
+		standins.hears(self, name, value)
+	end
 end
 
 -- Every object that something still holds, for the census.
@@ -227,6 +239,9 @@ function methods.Clone(self: any): any
 end
 function methods.Destroy(self: any)
 	tell(`{self.ClassName}:Destroy`, 1)
+	if standins.hears ~= nil then
+		standins.hears(self, "Destroy", nil)
+	end
 	if recorder.path ~= nil then
 		recorder.destroy(self)
 	end
@@ -253,6 +268,20 @@ methods.Stop, methods.Pause, methods.Resume, methods.SetListener =
 function methods.SetAttribute(_self: any, _name: string, _value: any) end
 
 standins.Instance = { new = make }
+
+-- A mesh that is made as the game runs. What is made in it has a number, and what is done to it is counted.
+function standins.mesh(): any
+	local made = 0
+	return setmetatable({}, {
+		__index = function(_: any, name: string): any
+			return function(): number
+				tell(`EditableMesh:{name}`, 1)
+				made += 1
+				return made
+			end
+		end,
+	})
+end
 
 -- An image that is made as the game runs, of which nobody sees the pixels. What is done to it is counted.
 function standins.image(size: any): any

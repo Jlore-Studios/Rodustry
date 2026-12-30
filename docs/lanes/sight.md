@@ -20,11 +20,13 @@ the server have it, doesn't do it: `roblox/client/init.client.luau` turns it on 
 | A sprite takes a part of its own size, however far down its pool, before the next one | `WorldView.SIZES = false` |
 | All of it below but `sees`, `rests` and `drawGroup` at once | the setting `pixelate`, which has upstream's own way through a buffer: `Stage.game` then takes the board, pictures, bursts, lasers and files away |
 | Belts stand as parts, one for each picture (`Board`, `render/BoardParts`) | `list.board = nil` as `Stage`'s `draw` has made it |
+| Belts in a line are one part (`BoardLines`) | `WorldView.LINES = false` (default), before there is a view |
 | A unit's body is kept while it stays as it is (`Pictures`) | `list.pictures = nil`, there too |
 | A crowd's legs are cells of a sheet (`Strides`) | `view.strides = nil`, or `Strides`'s `MANY` above any count |
 | A crowd's bodies are cells of a sheet (`Bodies`) | `view.bodies = nil`, or `Bodies`'s `MANY` |
 | Effects are cells of a sheet, by kind and age (`Bursts`) | `view.bursts = nil` |
 | A puddle is one sprite in place of four circles (`Spills`) | `Spills.on = false` |
+| A bullet's back and front are one sprite (`Bolts`) | `Bolts.on = false` |
 | The lasers between power nodes are kept (`Lasers`) | `list.lasers = nil`, as `list.board` |
 | Entities out of view aren't asked to draw (`Reach`) | `DrawList.sees = nil` (default) |
 | The groups of units draw by kind, for the pictures (`Pictures.group`) | `Renderer.drawGroup = nil` (default) |
@@ -49,6 +51,7 @@ the server have it, doesn't do it: `roblox/client/init.client.luau` turns it on 
 | Short way | Turn it off with |
 |---|---|
 | The floor and the walls are baked into images (`Floors`, `FloorBaker`) | no `floors` for `SpriteFrame.new` in `WorldView.new`: then each tile is a sprite |
+| A chunk of cached blocks that has stood for 3 seconds is one image (`Plates`). The scene `stands` is for it | `WorldView.PLATES = false` (default) |
 | Baked images of lists that are kept (`Sheets`, `Charts`) | no `sheets`, no `charts` there |
 | Blocks' chunks stand in the world and stay there (`Standing`) | no `ahead` there |
 | Lights are worked out in every other frame | `LIGHTS_EVERY = 1` in `WorldView` |

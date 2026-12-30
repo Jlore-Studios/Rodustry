@@ -1,0 +1,37 @@
+-- For tools/arrive with STRAIGHT=1 MODE=campaign SECTOR=serpulo-170 OWNERS=Ana: a launch from the sector that is being played to the next
+-- one, as the campaign's owner asks for it, until they stand there, and their first seconds. With MODE=hexPvp or another of rounds the next round begins
+-- instead.
+local meter = load("tools/frame/meter")
+local function there(): boolean
+	return Vars.state:isGame() and not Vars.player:dead()
+end
+while not there() do
+	play(1)
+end
+play(240)
+local world = Vars.world.tiles
+meter.step("the last world's end")
+if Vars.state.rules.sector == nil then
+	server("started:nextRound()")
+else
+	server("Vars.state.rules.defaultTeam:core().items:set(Vars.content:item('copper'), 4000) Vars.state.rules.defaultTeam:core().items:set(Vars.content:item('lead'), 4000)")
+	load("src/core/net/OwnedCampaign").ask({ type = "playSector", sector = Vars.content:planet("serpulo").sectors:get(86) })
+end
+local frames = 0
+while rawequal(Vars.world.tiles, world) do
+	play(1)
+	frames += 1
+	if frames > 900 then
+		error("no other world came")
+	end
+end
+meter.step("until the player is there")
+while not there() do
+	play(1)
+end
+meter.step("the first second")
+play(60)
+meter.step("the second one")
+play(60)
+meter.step()
+print("the world is", Vars.world:width(), Vars.world:height())

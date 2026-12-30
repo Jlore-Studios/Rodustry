@@ -29,6 +29,36 @@ return {
 		assert.equal(#fs.readDir(TARGET), count, "a data module no dump makes")
 	end,
 
+	["a large type's entries are in modules that a client loads in some milliseconds each, and are the dump's"] = function()
+		local PARTS = "src/core/content/parts"
+		local count = 0
+		for _, file in fs.readDir(SOURCE) do
+			local text = fs.readFile(`{SOURCE}/{file}`)
+			local module, parts = lib.modules(file, text)
+			assert.truthy(#module <= 110000, `{file}'s own module has {#module} characters`)
+			for name, part in parts do
+				count += 1
+				assert.truthy(#part <= 110000, `{name} has {#part} characters`)
+				local path = `{PARTS}/{name}.luau`
+				assert.truthy(
+					fs.isFile(path) and fs.readFile(path) == part,
+					`{path} is stale: run lune run tools/content generate`
+				)
+			end
+			local data = (require :: any)(`../{TARGET}/{string.gsub(file, "%.json$", "")}`)
+			data.load(function() end)
+			local entries = lib.decode(text).entries
+			assert.equal(#data.entries, #entries)
+			for i, entry in entries do
+				-- Each module has a null of its own.
+				local made = string.gsub(lib.write(data.entries[i], 0), '{ %["%$null"%] = true }', "NULL")
+				assert.truthy(made == lib.write(entry, 0), `{file}: entry {i - 1} isn't the dump's`)
+			end
+			data.release()
+		end
+		assert.equal(#fs.readDir(PARTS), count, "a part no dump makes")
+	end,
+
 	["a float is the one Java's Float.toString wrote"] = function()
 		assert.equal(lib.number("0.1"), 0.10000000149011612)
 		assert.equal(lib.number("1.0E-5"), 9.999999747378752e-06)

@@ -23,6 +23,7 @@ end
 -- All that the lines below require, and the game after them, frame by frame. Behind a place's own menu, which somebody uses meanwhile, with
 -- less of each frame. Until the game is up (Launcher) something loads.
 local Ahead = require("@self/Ahead")
+local Asking = require("@self/Asking")
 local Breaks = require("@self/Breaks")
 local Modules = require("@self/Modules")
 if behind then
@@ -30,6 +31,7 @@ if behind then
 end
 Breaks.begin()
 Breaks.loads(true)
+local asking = Asking.begin()
 Ahead.load(Modules, Breaks.rest)
 -- Launcher asks for the Java class of some tables, and the first such question would look through all of them at once.
 local Class = require(
@@ -43,7 +45,6 @@ local WorldView = require("@self/render/WorldView")
 local ChatNames = require("@self/ChatNames")
 local Detail = require("@self/Detail")
 local Ease = require("@self/Ease")
-local Files = require("@self/Files")
 local FrameReport = require("@self/FrameReport")
 local Friends = require("@self/Friends")
 local PlayerStats = require("@self/PlayerStats")
@@ -82,6 +83,7 @@ local FloorRenderer = require(core:WaitForChild("graphics"):WaitForChild("FloorR
 local MobileInput = require(core:WaitForChild("input"):WaitForChild("MobileInput")) :: any
 local MinimapRenderer = require(core:WaitForChild("graphics"):WaitForChild("MinimapRenderer")) :: any
 local Events = require(core:WaitForChild("arc"):WaitForChild("Events")) :: any
+local SunMesh = require(core:WaitForChild("graphics"):WaitForChild("g3d"):WaitForChild("SunMesh")) :: any
 local Weather = require(core:WaitForChild("type"):WaitForChild("Weather")) :: any
 local EventType = require(core:WaitForChild("game"):WaitForChild("EventType")) :: any
 local Effect = require(core:WaitForChild("entities"):WaitForChild("Effect")) :: any
@@ -91,11 +93,13 @@ local Skins = require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("n
 local LightRenderer = require(core:WaitForChild("graphics"):WaitForChild("LightRenderer")) :: any
 local PlayerListFragment =
 	require(core:WaitForChild("ui"):WaitForChild("fragments"):WaitForChild("PlayerListFragment")) :: any
+local PlanetRenderer = require(core:WaitForChild("graphics"):WaitForChild("g3d"):WaitForChild("PlanetRenderer")) :: any
 local Planet = require(core:WaitForChild("type"):WaitForChild("Planet")) :: any
 local Logic = require(core:WaitForChild("core"):WaitForChild("Logic")) :: any
 local NetClient = require(core:WaitForChild("core"):WaitForChild("NetClient")) :: any
 local LoadRenderer = require(core:WaitForChild("graphics"):WaitForChild("LoadRenderer")) :: any
 local OverlayRenderer = require(core:WaitForChild("graphics"):WaitForChild("OverlayRenderer")) :: any
+local PlanetDialog = require(core:WaitForChild("ui"):WaitForChild("dialogs"):WaitForChild("PlanetDialog")) :: any
 local ResearchDialog = require(core:WaitForChild("ui"):WaitForChild("dialogs"):WaitForChild("ResearchDialog")) :: any
 local SettingsMenuDialog =
 	require(core:WaitForChild("ui"):WaitForChild("dialogs"):WaitForChild("SettingsMenuDialog")) :: any
@@ -175,14 +179,14 @@ local function getPacks()
 	end)
 end
 getPacks()
-local files = Files.new()
-files.ahead(Interface.files())
+local files = asking.files()
 -- The sounds, if tools/sounds has put them on Roblox. Without any, the game is silent.
 local heard = ReplicatedStorage:FindFirstChild("RodustrySounds")
 local sounds = SoundPack.new(if heard ~= nil then SoundPack.parse(require(heard) :: any) else nil)
 Notices.heard = sounds:credits()
-local kept, saving, keepsNone, most, listed = Kept.get()
+local kept, saving, keepsNone, most, listed = asking.kept()
 local own = HostFiles.new(kept, sounds:files(files.resource, files.has))
+Breaks.rest()
 local app = HostApplication.new(playerGui, stage.assets, own)
 -- What is drawn into buffers is there to read, as for a schematic's preview.
 app.graphics.images = stage.images
@@ -216,14 +220,15 @@ if most ~= nil then
 	})
 	Schematics.room = room
 end
+Breaks.rest()
 local screen = Screen.new(stage.assets, playerGui, stage.images)
 TextSize.follow(playerGui, workspace)
 Breaks.rest()
 Interface.prepare(stage.assets:get(OwnName.SPRITE))
 local backdrop: Backdrop.Backdrop? = nil
 BlockRenderer.joins, BlockRenderer.later = true, true
--- An indicator is four degrees wide where it stands.
-OverlayRenderer.apart = 2
+-- An indicator is four degrees wide where it stands. Stage has fewer while the client is late.
+OverlayRenderer.apart = Stage.MARKS
 -- A turret or two in a frame look for a target. In a server's game a list tells them without a tree of all units being made for it.
 Teams.LOOKS = 10
 -- A unit that comes, goes or changes sides is in the statistics at once. That one became a boss, or carries another, is some 0.4 s later.
@@ -232,6 +237,13 @@ Teams.COUNT = 25
 UnitSteps.RANKS = 30
 -- A world is there before all of its floor and of its small map are, and the game before the planets.
 FloorRenderer.dynamic, MinimapRenderer.later, Planet.later, EffectsDialog.later = true, true, true, true
+-- What lies on a planet is a few meshes that stay (render/Surface), so that turning the map only moves the camera.
+PlanetRenderer.marks = true
+SunMesh.later = true
+-- The map editor and other dialogs that few players open are made as somebody does.
+UI.later = true
+-- And what its 270 sectors look like is looked at four times a second.
+PlanetDialog.stands = 15
 -- What is unlocked in a game that is played needs no tree of all there is until somebody looks at it.
 ResearchDialog.rests = true
 -- Its darkness and its fog, where a large part of them changes at once, come in as many frames as they need.
@@ -244,6 +256,10 @@ FloorRenderer.jumps, WorldView.jumps = true, true
 WorldView.comes = 400
 -- A schematic of 300 blocks has 800 at once with the effects of being built, and a blast is not as many.
 WorldView.bursts = 200
+-- Walls, routers and what else only changes when something happens to it are an image a chunk.
+WorldView.PLATES = true
+-- And belts in a line are one part.
+WorldView.LINES = true
 -- A crowd that is too large for it has each unit as one sprite, and a little off (src/view/Rough).
 Wholes.on = true
 -- Units that nothing announced, in a view that stands still.

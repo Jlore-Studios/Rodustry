@@ -265,6 +265,9 @@ end
 -- block snapshots (NetServer's blockSyncTime).
 local ROUND = 6000
 local NAN = 0 / 0
+-- What a unit's snapshot is in EntityDeltas, by the form that UnitSync has for it.
+local FORMS: { [string]: number } =
+	table.freeze({ unit = EntityDeltas.UNIT, mech = EntityDeltas.MECH, other = EntityDeltas.OTHER })
 
 local Provider: { [string]: any } = setmetatable({}, { __index = Net.NetProvider }) :: any
 Provider.__index = Provider
@@ -302,6 +305,8 @@ function Connections.provider(): Provider
 		-- where in the entity snapshot being written each entity begins, and the last that was written, taken apart
 		starts = {} :: { number },
 		places = {} :: { number },
+		-- what each is written as (EntityDeltas.OTHER)
+		forms = {} :: { number },
 		apart = nil :: any,
 		lastSource = nil :: EntityDeltas.Source?,
 		-- while the server writes the packets of one snapshot, and who has got any of them
@@ -395,7 +400,7 @@ function Provider.watch(self: Provider, server: any)
 	server.writeEntity = function(other: any, entity: any, dataStream: any)
 		local at = other.syncStream:size()
 		if at == 0 then
-			self.starts, self.places = {}, {}
+			self.starts, self.places, self.forms = {}, {}, {}
 		end
 		local writes = self.writes
 		if writes ~= nil and not writes(entity.id) then
@@ -414,11 +419,13 @@ function Provider.watch(self: Provider, server: any)
 		if EntityProcess.is(entity, "UnitComp") then
 			-- What a unit uncovers on its way stays so, and each client of its team works it out by itself: it needs the whole way.
 			local rules = Vars.state.rules
+			self.forms[#self.starts] = if EntityIO.short then FORMS[entity.syncForm()] else EntityDeltas.OTHER
 			local uncovers = rules.fog and rules.staticFog and entity.type.fogRadius > 0 and not entity.team:isOnlyAI()
 			places[count - 2], places[count - 1] = entity.x, entity.y
 			places[count] = if uncovers then math.huge else entity.type.maxRange
 		else
 			places[count - 2], places[count - 1], places[count] = NAN, NAN, NAN
+			self.forms[#self.starts] = EntityDeltas.OTHER
 		end
 		writeEntity(other, entity, dataStream)
 		EntityIO.speedX = nil
@@ -554,19 +561,19 @@ function Provider.entities(self: Provider, con: Connection, packet: any)
 	self.apart = packet
 	if not self.gathering then
 		if fresh then
-			self.lastSource = EntityDeltas.source(self.syncs, packet.data, self.starts, self.places)
+			self.lastSource = EntityDeltas.source(self.syncs, packet.data, self.starts, self.places, self.forms)
 		end
 		con:sendChanges(self.lastSource)
 		return
 	end
 	if self.lastSource == nil then
-		local source = EntityDeltas.source(self.syncs, packet.data, self.starts, self.places)
+		local source = EntityDeltas.source(self.syncs, packet.data, self.starts, self.places, self.forms)
 		if self.steady.on then
 			source.spacing = Administration.Config.snapshotInterval:num()
 		end
 		self.lastSource = source
 	elseif fresh then
-		EntityDeltas.add(self.lastSource, packet.data, self.starts, self.places)
+		EntityDeltas.add(self.lastSource, packet.data, self.starts, self.places, self.forms)
 	end
 	if table.find(self.to, con) == nil then
 		table.insert(self.to, con)

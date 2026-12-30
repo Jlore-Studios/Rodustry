@@ -186,6 +186,47 @@ return {
 		end
 	end,
 
+	["the packet with the player's own unit goes first, and each is told of as itself"] = function()
+		local writer, reader = EntityDeltas.writer(), EntityDeltas.reader()
+		local entities = {}
+		for id = 1, 60 do
+			entities[id] = { id = id, class = 3, bytes = random(Rand.new(id), 60) }
+		end
+		local own = 40
+		local function first(from: EntityDeltas.Source, unit: number?): boolean
+			local packets = writer:write(from, nil, unit)
+			assert.truthy(#packets > 2, `{#packets}`)
+			local bytes = reader:read(packets[1]) :: buffer
+			said(writer, reader)
+			return string.find(buffer.tostring(bytes), buffer.tostring(entities[own].bytes), 1, true) ~= nil
+		end
+		local from = source(1, entities)
+		assert.equal(first(from, own), true)
+		-- What is made once for all players is as it was for the next.
+		assert.equal(first(from), false)
+		-- Those that were in the packets that came, the own one's and the first, are not sent again, and all others are.
+		local all = 0
+		for _, packet in writer:write(source(2, entities)) do
+			all += select(2, reader:read(packet)) :: number
+		end
+		assert.equal(all, 60)
+	end,
+
+	["with fresh, one that is read after a newer one has only what the newer hasn't"] = function()
+		local writer, reader = EntityDeltas.writer(), EntityDeltas.reader()
+		local function packet(sync: number, ids: { number }): buffer
+			local entities = {}
+			for i, id in ids do
+				entities[i] = { id = id, class = 3, bytes = random(Rand.new(sync * 10 + id), 40) }
+			end
+			return writer:write(source(sync, entities))[1]
+		end
+		local older, newer = packet(1, { 5, 6, 7 }), packet(2, { 5, 7 })
+		assert.equal(select(2, reader:read(newer, true)), 2)
+		local bytes, count = reader:read(older, true)
+		assert.equal({ count, bit32.byteswap(buffer.readu32(bytes :: buffer, 0)) }, { 1, 6 })
+	end,
+
 	["what came late is kept by its age, not by when it came"] = function()
 		local writer, reader = EntityDeltas.writer(), EntityDeltas.reader()
 		local packets = {}

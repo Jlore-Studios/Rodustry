@@ -26,6 +26,9 @@ export type Look = {
 	repeats: boolean?,
 	-- Whether the image is a sheet (src/view/Bursts), and each sprite is told which part of it it shows (setPart).
 	cells: boolean?,
+	-- Of a nine patch: how far from the left, the top, the right and the bottom of the image its middle begins, in images. Each sprite is told how wide
+	-- all of the image would be with its corners as large as they are (setPart's u). Only of a backend with slices.
+	slice: { number }?,
 	-- Whether each sprite is told which part of the image it shows (setPart), since that changes from frame to frame. Only of a backend with setLook.
 	cuts: boolean?,
 	-- Whether a plain rectangle's color runs evenly to another at its right edge, which each sprite is told (setPart). Only of a backend with runs.
@@ -52,6 +55,8 @@ export type Backend = {
 	setLook: ((self: any, sprite: Sprite, look: Look) -> boolean)?,
 	-- Whether it can show a look that runs.
 	runs: boolean?,
+	-- Whether it can show a look with a slice.
+	slices: boolean?,
 	-- Moves count sprites at once. placements holds x, y, level and rotation for each in turn.
 	-- A backend with hideAll takes the first `hides` of `hidden` off the screen, too.
 	move: (

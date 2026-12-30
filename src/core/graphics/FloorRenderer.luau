@@ -448,6 +448,12 @@ local function cacheChunk(self: FloorRenderer, cx: number, cy: number, ignoreWal
 	end
 end
 
+-- Where a chunk that is seen can wait: for the next slice of a game that is played, or for a frame while a world loads.
+local function pause()
+	Threads.slice()
+	Threads.rest()
+end
+
 -- Not upstream's: with dynamic, has the chunk that is needed next and isn't there yet. The nearest to the camera's middle comes
 -- first. One in view is there after the call, and one of those around it after some calls, so once a frame. onlySeen: only those in view, as
 -- something that is seen waits for the frame's time.
@@ -478,7 +484,7 @@ function FloorRenderer.cacheAhead(self: FloorRenderer, onlySeen: boolean?)
 		return
 	elseif nearest < 1e6 then
 		self.dirty[cx + 1][cy + 1] = false
-		cacheChunk(self, cx, cy, false, Threads.slice)
+		cacheChunk(self, cx, cy, false, pause)
 		if
 			FloorRenderer.jumps
 			and cx == math.floor((position.x + pad) / chunkunits)
@@ -488,7 +494,7 @@ function FloorRenderer.cacheAhead(self: FloorRenderer, onlySeen: boolean?)
 				for y = miny, maxy do
 					if inBounds(x, y, cache) and #cache[x + 1][y + 1] == 0 then
 						self.dirty[x + 1][y + 1] = false
-						cacheChunk(self, x, y, false, Threads.slice)
+						cacheChunk(self, x, y, false, pause)
 					end
 				end
 			end
