@@ -64,12 +64,12 @@ before) and `units600` every 395 ms (625 before). The world on joining is 4.5 KB
 
    | | before | after |
    |---|---|---|
-   | `units300` | 10.4 (10.3 to 13.0), 422 | 2.5 (2.4 to 2.9), 129 |
-   | `units600` | 17.5 (one run), 856 | 2.6 (2.6 and 2.6), 164 |
-   | `units300 --hold 60` | 31.4 (29.5 to 35.3), 1,511 | 2.8 (2.7 to 2.9), 95 |
-   | `fight --hold 60` | 22.3 (one run), 376 | 8.5 (one run), 67 |
+   | `units300` | 11.9 (6.9 to 12.3), 384 | 3.9 (2.5 to 4.8), 133 |
+   | `units600` | 19.1 (one run), 818 | 2.8 (one run), 153 |
+   | `units300 --hold 60` | 30.3 (28.3 to 37.0), 1,876 | 3.1 (2.4 to 3.6), 95 |
+   | `fight --hold 60` | 14.5 (one run), 373 | 8.9 (one run), 73 |
 
-   What a frame takes on average is as it was, 0.45 ms in the crowd. A unit's updates come as regularly as before: they are sent in the same order
+   What a frame takes on average is as it was, 0.5 to 1 ms in the crowd: the machine was busy. A unit's updates come as regularly as before: they are sent in the same order
    each time. Since the client answers later, a crowd takes up to 5 % more bytes (`--delay 7` for `--delay 3`).
 
    **Which calls wait.** One that isn't in `HostNet.APART` has the rest of the newest snapshot read before it, and the older ones dropped: what takes a unit

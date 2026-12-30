@@ -133,8 +133,8 @@ function client.play(kind: string, from: string, came: { Came }, before: number,
 	for i = 1, math.min(6, #names) do
 		print(string.format("  %-32s %8.2f ms at most in a frame", names[i], worst[names[i]]))
 	end
-	for call, times in flushes do
-		print(string.format("  %-32s %8d times had the rest of a snapshot read", call, times))
+	for call, often in flushes do
+		print(string.format("  %-32s %8d times had the rest of a snapshot read", call, often))
 	end
 end
 

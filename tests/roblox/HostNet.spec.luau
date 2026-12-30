@@ -854,8 +854,10 @@ return keep({ Core, EntityIO, Time, Vars }, {
 				it.client:receive(PacketCodec.write({ call = "unitDestroy", uid = 5 }))
 				local ahead = frame()
 				assert.truthy(table.find(ahead, "unitDestroy") ~= nil and #ahead <= 3, `{#ahead}`)
-				repeat
-				until #frame() == 0
+				local rests = false
+				while not rests do
+					rests = #frame() == 0
+				end
 
 				-- A connection that stood still: the newest is read first, and of the older ones only what it hasn't.
 				local told = #it.sent
