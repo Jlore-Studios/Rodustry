@@ -499,7 +499,8 @@ and in your project the client's script gets an attribute, the color that the pl
 
 - **The server** lets everyone in whom `mayEnter` lets in, to watch all of the world ([Who watches](#who-watches)), and takes nobody as a player. The world
   goes on as long as somebody looks, and stands still else. Unless you give `rounds`, `save` or `campaign`, it is
-  [the show](#the-show), whose four battles are the views that `look` takes.
+  [the show](#the-show), whose four battles are the views that `look` takes. Of these only those have updates at which somebody looks, and one that rested goes
+  on from where it stood. Each update has two ticks, for the clients move everything in between: a battle takes a server 1 to 3 ms in each sixtieth of a second.
 - **The client** only shows the world: it has no interface, hears no key, makes no sound (unless you give the option `music`: then it has the world's [music](#music), and no other sound), keeps nothing
   of a player's settings, and leaves Roblox's own windows, the chat and the touch controls
   as your place has them. It loads nothing before the player's first `look`, for that takes a client some seconds. If the game
@@ -1118,7 +1119,7 @@ It is a frozen handle that holds nothing. What its methods return is frozen too,
 | `watch(id, watches)`, `watchers()` | Says anew what somebody may see who only watches, and lists those who do ([Watching](#watching)). |
 | `packets(id, enough?)` | The bytes for a player's client since the last call ([Clients](#clients-what-the-server-sends-as-bytes)). |
 | `apply(id, intent)` | Does what a player asks, or says why not. |
-| `startRound(which?)`, `hexes()`, `views()` | For modes that play in rounds ([Rounds](#rounds-hex-pvp-and-tower-defense)), and for [the show](#the-show). |
+| `startRound(which?)`, `hexes()`, `views()`, `look(places)` | For modes that play in rounds ([Rounds](#rounds-hex-pvp-and-tower-defense)), and for [the show](#the-show). |
 | `campaign()`, `saveCampaign()` | What there is of a campaign, and all of it as a buffer ([The campaign](#the-campaign)). |
 | `captureCampaign()` | The same as `saveCampaign()` gives now, by a function that you call when there is time for it ([The campaign](#the-campaign)). |
 | `status()` | `tick`, `wave`, `waveCountdown` (ticks), `enemies`, `gameOver`, `paused`, `units`, `buildings`, `teams`, those with a core, and `round` in a mode that plays in them. |
@@ -1594,6 +1595,9 @@ menu ([A world behind a menu](#a-world-behind-a-menu)). It makes its map itself 
   from top to bottom. The names are `"campaign"`, a base that takes another with its units, `"survival"`, one that holds out against waves, `"hex"`, several
   around a middle, and `"towers"`, a path between turrets. Other worlds have none.
 - The guns are fed by belts and by power, as a player's would be. Only the cores are filled up for ever, and what is destroyed is built again after a while.
+- `world:look(places)` says where somebody looks, as a list of views or of other `{ x, y, width, height }` in tiles. From then on the battles that nobody sees rest,
+  each once it has gone on for `ready` ticks (1200, in `config`), one of them after another. One that is looked at goes on from where it stood. `world:look(nil)` has all go on, as they do if it
+  is never called. `status().units` doesn't count those who rest. A server with the option `backdrop` does this by itself. In other worlds it changes nothing.
 - `status().round` is there too, with the `mode` `"show"`. The round never ends.
 
 ## The campaign
