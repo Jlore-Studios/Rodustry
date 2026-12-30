@@ -604,7 +604,6 @@ return keep({ Core, Vars, FileSystem.current }, {
 				ready.most <= 10 and ready.chunks <= 1,
 				`{ready.most} sprites and {ready.chunks} chunks in a frame`
 			)
-			print("R", ready.most, ready.all, ready.chunks)
 			-- One that is ready is looked at within a quarter of a second, and what is new then is what happened meanwhile.
 			me:SetAttribute("RodustryNext", nil)
 			look("far")

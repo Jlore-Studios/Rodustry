@@ -66,6 +66,8 @@ WorldView.__index = WorldView
 -- Whether the camera may be put elsewhere in the world, as a player's is: then what it sees there comes at once, and what it could
 -- see is got ahead (Foresight). A host sets it before there is a view.
 WorldView.jumps = false
+-- Whether the camera only ever goes to another place at once, so that nothing beside its view is made ahead. The host sets it before the first.
+WorldView.stays = false
 -- How many sprites that aren't there yet come at most in each frame after a jump, the lowest first: read in every frame. All at once without it.
 WorldView.comes = nil :: number?
 -- How many of those that are drawn anew in each frame come at most in one where the camera didn't jump, the lowest first: read in every
@@ -352,7 +354,7 @@ function WorldView.new(
 		rest = Breaks.rest,
 		still = STILL,
 		waiting = WAITING,
-		ahead = AHEAD,
+		ahead = if WorldView.stays then 0 else AHEAD,
 		together = true,
 	})
 	return setmetatable(self, WorldView) :: any
