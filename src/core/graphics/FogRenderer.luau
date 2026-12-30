@@ -7,6 +7,10 @@
 -- The fog is two frame buffers of a pixel a tile, white where the player's team sees: the dynamic one is drawn anew each
 -- frame, and the static one keeps all that was ever seen. Shaders.fog then draws each over the screen in its rule's
 -- color, darkest where the buffer is black. A pixel at the edge of either is never white.
+--
+-- Where a host spreads work over frames (Spread), what a team has seen comes into the static fog by and by as its player comes to it: the
+-- rows of the map that are on the screen at once, the others from there outward. So do many events of one frame, those on the screen first.
+local Bits = require("../arc/struct/Bits")
 local BlockFlag = require("../world/meta/BlockFlag")
 local Color = require("../arc/graphics/Color")
 local Core = require("../arc/Core")
@@ -21,7 +25,9 @@ local Num = require("../java/Num")
 local Rect = require("../arc/math/geom/Rect")
 local ScissorStack = require("../arc/graphics/g2d/ScissorStack")
 local Shaders = require("./Shaders")
+local Spread = require("./Spread")
 local Texture = require("../arc/graphics/Texture")
+local Tmp = require("../arc/util/Tmp")
 local Vars: any = require("../Vars")
 
 local f32, idiv, imod = Num.f32, Num.idiv, Num.imod
@@ -38,9 +44,22 @@ export type FogRenderer = typeof(setmetatable(
 		events: any,
 		rect: any,
 		lastTeam: any,
+		-- With Spread: how many of the events were gone through, those of them that aren't on the screen, and how many of these are drawn.
+		heard: number,
+		far: any,
+		farDrawn: number,
+		-- And what was seen as the player came to the team, with the rows of the map that have yet to be drawn: the next one below what is
+		-- there and the next one above.
+		copied: { seen: any, below: number, above: number }?,
 	},
 	FogRenderer
 ))
+
+-- What is under way with Spread is another map's or another team's.
+local function forget(self: FogRenderer)
+	self.far:clear()
+	self.heard, self.farDrawn, self.copied = 0, 0, nil
+end
 
 function FogRenderer.new(): FogRenderer
 	local self: FogRenderer = setmetatable({
@@ -49,11 +68,16 @@ function FogRenderer.new(): FogRenderer
 		events = LongSeq.new(),
 		rect = Rect.new(),
 		lastTeam = nil :: any,
+		heard = 0,
+		far = LongSeq.new(),
+		farDrawn = 0,
+		copied = nil :: any,
 	}, FogRenderer)
 
 	Events.on(EventType.WorldLoadEvent, function(_event: any)
 		self.lastTeam = nil
 		self.events:clear()
+		forget(self)
 	end)
 	return self
 end
@@ -85,6 +109,63 @@ local function renderEvent(hi: number, lo: number)
 	Fill.poly(x + 0.5 + o, y + 0.5 + o, 20, f32(FogEvent.radius(hi, lo) + f32(0.3)))
 end
 
+-- A row of what was seen, a rectangle for each part of it that hangs together.
+local function drawRow(seen: any, width: number, y: number)
+	local at, last = y * width + 1, y * width + width - 2
+	while true do
+		local from = seen:nextSetBit(at)
+		if from < 0 or from > last then
+			return
+		end
+		local to = math.min(seen:nextClearBit(from), last + 1)
+		local x = from - y * width
+		Fill.rect(x + (to - from) / 2, y + 0.5, to - from, 1)
+		at = to
+	end
+end
+
+-- A step of what is under way with Spread, in the static fog. Returns whether there is more.
+local function step(self: FogRenderer, width: number, height: number, view: any): boolean
+	local events, far = self.events, self.far
+	while self.heard < events.size do
+		local hi, lo = events:get(self.heard)
+		self.heard += 1
+		local reach = FogEvent.radius(hi, lo) + 1
+		local x, y = FogEvent.x(hi, lo) - reach, FogEvent.y(hi, lo) - reach
+		if view:overlaps(x * tilesize, y * tilesize, reach * 2 * tilesize, reach * 2 * tilesize) then
+			renderEvent(hi, lo)
+			return true
+		end
+		far:add(hi, lo)
+	end
+	events:clear()
+	self.heard = 0
+	if self.farDrawn < far.size then
+		renderEvent(far:get(self.farDrawn))
+		self.farDrawn += 1
+		return true
+	end
+	far:clear()
+	self.farDrawn = 0
+	local copied = self.copied
+	if copied == nil then
+		return false
+	end
+	if copied.below >= 1 then
+		drawRow(copied.seen, width, copied.below)
+		copied.below -= 1
+	end
+	if copied.above <= height - 2 then
+		drawRow(copied.seen, width, copied.above)
+		copied.above += 1
+	end
+	if copied.below < 1 and copied.above > height - 2 then
+		self.copied = nil
+		return false
+	end
+	return true
+end
+
 function FogRenderer.drawFog(self: FogRenderer)
 	local staticFog, dynamicFog = self.staticFog, self.dynamicFog
 	local world, rules, player = Vars.world, Vars.state.rules, Vars.player
@@ -104,6 +185,18 @@ function FogRenderer.drawFog(self: FogRenderer)
 	if rules.staticFog and player.team ~= self.lastTeam then
 		self:copyFromCpu()
 		left = self.lastTeam
+		if Spread.on() and left ~= nil then
+			-- As below: what the left team's units see isn't for this one's map.
+			local own = LongSeq.new()
+			for i = 0, self.events.size - 1 do
+				local hi, lo = self.events:get(i)
+				if FogEvent.team(hi, lo) ~= left.id then
+					own:add(hi, lo)
+				end
+			end
+			self.events:clear()
+			self.events:addAll(own)
+		end
 		self.lastTeam = player.team
 		clearStatic = false
 	end
@@ -133,13 +226,14 @@ function FogRenderer.drawFog(self: FogRenderer)
 
 	-- grab static events
 	local events = self.events
-	if rules.staticFog and (clearStatic or events.size > 0) then
+	if rules.staticFog and (clearStatic or events.size > 0 or self.far.size > 0 or self.copied ~= nil) then
 		-- set projection to whole map
 		Draw.proj(0, 0, width, height)
 
 		-- if the buffer resized, it contains garbage now, clearStatic it.
 		if clearStatic then
 			staticFog:begin(Color.black)
+			self.copied = nil
 		else
 			staticFog:begin()
 		end
@@ -148,16 +242,23 @@ function FogRenderer.drawFog(self: FogRenderer)
 
 		Draw.color(Color.white)
 
-		-- process new static fog events
-		for i = 0, events.size - 1 do
-			local hi, lo = events:get(i)
-			-- Upstream draws in every frame, before anything can change the team: there the left team's are on its own map by now. A client
-			-- of the port has some that wait.
-			if left == nil or FogEvent.team(hi, lo) ~= left.id then
-				renderEvent(hi, lo)
+		if Spread.on() then
+			local view = Core.camera:bounds(Tmp.r1)
+			Spread.each(function(): boolean
+				return step(self, width, height, view)
+			end)
+		else
+			-- process new static fog events
+			for i = 0, events.size - 1 do
+				local hi, lo = events:get(i)
+				-- Upstream draws in every frame, before anything can change the team: there the left team's are on its own map by now. A client
+				-- of the port has some that wait.
+				if left == nil or FogEvent.team(hi, lo) ~= left.id then
+					renderEvent(hi, lo)
+				end
 			end
+			events:clear()
 		end
-		events:clear()
 
 		staticFog:end_()
 		ScissorStack.pop()
@@ -194,7 +295,19 @@ function FogRenderer.copyFromCpu(self: FogRenderer)
 
 	local data = Vars.fogControl:getDiscovered(Vars.player.team)
 	local len = ww * wh
-	if data ~= nil then
+	forget(self)
+	if data ~= nil and Spread.on() then
+		-- As it is now: what the team sees from here on comes as events.
+		local seen = Bits.new(len)
+		seen:setBits(data)
+		local view = Core.camera:bounds(Tmp.r1)
+		local bottom = math.clamp(view.y // tilesize - 1, 1, math.max(wh - 2, 1))
+		local top = math.clamp((view.y + view.height) // tilesize + 1, bottom, math.max(wh - 2, 1))
+		for y = bottom, math.min(top, wh - 2) do
+			drawRow(seen, ww, y)
+		end
+		self.copied = { seen = seen, below = bottom - 1, above = top + 1 }
+	elseif data ~= nil then
 		for i = 0, len - 1 do
 			if data:get(i) then
 				-- TODO slow, could do scanlines instead at the very least.

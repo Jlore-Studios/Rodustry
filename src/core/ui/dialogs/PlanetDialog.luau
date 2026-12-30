@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/dialogs/PlanetDialog.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: overloads renamed; the hovered sector's label is written whole; the campaign can be the player's own on a server (OwnedCampaign).
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: overloads renamed; the hovered sector's label is written whole; the campaign can be the player's own on a server (OwnedCampaign), whose map marks where to go next, says what giving up does and can land on a lost sector again.
 
 -- The campaign's map: the planets, their sectors, and what a player launches from one to another.
 --
@@ -695,6 +695,17 @@ function PlanetDialog.renderSectors(self: PlanetDialog, planet: any)
 	local current = Vars.state:getSector()
 	if current ~= nil and current:isBeingPlayed() and current.planet == state.planet then
 		planets:fill(current, hoverColor:write(Tmp.c1):mulA(state.uiAlpha), f32(-0.001))
+	end
+
+	-- The port's: where the owner of a campaign on a server can go next.
+	if OwnedCampaign.ask ~= nil and self.mode == look and state.uiAlpha > f32(0.01) then
+		for _, sec in planet.sectors do
+			if sec ~= selected and sec ~= hovered and OwnedCampaign.isNext(sec) and self:canSelect(sec) then
+				local alpha = f32(state.uiAlpha * f32(0.4 + Mathf.absin(Time.globalTime, 10, f32(0.6))))
+				planets:drawSelection(sec, alpha)
+				planets:drawBorders(sec, borderColor, alpha)
+			end
+		end
 	end
 
 	-- draw hover border
@@ -1648,8 +1659,14 @@ function PlanetDialog.showStats(self: PlanetDialog, sector: any)
 	dialog:show()
 end
 
+-- The port's. What the owner of a campaign on a server is asked before they give a sector up: upstream's question says neither that all is
+-- lost nor what comes then.
+PlanetDialog.ABANDON = "All buildings of this sector will be lost, and its core will self-destruct.\n"
+	.. "You can start the sector again from its beginning.\nAbandon it?"
+
 function PlanetDialog.abandonSectorConfirm(self: PlanetDialog, sector: any, listener: (() -> ())?)
-	Vars.ui:showConfirm("@sector.abandon.confirm", function()
+	local question = if OwnedCampaign.ask ~= nil then PlanetDialog.ABANDON else "@sector.abandon.confirm"
+	Vars.ui:showConfirm(question, function()
 		if listener ~= nil then
 			listener()
 		end
@@ -2032,6 +2049,33 @@ local function launch(self: any, from: any, sector: any)
 			doLaunch()
 		end
 	end)
+end
+
+-- The port's, for GameOverDialog: the way that the map itself goes to a sector that is lost, without the map. canStartAgain says whether
+-- there is one.
+function PlanetDialog.canStartAgain(self: PlanetDialog, sector: any): boolean
+	self.mode, self.launchSector = look, nil
+	return self:canSelect(sector) and self:canPlaySector(sector)
+end
+
+function PlanetDialog.startAgain(self: PlanetDialog, sector: any)
+	self.mode, self.launchSector, self.selected = look, nil, sector
+	self:playSelected()
+end
+
+-- The port's: opens the map at a sector that the player may go to, once it has shown what is new on it.
+function PlanetDialog.showAt(self: PlanetDialog, sector: any?)
+	self:show()
+	if sector == nil or not self:isShown() then
+		return
+	end
+	local newPresets = self.newPresets
+	if newPresets:any() then
+		-- It comes to rest there, and not at the sector that was played last.
+		newPresets:set(0, sector)
+	end
+	self:lookAt(sector)
+	self:selectSector(sector)
 end
 
 -- Package-private.

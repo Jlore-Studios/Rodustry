@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/fragments/HudFragment.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the field shown is shownField, upstream's debug table, which nothing turns on, is left out, and the owner of a campaign on a server asks it for the next wave (OwnedCampaign).
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the field shown is shownField, upstream's debug table, which nothing turns on, is left out, the owner of a campaign on a server asks it for the next wave, and a sector that is lost there shows none of it (OwnedCampaign).
 
 -- What is on the screen in a game: the waves and what they wait for, the player's health and status effects, the core's
 -- items, the minimap, the editor's teams and blocks, the messages that pass by, and the other fragments.
@@ -1646,7 +1646,7 @@ function HudFragment.canSkipWave(_self: HudFragment): boolean
 end
 
 function HudFragment.shown(self: HudFragment): boolean
-	return self.shownField and not Vars.control.input.logicHideHud
+	return self.shownField and not Vars.control.input.logicHideHud and not OwnedCampaign.lost()
 end
 
 return HudFragment
