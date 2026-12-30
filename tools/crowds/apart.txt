@@ -7,6 +7,8 @@
 local Load, Wholes, Rough = load("src/view/Load"), load("src/view/Wholes"), load("src/view/Rough")
 if env.LATE == "1" then
 	Load.forced, Wholes.always, Wholes.STEP = 1, true, 1
+	-- As Stage.between has it for a client that is late (Stage.MARKS_LATE). It isn't asked here, where a frame is never cut in slices.
+	load("src/core/graphics/OverlayRenderer").apart = tonumber(env.MARKS or "4")
 elseif env.LATE == "0" then
 	Load.forced, Wholes.on = 0, false
 end

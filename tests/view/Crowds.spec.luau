@@ -338,7 +338,7 @@ return keep({ Core, Vars, DrawList, Draw, Reach }, {
 		world(function(rigs)
 			local rand: any = Rand.new(31)
 			local rules, player, fog = Vars.state.rules, Vars.player, Vars.fogControl
-			local ok, why = pcall(function()
+			local ok, fault = pcall(function()
 				rules.fog = true
 				Vars.player = setmetatable({ team = Team.sharded }, { __index = player })
 				Vars.fogControl = {
@@ -383,7 +383,7 @@ return keep({ Core, Vars, DrawList, Draw, Reach }, {
 			end)
 			rules.fog, Vars.player, Vars.fogControl = false, player, fog
 			if not ok then
-				error(why, 0)
+				error(fault, 0)
 			end
 		end)
 	end,

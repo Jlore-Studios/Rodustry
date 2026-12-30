@@ -544,13 +544,13 @@ function FogControl.updateDynamic(self: FogControl, cleared: Bits.Bits)
 	cleared:clear()
 
 	-- draw step
-	local events, i = self.dynamicEvents, 0
-	while i < events.size do
-		local hi, lo = events:get(i)
+	local events, at = self.dynamicEvents, 0
+	while at < events.size do
+		local hi, lo = events:get(at)
 		local rad, team = FogEvent.radius(hi, lo), FogEvent.team(hi, lo)
 		local data = self.fogField[team + 1]
 		if rad <= 0 or data == nil then
-			i += 1
+			at += 1
 			continue
 		end
 
@@ -561,7 +561,7 @@ function FogControl.updateDynamic(self: FogControl, cleared: Bits.Bits)
 			data.write:clear()
 		end
 
-		i = cover(data.write, events, i, team)
+		at = cover(data.write, events, at, team)
 	end
 	self.dynamicEvents:clear()
 

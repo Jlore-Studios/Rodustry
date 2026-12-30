@@ -44,6 +44,8 @@ local Turrets = require(rodustry:WaitForChild("view"):WaitForChild("Turrets")) :
 local Pictures = require(rodustry:WaitForChild("view"):WaitForChild("Pictures")) :: any
 local Lasers = require(rodustry:WaitForChild("view"):WaitForChild("Lasers")) :: any
 local FogRenderer = require(rodustry:WaitForChild("core"):WaitForChild("graphics"):WaitForChild("FogRenderer")) :: any
+local OverlayRenderer =
+	require(rodustry:WaitForChild("core"):WaitForChild("graphics"):WaitForChild("OverlayRenderer")) :: any
 local Load = require(rodustry:WaitForChild("view"):WaitForChild("Load")) :: any
 local Space = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitForChild("Space")) :: any
 local Reach = require(rodustry:WaitForChild("view"):WaitForChild("Reach")) :: any
@@ -64,6 +66,9 @@ Stage.FILES = true
 -- From which load on (src/view/Load) a client counts as late for its turrets (Turrets.late) though its frames don't hold more time (Longer) yet, or just
 -- now: that comes and goes. math.huge: only while they do. It can change while the game runs.
 Stage.LATE = 0.5
+-- How many degrees apart the marks around the player are that point at enemies out of view (OverlayRenderer.apart), and those of a client that is as
+-- late. A mark is four wide where it stands, so then none lies on another.
+Stage.MARKS, Stage.MARKS_LATE = 2, 4
 
 -- How the world was drawn: by which renderer and of which world, where the camera was and how large its view, and how far
 -- outside that it was drawn too, which is how far the camera may go before it is drawn again.
@@ -466,6 +471,7 @@ function Stage.between(self: Stage, seconds: number, at: number)
 		Longer.frame(apart)
 		Ease.frame(seconds, typical, apart)
 		Turrets.late = Longer.longest() == Longer.LONGEST or Load.level >= Stage.LATE
+		OverlayRenderer.apart = if Load.level >= Stage.LATE then Stage.MARKS_LATE else Stage.MARKS
 		if pace ~= nil and pace.longest ~= nil then
 			pace.longest = Longer.longest()
 		end

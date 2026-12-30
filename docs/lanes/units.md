@@ -212,6 +212,25 @@ are out of view, 50 scorches and wrecks, 183 of buildings.
 
 The units in view differ a little from run to run (114 and 121 at 300), so only the puddles' own column is the change's alone: a quarter.
 
+- **In the fog of war enemies are a crowd too** (`Pictures.join`), as without it: each is asked whether the player's team sees it. Before, every one
+  drew itself.
+- **The fog itself**: `FogControl` puts the circles of all units together row by row before it sets any bit, and `FogRenderer` draws the dynamic fog
+  only for the pictures in which its image is made anew, every sixth (`FogRenderer.stands`, which `Stage` sets).
+- **The marks around the player** are 4 degrees apart and not 2 while the client is late (`Stage.MARKS_LATE`, from `Stage.LATE` on): at 300 units 57 in
+  place of 78, at 600 70 in place of 112.
+
+The same fight of 300 with `SKY` (`tools/crowds/apart.txt`). The scene is the same from run to run, so the counts are too:
+
+| | nothing | rain | sandstorm | night, 100 lamps | fog, before | fog, now |
+|---|---|---|---|---|---|---|
+| Sprites that stand | 1,107 | 1,163 | 1,068 | 1,116 | 1,070 | 963 |
+| Of units | 338 | 312 | 313 | 327 | 417 | 324 |
+| Moved a frame | 432 | 439 | 486 | 469 | 452 | 365 |
+| Commands of the world | 359 | 408 | 384 | 617 | 1,072 | 522 |
+| ms a frame here, one run | 24.0 | 26.3 | 25.3 | 27.5 | 32.8 | 27.0 |
+
+Rain, a sandstorm and the night cost little on top. In rain it is `Fx.wet`, 70 sprites for units that are wet.
+
 ## Next
 
 The lane's row in LANES.md and the seven fragments of `mindustry/ui/fragments` are ported, and nothing of the lane's is

@@ -18,6 +18,7 @@ local Draw = require("../../src/core/arc/graphics/g2d/Draw") :: any
 local DrawList = require("../../src/view/DrawList") :: any
 local MenuRenderer = require("../../src/core/graphics/MenuRenderer") :: any
 local Core = require("../../src/core/arc/Core") :: any
+local OverlayRenderer = require("../../src/core/graphics/OverlayRenderer") :: any
 local PlanetParams = require("../../src/core/graphics/g3d/PlanetParams") :: any
 local PlanetRenderer = require("../../src/core/graphics/g3d/PlanetRenderer") :: any
 local Planets = require("../../src/core/content/Planets") :: any
@@ -1082,7 +1083,7 @@ local tests = {
 
 				-- Turrets look for better targets less often from half of the load on, and not only while frames hold more time (Longer).
 				local Stage, on, forced, was = getmetatable(stage).__index, Load.on, Load.forced, Turrets.late
-				local net = Vars.net
+				local net, marks = Vars.net, OverlayRenderer.apart
 				Vars.net = {
 					client = function(): boolean
 						return true
@@ -1094,12 +1095,20 @@ local tests = {
 					return Turrets.late
 				end
 				local seldom = { looks(0.03, 0), looks(0.03, 0.4), looks(0.03, 0.5), looks(0.03, 0.4), looks(0.05, 0) }
+				-- And there are fewer marks around the player.
+				local ways = {}
+				for i, level in { 0, 0.4, 0.5, 1, 0 } do
+					looks(0.03, level)
+					ways[i] = OverlayRenderer.apart
+				end
 				looks(0.02, 0)
 				Stage.LATE = math.huge
 				table.insert(seldom, looks(0.03, 1))
 				Stage.LATE = 0.5
 				Load.on, Load.forced, Turrets.late, Vars.net = on, forced, was, net
+				OverlayRenderer.apart = marks
 				Load.reset()
+				assert.equal(ways, { 2, 2, 4, 4, 2 })
 				assert.equal(seldom, { false, false, true, false, true, false })
 			end)
 			Slow.reset()

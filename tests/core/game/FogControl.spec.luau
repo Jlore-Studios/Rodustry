@@ -375,9 +375,9 @@ return pathworlds.tests({
 					end
 				end
 			end
-			local calls = 0
+			local sets = 0
 			function Bits.set(...: any)
-				calls += 1
+				sets += 1
 				set(...)
 			end
 			local ok, fault = pcall(fog.updateDynamic, fog, Bits.new(256))
@@ -388,7 +388,7 @@ return pathworlds.tests({
 			end
 			if wide == 12 and widest == 24 then
 				-- One for each row and team, or a few more. Circle by circle it was over 5,000.
-				assert.truthy(calls < 2 * height + 40, `{calls} calls`)
+				assert.truthy(sets < 2 * height + 40, `{sets} calls`)
 			end
 		end
 	end,

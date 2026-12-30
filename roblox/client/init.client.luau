@@ -204,8 +204,8 @@ TextSize.follow(playerGui, workspace)
 Interface.prepare(stage.assets:get(OwnName.SPRITE))
 local backdrop: Backdrop.Backdrop? = nil
 BlockRenderer.joins, BlockRenderer.later = true, true
--- An indicator is four degrees wide where it stands.
-OverlayRenderer.apart = 2
+-- An indicator is four degrees wide where it stands. Stage has fewer while the client is late.
+OverlayRenderer.apart = Stage.MARKS
 -- A turret or two in a frame look for a target. In a server's game a list tells them without a tree of all units being made for it.
 Teams.LOOKS = 10
 -- A unit that comes, goes or changes sides is in the statistics at once. That one became a boss, or carries another, is some 0.4 s later.
