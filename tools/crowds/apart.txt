@@ -1,0 +1,23 @@
+-- For tools/play: a fight of bench/crowd.luau's, for what each part of it costs: LATE=1 has all that a late client does more roughly at its most, from
+-- the beginning (the sheets are painted before anything is measured), and LATE=0 none of it.
+-- `STANDS=1 LATE=1 UNITS=300 ROOM=10 FRAME=1 FPS=20 MODE=crowd WINDOW=911x416 sh tools/play/run.sh tools/crowds/apart.txt` says whose the sprites are
+-- that stand (tools/frame/stands.luau); without STANDS, what the frames took by stage. DRAWN is for how many ticks it is drawn before (400), and SCENE
+-- another scene.
+local Load, Wholes, Rough = load("src/view/Load"), load("src/view/Wholes"), load("src/view/Rough")
+if env.LATE == "1" then
+	Load.forced, Wholes.always, Wholes.STEP = 1, true, 1
+elseif env.LATE == "0" then
+	Load.forced, Wholes.on = 0, false
+end
+env.QUIET, env.CROWD_FRAMES = "1", "1"
+include(env.SCENE or "tools/crowds/client.txt")
+play(tonumber(env.DRAWN or "400"))
+local camera = Core.camera
+local seen = 0
+for _, unit in Groups.unit do
+	if math.abs(unit.x - camera.position.x) < camera.width / 2 and math.abs(unit.y - camera.position.y) < camera.height / 2 then
+		seen += 1
+	end
+end
+print(`APART {Groups.unit:size()} units, {seen} in view, {Groups.bullet:size()} bullets, {Groups.effect:size()} effects, the load at {Load.level}, one sprite each: {Wholes.wanted()} {Rough.now}`)
+measure("apart", tonumber(env.FRAMES or "120"))

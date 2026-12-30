@@ -157,4 +157,102 @@ tests["nor a game"] = ingame(function(shown)
 	check(shown.player, "after a dialog in a game", GAME)
 end)
 
+-- The gui that a dialog is in, with how many objects it has.
+local function own(element: any): (any, number)
+	local pane = Core.scene.panes:find(element)
+	local gui = pane.view.backend.gui
+	local objects = 0
+	for _, object in gui:GetDescendants() do
+		objects += if object:IsA("GuiObject") then 1 else 0
+	end
+	return gui, objects
+end
+
+tests["a dialog has nothing of the ones before it, and what it shows no more goes by and by"] = ingame(function(shown)
+	local ui = Vars.ui
+	local player = shown.player
+	local ScreenBackend = player.world.load("roblox/client/render/ScreenBackend")
+	local create, destroy = ScreenBackend.create, ScreenBackend.destroy
+	local made, gone = 0, 0
+	ScreenBackend.create = function(self: any, look: any): any
+		made += 1
+		return create(self, look)
+	end
+	ScreenBackend.destroy = function(self: any, sprite: any)
+		gone += 1
+		destroy(self, sprite)
+	end
+	local first, alone = {}, {}
+	for _, name in { "database", "settings", "about", "schematics" } do
+		ui[name]:show()
+		shown.frame(100)
+		first[name], alone[name] = own(ui[name])
+		ui[name]:hide()
+		shown.frame(30)
+	end
+	-- Each has its own, so none has the letters and the pictures of another.
+	assert.truthy(alone.schematics < 250, `{alone.schematics} objects`)
+	assert.truthy(alone.settings < 300, `{alone.settings} objects`)
+	made = 0
+	for name, gui in first do
+		ui[name]:show()
+		shown.frame(20)
+		assert.truthy(own(ui[name]) == gui, `{name} is where it was`)
+		ui[name]:hide()
+		shown.frame(30)
+	end
+	assert.equal(made, 0, "one that opens again makes nothing")
+
+	-- A question is another dialog each time, and has what the last one did.
+	local function ask(): any
+		ui:showConfirm("@confirm", "@quit.confirm", function() end)
+		shown.frame(20)
+		local asked = Core.scene:getDialog()
+		local gui = own(asked)
+		asked:hide()
+		shown.frame(30)
+		return gui
+	end
+	local asked = ask()
+	made = 0
+	assert.truthy(ask() == asked)
+	assert.equal(made, 0, "a question that is asked again makes nothing")
+
+	-- A list that was scrolled to its end and back.
+	ui.about:hide()
+	ui.database:show()
+	shown.frame(100)
+	local pane: any = nil
+	local function find(element: any)
+		if element.scrollYField ~= nil and element.setScrollYForce ~= nil then
+			pane = element
+		end
+		for _, child in element.children or {} do
+			find(child)
+		end
+	end
+	find(ui.database)
+	local _, before = own(ui.database)
+	for i = 1, 40 do
+		pane:setScrollYForce(i * 40)
+		shown.frame(1)
+	end
+	local _, scrolled = own(ui.database)
+	assert.truthy(scrolled > before + 60, `{before} objects, {scrolled} once it was scrolled`)
+	-- Its bar fades away first, and then it has shown the same for a second.
+	for _ = 1, 200 do
+		gone = 0
+		shown.frame(1)
+		assert.truthy(gone <= GOES, `{gone} went in a frame`)
+	end
+	-- Those that wait for the next frame that needs them.
+	local waiting = 0
+	for _, pool in Core.scene.panes:find(ui.database).view.sprites.order do
+		waiting += #pool.slots - pool.used
+	end
+	assert.truthy(waiting <= 60, `{waiting} sprites that aren't seen`)
+	local _, after = own(ui.database)
+	assert.truthy(after < scrolled, `{after} objects of {scrolled}`)
+end)
+
 return keep({ Core, Vars }, tests)

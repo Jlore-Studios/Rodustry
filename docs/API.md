@@ -287,6 +287,7 @@ to leave.
 | `skins` | The skins that units and turrets can have, by the ids that `setAppearance` takes ([Skins](#skins)). |
 | `robloxList` | `true` for Roblox's own list of players, with its tabs Friends and Global, in place of the game's ([The list of players](#the-list-of-players)). |
 | `leastLight` | The least light there is at night, a number from 0 to 1, for a place whose players find the nights too dark. 0, if nil: as dark as Mindustry has it (the middle of a night in Frozen Forest takes 0.68 of the light). With `0.5` a night takes half of it at most, and with `1` nothing is ever dark. Only what players see changes: the day goes on, and a solar panel makes at night what it did. |
+| `frameReport` | `{ seconds = 60 }`, or `{}` for the same: the players' clients count their frames, and you hear how the game runs for them, as the event `frameReport` ([How it runs for your players](#how-it-runs-for-your-players)). Nothing is counted, if nil. |
 | `voice` | Who hears a player who talks: `"everyone"` in the place, or `"team"` for those who play for the same one. Nobody, if nil ([Voice](#voice)). |
 | `music` | When a world has music, if your place has any: `"always"`, one track after another from its beginning, or `"sometimes"`, as in Mindustry, after minutes and by chance ([Music](#music)). `"sometimes"`, if nil. |
 | `launchData(player, friend)` | What a friend brings along who comes by an invite of this player's, a text of 200 letters at most, or nil for nothing ([Invites](#invites)). |
@@ -378,6 +379,9 @@ Besides the world's there are:
 - `pressed`: a `player` has pressed an entry of your own in the menu ([Entries of your own](#entries-of-your-own)), the one with the
   `id`. Their client says so.
 - `inviteClosed`: a `player` has closed the window for invites ([Invites](#invites)). Their client says so.
+- `frameReport`: how the game has run for a `player` of late, if you asked for it with the option of that name: for each of the `states` that
+  their game was in how long its frames took, for how many `seconds`, and roughly what they play on, as `input`, `display`, `screen`, `quality`
+  and `memory` ([How it runs for your players](#how-it-runs-for-your-players)). Their client says so.
 - `campaignNotKept`: the campaign couldn't be saved. `problem` says why, and `over` whether another server has it by now, so
   that this one won't save it any more. If not, it tries again.
 
@@ -829,6 +833,96 @@ no player costs the others the game, and none can be set:
 - A player may enter the world three times in a row, and then once in ten seconds.
 - What a player had is let go when they leave the place: their seat, looks and texts at once, their files once they are saved.
 
+#### How it runs for your players
+
+A player's phone may show 10 frames a second where your computer shows 60, and nobody tells you. With `frameReport = { seconds = 60 }`, by a message
+too, each client counts its frames by what it shows, and you hear of them as an event. It costs a client some millionths of a second a frame, and nothing at all without the option.
+
+| Field of the option | |
+|---|---|
+| `seconds?` | How many seconds are between two reports of a client: 60 at least, and 60 if nil. |
+| `shows?` | `true`: every player has the numbers on their screen. For you alone, see below. |
+
+A client reports at most once in that time, and once more as its player leaves something that ran badly: that stood for two seconds or
+more with fewer than 30 frames a second, or with a frame of over half a second. What a player saw in the last seconds before they left the place isn't told.
+
+```lua
+{
+	type = "frameReport", tick = 5400, player = "12",
+	input = "touch", display = "small", screen = 360, quality = 0, memory = 1000,
+	seconds = 60.1,
+	states = {
+		{ state = "fight", units = 50, buildings = 250, seconds = 41.3, frames = 1105, middle = 33.4, p95 = 61.2, p99 = 118.5, worst = 412.7,
+			over33 = 640, over100 = 14, over500 = 0, script = 17.9, renderCpu = 11.2, renderGpu = 8.3 },
+		{ state = "world", dialog = "research", units = 10, buildings = 250, seconds = 18.8, frames = 1120, ... },
+	},
+}
+```
+
+| Field of the event | |
+|---|---|
+| `player` | Their user id, as in every event. **Don't keep the numbers with it**: what you want to know is how it runs, not for whom. |
+| `input` | What they play with: `"touch"`, `"mouse"` or `"gamepad"`. |
+| `display` | How large Roblox says the screen is: `"small"` (phones and tablets), `"medium"` (laptops and monitors) or `"large"` (a television). |
+| `screen` | Its shorter side in Roblox's pixels, as the largest of 0, 360, 480, 720, 900, 1080, 1440 and 2160 that it reaches. |
+| `quality` | The level of graphics that the player has set in Roblox's menu, 1 to 10, or 0 if Roblox chooses. Which one it has chosen no script can read. |
+| `memory` | What Roblox uses in MB, as the largest of 0, 500, 1000, 1500, 2000, 3000, 4000 and 6000 that it reaches. How much the device has no script can read. |
+| `seconds` | How long the states took together. |
+| `states` | A list of 12 at most, the longest first. What lasted less than a second is only among them if it had a frame of over 100 ms, and else is counted on for the next report. |
+
+`input`, `display`, `screen`, `quality` and `memory` are nil if Roblox doesn't say. Each of `states` has:
+
+| Field | |
+|---|---|
+| `state` | `"loading"`: from the first frame of the game's own until it is up. `"change"`: a loading screen stands, as on the way into a world and from one to the next. `"menu"`: the main menu. `"world"`: a world. `"fight"`: a world with an enemy's unit on the screen, and no dialog. `"watching"`: they [only watch](#who-watches). `"backdrop"`: a [world behind a menu](#a-world-behind-a-menu) of your own. |
+| `dialog` | The dialog that is open over the main menu or a world, or nil. The names are Mindustry's own: `"paused"` (the menu in a world), `"settings"`, `"research"`, `"planet"` (the map of the planets), `"database"`, `"schematics"`, `"restart"` (the end of a game), `"content"` (what a block or a unit is), `"minimapfrag"` (the large map), `"logic"`, `"controls"`, `"language"`, `"join"`, `"custom"`, `"load"`, `"host"`, `"maps"`, `"editor"`, `"mods"`, `"about"`, `"admins"`, `"bans"`, `"traces"`, `"effects"`, `"picker"`, `"fullText"`, `"campaignRules"`, `"campaignComplete"`, and `"other"` for any that has none, as a question has. |
+| `units` | How many units were on the screen, as the largest of 0, 1, 10, 25, 50, 100, 200 and 400 that it reaches. Without a dialog each of these is a state of its own. Nil without a world. |
+| `buildings` | The same for buildings, about, and their mean: 0, 1, 50, 100, 250, 500, 1000 and 2000. |
+| `seconds`, `frames` | How long, and how many frames in it. `frames / seconds` are the frames a second. |
+| `middle`, `p95`, `p99`, `worst` | How long a frame took, in ms: half of them took no longer than `middle`, 95 and 99 in 100 no longer than `p95` and `p99`. The first three are within 2 in 100, and `worst` is as it was. |
+| `over33`, `over100`, `over500` | How many took longer than 33, 100 and 500 ms. |
+| `script` | How much of a frame was Rodustry's own script on RenderStepped, in ms, the mean. |
+| `renderCpu`, `renderGpu` | What Roblox says that drawing took of the processor and of the graphics card (`Stats.RenderCPUFrameTime` and `RenderGPUFrameTime`), in ms, the mean. Nil where it says nothing. |
+
+- While the player has another window in front nothing is counted, nor is a frame of over ten seconds: that is a device that slept.
+- A client says it of itself, so a changed one can say what it likes, but only in this form: these names, these steps, numbers that go together, and no more
+  often. Anything else you don't hear of. Nothing in it is a player's own text.
+- An event has up to 3 KB as JSON, and a full server sends some each second. So keep sums, not events. They are small whatever comes, for there are only so many states:
+
+```lua
+local sums = {}
+local ADDS = { "seconds", "frames", "over33", "over100", "over500" }
+
+local function onEvent(event)
+	if event.type ~= "frameReport" then
+		return
+	end
+	for _, one in event.states do
+		local name = `{event.input or "?"} {one.state} {one.dialog or ""} {one.units or ""}`
+		local sum = sums[name]
+		if sum == nil then
+			sum = { reports = 0, seconds = 0, frames = 0, over33 = 0, over100 = 0, over500 = 0, script = 0, slow = 0 }
+			sums[name] = sum
+		end
+		for _, field in ADDS do
+			sum[field] += one[field]
+		end
+		-- A mean counts for as many frames as it is of. Divide by frames again to read it.
+		sum.script += one.script * one.frames
+		sum.reports += 1
+		-- 95 in 100 can't be added up, but how many players had it bad can.
+		sum.slow += if one.p95 > 50 then 1 else 0
+	end
+end
+```
+
+Once in some minutes, and as the server closes, add them to those in a data store (`UpdateAsync`) and begin new ones. Leave the name of your release in the key, and
+you see what an update did.
+
+**For a developer** the same numbers stand in a line at the bottom of the screen, those of the state that is on it, since the last report:
+for everyone with `shows`, or for one player while their attribute `RodustryFrames` is `true` (`player:SetAttribute("RodustryFrames", true)`, from your
+server or in Studio's Properties). Both need the option `frameReport`.
+
 ### A campaign's server
 
 A server can play one player's campaign, or a group's ([The campaign](#the-campaign)): one sector at a time, with everyone who is
@@ -1033,9 +1127,9 @@ close they are to it: [By messages](#by-messages) is about that.
 Everything else under `roblox` and `src` is Rodustry's own and changes without notice: the other modules in `RodustryServer`, all of
 `RodustryShared` and `RodustryClient`, the fields of what `start` returns, and what goes over the remotes.
 
-These names are taken: in ReplicatedStorage `RodustryRemotes`, `RodustryFiles`, `RodustryPacks`, `RodustryPrinted`, `RodustryKept`, `RodustryKeep` and `RodustryInvite`, which the
-server makes there, in a player's PlayerGui `Rodustry`, `RodustryArriving`, `RodustryLayer`, `RodustryPacks`, `RodustryPrompt`, `RodustryTyping` and `RodustryWaiting`, and on a `Player` the attributes
-`RodustryNameStyle`, `RodustryTitle`, `RodustryName` and `RodustryHeld`. `leaderstats` under it is there if you call `setStats`.
+These names are taken: in ReplicatedStorage `RodustryRemotes`, `RodustryFiles`, `RodustryPacks`, `RodustryPrinted`, `RodustryKept`, `RodustryKeep`, `RodustryInvite` and `RodustryFrameReport`, which the
+server makes there, in a player's PlayerGui `Rodustry`, `RodustryArriving`, `RodustryFrames`, `RodustryLayer`, `RodustryPacks`, `RodustryPrompt`, `RodustryTyping` and `RodustryWaiting`, and on a `Player` the attributes
+`RodustryNameStyle`, `RodustryTitle`, `RodustryName`, `RodustryHeld` and `RodustryFrames`. `leaderstats` under it is there if you call `setStats`.
 
 ## The API by itself
 

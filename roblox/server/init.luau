@@ -24,6 +24,7 @@ local Admins = require("@self/Admins")
 local Campaign = require("@self/Campaign")
 local CampaignStore = require("@self/CampaignStore")
 local Files = require("@self/Files")
+local FrameReport = require("@self/FrameReport")
 local Game = require("@self/Game")
 local Guard = require("@self/Guard")
 local Invites = require("@self/Invites")
@@ -108,6 +109,8 @@ export type Options = {
 	robloxList: boolean?,
 	-- The least light there is at night, for those who look, from 0 to 1: 0, as dark as Mindustry has it, if nil.
 	leastLight: number?,
+	-- Has the players' clients count their frames, and say now and then how it runs for them: the event "frameReport" of onEvent (server/FrameReport).
+	frameReport: FrameReport.Options?,
 	-- Who hears a player who talks: "everyone", or "team" for those of the same one. Nobody, if nil.
 	voice: string?,
 	-- When a world has music, if the place has any: "always", a track after another from its beginning, or "sometimes", as upstream has it,
@@ -147,6 +150,7 @@ local OPTIONS: { [string]: string } = {
 	skins = "table",
 	robloxList = "boolean",
 	leastLight = "number",
+	frameReport = "table",
 	voice = "string",
 	music = "string",
 	launchData = "function",
@@ -252,6 +256,9 @@ local function check(options: Options)
 	end
 	if options.leastLight ~= nil and not (options.leastLight >= 0 and options.leastLight <= 1) then
 		error(`Rodustry: the option "leastLight" is a number from 0 to 1`, 0)
+	end
+	if options.frameReport ~= nil then
+		FrameReport.check(options.frameReport)
 	end
 	local store: any = options.store
 	if store ~= nil and (type(store.load) ~= "function" or type(store.save) ~= "function") then
@@ -476,6 +483,28 @@ local function start(given: Options): Server
 
 	local views = if options.backdrop then first.world:views() else nil
 	local self: any = nil
+	if options.frameReport ~= nil then
+		-- Before the remotes, which a client waits for: it looks for this one once.
+		FrameReport.new(options.frameReport, {
+			tell = function(player: Player, report: any)
+				if current ~= nil then
+					current:tell({
+						type = "frameReport",
+						tick = if current.world:isClosed() then nil else current.world:status().tick,
+						player = tostring(player.UserId),
+						input = report.input,
+						display = report.display,
+						screen = report.screen,
+						quality = report.quality,
+						memory = report.memory,
+						seconds = report.seconds,
+						states = report.states,
+					})
+				end
+			end,
+			clock = os.clock,
+		}):serve()
+	end
 
 	Files.serve(os.clock)
 	local texts = Texts.new(

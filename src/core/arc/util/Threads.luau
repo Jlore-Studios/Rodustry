@@ -93,8 +93,7 @@ function Threads.sleep(_ms: number, _ns: number?)
 end
 
 -- Not upstream's: work that takes long calls this where a host can stop for a moment to show something. Without such a
--- host it goes straight on. long: what comes next can't be cut into pieces and takes some ms, so a host does better to stop
--- here, if it has done anything since it last did.
+-- host it goes straight on. `long`: what comes next has no such place for so long that it is better off in a frame of its own.
 function Threads.rest(long: boolean?)
 	if resting ~= nil then
 		resting(long)
