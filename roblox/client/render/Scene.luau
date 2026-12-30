@@ -68,6 +68,9 @@ local SELDOM, SOON = 30, 2
 local TRIANGLES_AT_ONCE, LIT_AT_ONCE = 1500, 1500
 -- By how much of 255 a tile's color may be off.
 local DIM = 2
+-- How clear a body's pieces are until all of it is there. Roblox takes in a mesh when it first draws it, and would all of a planet's in one frame: so
+-- each is drawn from when it is made. Black this clear is no step of 255.
+local COMES = 0.998
 -- An atmosphere's image: its sides at least and at most, how many of the screen's pixels go to one of its own, and how
 -- many of its own are drawn a frame.
 local SMALL, LARGE, COARSE, AIR_AT_ONCE = 16, 128, 4, 640
@@ -105,13 +108,14 @@ local SIDES = {
 }
 
 -- One of a body's meshes, and the number that each of its tiles' color has in it.
--- waits: the tiles whose colors it is yet to be told.
+-- waits: the tiles whose colors it is yet to be told. put: whether it has been where the body is.
 type Piece = {
 	mesh: EditableMesh,
 	part: MeshPart?,
 	model: Model?,
 	colors: { [number]: number },
 	waits: { [number]: boolean },
+	put: boolean,
 }
 
 type Body = {
@@ -137,6 +141,7 @@ type Body = {
 	alpha: number,
 	-- Where its parts were put.
 	placed: { number },
+	place: CFrame?,
 	shown: boolean,
 }
 
@@ -358,7 +363,7 @@ local function build(self: Scene, body: Body, globe: Globe.Globe, finish: () -> 
 	local first = table.create(globe.count, -1)
 	while at <= #tiles do
 		local mesh = Solid.mesh()
-		local piece: Piece = { mesh = mesh, part = nil, model = nil, colors = {}, waits = {} }
+		local piece: Piece = { mesh = mesh, part = nil, model = nil, colors = {}, waits = {}, put = false }
 		table.insert(body.pieces, piece)
 		-- By the corner's number, the vertex.
 		local vertices: { [number]: number } = {}
@@ -400,17 +405,39 @@ local function build(self: Scene, body: Body, globe: Globe.Globe, finish: () -> 
 		if solid == nil then
 			return
 		end
+		solid.part.Transparency = COMES
 		piece.mesh, piece.part, piece.model = solid.mesh, solid.part, solid.model
 	end
 	finish()
 	if body.gone then
 		return
 	end
-	-- What was lit since a tile's color was made.
-	for tile = 0, globe.count - 1 do
-		local piece = body.pieceOf[tile + 1]
-		if piece ~= nil and globe.told[tile + 1] >= 0 and globe.told[tile + 1] ~= first[tile + 1] then
-			piece.mesh:SetColor(piece.colors[tile], colorOf(globe.told[tile + 1]))
+	-- What was lit since a tile's color was made, a piece a frame, and what was meanwhile once the body is there (tell).
+	local function late(piece: Piece): { number }
+		local out = {}
+		for tile in piece.colors do
+			if globe.told[tile + 1] >= 0 and globe.told[tile + 1] ~= first[tile + 1] then
+				table.insert(out, tile)
+			end
+		end
+		return out
+	end
+	for _, piece in body.pieces do
+		local tiles = late(piece)
+		for _, tile in tiles do
+			first[tile + 1] = globe.told[tile + 1]
+			piece.mesh:SetColor(piece.colors[tile], colorOf(first[tile + 1]))
+		end
+		if #tiles > 0 then
+			self.pause()
+			if body.gone then
+				return
+			end
+		end
+	end
+	for _, piece in body.pieces do
+		for _, tile in late(piece) do
+			piece.waits[tile] = true
 		end
 	end
 	body.ready = true
@@ -559,8 +586,9 @@ local function bodyOf(self: Scene, step: any): Body
 		lit = {},
 		seenFrom = {},
 		from = {},
-		alpha = 1,
+		alpha = 1 - COMES,
 		placed = {},
+		place = nil :: CFrame?,
 		shown = false,
 	}
 	self.bodies[step.vertices] = new
@@ -816,7 +844,7 @@ local function finish(self: Scene, view: Flat.View): Shown
 			if globe ~= nil and shader.name ~= "clouds" then
 				table.insert(view.balls, { x = m[13], y = m[14], z = m[15], radius = globe.radius })
 			end
-			if globe ~= nil and body.ready then
+			if globe ~= nil then
 				local px, py, pz = (m[13] - ox) * STUDS, (m[14] - oy) * STUDS, (m[15] - oz) * STUDS
 				local goes = not near(
 					body.placed,
@@ -834,21 +862,30 @@ local function finish(self: Scene, view: Flat.View): Shown
 					m[10],
 					m[11]
 				)
-				local at = if goes
+				local place = if goes or body.place == nil
 					then CFrame.new(px, py, pz, m[1], m[5], m[9], m[2], m[6], m[10], m[3], m[7], m[11])
-					else nil
-				local alpha = if shader.name == "clouds" then globe.alpha * uniforms.u_alpha else 1
+					else body.place
+				body.place = place
+				local alpha = if not body.ready
+					then 1 - COMES
+					elseif shader.name == "clouds" then globe.alpha * uniforms.u_alpha
+					else 1
 				for _, piece in body.pieces do
-					local part = piece.part :: MeshPart
-					if at ~= nil then
-						part.CFrame = at
+					local part, model = piece.part, piece.model
+					if part == nil or model == nil then
+						-- It is being made.
+						continue
+					end
+					if goes or not piece.put then
+						part.CFrame = place
 					end
 					if body.alpha ~= alpha then
 						part.Transparency = 1 - alpha
 					end
-					if not body.shown then
-						(piece.model :: Model).Parent = self.frame
+					if not body.shown or not piece.put then
+						model.Parent = self.frame
 					end
+					piece.put = true
 				end
 				body.alpha, body.shown = alpha, true
 			end
@@ -958,7 +995,9 @@ local function finish(self: Scene, view: Flat.View): Shown
 			elseif body.shown then
 				body.shown = false
 				for _, piece in body.pieces do
-					(piece.model :: Model).Parent = nil
+					if piece.model ~= nil then
+						piece.model.Parent = nil
+					end
 				end
 			end
 		end

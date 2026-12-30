@@ -340,7 +340,7 @@ local function canRest(self: Stage, renderer: any): boolean
 	return Stage.RESTS
 		and not self.stands
 		and self.behind == 0
-		and (not self.rests or self.ticks < math.max(opens, Slow.waits()))
+		and (not self.rests or self.ticks < math.max(opens, Behind.leaves(), Slow.waits()))
 		and view ~= nil
 		and view.settled
 		and last.renderer == renderer

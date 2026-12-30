@@ -4,7 +4,8 @@
 -- world's light comes through, or nothing, and what a player looks at is the dialog. So the world stands still there: it is drawn once
 -- when the dialog has faded in, without its weather and its effects (Reach.plain), and then twice a second at most. Nothing glides on
 -- between two of those (Stage.between). A world that is paused and has nobody else in it isn't drawn again at all. Once the dialog
--- begins to go, all is there again in the same frame.
+-- begins to go, all is there again in the same frame. The next picture is drawn when it has gone, some six frames later, or as soon as
+-- something is pressed: those frames are the dialog's.
 --
 -- Under a dialog whose black lets nothing through, as the map of the planets has it, the world isn't drawn at all, and the camera is turned away from
 -- what stands there (Stage.turnAway). The game goes on: its clock, its sounds, its notices.
@@ -119,6 +120,21 @@ end
 function Behind.opens(): number
 	local dialog = front()
 	return if dialog ~= nil and dialog.actionsField.size > 0 then Behind.OPENS else 0
+end
+
+-- And while one goes.
+function Behind.leaves(): number
+	local scene = Core.scene
+	if scene ~= nil then
+		local children = scene.root.children
+		for i = children.size, 1, -1 do
+			local dialog = children.items[i]
+			if Obj.instanceOf(dialog, Dialog) and covers(dialog) and goes(dialog) and dialog.actionsField.size > 0 then
+				return Behind.OPENS
+			end
+		end
+	end
+	return 0
 end
 
 return Behind

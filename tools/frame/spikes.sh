@@ -13,7 +13,7 @@ export SPIKES="${2:-1}" FRAME=1 WINDOW="${WINDOW:-911x416}" DATE="${DATE:-176644
 script="tools/frame/spikes/$scene.txt"
 case "$scene" in
 flight | lap) export MENU=1 MODE=campaign SECTOR="${SECTOR:-serpulo-27}" ;;
-planets) export MENU=1 OWNERS=Ana MODE=campaign SECTOR="${SECTOR:-serpulo-27}" ;;
+planets) export MENU=1 OWNERS=Ana MODE=campaign ;;
 jump) export JUMP=1 MENU=1 MODE=campaign SECTOR="${SECTOR:-serpulo-27}" ;;
 grow | sector) export MENU=1 MODE=campaign SECTOR="${SECTOR:-groundZero}" ;;
 fight) export MODE=towerDefense && script=tools/play/fight.txt ;;
