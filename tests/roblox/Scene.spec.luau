@@ -401,19 +401,19 @@ return keep({ Core, Vars, Time }, {
 			local first = set.frame().airs[1]
 			local size, image = first.image.Size.X, first.image
 			-- In how many of a picture's cells of 4 by 4 all are the same and aren't clear, which a rough one has.
-			local function cells(of: any): number
-				local n, side = 0, of.Size.X
+			local function cells(picture: any): number
+				local many, side = 0, picture.Size.X
 				for y = 0, side - 4, 4 do
 					for x = 0, side - 4, 4 do
-						local one = buffer.readu32(of.data, (y * side + x) * 4)
+						local one = buffer.readu32(picture.data, (y * side + x) * 4)
 						local same = one // 16777216 > 0
-						for at = 1, 15 do
-							same = same and buffer.readu32(of.data, ((y + at // 4) * side + x + at % 4) * 4) == one
+						for k = 1, 15 do
+							same = same and buffer.readu32(picture.data, ((y + k // 4) * side + x + k % 4) * 4) == one
 						end
-						n += if same then 1 else 0
+						many += if same then 1 else 0
 					end
 				end
-				return n
+				return many
 			end
 			local fine = cells(image)
 			-- Near enough for the next size, a little nearer in each frame.

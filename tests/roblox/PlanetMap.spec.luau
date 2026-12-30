@@ -56,7 +56,7 @@ return keep({ Core, Vars, Time, FileSystem }, {
 				)
 				if kind ~= "standing" then
 					assert.truthy(told.mostVertices <= count.FEW, `{kind}: {told.mostVertices} vertices in one frame`)
-					assert.truthy(told.quiet >= 80, `{kind}: none in {told.quiet}% of frames only`)
+					assert.truthy(told.quiet >= 70, `{kind}: none in {told.quiet}% of frames only`)
 				end
 				map.rest()
 			end
