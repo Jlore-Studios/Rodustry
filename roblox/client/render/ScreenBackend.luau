@@ -31,6 +31,10 @@ local FRONT = 1000000
 local BEHIND = 1000
 -- How far one turns before Roblox is told, in degrees by its longer side in pixels: its edge is a quarter of a pixel off at most.
 local TURNS = 0.25 * 360 / math.pi
+-- Two sprites that touch, as the pieces of a nine patch do, know the edge between them from their own middles and sizes, a hair apart. Right
+-- on a half, where many edges of an interface are, one would be rounded to the left and the other to the right, with a gap of a pixel
+-- between them or a pixel that both cover. So what is this near below a half, in pixels, goes the way of the half.
+local TIE = 1 / 512
 -- No sprite is there.
 local NOWHERE = -math.huge
 
@@ -647,12 +651,12 @@ local function place(self: ScreenBackend, sprite: ScreenSprite)
 		sprite.turned = 0
 		object.Rotation = 0
 	end
-	local left, top = math.round(x - width / 2), math.round(y - height / 2)
-	local right, bottom = math.round(x + width / 2), math.round(y + height / 2)
-	local cutLeft = math.round(x - width / 2 + sprite.cutLeft * width)
-	local cutTop = math.round(y - height / 2 + topCut * height)
-	local cutRight = math.round(x + width / 2 - sprite.cutRight * width)
-	local cutBottom = math.round(y + height / 2 - bottomCut * height)
+	local x1, x2, y1, y2 = x - width / 2 + TIE, x + width / 2 + TIE, y - height / 2 - TIE, y + height / 2 - TIE
+	local left, top, right, bottom = math.round(x1), math.round(y1), math.round(x2), math.round(y2)
+	local cutLeft = math.round(x1 + sprite.cutLeft * width)
+	local cutTop = math.round(y1 + topCut * height)
+	local cutRight = math.round(x2 - sprite.cutRight * width)
+	local cutBottom = math.round(y2 - bottomCut * height)
 	if letter ~= nil then
 		local frame = window(self, sprite)
 		if frame ~= nil then

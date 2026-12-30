@@ -6,9 +6,11 @@ local assert = require("../assert")
 local clients = require("./clients")
 local Core = require("../../src/core/arc/Core") :: any
 local DataAssetType = require("../../src/core/mod/data/DataAssetType") :: any
+local Dialog = require("../../src/core/arc/scene/ui/Dialog") :: any
 local FileSystem = require("../../src/core/java/FileSystem") :: any
 local ingame = require("./ingame")
 local keep = require("../keep")
+local Obj = require("../../src/core/java/Obj") :: any
 local Planets = require("../../src/core/content/Planets") :: any
 local players = require("./players")
 local HintsFragment = require("../../src/core/ui/fragments/HintsFragment") :: any
@@ -173,6 +175,39 @@ return keep({ Core, FileSystem, Time, UI, Vars }, {
 			assert.truthy(state.camPos:dst(last) > 0.001, `frame {i}`)
 			last:set(state.camPos)
 		end
+	end),
+
+	["the planets rest while nobody turns them"] = clients.playing(false, function(shown: clients.Shown)
+		shown.load()
+		local planet = Vars.ui.planet
+		planet:show()
+		shown.frame(LONG)
+		local acted = 0
+		local act = planet.act
+		planet.act = function(self: any, delta: number)
+			acted += 1
+			act(self, delta)
+		end
+		-- The question which campaign to play first lies over it.
+		shown.frame(120)
+		assert.truthy(acted >= 1 and acted <= 4, `{acted} of 120 frames under a dialog`)
+		local children = Core.scene.root.children
+		for i = children.size - 1, 0, -1 do
+			local one = children:get(i)
+			if Obj.instanceOf(one, Dialog) and one ~= planet and one.visibleField then
+				one:hide()
+			end
+		end
+		shown.frame(LONG)
+		acted = 0
+		shown.frame(60)
+		local still = acted
+		assert.truthy(still >= 10 and still <= 20, `{still} of 60 frames`)
+		-- Zooming has every frame again until it is done.
+		planet.zoom += 0.3
+		acted = 0
+		shown.frame(12)
+		assert.truthy(acted >= 8, `{acted} of 12 frames`)
 	end),
 
 	["what moves in steps has each of them in its frame"] = ingame(function(shown: clients.Shown)
