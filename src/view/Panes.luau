@@ -415,8 +415,15 @@ local function collect(self: Panes, root: any)
 		end
 	end
 	gather(root, nil)
+	-- In the order they stood in: which of them a host's next pane has the sprites of goes by it.
+	local gone: { Pane } = {}
 	for _, pane in before do
-		-- In no order: a host only takes them off the screen.
+		table.insert(gone, pane)
+	end
+	table.sort(gone, function(a, b): boolean
+		return a.order < b.order
+	end)
+	for _, pane in gone do
 		table.insert(self.gone, pane)
 		if self.over == pane then
 			self.over = nil

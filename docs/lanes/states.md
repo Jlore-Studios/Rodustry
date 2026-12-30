@@ -128,9 +128,12 @@ Small numbers may change by a little more: `least` in `tools/states/Counts.luau`
 **If the check fails**, the line says which state and which count: `WORSE  flying: moved, 18.7 to 45.2 (+142%)`. If that is a mistake, `functions=` helps to find it. If it is meant, run
 `keep`, commit the file with the change, and say why in the pull request. A change that makes a count smaller keeps the file too, or the gain can go again unseen.
 
-**How exact it is.** Two runs of all 71 states gave the same numbers to the last digit but for three: the calls of `loading`, 0.15% apart, and the calls and colors of
-`600 units fight`, 0.02% apart at most. With `view/Panes.KEEPS=false`, an interface that keeps nothing, `watching` and `a base of 560` had 16% more calls, and `watching` laid out four times
-as many objects: both failed.
+**How exact it is.** EXACT With `view/Panes.KEEPS=false`, an interface that keeps nothing, `watching` and `a base of 560` have 16% more calls, and `watching` lays out four times
+as many objects: both fail.
+
+The first runs weren't all the same: a block's page made 2 instances a frame as it opened or 7, one run in six. When several pieces of the interface went at once, which of them the next one had the
+images of went by the order of a Luau table, and so by where in memory they were. `view/Panes` now has them go in the order that they stood in. If a count differs between two runs of the same code, that is what to look for:
+a `pairs()` whose order matters.
 
 ### What the first table says
 

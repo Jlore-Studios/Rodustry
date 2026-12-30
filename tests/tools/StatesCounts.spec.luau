@@ -117,7 +117,7 @@ return {
 		assert.equal(lines[1].frames, 2)
 		assert.equal(one["guis laid out"], 0.5)
 		assert.equal(one["objects laid out"], 5)
-		assert.equal({ one.moved, one.resized, one.recolored }, { 0.5, 0.5, 0.5 })
+		assert.equal({ one.moved, one.resized, one.recolored }, { 1, 0.5, 0.5 })
 		assert.equal(both["objects laid out"], 10)
 	end,
 } :: { [string]: () -> () }
