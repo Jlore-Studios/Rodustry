@@ -218,7 +218,7 @@ local function campaign(planet: string?)
 	return zero
 end
 
-function count.open(it: any, width: number, height: number, planet: string?): Map
+function count.open(it: any, width: number, height: number, of: string?): Map
 	Core.settings:put("campaignselect", true)
 	Core.settings:put("atmosphere", true)
 	local dialog = Vars.ui.planet
@@ -226,7 +226,7 @@ function count.open(it: any, width: number, height: number, planet: string?): Ma
 	for _ = 1, 3 do
 		it.settle()
 	end
-	local zero = campaign(planet)
+	local zero = campaign(of)
 	local state = dialog.state
 	state.planet = zero.planet
 	zero.planet:lookAt(zero, state.camPos)

@@ -8,7 +8,7 @@
 --   lune run tools/states functions=flying     and which functions a state calls the most, on average a frame
 --
 -- FOLDER=build/before/ counts the client of another checkout (tools/before.sh) on this one's server. JOBS=1 plays one scene at a time, 2 without it.
--- It takes about three minutes, and needs upstream/ and its packed sprites (sh tools/sprites/run.sh).
+-- It takes about four minutes, and needs upstream/ and its packed sprites (sh tools/sprites/run.sh).
 local fs = require("@lune/fs")
 local process = require("@lune/process") :: any
 local serde = require("@lune/serde") :: any
@@ -28,8 +28,11 @@ local SCENES: { Scene } = {
 	{ name = "dialogs", script = "dialogs", env = { MODE = "campaign", OWNERS = "Ana" } },
 	{ name = "base", script = "base", env = { MODE = "towerDefense" } },
 	{ name = "factory", script = "factory", env = { MODE = "factory" } },
+	{ name = "launch", script = "launch", env = { MODE = "campaign", OWNERS = "Ana" } },
 	{ name = "sectors", script = "sectors", env = { MODE = "campaign", OWNERS = "Ana" } },
 	{ name = "watching", script = "watching", env = { MODE = "campaign", OWNERS = "Ana" } },
+	-- 500 tiles a side, of which each of four camps has a quarter.
+	{ name = "map", script = "map", env = { MODE = "crowd", UNITS = "300", TEAMS = "4", ROOM = "833.3333" } },
 	crowd(100),
 	crowd(300),
 	crowd(600),

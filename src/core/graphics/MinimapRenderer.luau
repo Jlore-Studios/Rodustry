@@ -471,14 +471,14 @@ function MinimapRenderer.drawEntities(
 	end
 
 	-- The port's: a host may take them all in one step of its list (src/view/Dots). The first has the color of what came before it.
-	local dots = if not fullView
-			and specks == nil
+	local dots = if specks == nil
 			and batch.dots ~= nil
 			and batch.colorPacked == Color.whiteFloatBits
 			and trans.val[1] == trans.val[5]
 		then batch:dots()
 		else nil
 	if dots ~= nil then
+		dots.whole = fullView
 		local viewer, width = Vars.player.team, size
 		local team: any, color = nil, 0
 		for _, unit in units do
@@ -494,7 +494,9 @@ function MinimapRenderer.drawEntities(
 			local height = f32(f32(width * region.height) / region.width)
 			dots:add(unit, region, unit.x, unit.y, width, height, f32(unit.rotation - 90), color)
 		end
-		self.crowded = units.size >= many
+		if not fullView then
+			self.crowded = units.size >= many
+		end
 		units:clear()
 		Draw.reset()
 		batch:call(dots)
