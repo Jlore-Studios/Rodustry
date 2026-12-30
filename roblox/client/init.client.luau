@@ -226,6 +226,8 @@ FloorRenderer.jumps, WorldView.jumps = true, true
 WorldView.comes = 400
 -- A schematic of 300 blocks has 800 at once with the effects of being built, and a blast is not as many.
 WorldView.bursts = 200
+-- Walls, routers and what else only changes when something happens to it are an image a chunk.
+WorldView.PLATES = true
 -- A crowd that is too large for it has each unit as one sprite, and a little off (src/view/Rough).
 Wholes.on = true
 -- Units that nothing announced, in a view that stands still.

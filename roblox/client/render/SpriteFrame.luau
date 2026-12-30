@@ -127,6 +127,9 @@ export type Options = {
 	-- Has the kept lists that stand somewhere in the world (their spot's name) be put there by and by (Standing): all that is seen at once, and
 	-- in each frame at most so many of the sprites that aren't yet, but for the first frame. Without it they come and go as a whole.
 	ahead: number?,
+	-- What shows the lists that stand there, and have stood for a while, as an image each (Plates). It can be put there and taken away while the
+	-- game runs, by the field plates.
+	plates: Plates?,
 	-- Whether plain shapes that are drawn one after another and are near each other, as the sides of a box, lie on one level, or on as few as their
 	-- colors need (piece). For a camera that sees what lies higher further out: else a box is open at its corners.
 	together: boolean?,
@@ -207,6 +210,11 @@ export type Boards = {
 export type Floors = {
 	-- Shows a chunk's layer at a level. False if it can't, and the list is to be kept.
 	see: (self: any, step: any, level: number) -> boolean,
+}
+
+-- Plates.luau's side of this: a list that stands there was shown in this frame.
+export type Plates = {
+	see: (self: any, standing: Standing.Standing) -> (),
 }
 
 -- What a texture shows between texture coordinates: the pool, or nothing for a space, and how the sprite grows from the
@@ -447,6 +455,7 @@ export type SpriteFrame = typeof(setmetatable(
 		keptOrder: { any },
 		-- What a kept list's own frame has its sprites said to, in place of showing them.
 		standing: Standing.Standing?,
+		plates: Plates?,
 		-- Those of lists that are let go of, which give their sprites back by and by, and how many more there may be in this frame of what
 		-- isn't seen.
 		going: { Standing.Standing },
@@ -617,6 +626,7 @@ function SpriteFrame.new(backend: Backend.Backend, options: Options?): SpriteFra
 		kept = {},
 		keptOrder = {},
 		standing = nil :: Standing.Standing?,
+		plates = given.plates,
 		going = {},
 		ahead = 0,
 		comes = nil :: number?,
@@ -1954,6 +1964,10 @@ local function keep(self: SpriteFrame, given: any)
 			self.left -= came
 		else
 			self.left, self.pending = 0, true
+		end
+		local plates = self.plates
+		if plates ~= nil then
+			plates:see(standing)
 		end
 		return
 	end

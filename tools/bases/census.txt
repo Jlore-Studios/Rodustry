@@ -1,0 +1,211 @@
+-- For tools/play: what stands on the screen of a base, by kind of block and by layer, and how much of it changed in ten seconds
+-- (docs/lanes/bases.md). WHAT=factory is bench/scenarios/factory.luau's base, whose belts are full, and without it a sector's:
+--
+--   FRAME=1 MODE=factory WHAT=factory sh tools/play/run.sh tools/bases/census.txt
+--   FRAME=1 MENU=1 MODE=campaign SECTOR=serpulo-27 sh tools/play/run.sh tools/bases/census.txt
+--
+-- What a building draws is asked of the building once a second, on a list of its own, and each sprite is held to the one it drew first.
+-- AT=x,y is where to look, ZOOM=1 how near, and SECONDS=10 how long.
+local DrawList = load("src/view/DrawList")
+local BlockRenderer = load("src/core/graphics/BlockRenderer")
+local SpriteFrame = load("roblox/client/render/SpriteFrame")
+local Draw = module("arc/graphics/g2d/Draw")
+local factory = env.WHAT == "factory"
+if factory then
+	pass(200)
+else
+	Vars.ui.join:connect("roblox", Vars.port)
+	while Groups.build:size() == 0 or Vars.player:dead() do
+		pass(1)
+	end
+	pass(30)
+end
+local place = string.split(env.AT or (if factory then "100,95" else "520,54"), ",")
+local zoom = tonumber(env.ZOOM) or 1
+
+-- The world's own frame, which has the lights.
+local frame: any = nil
+local show = SpriteFrame.show
+SpriteFrame.show = function(self: any, ...)
+	if self.options.lights ~= nil then
+		frame = self
+	end
+	return show(self, ...)
+end
+look(tonumber(place[1]), tonumber(place[2]), zoom)
+play(60)
+
+local camera, blocks = Core.camera, Vars.renderer.blocks
+local left, right = camera.position.x - camera.width / 2, camera.position.x + camera.width / 2
+local bottom, top = camera.position.y - camera.height / 2, camera.position.y + camera.height / 2
+local function seen(x: number, y: number, reach: number): boolean
+	return x + reach >= left and x - reach <= right and y + reach >= bottom and y - reach <= top
+end
+
+type Drawn = { layer: number, look: string, x: number, y: number, w: number, h: number }
+local function read(list: any): { Drawn }
+	local all = {}
+	for i = 0, list.count - 1 do
+		local kind = list:kind(i)
+		local z = buffer.readf32(list.data, list.order[i + 1] * 92 + 4)
+		if kind == list.SPRITE then
+			local x, y, w, h, turn = list:rect(i)
+			local u, v, u2, v2 = list:uv(i)
+			local source = list:source(i)
+			if source ~= nil and seen(x, y, math.max(math.abs(w), math.abs(h)) / 2) then
+				local id = `{source.name} {x} {y} {w} {h} {turn} {u} {v} {u2} {v2} {list:color(i)} {list:mixColor(i)}`
+				table.insert(all, { layer = z, look = id, x = x, y = y, w = math.abs(w), h = math.abs(h) })
+			end
+		elseif kind == list.QUAD then
+			local x, y = list:corner(i, 0)
+			if seen(x, y, 8) then
+				table.insert(all, { layer = z, look = `quad {i} {x} {y}`, x = x, y = y, w = 0, h = 0 })
+			end
+		end
+	end
+	return all
+end
+local function drawnBy(tile: any): { Drawn }
+	local before, list = Core.batch, DrawList.new()
+	Core.batch = list
+	Draw.reset()
+	Draw.sort(true)
+	Draw.z(30)
+	tile:block():drawBase(tile)
+	Draw.reset()
+	Draw.sort(false)
+	list:finish()
+	Core.batch = before
+	return read(list)
+end
+
+type Kind = { name: string, builds: number, sprites: number, changed: number, layer: number, under: number }
+local kinds: { [string]: Kind }, first: { [any]: { Drawn } }, moved: { [any]: { [number]: boolean } } = {}, {}, {}
+local tiles = {}
+for i = 1, blocks.tileview.size do
+	table.insert(tiles, blocks.tileview.items[i])
+end
+for _, tile in tiles do
+	first[tile], moved[tile] = drawnBy(tile), {}
+end
+for _ = 1, tonumber(env.SECONDS) or 10 do
+	play(60)
+	for _, tile in tiles do
+		local now = drawnBy(tile)
+		for n, one in first[tile] do
+			if now[n] == nil or now[n].look ~= one.look then
+				moved[tile][n] = true
+			end
+		end
+	end
+end
+local all: { [string]: number } = {}
+local function count(name: string, one: Drawn, changed: boolean, under: boolean)
+	local key = `{name} {string.format("%.2f", one.layer)}`
+	local kind = kinds[key]
+	if kind == nil then
+		kind = { name = name, builds = 0, sprites = 0, changed = 0, layer = one.layer, under = 0 }
+		kinds[key] = kind
+	end
+	kind.sprites += 1
+	kind.changed += if changed then 1 else 0
+	kind.under += if under then 1 else 0
+end
+local function hidden(list: { Drawn }, n: number): boolean
+	local one = list[n]
+	for m = n + 1, #list do
+		local other = list[m]
+		if
+			other.w > 0
+			and math.abs(one.x - other.x) + one.w / 2 <= other.w / 2 + 0.01
+			and math.abs(one.y - other.y) + one.h / 2 <= other.h / 2 + 0.01
+		then
+			return true
+		end
+	end
+	return false
+end
+for _, tile in tiles do
+	local list = first[tile]
+	local name = tile:block().name
+	local had = {}
+	for n, one in list do
+		count(name, one, moved[tile][n] == true, hidden(list, n))
+		local key = `{name} {string.format("%.2f", one.layer)}`
+		if not had[key] then
+			had[key] = true
+			kinds[key].builds += 1
+		end
+	end
+end
+-- What is kept by the chunk.
+for _, column in blocks.cacheChunks do
+	for _, chunk in column do
+		for _, step in if chunk then chunk.caches else {} do
+			if step then
+				local list = step.list
+				list = if list.packed ~= nil then list:open() else list
+				for i = 0, list.count - 1 do
+					local x, y, w, h = list:rect(i)
+					if list:source(i) ~= nil and seen(x, y, math.max(math.abs(w), math.abs(h)) / 2) then
+						count(`kept: {string.gsub(list:source(i).name, "%-?%d+%-?%d*$", "")}`, { layer = step.layer.layer, look = "", x = x, y = y, w = w, h = h }, false, false)
+					end
+				end
+			end
+		end
+	end
+end
+local rows: { Kind } = {}
+local total, changed = 0, 0
+for _, kind in kinds do
+	table.insert(rows, kind)
+	total += kind.sprites
+	changed += kind.changed
+end
+table.sort(rows, function(a, b)
+	return a.sprites > b.sprites
+end)
+print(`zoom {zoom}, {camera.width // 8} by {camera.height // 8} tiles, buildings drawn {#tiles}`)
+print("sprites  changed  under own  buildings  layer  kind")
+for n = 1, math.min(#rows, 45) do
+	local one = rows[n]
+	print(string.format("%7d %8d %10d %10d %6.2f  %s", one.sprites, one.changed, one.under, one.builds, one.layer, one.name))
+end
+print(`in all {total} sprites of buildings, {changed} changed`)
+-- What stands on the screen in fact.
+play(4)
+local single, standing, boards = 0, 0, 0
+local function pools(self: any): number
+	local n = 0
+	for _, pool in self.poolOrder or self.pools do
+		for _, slot in pool.slots do
+			if slot.shown and seen(slot.x, slot.y, math.max(slot.width, slot.height) / 2) then
+				n += 1
+			end
+		end
+	end
+	return n
+end
+single = pools(frame)
+for _, kept in frame.kept do
+	if kept.standing ~= nil then
+		for _, item in kept.standing.items do
+			if item.at ~= nil and seen(item.x, item.y, item.reach) then
+				standing += 1
+			end
+		end
+	end
+end
+local board = Core.batch.board
+if board ~= nil then
+	for _, group in board.step.groups do
+		boards += #group.members
+	end
+end
+local plated = 0
+for _, kept in frame.kept do
+	if kept.standing ~= nil and kept.standing.picture ~= nil and kept.seen == frame.frame then
+		plated += 1
+	end
+end
+print(`on the screen: {single} sprites of a pool, {standing} of chunks, {boards} belts, {plated} chunks as an image`)

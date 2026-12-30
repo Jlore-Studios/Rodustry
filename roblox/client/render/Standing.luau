@@ -9,6 +9,8 @@
 --                 many in a frame: so most stand there before they are seen
 --   leave(...)    for a frame that doesn't have the list: only what is in the box goes. The rest stays where it is, since nobody sees it,
 --                 and what doesn't move costs nothing. A camera that comes back finds it there
+--   cede(...)     one picture shows some of it from now on (Plates), and their sprites go. As soon as the list has one of those no more, or
+--                 has something new under one, the picture goes and all of them are back, in the same frame
 --
 -- Levels are counted from the list's own lowest: a list that comes to lie higher is laid no second time.
 local Backend = require("./Backend")
@@ -35,8 +37,17 @@ type Item = {
 	-- Its sprite, once it has one, and at which level that is, or nil if it isn't in the world.
 	sprite: Backend.Sprite?,
 	at: number?,
+	-- Whether a picture shows it, so that it has nowhere to be, and whether the last list hadn't got it yet.
+	ceded: boolean,
+	fresh: boolean,
 	-- Another in the same place, while two lists are held against each other.
 	next: Item?,
+}
+
+-- What shows some of it in place of their sprites (Plates).
+export type Picture = {
+	place: (self: any, level: number) -> (),
+	drop: (self: any) -> (),
 }
 
 export type Standing = typeof(setmetatable(
@@ -57,12 +68,18 @@ export type Standing = typeof(setmetatable(
 		bottom: number,
 		right: number,
 		top: number,
+		picture: Picture?,
+		-- How many lists were laid, and whether it is over.
+		version: number,
+		over: boolean,
 	},
 	Standing
 ))
 
 -- Places are told apart to a 64th of a unit, in one number.
 local FINE, ACROSS = 64, 2 ^ 26
+-- The level of a picture that isn't shown: far below the ground.
+local AWAY = -300000
 
 function Standing.new(backend: Backend.Backend): Standing
 	return setmetatable({
@@ -77,6 +94,9 @@ function Standing.new(backend: Backend.Backend): Standing
 		bottom = math.huge,
 		right = -math.huge,
 		top = -math.huge,
+		picture = nil :: Picture?,
+		version = 0,
+		over = false,
 	}, Standing)
 end
 
@@ -150,6 +170,8 @@ function Standing.say(
 		part = if part ~= nil then table.clone(part) else nil,
 		sprite = nil,
 		at = nil,
+		ceded = false,
+		fresh = true,
 		next = nil,
 	})
 end
@@ -165,7 +187,7 @@ local function look(self: Standing, x: number, y: number)
 	local due, base = self.due, self.base
 	table.clear(due)
 	for _, item in self.items do
-		if item.at ~= base + item.level then
+		if item.at ~= base + item.level and not item.ceded then
 			table.insert(due, item)
 		end
 	end
@@ -178,6 +200,103 @@ local function look(self: Standing, x: number, y: number)
 		table.sort(due, function(a: Item, b: Item): boolean
 			return far[a] > far[b]
 		end)
+	end
+end
+
+-- How far a sprite reaches from its middle, to each side and up and down.
+function Standing.extent(item: Item): (number, number)
+	local turn = item.rotation % 180
+	if turn == 0 then
+		return item.width / 2, item.height / 2
+	elseif turn == 90 then
+		return item.height / 2, item.width / 2
+	end
+	return item.reach, item.reach
+end
+
+-- Whether two of them lie over each other, and don't just touch.
+function Standing.meet(a: Item, b: Item): boolean
+	local acrossA, upA = Standing.extent(a)
+	local acrossB, upB = Standing.extent(b)
+	return math.abs(a.x - b.x) < acrossA + acrossB - 0.01 and math.abs(a.y - b.y) < upA + upB - 0.01
+end
+
+-- Whether something came that lies under what the picture shows. What is over it can stay a sprite: the picture is below all of them.
+local function buried(self: Standing): boolean
+	local fresh: { Item } = {}
+	for _, item in self.items do
+		if item.fresh then
+			table.insert(fresh, item)
+		elseif item.ceded then
+			for _, other in fresh do
+				if Standing.meet(item, other) then
+					return true
+				end
+			end
+		end
+	end
+	return false
+end
+
+-- The picture goes, and its sprites are to come back.
+local function regain(self: Standing)
+	local picture = self.picture
+	if picture ~= nil then
+		self.picture = nil
+		picture:drop()
+		for _, item in self.items do
+			item.ceded = false
+		end
+	end
+end
+
+-- The same between two frames, for what the camera is at x, y: the next one has them.
+function Standing.regain(self: Standing, x: number, y: number)
+	regain(self)
+	look(self, x, y)
+end
+
+-- Has a picture show these and no others of what stands there, each of which it has as it is. It lies under all of the sprites. The one
+-- before it goes.
+function Standing.cede(self: Standing, picture: Picture, which: { [Item]: boolean })
+	local backend, before = self.backend, self.picture
+	local gone = {}
+	local due = self.due
+	for _, item in self.items do
+		local ceded = which[item] == true
+		if ceded and item.at ~= nil then
+			item.at = nil
+			table.insert(gone, item.sprite)
+		elseif item.ceded and not ceded then
+			table.insert(due, item)
+		end
+		item.ceded = ceded
+	end
+	local keep = 0
+	for n = 1, #due do
+		local item = due[n]
+		if not item.ceded then
+			keep += 1
+			due[keep] = item
+		end
+	end
+	for n = #due, keep + 1, -1 do
+		due[n] = nil
+	end
+	self.picture = picture
+	picture:place(self.base)
+	if before ~= nil then
+		before:drop()
+	end
+	if #gone > 0 then
+		local hideAll = backend.hideAll
+		if hideAll ~= nil then
+			hideAll(backend, gone, #gone)
+		else
+			for _, sprite in gone do
+				backend:hide(sprite)
+			end
+		end
 	end
 end
 
@@ -207,13 +326,24 @@ function Standing.lay(self: Standing, base: number, x: number, y: number, run: (
 		bottom, top = math.min(bottom, item.y - item.reach), math.max(top, item.y + item.reach)
 	end
 	self.left, self.bottom, self.right, self.top = left, bottom, right, top
+	local broken = false
 	for _, item in old do
 		item.next = nil
-		if not stays[item] and item.sprite ~= nil then
-			free(self, item.sprite)
-			item.sprite, item.at = nil, nil
+		if not stays[item] then
+			broken = broken or item.ceded
+			if item.sprite ~= nil then
+				free(self, item.sprite)
+				item.sprite, item.at = nil, nil
+			end
 		end
 	end
+	if self.picture ~= nil and (broken or buried(self)) then
+		regain(self)
+	end
+	for _, item in self.items do
+		item.fresh = false
+	end
+	self.version += 1
 	look(self, x, y)
 end
 
@@ -264,6 +394,10 @@ function Standing.fill(
 	moves: number,
 	comes: number?
 ): (number, number, number?)
+	local picture = self.picture
+	if picture ~= nil then
+		picture:place(self.base)
+	end
 	local due = self.due
 	local count = #due
 	if count == 0 then
@@ -319,6 +453,10 @@ end
 
 -- The frame doesn't have the list: what is in the box goes. Nothing is, where the camera just went on.
 function Standing.leave(self: Standing, left: number, bottom: number, right: number, top: number)
+	local picture = self.picture
+	if picture ~= nil then
+		picture:place(AWAY)
+	end
 	if self.left > right or self.right < left or self.bottom > top or self.top < bottom then
 		return
 	end
@@ -346,6 +484,8 @@ end
 
 -- Gives up to so many of its sprites back. Returns whether it has none left. Nothing may be laid after that.
 function Standing.release(self: Standing, most: number): boolean
+	self.over = true
+	regain(self)
 	local items = self.items
 	for n = #items, 1, -1 do
 		local item = items[n]
@@ -363,6 +503,8 @@ function Standing.release(self: Standing, most: number): boolean
 end
 
 function Standing.destroy(self: Standing)
+	self.over = true
+	regain(self)
 	for _, item in self.items do
 		if item.sprite ~= nil then
 			self.backend:destroy(item.sprite)
