@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/fragments/HintsFragment.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: fields that share a method's name take a Field suffix; the owner of a campaign on a server gets hints too; what the pointer is over is looked at in each frame of the game.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: fields that share a method's name take a Field suffix; the owner of a campaign on a server gets hints too; what the pointer is over is looked at in each frame of the game; a host may have a hint rest (rests).
 
 -- The hints a player gets at the left of the screen, one at a time, as the game comes to what each is about.
 --
@@ -10,6 +10,9 @@
 -- - HintsFragment.DefaultHint has upstream's hints by name, and HintsFragment.defaultHints is its values(), in order.
 --   Each is an object, as an enum's constant with fields of its own is: what one remembers lasts as long as the process.
 -- - HintsFragment.Hint has the interface's constants and its default methods.
+--
+-- rests is a function of the host's: whether a hint is to wait, since something else says the same or lies where it would. One that is there
+-- goes, and comes back once it needn't wait any more.
 local Actions = require("../../arc/scene/actions/Actions")
 local Align = require("../../arc/util/Align")
 local Binding = require("../../input/Binding")
@@ -86,7 +89,13 @@ function HintsFragment.new(): HintsFragment
 	self.events = ObjectSet.new()
 	self.placedBlocks = ObjectSet.new()
 	self.last = nil
+	self.rests = nil
 	return self
+end
+
+-- Whether a hint is ready to be shown, and needn't wait.
+local function ready(self: any, hint: any): boolean
+	return hint:show() and (self.rests == nil or not self.rests(hint))
 end
 
 -- How long this save was played, in milliseconds. The owner of a campaign that a server plays has no save here, whose time
@@ -121,11 +130,16 @@ function HintsFragment.build(self: HintsFragment, parent: any)
 				self:complete()
 			elseif not self.current:show() then --current became hidden
 				self:hide()
+			elseif self.rests ~= nil and self.rests(self.current) then
+				if not self.hints:contains(self.current) then
+					self.hints:add(self.current)
+				end
+				self:hide()
 			end
 		elseif self.hints.size > 0 then
 			--check one hint each frame to see if it should be shown.
 			local hint = self.hints:find(function(h: any): boolean
-				return h:show()
+				return ready(self, h)
 			end)
 			if hint ~= nil and hint:complete() then
 				self.hints:remove(hint)
@@ -210,7 +224,7 @@ function HintsFragment.checkNext(self: HintsFragment)
 	end)
 
 	local first = self.hints:find(function(h: any): boolean
-		return h:show()
+		return ready(self, h)
 	end)
 	if first ~= nil and not Vars.renderer:isCutscene() and Vars.state:isGame() then
 		self.hints:remove(first)
