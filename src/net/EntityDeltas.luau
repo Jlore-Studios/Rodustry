@@ -459,7 +459,7 @@ end
 local scratch: { Known } = {}
 
 -- The packets that bring this client the snapshot: one, or two where what is whole takes more room than it did, or none where all of it
--- is far from its view. Its own unit, `own`, never is.
+-- is far from its view. Its own unit, `own`, never is, and its packet is the first: a client reads a long snapshot over some frames (Intake).
 function Writer.write(self: Writer, source: Source, view: View?, own: number?): { buffer }
 	sweep(self, source.sync)
 	table.clear(scratch)
@@ -477,13 +477,24 @@ function Writer.write(self: Writer, source: Source, view: View?, own: number?): 
 		table.insert(source.made, { known = known, packets = all :: { Made } })
 	end
 	local packets: { buffer } = {}
-	for i, made in all :: { Made } do
+	local made = all :: { Made }
+	local place = if own ~= nil and #made > 1 then table.find(source.ids, own) else nil
+	if place ~= nil then
+		for i = 2, #made do
+			if made[i].from <= place and place <= made[i].to then
+				made = table.clone(made)
+				table.insert(made, 1, table.remove(made, i) :: Made)
+				break
+			end
+		end
+	end
+	for i, one in made do
 		self.number = after(0, self.number + 1)
-		local packet = buffer.create(buffer.len(made.data))
-		buffer.copy(packet, 0, made.data)
+		local packet = buffer.create(buffer.len(one.data))
+		buffer.copy(packet, 0, one.data)
 		buffer.writeu16(packet, 1, self.number)
 		packets[i] = packet
-		self.sent[self.number] = { source = source, from = made.from, to = made.to, left = made.left }
+		self.sent[self.number] = { source = source, from = one.from, to = one.to, left = one.left }
 		table.insert(self.order, self.number)
 	end
 	return packets
@@ -544,6 +555,11 @@ function EntityDeltas.is(data: buffer): boolean
 	return buffer.len(data) > 0 and KEYS[buffer.readu8(data, 0)] ~= nil
 end
 
+-- Whether such a packet is one of a snapshot of entities.
+function EntityDeltas.ofEntities(data: buffer): boolean
+	return KEYS[buffer.readu8(data, 0)] == 0
+end
+
 -- Puts what came of an entity into its versions, which are in the order of their snapshots. The server writes against what it was written against or
 -- newer from here on.
 local function keep(versions: { [number]: { Kept } }, key: number, kept: Kept, base: number | false)
@@ -590,7 +606,8 @@ end
 -- The entities' bytes as upstream's entitySnapshot has them, the buildings' as blockSnapshot has them, or the packet stateSnapshot,
 -- by the packet's first byte, and how many entities. nil if the packet can't be read:
 -- one that came so late that what it is written against is gone. Newer ones have come then. Then the spacing of a STEADY one.
-function Reader.read(self: Reader, data: buffer): (buffer?, number, number?)
+-- With `fresh`, and always from a STEADY one, those are left out of which newer bytes have come.
+function Reader.read(self: Reader, data: buffer, fresh: boolean?): (buffer?, number, number?)
 	local kind = buffer.readu8(data, 0)
 	local spacing: number? = nil
 	if kind == STEADY then
@@ -658,7 +675,7 @@ function Reader.read(self: Reader, data: buffer): (buffer?, number, number?)
 
 	local count = #got
 	local stale: { [number]: boolean }? = nil
-	if spacing ~= nil then
+	if spacing ~= nil or fresh then
 		-- What came late, after newer bytes of the same unit, would send it off the way it went then until it is written again.
 		for i, kept in got do
 			local versions = self.versions[more + ids[i]]

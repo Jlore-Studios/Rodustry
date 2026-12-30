@@ -9,14 +9,17 @@ local keep = require("../keep")
 local Api = require("../../src/api")
 local Asks = require("../../src/view/Asks") :: any
 local BuildPlan = require("../../src/core/entities/units/BuildPlan") :: any
+local ByteArrayInputStream = require("../../src/core/java/ByteArrayInputStream") :: any
 local ByteArrayOutputStream = require("../../src/core/java/ByteArrayOutputStream") :: any
 local Call = require("../../src/core/gen/Call") :: any
 local CallData = require("../../src/core/gen/CallData") :: any
 local Core = require("../../src/core/arc/Core") :: any
+local DataInputStream = require("../../src/core/java/DataInputStream") :: any
 local DataOutputStream = require("../../src/core/java/DataOutputStream") :: any
 local EntityDeltas = require("../../src/net/EntityDeltas") :: any
 local EntityIO = require("../../src/core/entities/EntityIO") :: any
 local Groups = require("../../src/core/gen/Groups") :: any
+local Intake = require("../../src/net/Intake") :: any
 local JavaArray = require("../../src/core/java/JavaArray") :: any
 local Log = require("../../src/core/arc/util/Log") :: any
 local MenuResult = require("../../src/core/ui/builder/MenuResult") :: any
@@ -28,6 +31,7 @@ local Num = require("../../src/core/java/Num")
 local PacketCodec = require("../../src/net/PacketCodec") :: any
 local Point2 = require("../../src/core/arc/math/geom/Point2") :: any
 local Queue = require("../../src/core/arc/struct/Queue") :: any
+local Reads = require("../../src/core/arc/util/io/Reads") :: any
 local Remote = require("../../src/core/gen/Remote") :: any
 local Team = require("../../src/core/game/Team") :: any
 local Time = require("../../src/core/arc/util/Time") :: any
@@ -748,6 +752,174 @@ return keep({ Core, EntityIO, Time, Vars }, {
 			assert.truthy(slower <= 3.4, tostring(slower))
 			interval = 0
 			assert.near(longest({ 0, 0, 0, 0, EVERY, 0, 0, 0, 0, 0 }), 36, 0.1)
+		end)
+	end,
+
+	["a crowd's snapshot is read over some frames, and what isn't about units goes ahead of it"] = function()
+		setup(function(it)
+			local server, app, delta, seconds = Vars.net, Core.app, Time.delta, Intake.SECONDS
+			local posted: { () -> () }, handled, problems = {}, {} :: { any }, {}
+			-- What a frame hands to the game: of a snapshot how many entities, of anything else its name.
+			local function frame(): { any }
+				local runs = table.clone(posted)
+				table.clear(posted)
+				table.clear(handled)
+				for _, run in runs do
+					run()
+				end
+				return table.clone(handled)
+			end
+			local writer = EntityDeltas.writer()
+			-- A snapshot of entities whose bytes the client doesn't know, ten in each packet.
+			local function snapshot(sync: number, first: number, last: number): { buffer }
+				local starts, size = {}, 85
+				local data = buffer.create((last - first + 1) * size)
+				for id = first, last do
+					local at = (id - first) * size
+					table.insert(starts, at)
+					buffer.writeu32(data, at, bit32.byteswap(id))
+					buffer.fill(data, at + 4, sync, size - 4)
+				end
+				return writer:write(EntityDeltas.source(sync, data, starts))
+			end
+			local function send(packets: { buffer })
+				for _, data in packets do
+					it.client:receive(data)
+				end
+			end
+			local function call(name: string)
+				it.client:receive(PacketCodec.write({ call = name }))
+			end
+			local ok, err = pcall(function()
+				Time.delta, Intake.SECONDS = 1, 0
+				Vars.net = {
+					handleClientReceived = function(_net: any, packet: any)
+						if packet.call == "entitySnapshot" then
+							table.insert(handled, if EntityIO.hurried then `{packet.amount} hurried` else packet.amount)
+						else
+							table.insert(handled, packet.call or "other")
+						end
+					end,
+					showError = function(_net: any, problem: any)
+						table.insert(problems, problem:getMessage())
+					end,
+				}
+				Core.app = {
+					post = function(_app: any, run: () -> ())
+						table.insert(posted, run)
+					end,
+				}
+				it.client:connectClient("here", 1, function() end)
+				frame()
+				table.clear(it.sent)
+
+				-- 200 ms are twelve frames, and it has six of them.
+				local packets = snapshot(1, 1, 80)
+				local each = #packets
+				assert.truthy(each >= 8 and each <= 10, tostring(each))
+				send(packets)
+				local frames, count = 0, 0
+				while count < 80 do
+					frames += 1
+					local got = frame()
+					assert.truthy(#got >= 1 and #got <= 2, `frame {frames}: {#got}`)
+					for _, amount in got do
+						count += amount
+					end
+					assert.equal(#it.sent, if count < 80 then 0 else 1)
+				end
+				assert.equal({ frames, count }, { 6, 80 })
+				-- The server is told once, of all of them.
+				frame()
+				assert.equal(#it.sent, 1)
+				assert.equal(#it.sent[1].ranges, 2)
+				assert.equal({ #posted, #frame() }, { 0, 0 })
+
+				-- A building that is gone doesn't wait. Where a unit came from does, for what came before it.
+				send(snapshot(2, 101, 180))
+				frame()
+				call("worldDataBegin")
+				local rest = frame()
+				assert.equal(rest[#rest], "worldDataBegin")
+				count = 0
+				for i = 1, #rest - 1 do
+					count += rest[i]
+				end
+				assert.truthy(count >= 60, tostring(count))
+				frame()
+				frame()
+				assert.equal(#it.sent, 2)
+				send(snapshot(3, 101, 180))
+				frame()
+				it.client:receive(PacketCodec.write({ call = "unitDestroy", uid = 5 }))
+				local ahead = frame()
+				assert.truthy(table.find(ahead, "unitDestroy") ~= nil and #ahead <= 3, `{#ahead}`)
+				local rests = false
+				while not rests do
+					rests = #frame() == 0
+				end
+
+				-- A connection that stood still: the newest is read first, and of the older ones only what it hasn't.
+				local told = #it.sent
+				send(snapshot(4, 201, 210))
+				send(snapshot(5, 201, 212))
+				send(snapshot(6, 201, 209))
+				local order = {}
+				repeat
+					local got = frame()
+					table.move(got, 1, #got, #order + 1, order)
+				until #posted == 0
+				local all = 0
+				for _, amount in order do
+					all += tonumber(string.match(tostring(amount), "%d+")) :: number
+				end
+				assert.equal(order[1], "9 hurried")
+				assert.equal(all, 12)
+				assert.truthy(#it.sent > told)
+
+				-- What waits as the connection ends isn't read.
+				send(snapshot(7, 1, 80))
+				frame()
+				it.client:disconnectClient()
+				assert.equal(frame(), { "other" })
+				assert.equal(frame(), {})
+				assert.equal(problems, {})
+			end)
+			Vars.net, Core.app, Time.delta, Intake.SECONDS = server, app, delta, seconds
+			if not ok then
+				error(err, 0)
+			end
+		end)
+	end,
+
+	["after a gap a unit takes as long for its way as before it"] = function()
+		setup(function(it)
+			local flare = UnitTypes.flare:spawn(Team.sharded, 0, 100)
+			local function read(hurried: boolean)
+				local out = ByteArrayOutputStream.new()
+				flare:writeSync(Writes.new(DataOutputStream.new(out)))
+				local input = DataInputStream.new(ByteArrayInputStream.new(out:toByteArray()))
+				EntityIO.hurried = hurried
+				flare:readSync(Reads.new(input))
+				EntityIO.hurried = false
+			end
+			local least = EntityIO.leastSpacing
+			EntityIO.leastSpacing = 100
+			flare.lastUpdated = 0
+			read(false)
+			Time.globalTime += 12
+			read(false)
+			local usual = flare.updateSpacing
+			Time.globalTime += 60
+			read(true)
+			local after = flare.updateSpacing
+			Time.globalTime += 60
+			read(false)
+			EntityIO.leastSpacing = least
+			assert.near(usual, 200, 1)
+			assert.equal(after, usual)
+			assert.near(flare.updateSpacing, 1000, 1)
+			assert.truthy(it ~= nil)
 		end)
 	end,
 

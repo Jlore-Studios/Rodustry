@@ -3,7 +3,8 @@
 -- One player's connection, for tools/wire: takes what the world has for them, puts it into events as roblox/server/Link does, has
 -- those arrive after a while or not at all, reads them as a client would, and tells the world which came (packetsReceived).
 -- What arrives reliably does so in order. Chance is a sequence of its own, the same every time.
-export type Conditions = { delay: number, loss: number }
+-- hold is so many ticks whose packets come together, 0 for none.
+export type Conditions = { delay: number, loss: number, hold: number }
 type Tally = { packets: number, bytes: number, read: number, reliable: boolean }
 
 local Line = {}
@@ -102,13 +103,17 @@ function Line.update(self: Line, tick: number): number
 		end
 	end
 	local left, came = {}, false
+	local still = conditions.hold > 1 and tick % conditions.hold ~= 0
 	for _, event in self.coming do
-		if event.at > tick then
+		if still or event.at > tick then
 			table.insert(left, event)
 			continue
 		end
 		came = true
 		for _, data in event.packets do
+			if self.came ~= nil then
+				table.insert(self.came, { tick = tick, data = data })
+			end
 			local name, took = open(self, data)
 			count(self, name, buffer.len(data) + event.head, event.reliable, took)
 		end

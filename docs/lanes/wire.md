@@ -23,6 +23,10 @@ It does what the demo place's server does: units are passed over from 60 on, and
 
 Bytes and hashes are the same in every run, so one run is enough: `--as native --seconds 8`.
 
+`--client none` has a client's game take in what came, interpreted as on a player's computer, as `HostNet` does: ms a frame, and entities read in one,
+which hardly depend on the machine. It also says which calls had the rest of a snapshot read at once. `--hold 60` has a second's packets come all
+at once. `tower` has no client.
+
 ## What it is
 
 Bytes a second to one client, with what `Frames` puts around each packet, before and after `lane/fast-wire-01-states`:
@@ -53,6 +57,25 @@ before) and `units600` every 395 ms (625 before). The world on joining is 4.5 KB
 
    It costs the client about 1 µs a unit (3 to 4 µs interpreted, in a noisy container): with 1,000 units a second, 0.02 ms a frame.
 
+2. `lane/fast-wire-02-late`: `src/net/Intake`. A snapshot came, and was read, in one frame. Now it is read over the frames until half of the time to
+   the next one has passed, a millisecond in each or as much as it takes to be done by then, and the packet with the player's own unit is
+   the first. After a second without packets the newest snapshot is read first, and of the older ones only the units that it hasn't. Three runs, the
+   middle and all, ms in the longest frame, and the most entities read in one:
+
+   | | before | after |
+   |---|---|---|
+   | `units300` | 11.9 (6.9 to 12.3), 384 | 3.9 (2.5 to 4.8), 133 |
+   | `units600` | 19.1 (one run), 818 | 2.8 (one run), 153 |
+   | `units300 --hold 60` | 30.3 (28.3 to 37.0), 1,876 | 3.1 (2.4 to 3.6), 95 |
+   | `fight --hold 60` | 14.5 (one run), 373 | 8.9 (one run), 73 |
+
+   What a frame takes on average is as it was, 0.5 to 1 ms in the crowd: the machine was busy. A unit's updates come as regularly as before: they are sent in the same order
+   each time. Since the client answers later, a crowd takes up to 5 % more bytes (`--delay 7` for `--delay 3`).
+
+   **Which calls wait.** One that isn't in `HostNet.APART` has the rest of the newest snapshot read before it, and the older ones dropped: what takes a unit
+   away without its id would leave it there for good if a snapshot from before came after it. Add to `APART` only what has nothing to do with units, or
+   goes by a unit's id and has it remembered as gone.
+
 ## Tried and dropped
 
 - **A unit's step guessed from its speed.** It saves 0.7 of 18 bytes, since both are rounded.
@@ -60,7 +83,8 @@ before) and `units600` every 395 ms (625 before). The world on joining is 4.5 KB
 
 ## What is left
 
-- A client whose packets come late gets them all in one frame, and applies snapshots that a newer one has made pointless.
+- The buildings of a second's packets are still read in one frame: 4 to 5 ms in the fight.
+- Reading a unit takes some 18 µs interpreted, about a third of it to put its bytes together.
 - A phone gets as much as a desktop.
 - A world behind a menu and one that is watched get snapshots as often as one that is played.
 - `buildHealthUpdate` is 2.2 KB a second in `hex16`, on the reliable stream, to everyone.
