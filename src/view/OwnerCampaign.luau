@@ -18,6 +18,7 @@ local Core: any = require("../core/arc/Core")
 local Events = require("../core/arc/Events")
 local EventType = require("../core/game/EventType")
 local Long = require("../core/java/Long")
+local NextSector = require("./NextSector")
 local OwnedCampaign = require("../core/net/OwnedCampaign")
 local Settings: any = require("../core/arc/Settings")
 local Sounds: any = require("../core/gen/Sounds")
@@ -142,6 +143,9 @@ local function plain(intent: OwnedCampaign.Intent): { [string]: any }
 end
 
 local function ask(intent: OwnedCampaign.Intent)
+	if intent.type == "playSector" then
+		OwnedCampaign.going = true
+	end
 	Vars.net:send({ call = OwnerCampaign.CALL, intent = plain(intent) }, true)
 end
 
@@ -181,7 +185,7 @@ local function leave()
 	local store = before.settings
 	mine = nil
 	store.saveValues, store.clear = nil, nil
-	OwnedCampaign.ask, OwnedCampaign.planets = nil, nil
+	OwnedCampaign.ask, OwnedCampaign.planets, OwnedCampaign.going = nil, nil, false
 	take(store)
 	put(store, before.kept)
 	CampaignContent.read(anything)
@@ -228,6 +232,11 @@ local function refresh(unlocked: boolean, looked: any, paid: { any }?)
 		planet:updateSelected()
 		planet:rebuildList()
 	end
+	if Vars.ui.restart ~= nil then
+		-- Where to go on from a sector that is lost.
+		Vars.ui.restart:refresh()
+	end
+	NextSector.refresh()
 end
 
 local function hear(news: CampaignNews.News)
@@ -306,6 +315,8 @@ end
 
 -- Hears what the server of this NetClient says of its campaign, if it is this player's.
 function OwnerCampaign.listen(netClient: any)
+	OwnedCampaign.served = netClient
+	NextSector.listen()
 	local read = CampaignNews.reader()
 	netClient:addBinaryPacketHandler(CampaignNews.TYPE, function(contents: buffer)
 		local news = read(contents)
