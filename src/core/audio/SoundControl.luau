@@ -36,6 +36,7 @@ local Seq = require("../arc/struct/Seq")
 local Sound = require("../arc/audio/Sound")
 local Sounds = require("../gen/Sounds")
 local StatusEffects = require("../content/StatusEffects")
+local Threads = require("../arc/util/Threads")
 local Time = require("../arc/util/Time")
 local Vars: any = require("../Vars")
 
@@ -319,6 +320,8 @@ function SoundControl.reload(self: SoundControl)
 
 	--setup UI bus for all sounds that are in the UI folder
 	for _, sound in Core.assets:getAll(Sound, Seq.new()) do
+		-- Each is looked for among all assets.
+		Threads.rest()
 		local file = Fi.get(Core.assets:getAssetFileName(sound))
 		if file:parent():name() == "ui" then
 			sound:setBus(self.uiBus)

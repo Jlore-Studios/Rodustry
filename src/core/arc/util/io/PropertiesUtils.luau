@@ -28,6 +28,7 @@ local BufferedReader = require("../../../java/BufferedReader")
 local Character = require("../../../java/Character")
 local JavaString = require("../../../java/JavaString")
 local ObjectMap = require("../../struct/ObjectMap")
+local Threads = require("../Threads")
 local Throwable = require("../../../java/Throwable")
 
 local PropertiesUtils = {}
@@ -93,6 +94,7 @@ local function plainLines(properties: ObjectMap.ObjectMap, text: string, at: num
 			end
 			properties:put(key, value)
 			at = after
+			Threads.rest()
 		end
 	end
 end

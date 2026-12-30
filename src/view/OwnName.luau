@@ -2,6 +2,7 @@
 -- Rodustry: original file (GPL-3.0).
 -- What a player reads where upstream's game says its own name: this game is Rodustry, by Jlore Studios. That it is built on Mindustry,
 -- by Anuke, is what its credits say (roblox/client/Notices), and in them that name stays.
+local Threads = require("../core/arc/util/Threads")
 local Texture = require("../core/arc/graphics/Texture") :: any
 
 local OwnName = {}
@@ -34,6 +35,7 @@ function OwnName.texts(bundle: any)
 	while language ~= nil do
 		local properties = language:getProperties()
 		for _, key in language:getKeys() do
+			Threads.rest()
 			local text = properties:get(key)
 			if type(text) == "string" and not keeps(key) and string.find(text, UPSTREAM, 1, true) ~= nil then
 				properties:put(key, (string.gsub(text, UPSTREAM, OwnName.NAME)))
