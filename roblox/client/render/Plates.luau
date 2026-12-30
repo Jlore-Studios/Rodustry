@@ -102,6 +102,14 @@ local function pictureOf(record: Record): Picture?
 	return record.standing.picture :: any
 end
 
+local function dropComing(record: Record)
+	local coming = record.coming
+	if coming ~= nil then
+		record.coming = nil
+		coming.picture:drop()
+	end
+end
+
 function Plates.see(self: Plates, standing: Standing.Standing)
 	local record = self.of[standing]
 	if record == nil then
@@ -121,6 +129,8 @@ function Plates.see(self: Plates, standing: Standing.Standing)
 	record.seen = self.frame
 	if record.version ~= standing.version then
 		record.version, record.since, record.which = standing.version, self.now(), nil
+		-- What is about to come shows what was there before.
+		dropComing(record)
 	end
 	local coming = record.coming
 	if coming ~= nil then
@@ -262,14 +272,6 @@ local function make(self: Plates, record: Record, sharp: number)
 	record.coming = { picture = picture, which = set, frame = self.frame + OVERLAP, at = self.now() + OVERLAP_SECONDS }
 end
 
-local function dropComing(record: Record)
-	local coming = record.coming
-	if coming ~= nil then
-		record.coming = nil
-		coming.picture:drop()
-	end
-end
-
 local function take(self: Plates, n: number)
 	local record = self.records[n]
 	dropComing(record)
@@ -286,8 +288,10 @@ local function sharpness(self: Plates, count: number, pixels: number): number
 	return sharp
 end
 
--- Has room for one more that weighs so much. Those go that weren't seen for the longest time, and none that is on the screen.
-local function room(self: Plates, weight: number): boolean
+-- Has room for one more that weighs so much, once this one's own is gone. Those go that weren't seen for the longest time, and none that is on the screen.
+local function room(self: Plates, own: Record, given: number): boolean
+	local picture = pictureOf(own)
+	local weight = given - if picture ~= nil then picture.weight else 0
 	while self.weight + weight > self.limit do
 		local last: Record? = nil
 		for _, record in self.records do
@@ -316,9 +320,7 @@ function Plates.finish(self: Plates, pixels: number, free: boolean)
 			continue
 		end
 		if coming ~= nil then
-			if standing.version ~= record.version then
-				dropComing(record)
-			elseif self.frame >= coming.frame and now >= coming.at then
+			if self.frame >= coming.frame and now >= coming.at then
 				record.coming = nil
 				standing:cede(coming.picture, coming.which)
 				record.gain = 0
@@ -358,7 +360,7 @@ function Plates.finish(self: Plates, pixels: number, free: boolean)
 				best, most = record, gain
 			end
 		end
-		if best ~= nil and not room(self, (sharp / SHARP) ^ 2) then
+		if best ~= nil and not room(self, best, (sharp / SHARP) ^ 2) then
 			-- One that is sharper than it need be now makes room for it.
 			best = nil
 			for _, record in self.records do
