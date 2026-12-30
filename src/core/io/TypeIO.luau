@@ -1219,7 +1219,7 @@ function TypeIO.readRules(read: any): any
 	if length > 100000 then
 		arcRuntime("Rules too long")
 	end
-	return JsonIO.read(RULES, readText(read, length))
+	return JsonIO.readSliced(RULES, readText(read, length))
 end
 
 function TypeIO.writeObjectives(write: any, executor: any)
@@ -1231,7 +1231,7 @@ function TypeIO.readObjectives(read: any): any
 	if length >= 60000 then
 		runtime(`Objectives bytes too long: {length}`)
 	end
-	return JsonIO.read(MAP_OBJECTIVES, readText(read, length))
+	return JsonIO.readSliced(MAP_OBJECTIVES, readText(read, length))
 end
 
 function TypeIO.writeObjectiveMarker(write: any, marker: any)

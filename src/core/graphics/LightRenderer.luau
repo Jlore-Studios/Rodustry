@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/graphics/LightRenderer.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the light buffer is a step for the host.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the light buffer is a step for the host; LightRenderer.least.
 
 -- Renders overlay lights. Client only.
 --
@@ -10,6 +10,8 @@
 --     between { name = "lightBegin", scaling } and { name = "lightEnd", ambient } is the lights, unsorted, to blend with
 --     (add, max) over a clear buffer of the screen's size / scaling, and then to lay over the screen with
 --     Shaders.light and that ambient color.
+--   - LightRenderer.least, which upstream lacks: the least light there is, from 0, as dark as the rules say, to 1, no darkness at all. A host sets
+--     it (Server.start's leastLight). Only what is seen changes: the rules stay, and with them what a solar panel makes.
 local Color = require("../arc/graphics/Color")
 local Core = require("../arc/Core")
 local Draw = require("../arc/graphics/g2d/Draw")
@@ -25,6 +27,8 @@ type CircleLight = { x: number, y: number, color: number, radius: number }
 
 local LightRenderer = {}
 LightRenderer.__index = LightRenderer
+
+LightRenderer.least = 0
 
 export type LightRenderer = typeof(setmetatable(
 	{} :: {
@@ -165,9 +169,14 @@ function LightRenderer.line(
 	end)
 end
 
+-- How dark it is where no light is.
+local function darkness(): number
+	return math.min(Vars().state.rules.ambientLight.a, 1 - LightRenderer.least)
+end
+
 function LightRenderer.enabled(_self: LightRenderer): boolean
 	local v = Vars()
-	return v.state.rules.lighting and v.state.rules.ambientLight.a > 0.0001 and v.renderer.drawLight
+	return v.state.rules.lighting and darkness() > 0.0001 and v.renderer.drawLight
 end
 
 function LightRenderer.draw(self: LightRenderer)
@@ -197,7 +206,9 @@ function LightRenderer.draw(self: LightRenderer)
 	Draw.sort(true)
 
 	Draw.color()
-	Core.batch:call({ name = "lightEnd", ambient = Color.new(Vars().state.rules.ambientLight) })
+	local ambient = Color.new(Vars().state.rules.ambientLight)
+	ambient.a = darkness()
+	Core.batch:call({ name = "lightEnd", ambient = ambient })
 
 	self.lights:clear()
 	self.circleIndex = 0

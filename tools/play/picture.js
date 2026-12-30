@@ -194,7 +194,7 @@ async function draw([shown, files, WIDTH, HEIGHT, FONT, LINE]) {
     if (shown.keyboard) document.body.append(keys);
   }
 
-  // What a phone and Roblox put over it: the notch at either side, and the buttons of the top bar.
+  // What a phone and Roblox put over it: a phone's notch at either side, and the buttons of the top bar.
   const cover = (left, top, width, height, color, radius) => {
     const box = document.createElement('div');
     box.style.cssText = `position:absolute;left:${left}px;top:${top}px;width:${width}px;height:${height}px;` +

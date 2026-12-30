@@ -56,6 +56,7 @@ return keep({ Core, Vars, FileSystem.current }, {
 				nameStyles = { gold = { colors = { "ffd700" } } },
 				skins = { lava = { colors = { "000000", "FF0000" }, pattern = "cracks", paint = { "ffff00" } } },
 				bannedBlocks = { "logic-display" },
+				music = "always",
 			})
 			assert.equal(
 				it.place.said,
@@ -66,6 +67,7 @@ return keep({ Core, Vars, FileSystem.current }, {
 					nameStyles = "gold - ffd700",
 					skins = "lava cracks 0 000000,ff0000 ffff00",
 					bannedBlocks = { "logic-display" },
+					music = "always",
 				} :: any
 			)
 			assert.equal(it.dataName, "RodustryFiles")
@@ -344,6 +346,19 @@ return keep({ Core, Vars, FileSystem.current }, {
 					{ false, "Rodustry: a message has data only, and start was given something else" } :: any
 				)
 			end
+		end)
+	end,
+
+	["the least light at night is an option of start, by a message too"] = function()
+		hosted.setup(function(it)
+			local self = begin(it)
+			for _, wrong in { -0.1, 1.5, 0 / 0 } do
+				local ok, why = self.try("start", { playlist = ROUNDS, leastLight = wrong })
+				assert.equal(ok, false)
+				assert.truthy(string.find(why, `"leastLight" is a number from 0 to 1`, 1, true), why)
+			end
+			self.ask("start", { playlist = ROUNDS, leastLight = 0.4 })
+			assert.equal(it.place.said, { straight = false, leaves = false, leastLight = 0.4 } :: any)
 		end)
 	end,
 

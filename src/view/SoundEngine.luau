@@ -19,7 +19,8 @@
 --     play.
 --   - When all voices are taken, one more takes the oldest of the lowest priority, if that isn't above its own. A protected
 --     one (music) is never taken.
--- A voice whose sound is still on its way to the host hasn't begun.
+-- A voice whose sound is still on its way to the host hasn't begun. One whose sound the host is refused is over, and for a minute that sound is
+-- one that nobody has.
 -- A filter is known by its kind and parameters, and the speakers make of it what they can.
 local Soloud = require("../core/arc/audio/Soloud")
 
@@ -33,6 +34,8 @@ local LATE = 3
 -- How long one waits for a sound that is still on its way, in seconds: a shot that comes later is of no use, and a protected
 -- voice (music) has more to say. A loop waits as long as it takes.
 local WAIT, LONG_WAIT = 3, 60
+-- After how many seconds a sound that the host was refused is asked for again.
+local AGAIN = 60
 
 -- A filter as the speakers get it. wet, from 0 to 1, is how much of it is heard.
 export type Filter = { kind: string, params: { number } }
@@ -59,6 +62,8 @@ export type Speakers = {
 	seek: (self: any, channel: Channel, seconds: number) -> (),
 	-- Whether a channel's sound has arrived. It begins by itself once it has.
 	ready: (self: any, channel: Channel) -> boolean,
+	-- Whether a channel's sound won't arrive. Speakers that can't tell have no such function.
+	refused: ((self: any, channel: Channel) -> boolean)?,
 	-- Whether a channel that plays once is still heard.
 	sounding: (self: any, channel: Channel) -> boolean,
 	-- The channel is free from here on.
@@ -115,6 +120,9 @@ export type SoundEngine = typeof(setmetatable(
 		voices: { Voice },
 		byId: { [number]: Voice },
 		ids: number,
+		-- The seconds that went by, and when the host was refused which sound.
+		clock: number,
+		refused: { [string]: number },
 	},
 	SoundEngine
 ))
@@ -135,6 +143,8 @@ function SoundEngine.new(speakers: Speakers, read: (path: string) -> buffer?): S
 		voices = {},
 		byId = {},
 		ids = 0,
+		clock = 0,
+		refused = {},
 	}, SoundEngine)
 end
 
@@ -253,6 +263,10 @@ local function play(
 	if source.sound == nil and not source.bus then
 		return 0
 	end
+	local since = if source.sound ~= nil then self.refused[source.sound] else nil
+	if since ~= nil and self.clock - since < AGAIN then
+		return 0
+	end
 	if source.single then
 		for i = #self.voices, 1, -1 do
 			local voice = self.voices[i]
@@ -338,6 +352,7 @@ end
 
 -- Moves the voices on by so many seconds, ends those that are done, and goes on with the fades.
 function SoundEngine.update(self: SoundEngine, seconds: number)
+	self.clock += seconds
 	for i = #self.voices, 1, -1 do
 		local voice = self.voices[i]
 		if voice == nil or held(voice) then
@@ -359,7 +374,11 @@ function SoundEngine.update(self: SoundEngine, seconds: number)
 		if not voice.begun then
 			voice.begun = self.speakers:ready(voice.channel)
 			if not voice.begun then
-				if not voice.loop and voice.age >= (if voice.protected then LONG_WAIT else WAIT) then
+				local refused = self.speakers.refused
+				if refused ~= nil and refused(self.speakers, voice.channel) then
+					self.refused[voice.source.sound :: string] = self.clock
+					end_(self, voice)
+				elseif not voice.loop and voice.age >= (if voice.protected then LONG_WAIT else WAIT) then
 					end_(self, voice)
 				end
 				continue

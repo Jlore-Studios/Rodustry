@@ -17,6 +17,7 @@ local MapObjectives = require("../../../src/core/game/MapObjectives")
 local Maps = require("../../../src/core/maps/Maps")
 local Reads = require("../../../src/core/arc/util/io/Reads")
 local Rules = require("../../../src/core/game/Rules")
+local Threads = require("../../../src/core/arc/util/Threads")
 local Throwable = require("../../../src/core/java/Throwable")
 local TypeIO = require("../../../src/core/io/TypeIO")
 local Vars = require("../../../src/core/Vars")
@@ -210,6 +211,32 @@ tests["the default filters leave out what the editor hides"] = function()
 	local count = scattersOn(floor)
 	floor.inEditor = true
 	assert.equal(count, 0)
+end
+
+tests["what a packet's rules are read from can wait between its parts, and they are the same"] = function()
+	inGame()
+	local rules = Rules.new()
+	rules.winWave, rules.fog = 77, true
+	local out = ByteArrayOutputStream.new()
+	TypeIO.writeRules(Writes.new(DataOutputStream.new(out)), rules)
+	local whole = JsonIO.write(TypeIO.readRules(readsOf(out)))
+	local waits, back = 0, nil :: any
+	Threads.setSlice(function()
+		waits += 1
+		coroutine.yield()
+	end)
+	local thread = coroutine.create(function()
+		back = TypeIO.readRules(readsOf(out))
+	end)
+	local ok, why = true, nil :: any
+	while ok and coroutine.status(thread) ~= "dead" do
+		assert.equal(back, nil)
+		ok, why = coroutine.resume(thread)
+	end
+	Threads.setSlice(nil)
+	assert.equal(ok, true, tostring(why))
+	assert.equal(waits, 3)
+	assert.equal(JsonIO.write(back), whole)
 end
 
 return tests

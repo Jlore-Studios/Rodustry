@@ -75,6 +75,42 @@ after, and the camera was as even: 1.25 px on average before, 1.56 after.
 patches where units lie on each other, and one that is hit, whose white flash is grey in the kept picture of `tools/play`. By day, with the code before
 this lane, it is the same (1,137 and 5,950), so it isn't light's. The retained lane had flashes looked at in Studio. Drawn twice, nothing differs.
 
+## Slice 2 (2026-12-30): one base, bright near by and dark from afar
+
+A player's two pictures of a base in Frozen Forest, a minute apart. The light in them is upstream's: a core shard lights 90 units around it, and zoomed
+all the way in a window of 911x416 sees 152 by 69, so nothing dark is in view. From afar the night around it is.
+
+A client followed through a whole day, zooming, in the menu, on the planets, in another sector and back, joining anew, with images refused, whole and in slices:
+what it shows is the rules' `ambientLight` to a hundredth, but for what is listed here.
+
+- **The dark ended where the last picture did.** Zooming out between two pictures showed a bright border for a frame or two. It goes on for two views on
+  each side now, as four plain rectangles (`SpriteFrame.beyond`).
+- **A client that joined took second 0, or the last server's, for the hour** until the first snapshot, as upstream's does. It keeps the light that the server's
+  rules came with until then (`Universe.netKnown`).
+- **Cells of 16 and 32 units were seen as squares.** Off the exact light by up to 32 and 113 of 255 for a radius of 30; cells of 8 by 10, of 4 by 3. `LightMap`
+  leaves out the cells that no light reaches, and `Lights.cellFor` takes finer cells for what that saves.
+- **`leastLight`** (docs/API.md) is a place's least light at night. The rules stay as they are, so solar panels do.
+
+`LightMap` alone, ms a picture, interpreted (native code differs little):
+
+| seen, lights | cells before | ms | cells now | ms |
+|---|---|---|---|---|
+| 152x69, a core and a unit | 8 | 0.18 | 8 | 0.16 |
+| 480x270, the same | 8 | 0.35 | 6 | 0.26 |
+| 607x277, the same | 8 | 0.38 | 6 | 0.27 |
+| 1280x720, the same | 16 | 0.41 | 6 | 0.28 |
+| 1920x1080, the same | 32 | 0.25 | 8 | 0.17 |
+| 480x270, 80 lights | 8 | 2.82 | 8 | 2.88 |
+| 1280x720, 80 lights | 16 | 1.40 | 16 | 1.28 |
+
+The fight at night, four pairs in turns: 1.033, 0.987, 1.006 and 1.010 of the time before, which is no difference that can be told from chance.
+
+A minute of Frozen Forest's day after another, how much of the light is gone: 0.00 0.03 0.12 0.21 0.31 0.41 0.50 0.58 0.64 0.67 0.68 0.67 0.63 0.56 0.48 0.39
+0.29 0.19 0.10 0.02, then 0.00 for five. Ground Zero has no night (`noLighting`), so who goes on to Frozen Forest can land in the middle of one.
+
+Markers of objectives, plans, selections and ranges are under the light in upstream (`Layer.overlayUI` and `plans`, below `Layer.light`), so the night darkens
+them here too. Names, chat and a world's labels are above it.
+
 ## Tried, and left out
 
 | What | What it would gain | Why it is out |
@@ -98,6 +134,7 @@ the fog's circles, above.
 - **A sky** (`backgroundTexture`, `planetBackground`, a callback) still has the world drawn in each frame as the camera moves.
 - Drops of rain have their places in a box as large as the furthest zoom sees. Zoomed out that far, the few pixels that the camera goes over between two
   pictures have none.
+- A wide view of a base with many lights keeps cells of 16 units: finer ones would take three times as long.
 - Nobody has looked at it in Studio yet. The pull request says how.
 
 ## Files of other lanes

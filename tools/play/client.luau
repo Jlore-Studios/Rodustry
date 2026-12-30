@@ -49,7 +49,7 @@
 --   answer(text)              answers the prompt that a phone asks for a text with, and presses its OK
 --   buttons()                 the names of the buttons there are now, as press() and say() take them, for a script's writer
 --   check(name)               prints what a finger can't well touch now: buttons that are small, off the screen, under
---                             Roblox's top bar or notch, or covered. The name is the heading
+--                             Roblox's own buttons or a notch, or covered. The name is the heading
 --   longest(n)                the milliseconds that the longest frames took since it was last asked, at most 5. With a
 --                             number, also where the ones that took longer than that ended
 --   pick(block)               the block to build, by name; none without one
@@ -396,7 +396,11 @@ function service.CreateDataModelContentAsync(self: any, content: any): (any, any
 end
 local folder = clients.scenery(player, function() end)
 player.camera.ViewportSize = roblox.Vector2.new(WIDTH - EDGES[1] - EDGES[3], HEIGHT - EDGES[2] - EDGES[4])
-player.edges, player.bars = EDGES, { 0, BAR, 0, 0 }
+-- An American keyboard's, on which the key under Escape has this sign.
+player.uis.GetStringForKeyCode = function(_self: any, key: any): string
+	return if key.Name == "Backquote" then "`" else key.Name
+end
+player.edges, player.bars, player.free = EDGES, { 0, BAR, 0, 0 }, { BAR_BUTTONS, 0 }
 world.workspace.CurrentCamera = player.camera
 sounds.use(world, {})
 -- What the floor is painted with is noted, for picture.js to draw.
@@ -1156,8 +1160,10 @@ local function check(heading: string)
 						or bottom < EDGES[4] - NEAR
 					then
 						table.insert(faults, "under the edge")
-					elseif bottom + height > HEIGHT - EDGES[2] - BAR + NEAR then
-						table.insert(faults, "under the top bar")
+					elseif
+						bottom + height > HEIGHT - EDGES[2] - BAR + NEAR and left < EDGES[1] + BAR_BUTTONS - NEAR
+					then
+						table.insert(faults, "under Roblox's buttons")
 					end
 					if not reached then
 						table.insert(faults, `covered by {if hit == nil then "nothing" else nameOf(hit)}`)
@@ -1455,8 +1461,8 @@ function capture(name: string)
 		shown.keyboard = player.boxes[#player.boxes].focused
 		shown.free = { EDGES[1], EDGES[2] + BAR, WIDTH - EDGES[1] - EDGES[3], HEIGHT - EDGES[2] - EDGES[4] - BAR }
 	end
+	shown.bar = { EDGES[1], EDGES[2], BAR_BUTTONS, BAR }
 	if phone then
-		shown.bar = { EDGES[1], EDGES[2], BAR_BUTTONS, BAR }
 		shown.edges = EDGES
 	end
 	local camera = player.camera.CFrame

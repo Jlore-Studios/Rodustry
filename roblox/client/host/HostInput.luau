@@ -196,7 +196,13 @@ function HostInput.began(self: HostInput, input: InputObject, processed: boolean
 	end
 	if kind == "Keyboard" then
 		-- While the box has the focus, every key is its own.
-		if processed and not self.typing:isOpen() then
+		local open = self.typing:isOpen()
+		if processed and not open then
+			return
+		end
+		-- What is pressed while Roblox's menu is open is for that, and so is the Escape that opens and closes it, whether Roblox
+		-- says so or not. In a text field Escape is the game's: there Roblox only takes the focus away with it.
+		if GuiService.MenuIsOpen or (name == "Escape" and not open) then
 			return
 		end
 		self:press(function()
@@ -317,7 +323,7 @@ function HostInput.keyBegan(self: HostInput, name: string)
 	end
 	local typing = writing(self)
 	local code = KeyCode[Keys[name] or "unknown"]
-	if code == KeyCode.backspace and not typing then
+	if (code == KeyCode.backspace or code == KeyCode.backtick) and not typing then
 		-- Escape is Roblox's own.
 		code = KeyCode.escape
 	end
@@ -446,7 +452,8 @@ function HostInput.process(self: HostInput)
 			event()
 		end
 	end
-	self.typing:setOpen(writing(self))
+	-- Roblox's menu has the keyboard for itself. The field has it again after.
+	self.typing:setOpen(writing(self) and not GuiService.MenuIsOpen)
 end
 
 -- Called after a frame's update.

@@ -356,6 +356,57 @@ return keep({ Core }, {
 		assert.equal(names(seen(backend, 1000, 0)), last)
 	end,
 
+	["of hundreds that are drawn at once so many come in a frame, the lowest first, and a chunk's all at once"] = function()
+		local BURSTS = 30
+		local backend, sprites, show = setup({ ahead = AHEAD })
+		sprites.bursts = BURSTS
+		local before, blocks, low, high = rows(-45, 10), rows(-35, 50), rows(5, 40), {}
+		for _, one in low do
+			table.insert(high, { x = one.x, y = one.y, size = 4, shade = 0.5 })
+		end
+		-- The first frame of a world has all that it is given.
+		show(0, 0, function()
+			draws(before)
+		end)
+		assert.equal(#seen(backend, 0, 0), 10)
+		assert.equal(sprites.pending, false)
+		local built = chunk("built", blocks)
+		local function draw()
+			Core.batch:call(built)
+			draws(before)
+			draws(low)
+			draws(high)
+			-- What lies over much of the view doesn't wait.
+			draws({ { x = 0, y = 0, size = 100, shade = 0.1 } })
+		end
+		local whole = #before + #blocks + #low + #high + 1
+		local frames, most = 0, 0
+		repeat
+			local count = alive(backend)
+			show(0, 0, draw)
+			frames += 1
+			most = math.max(most, alive(backend) - count)
+			local all = { [4] = 0, [8] = 0, [100] = 0 }
+			for _, one in seen(backend, 0, 0) do
+				all[one.width] += 1
+			end
+			assert.equal(all[100], 1)
+			assert.truthy(all[8] >= #before + #blocks, `{all[8]}: the chunk's, and those that were there`)
+			assert.truthy(all[4] == 0 or all[8] == #before + #blocks + #low, `{all[8]}, {all[4]}`)
+		until not sprites.pending or frames > 20
+		assert.equal(#seen(backend, 0, 0), whole)
+		assert.truthy(frames >= 2 and frames < 5, `{frames} frames`)
+		assert.truthy(most <= #blocks + BURSTS + 1, `{most} in a frame`)
+		-- Without the switch all come at once.
+		local other, all, showAll = setup({ ahead = AHEAD })
+		showAll(0, 0, function() end)
+		showAll(0, 0, draw)
+		assert.equal(all.pending, false)
+		assert.equal(names(seen(other, 0, 0)), names(seen(backend, 0, 0)))
+		sprites:destroy()
+		all:destroy()
+	end,
+
 	["the first frame of a world has all of it, and so has the first after it was destroyed"] = function()
 		local backend, sprites, frame = setup({ ahead = AHEAD })
 		local step = chunk("a", rows(20, 100))

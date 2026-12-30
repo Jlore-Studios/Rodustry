@@ -28,7 +28,8 @@
         "RodustryMaps": "",
         "RodustryAdmins": "",
         "RodustryOwners": "",
-        "RodustryCampaign": ""
+        "RodustryCampaign": "",
+        "RodustryMusic": "always"
       },
       "RodustryFiles": {
         "$path": { "optional": "build/files" }

@@ -550,6 +550,51 @@ local tests = {
 		end)
 	end,
 
+	["the dark goes on beyond what the last picture saw, for a camera that zooms out before the next"] = function()
+		with(false, nil, function(shown)
+			Vars.state.rules.lighting = true
+			Vars.state.rules.ambientLight = Color.valueOf("000000cc")
+			local function covered(where: string)
+				shown.frame(240, 200, 8)
+				local spans = {}
+				for _, part in shown.parts() do
+					local decal = part:FindFirstChildOfClass("Decal")
+					local alpha = 1 - (if decal ~= nil then decal.Transparency else part.Transparency)
+					local x, y = Space.toWorld(part.CFrame.X, part.CFrame.Z)
+					if part.CFrame.Y > 0 and math.abs(alpha - 0.8) < 0.01 then
+						table.insert(spans, {
+							x - part.Size.X / Space.STUDS_PER_UNIT / 2,
+							x + part.Size.X / Space.STUDS_PER_UNIT / 2,
+							y - part.Size.Z / Space.STUDS_PER_UNIT / 2,
+							y + part.Size.Z / Space.STUDS_PER_UNIT / 2,
+						})
+					end
+				end
+				-- 160 by 90 is seen. Three times that is dark, and nowhere twice.
+				for dx = -235, 235, 5 do
+					for dy = -130, 130, 5 do
+						local x, y, on = 240 + dx + 0.3, 200 + dy + 0.3, 0
+						for _, span in spans do
+							on += if x > span[1] and x < span[2] and y > span[3] and y < span[4] then 1 else 0
+						end
+						local own, mx, my, width, height = shown.view.lights:shown()
+						if own ~= nil and math.abs(x - mx) < width / 2 and math.abs(y - my) < height / 2 then
+							on += 1
+						end
+						assert.equal(on, 1, `{where}: {dx}, {dy}`)
+					end
+				end
+			end
+			covered("an image")
+			shown.view.lights.images = setmetatable({}, {
+				__index = function(): any
+					return {}
+				end,
+			})
+			covered("a rectangle")
+		end)
+	end,
+
 	["the stage shows the game, with the camera where a shake put it, and a menu without it"] = function()
 		with(false, nil, function(shown)
 			local camera: any = { ViewportSize = roblox.Vector2.new(WIDTH, HEIGHT) }

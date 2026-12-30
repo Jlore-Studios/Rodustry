@@ -8,6 +8,7 @@
 --   heard.listener                  where the listener was put, or nil
 --   heard.playing()                 the Sounds that play and are somewhere they can be heard, in the order they were made
 --   heard.pass(seconds)             time goes by
+--   heard.refused["rbxassetid://1"] = true     Roblox won't load it: it is on its way for ever, and ContentProvider says that it failed
 --   heard.loading["rbxassetid://1"] = true     its file is still on its way: what plays it stands still until that is nil
 local roblox: any = require("@lune/roblox")
 
@@ -36,9 +37,14 @@ roblox.implementMethod("SoundService", "SetListener", function(_service: any, ki
 end)
 
 function sounds.use(world: any, lengths: { [string]: number }): any
-	local heard: any = { service = roblox.Instance.new("SoundService"), made = {}, listener = nil, loading = {} }
+	local heard: any =
+		{ service = roblox.Instance.new("SoundService"), made = {}, listener = nil, loading = {}, refused = {} }
 	current = heard
 	world.services.SoundService = heard.service
+	world.services.ContentProvider.GetAssetFetchStatus = function(_self: any, id: string): any
+		local Status = roblox.Enum.AssetFetchStatus
+		return if heard.refused[id] then Status.Failure elseif heard.loading[id] then Status.Loading else Status.Success
+	end
 	world.makers.Sound = function(): any
 		local members: any = table.clone(MEMBERS)
 		local sound: any = {}
@@ -60,7 +66,7 @@ function sounds.use(world: any, lengths: { [string]: number }): any
 		setmetatable(sound, {
 			__index = function(_: any, name: string): any
 				if name == "IsLoaded" then
-					return not heard.loading[members.SoundId]
+					return not heard.loading[members.SoundId] and not heard.refused[members.SoundId]
 				end
 				if MEMBERS[name] == nil and name ~= "Parent" and name ~= "SoundGroup" then
 					error(`a Sound has no {name}`, 2)

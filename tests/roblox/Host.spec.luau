@@ -394,6 +394,88 @@ local tests = {
 			player.uis.InputBegan:fire(event("Keyboard", "Return"), false)
 			app:frame(1 / 60)
 			said({ "keyDown escape", "keyUp escape", "keyDown unknown", "keyDown enter", "keyTyped 13" })
+			-- So does the key under Escape.
+			player.uis.InputBegan:fire(event("Keyboard", "Backquote"), false)
+			player.uis.InputEnded:fire(event("Keyboard", "Backquote"), false)
+			app:frame(1 / 60)
+			said({ "keyDown escape", "keyUp escape" })
+		end)
+	end,
+
+	["Roblox's menu, by Escape, lets go of what is held and has the keys while it is open"] = function()
+		local player = setup()
+		local uis, guis = player.uis, player.world.services.GuiService
+		run(player, function(app, _, said)
+			local function down(name: string, processed: boolean?)
+				uis.InputBegan:fire(event("Keyboard", name), processed == true)
+			end
+			local function up(name: string)
+				uis.InputEnded:fire(event("Keyboard", name), false)
+			end
+			down("W")
+			uis.InputBegan:fire(event("MouseButton1"), false)
+			app:frame(1 / 60)
+			said({ "keyDown w", "mouseMoved 0 100", "touchDown 0 100 0 mouseLeft" })
+			for _, processed in { true, false } do
+				-- It opens, before or after the game hears of the key.
+				down("Escape", processed)
+				guis.MenuOpened:fire()
+				guis.MenuIsOpen = true
+				up("Escape")
+				app:frame(1 / 60)
+				said(if processed then { "keyUp w", "touchUp 0 100 0 mouseLeft" } else { "keyUp d" })
+				-- What is pressed in it is nothing to the game, and W may be let go of or not.
+				down("A")
+				down("Backspace")
+				up("Backspace")
+				up("W")
+				app:frame(1 / 60)
+				said({})
+				down("Escape", processed)
+				guis.MenuIsOpen = false
+				up("Escape")
+				up("A")
+				app:frame(1 / 60)
+				said({})
+				-- All goes on as before.
+				down("W")
+				up("W")
+				down("D")
+				app:frame(1 / 60)
+				said({ "keyDown w", "keyUp w", "keyDown d" })
+			end
+			up("D")
+			app:frame(1 / 60)
+			said({ "keyUp d" })
+		end)
+	end,
+
+	["a field gives the keyboard to Roblox's menu, and has it again after"] = function()
+		local player = setup()
+		local guis = player.world.services.GuiService
+		run(player, function(app)
+			local field = fielded("ab")
+			local box = player.boxes[1]
+			Core.scene:setKeyboardFocus(field)
+			field:setCursorPosition(2)
+			app:frame(1 / 60)
+			assert.equal(box.focused, true)
+			guis.MenuOpened:fire()
+			guis.MenuIsOpen = true
+			box.focused = false
+			for _ = 1, 3 do
+				app:frame(1 / 60)
+				assert.equal(box.focused, false)
+			end
+			guis.MenuIsOpen = false
+			app:frame(1 / 60)
+			assert.equal(box.focused, true)
+			-- There the key under Escape writes what is on it.
+			player.uis.InputBegan:fire(event("Keyboard", "Backquote"), true)
+			box.write("`")
+			app:frame(1 / 60)
+			assert.equal(field:getText(), "ab`")
+			assert.equal(Core.input:keyDown(KeyCode.escape), false)
 		end)
 	end,
 

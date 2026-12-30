@@ -286,7 +286,9 @@ to leave.
 | `nameStyles` | The colors that a player's name can have, by the ids that `setAppearance` takes ([Name styles](#name-styles)). |
 | `skins` | The skins that units and turrets can have, by the ids that `setAppearance` takes ([Skins](#skins)). |
 | `robloxList` | `true` for Roblox's own list of players, with its tabs Friends and Global, in place of the game's ([The list of players](#the-list-of-players)). |
+| `leastLight` | The least light there is at night, a number from 0 to 1, for a place whose players find the nights too dark. 0, if nil: as dark as Mindustry has it (the middle of a night in Frozen Forest takes 0.68 of the light). With `0.5` a night takes half of it at most, and with `1` nothing is ever dark. Only what players see changes: the day goes on, and a solar panel makes at night what it did. |
 | `voice` | Who hears a player who talks: `"everyone"` in the place, or `"team"` for those who play for the same one. Nobody, if nil ([Voice](#voice)). |
+| `music` | When a world has music, if your place has any: `"always"`, one track after another from its beginning, or `"sometimes"`, as in Mindustry, after minutes and by chance ([Music](#music)). `"sometimes"`, if nil. |
 | `launchData(player, friend)` | What a friend brings along who comes by an invite of this player's, a text of 200 letters at most, or nil for nothing ([Invites](#invites)). |
 | `straight`, `menu`, `paused`, `onLeave(player)` | The way into the world and out of it ([How players come and go](#how-players-come-and-go)). |
 | `backdrop` | `true` for a world that is only there to be looked at, behind a menu of your place's own ([A world behind a menu](#a-world-behind-a-menu)). It needs no `rounds`. |
@@ -389,7 +391,7 @@ Join Game or play games of their own, and whoever leaves the world is in the mai
 | `straight` | `true`: a player whose game has loaded goes into the world at once and doesn't see the main menu. |
 | `onLeave(player)` | Hears a player who is done here, so that you send them elsewhere (`TeleportAsync`, say). They are out of the world by then, and see "Leaving..." instead of the main menu. |
 | `menu` | The entries of the main menu, a list of names: `"campaign"`, `"join"`, `"custom"`, `"load"`, `"schematics"`, `"database"`, `"about"`, `"editor"`, `"mods"`, `"settings"`, `"quit"`. The game's order counts, not the list's. All, if nil. |
-| `paused` | The entries of the menu in the server's world, besides Back (its button is at the top left, and at a computer Backspace opens it too, since Escape is Roblox's own): `"settings"`, `"save"`, `"load"`, `"database"`, `"host"`, `"invite"`, `"players"`, `"quit"`. `"players"` is only there with `robloxList`, at a computer. `"database"` is only a phone's, and `"load"` and `"host"` can't be used in a server's world anyway. `"invite"` is in the place of `"host"` for a player who can invite friends ([Invites](#invites)). Tables among the names are [entries of your own](#entries-of-your-own). In a campaign the menu also has Planet Map and Research, whatever this says. All, if nil. |
+| `paused` | The entries of the menu in the server's world, besides Back (its button is at the top left, and at a computer Backspace and the key under Escape open it too, since Escape is Roblox's own): `"settings"`, `"save"`, `"load"`, `"database"`, `"host"`, `"invite"`, `"players"`, `"quit"`. `"players"` is only there with `robloxList`, at a computer. `"database"` is only a phone's, and `"load"` and `"host"` can't be used in a server's world anyway. `"invite"` is in the place of `"host"` for a player who can invite friends ([Invites](#invites)). Tables among the names are [entries of your own](#entries-of-your-own). In a campaign the menu also has Planet Map and Research, whatever this says. All, if nil. |
 
 - `onLeave` hears who chose Quit, in the world or in the main menu, and who was let out (`letOut`, a kick, `mayEnter`, `stop`) once they
   have read why. It hears nobody who only leaves the place: that is Roblox's `PlayerRemoving`. Nor does it hear who leaves a game
@@ -498,7 +500,8 @@ and in your project the client's script gets an attribute, the color that the pl
 - **The server** lets everyone in whom `mayEnter` lets in, to watch all of the world ([Who watches](#who-watches)), and takes nobody as a player. The world
   goes on as long as somebody looks, and stands still else. Unless you give `rounds`, `save` or `campaign`, it is
   [the show](#the-show), whose four battles are the views that `look` takes.
-- **The client** only shows the world: it has no interface, hears no key, makes no sound, and leaves Roblox's own windows, the chat and the touch controls
+- **The client** only shows the world: it has no interface, hears no key, makes no sound (unless you give the option `music`: then it has the world's [music](#music), and no other sound), keeps nothing
+  of a player's settings, and leaves Roblox's own windows, the chat and the touch controls
   as your place has them. It loads nothing before the player's first `look`, for that takes a client some seconds. If the game
   fails, the color stays, and nobody is taken out of the place.
 - **`server:look(player, view)`** has a player see another view: one of `world:views()` by its name, or any place of the world as `"x,y,width,height"`, in tiles, whose
@@ -507,6 +510,24 @@ and in your project the client's script gets an attribute, the color that the pl
 - All that this client draws has a `DisplayOrder` below 0, so your menu's ScreenGuis lie over it. Have what fills their screen a little
   transparent.
 - Tell your players whose work they see there, and under which license ([Whose work it is](#whose-work-it-is)): this client has no About screen.
+
+#### Music
+
+The tracks are those that `tools/sounds` put into `RodustrySounds` ([Your project](#your-project)). Without them all of this is silent.
+
+| | `music = "always"` | `music = "sometimes"`, or no such option |
+|---|---|---|
+| A world's first track | Within some four seconds, as soon as the menu's has faded out | After three minutes or more, by chance, or some seconds after a wave has begun |
+| The next | 20 seconds after the last one's end | Minutes later, by chance |
+| How loud | Half as loud as in Mindustry, so that shots and buildings are heard over it | As in Mindustry |
+
+- Which track it is, Mindustry says: calm ones, dark ones while a core is damaged or many enemies are there, and a boss's own 8 to 15 seconds after its wave began. With `"always"` what
+  plays then fades out for the boss's. No track comes twice in a row, unless there is no other.
+- **The loading screen has music** either way, from its first frames: the main menu's track, which goes on in the menu and fades out as a world begins.
+  Before that, while Roblox loads the place or the server starts, there is none: how loud a player wants it is in their files, which the server has.
+- **A player's own settings count first**: their music's volume, at 0 of which nothing is even loaded, and Mindustry's setting "Always Play Music", which leaves
+  no pauses. The rules `disableMusic`, `musicVolume`, `ambientMusic` and `darkMusic` of a map or a round count too.
+- A track that Roblox doesn't give, because it isn't your place's to play or was moderated, is passed over, and another comes.
 
 #### What a player is told
 
