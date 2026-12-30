@@ -6,7 +6,8 @@
 --   lune run tools/planet opening                             the slowest of its first frames instead
 --
 -- "told" is how many properties were set and methods called, "objects" how many objects heard of any, both a frame, and
--- "most" the most told in one frame. They don't depend on the machine. The milliseconds do.
+-- "most" the most told in one frame. "vertices" is how many are in the meshes that were told anything: Roblox takes in all of a mesh again
+-- when one color of it is told, so its own part of a frame goes by that. They don't depend on the machine. The milliseconds do.
 local process = require("@lune/process")
 
 local count = require("@self/count")
@@ -16,6 +17,7 @@ local KINDS = string.split(process.args[1] or "standing,turned,zoomed", ",") :: 
 local WIDTH, HEIGHT = tonumber(process.args[2]) or 1140, tonumber(process.args[3]) or 520
 local FRAMES, OPENING = 60, 150
 
+count.times = true
 screens.playing("window", function(it)
 	local map = count.open(it, WIDTH, HEIGHT)
 	if KINDS[1] == "opening" then
@@ -69,18 +71,33 @@ screens.playing("window", function(it)
 			end
 		end
 		count.drawing, count.showing = 0, 0
+		table.clear(count.parts)
 		local told = map.frames(kind, FRAMES)
 		print(
 			string.format(
-				"%-9s told %7.1f  objects %6.1f  most %5d  drawn in %4.1f ms, shown in %4.1f",
+				"%-9s told %6.1f  objects %5.1f  most %4d  vertices %6.0f, most %6d, many in %3.0f%% of frames, none in %3.0f%%  drawn in %4.1f ms, shown in %4.1f",
 				kind,
 				told.told,
 				told.objects,
 				told.most,
+				told.vertices,
+				told.mostVertices,
+				told.heavy,
+				told.quiet,
 				count.drawing / FRAMES * 1000,
 				count.showing / FRAMES * 1000
 			)
 		)
+		local parts = {}
+		for name in count.parts do
+			table.insert(parts, name)
+		end
+		table.sort(parts, function(a, b)
+			return count.parts[a] > count.parts[b]
+		end)
+		for _, name in parts do
+			print(string.format("    %7.2f ms  %s", count.parts[name] / FRAMES * 1000, name))
+		end
 		local names = {}
 		for name in told.by do
 			table.insert(names, name)

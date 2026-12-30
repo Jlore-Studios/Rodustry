@@ -9,6 +9,8 @@
 --   { name = "mesh", shader = { name = "marks", uniforms = { u_proj, u_trans } }, marks = marks }
 --   marks.list, marks.count     a mark is STRIDE values: its kind, its sector, its offset or stroke, its length and its color as a float
 --   marks.arcs, marks.orbits    a table for each
+--   marks.alpha                 the interface's alpha, which all the marks' colors have in theirs
+--   marks.kept, marks.keptCount what the first of them were taken from (take), if anything
 --   marks.planet, marks.time    whose sectors they are, and Time.globalTime, by which an arc's colors go
 --
 --   PlanetMarks.shape(renderer, kind, sector, a, b)      the corners of its triangles by the planet's axes: { x, y, z, ... }, as upstream's
@@ -39,6 +41,9 @@ function PlanetMarks.new(): PlanetMarks
 		arcs = {} :: { any },
 		orbits = {} :: { any },
 		planet = nil :: any,
+		alpha = 1,
+		kept = nil :: any,
+		keptCount = 0,
 		time = 0,
 	}, PlanetMarks)
 end
@@ -48,6 +53,17 @@ function PlanetMarks.add(self: PlanetMarks, kind: number, sector: any, a: number
 	list[at + 1], list[at + 2], list[at + 3], list[at + 4] = kind, sector, a, b
 	list[at + 5] = color:toFloatBits()
 	self.count += 1
+end
+
+-- What was added so far, for take.
+function PlanetMarks.keep(self: PlanetMarks): { any }
+	return table.move(self.list, 1, self.count * STRIDE, 1, table.create(self.count * STRIDE))
+end
+
+-- Has what was kept in place of adding it again, before anything else is.
+function PlanetMarks.take(self: PlanetMarks, kept: { any })
+	table.move(kept, 1, #kept, 1, self.list)
+	self.kept, self.count, self.keptCount = kept, #kept // STRIDE, #kept // STRIDE
 end
 
 -- stroke is nil for a line as wide as a pixel.

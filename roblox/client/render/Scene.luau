@@ -59,20 +59,25 @@ Scene.__index = Scene
 -- no part may be larger than 2048 studs.
 local STUDS = 4
 local SKY = 1000
--- An EditableMesh takes 20,000 triangles.
-local MOST_TRIANGLES = 9000
+-- An EditableMesh takes 20,000 triangles. Roblox takes in all of one again when any of it is told, so a planet is in some smaller ones.
+local MOST_TRIANGLES = 5900
+-- How many frames are between two large meshes that are told anything while the camera stands: for the light as it goes on, and for what
+-- is late.
+local SELDOM, SOON = 30, 2
 -- How many triangles to make, of whatever bodies, before a frame gets to go by, and how many to light a frame.
-local TRIANGLES_AT_ONCE, LIT_AT_ONCE, LIT_MOVED = 1500, 1500, 200
--- By how much of 255 a tile's color may be off, as the map stands and while the camera moves.
-local DIM, DIM_MOVED = 2, 10
+local TRIANGLES_AT_ONCE, LIT_AT_ONCE = 1500, 1500
+-- By how much of 255 a tile's color may be off.
+local DIM = 2
 -- An atmosphere's image: its sides at least and at most, how many of the screen's pixels go to one of its own, and how
 -- many of its own are drawn a frame.
 local SMALL, LARGE, COARSE, AIR_AT_ONCE = 16, 128, 4, 640
--- How many of them while the camera moves, and how many on a side are one in a new one's first picture.
-local AIR_MOVED, ROUGH = 320, 4
+-- How many of them while the camera moves, and how many on a side are one in the first picture there is.
+local AIR_MOVED, ROUGH = 128, 4
 -- By how much what lights a body changes before its tiles are lit anew: the ways to the light and of the body's axes are 1 long, and
 -- the camera is some 5 away. A planet turns by that in two seconds or so.
 local TURNED, WENT = 0.01, 0.1
+-- By how many times as much it is late.
+local LATE = 4
 -- The same for an atmosphere's image, whose box and ways are 1 long too. It is a small part of one of its pixels.
 local SHIFTED = 1e-3
 -- By how much the camera's place from the planet it looks at, in units, or the way it looks changes from one picture to the next while a player
@@ -97,7 +102,14 @@ local SIDES = {
 }
 
 -- One of a body's meshes, and the number that each of its tiles' color has in it.
-type Piece = { mesh: EditableMesh, part: MeshPart?, model: Model?, colors: { [number]: number } }
+-- waits: the tiles whose colors it is yet to be told.
+type Piece = {
+	mesh: EditableMesh,
+	part: MeshPart?,
+	model: Model?,
+	colors: { [number]: number },
+	waits: { [number]: boolean },
+}
 
 type Body = {
 	-- Nil until its tiles have been read, which takes some twenty frames.
@@ -112,8 +124,8 @@ type Body = {
 	-- The next tile to light, how many more there are to do, and what they were lit by.
 	next: number,
 	left: number,
-	-- Whether some of them were lit while the camera moved.
-	rough: boolean,
+	-- Whether what lit them changed by much, and not as a planet turns.
+	late: boolean,
 	by: { number },
 	-- The way to the light, and to the camera with the body's axes, as they were then. from: as they are now.
 	lit: { number },
@@ -134,10 +146,13 @@ type Sky = {
 type Picture = {
 	image: EditableImage?,
 	size: number,
-	pixels: buffer,
-	row: number,
-	left: number,
+	-- What it was drawn by.
 	by: { number },
+	-- Whether it is the first there was, which is rough.
+	rough: boolean,
+	-- The next one, of which some rows are drawn each frame. The one before is seen until it is whole.
+	next: { size: number, pixels: buffer, row: number, box: Air.Box, eye: Eye.Eye, uniforms: any }?,
+	spare: buffer?,
 	box: Air.Box,
 	seen: number,
 }
@@ -171,6 +186,8 @@ export type Scene = typeof(setmetatable(
 		sized: number,
 		looked: { number },
 		turns: number,
+		-- The frame in which a large mesh was told something last.
+		toldAt: number,
 		backed: number,
 		lines: any,
 		count: number,
@@ -239,6 +256,7 @@ function Scene.new(assets: Assets.Assets, pause: () -> ()): Scene
 		sized = -1,
 		looked = {},
 		turns = 0,
+		toldAt = -SELDOM,
 		backed = -1,
 		lines = DrawList.new(),
 		count = 0,
@@ -310,6 +328,18 @@ local function near(by: { number }, most: number, ...: any): boolean
 	return true
 end
 
+-- By how much any of some numbers is off, and they are what they are now if that is more than some of it.
+local function off(by: { number }, most: number, now: { number }): number
+	local much = 0
+	for n, one in now do
+		much = math.max(much, if by[n] == nil then math.huge else math.abs(by[n] - one))
+	end
+	if much > most then
+		table.move(now, 1, #now, 1, by)
+	end
+	return much
+end
+
 local function colorOf(packed: number): Color3
 	return Color3.new(packed % 256 / 255, packed // 256 % 256 / 255, packed // 65536 / 255)
 end
@@ -322,7 +352,7 @@ local function build(self: Scene, body: Body, globe: Globe.Globe, finish: () -> 
 	local first = table.create(globe.count, -1)
 	while at <= #tiles do
 		local mesh = Solid.mesh()
-		local piece: Piece = { mesh = mesh, part = nil, model = nil, colors = {} }
+		local piece: Piece = { mesh = mesh, part = nil, model = nil, colors = {}, waits = {} }
 		table.insert(body.pieces, piece)
 		-- By the corner's number, the vertex.
 		local vertices: { [number]: number } = {}
@@ -418,13 +448,14 @@ local function drop(self: Scene, key: buffer, body: Body)
 	end
 end
 
--- Works out the colors of some of a body's tiles, if what lights them isn't what it was.
+-- Works out the colors of some of a body's tiles, if what lights them isn't what it was. Its meshes are told them by tell. They stay as the
+-- camera moves, once there are any.
 local function light(body: Body, shader: any, budget: number, moves: boolean): number
 	local uniforms, globe = shader.uniforms, body.globe
-	if globe == nil then
+	if globe == nil or (moves and body.ready) then
 		return 0
 	end
-	local same
+	local much
 	if shader.name == "planet" then
 		-- Where the camera is matters by its way from the body, as the light does by the body's axes.
 		local m, eye, from = uniforms.u_trans, uniforms.u_campos, body.from
@@ -433,40 +464,73 @@ local function light(body: Body, shader: any, budget: number, moves: boolean): n
 			from[3 + n], from[6 + n], from[9 + n] =
 				m[n] / TURNED * WENT, m[4 + n] / TURNED * WENT, m[8 + n] / TURNED * WENT
 		end
-		same = kept(body.by, uniforms.u_ambientColor, uniforms.u_emissive)
-		same = near(body.lit, TURNED, uniforms.u_lightdir) and same
-		same = near(body.seenFrom, WENT, from) and same
+		much = if kept(body.by, uniforms.u_ambientColor, uniforms.u_emissive) then 0 else math.huge
+		much = math.max(much, off(body.lit, TURNED, uniforms.u_lightdir) / TURNED)
+		much = math.max(much, off(body.seenFrom, WENT, from) / WENT)
 	elseif shader.name == "clouds" then
-		same = kept(body.by, uniforms.u_ambientColor)
-		same = near(body.lit, TURNED, uniforms.u_lightdir) and same
+		much = if kept(body.by, uniforms.u_ambientColor) then 0 else math.huge
+		much = math.max(much, off(body.lit, TURNED, uniforms.u_lightdir) / TURNED)
 	else
-		same = kept(body.by, 1)
+		much = if kept(body.by, 1) then 0 else math.huge
 	end
-	if not same or (body.rough and not moves) then
-		body.left, body.rough = globe.count, moves
+	if much > 1 then
+		body.left = globe.count
+		body.late = body.late or much > LATE
 	end
-	local least = if moves then DIM_MOVED else DIM
 	local count = math.min(budget, body.left)
 	if count <= 0 then
 		return 0
 	end
 	body.left -= count
-	local function changed(tile: number, color: number)
+	local function changed(tile: number)
 		if body.ready then
 			local piece = body.pieceOf[tile + 1]
 			if piece ~= nil then
-				piece.mesh:SetColor(piece.colors[tile], colorOf(color))
+				piece.waits[tile] = true
 			end
 		end
 	end
 	local first = body.next
 	local now = math.min(count, globe.count - first)
-	globe:shade(shader.name, uniforms, first, now, changed, least)
+	globe:shade(shader.name, uniforms, first, now, changed, DIM)
 	if count > now then
-		globe:shade(shader.name, uniforms, 0, count - now, changed, least)
+		globe:shade(shader.name, uniforms, 0, count - now, changed, DIM)
 	end
 	body.next = (first + count) % globe.count
 	return count
+end
+
+-- Whether a large mesh may be told something now, so many frames after the last one that was. If so, it is.
+local function may(self: Scene, frames: number): boolean
+	if self.turns > 0 or self.count - self.toldAt < frames then
+		return false
+	end
+	self.toldAt = self.count
+	return true
+end
+
+-- Tells one of a body's meshes the colors that it is yet to be told, all of them at once, if it may. Whether there is nothing left.
+local function tell(self: Scene, body: Body): boolean
+	local globe = body.globe
+	if globe == nil or not body.ready or body.left > 0 then
+		return false
+	end
+	local waits = false
+	for _, piece in body.pieces do
+		if next(piece.waits) == nil then
+			continue
+		end
+		if waits or not may(self, if body.late then SOON else SELDOM) then
+			return false
+		end
+		waits = true
+		for tile in piece.waits do
+			piece.mesh:SetColor(piece.colors[tile], colorOf(globe.told[tile + 1]))
+		end
+		table.clear(piece.waits)
+	end
+	body.late = false
+	return true
 end
 
 local function bodyOf(self: Scene, step: any): Body
@@ -484,7 +548,7 @@ local function bodyOf(self: Scene, step: any): Body
 		seen = 0,
 		next = 0,
 		left = 0,
-		rough = false,
+		late = false,
 		by = {},
 		lit = {},
 		seenFrom = {},
@@ -581,27 +645,35 @@ local function drawAir(self: Scene, step: any, view: Flat.View, budget: number):
 	while size < LARGE and size * COARSE < wide do
 		size *= 2
 	end
-	local picture, made = self.pictures[self.airs], false
-	if picture == nil or picture.size ~= size then
-		if picture ~= nil and picture.image ~= nil then
-			picture.image:Destroy()
-		end
+	local picture = self.pictures[self.airs]
+	local rough = false
+	if picture == nil then
+		-- All of the first one is there at once, if roughly.
 		picture = {
 			image = Editable.new(size, size),
 			size = size,
-			pixels = buffer.create(size * size * 4),
-			row = 0,
-			left = 0,
 			by = {},
+			rough = true,
+			next = nil,
+			spare = nil,
 			box = box,
 			seen = 0,
 		}
-		self.pictures[self.airs] = picture
-		made = true
+		self.pictures[self.airs], rough = picture, true
+		if picture.image ~= nil then
+			local pixels = buffer.create(size * size * 4)
+			Air.write(pixels, size, 0, size, box, eye, uniforms, ROUGH)
+			picture.image:WritePixelsBuffer(Vector2.zero, Vector2.new(size, size), pixels)
+		end
 	end
+	-- What there is, stretched to where the planet is now.
 	picture.box, picture.seen = box, self.count
-	if
-		not near(
+	if rough or picture.image == nil then
+		return (size // ROUGH) ^ 2, picture
+	end
+	local new = picture.next
+	if new == nil then
+		local same = near(
 			picture.by,
 			SHIFTED,
 			box.left,
@@ -616,28 +688,40 @@ local function drawAir(self: Scene, step: any, view: Flat.View, budget: number):
 			uniforms.u_innerRadius,
 			uniforms.u_outerRadius
 		)
-	then
-		picture.left = size
-	end
-	if made and picture.image ~= nil then
-		-- All of a new one is there at once, if roughly. The next frames draw it as it is.
-		Air.write(picture.pixels, size, 0, size, box, eye, uniforms, ROUGH)
-		picture.image:WritePixelsBuffer(Vector2.zero, Vector2.new(size, size), picture.pixels)
-		return (size // ROUGH) ^ 2, picture
-	end
-	local rows = math.min(picture.left, budget // size)
-	if picture.image ~= nil and rows > 0 then
-		picture.left -= rows
-		local first = picture.row
-		local now = math.min(rows, size - first)
-		Air.write(picture.pixels, size, first, now, box, eye, uniforms)
-		if rows > now then
-			Air.write(picture.pixels, size, 0, rows - now, box, eye, uniforms)
+		if same and not picture.rough and picture.size == size then
+			return 0, picture
 		end
-		picture.row = (first + rows) % size
-		picture.image:WritePixelsBuffer(Vector2.zero, Vector2.new(size, size), picture.pixels)
+		local bytes, pixels = size * size * 4, picture.spare
+		if pixels == nil or buffer.len(pixels) ~= bytes then
+			pixels = buffer.create(bytes)
+			picture.spare = pixels
+		end
+		-- All of it as it is seen now, however long it takes.
+		new = { size = size, pixels = pixels :: buffer, row = 0, box = box, eye = eye, uniforms = uniforms }
+		picture.next = new
 	end
-	return rows * size, picture
+	assert(new, "Scene: no picture")
+	local rows = math.min(new.size - new.row, budget // new.size)
+	if rows > 0 then
+		Air.write(new.pixels, new.size, new.row, rows, new.box, new.eye, new.uniforms)
+		new.row += rows
+	end
+	if new.row >= new.size then
+		picture.next = nil
+		picture.rough = false
+		if picture.size ~= new.size then
+			local image = Editable.new(new.size, new.size)
+			picture.size = new.size
+			if image == nil then
+				-- There is no memory for it, and the old one stays.
+				return rows * new.size, picture
+			end
+			(picture.image :: EditableImage):Destroy()
+			picture.image = image
+		end
+		(picture.image :: EditableImage):WritePixelsBuffer(Vector2.zero, Vector2.new(new.size, new.size), new.pixels)
+	end
+	return rows * new.size, picture
 end
 
 local BODIES = { planet = true, clouds = true, unlit = true, unlitwhite = true, mesh = true }
@@ -698,7 +782,7 @@ local function finish(self: Scene, view: Flat.View): Shown
 	end
 
 	local airs = {}
-	local budget, airBudget = if moves then LIT_MOVED else LIT_AT_ONCE, if moves then AIR_MOVED else AIR_AT_ONCE
+	local budget, airBudget = LIT_AT_ONCE, if moves then AIR_MOVED else AIR_AT_ONCE
 	for _, step in steps do
 		local shader = step.shader
 		local uniforms = shader.uniforms
@@ -706,7 +790,7 @@ local function finish(self: Scene, view: Flat.View): Shown
 			local body = bodyOf(self, step)
 			body.seen = self.count
 			budget -= if body.ready then light(body, shader, budget, moves) else light(body, shader, LIT_AT_ONCE, false)
-			self.whole = self.whole and body.ready and body.left <= 0
+			self.whole = tell(self, body) and self.whole
 			local m = uniforms.u_trans
 			local globe = body.globe
 			if globe ~= nil and shader.name ~= "clouds" then
@@ -751,7 +835,8 @@ local function finish(self: Scene, view: Flat.View): Shown
 		elseif shader.name == "atmosphere" then
 			local drawn, picture = drawAir(self, step, view, airBudget)
 			airBudget -= drawn
-			self.whole = self.whole and (picture == nil or picture.image == nil or picture.left <= 0)
+			self.whole = self.whole
+				and (picture == nil or picture.image == nil or (picture.next == nil and not picture.rough))
 			if picture ~= nil and picture.image ~= nil then
 				local box = picture.box
 				table.insert(airs, {
@@ -805,6 +890,9 @@ local function finish(self: Scene, view: Flat.View): Shown
 				originZ = oz,
 				pixel = eye.halfHeight * 2 / view.height,
 				moves = moves,
+				may = function(frames: number): boolean
+					return may(self, frames)
+				end,
 			}
 		end
 		return on :: Surface.View
@@ -969,9 +1057,6 @@ local function free(self: Scene)
 end
 
 function Scene.next(self: Scene)
-	if self.used and self.idle > 0 then
-		self.short = false
-	end
 	if self.used and self.idle > 0 then
 		self.short = false
 	end
