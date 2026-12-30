@@ -1155,7 +1155,7 @@ close they are to it: [By messages](#by-messages) is about that.
 ### Which names are yours to use
 
 - `Server`, what `require(RodustryServer)` returns: `start`, `playlist`, `dataStore`, `campaignStore`, `packsIn`, `admins`, and `MENU` and `PAUSED`, the lists of the
-  menus' entries, and `Ahead.load` of its child `Ahead` ([A world behind a menu](#a-world-behind-a-menu)). Of what `start` returns, the fourteen functions of [The server](#the-server).
+  menus' entries, and `Ahead.load` of its child `Ahead` ([A world behind a menu](#a-world-behind-a-menu)). Of what `start` returns, the fifteen functions of [The server](#the-server).
 - `ReplicatedStorage.Rodustry.api`, on the server: this module ([The module](#the-module)), for `readPack`, `readMap` and the like. The
   server's world is its one world, and is `Server`'s to change: `createWorld` of your own would fail while it is there.
 
