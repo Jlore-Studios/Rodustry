@@ -31,6 +31,8 @@ local PerfCounter = require("../../src/core/core/PerfCounter") :: any
 local players = require("./players")
 local roblox: any = require("@lune/roblox")
 local Soloud = require("../../src/core/arc/audio/Soloud") :: any
+local PlanetDialog = require("../../src/core/ui/dialogs/PlanetDialog") :: any
+local PlanetRenderer = require("../../src/core/graphics/g3d/PlanetRenderer") :: any
 local ResearchDialog = require("../../src/core/ui/dialogs/ResearchDialog") :: any
 local Rules = require("../../src/core/game/Rules") :: any
 local Schematics = require("../../src/core/game/Schematics") :: any
@@ -291,6 +293,7 @@ function clients.playing(phone: boolean, test: (shown: Shown) -> (), ready: ((pl
 		BlockRenderer.joins, BlockRenderer.later, OverlayRenderer.apart = false, false, nil
 		Teams.LOOKS, Teams.COUNT, UnitSteps.RANKS = 0, 10, 0
 		SettingsMenuDialog.once, MenuFragment.black, ResearchDialog.rests = false, nil, false
+		PlanetRenderer.marks, PlanetDialog.stands = false, 0
 		LoadRenderer.stripes, LoadRenderer.tail, Spread.run = false, false, nil
 		Logic.updateUnits, Logic.updateBuildings, Logic.updateTeamStats, Effect.spares = nil, nil, nil, nil
 		Logic.updateGraphs, Logic.updateBullets, Logic.updateEffects, Logic.updateAll = nil, nil, nil, nil
