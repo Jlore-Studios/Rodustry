@@ -505,7 +505,7 @@ export type SpriteFrame = typeof(setmetatable(
 local STILL = 0.0025
 local STILL_TURN = 0.01
 -- How many numbers a shape that waits has (piece), how many wait at most, and how far apart, in units, two may be that belong together: a
--- dash and the next.
+-- dash and the next. The opposite sides of a box may be further apart (across).
 local PIECE, PIECES, NEAR_PIECE = 13, 1024, 12
 -- Shapes that cover each other by less than this, in units, only touch.
 local TOUCH = 1e-3
@@ -1420,9 +1420,15 @@ local function overPieces(
 	return level
 end
 
+-- Whether one is across from the first that waits, as long as it and in line with it: a box's top, which Lines.rect draws right after its bottom.
+local function across(self: SpriteFrame, x: number, y: number, halfX: number, halfY: number): boolean
+	local first = self.pieceNumbers
+	return (math.abs(x - first[1]) < TOUCH and math.abs(halfX - first[3]) < TOUCH)
+		or (math.abs(y - first[2]) < TOUCH and math.abs(halfY - first[4]) < TOUCH)
+end
+
 -- Shows a plain shape: form 0 is a rectangle, 1 a triangle and 2 a mirrored one. boxX, boxY, halfX and halfY are the box around it, or around
 -- all the parts of a shape that this is one of.
---
 -- The camera is a perspective one, so what lies higher is drawn further out from the middle of the screen. With a level each, the sides of a box didn't meet
 -- at its corners, and a circle went up like a winding staircase. So where the host says so (together), they wait for the ones that are drawn next, until
 -- one isn't near them or something else is drawn. Then all go over what is beneath any of them.
@@ -1445,13 +1451,8 @@ local function piece(
 	local box, count = self.pieceBox, self.pieces
 	if
 		count > 0
-		and (
-			count >= PIECES
-			or left > box[3] + NEAR_PIECE
-			or right < box[1] - NEAR_PIECE
-			or bottom > box[4] + NEAR_PIECE
-			or top < box[2] - NEAR_PIECE
-		)
+		and (count >= PIECES or left > box[3] + NEAR_PIECE or right < box[1] - NEAR_PIECE or bottom > box[4] + NEAR_PIECE or top < box[2] - NEAR_PIECE)
+		and (count >= PIECES or not across(self, boxX, boxY, halfX, halfY))
 	then
 		layPieces(self)
 		count = 0
@@ -2812,10 +2813,11 @@ function SpriteFrame.shaded(
 			local x4, y4 = corner(far, bottom)
 			self:shape(x1, y1, x2, y2, x3, y3, x4, y4, color, whole * DASHED, false)
 		end
+		-- Around it, so that each is near the one before it: then they lie on one level, however large the block is (piece).
 		side(-right, -up, right, -up + BORDER)
+		side(right - BORDER, -up + BORDER, right, up - BORDER)
 		side(-right, up - BORDER, right, up)
 		side(-right, -up + BORDER, -right + BORDER, up - BORDER)
-		side(right - BORDER, -up + BORDER, right, up - BORDER)
 		return true
 	end
 	return false
