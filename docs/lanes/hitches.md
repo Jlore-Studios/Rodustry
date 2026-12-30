@@ -37,23 +37,37 @@ The whole map is done after some 26 of the game's frames, and what is on the scr
 The minimap (`MinimapRenderer.later`) was spread before. `FogControl` stays as upstream has it: the rules read what it finds in the same tick, and the
 circles of 700 buildings at once took it 1.4 ms with a radius of 10 tiles, 2.7 with 20 and 5.4 with 40.
 
-## The ten worst frames, after slice 1
+## Slice 2: what begins all at once (`lane/hitches-02-first`)
 
-The longest piece of each state. Where they were measured on both sides the difference to `main` is within what two runs of one side differ by, but for those of the table above.
+- **A schematic of 300 blocks, all there in one frame**, made 920 new sprites in that frame: 125 that stand in chunks and 795 that are drawn anew in each frame, turrets and the effects
+  of being built. `WorldView.bursts`, 200 in the demo's client, is how many of the latter come at most in a frame, the lowest first, so here the last comes 3 of the world's pictures later. What
+  stands in chunks doesn't wait, so no block leaves a hole, and neither does what covers a 16th of the view.
+- **A packet with the rules or the objectives** can wait between its parts: its text read, parsed, and made into an object (`JsonIO.readSliced`). The world has the old ones until all is there.
+- **Whatever was unlocked** had the closed tech tree check and lay out its 224 nodes, though it does so again as it is shown. With `ResearchDialog.rests`, a host's to set, only an open one does.
+
+| the longest piece, ms | before | now |
+|---|---|---|
+| a schematic of 300 blocks | 12 to 18 | 6 to 7.5 |
+| a `setRules` packet | 15 to 18 | 5 to 8 |
+| something is unlocked, in its frame (after a wave too) | 3.3 to 5 | 1.4 to 1.8 |
+
+## The ten worst frames, after slice 2
+
+The longest piece of each state, from two to four runs. Where both sides were measured, all others differ from `main` by no more than two runs of one side do.
 
 | | when | ms | on what |
 |---|---|---|---|
-| 1 | a core lands | 22.6 | `WorldView.show`: the first picture of a world, all sprites in view new |
-| 2 | a `setRules` packet | 18.3 | `TypeIO.readRules`: the rules' JSON is parsed and each field set. Rare: an attack map after its waves, or somebody who changes the rules |
-| 3 | the first seconds of a sector | 14.1 | `SpriteFrame.show` of the interface: labels that are shown for the first time |
-| 4 | a schematic of 300 blocks, all there in one frame | 12.6 | `WorldView.show`: 935 new sprites |
-| 5 | the database is opened | some 12 | `DatabaseDialog.fill` makes a hundred images in a frame, or several times. For the lane `dialogs` |
-| 6 | a flight over a base of more than 700 buildings | 8.2 | `WorldView.show` |
-| 7 | a block category is picked for the first time | 4.2 to 8.3 | `Panes.draw`: tables and labels are laid out |
-| 8 | a player joins | 6.5 to 7.9 | `SpriteFrame.show` of the interface |
-| 9 | all the way out and in | 4.9 to 6.2 | `FloorBaker.paint` and `SpriteFrame.show` |
-| 10 | something is unlocked, or a wave comes | 3 to 5 | listeners of the event, `Panes.draw` |
+| 1 | a core lands | 17 to 23 | the first picture of a world: its darkness, 1,249 rows of it, is painted at once, and the floor in view baked. One frame, before anybody plays |
+| 2 | the database is opened | some 12 | `DatabaseDialog.fill` makes a hundred images in a frame, some frames long. For the lane `dialogs` |
+| 3 | a block category is picked for the first time | 4 to 10 | `Panes.draw` lays out tables and labels, then `SpriteFrame.show` makes the new ones |
+| 4 | a player joins | 6.5 to 10 | `SpriteFrame.show` of the interface: a pane's labels are new. Half of a text would look broken, so it isn't spread |
+| 5 | a flight over a base of more than 700 buildings | 7 to 8 | `WorldView.show` moves what is drawn anew. The lane `spikes` has what was tried |
+| 6 | a `setRules` packet | 5 to 8 | one part of it: the parse, or the object. Rare: an attack map after its waves, or somebody who changes the rules |
+| 7 | all the way out and in | 5 to 8 | `FloorBaker.paint` and `SpriteFrame.show` |
+| 8 | a schematic of 300 blocks | 6 to 7.5 | `WorldView.show`: the 125 that stand, and 200 of the others |
+| 9 | the first second of a sector | 5 to 7 | `SpriteFrame.show`: the interface's triangles and labels change their colors as it fades in. 14 once |
+| 10 | a chat message | 2 to 7 | `Panes.draw`: its label is laid out |
 
-No worse than 3 ms: 60 conveyors at once, a blast with 50 buildings, a factory's first unit, a chat message, a sector captured (1.6).
+No worse than 4 ms: 60 conveyors at once, a blast with 50 buildings, a factory's first unit, a wave, another team, something unlocked, a sector captured.
 
-The first dialogs of a game were measured with the profiler, which about doubles a time; the row says half.
+The database was measured with the profiler, which about doubles a time; the row says half. A piece of the one frame in which Lune collects its garbage is longer by that.

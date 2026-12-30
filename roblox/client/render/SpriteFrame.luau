@@ -455,6 +455,9 @@ export type SpriteFrame = typeof(setmetatable(
 		-- how many still may in this frame, whether the camera jumped, and whether some have to wait for the next one, which the host has
 		-- to show soon. What is drawn first, the lowest, comes first.
 		comes: number?,
+		-- The same for every frame but the first of a world, whether the camera jumped or not, without what stands in chunks: hundreds that
+		-- begin at once, as the effects of a whole schematic, come over some frames.
+		bursts: number?,
 		left: number,
 		jumped: boolean,
 		pending: boolean,
@@ -617,6 +620,7 @@ function SpriteFrame.new(backend: Backend.Backend, options: Options?): SpriteFra
 		going = {},
 		ahead = 0,
 		comes = nil :: number?,
+		bursts = nil :: number?,
 		left = math.huge,
 		jumped = false,
 		pending = false,
@@ -2362,6 +2366,8 @@ function SpriteFrame.show(
 	if self.jumped then
 		-- Nothing beside it meanwhile.
 		self.left, self.ahead = comes :: number, 0
+	elseif not self.first and self.bursts ~= nil then
+		self.left = self.bursts
 	end
 	self.first = false
 	local still = self.options.still
@@ -2371,7 +2377,7 @@ function SpriteFrame.show(
 		self.stillTurn = math.deg(self.still) * 2
 	end
 	self:draw(list, left, bottom, right, top, pixels or 1, 0, nil)
-	self.jumped = self.pending
+	self.jumped = self.jumped and self.pending
 	take(self, list)
 
 	-- The kept lists that weren't in it.

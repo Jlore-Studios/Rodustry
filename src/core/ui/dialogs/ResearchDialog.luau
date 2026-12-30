@@ -9,6 +9,7 @@
 --   node, parent) and ResearchDialog.View.new(dialog).
 -- - The items (rebuildItems' anonymous ItemSeq) are an ItemSeq with an add of their own.
 -- - View.rebuild(shine) takes which of the node's requirements flash: Java's shine[i] is shine[i + 1].
+-- - rests isn't upstream's, and a host's to set: what is unlocked while the dialog is closed lays out no tree, as shown does that.
 -- - ui.planet, ui.content and ui.database are read where Java reads them: ui.planet as the dialog is made, and as it's
 --   shown.
 local Actions = require("../../arc/scene/actions/Actions")
@@ -67,6 +68,8 @@ ResearchDialog.__newindex = (BaseDialog :: any).__newindex
 export type ResearchDialog = any
 
 ResearchDialog.debugShowRequirements = false
+-- Not upstream's.
+ResearchDialog.rests = false
 
 -- A node of the tech tree, as the dialog shows it.
 local TechTreeNode: any = setmetatable({}, TreeLayout.TreeNode)
@@ -184,6 +187,9 @@ function ResearchDialog.construct(self: any)
 	end)
 
 	Events.on(EventType.UnlockEvent, function(_e: any)
+		if ResearchDialog.rests and not self:isShown() then
+			return
+		end
 		if Vars.net:client() and not self.needsRebuild then
 			self.needsRebuild = true
 			Core.app:post(function()

@@ -78,6 +78,7 @@ local Logic = require(core:WaitForChild("core"):WaitForChild("Logic")) :: any
 local NetClient = require(core:WaitForChild("core"):WaitForChild("NetClient")) :: any
 local LoadRenderer = require(core:WaitForChild("graphics"):WaitForChild("LoadRenderer")) :: any
 local OverlayRenderer = require(core:WaitForChild("graphics"):WaitForChild("OverlayRenderer")) :: any
+local ResearchDialog = require(core:WaitForChild("ui"):WaitForChild("dialogs"):WaitForChild("ResearchDialog")) :: any
 local SettingsMenuDialog =
 	require(core:WaitForChild("ui"):WaitForChild("dialogs"):WaitForChild("SettingsMenuDialog")) :: any
 local Renderer = require(core:WaitForChild("core"):WaitForChild("Renderer")) :: any
@@ -212,6 +213,8 @@ Teams.COUNT = 25
 UnitSteps.RANKS = 30
 -- A world is there before all of its floor and of its small map are, and the game before the planets.
 FloorRenderer.dynamic, MinimapRenderer.later, Planet.later, EffectsDialog.later = true, true, true, true
+-- What is unlocked in a game that is played needs no tree of all there is until somebody looks at it.
+ResearchDialog.rests = true
 -- Its darkness and its fog, where a large part of them changes at once, come in as many frames as they need.
 Spreading.install(function(): number
 	return app.graphics:getFrameId()
@@ -220,6 +223,8 @@ end)
 FloorRenderer.jumps, WorldView.jumps = true, true
 -- Fewer take longer, and no value took more of the long frames away.
 WorldView.comes = 400
+-- A schematic of 300 blocks has 800 at once with the effects of being built, and a blast is not as many.
+WorldView.bursts = 200
 -- A crowd that is too large for it has each unit as one sprite, and a little off (src/view/Rough).
 Wholes.on = true
 -- Units that nothing announced, in a view that stands still.
