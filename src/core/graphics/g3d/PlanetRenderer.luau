@@ -205,7 +205,11 @@ function PlanetRenderer.renderTransparent(self: PlanetRenderer, planet: any, par
 	end
 
 	local cam = self.cam
-	planet:drawClouds(params, cam.combined, planet:getTransform(self.mat))
+	-- Java's works out the place of one without clouds as well.
+	planet:loadMeshes()
+	if planet.cloudMesh ~= nil then
+		planet:drawClouds(params, cam.combined, planet:getTransform(self.mat))
+	end
 
 	if planet:hasGrid() and planet == params.planet and params.drawUi then
 		self:renderSectors(planet, params)

@@ -60,7 +60,7 @@ Scene.__index = Scene
 local STUDS = 4
 local SKY = 1000
 -- An EditableMesh takes 20,000 triangles. Roblox takes in all of one again when any of it is told, so a planet is in some smaller ones.
-local MOST_TRIANGLES = 5900
+local MOST_TRIANGLES = 3000
 -- How many frames are between two large meshes that are told anything while the camera stands: for the light as it goes on, and for what
 -- is late.
 local SELDOM, SOON = 30, 2

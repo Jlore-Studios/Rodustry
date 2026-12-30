@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/dialogs/PlanetDialog.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: overloads renamed; the hovered sector's label is written whole; the campaign can be the player's own on a server (OwnedCampaign), whose map marks where to go next, says what giving up does and can land on a lost sector again.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: overloads renamed; the hovered sector's label is written whole; the campaign can be the player's own on a server (OwnedCampaign), whose map marks where to go next, says what giving up does and can land on a lost sector again; PlanetDialog.stands.
 
 -- The campaign's map: the planets, their sectors, and what a player launches from one to another.
 --
