@@ -36,6 +36,7 @@ local NameStyles = require(rodustry:WaitForChild("net"):WaitForChild("NameStyles
 local Skins = require(rodustry:WaitForChild("net"):WaitForChild("Skins")) :: any
 local Pauses = require("@self/Pauses")
 local Playlist = require("@self/Playlist")
+local Ranks = require(core:WaitForChild("entities"):WaitForChild("Ranks")) :: any
 local Runner = require("@self/Runner")
 local SchematicStore = require("@self/SchematicStore")
 local Stats = require("@self/Stats")
@@ -72,6 +73,8 @@ export type Options = {
 	most: number?,
 	-- How many may watch besides (mayEnter, server:watch), admins aside: no limit of its own, if nil.
 	mostWatchers: number?,
+	-- From how many units on each soldier decides in every second update only, which makes it another game: never, if nil.
+	crowd: number?,
 	-- Who may use the game's own admin tools: nobody, if nil. Asked each time a player enters.
 	isAdmin: ((player: Player) -> boolean)?,
 	-- Whether a player may enter the world, and if not, why, for them to read: everyone may, if nil. Asked each time. True and a
@@ -134,6 +137,7 @@ local OPTIONS: { [string]: string } = {
 	name = "string",
 	most = "number",
 	mostWatchers = "number",
+	crowd = "number",
 	isAdmin = "function",
 	mayEnter = "function",
 	store = "table",
@@ -254,6 +258,9 @@ local function check(options: Options)
 	end
 	if options.mostWatchers ~= nil and not (options.mostWatchers >= 0 and options.mostWatchers % 1 == 0) then
 		error(`Rodustry: the option "mostWatchers" is a whole number from 0`, 0)
+	end
+	if options.crowd ~= nil and not (options.crowd >= 1) then
+		error(`Rodustry: the option "crowd" is a number from 1`, 0)
 	end
 	if options.leastLight ~= nil and not (options.leastLight >= 0 and options.leastLight <= 1) then
 		error(`Rodustry: the option "leastLight" is a number from 0 to 1`, 0)
@@ -576,6 +583,7 @@ local function start(given: Options): Server
 	current = playing
 	-- With as many units, clients aren't told in each snapshot of one that goes on as it went. math.huge turns it off, while the game runs too.
 	Steady.FROM = 60
+	Ranks.crowd = options.crowd or math.huge
 	-- With a world the content is there, and from here on nothing changes a class.
 	Api.settleClasses()
 	Packs.new(

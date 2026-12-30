@@ -10,6 +10,7 @@
 --                each has a camp with its part of all, and its units go for the next camp
 --   WARM=120     ticks before any is measured: with more, those who come have all come, and stand close
 --   KINDS=       kinds of units, with commas between them, in place of a wave's usual mix
+--   CROWD=       from so many units on they decide in every second update (Ranks.crowd), as a server with the option `crowd`
 --   ROOM=70      tiles of ground for each unit. The same for all sizes, the crowd is larger and no denser; less makes it denser
 --
 -- Nobody dies, or the fight would be over before it is measured.
@@ -21,6 +22,7 @@ local Canvas = require("./Canvas")
 local Groups: any = require("../src/core/gen/Groups")
 local players = require("./players")
 local Rand = require("../src/core/arc/math/Rand")
+local Ranks: any = require("../src/core/entities/Ranks")
 local Team = require("../src/core/game/Team") :: any
 local Vars: any = require("../src/core/Vars")
 
@@ -83,6 +85,7 @@ local PLAYERS = number("PLAYERS", math.clamp(UNITS // 50, 1, 16))
 local TEAMS = number("TEAMS", 2)
 local ROOM = number("ROOM", 70)
 local WARM = number("WARM", 120)
+Ranks.crowd = number("CROWD", math.huge)
 -- Of tools/crowds/client.txt: how far its camera is scrolled out, and how many frames it measures.
 local ZOOM, FRAMES = number("CROWD_ZOOM", 1), number("CROWD_FRAMES", 120)
 

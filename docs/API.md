@@ -277,6 +277,7 @@ to leave.
 | `name` | What the server is called where a player joins it: `"Rodustry"` if nil. |
 | `most` | How many players may be in the world at once, admins aside: `Players.MaxPlayers` if nil. |
 | `mostWatchers` | How many may watch ([Who watches](#who-watches)), admins aside: no limit if nil. They don't count for `most`. |
+| `crowd` | From how many units on, all teams together, each soldier decides in every second update only: whom it shoots at, where it turns and where it goes. Never, if nil. A server's update has a seventh less to do with 300 units that fight, and the game is another one ([A crowd that decides less often](#a-crowd-that-decides-less-often)). |
 | `isAdmin(player)` | Whether they may use the game's own admin tools: kick, ban, trace, switch teams, skip a wave. Nobody may, if nil. Asked each time a player enters the world. They find the tools in the list of players. A ban lasts as long as the server runs, in every round: for a longer one there is Roblox's `Players:BanAsync`. |
 | `mayEnter(player)` | Whether they may enter the world: `true`, or `false` and why, a text for them to read. Everyone may, if nil. `true, { watch = userId }` lets them in to watch only ([Who watches](#who-watches)). Asked each time a player enters, and not for a new round of those who are in. |
 | `store` | Where the players' settings, saves and schematics are between visits. Nothing is kept, if nil. |
@@ -1313,6 +1314,17 @@ for _, entry in record do
 	end
 end
 ```
+
+### A crowd that decides less often
+
+Off unless you turn it on. With `Server.start({ crowd = 200 })` a world with 200 units or more isn't quite Mindustry's any longer: of those that walk or fly to whom they fight, half decide in one
+update and half in the next. In between a unit goes on as fast as it went, and its weapons fire at the place that they aimed at. Below that number, and for all others (players' units, builders, miners,
+medics, crawlers, what a processor controls, and who has a stance), everything is as ever.
+
+- **What it gives**: with 300 units in a fight an update takes 14 in 100 fewer of Luau's instructions, and in a container 13 to 27 in 100 less time.
+- **What differs**: a unit shoots, turns or obeys an order up to one update later, a sixtieth of a second (a thirtieth, if updates have two ticks). It may fire once at whom has just fallen. A way
+  takes as long as before, to 2 in 1000, if nobody is in it. In six battles of 240 units half had fallen after 491 to 592 ticks, and without the option after 504 to 585. Who wins a close fight may differ, and so do `hash()` and replays.
+- Leave it off where a single shot decides, and where a fight has to come out the same as without it.
 
 ## Players
 

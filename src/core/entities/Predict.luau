@@ -1,7 +1,7 @@
 --!strict
 --!native
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/Predict.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: one intercept for the overloads, one interceptHitbox; floats rounded per step.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: one intercept for the overloads, one interceptHitbox; floats rounded per step; during is a host's.
 
 -- Class for predicting shoot angles based on velocities of targets.
 --
@@ -50,6 +50,14 @@ end
 local lastSrcx, lastSrcy, lastDstx, lastDsty, lastDstvx, lastDstvy, lastV, lastDelta = NAN, 0, 0, 0, 0, 0, 0, 0
 local lastX, lastY = 0, 0
 
+-- How long the tick was in which the targets moved as far as they say, if that isn't Time.delta.
+local ticks: number? = nil
+
+-- Not upstream's: for who aims with another Time.delta than the tick has (Ranks.crowd). Nil afterwards.
+function Predict.during(delta: number?)
+	ticks = delta
+end
+
 -- Calculates the intercept of a stationary and moving target: the source, the target, the target's velocity (with the
 -- source's subtracted if needed) and the bullet's speed. The result is reused by the next call.
 local function solve(
@@ -61,7 +69,7 @@ local function solve(
 	dstvy: number,
 	v: number
 ): Vec2.Vec2
-	local delta = Time.delta
+	local delta = ticks or Time.delta
 	if
 		srcx == lastSrcx
 		and srcy == lastSrcy
