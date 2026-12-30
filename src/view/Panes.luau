@@ -27,8 +27,9 @@
 -- counts takes as long as it does upstream.
 --
 -- Behind a dialog that a host says is over all else (cover), a pane is acted and drawn twice a second (UNDER), or when it shows or hides: a
--- tenth of its light is seen. Another dialog there is acted as ever, and not drawn at all: the host doesn't show it then. A press has all of
--- them acted. Once the dialog goes, they are due at once.
+-- tenth of its light is seen. If it shows something else then, and not because it moves, it has the next frame too: what an act changes may
+-- only be laid out by another. Another dialog there is acted as ever, and not drawn at all: the host doesn't show it then. A press has all
+-- of them acted. Once the dialog goes, they are due at once.
 --
 -- A host whose client has too much to do may have those that change little wait longer (longest), and have labels asked less often (tells).
 --
@@ -123,8 +124,9 @@ export type Pane = {
 	unlaid: boolean,
 	seen: boolean,
 	dialog: boolean,
-	-- Whether it is behind the dialog that covers all.
+	-- Whether it is behind the dialog that covers all, and whether it has one more turn there.
 	under: boolean,
+	again: boolean,
 	-- What a host shows it with. One that is gone has nil once the host has taken it off the screen.
 	view: any,
 }
@@ -434,6 +436,7 @@ local function collect(self: Panes, root: any)
 					seen = false,
 					dialog = Obj.instanceOf(element, Dialog),
 					under = false,
+					again = false,
 					view = nil,
 				}
 			else
@@ -686,7 +689,7 @@ function Panes.act(self: Panes, root: any, delta: number)
 		end
 		if under and not pane.dialog then
 			pane.past = -math.huge
-			if clock - pane.acted + late >= Panes.UNDER or pane.element.visibleField ~= pane.seen then
+			if pane.again or clock - pane.acted + late >= Panes.UNDER or pane.element.visibleField ~= pane.seen then
 				pane.now = true
 			end
 			continue
@@ -909,11 +912,13 @@ local function drawPane(self: Panes, pane: Pane, camera: any)
 				then SHORT
 				else math.min(self.stands, math.max(SHORT, pane.wait * GROWS))
 			else math.max(pane.least, math.min(self.longest, math.max(SHORT, pane.wait) * GROWS))
+		pane.again = false
 		return
 	end
 	-- A text by itself doesn't say that more is to come.
 	pane.wait = if pane.dialog then 0 elseif told then pane.wait else pane.least
 	pane.since = self.clock
+	pane.again = not pane.again and not pane.moving
 	pane.list, pane.spare, pane.bytes = list, pane.list, bytes
 	table.insert(self.changed, pane)
 end

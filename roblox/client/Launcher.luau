@@ -433,6 +433,7 @@ local function start(self: Launcher)
 	Notices.keepCode(Vars.ui.logic)
 	MenuKey.add()
 	WayOut.add()
+	Fitting.add()
 	OwnMenu.follow()
 	Invites.add(self.place.said.paused)
 	if self.place.said.robloxList then

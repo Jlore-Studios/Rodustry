@@ -308,6 +308,11 @@ function HostNet.quit(self: HostNet)
 	self.link:send({ type = "quit" })
 end
 
+-- Tells the server that the player pressed an entry of the place's own in the menu.
+function HostNet.pressed(self: HostNet, id: string)
+	self.link:send({ type = "pressed", id = id })
+end
+
 -- A player's game hosts nobody.
 HostNet.canHost = false
 
