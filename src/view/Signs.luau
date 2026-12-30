@@ -3,9 +3,13 @@
 -- The texts of the objectives' markers, where they can be read. Upstream writes each on one line in the world, over what it
 -- is about, and draws the interface over that: on a small window or a phone half of what Ground Zero says to do is under the
 -- list of blocks. Here a text is broken into lines, and while its marker is on the screen it stays on what the interface
--- leaves free, as near to its place as there is room.
+-- leaves free, as near to its place as there is room. Where none of these markers is on the screen, the nearest one's text stays on it:
+-- Frozen Forest's all are 15 tiles beside the core and 12 below it, which a wide screen shows and a small window doesn't.
 --
 --   MapObjectives.drawText = Signs.draw
+--
+-- In upstream the dark of a sector without light lies over these texts too, and at a base's edge, where they often are here, nobody
+-- could read them: they are drawn over it.
 --
 -- Only markers of objectives are moved. Those of a map's processors can be anything, a picture made of letters too.
 local Align = require("../core/arc/util/Align")
@@ -13,6 +17,7 @@ local Button: any = require("../core/arc/scene/ui/Button")
 local Core: any = require("../core/arc/Core")
 local Fonts: any = require("../core/ui/Fonts")
 local GlyphLayout: any = require("../core/arc/graphics/g2d/GlyphLayout")
+local Layer = require("../core/graphics/Layer")
 local Obj = require("../core/java/Obj")
 local Scl = require("../core/arc/scene/ui/layout/Scl")
 local Table: any = require("../core/arc/scene/ui/layout/Table")
@@ -33,12 +38,15 @@ local OTHERS = { { 0.3, 1 }, { 0.65, 1 }, { 0.45, 0.8 }, { 0.65, 0.8 }, { 0.3, 0
 local LEAST_LINE = 12
 -- What stays free around a text, in pixels.
 local GAP = 6
--- Once a marker is off the screen by this part of its width, its text is at its own place again.
+-- Once a marker is off the screen by this part of its width, its text is at its own place again, but for the one that stays (kept).
 local AWAY = 0.15
 -- After how many frames the interface's boxes are looked for again, and how much of its way a text goes in one tick.
 local LOOK, GLIDE = 10, 0.15
 -- What covers more of the screen than this is no box to go around.
 local COVERS = 0.6
+
+-- Right over the dark.
+local LAYER = Layer.light + 1
 
 type Box = { left: number, bottom: number, right: number, top: number }
 
@@ -195,6 +203,8 @@ end
 local boxes: { Box } = {}
 -- The markers of the objectives that run.
 local ours: { [any]: boolean } = {}
+-- The one whose text stays on the screen though it isn't there itself: none while another is.
+local kept: any = nil
 local looked = -math.huge
 -- Where the boxes are, which changes little by little as something of them moves.
 local layoutKey = ""
@@ -226,12 +236,26 @@ end
 local function look(screen: Box)
 	table.clear(boxes)
 	table.clear(ours)
+	kept = nil
 	gather(Vars.ui.hudGroup, screen)
+	local camera = Core.camera
+	local least, shown = math.huge, false
 	Vars.state.rules.objectives:eachRunning(function(objective: any)
 		for _, marker in objective.markers do
 			ours[marker] = true
+			if marker.text ~= nil and marker.pos ~= nil and marker.world >= 0 then
+				local x, y = math.abs(marker.pos.x - camera.position.x), math.abs(marker.pos.y - camera.position.y)
+				shown = shown or (x <= camera.width / 2 and y <= camera.height / 2)
+				local far = math.sqrt(x * x + y * y)
+				if far < least then
+					kept, least = marker, far
+				end
+			end
 		end
 	end)
+	if shown then
+		kept = nil
+	end
 	local out = {}
 	for _, box in boxes do
 		for _, side in { box.left, box.bottom, box.right, box.top } do
@@ -315,6 +339,14 @@ function Signs.draw(
 	if not ours[marker] then
 		WorldLabelComp.drawAt(text, x, y, layer, flags, fontSize, align, lineAlign)
 		return
+	end
+
+	layer = math.max(layer, LAYER)
+
+	local stays = kept == marker
+	if stays then
+		-- Large letters are for who looks at the place.
+		fontSize = math.min(fontSize, 1)
 	end
 
 	-- Pixels to a unit of the world, and of those to one of the font's.
@@ -401,7 +433,7 @@ function Signs.draw(
 	end
 	local markX, markY = onScreen(marker.pos.x, marker.pos.y)
 	local off = math.max(-markX, markX - scene:getWidth(), -markY, markY - scene:getHeight(), 0)
-	local near = 1 - off / (wide * AWAY)
+	local near = if stays then 1 else 1 - off / (wide * AWAY)
 	if now ~= shownAt then
 		table.clear(others)
 		shownAt = now

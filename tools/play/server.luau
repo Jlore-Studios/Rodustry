@@ -6,7 +6,8 @@
 -- the game's admin tools, names with commas between them. MODE=campaign is a campaign (docs/API.md, "The campaign") on the
 -- planets that PLANETS names, or "serpulo", and OWNERS are whose it is. SECTOR=serpulo-27 has it begin there, whatever is
 -- researched (tools/bases/landing.luau). MODE=factory is the base of bench/scenarios/factory.luau, with all that it makes, and MODE=crowd the
--- fight of bench/crowd.luau, as large as its environment says.
+-- fight of bench/crowd.luau, as large as its environment says. STATE=file is a campaign to go on with, as keep(file) in
+-- /eval has written it.
 --
 -- It stands still but for what it is asked. Its clients go in step: a tick comes once each has asked for it. What they
 -- ask, with the player's name in the header "player":
@@ -108,6 +109,7 @@ local started = Server.start({
 		then {
 			planets = string.split(process.env.PLANETS or "serpulo", ","),
 			sector = if process.env.SECTOR ~= nil then landing.sector(process.env.SECTOR) else nil,
+			state = if process.env.STATE ~= nil then buffer.fromstring(fs.readFile(process.env.STATE)) else nil,
 			isOwner = function(player: any): boolean
 				return table.find(owners, player.DisplayName) ~= nil
 			end,
@@ -135,6 +137,9 @@ local environment = {
 	game = game_,
 	scene = scene,
 	kept = {},
+	keep = function(path: string)
+		fs.writeFile(path, buffer.tostring(started:saveCampaign()))
+	end,
 	module = function(path: string): any
 		return (require :: any)(`../../src/core/{path}`)
 	end,
