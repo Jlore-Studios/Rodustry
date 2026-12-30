@@ -410,11 +410,14 @@ function Stage.swap(self: Stage)
 	next.view.backend.seen, view.backend.seen = not self.away, false
 	next.list:begin()
 	Core.batch = next.list
+	local x, y, width = next.spot.x, next.spot.y, next.spot.width
 	local spot = { name = "", x = last.x, y = last.y, width = last.width, height = last.height }
 	next.spot, next.view, next.list = spot, view, list
 	self.spare = next
 	-- It is drawn at once.
 	last.renderer, self.rests, self.stands = nil, false, false
+	-- The camera is there at once, and didn't fly: nothing around the view is drawn for it to go on.
+	self.x, self.y, self.width = x, y, width
 end
 
 -- Lets go of what no place is made with any more.

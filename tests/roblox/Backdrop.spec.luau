@@ -605,6 +605,12 @@ return keep({ Core, Vars, FileSystem.current }, {
 				`{ready.most} sprites and {ready.chunks} chunks in a frame`
 			)
 			-- One that is ready is looked at within a quarter of a second, and what is new then is what happened meanwhile.
+			-- Also by a client whose pictures wait, which has some of what is around the view for a camera that goes on.
+			local Slow = player.world.load("roblox/client/Slow")
+			local waits = Slow.waits
+			Slow.waits = function(): number
+				return 4
+			end
 			me:SetAttribute("RodustryNext", nil)
 			look("far")
 			local turned = frames(15, function(): boolean
@@ -614,6 +620,7 @@ return keep({ Core, Vars, FileSystem.current }, {
 			assert.equal(clear(), 0, "the sheet is over it as it turns")
 			local after = frames(15 - turned.frames)
 			assert.equal(clear(), 1)
+			Slow.waits = waits
 			assert.equal({ turned.chunks, after.chunks }, { 0, 0 })
 			assert.truthy(
 				turned.most + after.all <= ready.all / 4,
