@@ -10,6 +10,7 @@
 --     a vertex's color (or white), times its texture's at each texture coordinate.
 --   - vertex(floats) copies one vertex. color(r, g, b, a), color(color) and color(bits) are one method, and so are
 --     vertex(vector), vertex(vector, color), vertex(x, y, z), vertex(x, y, z, bits) and vertex(floats).
+--   - vertexAll, of many whole vertices at once, is the port's.
 local Color = require("../Color")
 local Mat3D = require("../../math/geom/Mat3D")
 local Mesh = require("../Mesh")
@@ -196,6 +197,19 @@ function VertexBatch3D.vertex(self: VertexBatch3D, a: any, b: any?, c: number?, 
 	self.numSetTexCoords = 0
 	self.vertexIdx = idx + self.vertexSize
 	self.numVertices += 1
+end
+
+-- The port's: whole vertices, one after another, as vertex(floats) takes one.
+function VertexBatch3D.vertexAll(self: VertexBatch3D, floats: { number })
+	local idx, count, size = self.vertexIdx, #floats, self.vertexSize
+	-- One more than these, as vertex leaves it.
+	while idx + count > self.grows do
+		grow(self)
+	end
+	table.move(floats, 1, count, idx + 1, self.vertices)
+	self.vertexIdx = idx + count
+	self.numVertices += count // size
+	self.numSetTexCoords = 0
 end
 
 -- proj(): the matrix that everything is drawn with. proj(matrix): sets it.
