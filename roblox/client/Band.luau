@@ -10,10 +10,13 @@
 --   - At a computer what the core has of each item, which upstream has in the middle under the bar. It takes as many rows as it needs,
 --     and the band is then higher. Without an item there is none, and the band ends after the button.
 --
--- The small map goes up to the window's corner, beside the band.
+-- The small map goes up to the window's corner, beside the band. In a low window the blocks to build reach up to it, more so while they
+-- say what a block costs. Then it is smaller, by as much as that takes at most times. Where even that is too little it is beside them
+-- for as long as they are so high, under the band.
 --
 --   Band.add()      once Vars.ui has its hud
 --   Band.fit()      before the scene acts, each frame
+--   Band.blocks()   where the blocks to build are
 --
 -- Where Roblox doesn't say what is free (HostGraphics.getTopBar), or that is too small, all of it is where upstream has it, and the
 -- menu's button is over the box with the waves.
@@ -33,6 +36,7 @@ local Table = require(layout:WaitForChild("Table")) :: any
 local Tex = require(core:WaitForChild("gen"):WaitForChild("Tex")) :: any
 local Touchable = require(arc:WaitForChild("scene"):WaitForChild("event"):WaitForChild("Touchable")) :: any
 local Vars = require(core:WaitForChild("Vars")) :: any
+local Vec2 = require(arc:WaitForChild("math"):WaitForChild("geom"):WaitForChild("Vec2")) :: any
 
 local Band = {}
 
@@ -46,12 +50,25 @@ local WIDTH = 65 * 5 + 4
 -- The band's lower edge, which is the box's upper one.
 local EDGE = 4
 -- An item with its number, as CoreItemsDisplay lays it out, and the room beside them.
-local ITEM, GAP = 24 + 3 + 52 + 3, 8
+local ITEM, ITEM_HIGH, GAP = 24 + 3 + 52 + 3, 25, 8
 -- The fewest items that a row of the band has, and its most rows. With less room they stay under Roblox's bar.
-local FEWEST, ROWS = 3, 3
+local FEWEST, ROWS = 3, 4
+-- The small map with its edge, and the least that it gets smaller to.
+local MAP, PICTURE, LEAST = 150, 140, 90
+-- How high the box over the blocks to build is with what most of them cost, and for how many seconds the map stays beside them
+-- once there is room in its corner again: that box comes and goes as the pointer moves.
+local INFO, STAYS = 150, 2
 
 -- The menu's button, or a phone's five, what moves it up into the band and back, and what it does each frame.
-type Control = { control: any, raise: () -> (), lower: () -> (), each: () -> () }
+-- short: has the button without its word, where that is what makes room for the items. narrow is how wide it is then.
+type Control = {
+	control: any,
+	raise: () -> (),
+	lower: () -> (),
+	each: () -> (),
+	short: (on: boolean) -> (),
+	narrow: number,
+}
 -- What add() made, and where each thing is while there is no band.
 type Parts = {
 	bar: any,
@@ -63,6 +80,9 @@ type Parts = {
 	below: { any },
 	corner: any,
 	map: any,
+	-- What may be where the map is beside the blocks.
+	boss: any,
+	status: any,
 	-- The core's items and the cell that upstream has them in.
 	items: any,
 	itemsCell: any,
@@ -73,6 +93,10 @@ local parts: Parts? = nil
 local raised, joined, across, down, up = false, false, 0, 0, 0
 -- How far from the left the button begins, how wide the items are, and how high the band is.
 local lead, wide, high = 0, 0, 0
+-- Whether the button is without its word, how large the map is, how far it is from the right, and for how many seconds it stays there.
+local brief, mapped, moved, stays = false, 0, 0, 0
+-- How wide the button is with its word.
+local full = 0
 
 local function shown(): boolean
 	return Vars.ui.hudfrag:shown()
@@ -90,7 +114,8 @@ local function near(): string?
 	return text
 end
 
-local function menuButton(): any
+-- The button, and what shows its word or not.
+local function menuButton(): (any, (on: boolean) -> ())
 	local key = near()
 	local text = Core.bundle:get("menu")
 	if key == nil then
@@ -105,18 +130,29 @@ local function menuButton(): any
 	button:marginLeft(12):marginRight(12)
 	button:getLabel():setAlignment(Align.left)
 	button:getLabelCell():padLeft(12)
+	local function short(on: boolean)
+		button:setText(if on then `[lightgray]{Band.KEY}[]` else text)
+		button:invalidateHierarchy()
+	end
 	if key ~= nil then
 		-- As a key looks, so that a sign as small as ` is seen as one.
 		local label, cell, both = button:getLabel(), button:getLabelCell(), Table.new()
 		cell:setElement(both):left()
 		label:setWrap(false)
 		both.touchableField = Touchable.disabled
-		both:add(label)
-		local cap = both:table(Tex.whitePane):height(28):minWidth(28):padLeft(10):get()
+		local word = both:add(label)
+		local capCell = both:table(Tex.whitePane):height(28):minWidth(28):padLeft(10)
+		local cap = capCell:get()
 		cap:margin(0):add((string.gsub(key, "%[", "[["))):style(Styles.outlineLabel):pad(0, 8, 0, 8)
 		cap.color:set(Pal.gray)
+		short = function(on: boolean)
+			word:setElement(if on then nil else label)
+			capCell:padLeft(if on then 0 else 10)
+			button:marginLeft(if on then 8 else 12):marginRight(if on then 8 else 12)
+			both:invalidateHierarchy()
+		end
 	end
-	return button
+	return button, short
 end
 
 -- A phone's: upstream's row of buttons goes up, and what drew the bar behind Roblox's buttons and the edge under the row goes.
@@ -154,12 +190,18 @@ local function phoneParts(corner: any): Control
 				corner:invalidateHierarchy()
 			end
 		end,
+		-- A phone has no items there.
+		short = function() end,
+		narrow = 0,
 	}
 end
 
 -- A computer's: the button is new, and has a row over the box while there is no band.
 local function computerParts(corner: any): Control
-	local button = menuButton()
+	local button, short = menuButton()
+	short(true)
+	local narrow = button:getPrefWidth()
+	short(false)
 	local box = corner:find("waves/editor")
 	local place = corner:getCell(box)
 	local both = Table.new()
@@ -181,6 +223,8 @@ local function computerParts(corner: any): Control
 			place:setElement(both)
 		end,
 		each = function() end,
+		short = short,
+		narrow = narrow,
 	}
 end
 
@@ -220,11 +264,14 @@ function Band.add()
 		below = { corner, hud:find("coreinfo"), hud:find("paused"), hud:find("pause-disabled") },
 		corner = hud:find("minimap/position"),
 		map = hud:find("minimap"),
+		boss = hud:find("boss"),
+		status = hud:find("statustable"),
 		items = items,
 		itemsCell = items.parent:getCell(items),
 	}
 	raised, joined, across, down, up = false, false, 0, 0, 0
 	lead, wide, high = 0, 0, 0
+	brief, mapped, moved, stays = false, MAP * Scl.scl(1), 0, 0
 end
 
 -- The items go into the band, so many beside each other, or back to where upstream has them.
@@ -240,6 +287,44 @@ local function join(it: Parts, columns: number?)
 	joined, across = columns ~= nil, columns or 0
 end
 
+-- Where the blocks to build are on the screen: their left, how high they are without the box that says what one costs, and with it, if it
+-- is there. All 0 without them.
+local at = Vec2.new()
+function Band.blocks(): (number, number, number)
+	local fragment = Vars.ui.hudfrag.blockfrag
+	local stack, box = fragment.mainStack, fragment.topTable
+	if stack == nil or not fragment.toggler.visibleField or stack:getHeight() <= 0 then
+		return 0, 0, 0
+	end
+	stack:localToStageCoordinates(at:set(0, 0))
+	local left, top = at.x, at.y + stack:getHeight()
+	local full = top
+	if box.visibleField then
+		box:localToStageCoordinates(at:set(0, 0))
+		full = math.max(top, at.y + box:getHeight() + EDGE * Scl.scl(1))
+	end
+	return left, top, full
+end
+
+-- What lies at the top and could be over the map where it is beside the blocks: how low the lowest of it goes, from the window's bottom.
+local function under(it: Parts, left: number, right: number): number
+	local low = Core.scene:getHeight() - Core.scene.marginTop
+	for _, element in { it.bar:get(), Vars.ui.hudfrag.coreItems, it.boss, it.status } do
+		local seen, one = true, element
+		while one ~= nil do
+			seen = seen and one.visibleField
+			one = one.parent
+		end
+		if seen and element:getHeight() > 0 then
+			element:localToStageCoordinates(at:set(0, 0))
+			if at.x < right and at.x + element:getWidth() > left then
+				low = math.min(low, at.y)
+			end
+		end
+	end
+	return low
+end
+
 function Band.fit()
 	local it = parts
 	if it == nil or Vars.state:isMenu() then
@@ -251,9 +336,10 @@ function Band.fit()
 	local from, to = Core.graphics:getTopBar()
 	-- What the menu's button, or a phone's five, take. A phone's have the band's edge at their right already.
 	local control = it.own.control
-	local own = control:getPrefWidth() - (if Vars.mobile then EDGE * unit else 0)
+	local own = if brief then full else control:getPrefWidth() - (if Vars.mobile then EDGE * unit else 0)
+	full = own
 	local tall = if Vars.mobile then control:getPrefHeight() else Band.HEIGHT * unit
-	local begins = if from ~= nil then math.max(from, left) + GAP * unit else 0
+	local begins = if from ~= nil then math.max(from, left) + EDGE * unit else 0
 	local ends = if to ~= nil then math.min(to, edge) else 0
 	local fits = from ~= nil and top >= tall + EDGE * unit and begins + own + EDGE * unit <= ends
 	if fits ~= raised then
@@ -270,24 +356,56 @@ function Band.fit()
 		it.corner:invalidateHierarchy()
 	end
 
-	-- The map goes up if Roblox has nothing over it and the band's buttons end before it.
+	-- The map goes up if Roblox has nothing over it and the band's buttons end before it. It is as large as the blocks to build leave
+	-- it room for while they say what one costs.
 	local lift, room = 0, ends
-	if raised and it.corner.visibleField then
-		local before = edge - it.map:getPrefWidth()
-		if to :: number >= edge - 1 and begins + own + 2 * GAP * unit <= before then
-			lift, room = top, before
+	local panelLeft, panelTop, panelFull = Band.blocks()
+	local reserved = if panelTop > 0 then panelTop + (EDGE + INFO) * unit else 0
+	local size = MAP * unit
+	if it.corner.visibleField then
+		local before = edge - size
+		if raised and to :: number >= edge - 1 and begins + own + 2 * GAP * unit <= before then
+			lift = top
 		end
+		local ceiling = scene:getHeight() - top + lift
+		size = math.floor(math.clamp(ceiling - reserved, LEAST * unit, size))
+		if lift > 0 then
+			room = edge - size
+		end
+		local beside = panelFull > ceiling - size
+		stays = if beside then STAYS else math.max(0, stays - Core.graphics:getDeltaTime())
 	end
 
 	local columns: number? = nil
 	local display = Vars.ui.hudfrag.coreItems
 	local count = display.usedItems.size
+	local short = false
 	if raised and not Vars.mobile then
-		local most = math.floor((room - begins - own - 3 * GAP * unit) / (ITEM * unit))
-		if most >= FEWEST and math.ceil(count / most) <= ROWS then
-			-- Two rows are as high as the bar. A few items need one.
-			columns = math.clamp(math.ceil(count / 2), math.min(4, most), most)
+		-- In a low window the blocks reach up to the band itself.
+		if reserved > scene:getHeight() - 3 * ITEM_HIGH * unit - 2 * EDGE * unit then
+			room = math.min(room, panelLeft)
 		end
+		local function fitting(button: number): number
+			return math.floor((room - begins - button - 2 * GAP * unit - EDGE * unit) / (ITEM * unit))
+		end
+		local most = fitting(own)
+		-- Two rows are as high as Roblox's bar. For more, the button's word makes way first.
+		if count > 0 and (most < FEWEST or math.ceil(count / most) > 2) then
+			local more = fitting(it.own.narrow)
+			if more >= FEWEST and (most < FEWEST or math.ceil(count / more) < math.ceil(count / most)) then
+				most, short = more, true
+			end
+		end
+		if most >= FEWEST and math.ceil(count / most) <= ROWS then
+			-- A few items need one row.
+			columns = math.clamp(math.ceil(count / 2), math.min(4, most), most)
+		else
+			short = false
+		end
+	end
+	if short ~= brief then
+		brief = short
+		it.own.short(short)
 	end
 	if columns ~= (if joined then across else nil) then
 		join(it, columns)
@@ -315,10 +433,17 @@ function Band.fit()
 			one:invalidateHierarchy()
 		end
 	end
-	if lift ~= up then
-		up = lift
-		it.corner:marginTop(-lift / unit)
-		it.corner:invalidateHierarchy()
+	-- Down from its corner, and to the left of it.
+	local fall, aside = -lift, 0
+	if it.corner.visibleField and stays > 0 then
+		aside = math.max(0, edge - panelLeft)
+		fall = scene:getHeight() - top - under(it, panelLeft - size, panelLeft)
+	end
+	if fall ~= up or aside ~= moved or size ~= mapped then
+		up, moved, mapped = fall, aside, size
+		it.map:getCells():first():size(size / unit - (MAP - PICTURE))
+		it.corner:marginTop(fall / unit):marginRight(aside / unit)
+		it.map:invalidateHierarchy()
 	end
 	it.own.each()
 end
