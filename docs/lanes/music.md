@@ -11,6 +11,9 @@ See [LANES.md](../LANES.md). Music that is there while somebody plays for ten mi
    - `SoundEngine` ends a voice that Roblox refuses (`Speakers.refused`, `ContentProvider:GetAssetFetchStatus`), and doesn't ask for it again for a minute.
    - A client that is a backdrop kept its settings, a volume of 0 among them, as the player's, if its place had a `store`. Now it keeps nothing.
 
+   - `MusicAlways.spec` and `MusicMissing.spec` have it in a whole client at the tracks' real lengths, `Opening.spec` the loading screen's fade. Eight mutants of the new
+     lines each fail one of them or `Backdrop.spec`.
+
 ## Found, so nobody has to look again
 
 - By `ffmpeg`'s `loudnorm`, a world's tracks have -20.7 to -15.7 LUFS, a boss's -15.0 and -16.2, the menu's -23.1. Rodustry's own effects have about -27 to -32. So a world's track at
