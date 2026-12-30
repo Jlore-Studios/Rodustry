@@ -18,6 +18,8 @@
 --   - blockDrawCountDebug, which counts the SpriteBatch's draws, is left out.
 --   - With BlockRenderer.later, the trees get what is near the camera, and the rest as it comes near (Waiting). What reaches further than FAR
 --     is in them at once, wherever it is, so that a query finds what upstream's does.
+--   - Where a host spreads work over frames (Spread), updateDarkness leaves the darkness as it is, and drawDarkness then draws it anew from
+--     the old area's edge outward (Sweep). A world just loaded has all of it at once, and what is there at the end is the same.
 --   - removeFloorIndex and its kin, invalidateTile and recordIndex take a tile. processShadows' arguments are optional.
 local BuildingCacheLayer = require("./BuildingCacheLayer")
 local CacheBatch = require("../arc/graphics/g2d/CacheBatch")
@@ -44,6 +46,8 @@ local QuadTree = require("../arc/math/geom/QuadTree")
 local Rect = require("../arc/math/geom/Rect")
 local Seq = require("../arc/struct/Seq")
 local Shaders = require("./Shaders")
+local Spread = require("./Spread")
+local Sweep = require("./Sweep")
 local Texture = require("../arc/graphics/Texture")
 local Threads = require("../arc/util/Threads")
 local Time = require("../arc/util/Time")
@@ -62,6 +66,8 @@ local SLICE = 16
 local FAR = 16
 -- How many tiles around what the camera sees are made ready ahead, a square a frame.
 local AHEAD = 16
+-- How far from the edge of the area that can be played a tile is dark for it at most (World.edgeDarkness), and one more.
+local EDGE = 3
 
 local BlockRenderer = {}
 BlockRenderer.__index = BlockRenderer
@@ -247,6 +253,9 @@ function BlockRenderer.new(): BlockRenderer
 	self.brokenFade = 0
 	self.shadows = FrameBuffer.new()
 	self.dark = FrameBuffer.new()
+	-- The world whose darkness is there, the area it is of, and what draws it anew over some frames, if anything does.
+	self.darkTiles, self.darkArea = nil, nil
+	self.sweep = nil
 	self.outArray2 = Seq.new()
 	-- A tile, or false for one that isn't in the world, which upstream's holds as null.
 	self.shadowEvents = Seq.new()
@@ -613,6 +622,7 @@ function BlockRenderer.reload(self: BlockRenderer)
 	shadows:end_()
 
 	Threads.rest()
+	self.darkTiles = nil
 	self:updateDarkness()
 end
 
@@ -652,9 +662,116 @@ local function brightness(darkness: number): number
 	return f32(1 - math.min(f32(f32(darkness + 0.5) / 4), 1))
 end
 
+-- The tiles that aren't dark for the map's limits: left, bottom, right and top.
+local function areaOf(world: any, rules: any): Sweep.Box
+	if rules.limitMapArea then
+		return {
+			rules.limitX,
+			rules.limitY,
+			rules.limitX + rules.limitWidth - 1,
+			rules.limitY + rules.limitHeight - 1,
+		}
+	end
+	return { 0, 0, world:width() - 1, world:height() - 1 }
+end
+
+-- What both boxes have, without so many tiles at its edges.
+local function common(a: Sweep.Box, b: Sweep.Box, edge: number): Sweep.Box
+	return {
+		math.max(a[1], b[1]) + edge,
+		math.max(a[2], b[2]) + edge,
+		math.min(a[3], b[3]) - edge,
+		math.min(a[4], b[4]) - edge,
+	}
+end
+
+-- Has drawDarkness draw it anew, a part in each frame.
+local function sweep(self: BlockRenderer)
+	local world, rules = Vars().world, Vars().state.rules
+	local area = areaOf(world, rules)
+	local from = common(self.darkArea, area, EDGE)
+	-- While one goes on, what is between its area and the one before is only partly there.
+	local under = self.sweep
+	if under ~= nil then
+		from = common(from, under.from, 0)
+	end
+	self.darkArea = area
+	self.sweep = { from = from, area = area, edge = world:edgeDarkness(), rows = nil }
+end
+
+-- Draws the next part of that, into the buffer.
+local function sweepOn(self: BlockRenderer)
+	local tiles = Vars().world.tiles
+	local width, height = tiles.width, tiles.height
+	local under = self.sweep
+	local area, edge = under.area, under.edge
+	if under.rows == nil then
+		local bounds = Core.camera:bounds(Tmp.r3)
+		under.rows = Sweep.new(
+			width,
+			height,
+			under.from,
+			common({ 0, 0, width - 1, height - 1 }, {
+				bounds.x // tilesize - 1,
+				bounds.y // tilesize - 1,
+				(bounds.x + bounds.width) // tilesize + 2,
+				(bounds.y + bounds.height) // tilesize + 2,
+			}, 0)
+		)
+	end
+	local array = tiles.array
+	local function fill(x: number, x2: number, y: number, light: number)
+		if x <= x2 then
+			Draw.colorl(light)
+			Fill.rect((x + x2 + 1) / 2, y + 0.5, x2 - x + 1, 1)
+		end
+	end
+	local function draw(x: number, x2: number, y: number)
+		if y < area[2] or y > area[4] then
+			fill(x, x2, y, 0)
+			return
+		end
+		local first, last = math.max(x, area[1]), math.min(x2, area[3])
+		if first > last then
+			fill(x, x2, y, 0)
+			return
+		end
+		fill(x, first - 1, y, 0)
+		local start, before = first, -1
+		for at = first, last do
+			local tile = array[y * width + at + 1]
+			-- As in updateDarkness.
+			local darkness = edge(at, y)
+			if tile:isDarkened() then
+				darkness = math.max(darkness, tile.data)
+			end
+			if darkness ~= before then
+				if before >= 0 then
+					fill(start, at - 1, y, if before > 0 then brightness(before) else 1)
+				end
+				start, before = at, darkness
+			end
+		end
+		fill(start, last, y, if before > 0 then brightness(before) else 1)
+		fill(last + 1, x2, y, 0)
+	end
+	local order = under.rows
+	local more = Spread.each(function(): boolean
+		return order:step(draw)
+	end)
+	if not more then
+		self.sweep = nil
+	end
+end
+
 function BlockRenderer.updateDarkness(self: BlockRenderer)
 	local world, rules, dark = Vars().world, Vars().state.rules, self.dark
 	self.darkEvents:clear()
+	if Spread.on() and self.darkTiles == world.tiles then
+		sweep(self)
+		return
+	end
+	self.darkTiles, self.darkArea, self.sweep = world.tiles, areaOf(world, rules), nil
 	dark:getTexture():setFilter(Texture.TextureFilter.linear)
 	dark:resize(world:width(), world:height())
 	-- fill darkness with black when map area is limited
@@ -832,12 +949,22 @@ function BlockRenderer.checkChanges(self: BlockRenderer)
 		end
 	end)
 	-- Not upstream's, and nothing without FloorRenderer.dynamic.
-	self.floor:cacheAhead()
+	self.floor:cacheAhead(self.sweep ~= nil)
 end
 
 function BlockRenderer.drawDarkness(self: BlockRenderer)
 	local world, dark = Vars().world, self.dark
-	if not self.darkEvents:isEmpty() then
+	if self.sweep ~= nil then
+		-- What changed meanwhile (darkEvents) waits, so that no tile is light before the ground around it is.
+		Draw.flush()
+		dark:begin()
+		Draw.proj(0, 0, dark:getWidth(), dark:getHeight())
+		sweepOn(self)
+		Draw.flush()
+		Draw.color()
+		dark:end_()
+		Draw.proj(Core.camera)
+	elseif not self.darkEvents:isEmpty() then
 		Draw.flush()
 
 		dark:begin()

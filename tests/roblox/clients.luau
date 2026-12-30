@@ -33,6 +33,7 @@ local Rules = require("../../src/core/game/Rules") :: any
 local Schematics = require("../../src/core/game/Schematics") :: any
 local sounds = require("./sounds")
 local Scl = require("../../src/core/arc/scene/ui/layout/Scl") :: any
+local Spread = require("../../src/core/graphics/Spread")
 local Threads = require("../../src/core/arc/util/Threads")
 local UI = require("../../src/core/core/UI") :: any
 local UnitSteps = require("../../src/view/UnitSteps") :: any
@@ -285,7 +286,7 @@ function clients.playing(phone: boolean, test: (shown: Shown) -> (), ready: ((pl
 		BlockRenderer.joins, BlockRenderer.later, OverlayRenderer.apart = false, false, nil
 		Teams.LOOKS, Teams.COUNT, UnitSteps.RANKS = 0, 10, 0
 		SettingsMenuDialog.once, MenuFragment.black = false, nil
-		LoadRenderer.stripes = false
+		LoadRenderer.stripes, Spread.run = false, nil
 		Logic.updateUnits, Logic.updateBuildings, Logic.updateTeamStats, Effect.spares = nil, nil, nil, nil
 		Logic.updateGraphs, Logic.updateBullets, Logic.updateEffects, Logic.updateAll = nil, nil, nil, nil
 		DrawList.sees, Schematics.room, MapObjectives.drawText = nil, nil, nil
