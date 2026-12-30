@@ -81,8 +81,15 @@ One by one, in `campaign`, calls and sprites: a picture every four ticks 10,897 
 
 A picture is drawn when a place that was made ready is turned to, and has what four ticks brought: the most calls in a frame of that change are 56,468 to `hex` and 69,670 to `towers`.
 
+## The floor is there when the first battle is seen
+
+About one start in fourteen the floor under the first battle was black. The sheet went 60 of the game's frames after the world had come, whether the floor's images were there or not. Those are baked from pages of sprites that Roblox has
+to load first, so a slow start showed the battle on black. The sheet now waits until the picture is whole (`Stage.whole`), for 20 seconds at the most (`Backdrop.PATIENCE`). With pages that are held back, the tests' client showed a battle with
+no chunk of floor at all before, and none now.
+
 ## Next
 
 - Whether 0.11 s each way through the menu's color is as good to look at as a real fade has to be seen in Studio (`Backdrop.DIPS`), and what 100 new sprites a piece cost there (`Ready.COMES`).
+- Whether the black floor is gone in Studio, over some forty starts. If a start still has one, and it stays, it isn't this: then see whether `CreateDataModelContentAsync` gave content that shows nothing (`FloorBaker`'s `settle`).
 - Whether drills, belts' items and flames look even at 15 pictures a second in Studio. `Slow.least = 0` in the client has them as in play, and 3 is between.
 - A client whose look is at a place with nothing in it still has 6,600 calls a frame, for the battles that rest on the server.

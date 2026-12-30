@@ -16,9 +16,11 @@ local hosted = require("./hosted")
 local keep = require("../keep")
 local Load = require("../../src/view/Load") :: any
 local messaging = require("./messaging")
+local pixels = require("./pixels")
 local roblox: any = require("@lune/roblox")
 local rounds = require("../../roblox/server/Rounds")
 local serving = require("./serving")
+local task = require("@lune/task")
 local State = (require("../../src/core/core/GameState") :: any).State
 local Vars = require("../../src/core/Vars") :: any
 local Views = require("../../roblox/shared/Views")
@@ -449,6 +451,91 @@ return keep({ Core, Vars, FileSystem.current }, {
 			assert.equal(#shown.heard.playing(), 0)
 			assert.equal(player.kicked, nil)
 		end, "large,20,15,16,33.75;small,30,20,16,9")
+	end,
+
+	["the first battle is seen once its floor is there, however long that takes to load, but for a floor that never comes"] = function()
+		local by = serve()
+		for _, comes in { true, false } do
+			-- Who waits for a picture of the floor, and who for the next frame.
+			local held: { thread }, waits: { thread } = {}, {}
+			local function goOn(all: { thread })
+				for _, thread in all do
+					task.spawn(thread, 1 / 60)
+				end
+			end
+			local function own(player: any)
+				local world, main = player.world, coroutine.running()
+				-- What is spawned waits by itself, as in Roblox.
+				world.task.spawn = task.spawn
+				world.task.wait = function(): number?
+					if coroutine.running() == main then
+						return 1 / 60
+					end
+					table.insert(waits, coroutine.running())
+					return coroutine.yield()
+				end
+				for _, name in { "stone1", "stone2", "stone3", "sand-floor1", "sand-floor2", "sand-floor3" } do
+					world.replicated.RodustryImages.value ..= `{name} 15 32 32\n`
+				end
+				local service = pixels.service()
+				world.services.AssetService = service
+				local read = service.CreateEditableImageAsync
+				function service.CreateEditableImageAsync(self: any, content: any): any
+					if string.find(tostring(content.Uri), "15", 1, true) ~= nil then
+						table.insert(held, coroutine.running())
+						coroutine.yield()
+					end
+					return read(self, content)
+				end
+			end
+			behind(function(shown, _look, clear)
+				local player = shown.player
+				local Backdrop = player.world.load("roblox/client/Backdrop")
+				local FloorBaker = player.world.load("roblox/client/render/FloorBaker")
+				local floors, bake = 0, FloorBaker.bake
+				FloorBaker.bake = function(...: any): (boolean, boolean)
+					local ok, lost = bake(...)
+					floors += if ok and not lost then 1 else 0
+					return ok, lost
+				end
+				local function frame(count: number)
+					for _ = 1, count do
+						local all = waits
+						waits = {}
+						goOn(all)
+						shown.frame(1)
+					end
+				end
+				shown.load()
+				frame(30)
+				for _, fired in by do
+					serving.fire(player, fired)
+					frame(1)
+				end
+				frame(200)
+				assert.truthy(#held > 0, "nothing reads a picture")
+				assert.equal({ clear(), floors }, { 0, 0 })
+				if comes then
+					local count = 0
+					repeat
+						local all = held
+						held = {}
+						goOn(all)
+						frame(1)
+						count += 1
+					until clear() > 0 or count == 200
+					assert.truthy(count < 200 and floors > 0, `{count} frames and {floors} floors`)
+				else
+					-- It has waited for some of them already.
+					Backdrop.PATIENCE = 6
+					frame(120)
+					assert.equal(clear(), 0)
+					frame(240)
+				end
+				frame(30)
+				assert.equal(clear(), 1)
+			end, nil, nil, own)
+		end
 	end,
 
 	["behind a page that covers it nothing is drawn or worked out, and it is back in one frame, as it was"] = function()

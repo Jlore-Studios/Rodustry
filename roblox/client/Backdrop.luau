@@ -16,7 +16,8 @@
 --                                             whether what is looked at was drawn, all of it (Stage.whole)
 --
 -- Where to look is the player's attribute RodustryLook: the name of a view, or "x,y,width,height" in tiles. The server sets it
--- (Server.look), or whatever script the place has for it. As it changes, the sheet comes over what was seen, and goes when the next is there.
+-- (Server.look), or whatever script the place has for it. As it changes, the sheet comes over what was seen, and goes when the next is there,
+-- with its floor.
 --
 -- How much of it is seen is the player's attribute RodustrySeen, which the server sets with it (Views.HOW). Behind a page that covers it, "none", nothing
 -- is drawn or worked out, and nothing of it is on the screen (Launcher), but it is all there and back in the frame in which that ends. Behind one
@@ -49,6 +50,9 @@ Backdrop.ORDER = -1
 -- How many of the game's frames go by before the sheet goes: as the world comes, for its ground, its units and what is on its belts
 -- come one after another, and as the camera went elsewhere in it.
 Backdrop.COMES, Backdrop.SETTLES = 60, 8
+-- For how many seconds after that it waits for a picture that isn't whole: the floor's sprites may have to be loaded, and without them it is black.
+-- Then a battle on black is better than none.
+Backdrop.PATIENCE = 20
 -- Seconds that the sheet takes to come, and to go.
 Backdrop.FADES = 0.35
 -- And between two pictures that are both there: a quarter of a second for both ways at 60 frames a second.
@@ -106,6 +110,8 @@ export type Backdrop = typeof(setmetatable(
 		-- What makes the next picture, and whether the sheet is over one that is there.
 		stage: Stage?,
 		dipped: boolean,
+		-- For how many seconds the sheet has waited for a picture to be whole (PATIENCE).
+		late: number,
 		-- Of which views the server knows that they are whole: the one that is looked at, and the next one.
 		toldLook: string?,
 		toldNext: string?,
@@ -162,6 +168,7 @@ function Backdrop.new(player: Player, views: string?, sheet: Frame, music: strin
 		dims = nil :: any,
 		stage = nil :: Stage?,
 		dipped = false,
+		late = 0,
 		toldLook = nil :: string?,
 		toldNext = nil :: string?,
 	}, Backdrop)
@@ -359,7 +366,15 @@ function Backdrop.update(self: Backdrop, seconds: number)
 			end
 		end
 	elseif self.waits > 0 then
-		self.waits -= 1
+		self.waits, self.late = self.waits - 1, 0
+	elseif
+		self.clear == 0
+		and not self.dipped
+		and self.stage ~= nil
+		and not self.stage:whole()
+		and self.late < Backdrop.PATIENCE
+	then
+		self.late += seconds
 	else
 		clears(self, math.min(self.clear + if self.dipped then seconds / Backdrop.DIPS else step, 1))
 	end
