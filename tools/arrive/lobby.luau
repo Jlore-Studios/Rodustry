@@ -21,7 +21,9 @@ local EACH = (tonumber(process.args[1]) or math.huge) / 1000
 loader.outside = clock.outside
 -- Lune's lets others run while it reads a file, and Roblox's require doesn't: so they are read first.
 local texts: { [string]: string } = {}
+local folders: { [string]: boolean } = {}
 local function gather(folder: string)
+	folders[folder] = true
 	for _, name in fs.readDir(folder) do
 		local path = `{folder}/{name}`
 		if fs.isDir(path) then
@@ -43,7 +45,18 @@ loader.fs = {
 	end,
 }
 -- Who watches gets the modules unfrozen, and Threads' rest is told below.
-local load = loader.new("none", function() end)
+-- The specs' Instances look for their children among the files, which on a disk takes longer than all else about a module.
+local files = table.clone(fs)
+function files.isFile(path: string): boolean
+	return texts[path] ~= nil or clock.outside(fs.isFile, path)
+end
+function files.isDir(path: string): boolean
+	return folders[path] == true or clock.outside(fs.isDir, path)
+end
+function files.readFile(path: string): string
+	return texts[path] or clock.outside(fs.readFile, path)
+end
+local load = loader.new("none", function() end, { ["@lune/fs"] = files })
 local host = load("tests/roblox/host")
 function host.run(path: string, source: string, environment: { [string]: any }): any
 	local names, values = {}, {}
