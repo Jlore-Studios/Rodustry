@@ -6,6 +6,7 @@ local assert = require("../assert")
 local Core = require("../../src/core/arc/Core") :: any
 local FileSystem = require("../../src/core/java/FileSystem") :: any
 local GameOverDialog = require("../../src/core/ui/dialogs/GameOverDialog")
+local HintsFragment = require("../../src/core/ui/fragments/HintsFragment") :: any
 local keep = require("../keep")
 local losing = require("./losing")
 local NextSector = require("../../src/view/NextSector")
@@ -16,12 +17,19 @@ local function box(): any
 	return Vars.ui.hudGroup:find(NextSector.NAME)
 end
 
-local function says(text: string): boolean
-	local found = false
+-- How often a text is in the box.
+local function count(text: string): number
+	local found = 0
 	box():forEach(function(element: any)
-		found = found or (element.getText ~= nil and string.find(tostring(element:getText()), text, 1, true) ~= nil)
+		if element.setWrap ~= nil and element.getText ~= nil then
+			found += #string.split(tostring(element:getText()), text) - 1
+		end
 	end)
 	return found
+end
+
+local function says(text: string): boolean
+	return count(text) > 0
 end
 
 local function call(): any
@@ -89,15 +97,48 @@ return keep({ Core, Vars, FileSystem }, {
 			-- It isn't open yet: the box says what for, and so does the map.
 			assert.equal(rawequal(NextSector.find(), forest), true)
 			assert.truthy(says(string.format(NextSector.NEXT, forest:name())))
-			assert.truthy(says("Research"))
-			-- It stays.
+			-- By name, though neither is in reach yet, and once each.
+			for _, name in { "junction", "router" } do
+				assert.equal(count(content:block(name).localizedName), 1)
+			end
+			assert.equal(says("???"), false)
+			-- It stays, and upstream's hint, which says the same, waits.
+			local hints = ui.hints
+			local launch = HintsFragment.DefaultHint.launch
+			hints:hide()
+			hints.hints:clear()
+			hints.hints:add(launch)
+			assert.truthy(launch:show() and not launch:complete())
 			shown.frame(600)
 			assert.truthy(box() ~= nil and box().visibleField ~= false)
+			assert.equal(hints.current == launch, false)
+
+			-- The tree opens at what leads to the first of them and can be had now, with what's to know of it.
+			local research = ui.research
+			box():find("research"):fireClick()
+			shown.frame(30)
+			local view = research.view
+			assert.equal(research:isShown(), true)
+			assert.equal(view.hoverNode.userObject.content.name, "conveyor")
+			assert.truthy(view.infoTable.parent ~= nil)
+			local info = view.infoTable
+			assert.truthy(info.x >= 0 and info:getRight() <= Core.graphics:getWidth(), "its details are in view")
+			research:hide()
+			shown.frame(40)
+			assert.truthy(box() ~= nil)
 			during("open")
 			assert.truthy(says(string.format(NextSector.NEXT, forest:name())))
-			assert.equal(says("Research"), false)
+			assert.equal({ says("Junction"), box():find("research") ~= nil }, { false, false })
 
-			box():find("world map"):fireClick()
+			-- Put away, it leaves the hint its place.
+			box():find("put away"):fireClick()
+			shown.frame(60)
+			assert.equal({ box() == nil, hints.current == launch }, { true, true })
+			NextSector.open()
+			shown.frame(10)
+			assert.equal(hints.current == launch, false)
+			assert.equal(box():find("planetmap"):getText(), Core.bundle:get("planetmap"))
+			box():find("planetmap"):fireClick()
 			shown.frame(10)
 			assert.equal({ planet:isShown(), box() ~= nil }, { true, false })
 			assert.equal(rawequal(planet.selected, forest), true)
