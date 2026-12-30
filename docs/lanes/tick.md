@@ -100,8 +100,9 @@ What is left in the longest piece: 6 ms for the head (the sector's info, the tec
 
 ## Next
 
-- The teams' statistics, which cost 0.3 ms where nobody has a unit.
-- The longest ticks of `serpulo`.
+- Saving a large world while it runs, in slices.
+- The first tick of a world with many belts.
+- What a large base's loop over its buildings costs for those that rest.
 
 ## Seen on the way
 
