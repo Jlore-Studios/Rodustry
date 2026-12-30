@@ -25,7 +25,13 @@ local function run(shown: clients.Shown, options: any, each: ((said: string) -> 
 		step(self, seconds, loaded)
 		clock += 0.005
 	end
-	local own, said = Core.app.step, ""
+	local own, said, burned = Core.app.step, "", 0
+	-- 20 ms, which go by the clock.
+	options.burns = function(seconds: number)
+		burned += seconds
+		clock += seconds
+	end
+	options.costs = options.costs or 0
 	options.pulse = options.pulse or function(): number
 		return 2
 	end
@@ -48,7 +54,7 @@ local function run(shown: clients.Shown, options: any, each: ((said: string) -> 
 	end
 	assert.equal(Core.app.step, own, "the client's step is its own again")
 	assert.equal(rawget(Vars.net.provider, "receive"), nil)
-	return it.result, States
+	return it.result, States, burned
 end
 
 -- How far some numbers went.
@@ -128,6 +134,84 @@ return keep({ Core, FileSystem, FloorRenderer, OwnedCampaign, Time, UI, Vars }, 
 		saw.over({ pan = 50, scale = 0.2 })
 		assert.equal(stands["round 1 of 1: research"], stands["round 0 of 1: research"], "from where it began")
 	end),
+	["what a frame costs beside so much work, and only in rounds of its own"] = ingame(function(shown: clients.Shown)
+		local result, States, burned =
+			run(shown, { groups = { "small" }, rounds = 2, seconds = 0.5, costs = 2, burn = 30 })
+		local row = result.rows[1]
+		assert.equal(#row.rounds, 2)
+		assert.near(row.rounds[2][2], 16.667, 0.01, "nothing is burned while it is timed")
+		assert.equal(#row.costs, 2)
+		for _, one in row.costs do
+			assert.near(one[1], 16.667, 0.01)
+			assert.equal(one[2], 2)
+		end
+		-- Each of the frames in those: of 46.7 ms.
+		assert.near(burned, 2 * States.BURNS * 30 / 46.667, 0.2)
+	end),
+	["a world being entered, with the frames that were late"] = ingame(function(shown: clients.Shown)
+		local late = false
+		local connect, leave = Vars.ui.join.connect, Vars.ui.paused.runExitSave
+		-- What the server and the menu do is another spec's.
+		Vars.ui.join.connect = function()
+			late = true
+			Vars.state:set((require("../../src/core/core/GameState") :: any).State.playing)
+		end
+		Vars.ui.paused.runExitSave = function()
+			Vars.state:set((require("../../src/core/core/GameState") :: any).State.menu)
+		end
+		local result = run(shown, { groups = { "entering" }, rounds = 1, seconds = 0.2, costs = 1 })
+		Vars.ui.join.connect, Vars.ui.paused.runExitSave = connect, leave
+		assert.equal(table.concat(result.failed, "\n"), "")
+		assert.truthy(late)
+		assert.equal(result.rows[1].state, "a world entered")
+		assert.equal(#result.rows[1].costs, 0, "none for what happens once")
+	end),
+	["what the server sets is there while it is played, and gone afterwards"] = ingame(function(shown: clients.Shown)
+		local asked = {}
+		local result = run(shown, {
+			groups = { "base", "fight" },
+			rounds = 1,
+			seconds = 0.2,
+			scene = function(name: string)
+				table.insert(asked, name)
+				if name == "fight" then
+					error("no room")
+				end
+			end,
+		})
+		assert.equal(table.concat(asked, " "), "base clear fight base clear fight")
+		assert.equal(result.rows[1].state, "a base of 2,000")
+		assert.equal(result.rows[2].state, "flying over a base")
+		assert.equal(#result.failed, 2)
+		assert.truthy(string.find(result.failed[1], `fight, round 0: the server's "fight"`, 1, true), result.failed[1])
+	end),
+	["the place without the game"] = function()
+		local world = (require("./host") :: any).new()
+		world.services.Players = {}
+		local States = beside(world)
+		States.ARRIVES, States.PULSES = 0.1, 2
+		local clock = 0
+		local row = States.empty({
+			pulse = function(): number
+				return 2
+			end,
+			rounds = 3,
+			seconds = 0.5,
+			costs = 2,
+			burns = function(seconds: number)
+				clock += seconds
+			end,
+			clock = function(): number
+				return clock
+			end,
+		}, function()
+			clock += 0.01
+		end)
+		assert.equal({ row.state, #row.rounds, #row.costs }, { "empty", 3, 2 } :: { any })
+		assert.near(row.rounds[1][2], 10, 1e-6)
+		assert.near(row.costs[2][1], 10, 1e-6)
+		assert.equal(row.rounds[1][7], 4)
+	end,
 	["a flag is on in every other pair of rounds, and as it was afterwards"] = ingame(function(shown: clients.Shown)
 		local before, order = FloorRenderer.jumps, ""
 		local result, States = run(shown, {

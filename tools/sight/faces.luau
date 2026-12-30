@@ -45,6 +45,8 @@ local PROPERTIES = {
 	"ImageTransparency",
 	"ImageRectOffset",
 	"ImageRectSize",
+	"SliceCenter",
+	"SliceScale",
 	"BackgroundColor3",
 	"BackgroundTransparency",
 }

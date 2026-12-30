@@ -151,6 +151,12 @@ local function clear(target: Target, color: any)
 	end
 end
 
+-- Whether a mask's image stays in the next frame whatever is drawn into its buffer (Mask.every), which then needn't be drawn.
+function Images.stands(self: Images, frameBuffer: any): boolean
+	local target = self.targets[frameBuffer:getTexture()]
+	return target ~= nil and target.mask ~= nil and self.frame + 1 - target.drawn < target.mask.every
+end
+
 function Images.begin(self: Images, frameBuffer: any, color: any?, projection: { number }?): "draw" | "screen" | "skip"
 	local width, height = frameBuffer:getWidth(), frameBuffer:getHeight()
 	local screenWidth, screenHeight = self.screen()

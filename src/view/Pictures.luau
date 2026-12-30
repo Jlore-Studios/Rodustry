@@ -119,6 +119,8 @@ type Crowd = {
 	seen: number,
 	-- Whether each gives light.
 	lit: boolean,
+	-- The team that looks on, if fog may hide them from it.
+	viewer: any,
 	-- The unit that is pointed at.
 	selected: any,
 	player: any,
@@ -870,6 +872,7 @@ local function newCrowd(kind: any, team: any): Crowd
 		whole = nil,
 		seen = 0,
 		lit = false,
+		viewer = nil,
 		selected = nil,
 		player = nil,
 		left = 0,
@@ -901,7 +904,6 @@ local function look(self: Pictures, crowd: Crowd, unit: any)
 		or not known.plain
 		or self.atlas ~= Core.atlas
 		or self.scale ~= Draw.sclField
-		or (rules.fog and team ~= player.team)
 		or not kind.healFlash
 		or kind.sway ~= UnitType.sway
 		or kind.bodyLayer ~= UnitType.bodyLayer
@@ -943,6 +945,7 @@ local function look(self: Pictures, crowd: Crowd, unit: any)
 	local overlays = if renderer ~= nil then renderer.overlays else nil
 	crowd.selected = if overlays ~= nil and overlays.unitFade > 0.001 then overlays.lastSelect else nil
 	crowd.player = player
+	crowd.viewer = if rules.fog and team ~= player.team then player.team else nil
 	crowd.lit = rules.lighting and rules.unitLight and kind.lightRadius > 0
 	Core.camera:bounds(view)
 	crowd.left, crowd.bottom = view.x - far, view.y - far
@@ -976,6 +979,15 @@ function Pictures.join(self: Pictures, list: any, unit: any): boolean
 	end
 	local its = crowd :: Crowd
 	local x, y, flies = unit.x, unit.y, its.flies
+	if
+		its.viewer ~= nil
+		and (its.lit or (x >= its.left and x <= its.right and y >= its.bottom and y <= its.top))
+		and rawget(unit, "draw") == nil
+		and unit:inFogTo(its.viewer)
+	then
+		-- UnitType.draw leaves out all of it, its light too.
+		return true
+	end
 	if flies and x >= its.left and x <= its.right and y >= its.bottom and y <= its.top then
 		its.seen += 1
 		self.soaring += 1
@@ -1449,6 +1461,7 @@ function Pictures.spread(self: Pictures, list: any)
 		end
 		-- Nobody joins what is drawn.
 		crowd.able, crowd.selected, crowd.player, crowd.tiles, crowd.whole = false, nil, nil, nil, nil
+		crowd.viewer = nil
 	end
 	table.clear(gathered)
 	list:z(z)

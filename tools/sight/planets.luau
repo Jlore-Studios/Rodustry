@@ -18,6 +18,7 @@ local Core = require("../../src/core/arc/Core") :: any
 local DrawList = require("../../src/view/DrawList") :: any
 local HostFonts = require("../../src/view/HostFonts") :: any
 local Items = require("../../src/core/content/Items") :: any
+local PlanetRenderer = require("../../src/core/graphics/g3d/PlanetRenderer") :: any
 local Planets = require("../../src/core/content/Planets") :: any
 local SectorPresets = require("../../src/core/content/SectorPresets") :: any
 local Time = require("../../src/core/arc/util/Time") :: any
@@ -193,8 +194,8 @@ local function giveColors()
 	end
 end
 
--- The draw list of the planets alone, on a screen of the pictures' size.
-local function record(width: number, height: number): any
+-- The draw list of the planets alone, on a screen of the pictures' size. marks: whether what lies on them comes by name, as in the game.
+local function record(width: number, height: number, marks: boolean): any
 	local list, before, graphics = DrawList.new(), Core.batch, Core.graphics
 	Core.batch = list
 	Core.graphics = setmetatable({
@@ -206,7 +207,9 @@ local function record(width: number, height: number): any
 		end,
 	}, { __index = graphics })
 	list:begin()
+	PlanetRenderer.marks = marks
 	Vars.ui.planet.planets:render(Vars.ui.planet.state)
+	PlanetRenderer.marks = false
 	list:finish()
 	Core.batch, Core.graphics = before, graphics
 	return list
@@ -310,10 +313,11 @@ function Globes.open(it: any, width: number, height: number): Globes
 		names = names,
 		look = function(name: string, air: boolean?): Look
 			set(all[name], air == true)
-			local list = record(width, height)
-			local kept = picture(shows.target(list))
+			PlanetRenderer.marks = true
+			local kept = picture(shows.target(record(width, height, true)))
+			PlanetRenderer.marks = false
 			local target = space.target(width, height)
-			space.draw(target, list, { lies = true })
+			space.draw(target, record(width, height, false), { lies = true })
 			local plain = picture(target)
 			local patches = compare.patches(
 				{ things = {}, picture = kept },

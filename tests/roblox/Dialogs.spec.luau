@@ -13,6 +13,7 @@ local Fx = require("../../src/core/content/Fx") :: any
 local Groups = require("../../src/core/gen/Groups") :: any
 local Group = require("../../src/core/arc/scene/Group") :: any
 local Image = require("../../src/core/arc/scene/ui/Image") :: any
+local guis = require("./guis") :: any
 local ingame = require("./ingame")
 local keep = require("../keep")
 local Obj = require("../../src/core/java/Obj")
@@ -87,12 +88,13 @@ return keep({ Core, FarUnits, FileSystem, Renderer, Time, UI, Vars }, {
 			assert.equal(math.max(table.unpack(waits)), 1)
 			Vars.ui.paused:hide()
 			shown.frame(30)
-			-- Nothing of the world is seen through this one.
+			-- Nothing of the world is seen through this one, so there is no picture of it.
 			local dark = BaseDialog.new("dark", Styles.fullDialog)
 			dark:show()
 			shown.frame(30)
-			assert.equal(draws(60), 2)
+			assert.equal(draws(60), 0)
 			dark:hide()
+			assert.equal(draws(1), 1, "dark goes")
 			-- Every ten seconds the floor is looked through again, for which the world is drawn in four frames in a row. That is over by then.
 			shown.frame(80)
 			assert.equal(draws(64), 32)
@@ -148,6 +150,77 @@ return keep({ Core, FarUnits, FileSystem, Renderer, Time, UI, Vars }, {
 			shown.frame(1)
 			assert.truthy(effects > 0 and looks == 1, `{effects} {looks}`)
 			Fx.coreBurn.render, rig.look = render, look
+		end
+	),
+
+	["under a dialog of full black no sprite is in the camera's view, the game goes on, and all is back in one frame"] = ingame(
+		function(shown: clients.Shown)
+			local world = shown.player.world
+			local camera = shown.player.camera
+			local seen: { any } = {}
+			local WorldView = world.load("roblox/client/render/WorldView")
+			local show = WorldView.show
+			local pictures_ = 0
+			WorldView.show = function(self: any, ...: any): any
+				pictures_ += 1
+				seen[1] = self
+				return show(self, ...)
+			end
+			shown.frame(4)
+			local backend = seen[1].backend
+			-- How many parts the camera has in its view, which looks straight down.
+			local function inView(): number
+				local count = 0
+				local at = camera.CFrame.Position
+				local tall = math.tan(math.rad(camera.FieldOfView) / 2)
+				local wide = tall * camera.ViewportSize.X / camera.ViewportSize.Y
+				for _, part in backend.folder:GetChildren() do
+					local x, y, z = part.CFrame.X, part.CFrame.Y, part.CFrame.Z
+					local down = at.Y - y
+					if down > 0 and math.abs(x - at.X) <= wide * down and math.abs(z - at.Z) <= tall * down then
+						count += 1
+					end
+				end
+				return count
+			end
+			-- What waits to be another sprite isn't.
+			local all, stands = #backend.folder:GetChildren(), inView()
+			assert.truthy(stands > 0 and all - stands >= 50, `{stands} of {all}`)
+
+			local dark, over = BaseDialog.new("dark", Styles.fullDialog), BaseDialog.new("over")
+			local before = camera.CFrame
+			dark:show()
+			shown.frame(30)
+			assert.equal({ inView(), backend.seen } :: any, { 0, false } :: any)
+			-- Another one lies over it, and the game goes on, with a picture's turn twice a second for what waits for one.
+			over:show()
+			local tick, clock, sounds = Vars.state.tick, Time.time, 0
+			local update = Vars.control.sound.update
+			Vars.control.sound.update = function(self: any)
+				sounds += 1
+				update(self)
+			end
+			pictures_ = 0
+			local near, turns = FarUnits.update, 0
+			FarUnits.update = function(draws: boolean, rests: boolean?, drawsNext: boolean?)
+				turns += if drawsNext then 1 else 0
+				near(draws, rests, drawsNext)
+			end
+			shown.frame(60)
+			assert.equal({ pictures_, inView(), sounds, turns }, { 0, 0, 60, 2 })
+			assert.near(Vars.state.tick - tick, 60, 0.1)
+			assert.near(Time.time - clock, 60, 0.1)
+			over:hide()
+			shown.frame(20)
+			assert.equal({ pictures_, inView() }, { 0, 0 })
+			dark:hide()
+			shown.frame(1)
+			assert.equal({ pictures_, backend.seen } :: any, { 1, true } :: any)
+			assert.truthy(inView() >= stands * 0.9, `{inView()} of {stands}`)
+			assert.near(camera.CFrame.Position.Y, before.Position.Y, 1e-3)
+			-- The black under all is under all again.
+			assert.truthy(before.Position.Y > 0)
+			Vars.control.sound.update, FarUnits.update, WorldView.show = update, near, show
 		end
 	),
 
@@ -296,6 +369,151 @@ return keep({ Core, FarUnits, FileSystem, Renderer, Time, UI, Vars }, {
 		shown.frame(1)
 		assert.equal(drawn, 1)
 	end),
+
+	["the tree of the research moves as one, and looks as if each of its nodes had moved"] = ingame(
+		function(shown: clients.Shown)
+			local Panes = require("../../src/view/Panes") :: any
+			local width, height = Core.graphics:getWidth(), Core.graphics:getHeight()
+			-- What is seen, with where that is on the whole, and what lies in the frame that moves, by itself.
+			local function look(): ({ string }, { string }, any)
+				local lines, within, moves = {}, {}, nil :: any
+				-- The small map's units have a frame of their own too.
+				local pane = Core.scene.panes:find(Vars.ui.research)
+				local own = if pane ~= nil and pane.view ~= nil then pane.view.backend.gui else nil
+				local function gather(parent: any, x: number, y: number, depth: number, moved: boolean)
+					for _, object in parent:GetChildren() do
+						if not object.Visible then
+							continue
+						end
+						local at = object.Position
+						if object.Name == "Layer" then
+							local moving = depth > 0 and parent.gui == own
+							moves = if moving then object else moves
+							gather(object, x + at.X.Offset, y + at.Y.Offset, depth + 1, moving)
+							continue
+						end
+						local left, top, size = x + at.X.Offset, height + y + at.Y.Offset, object.Size
+						-- Lune has no value for a property that wasn't set.
+						local _, text = pcall(function(): any
+							return if object.ClassName == "TextLabel" then object.Text else object.Image
+						end)
+						text = if type(text) == "string" then text else ""
+						if moved then
+							table.insert(within, `{object.Position} {size} {text}`)
+						end
+						if
+							left < width
+							and top < height
+							and left + size.X.Offset > 0
+							and top + size.Y.Offset > 0
+							and at.Y.Scale == 1
+						then
+							table.insert(lines, `{object.ClassName} {left} {top} {size} {text}`)
+						end
+					end
+				end
+				gather(guis.of(shown.player.parent), 0, 0, 0, false)
+				table.sort(lines)
+				return lines, within, moves
+			end
+			local dialog = Vars.ui.research
+			local view = dialog.view
+			local root = dialog.root.node
+			root:each(function(node: any)
+				node.content:unlock()
+			end)
+			dialog:show()
+			-- What tells of the unlocked is gone by then. What the chat says of the mode would go between two of the looks.
+			shown.frame(400)
+			Vars.ui.chatfrag:clearMessages()
+			-- What is behind the dialog is drawn twice a second.
+			shown.frame(40)
+			-- The same twice: as one, and each node by itself.
+			local function both(name: string)
+				shown.frame(4)
+				local one, within = look()
+				assert.truthy(#within > 20, `{name}: {#within} of the tree`)
+				Panes.SLIDES = false
+				Core.scene.panes:forget()
+				shown.frame(4)
+				local apart, none = look()
+				Panes.SLIDES = true
+				Core.scene.panes:forget()
+				shown.frame(4)
+				assert.equal(#none, 0)
+				assert.equal(pictures.differs(one, apart), {}, name)
+			end
+			both("at first")
+			local _, before, moves = look()
+			local x = moves.Position.X.Offset
+			view.panX += 40
+			view.panY += 24
+			shown.frame(4)
+			-- More of it is there from the first time on.
+			_, before, moves = look()
+			assert.equal(moves.Position.X.Offset, x + 40)
+			for _ = 1, 10 do
+				view.panX += 6
+				view.panY -= 4
+				shown.frame(1)
+			end
+			shown.frame(3)
+			local _, after, moved = look()
+			assert.equal(moved.Position.X.Offset, x + 100)
+			assert.equal(after, before)
+			both("a little way")
+			view.panX -= 700
+			view.panY += 300
+			both("far")
+			view:setScale(0.5)
+			both("small")
+			view.panX += 200
+			both("small and moved")
+			-- However small it is, only the frame moves, and there is no more in it than twice what is seen of it.
+			for _, scale in { 1, 0.7, 0.45 } do
+				view.panX, view.panY = 0, 0
+				view:setScale(scale)
+				both(`at {scale}`)
+				view.panX += 1
+				shown.frame(4)
+				local _, stood, at = look()
+				local from = at.Position.X.Offset
+				for _ = 1, 10 do
+					view.panX += 6 / scale
+					shown.frame(1)
+				end
+				shown.frame(3)
+				local seen, dragged, now = look()
+				assert.near(now.Position.X.Offset - from, 60, 1)
+				assert.equal(dragged, stood, `at {scale}`)
+				assert.truthy(#dragged < 2 * #seen, `at {scale}: {#dragged} for {#seen}`)
+			end
+			view:setScale(1)
+			for _, button in view.children do
+				view.hoverNode = if button.userObject == root then button else view.hoverNode
+			end
+			view:rebuild()
+			view.panX, view.panY = 0, -100
+			both("with details")
+			-- What lies over the tree in the dialog lies over the frame.
+			_, _, moves = look()
+			local over = 0
+			for _, object in moves.Parent:GetChildren() do
+				if object.ClassName == "TextLabel" and object.Visible then
+					over += 1
+					assert.truthy(object.ZIndex > moves.ZIndex)
+				end
+			end
+			assert.truthy(over > 10, "the buttons' texts")
+			dialog:hide()
+			shown.frame(30)
+			-- Its layer may be another dialog's now.
+			Vars.ui.settings:show()
+			shown.frame(30)
+			local _, left = look()
+			assert.equal(#left, 0)
+		end
+	),
 
 	["the database shows the same with all of its icons acted and drawn"] = ingame(function(shown: clients.Shown)
 		local database = Vars.ui.database

@@ -9,6 +9,7 @@
 --     sprite has one of its own over it, in that color.
 --   - Of the shaders for single sprites, only the ones for units and blocks being made show, as an average of what they
 --     do (shaded). They need the white images too.
+--   - The nine quads of a nine patch are one sprite where the backend has those (sliced).
 --   - Additive blending draws as normal blending.
 --   - A quad's four colors become their average, but quads that make a disc, one color in the middle and another at the
 --     edge (Fill.light), are one (discs), and on the screen a rectangle's color runs from one side to the other where
@@ -453,6 +454,9 @@ export type SpriteFrame = typeof(setmetatable(
 		pages: { [any]: number },
 		-- The pools of each fluid's images (follow).
 		fluids: { [string]: { [number]: Pool } },
+		-- The pool of each nine patch's texture (sliced), and whether they are used in this frame.
+		slicePools: { [any]: Pool },
+		slices: boolean,
 		pageCount: number,
 		options: Options,
 		boards: Boards?,
@@ -630,6 +634,8 @@ function SpriteFrame.new(backend: Backend.Backend, options: Options?): SpriteFra
 		find = given.find,
 		pages = {},
 		fluids = {},
+		slicePools = {},
+		slices = false,
 		pageCount = 0,
 		options = given,
 		shown = (setmetatable({}, { __mode = "k" }) :: any) :: { [any]: { [number]: Shown } },
@@ -3296,6 +3302,7 @@ type Run = (
 	pixels: number
 ) -> ()
 local run: Run
+local sliced: (any, any, number, (number, number, number, number) -> boolean) -> boolean
 
 -- Has a picture's items be one in the backend: a box around them all, whose middle moves. False if one of them can't be in one.
 local function groupShot(self: SpriteFrame, shot: Shot): boolean
@@ -4027,7 +4034,9 @@ function run(self: SpriteFrame, list: any, left: number, bottom: number, right: 
 			local count = if discs ~= nil and readu32(data, at + 20) ~= readu32(data, at + 40)
 				then discAt(list, i)
 				else 0
-			if count == 0 or not disc(self, discs :: Discs, list, i, count) then
+			if count == 0 and self.slices and sliced(self, list, i, outside) then
+				self.past = i + 9
+			elseif count == 0 or not disc(self, discs :: Discs, list, i, count) then
 				self:quad(list, i, outside)
 			end
 		else
@@ -4061,6 +4070,7 @@ function SpriteFrame.draw(
 	end
 	self.runLayer = nil
 	self.mode, self.fade, self.edge, self.past = "screen", 1, 0, 0
+	self.slices = SpriteFrame.SLICES and self.backend.slices == true
 	table.clear(self.modes)
 	self.masked, self.before = false, nil
 	local port = self.viewport
@@ -4315,6 +4325,163 @@ local function ramp(
 	part[1], part[2], part[3], part[4] = color2, alpha2 * self.fade, 0, 0
 	local level = levelsFor(self):place(newX, newY, newWidth, newHeight, rotation)
 	show(self, pool, newX, newY, level, rotation, newWidth, newHeight, false, false, color, alpha * self.fade)
+	return true
+end
+
+-- Whether what nine quads of a nine patch show is one sprite (sliced), for a comparison.
+SpriteFrame.SLICES = true
+-- How far the edges of its pieces may be from each other, in the list's units, and by what share its corners may be of another scale.
+local MEETS, EVEN = 1 / 64, 1 / 100
+
+-- Shows the nine quads of a nine patch (NinePatch.draw), from the ith command on, as one sprite: false if they aren't, or one can't show them, as at a
+-- scissor's edge or where it is smaller than its corners. They come row by row from the bottom left.
+function sliced(self: SpriteFrame, list: any, i: number, outside: (number, number, number, number) -> boolean): boolean
+	if i + 8 >= list.count or self.into ~= nil or self.standing ~= nil or self.edge > 0 or list.looked then
+		return false
+	end
+	local data, order, sources = list.data, list.order, list.sources
+	local first = order[i + 1]
+	local texture = sources[first + 1]
+	if texture == nil or sources[order[i + 9] + 1] ~= texture or texture.object ~= nil then
+		return false
+	end
+	local at, last = first * STRIDE, order[i + 9] * STRIDE
+	-- Characters are quads too: the second of those doesn't begin where the first ends.
+	if readf32(data, order[i + 2] * STRIDE + 12) ~= readf32(data, at + 52) then
+		return false
+	end
+	local left, bottom, u, v =
+		readf32(data, at + 12), readf32(data, at + 16), readf32(data, at + 24), readf32(data, at + 28)
+	local innerLeft, innerBottom = readf32(data, at + 52), readf32(data, at + 56)
+	local innerU, innerV = readf32(data, at + 64), readf32(data, at + 68)
+	local innerRight, innerTop = readf32(data, last + 12), readf32(data, last + 16)
+	local innerU2, innerV2 = readf32(data, last + 24), readf32(data, last + 28)
+	local right, top, u2, v2 =
+		readf32(data, last + 52), readf32(data, last + 56), readf32(data, last + 64), readf32(data, last + 68)
+	if
+		not (left < innerLeft and innerLeft < innerRight and innerRight < right)
+		or not (bottom < innerBottom and innerBottom < innerTop and innerTop < top)
+		or not (u < innerU and innerU < innerU2 and innerU2 < u2 and v > innerV and innerV > innerV2 and innerV2 > v2)
+	then
+		return false
+	end
+	local wide, high = texture.width, texture.height
+	-- How large a pixel of the image is on each side.
+	local scale = (innerLeft - left) / ((innerU - u) * wide)
+	for _, other in
+		{
+			(right - innerRight) / ((u2 - innerU2) * wide),
+			(innerBottom - bottom) / ((v - innerV) * high),
+			(top - innerTop) / ((innerV2 - v2) * high),
+		}
+	do
+		if math.abs(other - scale) > scale * EVEN then
+			return false
+		end
+	end
+	local color = readu32(data, at + 20)
+	local texelU, texelV = 1 / wide, 1 / high
+	for n = 0, 8 do
+		local r = order[i + n + 1]
+		local one = r * STRIDE
+		if
+			readu8(data, one) ~= list.QUAD
+			or sources[r + 1] ~= texture
+			or readu32(data, one + 8) ~= readu32(data, at + 8)
+		then
+			return false
+		end
+		local column, row = n % 3, n // 3
+		local x1 = if column == 0 then left elseif column == 1 then innerLeft else innerRight
+		local x2 = if column == 0 then innerLeft elseif column == 1 then innerRight else right
+		local y1 = if row == 0 then bottom elseif row == 1 then innerBottom else innerTop
+		local y2 = if row == 0 then innerBottom elseif row == 1 then innerTop else top
+		local s1 = if column == 0 then u elseif column == 1 then innerU else innerU2
+		local s2 = if column == 0 then innerU elseif column == 1 then innerU2 else u2
+		local t1 = if row == 0 then v elseif row == 1 then innerV else innerV2
+		local t2 = if row == 0 then innerV elseif row == 1 then innerV2 else v2
+		for corner = 0, 3 do
+			local from = one + 12 + corner * 20
+			local x, y = if corner < 2 then x1 else x2, if corner == 0 or corner == 3 then y1 else y2
+			local s, t = if corner < 2 then s1 else s2, if corner == 0 or corner == 3 then t1 else t2
+			if
+				math.abs(readf32(data, from) - x) > MEETS
+				or math.abs(readf32(data, from + 4) - y) > MEETS
+				or readu32(data, from + 8) ~= color
+				or math.abs(readf32(data, from + 12) - s) > texelU
+				or math.abs(readf32(data, from + 16) - t) > texelV
+			then
+				return false
+			end
+		end
+	end
+
+	local m = self.transform
+	if m ~= nil then
+		if m[2] ~= 0 or m[4] ~= 0 or m[1] <= 0 or math.abs(m[1] - m[5]) > m[1] * EVEN then
+			return false
+		end
+		left, right, bottom, top = m[1] * left + m[7], m[1] * right + m[7], m[5] * bottom + m[8], m[5] * top + m[8]
+		scale *= m[1]
+	end
+	local width, height = right - left, top - bottom
+	if (width + height) * 0 ~= 0 then
+		return false
+	end
+	-- Roblox makes corners that don't fit smaller, and upstream has them over each other.
+	local rest, rest2 = 1 - (innerU2 - innerU) / (u2 - u), 1 - (innerV - innerV2) / (v - v2)
+	if width < rest * (u2 - u) * wide * scale or height < rest2 * (v - v2) * high * scale then
+		return false
+	end
+	local x, y = left + width / 2, bottom + height / 2
+	if outside(x, y, width, height) then
+		return true
+	end
+	if self.scissored then
+		local clip = self.clip
+		if right <= clip[1] or left >= clip[3] or top <= clip[2] or bottom >= clip[4] then
+			return true
+		elseif left < clip[1] or right > clip[3] or bottom < clip[2] or top > clip[4] then
+			return false
+		end
+	end
+
+	local pool = self.slicePools[texture]
+	if pool == nil then
+		if repeated(texture, u, v2, u2, v) or shownOf(self, texture, u, v2, u2, v).grown then
+			return false
+		end
+		-- An icon on a font's page is another image's.
+		if self.find ~= nil then
+			local code, region = self.find(texture, u, v2, u2, v)
+			if code ~= nil or region ~= nil then
+				return false
+			end
+		end
+		local name = nameOf(texture)
+		pool = poolOf(self, `{name}\0slice`, "image", name, u, v2, u2, v)
+		local look = pool.look
+		look.cells = true
+		look.slice = { innerU - u, innerV2 - v2, u2 - innerU2, v - innerV }
+		self.slicePools[texture] = pool
+	end
+	if pool.look.u ~= u or pool.look.v ~= v2 or pool.look.u2 ~= u2 or pool.look.v2 ~= v then
+		return false
+	end
+	local mix, tinted, alpha =
+		readu32(data, at + 8), bit32.band(color, 0xffffff), bit32.rshift(color, 24) * (255 / 254) / 255
+	if bit32.rshift(mix, 24) ~= 0 then
+		tinted, alpha = tint(list, color, mix)
+	end
+	alpha = math.min(1, alpha) * self.fade
+	if alpha <= 0 then
+		return true
+	end
+	local cut, part = self.cut, self.part
+	cut[1], cut[2], cut[3], cut[4] = 0, 0, 0, 0
+	part[1], part[2], part[3], part[4] = scale * wide, 0, 0, 0
+	local level = levelsFor(self):put(x, y, width / 2, height / 2)
+	show(self, pool, x, y, level, 0, width, height, false, false, tinted, alpha)
 	return true
 end
 
@@ -4765,6 +4932,7 @@ function SpriteFrame.destroy(self: SpriteFrame, spares: boolean?)
 	table.clear(self.pools)
 	table.clear(self.order)
 	table.clear(self.fluids)
+	table.clear(self.slicePools)
 	table.clear(self.shown)
 	table.clear(self.quick)
 	table.clear(self.parts)

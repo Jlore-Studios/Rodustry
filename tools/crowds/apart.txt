@@ -2,15 +2,43 @@
 -- the beginning (the sheets are painted before anything is measured), and LATE=0 none of it.
 -- `STANDS=1 LATE=1 UNITS=300 ROOM=10 FRAME=1 FPS=20 MODE=crowd WINDOW=911x416 sh tools/play/run.sh tools/crowds/apart.txt` says whose the sprites are
 -- that stand (tools/frame/stands.luau); without STANDS, what the frames took by stage. DRAWN is for how many ticks it is drawn before (400), and SCENE
--- another scene.
+-- another scene. SKY=night has it at night with LAMPS lamps (100) in view, SKY=fog in the fog of war, and any other SKY in that weather (rain,
+-- snowing, sandstorm, sporestorm).
 local Load, Wholes, Rough = load("src/view/Load"), load("src/view/Wholes"), load("src/view/Rough")
 if env.LATE == "1" then
 	Load.forced, Wholes.always, Wholes.STEP = 1, true, 1
+	-- As Stage.between has it for a client that is late (Stage.MARKS_LATE). It isn't asked here, where a frame is never cut in slices.
+	load("src/core/graphics/OverlayRenderer").apart = tonumber(env.MARKS or "4")
 elseif env.LATE == "0" then
 	Load.forced, Wholes.on = 0, false
 end
+if env.BOLTS == "0" then
+	load("src/view/Bolts").on = false
+end
 env.QUIET, env.CROWD_FRAMES = "1", "1"
 include(env.SCENE or "tools/crowds/client.txt")
+local sky = env.SKY
+if sky == "night" then
+	server([[Vars.state.rules.lighting = true Vars.state.rules.ambientLight.a = 0.75 Call.setRules(Vars.state.rules)]])
+	local x, y = Core.camera.position.x // 8, Core.camera.position.y // 8
+	server(`local lamp, left = Vars.content:block("illuminator"), {env.LAMPS or "100"} local X, Y = {x}, {y} ` .. [[
+		for far = 0, 40 do
+			for dx = -far, far do
+				for dy = -far, far do
+					local tile = Vars.world:tile(X + dx, Y + dy)
+					if left > 0 and math.max(math.abs(dx), math.abs(dy)) == far and dx % 5 == 0 and dy % 4 == 0 and tile ~= nil and tile.build == nil then
+						tile:setNet(lamp, Vars.state.rules.defaultTeam, 0)
+						left -= 1
+					end
+				end
+			end
+		end
+	]])
+elseif sky == "fog" then
+	server([[Vars.state.rules.fog = true Vars.state.rules.staticFog = true Call.setRules(Vars.state.rules)]])
+elseif sky ~= nil then
+	server(`Vars.content:getByName(module("ctype/ContentType").weather, "{sky}"):create(1, 100000)`)
+end
 play(tonumber(env.DRAWN or "400"))
 local camera = Core.camera
 local seen = 0

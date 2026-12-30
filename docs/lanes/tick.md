@@ -39,7 +39,36 @@ Where a tick goes: in 100 of it, the five largest parts, by the sampler (`sh ben
 
 The longest ticks of `hex` (`lune run bench/longest hex`): every 20th, in which all turrets look for a target at once, since the bench places them in one tick; ticks in which many lancers' lasers begin; and the first.
 
+Those of `serpulo`: the first, in which 2,400 items go onto belts, and those in which many units ask for a way at once (`ControlPathfinder.clusterAstar`, some 15 to 20 ms). How much of a search
+an update does is counted in steps, so that a world is the same on every machine. Fewer in one would change every world.
+
+A large base, sector 27 of `tools/bases`, 14,833 buildings with an update, after 200 ticks, is some 30 to 44 ms a tick. In 100 of it: the updates that buildings have of their own 24, the loop over them 13, `LiquidFlow.pour` 12, power 7,
+unloaders 6, units 5. The loop looks at all of them, 11,400 of which rest, and visits 3,465. A shorter way through it for the 2,227 that only pour liquid was 1 in 100, which is less than two runs differ, so it isn't in.
+
 ## Done
+
+### A world behind a menu begins in pieces (`lane/fast-tick-04-lobby`)
+
+A lobby's scripts answer players while the game's server starts beside them, at the first look of the first player.
+
+- **The modules one after another** (`roblox/server/Ahead`, `Modules`), as the client has it: `Ahead.load()` before the server is required. By messages it does so by itself, for a `backdrop`. The code is
+  the client's, now in `roblox/shared/Ahead`. `lune run tools/arrive/modules server` writes the list.
+- **A rest every 15 ms** (`Pauses.BESIDE`) while a backdrop is made, where any other world has 100 ms (`Pauses.SECONDS`), and before what is long once a quarter of that is over (`Threads.rest(true)`).
+- **More places to rest** in `Show`: before each block that it puts there, and between the parts of its start.
+
+`lune run tools/arrive/lobby`, interpreted, five runs each, in turns, ms. A piece is what runs between two of Roblox's frames:
+
+| | pieces | the longest, middle (least to most) | the second longest | all of it |
+|---|---|---|---|---|
+| before | 10 to 12 | 255 (241 to 390) | 236 (191 to 250) | 1,318 (1,293 to 1,643) |
+| after | 87 to 93 | 43 (42 to 68) | 28 (27 to 35) | 1,419 (1,408 to 1,550) |
+
+The longest that is left is the blocks' data, which is one module: with `lane/fast-start-02-change`, which splits it, the longest was 22 ms. Every rest gives Roblox a frame, so with 90 of them the start takes some 1.5 s of frames besides.
+
+### The teams' statistics (`lane/fast-tick-05-teams`)
+
+`Teams.updateTeamStats` made the data of all 256 teams and went over them two or three times in each tick. Now it goes over those that anybody ever asked for: of 256, 2 in `tower40` and `fight`, 3 in `factory`, 19 in `hex`. The block indexer made the others' as a world
+loads, and no longer does. Interpreted, by `bench/pair`, three pairs each: `tower40` and `factory` take 6 to 9 in 100 less. One pair each: `fight` 4, `hex` 2. Sector 27 is the same within what two runs differ.
 
 ### Only the battles of the show that somebody looks at go on (`lane/fast-tick-01-show`)
 
@@ -62,13 +91,17 @@ A second of the show, counted, 20 seconds in. The counts are the same on every r
 
 With all four watched the longest update is longer, since it has two ticks to do.
 
+A battle is seen from within 4 tiles of its open ground (`seenFrom`). A client that looks at the rock in the middle, `128,92,8,4`, sees none: an update takes
+0.24 ms (the middle of 200) where it took 10.2, with 0 units for 57 and 0 buildings gone over for 841. Once the server has been told of anybody's look, those
+who have none count for no battle: with only them there, all rest.
+
 What it costs in looks: a screen that is much higher than it is wide sees some of the neighbor's ground, where all may stand still.
 
 ## Next
 
 - Saving a large world while it runs, in slices.
-- The teams' statistics, which cost 0.3 ms where nobody has a unit.
-- The longest ticks of `serpulo`.
+- The first tick of a world with many belts.
+- What a large base's loop over its buildings costs for those that rest.
 
 ## Seen on the way
 

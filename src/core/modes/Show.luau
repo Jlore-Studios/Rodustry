@@ -310,6 +310,8 @@ function Show.furnish(self: Show)
 			end)
 		end
 		for _, kept in stage.kept do
+			-- The first one of a kind takes longest, and there are hundreds of blocks.
+			Threads.rest()
 			place(kept)
 		end
 	end
@@ -371,9 +373,12 @@ function Show.start(self: Show, seed: number?)
 		self:generate(tiles)
 	end)
 	self:furnish()
+	Threads.rest()
 	self.logic:play()
+	Threads.rest()
 	-- Every core has the rules' first items by now, and nothing else.
 	self:fill()
+	Threads.rest()
 	self:man(true)
 	self.running = true
 	Events.fire(ModeEvents.RoundStartEvent.new(Show.name, seed or 1))
@@ -536,7 +541,8 @@ end
 
 --#region who looks, and what rests
 
--- Says where in the world somebody looks: views, or places of their own, in tiles. Nil if it isn't known. Not while the game is in an update.
+-- Says where in the world somebody looks: views, or places of their own, in tiles. None if nobody looks at any, and nil if it isn't known. A scene is
+-- seen from where a place comes near its open ground: between them is rock. Not while the game is in an update.
 function Show.look(self: Show, places: { Place }?)
 	local config = self.config
 	self.told = places ~= nil
@@ -544,8 +550,8 @@ function Show.look(self: Show, places: { Place }?)
 		stage.looked = places == nil
 		for _, place_ in places or ({} :: { Place }) do
 			if
-				math.abs(place_.x - stage.x) < (config.apartX + place_.width) / 2
-				and math.abs(place_.y - stage.y) < (config.apartY + place_.height) / 2
+				math.abs(place_.x - stage.x) < config.reachX + config.seenFrom + place_.width / 2
+				and math.abs(place_.y - stage.y) < config.reachY + config.seenFrom + place_.height / 2
 			then
 				stage.looked = true
 			end

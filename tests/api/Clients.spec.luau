@@ -465,6 +465,47 @@ return keep({ Core, Vars }, {
 		end
 	),
 
+	["units that walk and aim come as what they do, not as bytes that differ"] = closing(function()
+		-- Without UnitDelta it is 24 bytes a unit, with it 10.
+		local world = create({ unitCap = 50 })
+		world:join({ id = "a", name = "a", client = true, deltas = true })
+		world:apply("a", { type = "connectConfirm" })
+		local daggers = {}
+		for i = 1, 20 do
+			daggers[i] = Vars.content:unit("dagger"):spawn(Team.sharded, 200 + i % 5 * 12, 100 + i // 5 * 12)
+		end
+		local reader = Api.packetReader()
+		local bytes, units = 0, 0
+		for step = 1, 600 do
+			if step % 4 == 1 then
+				local view = { type = "clientSnapshot", viewX = 200, viewY = 100, viewWidth = 480, viewHeight = 320 }
+				world:apply("a", view)
+			end
+			for i, unit in daggers do
+				unit.vel:set(0.3 + i / 100, 0.1)
+				unit:lookAt(step * 2 + i)
+				unit.aimX, unit.aimY = unit.x + step % 90, unit.y + 40
+				for _, mount in unit.mounts do
+					mount.aimX, mount.aimY = unit.aimX, unit.aimY
+				end
+			end
+			world:step(1)
+			for _, one in world:packets("a") do
+				local packet = reader:read(one.data)
+				if packet.call == "entitySnapshot" and step > 120 then
+					bytes += buffer.len(one.data)
+					units += packet.amount
+				end
+			end
+			local intent = reader:received()
+			if intent ~= nil then
+				world:apply("a", intent)
+			end
+		end
+		assert.truthy(units > 500, `{units} units`)
+		assert.truthy(bytes / units < 14, `{bytes / units} bytes a unit`)
+	end),
+
 	["with deltas for all who are served, a unit's snapshot has rounded numbers, and else upstream's"] = closing(
 		function()
 			local world = create()

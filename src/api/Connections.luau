@@ -195,6 +195,7 @@ end
 -- The world for a client with deltas, in fewer bytes than upstream's stream of it, which its reader makes of them again. It is written now, and
 -- packed once the host takes it (take): until then a job (WorldJobs) has the packet's place among what is sent.
 function Connection.sendWorld(self: Connection)
+	self.heard = nil
 	local raw, marks, common = worldFor(self)
 	if self.sent == nil then
 		return
@@ -265,6 +266,9 @@ end
 -- block snapshots (NetServer's blockSyncTime).
 local ROUND = 6000
 local NAN = 0 / 0
+-- What a unit's snapshot is in EntityDeltas, by the form that UnitSync has for it.
+local FORMS: { [string]: number } =
+	table.freeze({ unit = EntityDeltas.UNIT, mech = EntityDeltas.MECH, other = EntityDeltas.OTHER })
 
 local Provider: { [string]: any } = setmetatable({}, { __index = Net.NetProvider }) :: any
 Provider.__index = Provider
@@ -302,7 +306,27 @@ function Connections.provider(): Provider
 		-- where in the entity snapshot being written each entity begins, and the last that was written, taken apart
 		starts = {} :: { number },
 		places = {} :: { number },
+		-- what each is written as (EntityDeltas.OTHER)
+		forms = {} :: { number },
 		apart = nil :: any,
+		-- while a snapshot is written that only clients with deltas get, what is taken out of it entity by entity
+		collecting = nil :: EntityDeltas.Source?,
+		-- while the server writes one snapshot for each team, the entities it has written for one, by their ids, for the next
+		entries = nil :: { [number]: EntityDeltas.Entry }?,
+		-- the same while a team's is being written, and nil for all others
+		reuses = nil :: { [number]: EntityDeltas.Entry }?,
+		-- how often each unit was written, 2 at most, and the last snapshot that has all of them (unseen)
+		told = {} :: { [number]: number },
+		toldAll = 0,
+		-- by a unit's id, who last had it near their view
+		nearTo = {} :: { [number]: Connection },
+		-- whether some may be left out of the one being written, and who looks
+		seeing = false,
+		viewers = {} :: { Connection },
+		-- for whoever measures: how many entities were written, taken from another team's snapshot, and left out since nobody sees them
+		wrote = 0,
+		reused = 0,
+		unseen = 0,
 		lastSource = nil :: EntityDeltas.Source?,
 		-- while the server writes the packets of one snapshot, and who has got any of them
 		gathering = false,
@@ -337,6 +361,17 @@ function Connections.provider(): Provider
 		-- what clients work out by themselves
 		steady = Steady.new(),
 	}, Provider)
+end
+
+-- Where an entity is and how far it reaches, as EntityDeltas asks. NaN for what isn't a unit.
+local function placeOf(entity: any): (number, number, number)
+	if not EntityProcess.is(entity, "UnitComp") then
+		return NAN, NAN, NAN
+	end
+	-- What a unit uncovers on its way stays so, and each client of its team works it out by itself: it needs the whole way.
+	local rules = Vars.state.rules
+	local uncovers = rules.fog and rules.staticFog and entity.type.fogRadius > 0 and not entity.team:isOnlyAI()
+	return entity.x, entity.y, if uncovers then math.huge else entity.type.maxRange
 end
 
 -- Listens to this server as it writes, which is the one time that anyone can tell where an entity's bytes end.
@@ -378,15 +413,26 @@ function Provider.watch(self: Provider, server: any)
 			local all = name == "writeEntitySnapshotsAll"
 			self:beginSteady(all)
 			self:beginParts(all)
+			local its = (...) :: any
+			local size = its.entitySnapshotSize
+			if self:allDeltas() then
+				self:beginCollecting(all)
+				self.reuses = if name == "writeEntitySnapshotsTeam" then self.entries else nil
+				-- One packet, since nobody gets it as it is.
+				its.entitySnapshotSize = math.huge
+			end
 			self:gather(write, ...)
-			self.writes = nil
+			its.entitySnapshotSize = size
+			self.writes, self.collecting, self.reuses = nil, nil, nil
 			self.steady.on = self.steady.on and all
 		end
 	end
 	local sync, writePart = server.sync, server.writeEntitySnapshotsAll
 	server.sync = function(other: any)
 		local syncs = self.syncs
+		self.entries = {}
 		sync(other)
+		self.entries = nil
 		self.updates += 1
 		if self.syncs == syncs and next(self.left) ~= nil then
 			writePart(other)
@@ -395,13 +441,32 @@ function Provider.watch(self: Provider, server: any)
 	server.writeEntity = function(other: any, entity: any, dataStream: any)
 		local at = other.syncStream:size()
 		if at == 0 then
-			self.starts, self.places = {}, {}
+			self.starts, self.places, self.forms = {}, {}, {}
 		end
 		local writes = self.writes
 		if writes ~= nil and not writes(entity.id) then
 			return
 		end
+		local collecting = self.collecting
+		local x, y, range = placeOf(entity)
+		local entries = self.reuses
+		if collecting ~= nil and entries ~= nil then
+			-- Another team was told of it a moment ago: the same bytes.
+			local one = entries[entity.id]
+			if one ~= nil then
+				self.reused += 1
+				EntityDeltas.put(collecting, entity.id, one, x, y, range)
+				return
+			end
+		end
 		local steady = self.steady
+		if self.seeing and self:isUnseen(entity, x, y, range) then
+			self.unseen += 1
+			if steady.on then
+				steady:skips(entity)
+			end
+			return
+		end
 		if steady.on then
 			if steady:passes(entity) then
 				-- Each client that gets this snapshot knows where it is.
@@ -409,19 +474,25 @@ function Provider.watch(self: Provider, server: any)
 			end
 			EntityIO.speedX, EntityIO.speedY = steady.speedX, steady.speedY
 		end
-		table.insert(self.starts, at)
-		local places, count = self.places, #self.starts * 3
-		if EntityProcess.is(entity, "UnitComp") then
-			-- What a unit uncovers on its way stays so, and each client of its team works it out by itself: it needs the whole way.
-			local rules = Vars.state.rules
-			local uncovers = rules.fog and rules.staticFog and entity.type.fogRadius > 0 and not entity.team:isOnlyAI()
-			places[count - 2], places[count - 1] = entity.x, entity.y
-			places[count] = if uncovers then math.huge else entity.type.maxRange
-		else
-			places[count - 2], places[count - 1], places[count] = NAN, NAN, NAN
-		end
+		self.wrote += 1
+		-- What isn't a unit has no place (NaN).
+		local form = if EntityIO.short and x == x then FORMS[entity.syncForm()] else EntityDeltas.OTHER
 		writeEntity(other, entity, dataStream)
 		EntityIO.speedX = nil
+		if collecting ~= nil then
+			local stream = other.syncStream
+			local class = buffer.readu8(stream.buf, at + 4)
+			local one = EntityDeltas.entry(self.syncs, class, stream.buf, at + 5, stream:size() - at - 5, form)
+			EntityDeltas.put(collecting, entity.id, one, x, y, range)
+			if entries ~= nil then
+				entries[entity.id] = one
+			end
+			return
+		end
+		table.insert(self.starts, at)
+		local places, count = self.places, #self.starts * 3
+		places[count - 2], places[count - 1], places[count] = x, y, range
+		self.forms[#self.starts] = form
 	end
 end
 
@@ -552,21 +623,28 @@ end
 function Provider.entities(self: Provider, con: Connection, packet: any)
 	local fresh = not rawequal(self.apart, packet)
 	self.apart = packet
-	if not self.gathering then
+	local collecting = self.collecting
+	if collecting ~= nil then
+		self.lastSource = collecting
+		if table.find(self.to, con) == nil then
+			table.insert(self.to, con)
+		end
+		return
+	elseif not self.gathering then
 		if fresh then
-			self.lastSource = EntityDeltas.source(self.syncs, packet.data, self.starts, self.places)
+			self.lastSource = EntityDeltas.source(self.syncs, packet.data, self.starts, self.places, self.forms)
 		end
 		con:sendChanges(self.lastSource)
 		return
 	end
 	if self.lastSource == nil then
-		local source = EntityDeltas.source(self.syncs, packet.data, self.starts, self.places)
+		local source = EntityDeltas.source(self.syncs, packet.data, self.starts, self.places, self.forms)
 		if self.steady.on then
 			source.spacing = Administration.Config.snapshotInterval:num()
 		end
 		self.lastSource = source
 	elseif fresh then
-		EntityDeltas.add(self.lastSource, packet.data, self.starts, self.places)
+		EntityDeltas.add(self.lastSource, packet.data, self.starts, self.places, self.forms)
 	end
 	if table.find(self.to, con) == nil then
 		table.insert(self.to, con)
@@ -590,21 +668,85 @@ function Provider.beginSteady(self: Provider, may: boolean)
 		else
 			local x, y, width, height = con.viewX, con.viewY, con.viewWidth, con.viewHeight
 			local new = con.lookedX == nil
-			if
-				new
-				or self.syncs - con.lookedAt >= Steady.EVERY
+			local jumped = new
 				or math.abs(x - con.lookedX) + (width - con.lookedWidth) / 2 > EntityDeltas.MARGIN
 				or math.abs(y - con.lookedY) + (height - con.lookedHeight) / 2 > EntityDeltas.MARGIN
-			then
-				if new or self.syncs - con.lookedAt < Steady.EVERY then
-					steady:everyone(self.syncs + if new then 1 else 0)
-				end
+			if jumped then
+				steady:everyone(self.syncs + if new then 1 else 0)
+			end
+			if jumped or self.syncs - con.lookedAt >= Steady.EVERY then
 				con.lookedX, con.lookedY, con.lookedWidth, con.lookedHeight = x, y, width, height
 				con.lookedAt = self.syncs
 			end
 		end
 	end
 	steady:begin(self.syncs, Time.millis(), Groups.sync:size(), may and self:allDeltas())
+end
+
+-- Before a snapshot is written that only clients with deltas get. all: whether it is of all entities, for everybody.
+function Provider.beginCollecting(self: Provider, all: boolean)
+	local source = EntityDeltas.open(self.syncs)
+	if all and self.steady.on then
+		source.spacing = Administration.Config.snapshotInterval:num()
+	end
+	self.collecting = source
+	self.seeing = all
+	if not all then
+		return
+	end
+	local viewers = {}
+	for _, con in self.connections do
+		if con.hasConnected then
+			if not con.heard then
+				-- They are to hear of everything once, and once more, since a snapshot may be lost.
+				con.heard = true
+				self.toldAll = self.syncs + 1
+			end
+			table.insert(viewers, con)
+			if con.viewWidth <= 0 or con.viewHeight <= 0 then
+				self.seeing = false
+			end
+		else
+			con.heard = nil
+		end
+	end
+	self.viewers = viewers
+	self.seeing = self.seeing and self.syncs > self.toldAll and not (self.steady.on and self.syncs <= self.steady.all)
+	if self.syncs % 32 == 0 then
+		for id in self.told do
+			if Groups.sync:getByID(id) == nil then
+				self.told[id], self.nearTo[id] = nil, nil
+			end
+		end
+	end
+end
+
+-- Whether nobody is to hear of a unit in this snapshot, since it is far from everybody's view: then it isn't written. What each client is sent is
+-- what it would be if it were (EntityDeltas.isFar), but that one who hasn't confirmed the unit yet hears of it with the next fifth.
+function Provider.isUnseen(self: Provider, entity: any, x: number, y: number, range: number): boolean
+	if x ~= x then
+		return false
+	end
+	local id = entity.id
+	local told = self.told[id] or 0
+	if told < 2 then
+		self.told[id] = told + 1
+		return false
+	elseif (id + self.syncs) % EntityDeltas.FAR == 0 then
+		return false
+	end
+	local margin = if self.steady.on then 2 * EntityDeltas.MARGIN else EntityDeltas.MARGIN
+	local last = self.nearTo[id]
+	if last ~= nil and last.hasConnected and not EntityDeltas.isFar(x, y, range, last, margin) then
+		return false
+	end
+	for _, con in self.viewers do
+		if con.player.unit == entity or not EntityDeltas.isFar(x, y, range, con, margin) then
+			self.nearTo[id] = con
+			return false
+		end
+	end
+	return true
 end
 
 -- Says which entities the pass has that is about to be written. A snapshot's first has the first part, and whatever is left of the last snapshot, if the updates
@@ -658,7 +800,7 @@ function Provider.gather(self: Provider, write: (...any) -> (), ...: any)
 	EntityIO.short = self:allDeltas()
 	write(...)
 	EntityIO.short = false
-	self.gathering = false
+	self.gathering, self.seeing = false, false
 	for _, con in self.to do
 		con:sendChanges(self.lastSource)
 	end
@@ -794,6 +936,9 @@ function Provider.closeServer(self: Provider)
 	self.worlds:clear()
 	self.steady:clear()
 	table.clear(self.left)
+	table.clear(self.told)
+	table.clear(self.nearTo)
+	self.viewers, self.toldAll = {}, 0
 end
 
 function Provider.disconnectClient(_self: Provider) end

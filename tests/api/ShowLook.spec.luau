@@ -63,6 +63,46 @@ return keep({ Core, Vars }, {
 		assert.truthy(world:status().units >= before - 2)
 	end),
 
+	["the rock between the battles is none's, and with nobody who looks all of them rest"] = function()
+		local world = Api.createWorld({ mode = "show", seed = 5, config = { ready = 2 } })
+		local ok, err = pcall(function()
+			local function goOn(places: { any }): number
+				world:look(places)
+				-- Those that aren't ready yet come first, one after another.
+				world:step(8)
+				return world:status().units
+			end
+			local views = world:views()
+			world:step(300)
+			local all = world:status().units
+			assert.truthy(all > 0)
+			for name, places in
+				{
+					middle = { { x = 128, y = 92, width = 8, height = 4 } },
+					nobody = {},
+					left = { { x = 5, y = 92, width = 2, height = 4 } },
+				} :: { [string]: { any } }
+			do
+				assert.equal(goOn(places), 0, name)
+				assert.equal(#Groups.build.idle.only, 0, name)
+			end
+			-- What is seen up to its last tile is, and a view is its battle alone.
+			for i, view in views do
+				local count = 0
+				local toMiddle = if view.x < 128 then 1 else -1
+				world:look({ view })
+				count = #Groups.build.idle.only
+				assert.truthy(count > 0, view.name)
+				world:look({ { x = view.x + toMiddle * 54, y = view.y, width = 1, height = 1 } })
+				assert.equal(#Groups.build.idle.only, count, `{i}: its edge`)
+			end
+		end)
+		world:close()
+		if not ok then
+			error(err, 0)
+		end
+	end,
+
 	["worlds of which the same is seen are the same, and others aren't"] = function()
 		local hashes = {}
 		for turn, at in { 2, 2, 3 } do

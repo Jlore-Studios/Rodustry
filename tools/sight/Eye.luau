@@ -15,6 +15,7 @@ local fs = require("@lune/fs")
 local roblox: any = require("@lune/roblox")
 
 local Bits = require("../../src/core/arc/struct/Bits") :: any
+local BasicBulletType = require("../../src/core/entities/bullet/BasicBulletType") :: any
 local BlockRenderer = require("../../src/core/graphics/BlockRenderer") :: any
 local Core = require("../../src/core/arc/Core") :: any
 local Draw = require("../../src/core/arc/graphics/g2d/Draw") :: any
@@ -116,6 +117,8 @@ end
 local function short(on: boolean)
 	BlockRenderer.joins, BlockRenderer.later = on, on
 	OverlayRenderer.apart = if on then 2 else nil
+	-- Stage sets it for each of the client's own pictures.
+	BasicBulletType.joined = nil
 	FloorRenderer.dynamic, MinimapRenderer.later = true, on
 	FloorRenderer.jumps = on
 	DrawList.sees = if on then Reach.sees else nil

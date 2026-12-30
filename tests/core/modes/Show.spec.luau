@@ -9,6 +9,7 @@ local Show = require("../../../src/core/modes/Show")
 local ShowConfig = require("../../../src/core/modes/ShowConfig")
 local ShowScenes = require("../../../src/core/modes/ShowScenes")
 local Team = require("../../../src/core/game/Team") :: any
+local Threads = require("../../../src/core/arc/util/Threads")
 local Vars = require("../../../src/core/Vars") :: any
 
 local heard = modegames.heard
@@ -128,6 +129,21 @@ return modegames.games({
 		assert.equal({ most, hurt }, { 4, true } :: { any })
 		assert.equal({ #over, show.running, Vars.state.gameOver }, { 1, true, false } :: { any })
 		show:stop()
+	end,
+
+	["there is a place to rest before each of the blocks that a show puts there"] = function(logic)
+		local rests = 0
+		local show = Threads.restingBy(function()
+			-- Not those of a world's other parts.
+			if debug.info(3, "s") == debug.info(Show.furnish, "s") then
+				rests += 1
+			end
+		end, function()
+			return started(logic, { guarded() })
+		end)
+		-- One for each row of the ground, one for each block, and three between the parts of the start.
+		assert.equal(#show.stages[1].kept, 3)
+		assert.equal(rests, select(2, show:size()) + 3 + 3)
 	end,
 
 	["the cores never run out, and what is gone or damaged is there again"] = function(logic)

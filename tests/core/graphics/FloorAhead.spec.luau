@@ -341,16 +341,26 @@ return keep({ Core, Vars, FloorRenderer, Lod }, {
 
 	["who draws while a chunk waits has the frame's own list"] = function()
 		scene(function(ahead, whole)
-			local batch, waits = Core.batch, 0
-			Threads.setSlice(function()
-				waits += 1
+			local batch, waits, rests = Core.batch, 0, 0
+			local function check()
 				assert.equal(Core.batch == batch, true)
 				assert.equal(FloorRenderer.growSprites, false)
+			end
+			Threads.setSlice(function()
+				waits += 1
+				check()
+			end)
+			-- While a world loads there are no slices, and a rest ends a long frame.
+			Threads.setRest(function()
+				rests += 1
+				check()
 			end)
 			look(7.5, 7.5)
 			settle(ahead, whole)
 			Threads.setSlice(nil)
+			Threads.setRest(nil)
 			assert.truthy(waits > 30)
+			assert.truthy(rests >= waits, `{rests} rests, {waits} slices`)
 			assert.equal(Core.batch == batch, true)
 			same(ahead, whole, "in slices")
 			for _, layer in CacheLayer.all do

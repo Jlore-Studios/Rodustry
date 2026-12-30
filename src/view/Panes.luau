@@ -46,6 +46,7 @@ local Group = require("../core/arc/scene/Group") :: any
 local Num = require("../core/java/Num")
 local Obj = require("../core/java/Obj")
 local RepeatAction = require("../core/arc/scene/actions/RepeatAction") :: any
+local Slide = require("./Slide")
 local Specks = require("./Specks")
 local Time = require("../core/arc/util/Time") :: any
 local WidgetGroup = require("../core/arc/scene/ui/layout/WidgetGroup") :: any
@@ -59,6 +60,8 @@ Panes.__index = Panes
 Panes.KEEPS = true
 -- Whether the small map's units are one step of its list, which the host shows by a shorter way (Dots).
 Panes.DOTS = true
+-- Whether what a player drags about as a whole is one, which the host moves (Slide).
+Panes.SLIDES = true
 -- From how many units on it on the small map has one dot for those that lie on each other (Specks), or nil: never. It has one for each again
 -- under three quarters of that, and while the panes aren't `eased`.
 Panes.SPECKS = nil :: number?
@@ -215,7 +218,7 @@ local function blends(list: any): boolean
 end
 
 function PaneList.call(self: any, what: any)
-	if what.name ~= "dots" and what.name ~= "scissor" then
+	if what.name ~= "dots" and what.name ~= "scissor" and what.name ~= "slide" then
 		self.restless = true
 	end
 	DrawList.call(self, what)
@@ -248,6 +251,42 @@ function PaneList.specks(self: any): (Specks.Specks?, number)
 	return specks, many
 end
 
+-- By what is dragged, its Slide.
+local slides: { [any]: Slide.Slide } = setmetatable({}, { __mode = "k" }) :: any
+local newList: () -> any
+local same: (a: any, b: any) -> boolean
+
+-- What a player drags about as a whole (Slide), as one step. There is one in a list.
+function PaneList.slide(
+	self: any,
+	owner: any,
+	x: number,
+	y: number,
+	run: (left: number, bottom: number, right: number, top: number) -> ()
+): boolean
+	if not Panes.SLIDES or self.slid then
+		return false
+	end
+	local slide: any = slides[owner]
+	if slide == nil then
+		slide = Slide.new(newList(), newList(), function(a: any, b: any): boolean
+			local bytes = a.records * STRIDE
+			return a.records == b.records
+				and buffer.readstring(a.data, 0, bytes) == buffer.readstring(b.data, 0, bytes)
+				and same(a, b)
+		end)
+		slides[owner] = slide
+	end
+	local step = slide:draw(self, x, y, run)
+	if step == nil then
+		return false
+	end
+	self.slid = true
+	self.restless = self.restless or slide.list.restless
+	self:call(step)
+	return true
+end
+
 function PaneList.draw(self: any, ...: any)
 	if clear(self.colorPacked) and blends(self) then
 		return
@@ -271,6 +310,7 @@ end
 
 function PaneList.begin(self: any)
 	DrawList.begin(self)
+	self.slid = false
 	if self.units ~= nil then
 		self.units:begin()
 	end
@@ -290,7 +330,7 @@ function PaneList.finish(self: any)
 	end
 end
 
-local function newList(): any
+function newList(): any
 	local list: any = setmetatable(DrawList.new(ROOM), PaneList)
 	list.restless, list.eased = false, false
 	list:begin()
@@ -415,8 +455,15 @@ local function collect(self: Panes, root: any)
 		end
 	end
 	gather(root, nil)
+	-- In the order they stood in: which of them a host's next pane has the sprites of goes by it.
+	local gone: { Pane } = {}
 	for _, pane in before do
-		-- In no order: a host only takes them off the screen.
+		table.insert(gone, pane)
+	end
+	table.sort(gone, function(a, b): boolean
+		return a.order < b.order
+	end)
+	for _, pane in gone do
 		table.insert(self.gone, pane)
 		if self.over == pane then
 			self.over = nil
@@ -772,7 +819,7 @@ local function sameMatrix(a: any, b: any): boolean
 end
 
 -- Whether two lists whose records have the same bytes show the same.
-local function same(a: any, b: any): boolean
+function same(a: any, b: any): boolean
 	if a.count ~= b.count or a.looked or b.looked then
 		return false
 	end
@@ -799,6 +846,10 @@ local function same(a: any, b: any): boolean
 			end
 		elseif kind == DrawList.CALL and source.name == "dots" and other.name == "dots" then
 			if not source:same(other) then
+				return false
+			end
+		elseif kind == DrawList.CALL and source.name == "slide" and other.name == "slide" then
+			if not Slide.sameStep(source, other) then
 				return false
 			end
 		elseif kind == DrawList.CALL then

@@ -347,7 +347,7 @@ map's name) is UTF-8 and has 10,000 bytes at most. A `player` is a `Player`. Any
 | `server:setStats(player, stats)` | Gives this `Player` up to four short values with names, `{ { name = "Wins", value = 12 } }`, in place of those they had ([The list of players](#the-list-of-players)). Returns `true`, or `false` if they have left the place. |
 | `server:letOut(player, reason)` | Out of the world, with a text that their game shows them. They are still in the place and may enter again, if `mayEnter` lets them. Returns whether they were in. |
 | `server:watch(player, how)` | Has one who is in the world only watch from now on, and `false` has them play again ([Who watches](#who-watches)). Returns `true`, or `false` and why. |
-| `server:look(player, view)` | Has this `Player` see another view of a backdrop ([A world behind a menu](#a-world-behind-a-menu)). Returns `true`, or `false` if they have left the place. |
+| `server:look(player, view, seen?)` | Has this `Player` see another view of a backdrop, and says how much of it your menu leaves to be seen ([A world behind a menu](#a-world-behind-a-menu)). Returns `true`, or `false` if they have left the place. |
 | `server:say(player, text)` | Shows this `Player` a text over their game, which stays until they press OK, also into the next round. They stay in the world and play on. Who isn't in the world sees it once they are, while a round changes too ([What a player is told](#what-a-player-is-told)). Returns `true`, or `false` if they have left the place. |
 | `server:tell(player, text)` | Shows this `Player` a line at the top of their screen that goes away by itself after some seconds ([What a player is told](#what-a-player-is-told)). Returns the same. |
 | `server:nextRound(options?, name?)` | Ends the round now. The next is what `rounds` says, or, with `options`, the world that they say: they are what `rounds` returns, and `name` is the map's. Those who are in come along. Returns `true`, or `false` and why, also if it is `rounds` that failed: then the last world is played again. While `rounds` has no answer it is `true`. It yields until the world is there, for seconds. If a world is being made already, it waits for that one first and then ends it: of two calls at once each gets its round, one after the other. |
@@ -490,6 +490,9 @@ Your place can have a menu of its own, a lobby say, with a battle that goes on b
 local server = Server.start({ backdrop = true })
 -- When a player's menu has opened, and as they point at something in it:
 server:look(player, "hex")
+-- And as a page of the menu covers it, and lets it through again:
+server:look(player, "hex", "none")
+server:look(player, "hex", "all")
 ```
 
 and in your project the client's script gets an attribute, the color that the players see as long as there is no battle to be seen:
@@ -509,9 +512,31 @@ and in your project the client's script gets an attribute, the color that the pl
   of a player's settings, and leaves Roblox's own windows, the chat and the touch controls
   as your place has them. It loads nothing before the player's first `look`, for that takes a client some seconds. If the game
   fails, the color stays, and nobody is taken out of the place.
+- **The server's start takes some two seconds of work.** Everything else that runs on your server, your lobby's scripts above all, waits as long as a piece
+  of it takes, so it is done in pieces of some 15 ms, one in each of a hundred or so frames. Loading the game's modules is a part of it. With [messages](#by-messages) and the attribute `RodustryLater`
+  that goes piece by piece too, by itself. If you require the server, have its modules loaded so before, as `require` alone loads all of them within one frame:
+
+  ```lua
+  local folder = ServerScriptService:WaitForChild("RodustryServer")
+  require(folder.Ahead).load() -- Yields until they are there.
+  local Server = require(folder)
+  ```
 - **`server:look(player, view)`** has a player see another view: one of `world:views()` by its name, or any place of the world as `"x,y,width,height"`, in tiles, whose
   middle is `x`, `y`. The camera is as near as it can be with all of that on the screen. The color comes over what they saw, and goes once the next is there. It
   returns whether there is such a view, and that the player is still in the place. They needn't be in the world yet.
+- **`server:look(player, view, seen)`** says how much of it your menu leaves to be seen, too. The less that is, the more of the player's frame is yours:
+
+  | `seen` | For | What their client does |
+  |---|---|---|
+  | `"all"`, or nothing | An open menu | The battle moves in every frame |
+  | `"dimmed"` | A page that lets a part of the light through | It draws the battle four times a second, and it stands still between those |
+  | `"none"` | A page that covers the whole screen | It draws nothing, works nothing out, and has nothing of the battle on the screen. The music goes on |
+
+  Say it with every `look`: one without it means `"all"`. Under `"none"` the screen has the color of `RodustryBackdrop`, and the battle that they saw last is back, all of it, in the frame in which the client
+  hears that it is seen again. A view that is new to them is made ready first, behind your page. On the server a battle that is covered for all who look at it rests, and goes
+  on from there.
+- The word from your server takes a moment. So say `"all"` as a page begins to go, not once it is gone, or have your own LocalScript say so at once, before the server does the same:
+  `Players.LocalPlayer:SetAttribute("RodustrySeen", "all")`.
 - All that this client draws has a `DisplayOrder` below 0, so your menu's ScreenGuis lie over it. Have what fills their screen a little
   transparent.
 - Tell your players whose work they see there, and under which license ([Whose work it is](#whose-work-it-is)): this client has no About screen.
@@ -1118,7 +1143,7 @@ close they are to it: [By messages](#by-messages) is about that.
 ### Which names are yours to use
 
 - `Server`, what `require(RodustryServer)` returns: `start`, `playlist`, `dataStore`, `campaignStore`, `packsIn`, `admins`, and `MENU` and `PAUSED`, the lists of the
-  menus' entries. Of what `start` returns, the fourteen functions of [The server](#the-server).
+  menus' entries, and `Ahead.load` of its child `Ahead` ([A world behind a menu](#a-world-behind-a-menu)). Of what `start` returns, the fourteen functions of [The server](#the-server).
 - `ReplicatedStorage.Rodustry.api`, on the server: this module ([The module](#the-module)), for `readPack`, `readMap` and the like. The
   server's world is its one world, and is `Server`'s to change: `createWorld` of your own would fail while it is there.
 
@@ -1451,8 +1476,9 @@ On the client:
   wrong raise their error there. Upstream then shows it and closes the connection.
 - `Rodustry.packetReader()`: for a player who joined with `deltas`, a new one each time their client connects. It goes on from one
   world of this server to the next, and from one sector of a campaign to another. Its `read(data)` takes every
-  packet, as `readPacket` does, and returns `nil` too for a snapshot that came so late that newer ones have replaced it. Its
-  `received()` is the intent `packetsReceived`, for what came since the last call, or `nil`. Send it once for each batch of
+  packet, as `readPacket` does, and returns `nil` too for a snapshot that came so late that newer ones have replaced it. With `read(data, true)`, a
+  snapshot that is read after a newer one has only the units that the newer hasn't, so a client that has several waiting can read the
+  newest first. Its `received()` is the intent `packetsReceived`, for what came since the last call, or `nil`. Send it once for each batch of
   packets, some five times a second, over the `RemoteEvent`. Snapshots that are lost, late or doubled do no harm: nothing is
   sent against one that the client hasn't confirmed. One whose confirmation is lost is written whole after 30 snapshots at most.
 - The client's own `connectConfirm`, which `NetClient` calls once the world is loaded, has to reach the server.
@@ -1466,6 +1492,9 @@ What to count on:
   transport has a limit.
 - A player is sent snapshots every `Administration.Config.snapshotInterval` milliseconds, 200 unless set. Have the client know it, in
   `EntityIO.leastSpacing`: two snapshots that arrive at once would have a fast unit jump otherwise. Rodustry's own host does.
+- A crowd of 300 units is a dozen packets in one frame, and some 9 ms of a client's time if it reads them all there. `src/net/Intake` spreads
+  them over the frames until half of the time to the next snapshot has passed, the player's own unit first. `HostNet` does it, and
+  `HostNet.SHARE` is that half.
 
 ## Appearance
 
@@ -1689,7 +1718,8 @@ menu ([A world behind a menu](#a-world-behind-a-menu)). It makes its map itself 
   from top to bottom. The names are `"campaign"`, a base that takes another with its units, `"survival"`, one that holds out against waves, `"hex"`, several
   around a middle, and `"towers"`, a path between turrets. Other worlds have none.
 - The guns are fed by belts and by power, as a player's would be. Only the cores are filled up for ever, and what is destroyed is built again after a while.
-- `world:look(places)` says where somebody looks, as a list of views or of other `{ x, y, width, height }` in tiles. From then on the battles that nobody sees rest,
+- `world:look(places)` says where somebody looks, as a list of views or of other `{ x, y, width, height }` in tiles. A battle is seen if a place comes within 4 tiles
+  (`seenFrom`) of its open ground: the rock between them is none's. An empty list is nobody. From then on the battles that nobody sees rest,
   each once it has gone on for `ready` ticks (1200, in `config`), one of them after another. One that is looked at goes on from where it stood. `world:look(nil)` has all go on, as they do if it
   is never called. `status().units` doesn't count those who rest. A server with the option `backdrop` does this by itself. In other worlds it changes nothing.
 - `status().round` is there too, with the `mode` `"show"`. The round never ends.

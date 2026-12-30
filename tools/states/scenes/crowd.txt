@@ -1,0 +1,15 @@
+-- For lune run tools/states, with MODE=crowd: the fight of bench/crowd where it is thickest, for a player who looks on (tools/crowds/client.txt).
+local counter = load("tools/states/counter")
+counter.settle()
+local VIEW = "local x, y, zoom, frames = scene.view() return `{x} {y} {zoom} {frames} {scene.warm}`"
+local x, y, zoom, _, warm = string.match(server(VIEW), "(%S+) (%S+) (%S+) (%S+) (%S+)")
+look(tonumber(x), tonumber(y))
+if tonumber(zoom) ~= 0 then
+	scroll(-tonumber(zoom))
+end
+server("Vars.netServer:writeBlockSnapshots()")
+pass(tonumber(warm))
+x, y = string.match(server(VIEW), "(%S+) (%S+)")
+look(tonumber(x), tonumber(y))
+play(40)
+counter.state(play, `{env.UNITS} units fight`, 120)
