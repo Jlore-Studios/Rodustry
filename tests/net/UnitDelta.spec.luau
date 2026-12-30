@@ -11,6 +11,7 @@ local EntityDeltas = require("../../src/net/EntityDeltas")
 local EntityIO: any = require("../../src/core/entities/EntityIO")
 local GroundAI: any = require("../../src/core/ai/types/GroundAI")
 local Items: any = require("../../src/core/content/Items")
+local Player: any = require("../../src/core/entities/Player")
 local Rand: any = require("../../src/core/arc/math/Rand")
 local StatusEffects: any = require("../../src/core/content/StatusEffects")
 local Team: any = require("../../src/core/game/Team")
@@ -44,6 +45,8 @@ local function step(unit: any, rand: any)
 	if not chance(4) then
 		unit.x += by(12)
 		unit.y += by(12)
+	end
+	if not chance(4) then
 		unit.vel:set(by(2), by(2))
 	end
 	if chance(2) then
@@ -99,6 +102,11 @@ local function step(unit: any, rand: any)
 	if chance(8) then
 		if chance(3) then
 			unit:setController(GroundAI.new())
+		elseif chance(3) then
+			-- not by setController, which has the player's unit be this one
+			local player = Player.create()
+			player.id = rand:randomInt(1000)
+			unit.controller = player
 		else
 			local ai = CommandAI.new()
 			unit:setController(ai)
@@ -106,6 +114,9 @@ local function step(unit: any, rand: any)
 			ai.attackTarget = if chance(3) then unit else nil
 			if chance(6) then
 				ai.commandQueueField:add(Vec2.new(1, 5))
+			end
+			if chance(6) then
+				ai:setStance(Vars.content:unitStance(rand:randomInt(3)))
 			end
 		end
 	end
@@ -174,8 +185,25 @@ return keep({ Vars, EntityIO }, {
 			end
 		end)
 		assert.truthy(kinds > 40, `{kinds} kinds`)
-		-- What is left has plans, or a queue of orders.
+		-- What is left has plans, a queue of orders or a stance.
 		assert.truthy(written > left * 3, `{written} written, {left} not`)
+	end,
+
+	["a unit that a player has goes in this form too"] = function()
+		each(function(unit, mech, name)
+			if name ~= "dagger" then
+				return
+			end
+			local player = Player.create()
+			player.id = 70000
+			unit.controller = player
+			local before = bytesOf(unit)
+			unit.x += 8
+			local now = bytesOf(unit)
+			local delta = UnitDelta.write(before, now, mech) :: buffer
+			assert.equal(buffer.len(delta), 4)
+			assert.equal(buffer.tostring((UnitDelta.read(before, delta, 0, mech))), buffer.tostring(now))
+		end)
 	end,
 
 	["what a unit does in a fight takes few bytes"] = function()
@@ -222,7 +250,7 @@ return keep({ Vars, EntityIO }, {
 			assert.equal(UnitDelta.write(before, bytesOf(unit), mech), nil)
 			unit.mounts = mounts
 			for _, field in { "x", "y", "rotation", "baseRotation", "aimX", "aimY" } do
-				for _, value in { 0 / 0, math.huge, 1e30 } do
+				for _, value in { 0 / 0, math.huge, 1e30, -1e30 } do
 					local was = unit[field]
 					unit[field] = value
 					assert.equal(UnitDelta.write(before, bytesOf(unit), mech), nil, `{field} {value}`)

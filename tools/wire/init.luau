@@ -131,19 +131,19 @@ local function changedFields(entity: any, now: string)
 	local statuses = size - (first + 73 + #entity.mounts * 9 + if mech then 4 else 0) - orders
 	local at = first
 	for _, field in FIELDS do
-		local name, long = field[1] :: string, field[2] :: number
-		if name == "baseRotation" and not mech then
+		local called, long = field[1] :: string, field[2] :: number
+		if called == "baseRotation" and not mech then
 			continue
-		elseif name == "mounts" then
+		elseif called == "mounts" then
 			long += #entity.mounts * 9
-		elseif name == "controller" then
+		elseif called == "controller" then
 			long = orders
-		elseif name == "statuses" then
+		elseif called == "statuses" then
 			long += statuses
 		end
 		for i = at + 1, at + long do
 			if string.byte(before, i) ~= string.byte(now, i) then
-				fields[name] = (fields[name] or 0) + 1
+				fields[called] = (fields[called] or 0) + 1
 			end
 		end
 		at += long
