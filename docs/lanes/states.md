@@ -166,6 +166,9 @@ Small numbers may change by a little more: `least` in `tools/states/Counts.luau`
 **If the check fails**, the line says which state and which count: `WORSE  flying: moved, 18.7 to 45.2 (+142%)`. If that is a mistake, `functions=` helps to find it. If it is meant, run
 `keep`, commit the file with the change, and say why in the pull request. A change that makes a count smaller keeps the file too, or the gain can go again unseen.
 
+**When several changes go in together** the kept file is none of theirs: each counted itself alone, and two that wrote it conflict. Take either side, run `lune run tools/states`, read what it calls worse, and then
+`keep`, once, with all of them in. Until then main's file is the one before, and the next change gets the blame for what these did.
+
 **How exact it is.** Two runs of all 71 states one after the other had the same in every count but the calls, and those were the same but for `loading`, 0.2% apart, and two more, a few millionths apart. Most calls of
 `loading` are in the maps' previews. With `view/Panes.KEEPS=false`, an interface that keeps nothing, `watching` and `a base of 560` have 16% more calls, and `watching` lays out four times
 as many objects: both fail.
@@ -187,9 +190,9 @@ a `pairs()` whose order matters.
 
 The last two are the price: a dialog that has a gui of its own makes more, once.
 
-The next round (#811), and main after it with what the counts found there:
+The next round (#811), and the same with what the counts found there mended:
 
-| | before | #811 | now |
+| | before | #811 | mended |
 |---|---|---|---|
 | planets stands: calls | 93,693 | 14,133 | 14,128 |
 | planets stands: recolored | 2,527 | 72 | 70 |
@@ -199,7 +202,7 @@ The next round (#811), and main after it with what the counts found there:
 | a base of 3,000 from afar: moved | 1,336 | 945 | 945 |
 
 **What they found**: where more than 40 outlines pulse on the planets' map, as for an owner who can go to 28 sectors next, the mesh of the others was made anew in every frame, for as long as the map was open
-(`client/render/Surface`, `share`). `roblox/PlanetMap` holds that now.
+(`client/render/Surface`, `share`). The planet lane found it too, and its next change mends it.
 
 What grew and is meant, or isn't waste: `tiles lit` as the map is zoomed (11 to 38: it was 98 to 29 as it is dragged, and 51 to 3 as it closes), the parts that belts from afar make ahead (0.9 to 1.9
 a frame), and the calls of 600 units (7%: the client has 16% more bullets there).

@@ -48,7 +48,7 @@ local CLEAR = 0.02
 local APART = 0.002
 -- How many blocks a mesh has more than are needed as it's made, and how many corners are made before a frame gets to go by.
 local SPARE, FEW, CORNERS_AT_ONCE = 4, 16, 1000
--- And how many that don't pulse may be in the small one before the large one is made anew.
+-- And how many may be in the small one before the large one is made anew.
 local MOST_FEW = 40
 -- How wide a line of a pixel is, in pixels, and by how much of it that may be off.
 local LINE, OFF = 0.9, 0.12
@@ -948,25 +948,22 @@ local function share(self: Surface)
 	self.shared = true
 	local lines, few = self.lines, self.few
 	local first = lines.solid == nil and not lines.making
-	-- Those that the large one would have if it were made anew. One that pulses never is, however many do.
-	local new = 0
 	local steady, others = {}, {}
 	for _, key in self.want do
 		if not self.lively[key] and (first or lines.members[key]) then
 			table.insert(steady, key)
 		else
 			table.insert(others, key)
-			new += if self.lively[key] then 0 else 1
 		end
 	end
-	if new > MOST_FEW and not lines.making then
+	if #others > MOST_FEW and not lines.making then
 		-- Another planet: the large one is made anew, with all of them.
 		lines.renews = true
 		steady, others = {}, {}
 		for _, key in self.want do
 			table.insert(if self.lively[key] then others else steady, key)
 		end
-	elseif lines.making and new > MOST_FEW then
+	elseif lines.making and #others > MOST_FEW then
 		others = {}
 	end
 	lines.want, few.want = steady, others

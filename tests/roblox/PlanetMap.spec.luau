@@ -9,7 +9,6 @@ local FileSystem = require("../../src/core/java/FileSystem") :: any
 local keep = require("../keep")
 local screens = require("./screens")
 local DrawList = require("../../src/view/DrawList") :: any
-local OwnedCampaign = require("../../src/core/net/OwnedCampaign") :: any
 local PlanetDialog = require("../../src/core/ui/dialogs/PlanetDialog") :: any
 local PlanetRenderer = require("../../src/core/graphics/g3d/PlanetRenderer") :: any
 local SectorPresets = require("../../src/core/content/SectorPresets") :: any
@@ -27,7 +26,7 @@ local function names(by: { [string]: number }): string
 	return table.concat(out, ", ")
 end
 
-return keep({ Core, Vars, Time, FileSystem, OwnedCampaign }, {
+return keep({ Core, Vars, Time, FileSystem }, {
 	["a map that is turned moves the camera, and what lies on the planets stays"] = screens.playing(
 		"window",
 		function(it)
@@ -63,26 +62,6 @@ return keep({ Core, Vars, Time, FileSystem, OwnedCampaign }, {
 			end
 		end
 	),
-
-	["however many sectors pulse, their outlines' mesh is made once"] = screens.playing("window", function(it)
-		-- The owner of a campaign who has got far: each sector that they can go to next pulses, and so does the border that says so.
-		for _, preset in Vars.content:sectors() do
-			preset:quietUnlock()
-		end
-		OwnedCampaign.ask = function() end
-		local map = count.open(it, WIDTH, HEIGHT)
-		-- What pulses is known once its color has changed.
-		map.frames("standing", 120)
-		for _, kind in { "standing", "turned", "zoomed" } :: { any } do
-			local told = map.frames(kind, 40)
-			local few = #map.scene.surface.few.want
-			assert.truthy(few > 40, `{kind}: {few} are too few`)
-			assert.truthy((told.by["EditableMesh:SetColor"] or 0) > 20, `{kind}: nothing pulses`)
-			for _, made in { "EditableMesh:AddTriangle", "new MeshPart", "new Model", "EditableMesh:Destroy" } do
-				assert.equal(told.by[made], nil, `{kind}, {made}`)
-			end
-		end
-	end),
 
 	["what the sectors look like is kept for some frames, and is what it would be"] = screens.playing(
 		"window",
