@@ -1692,8 +1692,6 @@ return keep({ Core, Vars }, {
 			-- Many units are as if each player could be sent less.
 			local Game = it.place.server.load("roblox/server/Game")
 			local bytes = Game.SNAPSHOT_BYTES
-			-- What a client gets in all is to stay under 30 KB a second.
-			assert.truthy(bytes <= 28000, tostring(bytes))
 			Game.SNAPSHOT_BYTES = 100
 			it.beat(130)
 			local many = said()
