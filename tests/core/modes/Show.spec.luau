@@ -227,6 +227,156 @@ return modegames.games({
 		show:stop()
 	end,
 
+	["of several battles only those go on that are looked at, once each has begun, and one goes on from where it stood"] = function(
+		logic
+	)
+		local second = guarded({ name = "second" })
+		local third = guarded({ name = "third" })
+		local show = started(logic, { guarded(), second, third }, { ready = 100 })
+		local views = show:views()
+		local idle = Groups.build.idle
+		-- How a scene stands: its units, bullets and buildings, and all that they change by themselves.
+		local function of(i: number): string
+			local stage = show.stages[i]
+			local out = {}
+			local function isHere(it: any): boolean
+				return math.abs(it.x / 8 - stage.x) < 30 and math.abs(it.y / 8 - stage.y) < 25
+			end
+			local all = table.clone(stage.resting or {})
+			for _, name in { "unit", "bullet" } do
+				for _, it in Groups[name] do
+					table.insert(all, it)
+				end
+			end
+			for _, it in all do
+				if isHere(it) then
+					table.insert(out, `{it.id} {it.x} {it.y} {it.rotation} {it.health or it.time}`)
+				end
+			end
+			for _, build in Groups.build do
+				if isHere(build) then
+					local items = if build.items ~= nil then build.items:total() else 0
+					local reload = build.reloadCounter or build.unloadTimer
+					table.insert(
+						out,
+						`{build.block.name} {items} {build.health} {build.rotation} {reload} {build.totalAmmo}`
+					)
+				end
+			end
+			table.sort(out)
+			return table.concat(out, "\n")
+		end
+		local function resting(): { boolean }
+			local out = {}
+			for i, stage in show.stages do
+				out[i] = stage.resting ~= nil
+			end
+			return out
+		end
+		-- Whoever is in the game is in each of its groups, and knows its place there.
+		local function whole()
+			for _, name in { "all", "unit", "sync", "draw", "bullet" } do
+				for i, it in Groups[name] do
+					assert.equal(it[`index__{name}`], i, name)
+					assert.equal(it:isAdded(), true)
+				end
+			end
+		end
+
+		-- Until somebody says who looks where, all go on.
+		frames(logic, 20)
+		assert.equal(resting(), { false, false, false })
+		show:look({ views[1] })
+		-- One of the others at a time comes as far as that there is something to see.
+		assert.equal(resting(), { false, false, true })
+		frames(logic, 81)
+		assert.equal(resting(), { false, true, false })
+		frames(logic, 80)
+		assert.equal(resting(), { false, true, true })
+		assert.near(show.stages[2].elapsed, 100, 1)
+		whole()
+		assert.truthy(#show.stages[2].resting > 1, "nobody came at it")
+		for _, unit in Groups.unit do
+			assert.truthy(unit.x / 8 < 60 and unit.y / 8 < 50, "only those of the first have updates")
+		end
+		-- Of nine buildings and a core each, three are asked for in each update.
+		assert.equal({ #idle.only, Groups.build:size() }, { 3, 9 })
+
+		local still, goes = of(2), of(1)
+		frames(logic, 90)
+		assert.equal(of(2), still)
+		assert.truthy(of(1) ~= goes)
+		whole()
+
+		-- Another is looked at: at once it goes on, as it was.
+		show:look({ views[2] })
+		assert.equal(resting(), { true, false, true })
+		assert.equal(of(2), still)
+		whole()
+		local first = of(1)
+		local x = {}
+		for _, unit in living(Team.crux) do
+			x[unit] = unit.x
+		end
+		assert.truthy(next(x) ~= nil)
+		frames(logic, 60)
+		assert.truthy(of(2) ~= still)
+		assert.equal(of(1), first)
+		local moved = false
+		for unit, was in x do
+			moved = moved or unit.x ~= was
+		end
+		assert.equal(moved, true)
+		-- What moves is held apart from others again.
+		for _, unit in living(Team.crux) do
+			assert.equal(unit.hasPhysicsRef, true)
+		end
+		-- Attacks come there again, and none while it rested.
+		local next_ = show.waves[2].next
+		assert.truthy(next_ < 240)
+		frames(logic, 120)
+		assert.truthy(show.waves[2].next > next_)
+
+		-- A place of its own that is on two of them, and nobody known who looks.
+		show:look({ { x = 60, y = 25, width = 20, height = 10 } })
+		assert.equal(resting(), { false, false, true })
+		show:look(nil)
+		assert.equal({ resting(), idle.only } :: { any }, { { false, false, false }, nil } :: { any })
+		frames(logic, 60)
+		whole()
+		assert.near(show.stages[3].elapsed, 160, 2)
+		show:stop()
+	end,
+
+	["power flows on in a battle that rested"] = function(logic)
+		local function powered(): ShowScenes.Scene
+			return guarded({
+				attacks = {},
+				crew = {},
+				blocks = {
+					{ block = "core-shard", x = 0, y = 0, rotation = 0, team = "sharded" },
+					{ block = "solar-panel", x = 8, y = 0, rotation = 0, team = "sharded" },
+					{ block = "battery", x = 9, y = 0, rotation = 0, team = "sharded" },
+				},
+			})
+		end
+		local show = started(logic, { powered(), powered() }, { ready = 1 })
+		local battery = Vars.world:build(39, 25)
+		Vars.world:build(38, 25):getPowerProduction()
+		assert.equal(battery.power.graph, Vars.world:build(38, 25).power.graph)
+		frames(logic, 30)
+		local before = battery.power.status
+		assert.truthy(before > 0)
+		show:look({ show:views()[2] })
+		frames(logic, 30)
+		assert.equal(battery.power.status, before)
+		assert.equal(battery.power.graph.entity:isAdded(), false)
+		show:look({ show:views()[1] })
+		frames(logic, 30)
+		assert.near(battery.power.status, before * 2, before / 10)
+		show:stop()
+	end,
+
 	["a field that the numbers haven't got is an error"] = function(_logic)
 		assert.errors(function()
 			ShowConfig.with({ live = 3 })

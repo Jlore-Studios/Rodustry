@@ -188,6 +188,9 @@ export type Server = typeof(setmetatable(
 		closing: boolean,
 		-- Where a world behind a menu can be looked at. Nil if this one isn't behind any.
 		views: { any }?,
+		-- Where each player looks at it, and the same as a list, or nil while that is nobody.
+		looks: { [Player]: any },
+		sees: { any }?,
 	},
 	Running
 ))
@@ -378,6 +381,21 @@ local function show(_round: number): (Made, string?)
 	return { mode = "show" }, nil
 end
 
+-- Keeps where a player looks, or that they don't any more, for the world to know which parts of it are seen.
+local function looksAt(self: any, player: Player, view: any)
+	if self.looks[player] == view then
+		return
+	end
+	self.looks[player] = view
+	local sees = {}
+	for _, one in self.looks do
+		if table.find(sees, one) == nil then
+			table.insert(sees, one)
+		end
+	end
+	self.sees = if #sees > 0 then sees else nil
+end
+
 -- Lets whoever may enter a backdrop in to look, whatever else the place says of them.
 local function looks(mayEnter: ((player: Player) -> (boolean, any))?): (player: Player) -> (boolean, any)
 	return function(player: Player): (boolean, any)
@@ -463,6 +481,7 @@ local function start(given: Options): Server
 	first.world = if campaign ~= nil then campaign:begin(make) else make(first.options, first.name)
 
 	local views = if options.backdrop then first.world:views() else nil
+	local self: any = nil
 	if options.frameReport ~= nil then
 		-- Before the remotes, which a client waits for: it looks for this one once.
 		FrameReport.new(options.frameReport, {
@@ -539,6 +558,11 @@ local function start(given: Options): Server
 		most = options.most or Players.MaxPlayers,
 		mostWatchers = options.mostWatchers,
 		goesOn = options.backdrop,
+		sees = if options.backdrop
+			then function(): { any }?
+				return if self ~= nil then self.sees else nil
+			end
+			else nil,
 		entries = Entries.ids(options.paused),
 		deltas = true,
 		isAdmin = options.isAdmin,
@@ -628,7 +652,7 @@ local function start(given: Options): Server
 		local tick = if playing.world:isClosed() then 0 else playing.world:status().tick
 		playing:tell({ type = "failed", tick = tick, problem = problem })
 	end)
-	local self = setmetatable({
+	self = setmetatable({
 		game = playing,
 		kept = kept,
 		campaign = campaign,
@@ -637,6 +661,8 @@ local function start(given: Options): Server
 		stopped = false,
 		closing = false,
 		views = views,
+		looks = {},
+		sees = nil :: { any }?,
 	}, Running)
 	table.insert(
 		self.connections,
@@ -644,6 +670,7 @@ local function start(given: Options): Server
 			gone[player] = true
 			playing:remove(player)
 			kept:leave(player)
+			looksAt(self, player, nil)
 		end)
 	)
 	running = self
@@ -827,9 +854,12 @@ function Running.look(self: Server, player: Player, view: string): boolean
 		error("Rodustry: look takes the view as a text", 2)
 	elseif self.views == nil then
 		error("Rodustry: look is for a server with the option backdrop", 2)
-	elseif player.Parent == nil or Views.find(self.views, view) == nil then
+	end
+	local place = if player.Parent ~= nil then Views.find(self.views, view) else nil
+	if place == nil then
 		return false
 	end
+	looksAt(self, player, place)
 	player:SetAttribute(Views.LOOK, view)
 	return true
 end
