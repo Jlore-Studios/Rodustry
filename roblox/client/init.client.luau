@@ -217,6 +217,7 @@ if most ~= nil then
 end
 local screen = Screen.new(stage.assets, playerGui, stage.images)
 TextSize.follow(playerGui, workspace)
+Breaks.rest()
 Interface.prepare(stage.assets:get(OwnName.SPRITE))
 local backdrop: Backdrop.Backdrop? = nil
 BlockRenderer.joins, BlockRenderer.later = true, true

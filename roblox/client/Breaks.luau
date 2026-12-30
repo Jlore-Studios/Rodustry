@@ -25,7 +25,7 @@ local Breaks = {}
 -- Long enough that no frame of a game being played has a break.
 Breaks.LONGEST = 0.05
 -- While something loads each frame has less, so that with the longest piece between two places to rest none takes over 25 ms.
-Breaks.LOADING = 0.014
+Breaks.LOADING = 0.018
 
 -- Little enough that a frame with it is still a short one.
 Breaks.SHARE = 0.004

@@ -29,6 +29,28 @@ local function player(): Rig
 		assert.truthy(coroutine.resume(coroutine.create(what)))
 	end
 	return {
+		["while something loads a frame has a third of what else is long enough for a rest"] = function()
+			-- How long a frame of the game's own is until it rests.
+			local function longest(loads: boolean): number
+				local it = player()
+				local rested = 0
+				it.Breaks.begin()
+				it.Breaks.loads(loads)
+				local thread = coroutine.create(function()
+					while true do
+						it.work(0.001)
+						rested += 0.001
+						it.Breaks.rest()
+					end
+				end)
+				assert.truthy(coroutine.resume(thread))
+				return rested
+			end
+			local loading, playing = longest(true), longest(false)
+			assert.truthy(loading > 0.015 and loading < 0.02, `{loading}`)
+			assert.truthy(playing > 0.049 and playing < 0.053, `{playing}`)
+		end,
+
 		Breaks = world.load("roblox/client/Breaks"),
 		work = function(seconds: number)
 			clock += seconds

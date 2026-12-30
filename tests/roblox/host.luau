@@ -47,7 +47,8 @@ local function node(path: string): any
 			return node(`{path}/{name}`)
 		end,
 		FindFirstChild = function(_self: any, name: string): any
-			return node(`{path}/{name}`)
+			local child = `{path}/{name}`
+			return if fs.isFile(`{child}.luau`) or fs.isDir(child) then node(child) else nil
 		end,
 	}
 end

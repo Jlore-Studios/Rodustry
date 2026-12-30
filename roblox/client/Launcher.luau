@@ -518,6 +518,7 @@ function Launcher.update(self: Launcher)
 				Draw.color()
 				self.loader:draw()
 			end, true)
+			Breaks.rest()
 		end
 		if self.opening ~= nil then
 			self.opening:update(Core.graphics:getDeltaTime())

@@ -175,6 +175,9 @@ function files.isFile(path: string): boolean
 	end
 	return lunes.isFile(path)
 end
+function files.isDir(path: string): boolean
+	return folders[FOLDER .. path] or lunes.isDir(path)
+end
 function files.readFile(path: string): string
 	return texts[FOLDER .. path] or lunes.readFile(path)
 end
