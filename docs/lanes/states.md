@@ -110,7 +110,7 @@ of all of it together, but for `sprites` and `interface`, which are always what 
 | `calls` | calls of the functions of `src`'s modules. Not Luau's own, nor a module's local functions: work that is moved from one into the other changes it without being less | 5% |
 | `calls, most` | the frame that has the most of them: a hitch. The clock stands, so what takes a break by the clock (`Breaks`, `Pace`) has none here, and all of it is one frame's | 15% |
 | `sprites` | sprites of the world that stand on the screen, moved or not. Roblox pays for each | 3% |
-| `interface` | the same for the interface, with the letters | 3% |
+| `interface` | the same for the interface, with the letters, in the guis that are switched on | 3% |
 | `created`, `destroyed` | instances | 10% |
 | `moved`, `resized`, `recolored`, `re-imaged`, `shown` | properties set, by what they are, and parts moved with `BulkMoveTo`. A color and its transparency are two. `shown` is `Visible` and `Enabled` | 5%, `shown` 10% |
 | `guis laid out` | ScreenGuis of which any object was moved, sized, turned, shown, hidden, added or taken out, or that were switched on. Roblox then works out the place of all that is in it ([roughscreen.md](roughscreen.md)) | 10% |
@@ -135,6 +135,19 @@ as many objects: both fail.
 The first runs weren't all the same: a block's page made 2 instances a frame as it opened or 7, one run in six. When several pieces of the interface went at once, which of them the next one had the
 images of went by the order of a Luau table, and so by where in memory they were. `view/Panes` now has them go in the order that they stood in. If a count differs between two runs of the same code, that is what to look for:
 a `pairs()` whose order matters.
+
+**What it says of a change.** The first six pull requests of this round went in together (#795), and the counts of main before and after them were:
+
+| | before | after |
+|---|---|---|
+| 600 units fight: sprites | 1,631 | 1,353 |
+| 600 units fight: moved, resized, recolored | 1,254, 380, 474 | 1,149, 270, 405 |
+| research dragged: objects laid out | 2,710 | 235 |
+| the pointer over a block's page: objects laid out | 324 | 63 |
+| from one sector to the next: instances created, destroyed | 238, 257 | 499, 519 |
+| a block's page opens, the 60 frames from the call: instances created, a frame | 7.1 | 11 |
+
+The last two are the price: a dialog that has a gui of its own makes more, once.
 
 ### What the first table says
 
