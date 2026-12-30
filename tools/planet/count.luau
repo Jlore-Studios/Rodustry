@@ -15,6 +15,7 @@ local Core = require("../../src/core/arc/Core") :: any
 local DrawList = require("../../src/view/DrawList") :: any
 local HostFonts = require("../../src/view/HostFonts") :: any
 local Items = require("../../src/core/content/Items") :: any
+local PlanetRenderer = require("../../src/core/graphics/g3d/PlanetRenderer") :: any
 local Mathf = require("../../src/core/arc/math/Mathf") :: any
 local SectorPresets = require("../../src/core/content/SectorPresets") :: any
 local Time = require("../../src/core/arc/util/Time") :: any
@@ -26,6 +27,8 @@ local count = {}
 
 -- How long the port has drawn into the list, and the client shown it, in seconds.
 count.drawing, count.showing = 0, 0
+-- Whether what lies on a planet comes by name (PlanetRenderer.marks), as it does in the game.
+count.marks = true
 
 local LIGHT = { "CFrame", "Color3", "Enum", "Instance", "UDim2", "Vector2", "Vector3" }
 
@@ -250,11 +253,14 @@ function count.open(it: any, width: number, height: number): Map
 			state.planet:getSector(dialog.planets.cam:getMouseRay(), dialog.planets.outlineRad * state.planet.radius)
 		local began = os.clock()
 		list:begin()
+		-- As roblox/client/init.client has it.
+		PlanetRenderer.marks = count.marks
 		dialog.planets:render(state)
 		list:finish()
 		local drawn = os.clock()
 		Core.batch, Core.graphics, Core.input = before, graphics, input
 		frame:show(list, 0, 0, width, height)
+		PlanetRenderer.marks = false
 		count.drawing += drawn - began
 		count.showing += os.clock() - drawn
 		scene:next()

@@ -21,6 +21,7 @@
 --     (arc/graphics/Mesh). getSector(ray, radius?) and getSector(tile) are one method.
 --   - later isn't upstream's, and a host's to set: a planet with sectors has its meshes made when it is first seen (loadMeshes),
 --     and not as the content loads.
+--   - drawBorders' color is sidesColor and the rest of it drawSides, for a host that keeps its shape (PlanetMarks).
 --   - reloadMeshAsync's task is Threads.beside's: a planet takes seconds, and a campaign's every save makes one.
 local Angles = require("../arc/math/Angles")
 local Attributes = require("../world/blocks/Attributes")
@@ -789,9 +790,16 @@ end
 
 -- Draws sector borders. Supply the batch with triangle vertices.
 function Planet.drawBorders(self: Planet, batch: any, sector: any, base: any, alpha: number)
-	local color =
-		Tmp.c1:set(base):aFloat(f32(f32(f32(base.a + f32(0.3)) + Mathf.absin(Time.globalTime, 5, f32(0.3))) * alpha))
+	self:drawSides(batch, sector, Planet.sidesColor(base, alpha))
+end
 
+-- The color that a sector's borders have now, in Tmp.c1.
+function Planet.sidesColor(base: any, alpha: number): any
+	return Tmp.c1:set(base):aFloat(f32(f32(f32(base.a + f32(0.3)) + Mathf.absin(Time.globalTime, 5, f32(0.3))) * alpha))
+end
+
+-- The rest of drawBorders, apart for who keeps the shape (PlanetMarks).
+function Planet.drawSides(self: Planet, batch: any, sector: any, color: any)
 	local r1 = self.radius
 	local r2 = f32(f32(outlineRad() * self.radius) + f32(0.001))
 

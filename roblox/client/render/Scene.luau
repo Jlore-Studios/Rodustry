@@ -18,13 +18,11 @@
 -- light is Globe's, a color to a tile: the frame itself lights nothing. Each frame works out some tiles anew, and only
 -- once the light or the camera has moved by as much as can be seen (TURNED). So the light may be some frames late.
 --
--- Each part is in a model of its own with a Humanoid, as a character's are. Roblox puts all the other parts of a ViewportFrame
--- together into one shape, and does that again whenever one of them moves: 35 ms for these, in each frame, as a planet always
--- turns. The parts of a character are moved without that.
+-- What lies on a planet are meshes too (Surface), if PlanetRenderer.marks has it come by name. The planet that is looked at is where
+-- the ViewportFrame has its zero, so what goes around the sun with it stands still there, and a map that is turned moves its camera, the
+-- sky and nothing else. Nothing is told that is as it was. While the camera moves (MOVES) the light and the air follow later.
 --
 -- What it doesn't show as upstream has it: nothing glows (bloom), and an atmosphere lies over a moon that is before it.
-local AssetService = game:GetService("AssetService")
-
 local Air = require("./Air")
 local Assets = require("./Assets")
 local Editable = require("./Editable")
@@ -32,10 +30,26 @@ local Eye = require("./Eye")
 local Fills = require("./Fills")
 local Flat = require("./Flat")
 local Globe = require("./Globe")
+local Solid = require("./Solid")
+local Surface = require("./Surface")
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local DrawList =
 	require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("view"):WaitForChild("DrawList")) :: any
+local PlanetRenderer = require(
+	ReplicatedStorage:WaitForChild("Rodustry")
+		:WaitForChild("core")
+		:WaitForChild("graphics")
+		:WaitForChild("g3d")
+		:WaitForChild("PlanetRenderer")
+) :: any
+local PlanetMarks = require(
+	ReplicatedStorage:WaitForChild("Rodustry")
+		:WaitForChild("core")
+		:WaitForChild("graphics")
+		:WaitForChild("g3d")
+		:WaitForChild("PlanetMarks")
+) :: any
 
 local Scene = {}
 Scene.__index = Scene
@@ -47,15 +61,24 @@ local SKY = 1000
 -- An EditableMesh takes 20,000 triangles.
 local MOST_TRIANGLES = 9000
 -- How many tiles to make before a frame gets to go by, and how many to light a frame.
-local TILES_AT_ONCE, LIT_AT_ONCE = 250, 1500
+local TILES_AT_ONCE, LIT_AT_ONCE, LIT_MOVED = 250, 1500, 200
+-- By how much of 255 a tile's color may be off, as the map stands and while the camera moves.
+local DIM, DIM_MOVED = 2, 10
 -- An atmosphere's image: its sides at least and at most, how many of the screen's pixels go to one of its own, and how
 -- many of its own are drawn a frame.
 local SMALL, LARGE, COARSE, AIR_AT_ONCE = 16, 128, 4, 1280
+-- How many of them while the camera moves, and how many on a side are one in a new one's first picture.
+local AIR_MOVED, ROUGH = 320, 4
 -- By how much what lights a body changes before its tiles are lit anew: the ways to the light and of the body's axes are 1 long, and
 -- the camera is some 5 away. A planet turns by that in two seconds or so.
 local TURNED, WENT = 0.01, 0.1
 -- The same for an atmosphere's image, whose box and ways are 1 long too. It is a small part of one of its pixels.
 local SHIFTED = 1e-3
+-- By how much the camera's place from the planet it looks at, in units, or the way it looks changes from one picture to the next while a player
+-- turns or zooms the map, and for how many more it counts as moved: a pointer isn't heard of in each frame.
+local MOVES, STAYS = 2e-3, 6
+-- What is less than this, in studs, is no move of the camera or of a body.
+local STANDS, BODY_STANDS = 1e-4, 1e-3
 -- How many frames a body that isn't drawn keeps its mesh.
 local KEEP = 1200
 -- How many frames all of them keep theirs when none is drawn.
@@ -87,15 +110,24 @@ type Body = {
 	-- The next tile to light, how many more there are to do, and what they were lit by.
 	next: number,
 	left: number,
+	-- Whether some of them were lit while the camera moved.
+	rough: boolean,
 	by: { number },
 	-- The way to the light, and to the camera with the body's axes, as they were then. from: as they are now.
 	lit: { number },
 	seenFrom: { number },
 	from: { number },
 	alpha: number,
+	-- Where its parts were put.
+	placed: { number },
+	shown: boolean,
 }
 
-type Sky = { folder: string, parts: { { part: BasePart, model: Model, out: Vector3, up: Vector3, across: Vector3 } } }
+type Sky = {
+	folder: string,
+	shown: boolean,
+	parts: { { part: BasePart, model: Model, out: Vector3, up: Vector3, across: Vector3 } },
+}
 
 type Picture = {
 	image: EditableImage?,
@@ -129,6 +161,13 @@ export type Scene = typeof(setmetatable(
 		sky: Sky?,
 		list: any,
 		fills: Fills.Fills,
+		surface: Surface.Surface,
+		-- The camera as it was told, and for how many more pictures it counts as moved.
+		seen: { number },
+		sized: number,
+		looked: { number },
+		turns: number,
+		backed: number,
 		lines: any,
 		count: number,
 		-- The scene that is being drawn.
@@ -145,9 +184,11 @@ export type Scene = typeof(setmetatable(
 		whole: boolean,
 		skyDrawn: boolean,
 		airs: number,
-		-- The bodies whose meshes are to be made, and whether they are being made.
-		queue: { Body },
+		-- What makes the meshes that are to be made, and whether they are being made.
+		queue: { () -> () },
 		building: boolean,
+		-- How many of them come before the bodies'.
+		early: number,
 		-- Whether it was shown in this frame of the screen, and how many it wasn't since.
 		used: boolean,
 		idle: number,
@@ -167,7 +208,8 @@ function Scene.new(assets: Assets.Assets, pause: () -> ()): Scene
 	local camera = Instance.new("Camera")
 	camera.Parent = frame
 	frame.CurrentCamera = camera
-	return setmetatable({
+	local self: Scene
+	self = setmetatable({
 		assets = assets,
 		version = assets.version,
 		pause = pause,
@@ -178,6 +220,15 @@ function Scene.new(assets: Assets.Assets, pause: () -> ()): Scene
 		sky = nil :: Sky?,
 		list = DrawList.new(),
 		fills = Fills.new(),
+		surface = Surface.new(pause, function(run: () -> ())
+			-- Before the bodies, which take forty frames.
+			self:make(run, true)
+		end),
+		seen = {},
+		sized = -1,
+		looked = {},
+		turns = 0,
+		backed = -1,
 		lines = DrawList.new(),
 		count = 0,
 		open = false,
@@ -192,9 +243,11 @@ function Scene.new(assets: Assets.Assets, pause: () -> ()): Scene
 		airs = 0,
 		queue = {},
 		building = false,
+		early = 0,
 		used = false,
 		idle = 0,
 	}, Scene)
+	return self
 end
 
 -- Whether numbers are what they were, which they are from here on.
@@ -247,35 +300,13 @@ local function colorOf(packed: number): Color3
 	return Color3.new(packed % 256 / 255, packed // 256 % 256 / 255, packed // 65536 / 255)
 end
 
-local function plain(part: BasePart)
-	part.Anchored = true
-	part.CanCollide = false
-	part.CanTouch = false
-	part.CanQuery = false
-	part.CastShadow = false
-end
-
--- Puts a part into a model that lets it move by itself.
-local function alone(part: BasePart): Model
-	local model = Instance.new("Model")
-	local humanoid = Instance.new("Humanoid")
-	-- It is nobody, and has nothing to work out.
-	humanoid.EvaluateStateMachine = false
-	humanoid.Parent = model
-	part.Parent = model
-	return model
-end
-
 -- Makes a body's meshes, a few tiles a frame.
 local function build(self: Scene, body: Body)
 	local globe = body.globe
 	local positions, triangles, tiles = globe.positions, globe.triangles, globe.triangleTiles
 	local at, made, last = 1, 0, -1
 	while at <= #tiles do
-		local mesh = AssetService:CreateEditableMesh()
-		if mesh == nil then
-			error("no memory for a mesh")
-		end
+		local mesh = Solid.mesh()
 		local piece: Piece = { mesh = mesh, part = nil, model = nil, colors = {} }
 		table.insert(body.pieces, piece)
 		-- By the corner's number, the vertex.
@@ -310,41 +341,13 @@ local function build(self: Scene, body: Body)
 			at += 1
 			count += 1
 		end
-		-- A part is as large as its mesh, around the mesh's middle. Two specks that don't show put that at the body's.
-		local clear = mesh:AddColor(Color3.new(), 0)
-		local reach = globe.reach * STUDS
-		for _, side in { -1, 1 } do
-			local tip = Vector3.new(reach, reach, reach) * side
-			local speck = mesh:AddTriangle(
-				mesh:AddVertex(tip),
-				mesh:AddVertex(tip - Vector3.new(side * 1e-3, 0, 0)),
-				mesh:AddVertex(tip - Vector3.new(0, side * 1e-3, 0))
-			)
-			mesh:SetFaceColors(speck, { clear, clear, clear })
-		end
-		-- Each vertex came with a color of its own.
-		mesh:RemoveUnused()
-		local fixed = AssetService:CreateEditableMeshAsync(Content.fromObject(mesh), { FixedSize = true })
-		if body.gone then
-			fixed:Destroy()
+		local solid = Solid.make(mesh, globe.reach * STUDS, function(): boolean
+			return body.gone
+		end)
+		if solid == nil then
 			return
 		end
-		-- What is in it has the same numbers there.
-		mesh:Destroy()
-		piece.mesh = fixed
-		-- Nothing touches it.
-		local part = AssetService:CreateMeshPartAsync(
-			Content.fromObject(fixed),
-			{ CollisionFidelity = Enum.CollisionFidelity.Box }
-		)
-		if body.gone then
-			part:Destroy()
-			return
-		end
-		plain(part)
-		part.Material = Enum.Material.SmoothPlastic
-		part.Color = Color3.new(1, 1, 1)
-		piece.part, piece.model = part, alone(part)
+		piece.mesh, piece.part, piece.model = solid.mesh, solid.part, solid.model
 	end
 	-- What was lit since a tile's color was made.
 	for tile = 0, globe.count - 1 do
@@ -356,19 +359,29 @@ local function build(self: Scene, body: Body)
 	body.ready = true
 end
 
--- Makes the meshes of the bodies that wait for theirs.
+-- Makes the meshes that wait for it.
 local function work(self: Scene)
 	self.building = true
 	while self.queue[1] ~= nil do
-		local body = table.remove(self.queue, 1) :: Body
-		if not body.gone then
-			local ok, err = pcall(build :: any, self, body)
-			if not ok and not body.gone then
-				warn(`Rodustry: a planet has no mesh: {err}`)
-			end
-		end
+		table.remove(self.queue, 1)()
 	end
 	self.building = false
+end
+
+-- Has a function that makes a mesh run beside the frames, once those before it are done.
+function Scene.make(self: Scene, run: () -> (), first: boolean?)
+	if first then
+		self.early += 1
+		table.insert(self.queue, self.early, function()
+			self.early = math.max(self.early - 1, 0)
+			run()
+		end)
+	else
+		table.insert(self.queue, run)
+	end
+	if not self.building then
+		task.spawn(work :: any, self)
+	end
 end
 
 local function drop(self: Scene, key: buffer, body: Body)
@@ -383,7 +396,7 @@ local function drop(self: Scene, key: buffer, body: Body)
 end
 
 -- Works out the colors of some of a body's tiles, if what lights them isn't what it was.
-local function light(body: Body, shader: any, budget: number): number
+local function light(body: Body, shader: any, budget: number, moves: boolean): number
 	local uniforms, globe = shader.uniforms, body.globe
 	local same
 	if shader.name == "planet" then
@@ -403,9 +416,10 @@ local function light(body: Body, shader: any, budget: number): number
 	else
 		same = kept(body.by, 1)
 	end
-	if not same then
-		body.left = globe.count
+	if not same or (body.rough and not moves) then
+		body.left, body.rough = globe.count, moves
 	end
+	local least = if moves then DIM_MOVED else DIM
 	local count = math.min(budget, body.left)
 	if count <= 0 then
 		return 0
@@ -421,9 +435,9 @@ local function light(body: Body, shader: any, budget: number): number
 	end
 	local first = body.next
 	local now = math.min(count, globe.count - first)
-	globe:shade(shader.name, uniforms, first, now, changed)
+	globe:shade(shader.name, uniforms, first, now, changed, least)
 	if count > now then
-		globe:shade(shader.name, uniforms, 0, count - now, changed)
+		globe:shade(shader.name, uniforms, 0, count - now, changed, least)
 	end
 	body.next = (first + count) % globe.count
 	return count
@@ -444,23 +458,32 @@ local function bodyOf(self: Scene, step: any): Body
 		seen = 0,
 		next = 0,
 		left = 0,
+		rough = false,
 		by = {},
 		lit = {},
 		seenFrom = {},
 		from = {},
 		alpha = 1,
+		placed = {},
+		shown = false,
 	}
 	self.bodies[step.vertices] = new
 	-- All of it once, so that it never shows without its colors.
-	light(new, step.shader, new.globe.count)
-	table.insert(self.queue, new)
-	if not self.building then
-		task.spawn(work :: any, self)
-	end
+	light(new, step.shader, new.globe.count, false)
+	self:make(function()
+		if new.gone then
+			return
+		end
+		local ok, err = pcall(build :: any, self, new)
+		if not ok and not new.gone then
+			warn(`Rodustry: a planet has no mesh: {err}`)
+		end
+	end)
 	return new
 end
 
-local function showSky(self: Scene, eye: Eye.Eye, folder: string)
+-- moved: whether the camera isn't where it was. middle: where it is.
+local function showSky(self: Scene, middle: Vector3, moved: boolean, folder: string)
 	local sky = self.sky
 	if sky == nil or sky.folder ~= folder or self.version ~= self.assets.version then
 		self.version = self.assets.version
@@ -469,19 +492,19 @@ local function showSky(self: Scene, eye: Eye.Eye, folder: string)
 				side.model:Destroy()
 			end
 		end
-		local new: Sky = { folder = folder, parts = {} }
+		local new: Sky = { folder = folder, shown = true, parts = {} }
 		for _, side in SIDES do
 			local asset = self.assets:get(`{folder}{side.image}.png`)
 			if asset ~= nil then
 				local part = Instance.new("Part")
-				plain(part)
+				Solid.plain(part)
 				part.Transparency = 1
 				part.Size = Vector3.new(SKY * 2, SKY * 2, 0.05)
 				local decal = Instance.new("Decal")
 				decal.Face = Enum.NormalId.Front
 				decal.Texture = asset.image
 				decal.Parent = part
-				local model = alone(part)
+				local model = Solid.alone(part)
 				model.Parent = self.frame
 				table.insert(
 					new.parts,
@@ -489,10 +512,12 @@ local function showSky(self: Scene, eye: Eye.Eye, folder: string)
 				)
 			end
 		end
-		self.sky, sky = new, new
+		self.sky, sky, moved = new, new, true
 	end
 	assert(sky, "Scene: no sky")
-	local middle = Vector3.new(eye.x, eye.y, eye.z) * STUDS
+	if not moved then
+		return
+	end
 	for _, side in sky.parts do
 		side.part.CFrame = CFrame.fromMatrix(middle + side.out * SKY, side.across, side.up, side.out)
 	end
@@ -513,7 +538,7 @@ local function drawAir(self: Scene, step: any, view: Flat.View, budget: number):
 	while size < LARGE and size * COARSE < wide do
 		size *= 2
 	end
-	local picture = self.pictures[self.airs]
+	local picture, made = self.pictures[self.airs], false
 	if picture == nil or picture.size ~= size then
 		if picture ~= nil and picture.image ~= nil then
 			picture.image:Destroy()
@@ -529,8 +554,7 @@ local function drawAir(self: Scene, step: any, view: Flat.View, budget: number):
 			seen = 0,
 		}
 		self.pictures[self.airs] = picture
-		-- A new one is drawn whole.
-		budget = size * size
+		made = true
 	end
 	picture.box, picture.seen = box, self.count
 	if
@@ -551,6 +575,12 @@ local function drawAir(self: Scene, step: any, view: Flat.View, budget: number):
 		)
 	then
 		picture.left = size
+	end
+	if made and picture.image ~= nil then
+		-- All of a new one is there at once, if roughly. The next frames draw it as it is.
+		Air.write(picture.pixels, size, 0, size, box, eye, uniforms, ROUGH)
+		picture.image:WritePixelsBuffer(Vector2.zero, Vector2.new(size, size), picture.pixels)
+		return (size // ROUGH) ^ 2, picture
 	end
 	local rows = math.min(picture.left, budget // size)
 	if picture.image ~= nil and rows > 0 then
@@ -578,48 +608,95 @@ local function finish(self: Scene, view: Flat.View): Shown
 	table.clear(view.balls)
 	local list = self.list
 	list:begin()
+	-- The camera looks at a planet's middle: the body that is nearest to the way it looks is where the ViewportFrame has its zero.
+	local ox, oy, oz, least = 0, 0, 0, math.huge
+	for _, step in steps do
+		if BODIES[step.shader.name] then
+			local m = step.shader.uniforms.u_trans
+			local x, y, z = m[13] - eye.x, m[14] - eye.y, m[15] - eye.z
+			local ahead = eye.forward
+			local deep = x * ahead[1] + y * ahead[2] + z * ahead[3]
+			local aside = x * x + y * y + z * z - deep * deep
+			-- A planet and its clouds have one middle.
+			if deep > 0 and aside < least - 1e-6 then
+				ox, oy, oz, least = m[13], m[14], m[15], aside
+			end
+		end
+	end
+	local x, y, z = eye.x - ox, eye.y - oy, eye.z - oz
+	local looked, by = self.looked, 0
+	for n, value in { x, y, z, eye.forward[1], eye.forward[2], eye.forward[3] } do
+		by = math.max(by, math.abs(value - (looked[n] or value)))
+		looked[n] = value
+	end
+	self.turns = if by > MOVES then STAYS else math.max(self.turns - 1, 0)
+	local moves = self.turns > 0
+	self.whole = not moves
+	local middle = Vector3.new(x, y, z) * STUDS
+	local up, ahead, right = eye.up, eye.forward, eye.right
+	local moved = not near(self.seen, STANDS, x * STUDS, y * STUDS, z * STUDS, up, ahead)
+	if moved then
+		self.camera.CFrame = CFrame.fromMatrix(
+			middle,
+			Vector3.new(right[1], right[2], right[3]),
+			Vector3.new(up[1], up[2], up[3]),
+			Vector3.new(-ahead[1], -ahead[2], -ahead[3])
+		)
+	end
+	if math.abs(self.sized - eye.fov) > 1e-3 then
+		self.sized = eye.fov
+		self.camera.FieldOfView = eye.fov
+	end
+
 	local airs = {}
-	local budget, airBudget = LIT_AT_ONCE, AIR_AT_ONCE
+	local budget, airBudget = if moves then LIT_MOVED else LIT_AT_ONCE, if moves then AIR_MOVED else AIR_AT_ONCE
 	for _, step in steps do
 		local shader = step.shader
 		local uniforms = shader.uniforms
 		if BODIES[shader.name] then
 			local body = bodyOf(self, step)
 			body.seen = self.count
-			budget -= light(body, shader, budget)
+			budget -= light(body, shader, budget, moves)
 			self.whole = self.whole and body.ready and body.left <= 0
 			local m = uniforms.u_trans
 			if shader.name ~= "clouds" then
 				table.insert(view.balls, { x = m[13], y = m[14], z = m[15], radius = body.globe.radius })
 			end
 			if body.ready then
-				local at = CFrame.new(
-					m[13] * STUDS,
-					m[14] * STUDS,
-					m[15] * STUDS,
+				local px, py, pz = (m[13] - ox) * STUDS, (m[14] - oy) * STUDS, (m[15] - oz) * STUDS
+				local goes = not near(
+					body.placed,
+					BODY_STANDS,
+					px,
+					py,
+					pz,
 					m[1],
-					m[5],
-					m[9],
 					m[2],
-					m[6],
-					m[10],
 					m[3],
+					m[5],
+					m[6],
 					m[7],
+					m[9],
+					m[10],
 					m[11]
 				)
+				local at = if goes
+					then CFrame.new(px, py, pz, m[1], m[5], m[9], m[2], m[6], m[10], m[3], m[7], m[11])
+					else nil
 				local alpha = if shader.name == "clouds" then body.globe.alpha * uniforms.u_alpha else 1
 				for _, piece in body.pieces do
 					local part = piece.part :: MeshPart
-					part.CFrame = at
+					if at ~= nil then
+						part.CFrame = at
+					end
 					if body.alpha ~= alpha then
 						part.Transparency = 1 - alpha
 					end
-					local model = piece.model :: Model
-					if model.Parent ~= self.frame then
-						model.Parent = self.frame
+					if not body.shown then
+						(piece.model :: Model).Parent = self.frame
 					end
 				end
-				body.alpha = alpha
+				body.alpha, body.shown = alpha, true
 			end
 		elseif shader.name == "atmosphere" then
 			local drawn, picture = drawAir(self, step, view, airBudget)
@@ -637,7 +714,7 @@ local function finish(self: Scene, view: Flat.View): Shown
 			end
 		elseif shader.name == "cubemap" then
 			self.skyDrawn = true
-			showSky(self, eye, step.texture.name)
+			showSky(self, middle, moved, step.texture.name)
 		end
 	end
 	-- What is flat comes over them all, once every body that may hide it is known.
@@ -650,20 +727,58 @@ local function finish(self: Scene, view: Flat.View): Shown
 		filled = fills:finish(view.left, view.bottom, view.left + view.width, view.bottom + view.height)
 		counted = fills.count
 	end
+	local function mesh(step: any)
+		Flat.mesh(list, view, step)
+		if #walls > 0 then
+			fill()
+			Flat.walls(list, view)
+			table.clear(walls)
+		end
+	end
+	local surface = self.surface
+	surface:begin()
+	local on: Surface.View? = nil
+	-- How a planet is seen, by its matrix.
+	local function over(m: { number }): Surface.View
+		if on == nil then
+			local ex, ey, ez = eye.x - m[13], eye.y - m[14], eye.z - m[15]
+			on = {
+				x = m[1] * ex + m[2] * ey + m[3] * ez,
+				y = m[5] * ex + m[6] * ey + m[7] * ez,
+				z = m[9] * ex + m[10] * ey + m[11] * ez,
+				eyeX = ex,
+				eyeY = ey,
+				eyeZ = ez,
+				transform = m,
+				originX = ox,
+				originY = oy,
+				originZ = oz,
+				pixel = eye.halfHeight * 2 / view.height,
+				moves = moves,
+			}
+		end
+		return on :: Surface.View
+	end
 	for _, step in steps do
 		view.texture, view.culls = step.texture, step.culls
 		view.balls = if step.tests then balls else {}
 		if step.shader.name == "planetgrid" then
-			Flat.grid(list, view, step)
-		elseif step.shader.name == "vertexbatch" then
-			Flat.mesh(list, view, step)
-			if #walls > 0 then
-				fill()
-				Flat.walls(list, view)
-				table.clear(walls)
+			if not (PlanetRenderer.marks and surface:grid(step, over(step.shader.uniforms.u_trans))) then
+				Flat.grid(list, view, step)
 			end
+		elseif step.shader.name == "marks" then
+			local renderer = step.marks.renderer
+			if not surface:marks(renderer, step, over(step.shader.uniforms.u_trans)) then
+				for _, one in PlanetMarks.meshes(renderer, step) do
+					mesh(one)
+				end
+			end
+		elseif step.shader.name == "vertexbatch" then
+			mesh(step)
 		end
 	end
+	surface:finish(self.frame)
+	self.whole = self.whole and surface:settled()
 	view.balls = balls
 	list:finish()
 	if fills.count ~= counted then
@@ -678,7 +793,8 @@ local function finish(self: Scene, view: Flat.View): Shown
 		if body.seen ~= self.count then
 			if body.mesh.disposed or self.count - body.seen > KEEP then
 				drop(self, key, body)
-			elseif body.ready then
+			elseif body.shown then
+				body.shown = false
 				for _, piece in body.pieces do
 					(piece.model :: Model).Parent = nil
 				end
@@ -694,19 +810,18 @@ local function finish(self: Scene, view: Flat.View): Shown
 		end
 	end
 
-	self.frame.BackgroundTransparency = if self.skyDrawn then 0 else 1
-	if self.sky ~= nil then
-		for _, side in self.sky.parts do
+	local backed = if self.skyDrawn then 0 else 1
+	if self.backed ~= backed then
+		self.backed = backed
+		self.frame.BackgroundTransparency = backed
+	end
+	local sky = self.sky
+	if sky ~= nil and sky.shown ~= self.skyDrawn then
+		sky.shown = self.skyDrawn
+		for _, side in sky.parts do
 			side.model.Parent = if self.skyDrawn then self.frame else nil
 		end
 	end
-	self.camera.CFrame = CFrame.fromMatrix(
-		Vector3.new(eye.x, eye.y, eye.z) * STUDS,
-		Vector3.new(eye.right[1], eye.right[2], eye.right[3]),
-		Vector3.new(eye.up[1], eye.up[2], eye.up[3]),
-		Vector3.new(-eye.forward[1], -eye.forward[2], -eye.forward[3])
-	)
-	self.camera.FieldOfView = eye.fov
 	return { frame = self.frame, airs = airs, list = list }
 end
 
@@ -799,6 +914,7 @@ local function free(self: Scene)
 	end
 	table.clear(self.pictures)
 	self.fills:free()
+	self.surface:free()
 	self.whole = false
 end
 

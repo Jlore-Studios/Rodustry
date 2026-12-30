@@ -7,15 +7,15 @@
 -- those, so a tile has one color, but for the glint of the light, which is taken at its middle.
 --
 --   local globe = Globe.of(step)                          a mesh's step (arc/graphics/Mesh), whose mesh has normals or none
---   globe:shade(name, uniforms, first, count, changed)    works out the colors of count tiles from first, from 0
+--   globe:shade(name, uniforms, first, count, changed, least)    works out the colors of count tiles from first, from 0
 --
 -- A color is red + green * 256 + blue * 65536, of what the screen would show, and changed(tile, color) hears of each that
--- isn't what it was.
+-- isn't what it was, by more than least of 255 in red, green or blue, if that is given.
 local Globe = {}
 Globe.__index = Globe
 
 local readf32, readu8, readu16 = buffer.readf32, buffer.readu8, buffer.readu16
-local clamp, floor, max, min, sqrt = math.clamp, math.floor, math.max, math.min, math.sqrt
+local abs, clamp, floor, max, min, sqrt = math.abs, math.clamp, math.floor, math.max, math.min, math.sqrt
 
 -- A tile's numbers: its middle, its normal, its color and what it glows with, all but the first two from 0 to 1.
 local STRIDE = 14
@@ -148,14 +148,28 @@ local function pack(r: number, g: number, b: number): number
 		+ floor(clamp(if b == b then b else 0, 0, 1) * 255 + 0.5) * 65536
 end
 
+-- Whether a color isn't what it was, or one of its three parts isn't by more than most.
+local function apart(was: number, now: number, most: number): boolean
+	if was == now then
+		return false
+	end
+	return most == 0
+		or was < 0
+		or abs(was % 256 - now % 256) > most
+		or abs(was // 256 % 256 - now // 256 % 256) > most
+		or abs(was // 65536 - now // 65536) > most
+end
+
 function Globe.shade(
 	self: Globe,
 	name: string,
 	uniforms: any,
 	first: number,
 	count: number,
-	changed: (tile: number, color: number) -> ()
+	changed: (tile: number, color: number) -> (),
+	least: number?
 )
+	local most = least or 0
 	local tiles, told = self.tiles, self.told
 	local last = min(first + count, self.count) - 1
 	if name ~= "planet" and name ~= "clouds" then
@@ -214,7 +228,7 @@ function Globe.shade(
 			sr, sg, sb = ar * lit, ag * lit, ab * lit
 		end
 		local color = pack(r * sr, g * sg, b * sb)
-		if told[tile + 1] ~= color then
+		if apart(told[tile + 1], color, most) then
 			told[tile + 1] = color
 			changed(tile, color)
 		end

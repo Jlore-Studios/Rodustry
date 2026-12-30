@@ -57,7 +57,18 @@ local function intersect(b: number, square: number, radius: number): (number, nu
 	return -b - d, -b + d
 end
 
-function Air.write(pixels: buffer, size: number, first: number, rows: number, box: Box, eye: Eye.Eye, uniforms: any)
+-- cell: how many pixels on a side get the color of their middle, in place of one of their own. The rows are a multiple of it then.
+function Air.write(
+	pixels: buffer,
+	size: number,
+	first: number,
+	rows: number,
+	box: Box,
+	eye: Eye.Eye,
+	uniforms: any,
+	cell: number?
+)
+	local side = cell or 1
 	local inner, outer = uniforms.u_innerRadius, uniforms.u_outerRadius
 	local color, light, from = uniforms.u_color, uniforms.u_light, uniforms.u_rcampos
 	local lx, ly, lz = light[1], light[2], light[3]
@@ -83,10 +94,10 @@ function Air.write(pixels: buffer, size: number, first: number, rows: number, bo
 		return sum * sqrt(sx * sx + sy * sy + sz * sz) * thick
 	end
 
-	for row = first, first + rows - 1 do
-		local sy = (box.top + (box.bottom - box.top) * (row + 0.5) / size) * eye.halfHeight
-		for column = 0, size - 1 do
-			local sx = (box.left + (box.right - box.left) * (column + 0.5) / size) * eye.halfWidth
+	for row = first, first + rows - 1, side do
+		local sy = (box.top + (box.bottom - box.top) * (row + side / 2) / size) * eye.halfHeight
+		for column = 0, size - 1, side do
+			local sx = (box.left + (box.right - box.left) * (column + side / 2) / size) * eye.halfWidth
 			local dx = forward[1] + right[1] * sx + up[1] * sy
 			local dy = forward[2] + right[2] * sx + up[2] * sy
 			local dz = forward[3] + right[3] * sx + up[3] * sy
@@ -133,7 +144,11 @@ function Air.write(pixels: buffer, size: number, first: number, rows: number, bo
 					)
 				end
 			end
-			writeu32(pixels, (row * size + column) * 4, packed)
+			for y = row, row + side - 1 do
+				for x = column, column + side - 1 do
+					writeu32(pixels, (y * size + x) * 4, packed)
+				end
+			end
 		end
 	end
 end
