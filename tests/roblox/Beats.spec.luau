@@ -119,6 +119,13 @@ return {
 			it.play(120)
 			assert.equal(it.changes(), 0, way)
 			assert.equal(it.runner.beats.length, 1)
+			-- Nearly all of a tick, and 100 ms in one of thirty.
+			it = machine(way, function(): number
+				n += 1
+				return if n % 30 == 0 then 0.1 else 0.0138
+			end)
+			it.play(30)
+			assert.equal(it.changes(), 0, way)
 		end
 	end,
 

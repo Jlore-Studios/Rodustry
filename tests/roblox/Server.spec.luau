@@ -175,6 +175,7 @@ return keep({ Core, Vars }, {
 			end
 			it.start({ rounds = noting({}) })
 			assert.equal(it.server:status().number, 1)
+			assert.equal(it.server:status().length, 1)
 			assert.errors(function()
 				it.start({ rounds = noting({}) })
 			end, "started before")
