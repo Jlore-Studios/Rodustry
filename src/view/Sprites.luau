@@ -10,6 +10,7 @@ local JavaEnum = require("../core/java/JavaEnum")
 local SpriteData = require("./SpriteData")
 local Texture = require("../core/arc/graphics/Texture")
 local TextureAtlas = require("../core/arc/graphics/g2d/TextureAtlas")
+local Threads = require("../core/arc/util/Threads")
 
 local Sprites = {}
 
@@ -22,6 +23,8 @@ function Sprites.data(): any
 	local data = TextureAtlas.TextureAtlasData.new()
 	local filter, wrap = FILTERS[SpriteData.filter + 1], WRAPS[SpriteData.wrap + 1]
 	for line in string.gmatch(SpriteData.sprites, "[^\n]+") do
+		-- There are five thousand.
+		Threads.rest()
 		local fields = string.split(line, " ")
 		local n: { number } = {}
 		for i = 2, #fields do

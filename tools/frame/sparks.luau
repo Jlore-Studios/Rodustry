@@ -64,6 +64,8 @@ local function nameOf(entity: any): string
 	return `another {class or "entity"}`
 end
 
+sparks.nameOf = nameOf
+
 local function rowOf(name: string): Row
 	local row = rows[name]
 	if row == nil then

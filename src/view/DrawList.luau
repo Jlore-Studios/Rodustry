@@ -159,6 +159,8 @@ export type File = {
 	-- Whether each is a unit (apart), and how many times as far as others they may be off.
 	whole: boolean,
 	slack: number,
+	-- Whether all of them are on one level, but for what a region's `lift` has it higher (Spills): then they take one from all others, not many.
+	flat: boolean,
 }
 
 -- room: for how many records it has room at first, 256 without it. One that is full takes twice as much.
@@ -206,6 +208,8 @@ function DrawList.new(room: number?): DrawList
 	self.pictures = nil :: any
 	-- One that shows sheets gives it what has effects as one sprite each (Bursts.new).
 	self.bursts = nil :: any
+	-- The same for puddles (Spills.new).
+	self.spills = nil :: any
 	-- The same for the lasers of power nodes (Lasers.new).
 	self.lasers = nil :: any
 	-- Whether the renderer shows files (File). Without that a cell is drawn as any sprite. Those of this frame by their layer, all there ever
@@ -408,11 +412,12 @@ function DrawList.file(self: DrawList, z: number, among: { [number]: File }?): F
 			texture = nil,
 			whole = false,
 			slack = 1,
+			flat = false,
 		}
 		self.files[count] = file
 	end
 	file.z = z
-	files[z], file.whole, file.slack = file, false, 1
+	files[z], file.whole, file.slack, file.flat = file, false, 1, false
 	local before, key, owner = self.zField, self.intZ, self.owner
 	self.zField, self.intZ, self.owner = z, keyOf(z), 0
 	submit(self, record(self, DrawList.CELLS, file))
@@ -713,6 +718,17 @@ function DrawList.own(self: DrawList, entity: any?): boolean
 		self.owner = 0
 		return false
 	end
+	if
+		self.spills ~= nil
+		and entity.liquid ~= nil
+		and entity.components.PuddleComp
+		and self.sort
+		and not self.flushing
+		and self.spills:again(self, entity)
+	then
+		self.owner = 0
+		return false
+	end
 	return true
 end
 
@@ -787,7 +803,7 @@ function DrawList.abandon(self: DrawList)
 	-- What was being drawn in its order is half done, and flush() would never begin again.
 	self.flushing = false
 	self.board = nil
-	self.pictures, self.lasers = nil, nil
+	self.pictures, self.lasers, self.spills = nil, nil, nil
 	self:begin()
 	self.sort = false
 end
