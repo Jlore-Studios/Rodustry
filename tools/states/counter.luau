@@ -95,6 +95,17 @@ function counter.shown(frame: any, _list: any)
 	shows[frame] = { sprites = sprites, world = frame.options.lights ~= nil }
 end
 
+-- Whether a layer of the interface (ScreenBackend.layer) is switched on, and those that it lies in. What is off keeps its sprites, and stands nowhere.
+local function lit(backend: any): boolean
+	while backend.whole ~= nil do
+		if not backend.seen then
+			return false
+		end
+		backend = backend.whole
+	end
+	return true
+end
+
 local on = false
 local frames, sums = 0, {} :: { [string]: number }
 local callsBefore, most, told, bytes = 0, 0, {} :: { [string]: number }, 0
@@ -112,7 +123,10 @@ function counter.frame()
 			sum("guis laid out", 1)
 			sum("objects laid out", (sizes[gui] or 1) - 1)
 		end
-		for _, one in shows do
+		for frame, one in shows do
+			if not lit(frame.backend) then
+				continue
+			end
 			sum(if one.world then "sprites" else "interface", one.sprites)
 		end
 	end

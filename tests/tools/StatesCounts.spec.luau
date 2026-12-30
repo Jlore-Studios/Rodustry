@@ -120,4 +120,31 @@ return {
 		assert.equal({ one.moved, one.resized, one.recolored }, { 1, 0.5, 0.5 })
 		assert.equal(both["objects laid out"], 10)
 	end,
+	["what stands is in a gui that is switched on"] = function()
+		local lines: { any } = {}
+		counter.says = function(one: any)
+			table.insert(lines, one)
+		end
+		local whole = {}
+		local on, off = { whole = whole, seen = true }, { whole = whole, seen = false }
+		local within = { whole = off, seen = true }
+		local function show(backend: any, used: number, world: any)
+			counter.shown({
+				backend = backend,
+				options = { lights = world },
+				order = { { used = used } },
+				kept = { { hidden = false, frame = { order = { { used = 1 } } } }, { hidden = true, frame = nil } },
+			}, nil)
+		end
+		show(whole, 10, {})
+		show(whole, 20, nil)
+		show(on, 40, nil)
+		show(off, 80, nil)
+		show(within, 160, nil)
+		counter.begin()
+		counter.frame()
+		counter.ends("stands", true)
+		assert.equal(lines[1].counts.sprites, 11)
+		assert.equal(lines[1].counts.interface, 21 + 41)
+	end,
 } :: { [string]: () -> () }
