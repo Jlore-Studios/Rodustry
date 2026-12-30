@@ -52,7 +52,7 @@ Ground Zero's times are a script's, which knows where everything is and had some
   damage, 130 s between waves. The first four are a dagger, a dagger, two daggers with a mace, and two daggers.
 - **Losing Frozen Forest at wave 4 is upstream's.** With four duos and copper at the core the first mace, of the third group that comes, burns the core down,
   and with no turret one dagger is enough. Real Mindustry has the same, unit by unit: `parity/scenarios/campaign-frozen-forest.json`. Eight duos
-  with graphite kill that mace in both.
+  with graphite kill that mace in both. The scenario hurries the waves, and has the turrets' ammunition handed to them.
 - **After such a loss** "Start Again" launches from Ground Zero and says "Insufficient Core Resources" if all was taken along. "Continue" leads
   to the map, and "Go" back to Ground Zero with what it has, to mine for another launch.
 
