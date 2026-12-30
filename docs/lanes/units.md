@@ -219,6 +219,19 @@ The units in view differ a little from run to run (114 and 121 at 300), so only 
 - **The marks around the player** are 4 degrees apart and not 2 while the client is late (`Stage.MARKS_LATE`, from `Stage.LATE` on): at 300 units 57 in
   place of 78, at 600 70 in place of 112.
 
+- **A bullet is one sprite** (`src/view/Bolts.luau`), not its back and its front. Neither color changes as it flies, so each type's two are painted into
+  one image, which has every pixel they had. It is so whatever the load, and for the player's own bullets too. A type whose two sprites have different
+  sizes in pixels keeps both (`mine-bullet` on `large-bomb-back` is one). `BOLTS=0` leaves it out of the scene, to compare:
+
+| | Bullets' sprites | moved a frame | another color | another size |
+|---|---|---|---|---|
+| 300 units | 90 to 56 | 66 to 40 | 11 to 3 | 18 to 9 |
+| 400 on tower defense lanes, 93 in view | 20 to 11 | 12 to 6 | 0 | 4 to 2 |
+
+- **With no unit in sight** (a new world, a core and the player's unit, `FPS=60`) our script takes 1.7 ms a frame here with the profile's clock on: the
+  interface 0.7, the world's picture 0.4, the game's update 0.25, the input 0.2. It is spread over a hundred small things, of which the largest, a
+  quad's place on the screen, has 0.17. There is nothing there to take away at once.
+
 The same fight of 300 with `SKY` (`tools/crowds/apart.txt`). The scene is the same from run to run, so the counts are too:
 
 | | nothing | rain | sandstorm | night, 100 lamps | fog, before | fog, now |
@@ -230,6 +243,9 @@ The same fight of 300 with `SKY` (`tools/crowds/apart.txt`). The scene is the sa
 | ms a frame here, one run | 24.0 | 26.3 | 25.3 | 27.5 | 32.8 | 27.0 |
 
 Rain, a sandstorm and the night cost little on top. In rain it is `Fx.wet`, 70 sprites for units that are wet.
+
+**What is left at 300 units**, late, of 1,052 sprites: units 338 (some 60 of them hit flashes and engines' glows), effects 289 (`melting`, `burning` and
+`ripple` are nearly half of them), buildings 184, puddles 62, bullets 56, marks 57, scorches and wrecks 50.
 
 ## Next
 

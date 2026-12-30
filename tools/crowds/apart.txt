@@ -12,6 +12,9 @@ if env.LATE == "1" then
 elseif env.LATE == "0" then
 	Load.forced, Wholes.on = 0, false
 end
+if env.BOLTS == "0" then
+	load("src/view/Bolts").on = false
+end
 env.QUIET, env.CROWD_FRAMES = "1", "1"
 include(env.SCENE or "tools/crowds/client.txt")
 local sky = env.SKY
