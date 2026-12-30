@@ -318,6 +318,7 @@ function UI.init(self: UI)
 
 	scene:add(self.menuGroup)
 	scene:add(self.hudGroup)
+	Threads.rest(true)
 
 	self.hudfrag:build(self.hudGroup)
 	Threads.rest()

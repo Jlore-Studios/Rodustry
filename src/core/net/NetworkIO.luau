@@ -121,6 +121,7 @@ function NetworkIO.loadWorld(is: any)
 		local writer: any = SaveIO.getSaveWriter()
 		Time.clear()
 		writer:readDataPatches(stream, SaveReadState.new(world.context))
+		Threads.rest(true)
 
 		state.rules = JsonIO.read(Rules, stream:readUTF())
 		state.mapLocales = JsonIO.read(MapLocales, stream:readUTF())

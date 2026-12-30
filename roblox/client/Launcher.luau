@@ -416,6 +416,7 @@ function Launcher.setup(self: Launcher)
 		Vars.content:load()
 		Vars.mods:loadModPatches()
 		-- As the server does: from here on no class gets another method.
+		Breaks.rest(true)
 		Api.settleClasses()
 	end)
 	-- Maps.new has it make the maps' pictures, which previews does.
@@ -518,7 +519,7 @@ function Launcher.update(self: Launcher)
 				Draw.color()
 				self.loader:draw()
 			end, true)
-			Breaks.rest()
+			Breaks.rest(true)
 		end
 		if self.opening ~= nil then
 			self.opening:update(Core.graphics:getDeltaTime())

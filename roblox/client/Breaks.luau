@@ -6,6 +6,7 @@
 --   Breaks.begin()   a frame begins
 --   Breaks.rest()    where the frame can wait: does so for one of Roblox's frames if there was none for LONGEST seconds, or for LOADING
 --                    while something loads
+--   Breaks.rest(true)   the same before something long that has no place to rest: once a quarter of that time is over
 --   Breaks.loads(is) whether something loads: the game itself, or a world. Nobody plays then, and what is on the screen still moves
 --   Breaks.beside(f) work the game doesn't wait for: runs beside its frames, SHARE seconds of it in each of Roblox's, or as
 --                    many as it is given besides f, or PART of a frame's time, whichever is more: where frames are long there are few of
@@ -158,14 +159,15 @@ local function pick(): Work
 	return table.remove(works, best) :: Work
 end
 
-function Breaks.rest()
+function Breaks.rest(alone: boolean?)
 	if worker ~= nil and coroutine.running() == worker then
 		if spent() then
 			nextFrame()
 		end
 		return
 	end
-	if os.clock() - since > (if loading then Breaks.LOADING else Breaks.LONGEST) and coroutine.isyieldable() then
+	local most = if loading then Breaks.LOADING else Breaks.LONGEST
+	if os.clock() - since > (if alone == true then most / 4 else most) and coroutine.isyieldable() then
 		task.wait()
 		since = os.clock()
 	end
