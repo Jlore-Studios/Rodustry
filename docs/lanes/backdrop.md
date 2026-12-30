@@ -32,8 +32,31 @@ Counted with `lune run tools/states show`, a battle of the show (`campaign`) 600
 
 Before, a client did as much behind any page. The three columns differ there because the battle goes on from one to the next.
 
+## What nobody misses in a battle that is only watched
+
+`tools/frame` with `STANDS=1` says who has the sprites of a battle of the show, 1,281 of them in `campaign` and 1,527 in `hex`, and what is told of them. The largest that a viewer has no use for, and what was done about it:
+
+- **Pictures.** Some three fifths of the calls are made to draw the world, 30 times a second. It is drawn every four ticks (`Backdrop.DRAWN`, `Slow.least`), and what goes and the camera glide on in each frame between as ever. What changes in its
+  place (a drill, a belt's items, a flame) does so 15 times a second. Three ticks save two thirds as much, and six a third more. Four is a
+  guess at what still looks even: that has to be seen in Studio.
+- **Corners.** 191 sprites, the second most of all, are the corner that says whose a building is: each that isn't the viewer's own has one, and a viewer has none. `Block.drawTeamOverlay` is upstream's switch for it.
+- **Effects.** 109 to 240 sprites, half of them the trails of artillery. `Load.least` is half, so of those that lie on each other there is one (`src/view/Sparing`), and turrets look for a better target every second. Level 1 would save 2 % more.
+- **Turrets that are only heard.** Each within 400 units was live, and shot. Nobody hears one here (`Horizon.EARSHOT`).
+
+What was counted and stays: items on belts (some 180 sprites, of which 12 are moved in a frame), power lines (57), the layers of turrets (some 160, which move only as they turn), units and their shadows (47).
+
+| a frame, on average | campaign, before | campaign | hex, before | hex |
+|---|---|---|---|---|
+| calls | 15,819 | 9,797 | 17,379 | 11,027 |
+| sprites that stand | 1,004 | 772 | 1,180 | 940 |
+| moved | 191 | 126 | 289 | 199 |
+| resized | 69 | 28 | 124 | 56 |
+| recolored | 103 | 60 | 128 | 81 |
+| re-imaged | 21 | 7 | 30 | 12 |
+
+One by one, in `campaign`, calls and sprites: a picture every four ticks 10,897 and 1,021, no corners 14,632 and 813, the effects of a client that is wholly late 14,726 and 941. A look at a place with nothing in it, 10,580 calls, has 6,557.
+
 ## Next
 
-- A client whose look is at a place with nothing in it still has 10,600 calls a frame: it works out the battles that rest on the server, turrets that shoot at units which stand still among them.
-- What nobody misses in a battle that is only watched: by kind, from the draw list.
+- A client whose look is at a place with nothing in it still has 6,600 calls a frame, for the battles that rest on the server.
 - The next battle made ready ahead (`prepare`).

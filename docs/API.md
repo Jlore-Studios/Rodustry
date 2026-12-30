@@ -519,7 +519,7 @@ and in your project the client's script gets an attribute, the color that the pl
 
   | `seen` | For | What their client does |
   |---|---|---|
-  | `"all"`, or nothing | An open menu | The battle moves in every frame |
+  | `"all"`, or nothing | An open menu | What goes in the battle moves in every frame. The rest is drawn 15 times a second |
   | `"dimmed"` | A page that lets a part of the light through | It draws the battle four times a second, and it stands still between those |
   | `"none"` | A page that covers the whole screen | It draws nothing, works nothing out, and has nothing of the battle on the screen. The music goes on |
 
