@@ -1,4 +1,5 @@
 --!strict
+--!native
 -- Rodustry: original file (GPL-3.0).
 -- What has changed of a unit between two snapshots, by what its bytes mean. EntityDeltas sends the bytes that differ, which serves any entity. But a crowd that
 -- fights is nearly all of what its players are sent, and there each unit has moved, turned and aims at another place: some 30 bytes, of which ten only say which
