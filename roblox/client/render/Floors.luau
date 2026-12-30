@@ -84,6 +84,8 @@ export type Options = {
 	pause: (() -> ())?,
 	-- How many seconds of a frame to begin more chunks in, where the camera jumped to. One chunk a frame without it.
 	jump: number?,
+	-- Whether an image waits for the next frame before anything is drawn into it, for whom this one has enough to do.
+	later: boolean?,
 }
 
 export type Floors = typeof(setmetatable(
@@ -163,6 +165,11 @@ function Floors.forget(self: Floors)
 	self.ground:rest()
 	self.walls:rest()
 	self.grid = ChunkGrid.new(self.wide, self.high, self.options.limit)
+end
+
+-- Keeps the images of so many chunks from now on.
+function Floors.keeps(self: Floors, limit: number)
+	self.options.limit, self.grid.limit = limit, limit
 end
 
 -- A step of the frame's list draws a chunk's layer, at a level. False if it isn't shown by an image. sharp is for a baker
@@ -329,6 +336,9 @@ local function start(self: Floors, chunk: ChunkGrid.Chunk, record: Record)
 	self.bakes += 1
 	coroutine.wrap(function()
 		local ok, why: any = pcall(function()
+			if self.options.later and self.options.pause ~= nil then
+				self.options.pause()
+			end
 			bake(self, chunk, record)
 		end)
 		record.baking = false

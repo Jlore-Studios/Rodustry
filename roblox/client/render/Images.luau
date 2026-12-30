@@ -157,6 +157,12 @@ function Images.stands(self: Images, frameBuffer: any): boolean
 	return target ~= nil and target.mask ~= nil and self.frame + 1 - target.drawn < target.mask.every
 end
 
+-- Whether a buffer is as large as the screen, so that what is drawn into it shows at once.
+function Images.isScreen(self: Images, frameBuffer: any): boolean
+	local width, height = self.screen()
+	return frameBuffer:getWidth() == width and frameBuffer:getHeight() == height
+end
+
 function Images.begin(self: Images, frameBuffer: any, color: any?, projection: { number }?): "draw" | "screen" | "skip"
 	local width, height = frameBuffer:getWidth(), frameBuffer:getHeight()
 	local screenWidth, screenHeight = self.screen()

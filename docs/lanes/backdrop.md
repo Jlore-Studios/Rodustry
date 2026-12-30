@@ -32,6 +32,29 @@ Counted with `lune run tools/states show`, a battle of the show (`campaign`) 600
 
 Before, a client did as much behind any page. The three columns differ there because the battle goes on from one to the next.
 
+## The next battle is made ready ahead
+
+`server:prepare(player, view)` is a third attribute of the player, `RodustryNext`. The client makes that place's picture beside the one that is seen, as large as it will be (`roblox/client/Ready`, `Stage.prepare`), and says to the
+server when it is whole (the event `whole`). A `look` without a `prepare` goes the same way, and the old picture stays meanwhile.
+
+- **A piece in each frame that rests**, for a picture comes every second one: a chunk of the floor, or some squares of blocks, or a chunk's cached blocks, then the list, then 100 sprites at a time (`Ready.COMES`). A piece has slices
+  of 4 ms (`Breaks.small`).
+- **Two views stand in one world** (`WorldView.beside`): each has its sprites and its floor's images, 12 chunks each, and they share what is only made once, the canvases among it. The one that was left is what the next place is made with.
+- **What stands at the next place is live** (`Horizon.beside`), so that its belts have their items, and the server steps both battles.
+- **Nothing beside a view is made ahead** for a camera that never flies (`FloorRenderer.stays`, `WorldView.stays`).
+- **The change** is the camera's turn from the one to the other, under the sheet that comes and goes in 0.11 s each. The two can't fade into each other: Roblox has one camera, and a thousand sprites that each fade cost more than the battle.
+- **Two places that touch** (within ten tiles) have the sheet as before, for the one's sprites would be seen in the other.
+
+Counted in the tests' Roblox, 1366 by 768, from `campaign`, the frame that does the most from the `look` on:
+
+| | before | prepared | not prepared |
+|---|---|---|---|
+| calls, to `hex` | 798,424 | 48,988 | 99,123 |
+| calls, to `towers` | 841,031 | 60,162 | |
+
+An ordinary picture there has 45,000 to 60,000. While a place is made ready the most is 99,125, for a chunk of the floor, and before it was 815 new objects in one frame and is some 200. On one computer the longest frame from the `look` to
+`hex` on was 145 ms and is 32, or 38 without `prepare`.
+
 ## What nobody misses in a battle that is only watched
 
 `tools/frame` with `STANDS=1` says who has the sprites of a battle of the show, 1,281 of them in `campaign` and 1,527 in `hex`, and what is told of them. The largest that a viewer has no use for, and what was done about it:
@@ -58,5 +81,5 @@ One by one, in `campaign`, calls and sprites: a picture every four ticks 10,897 
 
 ## Next
 
+- Whether 0.11 s each way through the menu's color is as good to look at as a real fade has to be seen in Studio (`Backdrop.DIPS`), and what 100 new sprites a piece cost there (`Ready.COMES`).
 - A client whose look is at a place with nothing in it still has 6,600 calls a frame, for the battles that rest on the server.
-- The next battle made ready ahead (`prepare`).
