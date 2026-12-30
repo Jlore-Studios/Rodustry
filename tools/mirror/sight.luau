@@ -141,6 +141,10 @@ local function newBackend(): any
 	function to.frameOf(_self: any, _sprite: any, x: number, y: number, level: number, rotation: number): any
 		return { x, y, level, rotation }
 	end
+	-- Turned over nobody sees it, as if it was away.
+	function to.backOf(self: any): any
+		return self.AWAY
+	end
 	function to.send(_self: any, parts: { any }, places: { any })
 		for i, sprite in parts do
 			local at = places[i]

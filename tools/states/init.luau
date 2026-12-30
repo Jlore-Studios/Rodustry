@@ -30,6 +30,7 @@ local SCENES: { Scene } = {
 	{ name = "factory", script = "factory", env = { MODE = "factory" } },
 	{ name = "sectors", script = "sectors", env = { MODE = "campaign", OWNERS = "Ana" } },
 	{ name = "watching", script = "watching", env = { MODE = "campaign", OWNERS = "Ana" } },
+	{ name = "show", script = "show", env = { MODE = "show" } },
 	crowd(100),
 	crowd(300),
 	crowd(600),

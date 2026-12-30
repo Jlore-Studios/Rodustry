@@ -552,8 +552,21 @@ if spikes.on and Breaks.beside ~= nil then
 end
 
 -- As Server.start's `straight`: the client goes into the world by itself.
-local straight = process.env.STRAIGHT ~= nil and process.env.MENU == nil
+-- MODE=show is a world behind a menu (docs/API.md): a client that only shows it. seen("hex", "dimmed") is the server's look.
+local shows = process.env.MODE == "show"
+local straight = shows or (process.env.STRAIGHT ~= nil and process.env.MENU == nil)
 player.said = { straight = straight, leaves = false }
+local function pageLeaves(view: string, how: string?)
+	ask("/eval", `return look("{me}", "{view}", {if how == nil then "nil" else `"{how}"`})`)
+	local self = world.services.Players.LocalPlayer
+	self:SetAttribute("RodustrySeen", how)
+	self:SetAttribute("RodustryLook", view)
+end
+if shows then
+	world.script("roblox/client"):SetAttribute("RodustryBackdrop", "14171c")
+	player.said.views = ask("/eval", "return views()")
+	pageLeaves(process.env.VIEW or "campaign")
+end
 -- What shows the world, and where the camera looks: what the player sees (evenness).
 local stage: any, eye: { number }? = nil, nil
 local Stage, CameraRig = world.load("roblox/client/Stage"), world.load("roblox/client/render/CameraRig")
@@ -1472,8 +1485,12 @@ function capture(name: string)
 	-- The menu has no world, and so no camera over it.
 	shown.camera = if camera ~= nil then { camera.X, camera.Y, camera.Z, player.camera.FieldOfView } else { 0, 0, 0, 1 }
 	for _, object in folder:GetDescendants() do
-		-- What isn't used now waits far below.
-		if object:IsA("BasePart") and object.CFrame.Y > -5000 then
+		-- What isn't used now waits far below, or lies with its picture down. A wedge has no picture, and lies on its side.
+		if
+			object:IsA("BasePart")
+			and object.CFrame.Y > -5000
+			and (object.CFrame.UpVector.Y > -0.5 or object:IsA("WedgePart"))
+		then
 			local surface = object:FindFirstChildOfClass("SurfaceGui")
 			local label = if surface ~= nil then surface:FindFirstChildOfClass("ImageLabel") else nil
 			if label ~= nil and label.AnchorPoint.X == 0.5 then
@@ -1758,6 +1775,7 @@ environment = {
 	play = play,
 	pass = pass,
 	server = server,
+	seen = pageLeaves,
 	at = at,
 	move = move,
 	click = click,

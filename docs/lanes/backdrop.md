@@ -1,0 +1,39 @@
+# Lane: backdrop
+
+See [LANES.md](../LANES.md). A world that is only a background: the server's, behind a place's own menu (`roblox/client/Backdrop`,
+[API.md](../API.md#a-world-behind-a-menu)), and one in play, behind a dialog (`roblox/client/Behind`).
+
+## What isn't seen costs nothing
+
+A place says with `look` how much of the world its pages leave to be seen, `"all"`, `"dimmed"` or `"none"`. It is a second attribute of the player,
+`RodustrySeen`.
+
+- **None.** The camera is turned away (`Stage.turnAway`): under the world, over the black that lies there. Every sprite stays where it is and as it is, so nothing is told or moved, and it is all
+  back in the frame that turns the camera again. `Launcher` then has a frame of a few lines, `unseen`: what the server sends is taken in and the music goes on, but no tick of `Logic` is
+  worked out. On the server nobody looks at that battle, so it rests, and both go on from where they stood. If others look at it, it has gone on in the meantime.
+- **What is new to a client is made first**: nobody rests before the view that is asked for was drawn as a whole, and the server has a battle go on for somebody who sees none of it until they have seen it once.
+- **Dimmed.** `Behind.dims`: a picture every 15 ticks, nothing glides between two, and the game's frames hold three ticks each (`Pace.least`).
+- **A dialog whose black lets nothing through** (`Styles.fullDialog`: the map of the planets) has the camera turned away too, whatever lies over it. The game goes on, with its clock, its sounds and its notices, and what waits
+  for a picture (`Turns`) has its turn twice a second as before. The other dialogs let a tenth of the light through, so the world stays under them.
+- **What waits to be another sprite was in the camera's view.** `PartBackend` parks it 10,000 studs under the world, and a camera that looks down sees that far: behind the floor, but Roblox has to find that out for each. It now lies
+  100,000 studs aside as well (`Space.ASIDE`), and so do the floor's images that wait. What that is worth has to be seen in Studio.
+- **A backdrop asked each belt for its sound**, for loops at volume 0: 2,800 calls a frame of 18,600. Nobody asks any more (`Backdrop.quiet`).
+
+Counted with `lune run tools/states show`, a battle of the show (`campaign`) 600 ticks in, on average a frame:
+
+| | seen, before | seen | dimmed, before | dimmed | none, before | none |
+|---|---|---|---|---|---|---|
+| calls | 18,646 | 15,819 | 20,325 | 4,867 | 25,935 | 500 |
+| sprites that stand | 1,004 | 1,004 | 994 | 1,000 | 1,270 | 0 |
+| moved | 191 | 191 | 220 | 35 | 388 | 0 |
+| resized | 69 | 69 | 57 | 10 | 147 | 0 |
+| recolored | 103 | 103 | 116 | 21 | 202 | 0 |
+| re-imaged | 21 | 21 | 27 | 7 | 37 | 0 |
+
+Before, a client did as much behind any page. The three columns differ there because the battle goes on from one to the next.
+
+## Next
+
+- A client whose look is at a place with nothing in it still has 10,600 calls a frame: it works out the battles that rest on the server, turrets that shoot at units which stand still among them.
+- What nobody misses in a battle that is only watched: by kind, from the draw list.
+- The next battle made ready ahead (`prepare`).

@@ -104,6 +104,8 @@ local WAITING = 1024
 -- How many sprites of the blocks that aren't seen yet are put in their places in a frame: in Studio, on 2026-12-24, the longest frames of a flight over
 -- a base were those that made 300 parts and moved 2,000.
 local AHEAD = 30
+-- From how many units away a sprite may come to be the one that is drawn now: a tile, or 0.4 studs. An item goes most of that between two pictures.
+local NEAR = 8
 -- How many parts wait for what comes into view (PartBackend.ready).
 local READY = 96
 
@@ -313,6 +315,7 @@ function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ()
 		still = STILL,
 		waiting = WAITING,
 		ahead = AHEAD,
+		near = NEAR,
 		together = true,
 	})
 	return setmetatable(self, WorldView) :: any
