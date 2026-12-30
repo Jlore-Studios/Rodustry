@@ -48,7 +48,7 @@ local CLEAR = 0.02
 local APART = 0.002
 -- How many blocks a mesh has more than are needed as it's made, and how many corners are made before a frame gets to go by.
 local SPARE, FEW, CORNERS_AT_ONCE = 4, 16, 1000
--- And how many may be in the small one before the large one is made anew.
+-- And how many that don't pulse may be in the small one before the large one is made anew.
 local MOST_FEW = 40
 -- How wide a line of a pixel is, in pixels, and by how much of it that may be off.
 local LINE, OFF = 0.9, 0.12
