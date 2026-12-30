@@ -15,6 +15,7 @@ local Control = require("../../src/core/core/Control") :: any
 local Core = require("../../src/core/arc/Core") :: any
 local Draw = require("../../src/core/arc/graphics/g2d/Draw") :: any
 local Effect = require("../../src/core/entities/Effect") :: any
+local Fonts = require("../../src/core/ui/Fonts") :: any
 local GestureDetector = require("../../src/core/arc/input/GestureDetector") :: any
 local DrawList = require("../../src/view/DrawList") :: any
 local Links = require("../../src/core/ui/Links") :: any
@@ -37,6 +38,7 @@ local sounds = require("./sounds")
 local Scl = require("../../src/core/arc/scene/ui/layout/Scl") :: any
 local Spread = require("../../src/core/graphics/Spread")
 local Threads = require("../../src/core/arc/util/Threads")
+local Tooltips = (require("../../src/core/arc/scene/ui/Tooltip") :: any).Tooltips
 local UI = require("../../src/core/core/UI") :: any
 local UnitSteps = require("../../src/view/UnitSteps") :: any
 local Vars = require("../../src/core/Vars") :: any
@@ -197,6 +199,7 @@ function clients.playing(phone: boolean, test: (shown: Shown) -> (), ready: ((pl
 		local logger, nanos, engine = Log.logger, PerfCounter.nanos, table.clone(Soloud)
 		local version, bytes = table.clone(Version), NetClient.randomBytes
 		local desktop, mobile = Control.DesktopInput, Control.MobileInput
+		local content = Vars.content
 		local scale, product = Draw.sclField, Scl.getProduct()
 		local shown: any = { player = player, logged = {}, heard = heard }
 		Log.logger = function(_level: any, text: string)
@@ -303,6 +306,17 @@ function clients.playing(phone: boolean, test: (shown: Shown) -> (), ready: ((pl
 		-- how large a phone's interface is
 		Scl.setProduct(product)
 		GestureDetector.tapScale = 1
+		-- What modules keep of the last game's: all of a client hangs on any of these, up to 90 MB.
+		Fonts.clearIcons()
+		Tooltips.forgetInstance()
+		-- Modules keep tables by block and by floor, and a content's picture may be on a page of this client's fonts.
+		if Vars.content ~= nil and Vars.content ~= content then
+			for _, all in Vars.content:getContentMap() do
+				for _, one in all do
+					one.uiIcon, one.fullIcon = nil, nil
+				end
+			end
+		end
 		if not ok then
 			error(thrown, 0)
 		end
