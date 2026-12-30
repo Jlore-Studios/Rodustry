@@ -134,6 +134,11 @@ counter.since = 0
 -- client.luau: has modules that keep a function of another one keep the counted one.
 counter.settle = nil :: any
 
+-- What hears of a state that is over: init.luau, which reads what the client prints.
+function counter.says(one: any)
+	print("COUNT " .. serde.encode("json", one))
+end
+
 function counter.ends(name: string, whole: boolean?)
 	on = false
 	local by = if whole then 1 else math.max(frames, 1)
@@ -171,7 +176,7 @@ function counter.ends(name: string, whole: boolean?)
 	for i = 1, math.min(40, #names) do
 		functions[i] = { names[i], math.round(called[names[i]] / by * 100) / 100 }
 	end
-	print("COUNT " .. serde.encode("json", { state = name, frames = frames, counts = out, functions = functions }))
+	counter.says({ state = name, frames = frames, counts = out, functions = functions })
 end
 
 -- A state: so many ticks, each with a frame, and each(i) before it.
