@@ -507,6 +507,9 @@ local STILL_TURN = 0.01
 -- How many numbers a shape that waits has (piece), how many wait at most, and how far apart, in units, two may be that belong together: a
 -- dash and the next. The opposite sides of a box may be further apart (across).
 local PIECE, PIECES, NEAR_PIECE = 13, 1024, 12
+-- After how many runs of one color those that wait are shown before one of another color that touches none of them, which begins another
+-- shape, and before any: each is compared with the runs before it. Drawf.dashRect has eight.
+local RUNS, MOST_RUNS = 4, 32
 -- Shapes that cover each other by less than this, in units, only touch.
 local TOUCH = 1e-3
 -- How many images a fluid has (Liquid.animationFrames), and how many of them a frame may be ahead of the last one.
@@ -1456,6 +1459,15 @@ local function piece(
 	then
 		layPieces(self)
 		count = 0
+	elseif count > 0 and self.runCount >= RUNS then
+		local run = self.pieceRuns[self.runCount]
+		if
+			(run.color ~= color or run.alpha ~= alpha)
+			and (self.runCount >= MOST_RUNS or left > box[3] or right < box[1] or bottom > box[4] or top < box[2])
+		then
+			layPieces(self)
+			count = 0
+		end
 	end
 	if count == 0 then
 		box[1], box[2], box[3], box[4] = left, bottom, right, top
