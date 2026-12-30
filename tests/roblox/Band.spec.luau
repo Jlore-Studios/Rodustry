@@ -121,6 +121,12 @@ end
 for name, size in { phone = { 844, 390 }, upright = { 390, 844 } } do
 	tests[`a phone's band has upstream's five buttons: {name}`] = game(true, size[1], size[2], function(shown: Shown)
 		whole("playing")
+		-- What counts the frames is in the box's row, seen or not, and may be higher than it.
+		local counter = Vars.ui.hudGroup:find("fps/ping")
+		counter:marginTop(200)
+		counter:invalidateHierarchy()
+		shown.frame(10)
+		whole("beside what is higher")
 		for _, button in { "menu", "flip", "schematics", "pause", "chat" } do
 			local its = box(button)
 			assert.truthy(its.left >= BUTTONS and its.right <= size[1] + 0.5 and its.top <= size[2] + 0.5, button)

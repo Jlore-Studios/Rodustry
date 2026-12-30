@@ -187,6 +187,8 @@ end
 function Band.add()
 	local hud = Vars.ui.hudGroup
 	local corner = hud:find("overlaymarker")
+	-- What counts the frames is beside the box, seen or not. Where that is higher, the box would be in the middle of the row.
+	corner:getCell(corner:find("waves/editor")):top()
 	local own = if Vars.mobile then phoneParts(corner) else computerParts(corner)
 	if not Vars.mobile then
 		own.lower()
