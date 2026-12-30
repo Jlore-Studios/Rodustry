@@ -6,7 +6,8 @@
 --
 -- The port's, for a sector that is lost in a campaign on a server (OwnedCampaign.lost):
 -- - Its owner has a button more, the first: to start the sector again, as a launch to it from the planets' map does. Upstream's goes to that
---   map, and isn't there if the campaign has no other sector.
+--   map, and isn't there if the campaign has no other sector. Upstream asks who lost a few times whether to change the difficulty as they
+--   go on. Starting again asks it too, before it starts: this dialog is there again once they have answered.
 -- - Nobody comes back into the lost world: whenever no other dialog is open, this one is (hold). So it is after the map or the menu was
 --   closed, and for whoever joins. The key for the menu opens that over it, since there one leaves the game.
 local Actions = require("../../arc/scene/actions/Actions") :: any
@@ -236,18 +237,21 @@ local function guide(planet: any)
 	dialog:show()
 end
 
+-- Whether it is time to ask that, which is once.
+local function guides(sector: any): boolean
+	return sector.planet.allowCampaignRules
+		and sector.info.attempts >= 2
+		and sector.planet.campaignRules.difficulty == Difficulty.normal
+		and Core.settings:getBoolOnce("difficultyguide")
+end
+
 -- The way to the map of the planets, upstream's "Continue".
 local function goOn(self: any)
 	local prev = Vars.state:getSector()
 	self:hide()
 	Vars.ui.planet:show()
 
-	if
-		prev.planet.allowCampaignRules
-		and prev.info.attempts >= 2
-		and prev.planet.campaignRules.difficulty == Difficulty.normal
-		and Core.settings:getBoolOnce("difficultyguide")
-	then
+	if guides(prev) then
 		Time.runTask(10, function()
 			guide(prev.planet)
 		end)
@@ -266,7 +270,11 @@ function GameOverDialog.ownButtons(self: GameOverDialog)
 	if again then
 		buttons
 			:button(GameOverDialog.AGAIN, Icon.refresh, function()
-				planet:startAgain(sector)
+				if guides(sector) then
+					guide(sector.planet)
+				else
+					planet:startAgain(sector)
+				end
 			end)
 			:name("again")
 	end
