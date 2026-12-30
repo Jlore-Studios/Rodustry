@@ -136,9 +136,10 @@ more are seen; the canvases are the floor's. In script it costs and saves nothin
 within the 1 or 2 % that the tool is good to. The scene `stands` of `tools/sight` holds the images to upstream's picture, in the frame right after a change too.
 
 **`lane/fast-bases-02-belts`** (`roblox/client/render/BoardLines.luau`, `WorldView.LINES`): belts that lie in a line, up to 16, are one part once they have stood for 20 frames, which shows
-as much as it needs of an image with the belt's picture 16 times in a row. The factory's 1,745 belts are 719 parts, and the whole screen 4,043 sprites. A belt that goes or turns takes its line away in the
+as much as it needs of an image with the belt's picture 16 times in a row. The factory's 1,745 belts are 716 parts, and the whole screen 4,040 sprites. A belt that goes or turns takes its line away in the
 same frame. All belts turn to their next picture some times a second, and then every part of the old one goes and every one of the new comes: 1,211 parts moved a
-frame, from 2,826 (`MODE=factory sh tools/frame/pair.sh build/before tools/bases/overbelts.txt`, a camera that stands at a zoom of 0.5).
+frame, from 2,826 (`MODE=factory sh tools/frame/pair.sh build/before tools/bases/overbelts.txt`, a camera that stands at a zoom of 0.5). With `FLIES=1`, 24 tiles a second, it
+is 1,269 from 2,254, and `BoardParts.see` takes 0.37 ms a frame of our script, from 0.14 in this container. A belt that clogs joins another group of the board, so a line of a busy factory is broken every few frames.
 
 What is left on the screen, the largest first:
 

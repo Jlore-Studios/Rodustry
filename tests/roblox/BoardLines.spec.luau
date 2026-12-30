@@ -216,6 +216,9 @@ return {
 				set.frame(belts, 0)
 				plain.frame(others, 0)
 				assert.equal((set.seen()), (plain.seen()), change)
+				if when == 60 then
+					assert.equal(count(set), if change == "goes" then 2 else 3, "the others are two lines at once")
+				end
 				for _ = 1, 60 do
 					set.frame(belts, 0)
 				end

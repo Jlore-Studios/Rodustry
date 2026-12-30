@@ -11,7 +11,7 @@
 --
 -- A line ends where a multiple of LONG tiles does, so that each has few others to look after. One that comes is a member by itself, as before, and
 -- so nothing is late. Lines are only made where nothing came or went for STILL frames, a few in each frame. Where a belt of one goes or is turned,
--- the line goes in that same frame and the others are members by themselves again. Only those that went out of sight may leave a line as it
+-- the line goes in that same frame and the others are two shorter ones. Only those that went out of sight may leave a line as it
 -- is, as the camera flies on: nobody sees them, and the line goes once they would be seen and aren't there.
 --
 -- The images are made of the sprites' pixels, as sharp as the screen has use for: Roblox makes no smaller pictures of such an image, and one
@@ -246,16 +246,62 @@ local function bare(own: Known, line: Line)
 	table.clear(line.under)
 end
 
--- A line goes, and who is still there is by itself.
+-- A line of what is in a cell from one place to another, under which so much is still there.
+local function draw(
+	own: Known,
+	cell: Cell,
+	first: number,
+	last: number,
+	looks: { any },
+	under: { Member },
+	over: number
+)
+	local like, count = cell.at[first], last - first + 1
+	local middle, flipped = (first + last) / 2, like.width < 0
+	local member: Member = {
+		x = cell.x + cell.dx * middle,
+		y = cell.y + cell.dy * middle,
+		width = like.width * count,
+		height = like.height,
+		rotation = like.rotation,
+		looks = looks,
+		from = if flipped then count / LONG else 0,
+		to = if flipped then 0 else count / LONG,
+	}
+	local new: Line = { member = member, first = first, last = last, looks = looks, under = under, over = over }
+	if #under > 0 then
+		table.insert(own.covers, new)
+	end
+	for place = first, last do
+		cell.lines[place] = new
+	end
+	come(own, member)
+end
+
+-- A line goes, and who is still there is a shorter one. Where its image may not be loaded yet, each is by itself.
 local function part(self: BoardLines, own: Known, cell: Cell, line: Line)
+	local loaded = #line.under == 0
 	go(own, line.member)
 	bare(own, line)
 	for place = line.first, line.last do
 		cell.lines[place] = nil
-		local member = cell.at[place]
-		if member ~= nil then
-			alone(own, member)
+	end
+	local first = line.first
+	while first <= line.last do
+		if cell.at[first] == nil then
+			first += 1
+			continue
 		end
+		local last = first
+		while loaded and last < line.last and cell.at[last + 1] ~= nil do
+			last += 1
+		end
+		if last > first then
+			draw(own, cell, first, last, line.looks, {}, 0)
+		else
+			alone(own, cell.at[first])
+		end
+		first = last + 1
 	end
 	touch(self, own, cell)
 end
@@ -416,31 +462,7 @@ local function lay(self: BoardLines, own: Known, cell: Cell, looks: { any }): bo
 					own.single[cell.at[place]] = nil
 				end
 			end
-			local like, count = cell.at[first], last - first + 1
-			local middle, flipped = (first + last) / 2, like.width < 0
-			local member: Member = {
-				x = cell.x + cell.dx * middle,
-				y = cell.y + cell.dy * middle,
-				width = like.width * count,
-				height = like.height,
-				rotation = like.rotation,
-				looks = looks,
-				from = if flipped then count / LONG else 0,
-				to = if flipped then 0 else count / LONG,
-			}
-			local new: Line = {
-				member = member,
-				first = first,
-				last = last,
-				looks = looks,
-				under = under,
-				over = self.frame + OVERLAP,
-			}
-			table.insert(own.covers, new)
-			for place = first, last do
-				cell.lines[place] = new
-			end
-			come(own, member)
+			draw(own, cell, first, last, looks, under, self.frame + OVERLAP)
 		end
 		first = last + 1
 	end
