@@ -179,10 +179,13 @@ local function light(unit: any)
 	unit.x, unit.y = x, y
 end
 
+-- Whether what comes and goes by itself isn't drawn: effects and weather. A host sets it for a picture that stands behind a dialog.
+Reach.plain = false
+
 -- DrawList.sees: whether an entity is to be drawn, of those that EntityGroup.draw found.
 function Reach.sees(entity: any): boolean
 	if entity.mounts == nil then
-		return true
+		return not (Reach.plain and (entity.effect ~= nil or entity.weather ~= nil))
 	end
 	-- Most are well inside, which needs no more.
 	Core.camera:bounds(view)

@@ -45,6 +45,7 @@ local Pictures = require(rodustry:WaitForChild("view"):WaitForChild("Pictures"))
 local Lasers = require(rodustry:WaitForChild("view"):WaitForChild("Lasers")) :: any
 local Load = require(rodustry:WaitForChild("view"):WaitForChild("Load")) :: any
 local Space = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitForChild("Space")) :: any
+local Reach = require(rodustry:WaitForChild("view"):WaitForChild("Reach")) :: any
 local Rough = require(rodustry:WaitForChild("view"):WaitForChild("Rough")) :: any
 local DrawList = require(rodustry:WaitForChild("view"):WaitForChild("DrawList")) :: any
 local TextureAtlas = require(graphics:WaitForChild("g2d"):WaitForChild("TextureAtlas")) :: any
@@ -130,6 +131,10 @@ export type Stage = typeof(setmetatable(
 		-- The time at which the world was shown last.
 		shown: number,
 		showing: boolean,
+		-- For how many ticks the world waits behind a dialog (Behind), and whether it was drawn since that is there. Then what is shown
+		-- stands still.
+		behind: number,
+		stands: boolean,
 		-- Whether the camera has to stay where the world was drawn (edged).
 		bound: boolean,
 		-- For as long as a core lands or starts: the map from far up.
@@ -179,6 +184,8 @@ function Stage.new(camera: Camera, parent: Instance): Stage
 		since = 0,
 		shown = -1,
 		showing = false,
+		behind = 0,
+		stands = false,
 		bound = false,
 		overview = nil :: any,
 	}
@@ -240,12 +247,33 @@ local function edged(): boolean
 		or Vars.renderer.landTime > 0
 end
 
--- Whether this frame can go without drawing the world: the last one drew it, or a dialog is over it (Behind), and the camera, which
--- is where this one has it, sees nothing that wasn't drawn then.
+-- Whether a dialog is over the world that this frame doesn't have to draw it behind. Wherever the camera goes meanwhile, what is shown stays.
+local function stands(self: Stage, renderer: any): boolean
+	local view, list, camera, last = self.view, self.list, Core.camera, self.last
+	return Stage.RESTS
+		and self.stands
+		and self.behind > 0
+		and self.ticks < self.behind
+		and last.renderer == renderer
+		and last.world == Vars.world.tiles
+		and view ~= nil
+		-- One that is never drawn again has to be whole.
+		and (view.settled or self.behind ~= math.huge)
+		and list.records == 0
+		and list.numRequests == 0
+		-- The window is as large as it was.
+		and math.abs(camera.width / camera.height - last.width / last.height) < 1e-3
+		and renderer.landTime <= 0
+end
+
+-- Whether this frame can go without drawing the world: the last one drew it, and the camera, which is where this one has it, sees nothing
+-- that wasn't drawn then.
 local function canRest(self: Stage, renderer: any): boolean
 	local view, list, camera, last = self.view, self.list, Core.camera, self.last
 	return Stage.RESTS
-		and (not self.rests or self.ticks < math.max(Behind.waits(), Slow.waits()))
+		and not self.stands
+		and self.behind == 0
+		and (not self.rests or self.ticks < Slow.waits())
 		and view ~= nil
 		and view.settled
 		and last.renderer == renderer
@@ -284,13 +312,21 @@ local function draw(self: Stage, renderer: any)
 	end
 	local x, y = camera.position.x, camera.position.y
 	self.ticks += Time.delta
+	self.behind = Behind.waits()
+	if stands(self, renderer) then
+		self.rests = true
+		self.x, self.y, self.width = x, y, camera.width
+		camera:update()
+		return
+	end
 	if canRest(self, renderer) then
 		self.rests = true
 		self.x, self.y, self.width = x, y, camera.width
 		camera:update()
 		return
 	end
-	self.rests = false
+	self.rests, self.stands = false, self.behind > 0
+	Reach.plain = self.stands
 	-- It may have come unexpected.
 	FarUnits.settle()
 	Slow.pictured()
@@ -343,6 +379,7 @@ local function draw(self: Stage, renderer: any)
 	self.ticks = 0
 	local ok, fault = xpcall(getmetatable(renderer).draw, debug.traceback, renderer)
 	Time.delta, camera.margin = ticks, 0
+	Reach.plain = false
 	if not ok then
 		error(fault, 0)
 	end
@@ -424,6 +461,9 @@ function Stage.between(self: Stage, seconds: number, at: number)
 	end
 	local view, glides = self.view, self.glides
 	if view == nil or view.hidden or self.showing or glides.eye.height == 0 then
+		return
+	elseif self.stands and self.shown ~= at then
+		-- Behind a dialog it goes on when it is drawn.
 		return
 	end
 	local eye = glides.eye
@@ -528,6 +568,7 @@ function Stage.game(self: Stage)
 			self.overview = nil
 		end
 		self.rests, self.ticks, self.last.renderer = false, 0, nil
+		self.stands, self.behind = false, 0
 		self.x, self.y = camera.position.x, camera.position.y
 		list.board, list.pictures, list.bursts, list.lasers, list.filed = nil, nil, nil, nil, false
 		renderer:update()
@@ -545,7 +586,7 @@ function Stage.game(self: Stage)
 	-- A slow client's world waits for a known time (Slow): the frame that draws it is one of those too.
 	local waits = Slow.waits()
 	Turns.draws = self.rests and (not Turns.draws or (waits > 0 and self.ticks + Time.delta >= waits))
-	Turns.next(self.rests, self.ticks, Time.delta, math.max(Behind.waits(), waits))
+	Turns.next(self.rests, self.ticks, Time.delta, math.max(self.behind, waits))
 	if not Vars.state:isMenu() then
 		-- The renderer has changed how much is seen, may have moved the camera, and has shaken what draws.
 		glides:look(camera.position.x, camera.position.y, camera.height)
