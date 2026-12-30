@@ -672,6 +672,49 @@ return keep({ Core, EntityIO, Time, Vars }, {
 		end)
 	end,
 
+	["the server is there for as long as it says how the game stands, also where there is no entity"] = function()
+		setup(function(it)
+			local world = it.world
+			world:join({ id = "b", name = "Bo", client = true })
+			world:packets("b")
+			world:apply("b", { type = "connectConfirm" })
+			local states = {}
+			world:step(60)
+			for _, one in world:packets("b") do
+				local packet = PacketCodec.read(one.data, true)
+				if packet ~= nil and packet.call == "stateSnapshot" then
+					table.insert(states, one.data)
+				end
+			end
+			assert.truthy(#states > 0)
+			local app, server, netClient, millis = Core.app, Vars.net, Vars.netClient, Time.millis()
+			local posted: { () -> () } = {}
+			local ok, err = pcall(function()
+				it.client:connectClient("here", 1, function() end)
+				Core.app = {
+					post = function(_app: any, run: () -> ())
+						table.insert(posted, run)
+					end,
+				}
+				Vars.net = { handleClientReceived = function() end }
+				-- What upstream's goes by (NetClient.update): it is out twenty seconds after this.
+				Vars.netClient = { lastSnapshotTimestamp = millis }
+				Time.setMillis(millis + 15000)
+				it.client:receive(states[1])
+				for _, run in posted do
+					run()
+				end
+				assert.equal(Vars.netClient.lastSnapshotTimestamp, Time.millis())
+				assert.truthy(Time.timeSinceMillis(millis) >= 15000)
+			end)
+			Core.app, Vars.net, Vars.netClient = app, server, netClient
+			Time.setMillis(millis)
+			if not ok then
+				error(err, 0)
+			end
+		end)
+	end,
+
 	["a unit goes on evenly however its snapshots come"] = function()
 		setup(function(it)
 			local flare = UnitTypes.flare:spawn(Team.sharded, 0, 100)
