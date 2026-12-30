@@ -509,6 +509,15 @@ and in your project the client's script gets an attribute, the color that the pl
   of a player's settings, and leaves Roblox's own windows, the chat and the touch controls
   as your place has them. It loads nothing before the player's first `look`, for that takes a client some seconds. If the game
   fails, the color stays, and nobody is taken out of the place.
+- **The server's start takes some two seconds of work.** Everything else that runs on your server, your lobby's scripts above all, waits as long as a piece
+  of it takes, so it is done in pieces of some 15 ms, one in each of a hundred or so frames. Loading the game's modules is a part of it. With [messages](#by-messages) and the attribute `RodustryLater`
+  that goes piece by piece too, by itself. If you require the server, have its modules loaded so before, as `require` alone loads all of them within one frame:
+
+  ```lua
+  local folder = ServerScriptService:WaitForChild("RodustryServer")
+  require(folder.Ahead).load() -- Yields until they are there.
+  local Server = require(folder)
+  ```
 - **`server:look(player, view)`** has a player see another view: one of `world:views()` by its name, or any place of the world as `"x,y,width,height"`, in tiles, whose
   middle is `x`, `y`. The camera is as near as it can be with all of that on the screen. The color comes over what they saw, and goes once the next is there. It
   returns whether there is such a view, and that the player is still in the place. They needn't be in the world yet.
@@ -1118,7 +1127,7 @@ close they are to it: [By messages](#by-messages) is about that.
 ### Which names are yours to use
 
 - `Server`, what `require(RodustryServer)` returns: `start`, `playlist`, `dataStore`, `campaignStore`, `packsIn`, `admins`, and `MENU` and `PAUSED`, the lists of the
-  menus' entries. Of what `start` returns, the fourteen functions of [The server](#the-server).
+  menus' entries, and `Ahead.load` of its child `Ahead` ([A world behind a menu](#a-world-behind-a-menu)). Of what `start` returns, the fourteen functions of [The server](#the-server).
 - `ReplicatedStorage.Rodustry.api`, on the server: this module ([The module](#the-module)), for `readPack`, `readMap` and the like. The
   server's world is its one world, and is `Server`'s to change: `createWorld` of your own would fail while it is there.
 

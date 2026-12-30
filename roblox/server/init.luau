@@ -34,6 +34,7 @@ local Link = require("@self/Link")
 local Packs = require("@self/Packs")
 local NameStyles = require(rodustry:WaitForChild("net"):WaitForChild("NameStyles")) :: any
 local Skins = require(rodustry:WaitForChild("net"):WaitForChild("Skins")) :: any
+local Pauses = require("@self/Pauses")
 local Playlist = require("@self/Playlist")
 local Runner = require("@self/Runner")
 local SchematicStore = require("@self/SchematicStore")
@@ -48,8 +49,6 @@ local Voice = require("@self/Voice")
 
 -- How often what players changed is looked at. Kept says how often it is saved.
 local KEEP_SECONDS = 5
--- How long the making of a world goes on before it lets everything else have its turn.
-local REST_SECONDS = 0.1
 -- How long saveCampaign waits at most for a world that is being made as the server closes.
 local CLOSING_SECONDS = 15
 -- What the players hear when the server stops, if the place says nothing.
@@ -325,28 +324,14 @@ function Server.admins(ids: unknown): (player: Player) -> boolean
 	return Admins.of(ids)
 end
 
--- What rests while a world is made: Roblox stops for good a script that runs for ten seconds or so, and nothing else on the
--- server runs meanwhile, not even what the players send. Each piece of work gets its own, and is told before it waits.
-local function resting(waits: (() -> ())?): () -> ()
-	local since, thread = os.clock(), coroutine.running()
-	return function()
-		-- The core has threads of its own (ControlPathfinder), which it goes on with itself.
-		if os.clock() - since >= REST_SECONDS and coroutine.running() == thread and coroutine.isyieldable() then
-			if waits ~= nil then
-				waits()
-			end
-			task.wait()
-			since = os.clock()
-		end
+-- Makes the first world, before there is a game, and rests meanwhile after so many seconds.
+local function making(seconds: number): (made: any, name: any) -> any
+	return function(made: any, name: any): any
+		Api.setRest(Pauses.new(seconds))
+		local ok, world = pcall(Game.make :: any, made, name)
+		Api.setRest(nil)
+		return if ok then world else error(world, 0)
 	end
-end
-
--- The first world, before there is a game.
-local function make(made: any, name: any): any
-	Api.setRest(resting())
-	local ok, world = pcall(Game.make :: any, made, name)
-	Api.setRest(nil)
-	return if ok then world else error(world, 0)
 end
 
 -- What this server's campaign is played in, or nil: there is another world, or one that failed. Not while the game loads.
@@ -478,6 +463,8 @@ local function start(given: Options): Server
 		game:BindToClose(closing)
 	end
 	-- Before anything that a client can find: if this can't be, the place may start with something else.
+	local pause = if options.backdrop then Pauses.BESIDE else Pauses.SECONDS
+	local make = making(pause)
 	first.world = if campaign ~= nil then campaign:begin(make) else make(first.options, first.name)
 
 	local views = if options.backdrop then first.world:views() else nil
@@ -579,7 +566,9 @@ local function start(given: Options): Server
 					options.onEvent(event)
 				end
 			end,
-		rest = resting,
+		rest = function(waits: () -> ()): () -> ()
+			return Pauses.new(pause, waits)
+		end,
 	})
 	current = playing
 	-- With as many units, clients aren't told in each snapshot of one that goes on as it went. math.huge turns it off, while the game runs too.
