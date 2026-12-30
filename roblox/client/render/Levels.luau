@@ -37,6 +37,7 @@ local CELL = 8
 -- A sprite over more cells than the first takes blocks, of so many cells a side. One over more than the second is over
 -- everything.
 local FEW_CELLS, BLOCK, MOST_CELLS = 64, 8, 1024
+Levels.MOST = MOST_CELLS
 -- Blocks are keyed by x and y in one number, and so are the cells of a frame without a box. This is more than any map has
 -- across.
 local ACROSS = 65536
@@ -405,6 +406,83 @@ function Levels.put(self: Levels, x: number, y: number, halfX: number, halfY: nu
 		self.top = level
 	end
 	return if rise < 1 then level else level - rise + 1
+end
+
+-- The cells of a box: its first and last column and row, and those of them that the frame has.
+local function cellsOf(
+	self: Levels,
+	x: number,
+	y: number,
+	halfX: number,
+	halfY: number
+): (number, number, number, number, number, number, number, number)
+	local cell, shift = self.cell, self.shift
+	x += shift
+	y += shift
+	local left, bottom = (x - halfX) // cell, (y - halfY) // cell
+	local right = math.max(left, -(-(x + halfX) // cell) - 1)
+	local up = math.max(bottom, -(-(y + halfY) // cell) - 1)
+	return left,
+		bottom,
+		right,
+		up,
+		math.clamp(left, self.left, self.right),
+		math.clamp(right, self.left, self.right),
+		math.clamp(bottom, self.bottom, self.up),
+		math.clamp(up, self.bottom, self.up)
+end
+
+-- For several sprites that are to be on one level, or on the same few: what the next one in a box would be over, without putting it there.
+-- Nil for one that covers so much that it is over everything, as put() has it.
+function Levels.beneath(self: Levels, x: number, y: number, halfX: number, halfY: number): number?
+	local left, bottom, right, up, first, last, low, high = cellsOf(self, x, y, halfX, halfY)
+	if (right - left + 1) * (up - bottom + 1) > MOST_CELLS then
+		return nil
+	end
+	local level = self.base + self.under
+	if self.larges then
+		local large = self.large
+		for cy = bottom // BLOCK * ACROSS, up // BLOCK * ACROSS, ACROSS do
+			for key = cy + left // BLOCK, cy + right // BLOCK do
+				level = math.max(level, large[key] or 0)
+			end
+		end
+	end
+	local cells = self.cells
+	for start = self.first + low * self.across, self.first + high * self.across, self.across do
+		for key = start + first, start + last do
+			level = math.max(level, cells[key] or 0)
+		end
+	end
+	return level - self.under
+end
+
+-- Puts one there, on a level that is above that.
+function Levels.lay(self: Levels, x: number, y: number, halfX: number, halfY: number, level: number)
+	local left, bottom, right, up, first, last, low, high = cellsOf(self, x, y, halfX, halfY)
+	local at = level + self.under
+	if (right - left + 1) * (up - bottom + 1) > FEW_CELLS then
+		self.larges = true
+		local large = self.large
+		for cy = bottom // BLOCK * ACROSS, up // BLOCK * ACROSS, ACROSS do
+			for key = cy + left // BLOCK, cy + right // BLOCK do
+				large[key] = math.max(at, large[key] or 0)
+			end
+		end
+	else
+		local cells = self.cells
+		for start = self.first + low * self.across, self.first + high * self.across, self.across do
+			for key = start + first, start + last do
+				cells[key] = math.max(at, cells[key] or 0)
+			end
+		end
+	end
+	self.top = math.max(self.top, level)
+end
+
+-- The level that such ones had in the last frame, as put() has it for one: x, y, halfX and halfY are of all of them.
+function Levels.stay(self: Levels, x: number, y: number, halfX: number, halfY: number, level: number): number
+	return if self.loose > 0 then kept(self, x, y, halfX, halfY, level + self.under) - self.under else level
 end
 
 return Levels

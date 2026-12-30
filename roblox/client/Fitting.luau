@@ -5,6 +5,7 @@
 -- title and the buttons, or off the screen. A hint moves out from under what tells of the wave for the same reason. And the picture that
 -- a landing begins with and a launch ends with covers the whole window, where the scene ends below that bar.
 --
+--   Fitting.add()     once Vars.ui is there: the menu in a world lays itself out for the room that there is
 --   Fitting.fit()     before the scene acts, each frame
 --
 -- A dialog's content goes into a pane of its own the first time that it is too large, and stays in it. In the pane it
@@ -166,13 +167,27 @@ local function cover(image: any, shown: any)
 	end
 end
 
+-- How much of the scene a dialog has, in its pixels.
+local function room(): (number, number)
+	local shown = Core.scene
+	return shown:getWidth() - shown.marginLeft - shown.marginRight,
+		shown:getHeight() - shown.marginTop - shown.marginBottom
+end
+
+function Fitting.add()
+	local paused = Vars.ui.paused
+	paused.room = room
+	paused:onResize(function()
+		paused:rebuild()
+	end)
+end
+
 function Fitting.fit()
 	local shown = Core.scene
 	if shown == nil then
 		return
 	end
-	local width = shown:getWidth() - shown.marginLeft - shown.marginRight
-	local height = shown:getHeight() - shown.marginTop - shown.marginBottom
+	local width, height = room()
 	for _, child in shown.root:getChildren() do
 		if Obj.instanceOf(child, MapEditorDialog) then
 			editor(child, height)

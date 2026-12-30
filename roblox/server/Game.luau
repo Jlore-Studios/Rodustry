@@ -82,6 +82,8 @@ Game.WORK_LEAST, Game.WORK_MOST = 0.003, 0.012
 Game.SHOWS, Game.SHOWS_PER_SECOND = 640, 320
 -- How often the place hears that a player wants to leave, the same way.
 Game.QUITS, Game.QUITS_PER_SECOND = 2, 0.1
+-- How often the place hears that a player pressed an entry of its own in the menu, the same way.
+Game.PRESSES, Game.PRESSES_PER_SECOND = 3, 2
 -- How many of Tower Defense's votes a player may call: a burst, and how many more each second. Everyone is told of each in
 -- the chat, and who calls one can end it at once by voting against it.
 Game.VOTES, Game.VOTES_PER_SECOND = 3, 1 / 60
@@ -171,6 +173,8 @@ export type Options = {
 	mostWatchers: number?,
 	-- Whether the world goes on while nobody plays and somebody watches. It stands still, if nil.
 	goesOn: boolean?,
+	-- The ids of the place's own entries in the menu (roblox/shared/Entries). None, if nil.
+	entries: { [string]: boolean }?,
 	-- Whether the clients read with the API's packetReader, as roblox/client does: they are sent a third as many bytes.
 	deltas: boolean?,
 	-- Who may use the game's own admin tools. Nobody, if nil.
@@ -250,6 +254,7 @@ export type Game = typeof(setmetatable(
 		quits: any,
 		-- And how much they do, in bytes.
 		acts: any,
+		presses: any,
 		looked: any,
 		shows: any,
 		votes: any,
@@ -300,6 +305,7 @@ function Game.new(options: Options): Game
 		snapshotBytes = 0,
 		enters = RateLimit.new(Game.ENTERS, Game.ENTERS_PER_SECOND),
 		quits = RateLimit.new(Game.QUITS, Game.QUITS_PER_SECOND),
+		presses = RateLimit.new(Game.PRESSES, Game.PRESSES_PER_SECOND),
 		acts = RateLimit.new(Game.ACT_BYTES, Game.ACT_BYTES_PER_SECOND),
 		looked = RateLimit.new(Game.LOOKS, Game.LOOKS_PER_SECOND),
 		shows = RateLimit.new(Game.SHOWS, Game.SHOWS_PER_SECOND),
@@ -1293,6 +1299,20 @@ local function quit(self: Game, player: Player)
 	Guard.tell("onLeave", onLeave :: any, player)
 end
 
+-- A player pressed an entry of the place's own in the menu. Only one that there is.
+local function pressed(self: Game, seat: Seat, id: any)
+	local entries = self.options.entries
+	if
+		entries == nil
+		or type(id) ~= "string"
+		or not entries[id]
+		or not self.presses:take(seat.player.UserId, 1, self.options.clock())
+	then
+		return
+	end
+	self:tell({ type = "pressed", tick = self.world:status().tick, player = seat.id, id = id })
+end
+
 -- Tells a player's client what a building holds.
 local function tellOf(self: Game, seat: Seat, place: any)
 	if self.looked:take(seat.player.UserId, 1, self.options.clock()) then
@@ -1331,7 +1351,10 @@ function Game.take(self: Game, player: Player, data: buffer)
 	elseif not seat.inside then
 		return
 	end
-	if intent.type == "packetsReceived" then
+	if intent.type == "pressed" then
+		pressed(self, seat, intent.id)
+		return
+	elseif intent.type == "packetsReceived" then
 		-- What the filter has of theirs doesn't matter to it.
 		self.world:apply(seat.id, intent)
 		return

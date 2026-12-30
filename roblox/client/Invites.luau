@@ -98,7 +98,7 @@ function Invites.open()
 	end)
 end
 
-function Invites.add(paused: { string }?)
+function Invites.add(paused: { any }?)
 	if paused ~= nil and table.find(paused, Invites.ENTRY) == nil then
 		return
 	end
