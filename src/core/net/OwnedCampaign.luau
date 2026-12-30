@@ -5,7 +5,7 @@
 -- and its owner is a client too: those screens ask isGuest() where Java's ask net.client(), and what the owner decides in
 -- them goes to the server (ask) and isn't done here.
 --
--- src/view/OwnerCampaign.luau sets both, for as long as the player is on such a server.
+-- src/view/OwnerCampaign.luau sets them, for as long as the player is on such a server.
 local Vars: any = require("../Vars")
 
 local OwnedCampaign = {}
@@ -22,6 +22,52 @@ OwnedCampaign.planets = nil :: { [any]: boolean }?
 -- Whether the player is in the game of someone else, whose campaign it is.
 function OwnedCampaign.isGuest(): boolean
 	return Vars.net:client() and OwnedCampaign.ask == nil
+end
+
+-- Whether the owner has just asked to go to a sector. GameOverDialog takes it back once it has made way for the new world.
+OwnedCampaign.going = false
+
+-- The NetClient of a client whose server may play a campaign, which a host sets: there a sector that is lost isn't upstream's, whose owner sits at
+-- the server. Nil for upstream's own way.
+OwnedCampaign.served = nil :: any
+
+-- Whether the sector that a server plays for this client is lost. Nobody plays on in it: its owner chooses where to go on, and
+-- until then nothing of it is shown but GameOverDialog.
+function OwnedCampaign.lost(): boolean
+	local state, served = Vars.state, OwnedCampaign.served
+	return state.gameOver
+		and served ~= nil
+		and rawequal(served, Vars.netClient)
+		and Vars.net:client()
+		and state:isCampaign()
+end
+
+-- Whether the campaign has any other sector to go to than this one: a base, or where a planet of it begins.
+function OwnedCampaign.elsewhere(here: any): boolean
+	for _, planet in Vars.content:planets() do
+		if not OwnedCampaign.hasPlanet(planet) then
+			continue
+		end
+		if planet.alwaysUnlocked and planet:isLandable() and not rawequal(planet:getStartSector(), here) then
+			return true
+		end
+		for _, sector in planet.sectors do
+			if not rawequal(sector, here) and sector:hasBase() then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+-- The sectors to go to next on the planet of this one: the presets that are open and that nobody has landed on yet.
+function OwnedCampaign.isNext(sector: any): boolean
+	local preset = sector.preset
+	return preset ~= nil
+		and preset.requireUnlock
+		and preset:isUnlocked()
+		and sector.save == nil
+		and not sector:hasBase()
 end
 
 function OwnedCampaign.hasPlanet(planet: any): boolean

@@ -1,13 +1,20 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/dialogs/GameOverDialog.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the campaign can be the player's own on a server (OwnedCampaign).
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the campaign can be the player's own on a server (OwnedCampaign), where a lost sector can be started again and has no way back into it.
 
 -- What a game that's over came to. show(winner) is Java's show(Team), and any other call of show is Dialog's.
+--
+-- The port's, for a sector that is lost in a campaign on a server (OwnedCampaign.lost):
+-- - Its owner has a button more, the first: to start the sector again, as a launch to it from the planets' map does. Upstream's goes to that
+--   map, and isn't there if the campaign has no other sector.
+-- - Nobody comes back into the lost world: whenever no other dialog is open, this one is (hold). So it is after the map or the menu was
+--   closed, and for whoever joins. The key for the menu opens that over it, since there one leaves the game.
 local Actions = require("../../arc/scene/actions/Actions") :: any
 local Align = require("../../arc/util/Align")
 local BaseDialog = require("./BaseDialog")
 local Class = require("../../java/Class")
 local Core = require("../../arc/Core") :: any
+local Dialog = require("../../arc/scene/ui/Dialog") :: any
 local Difficulty = require("../../game/Difficulty") :: any
 local EventType = require("../../game/EventType") :: any
 local Events = require("../../arc/Events") :: any
@@ -87,6 +94,11 @@ Class.define(StatLabel, {
 	opaque = true,
 })
 
+-- Logic.gameOver shows this three seconds after a loss. If it doesn't, this shows by itself a little later: in ticks.
+local LOST_TICKS = 60 * 3 + 30
+-- How long the server may take to begin with another sector.
+local GOING_TICKS = 60 * 3
+
 local GameOverDialog: any = setmetatable({}, BaseDialog)
 GameOverDialog.__index = GameOverDialog
 GameOverDialog.__newindex = (BaseDialog :: any).__newindex
@@ -119,7 +131,68 @@ function GameOverDialog.new(): GameOverDialog
 	Events.on(EventType.ResetEvent, function()
 		self:hide()
 	end)
+
+	-- For how long a sector has been lost here, in ticks, and how long that has to be before this shows by itself.
+	self.lostFor, self.comes = 0, LOST_TICKS
+	Events.on(EventType.WorldLoadEvent, function()
+		-- Whoever comes to a sector that is lost already heard of no loss.
+		self.lostFor = 0
+		self.comes = if Vars.state.rules.defaultTeam:core() == nil then 0 else LOST_TICKS
+	end)
+	Events.run(EventType.Trigger.update, function()
+		if OwnedCampaign.lost() then
+			self:hold()
+		end
+	end)
+	self:keyDown(function(key: any)
+		if (key == KeyCode.escape or key == KeyCode.back) and OwnedCampaign.ask ~= nil and OwnedCampaign.lost() then
+			Core.app:post(function()
+				Vars.ui.paused:show()
+			end)
+		end
+	end)
 	return self
+end
+
+local function anyDialog(): boolean
+	for _, child in Core.scene.root:getChildren() do
+		if Obj.instanceOf(child, Dialog) then
+			return true
+		end
+	end
+	return false
+end
+
+-- Each frame while the server's sector is lost: has this be there unless something else is, and make way once its owner goes elsewhere.
+function GameOverDialog.hold(self: GameOverDialog)
+	if OwnedCampaign.going then
+		OwnedCampaign.going = false
+		-- The new world comes soon. If the server refuses, this comes back.
+		self.lostFor, self.comes = 0, GOING_TICKS
+		self:hide()
+		return
+	end
+	self.lostFor += Time.delta
+	if self:isShown() or self.lostFor < self.comes or Vars.ui.loadfrag:shown() or anyDialog() then
+		return
+	end
+	if Vars.state.afterGameOver then
+		self:show()
+	else
+		self:show(Vars.state.rules.waveTeam)
+	end
+end
+
+-- What the campaign's owner can do has changed, or whether this player is one.
+function GameOverDialog.refresh(self: GameOverDialog)
+	if self:isShown() and OwnedCampaign.lost() then
+		if self.guest ~= OwnedCampaign.isGuest() then
+			self:rebuild()
+		else
+			self.buttons:clear()
+			self:ownButtons()
+		end
+	end
 end
 
 function GameOverDialog.show(self: GameOverDialog, ...: any): any
@@ -163,7 +236,49 @@ local function guide(planet: any)
 	dialog:show()
 end
 
+-- The way to the map of the planets, upstream's "Continue".
+local function goOn(self: any)
+	local prev = Vars.state:getSector()
+	self:hide()
+	Vars.ui.planet:show()
+
+	if
+		prev.planet.allowCampaignRules
+		and prev.info.attempts >= 2
+		and prev.planet.campaignRules.difficulty == Difficulty.normal
+		and Core.settings:getBoolOnce("difficultyguide")
+	then
+		Time.runTask(10, function()
+			guide(prev.planet)
+		end)
+	end
+end
+
+GameOverDialog.AGAIN = "Start Again"
+
+-- Package-private. The buttons of the owner of a campaign on a server.
+function GameOverDialog.ownButtons(self: GameOverDialog)
+	local buttons, planet = self.buttons, Vars.ui.planet
+	local sector = Vars.state:getSector()
+	buttons:margin(10)
+	buttons:defaults():size(210, 60):pad(4)
+	local again = planet:canStartAgain(sector)
+	if again then
+		buttons
+			:button(GameOverDialog.AGAIN, Icon.refresh, function()
+				planet:startAgain(sector)
+			end)
+			:name("again")
+	end
+	if not again or OwnedCampaign.elsewhere(sector) then
+		buttons:button("@continue", Icon.planet, function()
+			goOn(self)
+		end)
+	end
+end
+
 function GameOverDialog.rebuild(self: GameOverDialog)
+	self.guest = OwnedCampaign.isGuest()
 	local state, control = Vars.state, Vars.control
 	local buttons, cont, bundle = self.buttons, self.cont, Core.bundle
 	buttons:clear()
@@ -234,7 +349,6 @@ function GameOverDialog.rebuild(self: GameOverDialog)
 	end
 
 	if state:isCampaign() then
-		local prev = state:getSector()
 		if OwnedCampaign.isGuest() then
 			buttons
 				:button("@gameover.disconnect", function()
@@ -244,22 +358,12 @@ function GameOverDialog.rebuild(self: GameOverDialog)
 					Vars.state:set(GameState.State.menu)
 				end)
 				:size(170, 60)
+		elseif OwnedCampaign.ask ~= nil then
+			self:ownButtons()
 		else
 			buttons
 				:button("@continue", function()
-					self:hide()
-					Vars.ui.planet:show()
-
-					if
-						prev.planet.allowCampaignRules
-						and prev.info.attempts >= 2
-						and prev.planet.campaignRules.difficulty == Difficulty.normal
-						and Core.settings:getBoolOnce("difficultyguide")
-					then
-						Time.runTask(10, function()
-							guide(prev.planet)
-						end)
-					end
+					goOn(self)
 				end)
 				:size(170, 60)
 		end
