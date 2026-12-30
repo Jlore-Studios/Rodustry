@@ -24,6 +24,7 @@ the server have it, doesn't do it: `roblox/client/init.client.luau` turns it on 
 | A crowd's legs are cells of a sheet (`Strides`) | `view.strides = nil`, or `Strides`'s `MANY` above any count |
 | A crowd's bodies are cells of a sheet (`Bodies`) | `view.bodies = nil`, or `Bodies`'s `MANY` |
 | Effects are cells of a sheet, by kind and age (`Bursts`) | `view.bursts = nil` |
+| A puddle is one sprite in place of four circles (`Spills`) | `Spills.on = false` |
 | The lasers between power nodes are kept (`Lasers`) | `list.lasers = nil`, as `list.board` |
 | Entities out of view aren't asked to draw (`Reach`) | `DrawList.sees = nil` (default) |
 | The groups of units draw by kind, for the pictures (`Pictures.group`) | `Renderer.drawGroup = nil` (default) |
@@ -100,6 +101,7 @@ What may differ has a name and a reason in `tools/sight/allowed.luau`, and the p
 | `still` | A sprite is up to an eighth of a pixel off its place |
 | `insects` | Four insects of a type or more have the legs of one that walks straight on |
 | `bursts` | An effect that has a sheet is another burst of the same kind: one of its three or four random looks, turned by quarters, at one of up to 24 ages, with soft edges. A sheet has four pixels to a unit, but `plasticExplosionFlak` and `massiveExplosion` have 1.7 and `flakExplosionBig` 2.25 |
+| `spills` | A puddle has one of 32 sizes, its edge is as soft as its image's pixels, and where two liquids meet the one with the higher number is on top |
 
 With these, a crowd that stands has no pixel that is more than 30 of 255 off, and 41 that are more than 15. An effect is held to what
 upstream's renderer draws of the same look, at the same age, turned the same. To see that this is not too kind, the effects were broken on
