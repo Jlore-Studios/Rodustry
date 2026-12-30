@@ -18,6 +18,7 @@ local Prints = require("./render/Prints")
 local Scene = require("./render/Scene")
 local ScreenBackend = require("./render/ScreenBackend")
 local ScreenDots = require("./render/ScreenDots")
+local ScreenSlide = require("./render/ScreenSlide")
 local Sheets = require("./render/Sheets")
 local SpriteFrame = require("./render/SpriteFrame")
 local Turns = require("./Turns")
@@ -84,6 +85,7 @@ type Layer = {
 	backend: ScreenBackend.ScreenBackend,
 	sprites: SpriteFrame.SpriteFrame,
 	dots: ScreenDots.ScreenDots?,
+	slide: ScreenSlide.ScreenSlide?,
 	-- What it was shown for last, how long ago that was, in seconds, and whether what it doesn't show is gone since.
 	element: any,
 	calm: number,
@@ -425,11 +427,17 @@ local function clear(self: any, seconds: number)
 		if layer.dots ~= nil then
 			most = layer.dots:release(most)
 		end
+		if layer.slide ~= nil then
+			most = layer.slide.own:release(most)
+		end
 		most = layer.sprites:release(most)
 		if most <= 0 then
 			break
 		end
 		layer.sprites:destroy()
+		if layer.slide ~= nil then
+			layer.slide.own:destroy()
+		end
 		layer.backend:destroyLayer()
 		table.remove(over, 1)
 	end
@@ -540,6 +548,7 @@ local function newLayer(backend: ScreenBackend.ScreenBackend, options: SpriteFra
 		backend = backend,
 		sprites = SpriteFrame.new(backend :: any, options),
 		dots = nil,
+		slide = nil,
 		element = nil :: any,
 		calm = 0,
 		trimmed = false,
@@ -550,6 +559,10 @@ local function newLayer(backend: ScreenBackend.ScreenBackend, options: SpriteFra
 			local dots = layer.dots or ScreenDots.new(backend, layer.sprites)
 			layer.dots = dots
 			dots:show(step)
+		elseif step ~= nil and step.name == "slide" then
+			local slide = layer.slide or ScreenSlide.new(backend, layer.sprites, options)
+			layer.slide = slide
+			slide:show(step)
 		end
 	end
 	return layer
@@ -627,10 +640,16 @@ local function stack(self: any)
 			if layer.dots ~= nil then
 				layer.dots:begin()
 			end
+			if layer.slide ~= nil then
+				layer.slide:begin()
+			end
 			layer.sprites:show(list, 0, 0, self.width, self.height)
 			-- The step may have been its first.
 			if layer.dots ~= nil then
 				layer.dots:finish()
+			end
+			if layer.slide ~= nil then
+				layer.slide:finish()
 			end
 		end
 	end

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/dialogs/ResearchDialog.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: checkNodes shows the items once, not once a node; the campaign can be the player's own on a server (OwnedCampaign); on a low screen the tree begins in view, and a node's details stay there (isLow); a branch of blocks that a server has nowhere isn't shown (TechNode.isNowhere); it can be opened at some content (showAt).
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: checkNodes shows the items once, not once a node; the campaign can be the player's own on a server (OwnedCampaign); on a low screen the tree begins in view, and a node's details stay there (isLow); a branch of blocks that a server has nowhere isn't shown (TechNode.isNowhere); it can be opened at some content (showAt); a host may move the tree as a whole (batch.slide).
 
 -- The tech tree: what's researched, what can be, and what it costs, paid from every sector's core.
 --
@@ -612,6 +612,11 @@ function View.construct(self: any, dialog: ResearchDialog)
 	self.moved = false
 	self.hoverNode = nil
 	self.infoTable = Table.new()
+	-- What a host that moves the tree as a whole draws it by (src/view/Slide).
+	self.still = function(left: number, bottom: number, right: number, top: number)
+		self:drawStill(left, bottom, right, top)
+	end
+	self.xs, self.ys = {}, {}
 
 	self:rebuildAll()
 end
@@ -654,6 +659,21 @@ local function clickNode(self: any, button: any, node: any)
 	elseif self:canSpend(node) and self.dialog:locked(node) then
 		self:spend(node)
 	end
+end
+
+-- Where a node's button is, for a tree that is moved so far.
+local function placeNode(self: any, button: any, node: any, panX: number, panY: number)
+	local offset = Core.graphics:getHeight() % 2 / 2
+	button:setPosition(
+		f32(f32(node.x + panX) + f32(self.width / 2)),
+		f32(f32(f32(node.y + panY) + f32(self.height / 2)) + offset),
+		Align.center
+	)
+end
+
+-- The details of a node are at its button's upper right corner.
+local function placeInfo(infoTable: any, button: any)
+	infoTable:setPosition(f32(button.x + button:getWidth()), f32(button.y + button:getHeight()), Align.topLeft)
 end
 
 -- The port's: opens the tree at some content, with what's to know of it, or at the one on the way there that can be researched now.
@@ -727,16 +747,12 @@ local function addNode(self: any, node: any)
 		return if not node.visible then Touchable.disabled else Touchable.enabled
 	end)
 	button.userObject = node.node
+	self.nodeOf[button] = node
 	button:setSize(dialog.nodeSize)
 	button:update(function()
 		local client = OwnedCampaign.isGuest()
 		button:setDisabled(client and not Vars.mobile)
-		local offset = Core.graphics:getHeight() % 2 / 2
-		button:setPosition(
-			f32(f32(node.x + self.panX) + f32(self.width / 2)),
-			f32(f32(f32(node.y + self.panY) + f32(self.height / 2)) + offset),
-			Align.center
-		)
+		placeNode(self, button, node, self.panX, self.panY)
 		local style = button:getStyle()
 		local locked = dialog:locked(node.node)
 		style.up = if not locked
@@ -753,6 +769,7 @@ end
 
 function View.rebuildAll(self: any)
 	self:clear()
+	self.nodeOf = {}
 	self.hoverNode = nil
 	self.infoTable:clear()
 	self.infoTable.touchableField = Touchable.enabled
@@ -1014,7 +1031,7 @@ function View.rebuild(self: any, shine: { boolean }?)
 	infoTable:addListener(listener)
 
 	infoTable:update(function()
-		infoTable:setPosition(f32(button.x + button:getWidth()), f32(button.y + button:getHeight()), Align.topLeft)
+		placeInfo(infoTable, button)
 	end)
 
 	infoTable:left()
@@ -1104,10 +1121,10 @@ function View.rebuild(self: any, shine: { boolean }?)
 	infoTable:act(Core.graphics:getDeltaTime())
 end
 
-function View.drawChildren(self: any)
-	self:clamp()
+-- cull: only what is in there has to be drawn.
+local function drawTree(self: any, panX: number, panY: number, cull: any?)
 	local dialog = self.dialog
-	local offsetX, offsetY = f32(self.panX + f32(self.width / 2)), f32(self.panY + f32(self.height / 2))
+	local offsetX, offsetY = f32(panX + f32(self.width / 2)), f32(panY + f32(self.height / 2))
 	Draw.sort(true)
 
 	for _, node in dialog.nodes do
@@ -1126,6 +1143,17 @@ function View.drawChildren(self: any)
 			local x1, y1 = f32(node.x + offsetX), f32(node.y + offsetY)
 			local x2, y2 = f32(child.x + offsetX), f32(child.y + offsetY)
 			if
+				cull ~= nil
+				and (
+					math.max(x1, x2) + 8 < cull.x
+					or math.min(x1, x2) - 8 > cull.x + cull.width
+					or math.max(y1, y2) + 8 < cull.y
+					or math.min(y1, y2) - 8 > cull.y + cull.height
+				)
+			then
+				continue
+			end
+			if
 				Mathf.equal(math.abs(f32(node.y - child.y)), math.abs(f32(node.x - child.x)), 1)
 				and Mathf.dstm(node.x, node.y, child.x, child.y) <= f32(node.width * 3)
 			then
@@ -1139,7 +1167,39 @@ function View.drawChildren(self: any)
 
 	Draw.sort(false)
 	Draw.reset()
+	self.cullingArea = cull
 	Group.drawChildren(self)
+	self.cullingArea = nil
+end
+
+function View.drawChildren(self: any)
+	self:clamp()
+	local batch: any = Core.batch
+	if batch.slide == nil or not batch:slide(self, self.panX, self.panY, self.still) then
+		drawTree(self, self.panX, self.panY)
+	end
+end
+
+-- Draws what is in a box of a tree that isn't moved. Where a node's button is for the pointer stays as it is.
+function View.drawStill(self: any, left: number, bottom: number, right: number, top: number)
+	local nodeOf, infoTable = self.nodeOf, self.infoTable
+	local children = self.children
+	local xs, ys = self.xs, self.ys
+	for i = 1, children.size do
+		local child = children.items[i]
+		xs[i], ys[i] = child.x, child.y
+		local node = nodeOf[child]
+		if node ~= nil then
+			placeNode(self, child, node, 0, 0)
+		elseif child == infoTable and self.hoverNode ~= nil then
+			placeInfo(infoTable, self.hoverNode)
+		end
+	end
+	drawTree(self, 0, 0, Rect.new(left, bottom, right - left, top - bottom))
+	for i = 1, children.size do
+		local child = children.items[i]
+		child.x, child.y = xs[i], ys[i]
+	end
 end
 
 Class.define(View, {
