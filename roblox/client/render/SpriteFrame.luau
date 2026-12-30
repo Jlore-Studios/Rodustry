@@ -163,6 +163,8 @@ export type Images = {
 	-- What to do with what is drawn into a buffer: "draw" it (with draw and finish), "screen", show it, or "skip" it.
 	-- projection is the one that was set before it, as Mat.val holds it.
 	begin: (self: any, buffer: any, clear: any?, projection: { number }?) -> "draw" | "screen" | "skip",
+	-- Whether it is as large as the screen, for which it says "screen".
+	isScreen: (self: any, buffer: any) -> boolean,
 	-- A command between them, of any kind.
 	draw: (self: any, list: any, index: number) -> (),
 	finish: (self: any, buffer: any) -> (),
@@ -486,6 +488,11 @@ export type SpriteFrame = typeof(setmetatable(
 		pending: boolean,
 		-- Whether nothing was shown yet, or all of it was destroyed.
 		first: boolean,
+		-- The host's, for what nobody sees yet (Stage.prepare). paced: in each frame at most `comes` sprites come, those that are hidden and come back
+		-- too, as if the camera had jumped just now. again: the list was shown before, and only what is pending comes. What it draws into
+		-- images of their own, which others may have drawn into since, isn't drawn again.
+		paced: boolean,
+		again: boolean,
 		-- The layer of the kept lists that came one after another last, and their level.
 		runLayer: any,
 		-- The first layer over the ground (Options), until a frame's list begins.
@@ -650,6 +657,8 @@ function SpriteFrame.new(backend: Backend.Backend, options: Options?): SpriteFra
 		left = math.huge,
 		jumped = false,
 		pending = false,
+		paced = false,
+		again = false,
 		first = true,
 		runLayer = nil :: any,
 		ground = nil :: number?,
@@ -1089,6 +1098,12 @@ local function giveBack(self: SpriteFrame, pool: Pool, slot: Slot)
 	end
 end
 
+-- Whether one more may come in this frame, which counts it.
+local function mayCome(self: SpriteFrame): boolean
+	self.left -= 1
+	return self.left >= 0
+end
+
 -- One that a pool can spare for a picture.
 local function takeOut(self: SpriteFrame, pool: Pool): Slot
 	local slots = pool.slots
@@ -1266,6 +1281,9 @@ local function show(
 		self.left -= 1
 		slot = newSlot(self, pool)
 		pool.slots[used] = slot
+	elseif self.paced and not slot.shown and not mayCome(self) then
+		pool.used, self.pending = used - 1, true
+		return
 	elseif pool.turns ~= nil and slot.look ~= pool.look then
 		slot = relook(self, pool, slot)
 		pool.slots[used] = slot
@@ -2316,9 +2334,11 @@ local function target(self: SpriteFrame, list: any, i: number, pixels: number): 
 	if name == "bufferBegin" then
 		table.insert(self.modes, self.mode)
 		local images, background = self.options.images, self.options.background
-		if self.mode == "screen" and background ~= nil and background:begin(source.buffer) then
+		-- What was drawn into it is there.
+		local had = self.again and images ~= nil and not images:isScreen(source.buffer)
+		if not had and self.mode == "screen" and background ~= nil and background:begin(source.buffer) then
 			self.mode = "background"
-		elseif self.mode == "skip" or images == nil then
+		elseif had or self.mode == "skip" or images == nil then
 			self.mode = "skip"
 		else
 			self.mode = images:begin(source.buffer, source.clear, self.projection)
@@ -2421,14 +2441,21 @@ function SpriteFrame.show(
 )
 	self.frame += 1
 	self.beside = beside or 0
+	if self.again then
+		-- What its owners are.
+		self.entities, list.entities = list.entities, self.entities
+		self.entityX, list.entityX = list.entityX, self.entityX
+		self.entityY, list.entityY = list.entityY, self.entityY
+	end
 	-- The first frame of a world makes all of it: nobody plays yet, and nothing of it is left to do while they do.
 	self.ahead = if self.first then math.huge else self.options.ahead or 0
 	local box, comes = self.box, self.comes
-	if comes == nil or self.first then
+	if (comes == nil or self.first) and not self.paced then
 		self.jumped = false
 	elseif
+		self.paced
 		-- To where less than half of what is seen was seen before.
-		math.abs(left + right - box[1] - box[3]) > right - left
+		or math.abs(left + right - box[1] - box[3]) > right - left
 		or math.abs(bottom + top - box[2] - box[4]) > top - bottom
 	then
 		self.jumped = true

@@ -225,6 +225,105 @@ return keep({ Core, Vars, FileSystem.current }, {
 		end)
 	end,
 
+	["the place has a client make another battle ready, hears once it is whole, and a look ends it"] = function()
+		local function play(it: any, call: (what: string, ...any) -> any, heard: () -> { any }, ana: any)
+			local player = ana.player
+			local function goesOn(names: { string })
+				it.beat(2)
+				if it.server == nil then
+					-- By messages there is none.
+					return
+				end
+				local out = {}
+				for i, place in it.server.sees do
+					out[i] = place.name
+				end
+				table.sort(out)
+				assert.equal(out, names)
+			end
+			local function says(view: any, next: any): number
+				local before = #heard()
+				ana.link:send({ type = "whole", view = view, next = next })
+				it.beat(1)
+				return #heard() - before
+			end
+			assert.equal(call("look", "campaign"), true)
+			assert.equal(says("campaign", false), 1)
+			assert.equal(heard()[1], { type = "whole", tick = heard()[1].tick, player = "7", view = "campaign" } :: any)
+			assert.equal(says("campaign", false), 0, "once")
+			goesOn({ "campaign" })
+			assert.equal(call("prepare", "hex"), true)
+			assert.equal(
+				{ player:GetAttribute("RodustryNext"), player:GetAttribute("RodustryLook") },
+				{ "hex", "campaign" }
+			)
+			-- Both go on, and what the client says has to be what it was asked for.
+			goesOn({ "campaign", "hex" })
+			assert.equal({ says("hex", false), says("towers", true), says(3, true), says(nil, nil) }, { 0, 0, 0, 0 })
+			it.beat(60)
+			assert.equal({ says("hex", true), says("hex", true) }, { 1, 0 })
+			assert.equal(heard()[2].view, "hex")
+			-- The next one takes its place.
+			assert.equal(call("prepare", "10,20,30,40"), true)
+			goesOn({ "10,20,30,40", "campaign" })
+			it.beat(60)
+			assert.equal(says("hex", true), 0)
+			assert.equal(call("prepare", "towers"), true)
+			assert.equal(call("prepare", "no such"), false)
+			assert.equal(player:GetAttribute("RodustryNext"), "towers")
+			assert.equal(call("look", "towers"), true)
+			assert.equal(player:GetAttribute("RodustryNext"), nil)
+			goesOn({ "towers" })
+			it.beat(60)
+			assert.equal({ says("towers", true), says("towers", false) }, { 0, 1 })
+			-- Behind a page that covers it, the one that may come goes on alone.
+			assert.equal(call("look", "towers", "none"), true)
+			assert.equal(call("prepare", "hex"), true)
+			goesOn({ "hex" })
+		end
+		hosted.setup(function(it)
+			local heard = {}
+			it.start({
+				backdrop = true,
+				onEvent = function(event: any)
+					if event.type == "whole" then
+						table.insert(heard, event)
+					end
+				end,
+			})
+			local ana = it.enter("ana", 7)
+			play(it, function(what: string, ...: any): any
+				return it.server[what](it.server, ana.player, ...)
+			end, function(): { any }
+				return heard
+			end, ana)
+			it.leave(ana)
+			it.beat(2)
+			assert.equal(it.server.sees, {})
+			local bo = it.enter("bo", 8)
+			local ok, why = pcall(it.server.prepare, it.server, bo.player, 3)
+			assert.equal(ok, false)
+			assert.truthy(string.find(why, "prepare takes the view as a text", 1, true) ~= nil, why)
+		end)
+		hosted.setup(function(it)
+			local self = messaging.begin(it)
+			self.ask("start", { backdrop = true })
+			local ana = self.enter("ana", 7)
+			play(it, function(what: string, ...: any): any
+				return self.ask(what, 7, ...)
+			end, function(): { any }
+				local out = {}
+				for _, one in self.told do
+					if one[1] == "event" and one[2].type == "whole" then
+						table.insert(out, one[2])
+					end
+				end
+				return out
+			end, ana)
+			assert.equal(self.ask("prepare", 999, "hex"), false)
+		end)
+	end,
+
 	["the place says where a client looks, by a message too"] = function()
 		hosted.setup(function(it)
 			local self = messaging.begin(it)
@@ -420,6 +519,135 @@ return keep({ Core, Vars, FileSystem.current }, {
 			assert.equal({ camera(), clear() } :: any, { { 30, 20 }, 1 } :: any)
 			WorldView.show = show
 		end, "large,20,15,16,33.75;small,30,20,16,9")
+	end,
+
+	["another place is made ready in small pieces while the first is seen, and the camera turns to it at once"] = function()
+		local by = serve()
+		behind(function(shown, look, clear)
+			local player = shown.player
+			local me = player.world.services.Players.LocalPlayer
+			me:SetAttribute("RodustryLook", "first")
+			local PartBackend = player.world.load("roblox/client/render/PartBackend")
+			-- There are few here.
+			player.world.load("roblox/client/Ready").COMES = 8
+			local made, moved, covered = 0, 0, false
+			local create = PartBackend.create
+			PartBackend.create = function(...: any): any
+				made += 1
+				return create(...)
+			end
+			local bulk = player.world.workspace.BulkMoveTo
+			player.world.workspace.BulkMoveTo = function(self: any, parts: { any }, frames: any)
+				moved += #parts
+				bulk(self, parts, frames)
+			end
+			shown.load()
+			shown.frame(30)
+			for _, fired in by do
+				serving.fire(player, fired)
+				shown.frame(1)
+			end
+			shown.frame(150)
+			local floor = Vars.renderer.blocks.floor
+			local function chunks(): number
+				local count = 0
+				for _, column in floor.cache do
+					for _, chunk in column do
+						count += if #chunk > 0 then 1 else 0
+					end
+				end
+				return count
+			end
+			-- What the client has said of views since the last call.
+			local read = #player.sent
+			local function said(): { string }
+				local out = {}
+				for i = read + 1, #player.sent do
+					local intent = player.sent[i]
+					if intent.type == "whole" then
+						table.insert(out, `{intent.view} {intent.next}`)
+					end
+				end
+				read = #player.sent
+				return out
+			end
+			-- The most that one frame of so many made, of sprites and of the floor's chunks, and how many of both all did.
+			local function frames(
+				count: number,
+				until_: (() -> boolean)?
+			): { most: number, all: number, chunks: number, frames: number }
+				local most, all, mostChunks = 0, 0, 0
+				covered = false
+				for n = 1, count do
+					local before = chunks()
+					made = 0
+					shown.frame(1)
+					most, all = math.max(most, made), all + made
+					mostChunks = math.max(mostChunks, chunks() - before)
+					covered = covered or clear() < 1
+					if until_ ~= nil and until_() then
+						return { most = most, all = all, chunks = mostChunks, frames = n }
+					end
+				end
+				return { most = most, all = all, chunks = mostChunks, frames = count }
+			end
+			local FIRST, SECOND = { 34, 34 }, { 104, 50 }
+			assert.equal({ camera(), clear() } :: any, { FIRST, 1 } :: any)
+			local there = chunks()
+			me:SetAttribute("RodustryNext", "far")
+			local ready = frames(200)
+			assert.equal({ camera(), covered } :: any, { FIRST, false } :: any)
+			assert.equal(said(), { "far true" })
+			assert.truthy(chunks() - there >= 2, "it has a floor of its own")
+			assert.truthy(ready.all >= 30, `{ready.all} sprites`)
+			assert.truthy(
+				ready.most <= 10 and ready.chunks <= 1,
+				`{ready.most} sprites and {ready.chunks} chunks in a frame`
+			)
+			print("R", ready.most, ready.all, ready.chunks)
+			-- One that is ready is looked at within a quarter of a second, and what is new then is what happened meanwhile.
+			me:SetAttribute("RodustryNext", nil)
+			look("far")
+			local turned = frames(15, function(): boolean
+				return camera()[1] == SECOND[1]
+			end)
+			assert.truthy(turned.frames <= 8, `after {turned.frames} frames`)
+			assert.equal(clear(), 0, "the sheet is over it as it turns")
+			local after = frames(15 - turned.frames)
+			assert.equal(clear(), 1)
+			assert.equal({ turned.chunks, after.chunks }, { 0, 0 })
+			assert.truthy(
+				turned.most + after.all <= ready.all / 4,
+				`{turned.most} and {after.all} of {ready.all} sprites`
+			)
+			shown.frame(5)
+			assert.equal(said(), { "far false" })
+			-- One that isn't ready is made in the same pieces, and what is seen stays until then.
+			look("third")
+			local late = frames(300, function(): boolean
+				return clear() < 1
+			end)
+			assert.truthy(late.frames > 15 and late.frames < 300, `after {late.frames} frames`)
+			assert.equal(camera(), SECOND)
+			assert.truthy(late.chunks <= 1, `{late.chunks} chunks in a frame`)
+			frames(20)
+			assert.equal({ camera(), clear() } :: any, { { 34, 104 }, 1 } :: any)
+			assert.equal(said(), { "third false" })
+			-- Behind a page that covers all of it too.
+			me:SetAttribute("RodustrySeen", "none")
+			shown.frame(10)
+			moved = 0
+			me:SetAttribute("RodustryNext", "first")
+			frames(200)
+			assert.equal(said(), { "first true" })
+			assert.truthy(moved > 0)
+			me:SetAttribute("RodustrySeen", nil)
+			me:SetAttribute("RodustryNext", nil)
+			look("first")
+			frames(16)
+			assert.equal({ camera(), clear() } :: any, { FIRST, 1 } :: any)
+			PartBackend.create = create
+		end, "first,34,34,30,16.875;far,104,50,30,16.875;third,34,104,30,16.875")
 	end,
 
 	["behind a page that dims it, it is drawn four times a second, and the game has a frame in three"] = function()

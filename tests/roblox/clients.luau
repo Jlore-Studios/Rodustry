@@ -71,7 +71,7 @@ function clients.scenery(player: players.Player, moved: (count: number) -> ()): 
 			part.CFrame = frames[i]
 		end
 	end
-	for _, name in { "PartBackend", "FloorBaker" } do
+	for _, name in { "PartBackend", "FloorBaker", "WorldView" } do
 		local module = world.load(`roblox/client/render/{name}`)
 		local new = module.new
 		module.new = function(assets: any, _parent: any, ...: any): any
@@ -290,7 +290,7 @@ function clients.playing(phone: boolean, test: (shown: Shown) -> (), ready: ((pl
 		Threads.setRest(nil)
 		Threads.setSlice(nil)
 		Threads.setBeside(nil)
-		FloorRenderer.jumps = false
+		FloorRenderer.jumps, FloorRenderer.stays = false, false
 		BlockRenderer.joins, BlockRenderer.later, OverlayRenderer.apart = false, false, nil
 		Teams.LOOKS, Teams.COUNT, UnitSteps.RANKS = 0, 10, 0
 		SettingsMenuDialog.once, MenuFragment.black, ResearchDialog.rests = false, nil, false

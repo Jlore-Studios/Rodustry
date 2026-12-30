@@ -11,6 +11,14 @@
 --
 --   WorldView.pictures(assets)                      every buffer's image: for new, and for the interface too
 --
+-- Two of them can stand in one world, for one place each (Stage.prepare). The second is made beside the first, with whose pixels, sheets and canvases it does:
+--
+--   local other = view:beside()
+--   other:makes(100)                                nobody sees it yet: at most so many of its sprites come in each frame, and one piece of floor
+--   other:show(list, width)                         and then, until it is settled, the same list again and again:
+--   other:more(list, width)
+--   other:makes(nil)                                it is seen from now on
+--
 -- The renderer is Vars.renderer, whichever it is. seen is the box of the world that the list's camera saw: a shake moves
 -- the camera only while the frame is drawn, so nothing else knows it.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -106,6 +114,8 @@ local WAITING = 1024
 local AHEAD = 30
 -- How many parts wait for what comes into view (PartBackend.ready).
 local READY = 96
+-- How many chunks each of two that stand in one world keep the images of.
+local SHARED = 12
 
 -- The box a frame sees, in world units.
 export type Box = { x: number, y: number, width: number, height: number }
@@ -149,6 +159,13 @@ export type WorldView = typeof(setmetatable(
 		wholes: any,
 		-- Which of those are made before they are seen.
 		coming: any,
+		-- What another one beside it is made with (beside), and how many sprites come in a frame while nobody sees it (makes).
+		canvases: any,
+		parent: Instance,
+		pause: (() -> ())?,
+		making: number?,
+		-- What all of its parts are in, if it was made beside another one.
+		home: Instance?,
 	},
 	WorldView
 ))
@@ -237,8 +254,20 @@ function WorldView.pictures(assets: Assets.Assets): Images.Images
 	end, Sources.new(assets))
 end
 
--- pause lets a frame go by (task.wait). images: pictures', to share them.
-function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ())?, images: Images.Images?): WorldView
+-- pause lets a frame go by (task.wait). images: pictures', to share them. first: the one that this one is made beside, if any.
+function WorldView.new(
+	assets: Assets.Assets,
+	parent: Instance,
+	pause: (() -> ())?,
+	images: Images.Images?,
+	first: any?
+): WorldView
+	local home = parent
+	if first ~= nil then
+		home = Instance.new("Folder")
+		home.Name = "Beside"
+		home.Parent = parent
+	end
 	local pictures = images or WorldView.pictures(assets)
 	local sources = pictures.sources :: Sources.Sources
 	local sheets = Sheets.new(Cells.reader(sources), Cells.make)
@@ -248,7 +277,7 @@ function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ()
 		images = pictures,
 		assets = assets,
 		version = assets.version,
-		backend = PartBackend.new(assets, parent),
+		backend = PartBackend.new(assets, home),
 		sources = sources,
 		hidden = false,
 		settled = false,
@@ -262,23 +291,34 @@ function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ()
 		bodies = Bodies.new(sheets),
 		wholes = Wholes.new(sheets),
 		coming = nil :: any,
+		making = nil :: number?,
+		home = nil :: Instance?,
 	}
 	self.coming = Coming.new(self.strides, self.bodies)
 	self.backend.ready = READY
-	local canvases = FloorBaker.canvases(if WorldView.jumps then CANVASES else nil)
-	local ground = FloorBaker.new(assets, parent, sources, canvases)
-	self.floors = Floors.new(ground :: any, FloorBaker.new(assets, parent, sources, canvases) :: any, {
+	local canvases = if first ~= nil
+		then first.canvases
+		else FloorBaker.canvases(if WorldView.jumps then CANVASES else nil)
+	if first ~= nil then
+		for _, name in { "foreseen", "whites", "bursts", "spills", "bolts", "strides", "bodies", "wholes", "coming" } do
+			self[name] = first[name]
+		end
+	end
+	self.canvases, self.parent, self.pause = canvases, parent, pause
+	self.home = if first ~= nil then home else nil
+	local ground = FloorBaker.new(assets, home, sources, canvases)
+	self.floors = Floors.new(ground :: any, FloorBaker.new(assets, home, sources, canvases) :: any, {
 		walls = CacheLayer.walls,
 		size = function(): (number, number)
 			return Vars.world:width(), Vars.world:height()
 		end,
-		limit = CHUNKS,
+		limit = if first ~= nil then SHARED else CHUNKS,
 		pause = pause,
 		jump = if WorldView.jumps then JUMP else nil,
 	})
 	self.plates = nil :: Plates.Plates?
 	self.newPlates = function(): Plates.Plates
-		return Plates.new(FloorBaker.new(assets, parent, sources, canvases), { limit = PLATES, pause = pause })
+		return Plates.new(FloorBaker.new(assets, home, sources, canvases), { limit = PLATES, pause = pause })
 	end
 	self.lights, self.slow, self.calm = Lights.new(LIGHTS_EVERY), false, false
 	self.background = Background.new(assets, function(): any
@@ -381,6 +421,39 @@ local function foresee(self: any)
 	end)
 end
 
+-- Another one, for another place in the same world.
+function WorldView.beside(self: WorldView): WorldView
+	self.floors:keeps(SHARED)
+	return WorldView.new(self.assets, self.parent, self.pause, self.images, self)
+end
+
+-- Lets go of one that is shown no more, since `other` is alone in the world from now on. list: its own, with nothing in it.
+function WorldView.leave(self: WorldView, list: any, other: WorldView)
+	self:hide(list)
+	if self.home ~= nil then
+		self.home:Destroy()
+	end
+	other.floors:keeps(CHUNKS)
+end
+
+-- comes: how many of its sprites come at most in each frame while nobody sees it, or nil once somebody does.
+function WorldView.makes(self: WorldView, comes: number?)
+	self.making = comes
+	self.sprites.paced, self.sprites.again = comes ~= nil, false
+	self.floors.options.jump = if comes == nil and WorldView.jumps then JUMP else nil
+	self.floors.options.later = comes ~= nil
+	-- None is made for what might come.
+	self.backend.ready = if comes == nil then READY else 0
+	self.backend.seen = comes == nil
+end
+
+-- Shows the last list again, for what of it has yet to come.
+function WorldView.more(self: WorldView, list: any, width: number)
+	self.sprites.again = true
+	self:show(list, width, 0)
+	self.sprites.again = false
+end
+
 -- Shows a finished list on a screen so many pixels wide. Returns the box it sees, or nil if it has no camera. margin is how
 -- far outside that sprites are shown too.
 function WorldView.show(self: WorldView, list: any, width: number, margin: number?): Box?
@@ -411,7 +484,7 @@ function WorldView.show(self: WorldView, list: any, width: number, margin: numbe
 	end
 	local left, bottom = seen.x - seen.width / 2, seen.y - seen.height / 2
 	local right, top = left + seen.width, bottom + seen.height
-	self.sprites.comes, self.sprites.bursts = WorldView.comes, WorldView.bursts
+	self.sprites.comes, self.sprites.bursts = self.making or WorldView.comes, WorldView.bursts
 	self.sprites.sized = WorldView.SIZES
 	self.sprites.parted = Core.camera.detail ~= nil
 	local plates = self.plates
@@ -455,6 +528,9 @@ function WorldView.show(self: WorldView, list: any, width: number, margin: numbe
 	self.settled = floored and not self.sprites.pending
 	if plates ~= nil then
 		plates:finish(width / seen.width, self.settled)
+	end
+	if self.making ~= nil then
+		return seen
 	end
 	if self.settled and WorldView.jumps and not self.calm then
 		foresee(self)

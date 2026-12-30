@@ -342,6 +342,8 @@ provider = HostNet.new(link :: any)
 if sheet ~= nil then
 	local picture = Backdrop.new(Players.LocalPlayer, link:said().views, sheet, link:said().music)
 	picture:prepare()
+	picture.stage = stage :: any
+	FloorRenderer.stays = true
 	app.over = function()
 		picture:over()
 	end

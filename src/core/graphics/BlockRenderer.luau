@@ -66,6 +66,8 @@ local SLICE = 16
 local FAR = 16
 -- How many tiles around what the camera sees are made ready ahead, a square a frame.
 local AHEAD = 16
+-- How many squares of what waits come in one call of cacheAhead: with buildings on them that is as much as a chunk of the floor.
+local SQUARES = 8
 -- How far from the edge of the area that can be played a tile is dark for it at most (World.edgeDarkness), and one more.
 local EDGE = 3
 
@@ -1080,6 +1082,37 @@ function BlockRenderer.drawShadows(self: BlockRenderer)
 end
 
 -- Process all blocks to draw.
+-- Not upstream's: for a host that makes another place ready to be seen (roblox/client/Stage). Gets some squares of what is near the camera into the trees, or
+-- draws the cached blocks of one chunk that processBlocks would, and returns whether there was one.
+function BlockRenderer.cacheAhead(self: BlockRenderer): boolean
+	local bounds = Core.camera:bounds(Tmp.r3):grow(tilesize * 2)
+	local left, bottom = bounds.x // tilesize, bounds.y // tilesize
+	local right, top = (bounds.x + bounds.width) // tilesize + 1, (bounds.y + bounds.height) // tilesize + 1
+	if fetch(self, left, bottom, right, top, SQUARES) > 0 then
+		return true
+	end
+	local chunks, pteam = self.cacheChunks, playerTeam()
+	for cx = math.max(left // chunkSize, 0), math.min(right // chunkSize, #chunks - 1) do
+		for cy = math.max(bottom // chunkSize, 0), math.min(top // chunkSize, #chunks[1] - 1) do
+			local chunk = chunks[cx + 1][cy + 1]
+			if chunk and chunk.lastSeenTeam == pteam then
+				continue
+			end
+			local size, found = chunkSize * tilesize, false
+			self.blockCachedTree:intersect(cx * size, cy * size, size, size, function(_tile: any)
+				found = true
+			end)
+			if found then
+				for i = 0, amount - 1 do
+					self:cacheChunk(i, cx, cy)
+				end
+				return true
+			end
+		end
+	end
+	return false
+end
+
 function BlockRenderer.processBlocks(self: BlockRenderer)
 	local camera, state = Core.camera, Vars().state
 	local avgx, avgy = toInt(f32(camera.position.x / tilesize)), toInt(f32(camera.position.y / tilesize))
