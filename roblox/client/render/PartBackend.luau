@@ -8,6 +8,13 @@
 -- (TopFace). A thousand Decals of one image cost Roblox nothing that can be measured there, and a thousand ImageLabels,
 -- each on a SurfaceGui of its own, 3.7 ms a frame (docs/lanes/objects.md).
 --
+-- Moving a part costs by whether it gets into another cell of Roblox's, not by how far it goes, and one in the camera's view costs in each
+-- frame, also if it shows nothing. So an image that is hidden waits in its cell, turned over so that its picture looks down, at the nearest place that the
+-- camera doesn't see. If nobody has shown it for LIES frames, it goes away, no more than LEAVE in a frame. What has one color or a gui
+-- is seen from both sides, and goes away at once.
+--
+--   backend:watch(left, bottom, right, top)   what the camera sees from now on, in the world's units. Without it they turn over where they are
+--
 -- Making a sprite's Instances is what costs most. So those that are done with wait for the next ones that are made of the
 -- same: a camera that flies over a base takes the parts of what left the screen for
 -- what comes into it. No more than SPARES wait, and fewer with each frame that needs none. But where `ready` says so, that many
@@ -41,6 +48,11 @@ local AWAY = CFrame.new(0, -10000, 0)
 -- Half a turn around X, in its place.
 local OVER = CFrame.new(0, 0, 0, 1, 0, 0, 0, -1, 0, 0, 0, -1)
 local STUDS, LEVEL_HEIGHT = Space.STUDS_PER_UNIT, Space.LEVEL_HEIGHT
+-- How many studs a cell of Roblox's is wide, as Studio's measurements have it, and how far from what the camera sees an image waits: no belt's
+-- line reaches back into it, and the camera can move by as much before they are put elsewhere.
+local CELL, BESIDE = 128, 8
+-- For how many frames an image waits in its cell, and how many go away from there in a frame.
+local LIES, LEAVE = 300, 40
 -- The smallest side Roblox lets a part have, in studs.
 local SMALLEST = 0.001
 -- How high a character's canvas is, in its pixels: sharp enough close up, and Roblox's text has 100 at most.
@@ -79,6 +91,8 @@ type PartSprite = {
 	-- What it is, which the calls of each frame go by, and how far it is turned for what is on it to have its top up.
 	form: number,
 	turn: number,
+	-- The frame in which it was last hidden, if it is among those that lie in their cells (`lying`).
+	hid: number?,
 }
 
 export type PartBackend = typeof(setmetatable(
@@ -96,6 +110,15 @@ export type PartBackend = typeof(setmetatable(
 		-- How many images' parts there are, and how many of them stay.
 		images: number,
 		stock: number,
+		-- What an image has to be out of to wait, in studs, along X and Z, and how often that was another so far.
+		box: { number }?,
+		boxes: number,
+		-- Those that were hidden, from `first` on, the frame in which each was put there, and the number of this frame.
+		lying: { [number]: PartSprite },
+		since: { [number]: number },
+		first: number,
+		last: number,
+		frame: number,
 		-- How many parts were made since the last frame.
 		fresh: number,
 		groups: Groups.Groups,
@@ -188,6 +211,13 @@ function PartBackend.new(assets: Assets.Assets, parent: Instance): PartBackend
 		ready = 0,
 		images = 0,
 		stock = 0,
+		box = nil,
+		boxes = 0,
+		lying = {},
+		since = {},
+		first = 1,
+		last = 0,
+		frame = 0,
 		fresh = 0,
 	}, PartBackend)
 	self.groups = Groups.new(assets, {
@@ -457,6 +487,81 @@ function PartBackend.setColor(
 	end
 end
 
+function PartBackend.watch(self: PartBackend, left: number, bottom: number, right: number, top: number)
+	local low, high, near, far = left * STUDS, right * STUDS, -top * STUDS, -bottom * STUDS
+	local box = self.box
+	if box == nil or low < box[1] or high > box[2] or near < box[3] or far > box[4] then
+		self.box = { low - BESIDE, high + BESIDE, near - BESIDE, far + BESIDE }
+		self.boxes += 1
+	end
+end
+
+-- Where a sprite waits that was at a place and comes back soon: nobody sees it there.
+function PartBackend.backOf(self: PartBackend, sprite: PartSprite, frame: CFrame): CFrame
+	if sprite.form ~= DECAL and sprite.form ~= TEXTURE then
+		return AWAY
+	end
+	local box, x, z = self.box, frame.X, frame.Z
+	if box == nil or x < box[1] or x > box[2] or z < box[3] or z > box[4] then
+		return frame * OVER
+	end
+	local left, top = x // CELL * CELL, z // CELL * CELL
+	-- The nearest of the box's four sides that is in this cell. If none is, it turns over where it is.
+	local least, dx, dz = math.huge, 0, 0
+	if box[1] > left and x - box[1] < least then
+		least, dx = x - box[1], box[1] - x
+	end
+	if box[2] < left + CELL and box[2] - x < least then
+		least, dx = box[2] - x, box[2] - x
+	end
+	if box[3] > top and z - box[3] < least then
+		least, dx, dz = z - box[3], 0, box[3] - z
+	end
+	if box[4] < top + CELL and box[4] - z < least then
+		dx, dz = 0, box[4] - z
+	end
+	return frame * OVER + Vector3.new(dx, 0, dz)
+end
+
+local function lie(self: PartBackend, sprite: PartSprite)
+	self.last += 1
+	self.lying[self.last], self.since[self.last] = sprite, self.frame
+end
+
+-- Where one goes that is hidden, which is written down.
+local function rest(self: PartBackend, sprite: PartSprite): CFrame
+	local at = self:backOf(sprite, sprite.part.CFrame)
+	if at ~= AWAY then
+		if sprite.hid == nil then
+			lie(self, sprite)
+		end
+		sprite.hid = self.frame
+	end
+	return at
+end
+
+-- Those that lie in their cells for too long go away.
+local function leave(self: PartBackend)
+	self.frame += 1
+	local lying, since, left = self.lying, self.since, 0
+	while self.first <= self.last and self.frame - since[self.first] >= LIES and left < LEAVE do
+		local sprite = lying[self.first]
+		lying[self.first], since[self.first] = nil, nil
+		self.first += 1
+		-- Whoever shows one doesn't say so.
+		if sprite.part.CFrame.UpVector.Y > 0 then
+			sprite.hid = nil
+		elseif self.frame - (sprite.hid :: number) < LIES then
+			-- It was shown meanwhile, and hidden again.
+			lie(self, sprite)
+		else
+			sprite.hid = nil
+			sprite.part.CFrame = AWAY
+			left += 1
+		end
+	end
+end
+
 -- Moves the first count of `parts` to `frames`.
 local function send(self: PartBackend, count: number)
 	local parts, frames = self.parts, self.frames
@@ -485,11 +590,6 @@ end
 -- A place so many levels higher.
 function PartBackend.lifted(_self: PartBackend, frame: CFrame, levels: number): CFrame
 	return if frame == AWAY then AWAY else frame + Vector3.new(0, levels * LEVEL_HEIGHT, 0)
-end
-
--- The same, turned over, so that its picture looks down and nobody sees it: for one that comes back soon. What isn't seen from one side alone goes away.
-function PartBackend.backOf(_self: PartBackend, sprite: PartSprite, frame: CFrame): CFrame
-	return if sprite.form == DECAL or sprite.form == TEXTURE then frame * OVER else AWAY
 end
 
 function PartBackend.send(_self: PartBackend, parts: { BasePart }, frames: { CFrame })
@@ -533,21 +633,21 @@ function PartBackend.move(
 	end
 	if hidden ~= nil and hides ~= nil then
 		for i = 1, hides do
-			parts[count + i], frames[count + i] = hidden[i].part, AWAY
+			parts[count + i], frames[count + i] = hidden[i].part, rest(self, hidden[i])
 		end
 		count += hides
 	end
 	send(self, count)
 end
 
-function PartBackend.hide(_self: PartBackend, sprite: PartSprite)
-	sprite.part.CFrame = AWAY
+function PartBackend.hide(self: PartBackend, sprite: PartSprite)
+	sprite.part.CFrame = rest(self, sprite)
 end
 
 function PartBackend.hideAll(self: PartBackend, sprites: { PartSprite }, count: number)
 	local parts, frames = self.parts, self.frames
 	for i = 1, count do
-		parts[i], frames[i] = sprites[i].part, AWAY
+		parts[i], frames[i] = sprites[i].part, rest(self, sprites[i])
 	end
 	send(self, count)
 end
@@ -628,6 +728,7 @@ end
 
 -- After each frame, one of each form that waits goes, or some come, if there are to be more.
 function PartBackend.finish(self: PartBackend)
+	leave(self)
 	local fresh, decals = self.fresh, self.spares[DECAL]
 	for _ = 1, math.min(self.ready - #decals, MAKES - fresh) do
 		blank(self)
@@ -677,6 +778,9 @@ function PartBackend.clear(self: PartBackend)
 	end
 	self.groups:clear()
 	self.waiting, self.count, self.stock = 0, 0, 0
+	table.clear(self.lying)
+	table.clear(self.since)
+	self.first, self.last, self.box = 1, 0, nil
 	table.clear(self.parts)
 	table.clear(self.frames)
 end

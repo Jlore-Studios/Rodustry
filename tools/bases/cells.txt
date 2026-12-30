@@ -1,0 +1,134 @@
+-- For tools/play: how many of the world's parts leave their cell of Roblox's in 100 pictures, by what they show, and how many lie in the camera's view and
+-- show nothing (docs/lanes/bases.md). By Studio's measurements it isn't how far a part goes that costs, but whether it gets into another cell, of 128
+-- studs. WHAT, AT, ZOOM and FLIES are hops.txt's:
+--
+--   CENSUS=1 FRAME=1 MODE=factory WHAT=factory WINDOW=1920x1080 sh tools/play/run.sh tools/bases/cells.txt
+--   printf 'tools/play/throng.txt\ntools/bases/cells.txt\n' | WHAT=here CENSUS=1 FRAME=1 MODE=towerDefense WINDOW=911x416 sh tools/play/run.sh -
+local PartBackend = load("roblox/client/render/PartBackend")
+local SpriteFrame = load("roblox/client/render/SpriteFrame")
+local CELL = 128
+local factory, here = env.WHAT == "factory", env.WHAT == "here"
+local kinds: { [any]: string } = setmetatable({}, { __mode = "k" }) :: any
+local at: { [any]: any } = setmetatable({}, { __mode = "k" }) :: any
+local on = false
+local rows: { [string]: { number } } = {}
+local function add(part: any, column: number)
+	for _, name in { kinds[part] or "waits", "all" } do
+		local row = rows[name]
+		if row == nil then
+			row = { 0, 0 }
+			rows[name] = row
+		end
+		row[column] += 1
+	end
+end
+local function cellOf(frame: any): string
+	return `{frame.X // CELL} {frame.Y // CELL} {frame.Z // CELL}`
+end
+local function sent(part: any, frame: any)
+	local was = at[part]
+	at[part] = frame
+	if on then
+		add(part, 1)
+		if was == nil or cellOf(was) ~= cellOf(frame) then
+			add(part, 2)
+		end
+	end
+end
+local function named(sprite: any)
+	local look = sprite.look
+	kinds[sprite.part] = if look.cells and look.object ~= nil
+		then "sheets' cells"
+		elseif look.object ~= nil then "images made here"
+		elseif look.image ~= nil then "images"
+		else look.kind
+end
+for _, name in { "move", "hideAll" } do
+	local own = PartBackend[name]
+	PartBackend[name] = function(self: any, sprites: any, ...: any): any
+		own(self, sprites, ...)
+		for _, sprite in sprites do
+			named(sprite)
+		end
+		for i = 1, self.count do
+			sent(self.parts[i], self.frames[i])
+		end
+		return nil
+	end
+end
+local send, hide = PartBackend.send, PartBackend.hide
+PartBackend.send = function(self: any, parts: any, frames: any)
+	for i, part in parts do
+		kinds[part] = "belts"
+		sent(part, frames[i])
+	end
+	return send(self, parts, frames)
+end
+PartBackend.hide = function(self: any, sprite: any)
+	hide(self, sprite)
+	sent(sprite.part, sprite.part.CFrame)
+end
+local pictures, lie, stand = 0, 0, 0
+local box: { number } = {}
+local show = SpriteFrame.show
+SpriteFrame.show = function(self: any, list: any, left: number, bottom: number, right: number, top: number, ...: any): any
+	local out = show(self, list, left, bottom, right, top, ...)
+	if self.options.lights ~= nil then
+		pictures += if on then 1 else 0
+		box = { left * 0.05, -top * 0.05, right * 0.05, -bottom * 0.05 }
+	end
+	return out
+end
+if here then
+	-- As it was left.
+elseif env.WHAT == nil then
+	Vars.ui.join:connect("roblox", Vars.port)
+	while Groups.build:size() == 0 or Vars.player:dead() do
+		pass(1)
+	end
+	pass(30)
+else
+	pass(200)
+end
+local place = string.split(env.AT or (if factory then "100,95" else "520,54"), ",")
+if not here then
+	look(tonumber(place[1]), tonumber(place[2]), tonumber(env.ZOOM) or 0.375)
+	play(300)
+end
+play(60)
+on = true
+local tile = Vars.tilesize
+local gone, way, looks = 0, 1, 0
+while pictures < 100 do
+	if env.FLIES ~= nil then
+		gone += 0.4 * way
+		if math.abs(gone) > 30 then
+			way = -way
+		end
+		Core.camera.position:set((tonumber(place[1]) + gone) * tile, (tonumber(place[2]) + gone / 2) * tile)
+	end
+	play(1)
+	if pictures % 10 == 0 then
+		looks += 1
+		for _, frame in at do
+			if frame.Y > -5000 and frame.X > box[1] and frame.X < box[3] and frame.Z > box[2] and frame.Z < box[4] then
+				if frame.over then
+					lie += 1
+				else
+					stand += 1
+				end
+			end
+		end
+	end
+end
+on = false
+local names = {}
+for name in rows do
+	table.insert(names, name)
+end
+table.sort(names)
+print(string.format("%-20s %10s %18s", "parts a picture", "moved", "to another cell"))
+for _, name in names do
+	print(string.format("%-20s %10.1f %18.1f", name, rows[name][1] / 100, rows[name][2] / 100))
+end
+print(string.format("in view: %d show something, %d lie there and show nothing", stand / looks, lie / looks))

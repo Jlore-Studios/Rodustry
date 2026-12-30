@@ -263,7 +263,7 @@ local tests: { [string]: () -> () } = {
 		assert.equal(rig.list.count, 1, "one step for all")
 	end,
 
-	["a picture that isn't shown lies in its place with its picture down, and goes away with the last who had it"] = function()
+	["a picture that isn't shown lies in its place with its picture down, and so does what nobody has any more"] = function()
 		local rig = setup(true)
 		local belts = beltsOf()
 		local owners: { any } = {}
@@ -306,10 +306,10 @@ local tests: { [string]: () -> () } = {
 		for clock = 13, 20 do
 			frame(clock)
 		end
-		assert.equal({ down, away }, { 39 * 3, 4 })
+		assert.equal({ down, away }, { 39 * 3 + 4, 0 })
 		table.clear(owners)
 		frame(21)
-		assert.equal(down, 0)
+		assert.equal({ down, away }, { 160, 0 })
 	end,
 
 	["those that come have a part for the picture that is shown, and for the others later"] = function()

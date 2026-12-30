@@ -2,8 +2,8 @@
 -- Rodustry: original file (GPL-3.0).
 -- Shows what stands in its place and only turns from picture to picture (src/view/Board.luau). Each member of a group has a part for
 -- each picture, made when that is first shown. All parts of a picture are in one array, and beside it is where they go. So a
--- group that turns to its next picture is two calls, however many are in it: the old picture's parts turn over where they lie, so that their picture looks
--- down, and the new one's turn up (PartBackend.backOf). Given BoardLines, those that lie in a line are one part.
+-- group that turns to its next picture is two calls, however many are in it: the old picture's parts lie down where nobody sees them, and the new one's come
+-- from there (PartBackend.backOf). Given BoardLines, those that lie in a line are one part.
 --
 -- They don't go away in between: Roblox keeps parts that are near each other together, and puts one that went far into that anew. All belts of a base turn
 -- several times a second.
@@ -27,11 +27,22 @@ type Piece = {
 	-- Whether it is among those that come in this turn, and whether it is in its place, up or down.
 	comes: boolean,
 	lies: boolean,
+	-- Where it is in the picture that has it, or had it last.
+	place: any,
 }
 
 -- A picture of a group: by member's place, its piece, its part, where that goes, and how it lies there while another picture shows.
 -- late: the group's ops that it hasn't heard of yet, as it isn't shown, and how many of these it has by now.
-type Picture = { pieces: { Piece }, parts: { any }, frames: { any }, backs: { any }, late: { any }, had: number }
+-- boxes: how often the camera had another box by then (PartBackend.watch), which the places they lie at go by.
+type Picture = {
+	pieces: { Piece },
+	parts: { any },
+	frames: { any },
+	backs: { any },
+	boxes: number,
+	late: { any },
+	had: number,
+}
 
 type Shown = {
 	-- How many of the group's ops it knows, the level it is on, and which picture it shows, from 0.
@@ -143,10 +154,11 @@ local function take(self: BoardParts, look: Backend.Look): Piece
 		flipY = false,
 		comes = false,
 		lies = false,
+		place = nil,
 	}
 end
 
--- Nobody has it any more. It goes away if it was there.
+-- Nobody has it any more. It lies down if it was there.
 local function release(self: BoardParts, piece: Piece)
 	if piece.comes then
 		-- It came and leaves in the same turn.
@@ -157,7 +169,7 @@ local function release(self: BoardParts, piece: Piece)
 		piece.comes = false
 	elseif piece.lies then
 		table.insert(self.gone, piece.sprite.part)
-		table.insert(self.goneTo, self.backend.AWAY)
+		table.insert(self.goneTo, self.backend:backOf(piece.sprite, piece.place))
 	end
 	piece.lies = false
 	local pieces = self.spare[piece.look]
@@ -184,7 +196,7 @@ local function put(
 	table.insert(picture.parts, sprite.part)
 	table.insert(picture.frames, frame)
 	table.insert(picture.backs, backend:backOf(sprite, frame))
-	piece.lies = true
+	piece.lies, piece.place = true, frame
 end
 
 -- The same for a line of them (BoardLines).
@@ -227,7 +239,7 @@ end
 local function pictureOf(self: BoardParts, shown: Shown, group: any, n: number): Picture
 	local picture = shown.pictures[n]
 	if picture == nil then
-		picture = { pieces = {}, parts = {}, frames = {}, backs = {}, late = {}, had = 0 }
+		picture = { pieces = {}, parts = {}, frames = {}, backs = {}, boxes = self.backend.boxes, late = {}, had = 0 }
 		shown.pictures[n] = picture
 		for _, member in group.members do
 			add(self, picture, group, n, shown.level, member)
@@ -379,6 +391,12 @@ function BoardParts.see(
 			-- One that left may be another's now.
 			flush(self)
 			if before ~= nil then
+				if before.boxes ~= backend.boxes then
+					before.boxes = backend.boxes
+					for i, piece in before.pieces do
+						before.backs[i] = backend:backOf(piece.sprite, before.frames[i])
+					end
+				end
 				backend:send(before.parts, before.backs)
 			end
 			backend:send(picture.parts, picture.frames)

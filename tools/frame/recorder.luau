@@ -30,7 +30,7 @@ local PIECE = 150000
 local Frame: any = {}
 Frame.__index = Frame
 local function frame(x: number, y: number, z: number, m: { number }): any
-	return setmetatable({ X = x, Y = y, Z = z, m = m }, Frame)
+	return setmetatable({ X = x, Y = y, Z = z, m = m, UpVector = { X = m[2], Y = m[5], Z = m[8] } }, Frame)
 end
 local STRAIGHT = { 1, 0, 0, 0, 1, 0, 0, 0, 1 }
 -- By rows, as CFrame.new takes them.

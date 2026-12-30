@@ -448,6 +448,7 @@ function WorldView.show(self: WorldView, list: any, width: number, margin: numbe
 	self.sprites.comes, self.sprites.bursts = WorldView.comes, WorldView.bursts
 	self.sprites.sized = WorldView.SIZES
 	self.sprites.parted = Core.camera.detail ~= nil
+	backend:watch(left, bottom, right, top)
 	local plates = self.plates
 	if WorldView.PLATES then
 		if plates == nil then

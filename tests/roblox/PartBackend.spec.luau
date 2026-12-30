@@ -710,6 +710,80 @@ return {
 		assert.equal(told, { "Color3", "Transparency", "Transparency" })
 	end,
 
+	["an image that is hidden waits in its cell where the camera doesn't see it, and goes away if nobody shows it for long"] = function()
+		local backend, _, assets = setup()
+		assets:add({ ray = { image = "rbxassetid://8", width = 32, height = 32 } })
+		local function cell(where: any): string
+			return `{where.X // 128} {where.Y // 128} {where.Z // 128}`
+		end
+		local sprite, plain = backend:create(look("image", "ray")), backend:create(look("rect"))
+		-- Anywhere in what a camera sees, wherever that is: at the edges of cells too, which are 2,560 units wide.
+		for _, x in { 700, 2500, 2560, 2700, 5000 } do
+			for _, y in { 400, 2400, 2600 } do
+				backend:watch(x - 640, y - 360, x + 640, y + 360)
+				for _, place in { { 0, 0 }, { -600, 300 }, { 639, -359 } } do
+					backend:move({ sprite, plain }, { x + place[1], y + place[2], 3, 90, x, y, 3, 0 }, 2)
+					local was = sprite.part.CFrame
+					backend:move({}, {}, 0, { sprite, plain }, 2)
+					local now = sprite.part.CFrame
+					assert.equal(cell(now), cell(was), `{x} {y}`)
+					assert.near(now.UpVector.Y, -1, 1e-6)
+					local toX, toY = now.X * 20, -now.Z * 20
+					assert.truthy(
+						math.abs(toX - x) > 640 + 100 or math.abs(toY - y) > 360 + 100,
+						`{toX} {toY}: it is in view`
+					)
+					-- What has one color shows from below too.
+					assert.near(plain.part.CFrame.Y, -10000, 1e-3)
+				end
+			end
+		end
+		-- Where all of a cell is seen it turns over in its place.
+		backend:watch(-9000, -9000, 9000, 9000)
+		backend:move({ sprite }, { 1000, 1000, 3, 0 }, 1)
+		backend:hideAll({ sprite }, 1)
+		assert.near(sprite.part.CFrame.X, 50, 1e-4)
+		assert.near(sprite.part.CFrame.UpVector.Y, -1, 1e-6)
+
+		-- 100 that are hidden: one is shown again, one is and hides once more. 40 a frame go away.
+		local all = {}
+		for i = 1, 100 do
+			all[i] = backend:create(look("image", "ray"))
+			backend:move({ all[i] }, { i * 8, 0, 3, 0 }, 1)
+		end
+		for _ = 1, 400 do
+			backend:finish()
+		end
+		assert.near(sprite.part.CFrame.Y, -10000, 1e-3)
+		backend:hideAll(all, 100)
+		for n = 1, 299 do
+			if n == 200 then
+				backend:move({ all[1], all[2] }, { 8, 0, 3, 0, 16, 0, 3, 0 }, 2)
+				backend:hide(all[2])
+			end
+			backend:finish()
+		end
+		local function gone(): number
+			local count = 0
+			for _, one in all do
+				count += if one.part.CFrame.Y < -5000 then 1 else 0
+			end
+			return count
+		end
+		assert.equal(gone(), 0)
+		local counts = {}
+		for i = 1, 4 do
+			backend:finish()
+			counts[i] = gone()
+		end
+		assert.equal(counts, { 40, 80, 98, 98 })
+		assert.near(all[1].part.CFrame.UpVector.Y, 1, 1e-6)
+		for _ = 1, 300 do
+			backend:finish()
+		end
+		assert.equal(gone(), 99, "but for the one that is shown")
+	end,
+
 	["the camera looks down with north up and sees the view's height"] = function()
 		local world = host.new()
 		local camera: any = { ViewportSize = roblox.Vector2.new(800, 600) }
