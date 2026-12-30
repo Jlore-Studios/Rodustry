@@ -2,8 +2,8 @@
 -- Rodustry: original file (GPL-3.0).
 -- What the map of the planets tells Roblox in a frame while it stands, is turned and is zoomed (count.luau), and what a frame of it takes in Lune:
 --
---   lune run tools/planet [turned,zoomed] [width height]      all three and 1140 520 if they are left out
---   lune run tools/planet opening                             the slowest of its first frames instead
+--   lune run tools/planet [turned,zoomed] [width height [erekir]]      all three, 1140 520 and serpulo if they are left out
+--   lune run tools/planet opening                                      the slowest of its first frames instead
 --
 -- "told" is how many properties were set and methods called, "objects" how many objects heard of any, both a frame, and
 -- "most" the most told in one frame. "vertices" is how many are in the meshes that were told anything: Roblox takes in all of a mesh again
@@ -19,7 +19,7 @@ local FRAMES, OPENING = 60, 150
 
 count.times = true
 screens.playing("window", function(it)
-	local map = count.open(it, WIDTH, HEIGHT)
+	local map = count.open(it, WIDTH, HEIGHT, process.args[4])
 	if KINDS[1] == "opening" then
 		local first = map.opening(OPENING)
 		local order, sum, top = {}, 0, 0

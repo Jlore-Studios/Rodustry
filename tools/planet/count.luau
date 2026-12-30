@@ -4,7 +4,7 @@
 -- own draw list goes through the client's own Scene, SpriteFrame and ScreenBackend, whose objects only count here (tools/frame/standins).
 -- These are counts, so they are the same on every machine.
 --
---   local map = count.open(it, 1140, 520)      in a client that was loaded (tests/roblox/screens.luau)
+--   local map = count.open(it, 1140, 520)      in a client that was loaded (tests/roblox/screens.luau). Of Erekir with a third, "erekir"
 --   map.opening(90)                            the first frames, each with what was told and how long it took, if nothing was drawn before
 --   map.rest()                                 lets it come to rest, however many frames that takes
 --   map.frames("turned", 30)                   { told = what was told a frame, objects = how many heard of it a frame, most =
@@ -192,7 +192,19 @@ local function instances(): any
 end
 
 -- A campaign with some sectors of the player's own, one that sends to another, and one chosen.
-local function campaign()
+local function campaign(planet: string?)
+	if planet == "erekir" then
+		local onset, aegis = SectorPresets.onset.sector, SectorPresets.aegis.sector
+		for _, sector in { onset, aegis } do
+			sector.save = sector.save or {}
+			sector.info.hasCore, sector.info.waves, sector.info.attack = true, false, false
+		end
+		SectorPresets.aegis:quietUnlock()
+		SectorPresets.lake:quietUnlock()
+		aegis.info.destination = onset
+		aegis.info.export:put(Items.beryllium, { mean = 1 })
+		return onset
+	end
 	local zero, forest = SectorPresets.groundZero.sector, SectorPresets.frozenForest.sector
 	local shores = SectorPresets.ruinousShores.sector
 	for _, sector in { zero, forest, shores } do
@@ -206,7 +218,7 @@ local function campaign()
 	return zero
 end
 
-function count.open(it: any, width: number, height: number): Map
+function count.open(it: any, width: number, height: number, planet: string?): Map
 	Core.settings:put("campaignselect", true)
 	Core.settings:put("atmosphere", true)
 	local dialog = Vars.ui.planet
@@ -214,7 +226,7 @@ function count.open(it: any, width: number, height: number): Map
 	for _ = 1, 3 do
 		it.settle()
 	end
-	local zero = campaign()
+	local zero = campaign(planet)
 	local state = dialog.state
 	state.planet = zero.planet
 	zero.planet:lookAt(zero, state.camPos)

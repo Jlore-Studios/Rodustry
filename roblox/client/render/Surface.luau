@@ -16,8 +16,8 @@
 -- Roblox takes in all of a mesh again when one color or one place of it is told, and that takes as long as the mesh is large: some
 -- 10 ms for these. So a large mesh is told nothing while the camera moves, and as it stands one of them in one frame out of some
 -- (view.may), with all there is to tell it. What fades is a part's Transparency, as all of the marks have the interface's alpha (marks.alpha).
--- And what comes and goes with the pointer, or has a color of its own that changes, is in small meshes: a few blocks (few), the arcs, and one
--- for each sector with sides (Board).
+-- And what comes and goes with the pointer, or has a color of its own that changes, is in small meshes: a few blocks (few), fewer for the
+-- outlines that pulse (live), the arcs, and one for each sector with sides (Board).
 --
 -- How it differs from OpenGL:
 --   - What is clear hides nothing here. So what a filled sector would hide is left out: a second fill under it, and each side of a sector
@@ -50,6 +50,8 @@ local APART = 0.002
 local SPARE, FEW, CORNERS_AT_ONCE = 4, 16, 1000
 -- And how many may be in the small one before the large one is made anew.
 local MOST_FEW = 40
+-- For how many outlines that pulse there is a mesh of their own, which is told their colors in every frame. More of them are in the small one.
+local LIVE = 4
 -- How wide a line of a pixel is, in pixels, and by how much of it that may be off.
 local LINE, OFF = 0.9, 0.12
 -- By how much of 255 a line's color near the pointer may be off, or one that a block has told (its alpha as if the interface had all of its).
@@ -58,9 +60,9 @@ local LEVELS, SHADES = 3, 3
 local SOON, POINTED = 2, 4
 -- In how many frames the arcs are told their colors once.
 local ARCS = 3
--- In how many frames a sector's sides are looked at once while the map is turned, and by how much one of their
--- corners may be off then (a pixel is 4e-3 or so) and at rest.
-local SIDES_MOVED, SIDES_OFF_MOVED, SIDES_OFF = 8, 3e-3, 1e-4
+-- In how many frames a sector's sides are looked at once while the map is turned, and by how much of a pixel one of their
+-- corners may be off then and at rest.
+local SIDES_MOVED, SIDES_OFF_MOVED, SIDES_OFF = 8, 0.75, 0.025
 -- How many of the lines and of an orbit's points have their widths worked out in a frame.
 local WIDENED = 200
 -- An arc's points (PlanetRenderer.drawArc).
@@ -151,10 +153,11 @@ export type Surface = typeof(setmetatable(
 		dark: Pool,
 		lines: Pool,
 		few: Pool,
+		live: Pool,
 		-- What is filled and isn't dark, under the outlines: the sector under the pointer.
 		glow: Pool,
 		boards: { Board },
-		-- What has had more than one color, and so goes into the small mesh.
+		-- What has had more than one color, and so doesn't go into the large mesh.
 		lively: { [any]: boolean },
 		arcs: Pool,
 		-- The marks of the last frame, and which of them has the color of all that is dark.
@@ -319,6 +322,7 @@ function Surface.new(pause: () -> (), later: (run: () -> ()) -> ()): Surface
 		dark = pool(1, 7, FAN, 1, true, SPARE),
 		lines = pool(2, 24, QUADS, 1, false, 0),
 		few = pool(2.5, 24, QUADS, 1, false, FEW),
+		live = pool(2.25, 24, QUADS, 1, false, LIVE),
 		glow = pool(1.5, 7, FAN, 1, false, 2),
 		arcs = pool(4, ARC * 2, STRIP, ARC, false, SPARE),
 		boards = {},
@@ -480,8 +484,8 @@ local function sync(self: Surface, it: Pool, reach: number): boolean
 	end
 	local solid = it.solid
 	if solid == nil or #it.want > it.room or reach > it.reach or it.renews then
-		-- The small one is there before it is needed.
-		if (it.used or it == self.few or it == self.glow) and not it.making then
+		-- The small ones are there before they are needed.
+		if (it.used or it == self.few or it == self.live or it == self.glow) and not it.making then
 			build(self, it, reach)
 		end
 		if solid == nil then
@@ -794,9 +798,12 @@ local function sides(self: Surface, marks: any, view: View, radius: number, reac
 		end
 	end
 	local eye = Vector3.new(view.x, view.y, view.z)
-	local at, off = self.sidedAt, if view.moves then SIDES_OFF_MOVED else SIDES_OFF
+	-- How large a pixel is where the sectors are that are nearest.
+	local pixel = view.pixel * max(0.2, sqrt(dot(eye, eye)) - radius * 0.8)
+	local at, off = self.sidedAt, pixel * (if view.moves then SIDES_OFF_MOVED else SIDES_OFF)
 	if at ~= nil then
-		local same = self.sidedOff <= off and not apart(at, eye, 1e-4)
+		-- Nearer or further away, a pixel is another size by a little.
+		local same = self.sidedOff <= off * 1.01 and not apart(at, eye, 1e-4)
 		if same or (view.moves and self.count % SIDES_MOVED ~= 0) then
 			return
 		end
@@ -942,11 +949,11 @@ local function shade(marks: any, at: number, told: number): (number, number, num
 	return red, green, blue, min(255, floor(alpha / marks.alpha + 0.5))
 end
 
--- Which of the outlines are in the large mesh and which in the small one: the large one has those that it was made with and that
--- keep their colors.
+-- Which of the outlines are in the large mesh and which in the small ones: the large one has those that it was made with and that
+-- keep their colors, and the smallest, once it is there, those that don't.
 local function share(self: Surface)
 	self.shared = true
-	local lines, few = self.lines, self.few
+	local lines, few, live = self.lines, self.few, self.live
 	local first = lines.solid == nil and not lines.making
 	local steady, others = {}, {}
 	for _, key in self.want do
@@ -966,10 +973,14 @@ local function share(self: Surface)
 	elseif lines.making and #others > MOST_FEW then
 		others = {}
 	end
-	lines.want, few.want = steady, others
-	lines.synced, few.synced = false, false
+	local pulsing, calm = {}, {}
+	for _, key in others do
+		table.insert(if self.lively[key] and #pulsing < live.room then pulsing else calm, key)
+	end
+	lines.want, few.want, live.want = steady, calm, pulsing
+	lines.synced, few.synced, live.synced = false, false, false
 	local places = self.places
-	for _, it in { lines, few } do
+	for _, it in { lines, few, live } do
 		local scale = STUDS * (1 - APART * it.layer)
 		it.places = {}
 		for _, key in it.want do
@@ -993,7 +1004,7 @@ end
 function Surface.begin(self: Surface)
 	self.count += 1
 	self.whole = true
-	for _, it in { self.dark, self.glow, self.lines, self.few, self.arcs } do
+	for _, it in { self.dark, self.glow, self.lines, self.few, self.live, self.arcs } do
 		it.used = false
 	end
 end
@@ -1210,9 +1221,18 @@ local function orbits(self: Surface, marks: any, view: View): boolean
 	return true
 end
 
+local function faulty(self: Surface): boolean
+	for _, it in { self.dark, self.glow, self.lines, self.few, self.live, self.arcs } do
+		if it.failed then
+			return true
+		end
+	end
+	return false
+end
+
 function Surface.marks(self: Surface, renderer: any, step: any, view: View): boolean
 	local marks, was = step.marks, self.last
-	if self.dark.failed or self.lines.failed or self.few.failed or self.glow.failed or self.arcs.failed then
+	if faulty(self) then
 		return false
 	end
 	local list, count = marks.list, marks.count
@@ -1266,11 +1286,14 @@ function Surface.marks(self: Surface, renderer: any, step: any, view: View): boo
 	end
 	if not same or colors then
 		-- One that has another color than it was told, though the interface isn't clearer than it was, is one that changes.
-		if lines.solid ~= nil then
-			for _, key in lines.want do
-				local block = lines.at[key]
-				local told = if block ~= nil and self.of[key] ~= nil then lines.told[block] else 0
-				if told // 16777216 > 0 then
+		for _, it in { lines, few } do
+			if it.solid == nil then
+				continue
+			end
+			for _, key in it.want do
+				local block = it.at[key]
+				local told = if block ~= nil and self.of[key] ~= nil then it.told[block] else 0
+				if told // 16777216 > 0 and not self.lively[key] then
 					local red, green, blue, alpha = shade(marks, self.of[key], told)
 					if red + green * 256 + blue * 65536 + alpha * 16777216 ~= told then
 						self.lively[key] = true
@@ -1290,8 +1313,9 @@ function Surface.marks(self: Surface, renderer: any, step: any, view: View): boo
 		self.whole = sync(self, lines, reach) and self.whole
 	end
 	self.whole = sync(self, few, reach) and self.whole
+	self.whole = sync(self, self.live, reach) and self.whole
 	self.whole = sync(self, self.glow, reach) and self.whole
-	for _, it in { lines, few, self.glow } do
+	for _, it in { lines, few, self.live, self.glow } do
 		if it.solid ~= nil and it.used then
 			put(it.solid, it.cframe, view, it.layer)
 			fade(it, marks.alpha)
@@ -1305,8 +1329,7 @@ function Surface.marks(self: Surface, renderer: any, step: any, view: View): boo
 	end
 	sides(self, marks, view, marks.planet.radius * renderer.outlineRad, reach)
 	arcs(self, marks, view)
-	return orbits(self, marks, view)
-		and not (dark.failed or lines.failed or few.failed or self.glow.failed or self.arcs.failed)
+	return orbits(self, marks, view) and not faulty(self)
 end
 
 -- The four corners of a line's strip.
@@ -1498,7 +1521,7 @@ function Surface.grid(self: Surface, step: any, view: View): boolean
 end
 
 function Surface.finish(self: Surface, frame: Instance)
-	for _, it in { self.dark, self.glow, self.lines, self.few, self.arcs } do
+	for _, it in { self.dark, self.glow, self.lines, self.few, self.live, self.arcs } do
 		show(it.solid, if it.used then frame else nil)
 	end
 	for _, it in self.boards do
@@ -1519,7 +1542,7 @@ end
 
 -- Lets go of all the meshes. They are made again when they are wanted.
 function Surface.free(self: Surface)
-	for _, it in { self.dark, self.glow, self.lines, self.few, self.arcs } do
+	for _, it in { self.dark, self.glow, self.lines, self.few, self.live, self.arcs } do
 		self.gone[it] = true
 		drop(it.solid)
 	end
@@ -1541,6 +1564,7 @@ function Surface.free(self: Surface)
 	self.dark = pool(1, 7, FAN, 1, true, SPARE)
 	self.lines = pool(2, 24, QUADS, 1, false, 0)
 	self.few = pool(2.5, 24, QUADS, 1, false, FEW)
+	self.live = pool(2.25, 24, QUADS, 1, false, LIVE)
 	self.glow = pool(1.5, 7, FAN, 1, false, 2)
 	self.arcs = pool(4, ARC * 2, STRIP, ARC, false, SPARE)
 	self.last = nil
