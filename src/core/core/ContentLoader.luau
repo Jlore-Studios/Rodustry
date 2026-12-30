@@ -167,6 +167,7 @@ function ContentLoader.init(self: ContentLoader)
 	-- Vars is required here, on use: it requires this module.
 	local logicVars = (require :: any)("../Vars").logicVars
 	if logicVars ~= nil then
+		Threads.rest(true)
 		logicVars:init()
 	end
 	Events.fire(EventType.ContentInitEvent.new())
