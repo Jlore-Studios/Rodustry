@@ -33,7 +33,7 @@ local options: { [string]: string } = {
 	loss = "0",
 	entities = "0",
 	host = "1",
-	most = "28000",
+	most = "40000",
 	from = "",
 }
 local name = "base"

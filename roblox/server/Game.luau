@@ -99,8 +99,8 @@ Game.WATCHED_TICKS = 2
 -- The bytes a second of snapshots that a player may get. Roblox gives no figure, but drops an unreliable event that waits
 -- too long to be sent, and what players have measured is some 50 KB for a client and second, with all else that is sent.
 -- In a large battle the snapshots come at a longer interval, and clients take longer from one to the next. This is the
--- longest, in milliseconds. With what isn't a snapshot of units, a client stays under 30 KB in every state that tools/wire plays.
-Game.SNAPSHOT_BYTES, Game.LONGEST_INTERVAL = 28000, 1000
+-- longest, in milliseconds.
+Game.SNAPSHOT_BYTES, Game.LONGEST_INTERVAL = 40000, 1000
 -- What a player is told whom the place's mayEnter doesn't let in, if it gives no reason, and if it fails.
 Game.NOT_NOW = "You can't enter this world now."
 Game.UNSURE = "The server couldn't find out whether you may enter. Try again later."
