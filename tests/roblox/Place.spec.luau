@@ -12,6 +12,7 @@ local FileSystem = require("../../src/core/java/FileSystem") :: any
 local Frames = require("../../roblox/shared/Frames")
 local keep = require("../keep")
 local GameState = require("../../src/core/core/GameState") :: any
+local LightRenderer = require("../../src/core/graphics/LightRenderer") :: any
 local PacketCodec = require("../../src/net/PacketCodec") :: any
 local players = require("./players")
 local Vars = require("../../src/core/Vars") :: any
@@ -32,6 +33,7 @@ local function says(said: any): (player: players.Player) -> ()
 			menu = said.menu,
 			paused = said.paused,
 			source = said.source,
+			leastLight = said.leastLight,
 		}
 	end
 end
@@ -127,6 +129,13 @@ tests["a place whose players go straight in never shows them the main menu"] = c
 	end,
 	says({ straight = true })
 )
+
+tests["a place says the least light that its players have at night"] = clients.playing(false, function(shown: Shown)
+	local least = LightRenderer.least
+	LightRenderer.least = 0
+	shown.load()
+	assert.equal(least, 0.4)
+end, says({ leastLight = 0.4 }))
 
 tests["a place that hears of who leaves has them wait to be sent elsewhere, and come back if they aren't"] = clients.playing(
 	false,

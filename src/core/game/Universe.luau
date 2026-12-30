@@ -1,12 +1,15 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/game/Universe.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: fields that share a method's name are renamed.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: fields that share a method's name are renamed; netKnown.
 
 -- Updates and handles state of the campaign universe. Has no relevance to other gamemodes.
 --
 -- The translation:
 --   - The private fields seconds and turn are secondsField and turnField, beside the methods.
 --   - updateLoadout(block, schem?) is both overloads.
+--   - netKnown, which upstream lacks: a client that has just joined doesn't know the server's time before its first snapshot. Upstream works the
+--     light out of the second 0 until then, or of the last server's, so a night begins with a bright picture. Here the light stays as
+--     the server's rules, which come with the world, have it.
 --   - It loads from and saves to Core.settings, which the host makes: make a Universe after it, as Vars.init does.
 local Core = require("../arc/Core")
 local EventType = require("./EventType")
@@ -42,6 +45,7 @@ function Universe.new(): Universe
 	local self: any = setmetatable({
 		secondsField = 0,
 		netSeconds = 0,
+		netKnown = false,
 		secondCounter = 0,
 		turnField = 0,
 		turnCounter = 0,
@@ -112,6 +116,7 @@ function Universe.update(self: Universe)
 	local state = Vars.state
 	if
 		state:hasSector()
+		and (self.netKnown or not Vars.net:client())
 		and state:getSector().planet.updateLighting
 		and not (state:getSector().preset ~= nil and state:getSector().preset.noLighting)
 	then
@@ -342,6 +347,12 @@ end
 
 function Universe.updateNetSeconds(self: Universe, value: number)
 	self.netSeconds = value
+	self.netKnown = true
+end
+
+-- Another server's time is another.
+function Universe.forgetNetSeconds(self: Universe)
+	self.netKnown = false
 end
 
 function Universe.secondsMod(self: Universe, mod: number, scale: number): number

@@ -71,6 +71,7 @@ local Effect = require(core:WaitForChild("entities"):WaitForChild("Effect")) :: 
 local NameStyles =
 	require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("net"):WaitForChild("NameStyles")) :: any
 local Skins = require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("net"):WaitForChild("Skins")) :: any
+local LightRenderer = require(core:WaitForChild("graphics"):WaitForChild("LightRenderer")) :: any
 local PlayerListFragment =
 	require(core:WaitForChild("ui"):WaitForChild("fragments"):WaitForChild("PlayerListFragment")) :: any
 local Planet = require(core:WaitForChild("type"):WaitForChild("Planet")) :: any
@@ -323,6 +324,7 @@ end
 for _, name in link:said().bannedBlocks or {} do
 	Rules.nowhere[name] = true
 end
+LightRenderer.least = link:said().leastLight or 0
 PlayerListFragment.nameOf = function(user: any): (() -> string)?
 	return if stage.appearances ~= nil then stage.appearances:named(user) else nil
 end

@@ -46,6 +46,7 @@ export type Remotes = {
 -- src/net/NameStyles writes them. skins: those that clients paint, as src/net/Skins writes them. robloxList: whether Roblox's own list of players takes the place of the game's.
 -- bannedBlocks: the blocks that the server has nowhere, by name. views: where the camera may be in a world behind a menu (Views).
 -- music: when a world has music, "always" or "sometimes", nil if the place says nothing of it.
+-- leastLight: the least light there is at night, from 0 to 1.
 export type Said = {
 	straight: boolean,
 	leaves: boolean,
@@ -58,6 +59,7 @@ export type Said = {
 	bannedBlocks: { string }?,
 	views: string?,
 	music: string?,
+	leastLight: number?,
 }
 
 -- The server's: makes them.
@@ -98,6 +100,7 @@ function Remotes.create(said: Said?): Remotes
 		)
 		folder:SetAttribute("Views", said.views)
 		folder:SetAttribute("Music", said.music)
+		folder:SetAttribute("LeastLight", said.leastLight)
 	end
 	-- Last, so that a client that finds the folder finds them all.
 	folder.Parent = ReplicatedStorage
@@ -141,6 +144,7 @@ function Remotes.said(): Said
 		bannedBlocks = list("BannedBlocks"),
 		views = folder:GetAttribute("Views") :: string?,
 		music = folder:GetAttribute("Music") :: string?,
+		leastLight = folder:GetAttribute("LeastLight") :: number?,
 	}
 end
 

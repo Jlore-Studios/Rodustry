@@ -1991,6 +1991,42 @@ local function fadeOf(self: SpriteFrame, list: any, i: number, target: any): (nu
 	return 1, 0
 end
 
+-- How far the dark goes on around what a picture sees, in what it sees across: the camera can zoom out before there is another picture, and what
+-- stands there, as the floor, would be bright.
+local BEYOND = 2
+
+-- The dark around a box in the middle of it.
+local function beyond(
+	self: SpriteFrame,
+	level: number,
+	x: number,
+	y: number,
+	width: number,
+	height: number,
+	packed: number,
+	alpha: number
+)
+	local wide, high = width * BEYOND, height * BEYOND
+	local pool = rectPool(self)
+	for _, way in { -1, 1 } do
+		show(
+			self,
+			pool,
+			x,
+			y + way * (height + high) / 2,
+			level,
+			0,
+			width + wide * 2,
+			high,
+			false,
+			false,
+			packed,
+			alpha
+		)
+		show(self, pool, x + way * (width + wide) / 2, y, level, 0, wide, height, false, false, packed, alpha)
+	end
+end
+
 local function ambient(self: SpriteFrame, color: any, left: number, bottom: number, right: number, top: number)
 	if color.a <= 0 then
 		return
@@ -1998,25 +2034,30 @@ local function ambient(self: SpriteFrame, color: any, left: number, bottom: numb
 	local cut = self.cut
 	cut[1], cut[2], cut[3], cut[4] = 0, 0, 0, 0
 	local level = levelsFor(self):over()
+	local packed = bit32.bor(
+		math.round(color.r * 255),
+		bit32.lshift(math.round(color.g * 255), 8),
+		bit32.lshift(math.round(color.b * 255), 16)
+	)
 	local lights = self.options.lights
 	if lights ~= nil then
 		local image, x, y, width, height = lights:shown()
 		if image ~= nil then
 			local pool = objectPool(self, image, 0, 0, 1, 1)
 			show(self, pool, x, y, level, 0, width, height, false, false, 0xffffff, 1)
+			beyond(self, level, x, y, width, height, packed, color.a)
 			return
 		end
 	end
-	local packed = bit32.bor(
-		math.round(color.r * 255),
-		bit32.lshift(math.round(color.g * 255), 8),
-		bit32.lshift(math.round(color.b * 255), 16)
-	)
 	local x, y = (left + right) / 2, (bottom + top) / 2
 	local pool = rectPool(self)
 	-- As far as the camera may go before the next frame.
 	local more = self.beside * 2
-	show(self, pool, x, y, level, 0, right - left + more, top - bottom + more, false, false, packed, color.a)
+	local width, height = right - left + more, top - bottom + more
+	show(self, pool, x, y, level, 0, width, height, false, false, packed, color.a)
+	if lights ~= nil then
+		beyond(self, level, x, y, width, height, packed, color.a)
+	end
 end
 
 -- "begin": what is drawn is a mask. "contents": what is drawn shows in the mask. "end": all is as it was.

@@ -167,6 +167,50 @@ return pathworlds.tests({
 		assert.equal({ universe:seconds(), universe:turn(), universe.secondsField }, { 777, 0, 50 })
 	end),
 
+	["until a client knows the server's time, the light is as the server's rules have it"] = campaign(
+		function(universe)
+			Time.delta = 0
+			local sector = planetNamed("serpulo").sectors:get(86)
+			local function played(client: boolean): any
+				Vars.net = {
+					client = function(): boolean
+						return client
+					end,
+				}
+				universe:updateGlobal()
+				universe:update()
+				return Vars.state.rules
+			end
+			Vars.state.rules = Rules.new()
+			Vars.state.rules.sector = sector
+			-- The server's, in the second that is the darkest of a day's.
+			local darkest, night = 0, 0
+			for second = 0, 1500, 60 do
+				universe:setSeconds(second)
+				local alpha = played(false).ambientLight.a
+				if alpha > night then
+					darkest, night = second, alpha
+				end
+			end
+			assert.truthy(night > 0.5, tostring(night))
+			universe:setSeconds(0)
+			local day = played(false).ambientLight.a
+			assert.truthy(night - day > 0.4, `{night} {day}`)
+
+			local rules = Vars.state.rules
+			rules.ambientLight.a, rules.lighting = night, true
+			assert.equal({ played(true).ambientLight.a, rules.lighting }, { night, true } :: any)
+			universe:updateNetSeconds(darkest)
+			assert.near(played(true).ambientLight.a, night, 2 * LIGHT)
+			universe:updateNetSeconds(0)
+			assert.near(played(true).ambientLight.a, day, 2 * LIGHT)
+			-- And another server's rules, before it says its time.
+			universe:forgetNetSeconds()
+			rules.ambientLight.a, rules.lighting = night, true
+			assert.equal({ played(true).ambientLight.a, rules.lighting }, { night, true } :: any)
+		end
+	),
+
 	["a sector's light sets the rules' as Java's does"] = campaign(function(universe)
 		Time.delta = 0
 		for i, case in vectors.light.sectors do
