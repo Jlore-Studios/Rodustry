@@ -24,11 +24,12 @@ Played at 1280x720 unless it says so.
   Forest, for a core of 1,000 and 800. Both landings have their core, and the dialog says when there is too little.
 - **Frozen Forest**: every objective ends when it is done. The waves wait for the arc: then 4:17 to the first, and 15 to win.
 - **Leaving and coming back**: twelve moments from the first drill to Frozen Forest's last objective, and one with five enemies on their way.
-  Wave, countdown, items, buildings with what they hold, units, objectives, flags and research are the same after a save and a load. Not
-  looked at: a block that is half built, and a player who carries items.
+  Wave, countdown, items, buildings with what they hold, units, objectives, flags and research are the same after a save and a load. A block
+  that is a third built is so when its owner is back, and goes on from there. Not looked at: what becomes of the items that a ship carries.
 - **A friend who joins in the middle** sees the objective, its text, the items and the countdown. The planet map says "Only the host can view
   sectors", the tree says "Locked", and Abandon does nothing, as for upstream's guests.
-- **A phone of 667x375**: the texts of both sectors' first steps are on the screen and name what a finger does. Later steps weren't played on one.
+- **A phone of 667x375**: the texts of both sectors' first steps are on the screen and name what a finger does. Taps
+  mine, choose and build a drill, build a power node, and research: the first shows what it costs, with a button. Not every step was played on one.
 - **Hints**: moving ends the first and the wheel the second. Those of a phone name no key. The map that the launch hint means is at the bottom right.
 
 ## How long it takes
@@ -45,6 +46,9 @@ What the game itself asks for, without the time to read, to look for a button or
 | Frozen Forest's waves | 4:17, then 130 s each: some 35 min for 15 |
 
 Ground Zero's times are a script's, which knows where everything is and had some of it from the server. Frozen Forest's are reckoned, not played.
+
+- **Frozen Forest's rules** as the server plays them: normal difficulty, which is Java's default too, enemies with their own health and
+  damage, 130 s between waves. The first four are a dagger, a dagger, two daggers with a mace, and two daggers.
 
 ## Open
 
