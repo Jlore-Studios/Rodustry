@@ -40,6 +40,8 @@ meter.side = nil :: string?
 meter.recorder = nil :: any
 -- Which objects there are, with CENSUS=1 (standins.census), for tools/memory.
 meter.census = nil :: (() -> { any })?
+-- And what became of each ScreenGui, with GUIS=1 (standins.guis), for tools/play/stands.txt.
+meter.guis = nil :: (() -> { any })?
 
 -- Of what a SpriteFrame showed, in all the frames: the draw list's commands, and the sprites that showed them.
 type Drawn = { name: string, commands: number, sprites: number }

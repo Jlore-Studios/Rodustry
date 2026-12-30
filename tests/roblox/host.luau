@@ -216,6 +216,7 @@ function host.new(): World
 				"Instance",
 				"NumberRange",
 				"NumberSequence",
+				"Rect",
 				"UDim",
 				"UDim2",
 				"Vector2",

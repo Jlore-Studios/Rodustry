@@ -70,16 +70,24 @@ local EASED: { Eased } = {
 local BRISK = 1 / 2
 -- How long a dialog waits that shows the same again and that nobody does anything to, in seconds.
 local DIALOG_STANDS = 1 / 10
--- How many layers that no pane has any more are kept for the next ones: a dialog that opens finds its letters made.
-local SPARES = 4
+-- How many layers that no pane has any more are kept, each for what it showed: a dialog that opens once more finds all of it made. They are off, and so cost
+-- Roblox nothing. A dialog that has none makes its own, or once there are this many has the one that was left longest ago.
+local SPARES = 10
 -- How many sprites of layers that are over go in a frame: 200 took Roblox up to 12 ms.
 local GOES = 45
+-- What a layer hasn't shown lately goes too, once it has shown the same for so long, in seconds, but for so many. Roblox lays out what is hidden with the
+-- rest, and a layer has had several dialogs, or all of a long list that was scrolled.
+local CALMS, LEAVES = 1, 60
 
 -- What a pane is shown with. dots: the small map's units, once there were some.
 type Layer = {
 	backend: ScreenBackend.ScreenBackend,
 	sprites: SpriteFrame.SpriteFrame,
 	dots: ScreenDots.ScreenDots?,
+	-- What it was shown for last, how long ago that was, in seconds, and whether what it doesn't show is gone since.
+	element: any,
+	calm: number,
+	trimmed: boolean,
 }
 
 export type Screen = typeof(setmetatable(
@@ -395,8 +403,22 @@ local function drop(self: any, layer: Layer)
 	table.insert(self.over, layer)
 end
 
--- Lets go of some of what such layers had.
-local function clear(self: any)
+-- Lets go of some of what a layer had for something else. Those that stand say so.
+local function trim(layer: Layer?, seconds: number, most: number): number
+	if layer == nil or layer.trimmed then
+		return most
+	end
+	layer.calm += seconds
+	if layer.calm < CALMS or most <= 0 then
+		return most
+	end
+	most = layer.sprites:trim(most, LEAVES)
+	layer.trimmed = most > 0
+	return most
+end
+
+-- Lets go of some of what layers that are over had, and then of what the others don't show any more.
+local function clear(self: any, seconds: number)
 	local over, most = self.over, GOES
 	while #over > 0 do
 		local layer: Layer = over[1]
@@ -411,15 +433,43 @@ local function clear(self: any)
 		layer.backend:destroyLayer()
 		table.remove(over, 1)
 	end
+	-- Not of the spares: a dialog that has faded away showed next to nothing in the end, and what it had is for the next time.
+	for _, pane in self.panes.panes do
+		most = trim(pane.view, seconds, most)
+	end
+end
+
+-- Whether one element most likely shows much of what another did: a question that is asked anew is another dialog with the same title each time, and so is
+-- what tells of a button.
+local function alike(a: any, b: any): boolean
+	if getmetatable(a) ~= getmetatable(b) then
+		return false
+	end
+	return not Obj.instanceOf(a, Dialog) or a.title.text == b.title.text
+end
+
+-- A layer for a pane: the one that it had before if that is still there, or one that a pane like it had, or else the one that was left longest ago, once
+-- there are enough.
+local function take(self: any, element: any): Layer?
+	local spares, near = self.spares, nil :: number?
+	for i, layer: Layer in spares do
+		if layer.element == element then
+			return table.remove(spares, i)
+		elseif alike(layer.element, element) then
+			near = i
+		end
+	end
+	local at = near or if #spares >= SPARES then 1 else nil
+	return if at ~= nil then table.remove(spares, at) else nil
 end
 
 -- frame, of the game's interface: not in every one of the game's frames. While it stands, what it last drew stays on the
 -- screen. When its turn comes, Time.delta and the frame's length are those of all the frames since its last. rests: whether
 -- the world is not drawn in this frame. If they take turns, the interface waits for one of those.
 function Screen.turn(self: Screen, draw: () -> (), rests: boolean?)
-	clear(self)
 	local graphics = Core.graphics
 	local seconds, ticks = graphics.deltaTime, Time.delta
+	clear(self, seconds)
 	self.seconds += seconds
 	self.ticks += ticks
 	local turns = self.rested and not rests
@@ -486,7 +536,14 @@ local function letGo(self: any)
 end
 
 local function newLayer(backend: ScreenBackend.ScreenBackend, options: SpriteFrame.Options): Layer
-	local layer: Layer = { backend = backend, sprites = SpriteFrame.new(backend :: any, options), dots = nil }
+	local layer: Layer = {
+		backend = backend,
+		sprites = SpriteFrame.new(backend :: any, options),
+		dots = nil,
+		element = nil :: any,
+		calm = 0,
+		trimmed = false,
+	}
 	layer.sprites.onStep = function(list: any, i: number)
 		local step = list:source(i)
 		if step ~= nil and step.name == "dots" then
@@ -556,15 +613,17 @@ local function stack(self: any)
 			if list.count == 0 then
 				continue
 			end
-			layer = table.remove(spares)
+			layer = take(self, pane.element)
 			if layer == nil then
 				local backend = self.backend:layer()
 				layer = newLayer(backend, self.options)
 			end
+			(layer :: Layer).element = pane.element
 			pane.view = layer
 		end
 		-- What is hidden keeps its sprites.
 		if pane.seen then
+			layer.calm, layer.trimmed = 0, false
 			if layer.dots ~= nil then
 				layer.dots:begin()
 			end

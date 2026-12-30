@@ -1,0 +1,73 @@
+# Lane: dialogs2
+
+What the interface costs Roblox itself, dialog by dialog, in counts. It goes on from [dialogs.md](dialogs.md), [hud.md](hud.md) and
+[roughscreen.md](roughscreen.md), which say how the interface is drawn and what one frame of the script takes.
+
+## What counts
+
+Roblox lays out a whole ScreenGui when one object in it is moved, sized, turned, shown or hidden, and what is hidden counts as much as what is seen
+(measured in Studio, roughscreen.md). It also draws all of a gui anew once anything in it changes: "any change in any descendant of a Gui will
+invalidate the entire Gui's appearance", as Roblox's staff wrote in 2019 (devforum, "Static UI Performance Improvements"). Nothing newer was found that
+says otherwise, and nothing that says that a `CanvasGroup` or `CanvasPosition` is an exception.
+
+So it isn't how much is told that counts there, but **how many objects stand in the guis that were told something**. One frame that moves still has
+its whole gui laid out.
+
+`tools/play/stands.txt` counts both (`GUIS=1 FRAME=1`), for each dialog: as it opens, at rest, under a moving pointer, scrolled and dragged. The
+counts are the same on every computer.
+
+## 1. Each dialog has a gui of its own
+
+A layer (a ScreenGui, with the sprites in it) went from one dialog to the next, four spare ones by turns, so that letters were found made. What the
+next one didn't need stayed in it, hidden, and a sprite only goes once 600 other pictures were shown, which a dialog that stands never does. After a
+dozen dialogs one with 200 objects was in a gui of 1,800.
+
+- **A dialog keeps its layer** for the next time (`Screen`'s `take`, `SPARES`). It is off meanwhile, which costs Roblox nothing. What upstream makes
+  anew each time, as a question, has that of the last one with its title.
+- **What a layer doesn't show any more goes** once it has stood for a second, 45 sprites a frame, but for 60 (`SpriteFrame.trim`): what a long list had
+  above and below, or a page before this one.
+
+Objects of the interface, 1366x768, each dialog opened after those above it, before and after:
+
+| | most in one gui | laid out a frame, pointer | scrolled | dragged |
+|---|---|---|---|---|
+| Settings | 310, 182 | | | |
+| Research | 429, 244 | | 98, 61 | 533, 419 |
+| Database | 719, 300 | 554, 261 | 799, 401 | 804, 409 |
+| Schematics | 808, 139 | | | |
+| Settings, sound | 1,837, 329 | 551, 137 | | |
+| A block's page | 1,928, 717 | 65, 57 | 1,994, 834 | 2,020, 868 |
+| The rules | 2,092, 505 | 99, 94 | 2,178, 773 | 515, 198 |
+
+What is told in the largest frame of an opening, for the first and for the second time: settings 1,336 and 740 before, 2,848 and 406 now; the database
+3,148 and 1,010, now 4,743 and 601; a block's page 7,465 and 2,660, now 10,241 and 1,605. **So the first opening of each costs more**, since it makes
+its own letters where it had another's, and every one after it about half.
+
+## 2. A nine patch is one object
+
+Upstream draws a button, a pane or a window as nine quads (`NinePatch.draw`), and each was an `ImageLabel`. Roblox has a label for that,
+`ScaleType.Slice`, whose corners keep their size (`SliceCenter`, `SliceScale`). So nine quads in a row that make a nine patch, with corners of one scale,
+are one sprite (`SpriteFrame`'s `sliced`), if the backend can show it (`Backend.slices`: the screen's does, the world's doesn't). What it can't show stays
+nine: one that is turned, one that a scissor cuts, one that is smaller than its corners.
+
+The middle is the same part of the image as before, so the picture is the same: `tools/play`'s pictures of the HUD, research, settings and the database at
+1366x768 and 2560x1440 have no pixel that is off by more than 1 of 255.
+
+Objects that show, 1366x768, before and after:
+
+| | |
+|---|---|
+| Research, at its full size | 188, 74 |
+| Research, zoomed out to 0.45 | 286, 105 |
+| Paused | 160, 88 |
+| Settings | 113, 89 |
+| Database | 226, 186 |
+
+`SpriteFrame.SLICES = false` draws the nine again, for a comparison.
+
+## Left
+
+- Research: a frame of its own for the tree (#785) tells Roblox 23 things for 176, but lays out as many objects, 601 for 533. It needs a gui of its own.
+- A list that is scrolled tells each of its sprites its place, 870 to 2,400 a frame.
+- The first opening: what isn't at the top could come some frames later.
+- Texts are half of all objects: each letter is one, and its shadow another.

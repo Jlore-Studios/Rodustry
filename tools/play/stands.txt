@@ -1,0 +1,120 @@
+-- For tools/play with GUIS=1 and FRAME=1: what of the interface Roblox has to lay out or draw anew in a frame, with each dialog and without one, while
+-- a player does nothing, moves the pointer over it, scrolls, drags in it. In counts, which are the same on every computer (docs/lanes/dialogs2.md).
+--
+-- Roblox lays out a whole ScreenGui when one object in it is moved, sized, turned, shown or hidden, and draws all of it anew when anything in it is told
+-- something at all. So each column has what a frame tells it (told), and how many objects stand in those guis that are on and were told something (anew).
+--
+-- GUIS=1 FRAME=1 MODE=campaign SECTOR=serpulo-86 WINDOW=1366x768 sh tools/play/run.sh tools/play/stands.txt
+-- ONLY=research,settings has those alone, OPENS=1 opens them alone, twice, and FOLDER=build/before/ another checkout (tools/before.sh).
+for _, planet in Vars.content:planets() do
+	if planet.techTree ~= nil then
+		planet.techTree:each(function(node) node.content:unlock() end)
+	end
+end
+pass(60)
+play(60)
+module("net/OwnedCampaign").ask = function() end
+Core.settings:put("campaignselect", true)
+local meter = load("tools/frame/meter")
+local width, height = Core.graphics:getWidth(), Core.graphics:getHeight()
+-- What stands, from the dialog's guis alone if there is one: those in front of the one that was in front without it.
+local function stands()
+	local on, objects, most, texts = 0, 0, 0, 0
+	for _, gui in meter.guis() do
+		if gui.on and gui.objects > 0 then
+			on += 1
+			objects += gui.objects
+			texts += gui.texts
+			most = math.max(most, gui.objects)
+		end
+	end
+	return string.format("%2d guis %5d objects %5d texts, most %5d", on, objects, texts, most)
+end
+local function state(count, each)
+	local told, anew, frames, worst = 0, 0, 0, 0
+	meter.guis()
+	for i = 1, count do
+		if each ~= nil then each(i) end
+		play(1)
+		local own = 0
+		for _, gui in meter.guis() do
+			if gui.on and gui.told > 0 then
+				told += gui.told
+				own += gui.objects
+			end
+		end
+		anew += own
+		worst = math.max(worst, own)
+		frames += if own > 0 then 1 else 0
+	end
+	return string.format("%6.1f told %6.1f anew %3d%%", told / count, anew / count, frames / count * 100)
+end
+-- What the opening tells Roblox: how many objects are made and go, how often something is told, and the most of that in one frame.
+local function opening(open)
+	local function sums()
+		local made, gone, all = 0, 0, 0
+		for name, n in meter.told do
+			if string.sub(name, 1, 4) == "new " then made += n elseif string.find(name, ":Destroy", 1, true) then gone += n end
+			all += n
+		end
+		return made, gone, all
+	end
+	local made, gone, all = sums()
+	local last, worst = all, 0
+	open()
+	for _ = 1, 75 do
+		play(1)
+		local _, _, now = sums()
+		worst = math.max(worst, now - last)
+		last = now
+	end
+	local made2, gone2, all2 = sums()
+	return string.format("%5d made %5d gone %6d told, %5d in a frame", made2 - made, gone2 - gone, all2 - all, worst)
+end
+local only = env.ONLY
+local function dialog(name, open, close)
+	if only ~= nil and not table.find(string.split(only, ","), name) then return end
+	move(3, 300)
+	local opened = opening(open)
+	print(string.format("%-12s %s", name, stands()))
+	print("   opens     " .. opened)
+	if env.OPENS ~= nil then
+		if close ~= nil then close() end
+		play(15)
+		while Core.scene:getDialog() ~= nil do
+			Core.scene:getDialog():hide()
+			play(15)
+		end
+		return
+	end
+	print("   nothing   " .. state(30))
+	print("   pointer   " .. state(30, function(i) move(width * (0.3 + 0.013 * i), height * (0.35 + 0.009 * i)) end))
+	print("   scrolled  " .. state(30, function(i) if i % 5 == 1 then scroll(if i < 16 then -1 else 1) end end))
+	move(width * 0.5, height * 0.8)
+	down()
+	print("   dragged   " .. state(30, function(i) move(width * 0.5 + i * 6, height * 0.8 - i * 4) end))
+	up()
+	if close ~= nil then close() end
+	play(10)
+	while Core.scene:getDialog() ~= nil do
+		Core.scene:getDialog():hide()
+		play(15)
+	end
+end
+local ui, rules = Vars.ui, nil
+for _ = 1, if env.OPENS ~= nil then 2 else 1 do
+dialog("no dialog", function() end)
+for _, name in { "paused", "settings", "research", "database", "schematics", "custom", "load", "maps", "join", "mods", "about", "bans", "admins" } do
+	local it = ui[name]
+	if it ~= nil then dialog(name, function() it:show() end, function() it:hide() end) end
+end
+dialog("sound", function() ui.settings:show(); play(5); say("Sound") end)
+dialog("block", function() ui.content:show(Vars.content:block("ripple")) end)
+dialog("rules", function()
+	rules = rules or module("ui/dialogs/CustomRulesDialog").new()
+	rules:showRules(Vars.state.rules, function() return Vars.state.rules end)
+end)
+dialog("confirm", function() ui:showConfirm("@confirm", "@quit.confirm", function() end) end)
+dialog("chat", function() ui.chatfrag:toggle() end, function() ui.chatfrag:toggle() end)
+end
+for _, line in warnings() do print("WARNING " .. line) end
