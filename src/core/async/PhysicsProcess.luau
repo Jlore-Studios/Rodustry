@@ -1,7 +1,7 @@
 --!strict
 --!native
 -- Rodustry: derived from Mindustry core/src/mindustry/async/PhysicsProcess.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: end() is end_(); each layer's world updates in begin(), without threads, from a fixed seed.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: end() is end_(); each layer's world updates in begin(), without threads, from a fixed seed; a client keeps up only the bodies that its own unit can meet.
 
 -- Pushes units that overlap apart. Every unit has a circle in the world of its collision layer; layers never interact.
 --

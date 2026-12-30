@@ -42,6 +42,8 @@ CrowdUnits.AIMS = 3
 local TWICE = 2
 -- What `till` is once a snapshot has come.
 local HEARD = -math.huge
+-- How fast one is that can't be off by a millisecond, in world units a tick: a flare.
+local FAST = 1.7
 -- HealthComp's hitDuration and what UnitComp takes for healing.
 local HIT, HEAL = 9, 20
 
@@ -180,7 +182,7 @@ local function look(unit: any, rough: Rough, clock: number)
 		elseif rough.kind.legs and rough.speed > 0 then
 			rough.base = deg(atan2(vy, vx))
 		end
-		rough.till = clock + left
+		rough.till = if rough.speed > FAST then 0 else clock + left
 		return
 	end
 	-- Snapshots count milliseconds.
@@ -204,7 +206,13 @@ local function look(unit: any, rough: Rough, clock: number)
 	elseif rough.kind.legs and rough.speed > 0 then
 		rough.base = deg(atan2(wayY, wayX))
 	end
-	rough.till = if rate > 0 then clock + ((if goesOn then 1 else TWICE) - alpha) / rate else math.huge
+	rough.till = if rate <= 0
+		then math.huge	-- The clock has whole milliseconds. A fast one is looked at in each frame, or it would be off by what it flies in one of them.
+
+		elseif
+			rough.speed > FAST
+		then 0
+		else clock + ((if goesOn then 1 else TWICE) - alpha) / rate
 end
 
 -- A unit walks for so many ticks at its speed.

@@ -57,7 +57,7 @@ FarUnits.CALM = 12
 local POINTED = 5
 
 -- far: whether it was out of view when it last went without. calm: UnitSteps.calm, after its last step. off: whether that was in a frame in
--- which those that aren't calm had none. strolls: what is known of its type if it does since then. late: whether it is due.
+-- which those that aren't calm had none, of one that can have its time counted anew (UnitSteps.wake). strolls: what is known of its type if it does since then. late: whether it is due.
 -- walked: how far it has gone.
 type Owed = {
 	ticks: number,
@@ -399,7 +399,8 @@ local function steps(unit: any, kind: any, due: boolean, waits: boolean?, rests:
 			end
 		elseif rests ~= nil and kind.calm then
 			local own = owed or owedOf(unit)
-			own.calm, own.far, own.off = inView and UnitSteps.calm(unit, kind, resting), not inView, not turn
+			own.calm, own.far, own.off =
+				inView and UnitSteps.calm(unit, kind, resting), not inView, not turn and UnitSteps.mender(unit)
 		elseif
 			strolling
 			and kind.calm
@@ -408,7 +409,8 @@ local function steps(unit: any, kind: any, due: boolean, waits: boolean?, rests:
 			and (clock - ticks + unit.id) // FarUnits.CALM ~= (clock + unit.id) // FarUnits.CALM
 		then
 			local own = owed or owedOf(unit)
-			own.calm, own.far, own.off = inView and UnitSteps.calm(unit, kind, resting), not inView, not turn
+			own.calm, own.far, own.off =
+				inView and UnitSteps.calm(unit, kind, resting), not inView, not turn and UnitSteps.mender(unit)
 			begin(unit, kind, own, inView)
 			if own.strolls ~= nil then
 				-- What it goes in this frame, which would be walked in the next.

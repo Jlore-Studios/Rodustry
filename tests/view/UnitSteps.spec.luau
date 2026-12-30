@@ -1273,9 +1273,14 @@ local tests = {
 
 	["a far one that strolls and has any ability may come into view"] = function()
 		-- Those that come have a step at once, or in the frame after if they are only carried on in the first.
-		for _, comes in { 41, 42 } do
+		-- As much later as it takes for each to have had its last step far away in any kind of frame.
+		for case = 0, 7 do
+			local comes = 41 + case % 2
 			local able = 0
 			local got = play(function(frame: number)
+				if frame == 1 then
+					Time.delta += case * 3
+				end
 				FarUnits.update(frame % 2 == 1)
 			end, {
 				frames = 60,

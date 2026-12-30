@@ -605,6 +605,16 @@ function UnitSteps.idle(unit: any): boolean
 	return true
 end
 
+-- Whether a unit has no ability but to repair: only of such a one is it known how its time is counted anew (wake).
+function UnitSteps.mender(unit: any): boolean
+	for _, ability in unit.abilities do
+		if getmetatable(ability) ~= RepairFieldAbility then
+			return false
+		end
+	end
+	return true
+end
+
 -- Whether a unit that has just had its step does nothing that a player sees or hears until something happens to it: nothing fades or
 -- cools down on it, no status or shield lasts, and it builds nothing. stirred() says whether something did. resting is what the step said.
 function UnitSteps.calm(unit: any, kind: Kind, resting: boolean): boolean
@@ -621,12 +631,7 @@ function UnitSteps.calm(unit: any, kind: Kind, resting: boolean): boolean
 	if not (resting or UnitSteps.idle(unit)) then
 		return false
 	end
-	for _, ability in unit.abilities do
-		if getmetatable(ability) ~= RepairFieldAbility then
-			return false
-		end
-	end
-	return true
+	return UnitSteps.mender(unit)
 end
 
 -- Whether something happened to a unit that was calm at its last step, `ticks` ago: it shoots, was hit, healed or shielded, has a status,
