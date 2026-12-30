@@ -54,7 +54,8 @@ than the 128 pixels around the view that are drawn too. With `Panes.SLIDES` fals
 
 The first picture of a new atmosphere is a rough one, of 4 by 4 pixels, and the next frames draw it as it is. It took 44 ms in one frame.
 
-Both run side by side as above, milliseconds a frame, the middle one and the longest:
+Both run side by side as above, milliseconds a frame, the middle one and the longest. "Before" is main before the lane's first pull request (#774),
+so a part of it is that one's:
 
 | | before | now |
 |---|---|---|
