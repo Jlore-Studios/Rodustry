@@ -263,6 +263,13 @@ return keep({ Core, Vars, FileSystem.current }, {
 			assert.equal(states["menu settings"].renderCpu, 5)
 			assert.equal({ states.menu.units, states.menu.renderGpu }, {} :: { any })
 
+			-- Once a minute at most, however often it goes to and fro.
+			Vars.ui.settings:show()
+			it.run(60, 50)
+			Vars.ui.settings:hide()
+			it.run(20, 20)
+			assert.equal(#it.reports, 1)
+
 			Vars.ui.join:connect("roblox", Vars.port)
 			it.run(100, 20)
 			for i, fired in by do

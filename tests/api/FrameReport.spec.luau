@@ -186,6 +186,14 @@ tests["what no client writes is no report"] = function()
 	assert.equal(FrameReport.read(whole, 50), nil)
 end
 
+tests["a frame of ten seconds is the longest that a report can have"] = function()
+	for ms, believed in { [10000] = true, [10100] = false } do
+		local counter = FrameReport.new()
+		counter:frame(counter:slot(MENU, 0, 0), ms, 1, 0, 0, 0, 0)
+		assert.equal(FrameReport.read(counter:write(MACHINE) :: buffer, 120) ~= nil, believed, `{ms}`)
+	end
+end
+
 tests["bytes at random are no report, or one of names, steps and numbers that go together"] = function()
 	local whole, seed = counted():write(MACHINE) :: buffer, 11
 	local function random(most: number): number

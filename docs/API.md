@@ -877,7 +877,7 @@ more with fewer than 30 frames a second, or with a frame of over half a second. 
 | `units` | How many units were on the screen, as the largest of 0, 1, 10, 25, 50, 100, 200 and 400 that it reaches. Without a dialog each of these is a state of its own. Nil without a world. |
 | `buildings` | The same for buildings, about, and their mean: 0, 1, 50, 100, 250, 500, 1000 and 2000. |
 | `seconds`, `frames` | How long, and how many frames in it. `frames / seconds` are the frames a second. |
-| `middle`, `p95`, `p99`, `worst` | How long a frame took, in ms: half of them took no longer than `middle`, 95 and 99 in 100 no longer than `p95` and `p99`. The first three are within 2 in 100, and `worst` is exact. |
+| `middle`, `p95`, `p99`, `worst` | How long a frame took, in ms: half of them took no longer than `middle`, 95 and 99 in 100 no longer than `p95` and `p99`. The first three are within 2 in 100, and `worst` is as it was. |
 | `over33`, `over100`, `over500` | How many took longer than 33, 100 and 500 ms. |
 | `script` | How much of a frame was Rodustry's own script on RenderStepped, in ms, the mean. |
 | `renderCpu`, `renderGpu` | What Roblox says that drawing took of the processor and of the graphics card (`Stats.RenderCPUFrameTime` and `RenderGPUFrameTime`), in ms, the mean. Nil where it says nothing. |
