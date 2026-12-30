@@ -948,22 +948,25 @@ local function share(self: Surface)
 	self.shared = true
 	local lines, few = self.lines, self.few
 	local first = lines.solid == nil and not lines.making
+	-- Those that the large one would have if it were made anew. One that pulses never is, however many do.
+	local new = 0
 	local steady, others = {}, {}
 	for _, key in self.want do
 		if not self.lively[key] and (first or lines.members[key]) then
 			table.insert(steady, key)
 		else
 			table.insert(others, key)
+			new += if self.lively[key] then 0 else 1
 		end
 	end
-	if #others > MOST_FEW and not lines.making then
+	if new > MOST_FEW and not lines.making then
 		-- Another planet: the large one is made anew, with all of them.
 		lines.renews = true
 		steady, others = {}, {}
 		for _, key in self.want do
 			table.insert(if self.lively[key] then others else steady, key)
 		end
-	elseif lines.making and #others > MOST_FEW then
+	elseif lines.making and new > MOST_FEW then
 		others = {}
 	end
 	lines.want, few.want = steady, others
