@@ -860,6 +860,14 @@ tests["the world a server sends is loaded, and the client has joined"] = functio
 	assert.truthy(Vars.state:isPlaying())
 end
 
+tests["who joins another server forgets the last one's time"] = function()
+	joined()
+	Vars.universe:updateNetSeconds(500)
+	assert.equal(Vars.universe.netKnown, true)
+	joined()
+	assert.equal(Vars.universe.netKnown, false)
+end
+
 tests["a client gives each server a usid of its own, and always the same one"] = function()
 	local first = client:getUsid("host/10.0.0.1")
 	assert.equal(client:getUsid("10.0.0.1"), first)
