@@ -41,11 +41,13 @@ Spills.SIZES = SIZES
 -- Pixels to a unit, as upstream's sprites, and how far a full puddle reaches from its middle: its small circles are at most 6 units off and have a
 -- radius of 5. A clear pixel around it, for its edge to be mixed with.
 local SHARP, REACH = 4, 11.5
+Spills.SHARP, Spills.REACH = SHARP, REACH
 local SIDE = REACH * 2 * SHARP
 -- How often a liquid's puddles are drawn before it is painted, and what that may take of each frame, in seconds, where a host has no better measure.
 local WORTH, SHARE = 40, 0.001
 -- How full a puddle is that is as large as it gets, as Liquid.drawPuddle has it.
 local FULL = Puddles.maxLiquid / 1.5
+Spills.FULL = FULL
 -- How much higher one liquid is than the one of the number before, in levels: as sprites on the ground are (Levels.FINE). Numbers go around after so many.
 local FINE, MOST = 1 / 32, 32
 
