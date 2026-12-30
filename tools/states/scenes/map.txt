@@ -1,0 +1,54 @@
+-- For lune run tools/states, with MODE=crowd and a ROOM for a world of 500 by 500: the small map and the one over the whole screen, without fog and with it.
+local counter = load("tools/states/counter")
+counter.settle()
+local world = Vars.world
+assert(world:width() == 500 and world:height() == 500, `{world:width()} by {world:height()}`)
+local wide, high = Core.graphics:getWidth(), Core.graphics:getHeight()
+local function wheel(turns)
+	player.uis.InputChanged:fire(events("MouseWheel", nil, 0, 0, turns), false)
+end
+-- A drag there and back twice, and six turns of the wheel in and six out.
+local function drag(name)
+	move(wide / 2, high / 2)
+	down()
+	counter.state(play, `{name} dragged`, 60, function(i)
+		local turn = i / 60 * 4 * math.pi
+		player.mouse = setmetatable({ X = math.floor(wide / 2 + wide * 0.2 * math.sin(turn)), Y = math.floor(high / 2 + high * 0.1 * math.sin(turn * 2)) }, { __index = player.mouse })
+		player.uis.InputChanged:fire(events("MouseMovement"), false)
+	end)
+	up()
+	counter.state(play, `{name} zoomed`, 60, function(i)
+		if i % 5 == 1 then
+			wheel(if i <= 30 then 1 else -1)
+		end
+	end)
+end
+local function all(with)
+	counter.state(play, `the small map{with}`, 60)
+	local map = Vars.ui.minimapfrag
+	counter.begin()
+	map:toggle()
+	assert(map:shown())
+	play(60)
+	counter.ends(`the map{with} opens`)
+	play(20)
+	counter.state(play, `the map{with} stands`, 60)
+	drag(`the map{with}`)
+	play(5)
+	counter.begin()
+	map:toggle()
+	play(60)
+	counter.ends(`the map{with} closes`)
+	play(20)
+end
+pass(200)
+play(120)
+all("")
+server([[
+local rules = Vars.state.rules
+rules.fog, rules.staticFog = true, true
+Call.setRules(rules)
+]])
+play(240)
+all(" with fog")
+for _, line in warnings() do print("WARNING " .. line) end
