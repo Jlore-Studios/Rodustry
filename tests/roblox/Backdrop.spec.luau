@@ -7,6 +7,7 @@ local assert = require("../assert")
 local clients = require("./clients")
 local Core = require("../../src/core/arc/Core") :: any
 local FileSystem = require("../../src/core/java/FileSystem") :: any
+local Fx = require("../../src/core/content/Fx") :: any
 local Groups = require("../../src/core/gen/Groups") :: any
 local host = require("./host")
 local hosted = require("./hosted")
@@ -15,6 +16,7 @@ local messaging = require("./messaging")
 local roblox: any = require("@lune/roblox")
 local rounds = require("../../roblox/server/Rounds")
 local serving = require("./serving")
+local State = (require("../../src/core/core/GameState") :: any).State
 local Vars = require("../../src/core/Vars") :: any
 local Views = require("../../roblox/shared/Views")
 
@@ -179,6 +181,50 @@ return keep({ Core, Vars, FileSystem.current }, {
 		end)
 	end,
 
+	["a battle rests behind the pages of all who look at it, but for one that is still to be seen"] = function()
+		hosted.setup(function(it)
+			it.start({ backdrop = true })
+			local ana = it.enter("ana").player
+			local function look(...: any)
+				assert.equal(it.server:look(ana, ...), true)
+			end
+			local function names(): { string }
+				it.beat(2)
+				local out = {}
+				for i, place in it.server.sees do
+					out[i] = place.name
+				end
+				return out
+			end
+			look("hex", "none")
+			assert.equal(ana:GetAttribute("RodustrySeen"), "none")
+			-- Their client makes it ready.
+			assert.equal(names(), { "hex" })
+			look("hex", "dimmed")
+			assert.equal(names(), { "hex" })
+			look("hex", "none")
+			assert.equal(names(), {})
+			look("towers", "none")
+			assert.equal(names(), { "towers" })
+			look("towers")
+			assert.equal(ana:GetAttribute("RodustrySeen"), nil)
+			assert.equal(names(), { "towers" })
+			look("towers", "none")
+			assert.equal(names(), {})
+		end)
+		hosted.setup(function(it)
+			local self = messaging.begin(it)
+			self.ask("start", { backdrop = true })
+			local ana = self.enter("ana", 7)
+			assert.equal(self.ask("look", 7, "towers", "dimmed"), true)
+			assert.equal(ana.player:GetAttribute("RodustrySeen"), "dimmed")
+			local ok, why = self.try("look", 7, "hex", "some")
+			assert.equal(ok, false)
+			assert.truthy(string.find(why, '"all", "dimmed" or "none"', 1, true) ~= nil, why)
+			assert.equal(ana.player:GetAttribute("RodustryLook"), "towers")
+		end)
+	end,
+
 	["the place says where a client looks, by a message too"] = function()
 		hosted.setup(function(it)
 			local self = messaging.begin(it)
@@ -301,6 +347,131 @@ return keep({ Core, Vars, FileSystem.current }, {
 			assert.equal(#shown.heard.playing(), 0)
 			assert.equal(player.kicked, nil)
 		end, "large,20,15,16,33.75;small,30,20,16,9")
+	end,
+
+	["behind a page that covers it nothing is drawn or worked out, and it is back in one frame, as it was"] = function()
+		local by = serve()
+		behind(function(shown, look, clear)
+			local player = shown.player
+			local me = player.world.services.Players.LocalPlayer
+			local WorldView = player.world.load("roblox/client/render/WorldView")
+			local pictures, ticks, view = 0, 0, nil :: any
+			local show = WorldView.show
+			WorldView.show = function(self: any, ...: any): any
+				pictures, view = pictures + 1, self
+				return show(self, ...)
+			end
+			me:SetAttribute("RodustrySeen", "none")
+			shown.load()
+			local update = Vars.logic.update
+			Vars.logic.update = function(self: any)
+				ticks += 1
+				update(self)
+			end
+			shown.frame(30)
+			for _, fired in by do
+				serving.fire(player, fired)
+				shown.frame(1)
+			end
+			assert.equal(Vars.state:isGame(), true)
+			-- What is to be seen next is made ready first, unseen.
+			assert.truthy(pictures > 0)
+			assert.equal(clear(), 0)
+			shown.frame(90)
+			local moved = 0
+			local bulk = player.world.workspace.BulkMoveTo
+			player.world.workspace.BulkMoveTo = function(...: any)
+				moved += 1
+				bulk(...)
+			end
+			local function counts(frames: number): { any }
+				pictures, ticks, moved = 0, 0, 0
+				shown.frame(frames)
+				return { pictures, ticks, moved, view.backend.seen, clear() }
+			end
+			Vars.state:set(State.playing)
+			local before, tick = player.camera.CFrame, Vars.state.tick
+			assert.equal(counts(60), { 0, 0, 0, false, 0 } :: any)
+			assert.equal(Vars.state.tick, tick)
+			assert.truthy(before.Position.Y < 0, "the camera is turned away")
+			-- What a server tells meanwhile leaves nothing behind.
+			local core = Core.camera.position
+			local bullets = Groups.bullet:size()
+			local kind = Vars.content:unit("dagger").weapons:first().bullet
+			for _ = 1, 20 do
+				kind:create(nil, Vars.state.rules.waveTeam, core.x, core.y, 0)
+				Fx.coreBurn:at(core.x, core.y)
+				shown.frame(1)
+			end
+			assert.equal(Groups.bullet:size(), bullets)
+			me:SetAttribute("RodustrySeen", "all")
+			assert.equal(counts(1), { 1, 1, moved, true, 1 } :: any)
+			assert.truthy(player.camera.CFrame.Position.Y > 0)
+			assert.near(Vars.state.tick - tick, 1, 0.01, "it goes on from where it stood")
+			assert.truthy(counts(60)[2] == 60)
+			-- Another view is made ready behind the page too.
+			me:SetAttribute("RodustrySeen", "none")
+			assert.equal(counts(20)[1], 0)
+			look("small")
+			shown.frame(90)
+			assert.equal(counts(20), { 0, 0, 0, false, 0 } :: any)
+			me:SetAttribute("RodustrySeen", nil)
+			shown.frame(1)
+			assert.equal({ camera(), clear() } :: any, { { 30, 20 }, 1 } :: any)
+			WorldView.show = show
+		end, "large,20,15,16,33.75;small,30,20,16,9")
+	end,
+
+	["behind a page that dims it, it is drawn four times a second, and the game has a frame in three"] = function()
+		local by = serve()
+		behind(function(shown, _look, clear)
+			local player = shown.player
+			local me = player.world.services.Players.LocalPlayer
+			local WorldView = player.world.load("roblox/client/render/WorldView")
+			local pictures, ticks = 0, 0
+			local show = WorldView.show
+			WorldView.show = function(self: any, ...: any): any
+				pictures += 1
+				return show(self, ...)
+			end
+			shown.load()
+			shown.frame(30)
+			for _, fired in by do
+				serving.fire(player, fired)
+				shown.frame(1)
+			end
+			shown.frame(90)
+			local update = Vars.logic.update
+			Vars.logic.update = function(self: any)
+				ticks += 1
+				update(self)
+			end
+			local moved = 0
+			local bulk = player.world.workspace.BulkMoveTo
+			player.world.workspace.BulkMoveTo = function(...: any)
+				moved += 1
+				bulk(...)
+			end
+			local function counts(frames: number): { number }
+				pictures, ticks, moved = 0, 0, 0
+				shown.frame(frames)
+				return { pictures, ticks }
+			end
+			assert.equal(counts(60), { 30, 60 })
+			me:SetAttribute("RodustrySeen", "dimmed")
+			Vars.state:set(State.playing)
+			shown.frame(30)
+			local tick = Vars.state.tick
+			assert.equal(counts(60), { 4, 20 })
+			assert.truthy(moved <= 8, `{moved} moves`)
+			assert.equal(clear(), 1)
+			-- No time is lost.
+			assert.near(Vars.state.tick - tick, 60, 3.01)
+			me:SetAttribute("RodustrySeen", "all")
+			assert.equal(counts(1), { 1, 1 })
+			assert.equal(counts(60), { 30, 60 })
+			WorldView.show = show
+		end)
 	end,
 
 	["it is silent unless the place says when it has music, and its settings never become the player's"] = function()

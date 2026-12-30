@@ -347,7 +347,7 @@ map's name) is UTF-8 and has 10,000 bytes at most. A `player` is a `Player`. Any
 | `server:setStats(player, stats)` | Gives this `Player` up to four short values with names, `{ { name = "Wins", value = 12 } }`, in place of those they had ([The list of players](#the-list-of-players)). Returns `true`, or `false` if they have left the place. |
 | `server:letOut(player, reason)` | Out of the world, with a text that their game shows them. They are still in the place and may enter again, if `mayEnter` lets them. Returns whether they were in. |
 | `server:watch(player, how)` | Has one who is in the world only watch from now on, and `false` has them play again ([Who watches](#who-watches)). Returns `true`, or `false` and why. |
-| `server:look(player, view)` | Has this `Player` see another view of a backdrop ([A world behind a menu](#a-world-behind-a-menu)). Returns `true`, or `false` if they have left the place. |
+| `server:look(player, view, seen?)` | Has this `Player` see another view of a backdrop, and says how much of it your menu leaves to be seen ([A world behind a menu](#a-world-behind-a-menu)). Returns `true`, or `false` if they have left the place. |
 | `server:say(player, text)` | Shows this `Player` a text over their game, which stays until they press OK, also into the next round. They stay in the world and play on. Who isn't in the world sees it once they are, while a round changes too ([What a player is told](#what-a-player-is-told)). Returns `true`, or `false` if they have left the place. |
 | `server:tell(player, text)` | Shows this `Player` a line at the top of their screen that goes away by itself after some seconds ([What a player is told](#what-a-player-is-told)). Returns the same. |
 | `server:nextRound(options?, name?)` | Ends the round now. The next is what `rounds` says, or, with `options`, the world that they say: they are what `rounds` returns, and `name` is the map's. Those who are in come along. Returns `true`, or `false` and why, also if it is `rounds` that failed: then the last world is played again. While `rounds` has no answer it is `true`. It yields until the world is there, for seconds. If a world is being made already, it waits for that one first and then ends it: of two calls at once each gets its round, one after the other. |
@@ -490,6 +490,9 @@ Your place can have a menu of its own, a lobby say, with a battle that goes on b
 local server = Server.start({ backdrop = true })
 -- When a player's menu has opened, and as they point at something in it:
 server:look(player, "hex")
+-- And as a page of the menu covers it, and lets it through again:
+server:look(player, "hex", "none")
+server:look(player, "hex", "all")
 ```
 
 and in your project the client's script gets an attribute, the color that the players see as long as there is no battle to be seen:
@@ -521,6 +524,19 @@ and in your project the client's script gets an attribute, the color that the pl
 - **`server:look(player, view)`** has a player see another view: one of `world:views()` by its name, or any place of the world as `"x,y,width,height"`, in tiles, whose
   middle is `x`, `y`. The camera is as near as it can be with all of that on the screen. The color comes over what they saw, and goes once the next is there. It
   returns whether there is such a view, and that the player is still in the place. They needn't be in the world yet.
+- **`server:look(player, view, seen)`** says how much of it your menu leaves to be seen, too. The less that is, the more of the player's frame is yours:
+
+  | `seen` | For | What their client does |
+  |---|---|---|
+  | `"all"`, or nothing | An open menu | The battle moves in every frame |
+  | `"dimmed"` | A page that lets a part of the light through | It draws the battle four times a second, and it stands still between those |
+  | `"none"` | A page that covers the whole screen | It draws nothing, works nothing out, and has nothing of the battle on the screen. The music goes on |
+
+  Say it with every `look`: one without it means `"all"`. Under `"none"` the screen has the color of `RodustryBackdrop`, and the battle that they saw last is back, all of it, in the frame in which the client
+  hears that it is seen again. A view that is new to them is made ready first, behind your page. On the server a battle that is covered for all who look at it rests, and goes
+  on from there.
+- The word from your server takes a moment. So say `"all"` as a page begins to go, not once it is gone, or have your own LocalScript say so at once, before the server does the same:
+  `Players.LocalPlayer:SetAttribute("RodustrySeen", "all")`.
 - All that this client draws has a `DisplayOrder` below 0, so your menu's ScreenGuis lie over it. Have what fills their screen a little
   transparent.
 - Tell your players whose work they see there, and under which license ([Whose work it is](#whose-work-it-is)): this client has no About screen.

@@ -275,9 +275,9 @@ local ANSWERS: { [string]: (...any) -> ...any } = {
 		end
 		return at:watch(player, how)
 	end,
-	look = function(id: unknown, view: string): boolean
+	look = function(id: unknown, view: string, seen: string?): boolean
 		local at, player = running(), playerOf(id)
-		return player ~= nil and at:look(player, view)
+		return player ~= nil and at:look(player, view, seen)
 	end,
 	say = function(id: unknown, text: string): boolean
 		local at, player = running(), playerOf(id)

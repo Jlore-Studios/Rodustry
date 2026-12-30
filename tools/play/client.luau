@@ -552,8 +552,21 @@ if spikes.on and Breaks.beside ~= nil then
 end
 
 -- As Server.start's `straight`: the client goes into the world by itself.
-local straight = process.env.STRAIGHT ~= nil and process.env.MENU == nil
+-- MODE=show is a world behind a menu (docs/API.md): a client that only shows it. seen("hex", "dimmed") is the server's look.
+local shows = process.env.MODE == "show"
+local straight = shows or (process.env.STRAIGHT ~= nil and process.env.MENU == nil)
 player.said = { straight = straight, leaves = false }
+local function pageLeaves(view: string, how: string?)
+	ask("/eval", `return look("{me}", "{view}", {if how == nil then "nil" else `"{how}"`})`)
+	local self = world.services.Players.LocalPlayer
+	self:SetAttribute("RodustrySeen", how)
+	self:SetAttribute("RodustryLook", view)
+end
+if shows then
+	world.script("roblox/client"):SetAttribute("RodustryBackdrop", "14171c")
+	player.said.views = ask("/eval", "return views()")
+	pageLeaves(process.env.VIEW or "campaign")
+end
 -- What shows the world, and where the camera looks: what the player sees (evenness).
 local stage: any, eye: { number }? = nil, nil
 local Stage, CameraRig = world.load("roblox/client/Stage"), world.load("roblox/client/render/CameraRig")
@@ -1762,6 +1775,7 @@ environment = {
 	play = play,
 	pass = pass,
 	server = server,
+	seen = pageLeaves,
 	at = at,
 	move = move,
 	click = click,
