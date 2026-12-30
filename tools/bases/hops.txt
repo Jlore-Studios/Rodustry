@@ -1,0 +1,141 @@
+-- For tools/play: how far the world's parts go from where they were, in 100 pictures of a base, by what they show (docs/lanes/bases.md). A
+-- part that goes far is put into Roblox's clusters anew, which costs five times what a small move does. WHAT=factory is
+-- bench/scenarios/factory.luau's base, whose belts are full, and without it a sector's:
+--
+--   FRAME=1 MODE=factory WHAT=factory sh tools/play/run.sh tools/bases/hops.txt
+--   FRAME=1 MENU=1 MODE=campaign SECTOR=serpulo-27 sh tools/play/run.sh tools/bases/hops.txt
+--
+-- WHAT=here takes the game as another script leaves it, a fight:
+--
+--   printf 'tools/play/fight.txt\ntools/bases/hops.txt\n' | WHAT=here FRAME=1 MODE=towerDefense WINDOW=911x416 sh tools/play/run.sh -
+--
+-- AT=x,y is where to look, ZOOM=0.5 how near, and FLIES=1 has the camera go back and forth, 24 tiles a second. Distances are in studs, of which a tile has 0.4.
+local PartBackend = load("roblox/client/render/PartBackend")
+local SpriteFrame = load("roblox/client/render/SpriteFrame")
+local factory, here = env.WHAT == "factory", env.WHAT == "here"
+if here then
+	-- As it was left.
+elseif env.WHAT == nil then
+	Vars.ui.join:connect("roblox", Vars.port)
+	while Groups.build:size() == 0 or Vars.player:dead() do
+		pass(1)
+	end
+	pass(30)
+else
+	pass(200)
+end
+local place = string.split(env.AT or (if factory then "100,95" else "520,54"), ",")
+if not here then
+	look(tonumber(place[1]), tonumber(place[2]), tonumber(env.ZOOM) or 0.5)
+	play(300)
+end
+
+local NAMES = { "under 0.5", "to 5", "to 20", "farther", "came", "went", "made" }
+type Row = { number }
+local rows: { [string]: Row } = {}
+local where: { [any]: { number } } = setmetatable({}, { __mode = "k" }) :: any
+local on, turned, raised = false, 0, 0
+local function add(sprite: any, column: number)
+	local look = sprite.look
+	local name = look.image or (if look.cells then "a sheet's cell" elseif look.object ~= nil then "an image made here" else look.kind)
+	for _, of in { name, "all" } do
+		local row = rows[of]
+		if row == nil then
+			row = table.create(#NAMES, 0)
+			rows[of] = row
+		end
+		row[column] += 1
+	end
+end
+local move, create = PartBackend.move, PartBackend.create
+PartBackend.move = function(self: any, sprites: any, placements: any, count: number, hidden: any, hides: number?)
+	for i = 1, count do
+		local sprite, at = sprites[i], i * 4
+		local x, y, level, turn = placements[at - 3], placements[at - 2], placements[at - 1], placements[at]
+		local was = where[sprite]
+		if on then
+			if was == nil or was[5] == 0 then
+				add(sprite, 5)
+			else
+				local far = math.sqrt((x - was[1]) ^ 2 + (y - was[2]) ^ 2) * 0.05
+				add(sprite, if far < 0.5 then 1 elseif far < 5 then 2 elseif far < 20 then 3 else 4)
+				turned += if turn ~= was[4] then 1 else 0
+				raised += if math.abs(level - was[3]) >= 1 then 1 else 0
+			end
+		end
+		where[sprite] = { x, y, level, turn, 1 }
+	end
+	for i = 1, hides or 0 do
+		if on then
+			add(hidden[i], 6)
+		end
+		if where[hidden[i]] ~= nil then
+			where[hidden[i]][5] = 0
+		end
+	end
+	return move(self, sprites, placements, count, hidden, hides)
+end
+local hideAll = PartBackend.hideAll
+PartBackend.hideAll = function(self: any, sprites: any, count: number)
+	for i = 1, count do
+		if on then
+			add(sprites[i], 6)
+		end
+		if where[sprites[i]] ~= nil then
+			where[sprites[i]][5] = 0
+		end
+	end
+	return hideAll(self, sprites, count)
+end
+PartBackend.create = function(self: any, look: any)
+	local sprite = create(self, look)
+	if on then
+		add(sprite, 7)
+	end
+	return sprite
+end
+-- Those that the belts' own parts are (BoardParts) go by themselves.
+local pictures = 0
+local show = SpriteFrame.show
+SpriteFrame.show = function(self: any, ...)
+	if self.options.lights ~= nil and on then
+		pictures += 1
+	end
+	return show(self, ...)
+end
+
+play(60)
+on = true
+local tile = Vars.tilesize
+local gone, way = 0, 1
+while pictures < 100 do
+	if env.FLIES ~= nil then
+		gone += 0.4 * way
+		if math.abs(gone) > 30 then
+			way = -way
+		end
+		Core.camera.position:set((tonumber(place[1]) + gone) * tile, (tonumber(place[2]) + gone / 2) * tile)
+	end
+	play(1)
+end
+on = false
+local names = {}
+for name in rows do
+	table.insert(names, name)
+end
+table.sort(names, function(a: string, b: string): boolean
+	local function moved(row: Row): number
+		return row[1] + row[2] + row[3] + row[4] + row[5] + row[6]
+	end
+	local first, second = moved(rows[a]), moved(rows[b])
+	return if first ~= second then first > second else a < b
+end)
+print(`{pictures} pictures, on average: {turned / pictures} moved parts turn, {raised / pictures} go a level or more up or down`)
+print(string.format("%-34s", "") .. table.concat(NAMES, "  "))
+for n = 1, math.min(#names, 16) do
+	local line = string.format("%-34s", names[n])
+	for column, name in NAMES do
+		line ..= string.format(`%{#name}.1f  `, rows[names[n]][column] / pictures)
+	end
+	print(line)
+end
