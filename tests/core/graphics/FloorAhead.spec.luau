@@ -11,6 +11,7 @@ local Draw: any = require("../../../src/core/arc/graphics/g2d/Draw")
 local FloorRenderer: any = require("../../../src/core/graphics/FloorRenderer")
 local GameState: any = require("../../../src/core/core/GameState")
 local Lod = require("../../../src/core/graphics/Lod")
+local Spread = require("../../../src/core/graphics/Spread")
 local Sprites = require("../../../src/view/Sprites")
 local Team: any = require("../../../src/core/game/Team")
 local Threads = require("../../../src/core/arc/util/Threads")
@@ -126,6 +127,7 @@ local function scene(run: (ahead: any, whole: any) -> ())
 		list:finish()
 	end, debug.traceback)
 	FloorRenderer.dynamic, FloorRenderer.jumps = false, false
+	Spread.run = nil
 	FloorRenderer.growSprites = true
 	Threads.setSlice(nil)
 	Draw.sclField = scl
@@ -293,6 +295,47 @@ return keep({ Core, Vars, FloorRenderer, Lod }, {
 			settle(ahead, whole)
 			assert.equal(contents(ahead, 8, 0) ~= nil, true)
 			same(ahead, whole, "elsewhere")
+		end)
+	end,
+
+	["a host that spreads work has as many columns of what isn't seen as it has time for"] = function()
+		scene(function(ahead, whole)
+			local steps = 0
+			local function each(count: number)
+				Spread.run = function(step: () -> boolean): boolean
+					for _ = 1, count do
+						steps += 1
+						if not step() then
+							return false
+						end
+					end
+					return true
+				end
+			end
+			each(10)
+			local ok, err = pcall(function()
+				local slow = settle(ahead, whole)
+				same(ahead, whole, "around")
+				look(1.5, 1.5)
+				each(100)
+				local fast = settle(ahead, whole)
+				same(ahead, whole, "elsewhere")
+				assert.truthy(slow > 100 and fast < slow / 3, `{slow} frames, then {fast}`)
+				assert.truthy(steps > 1000, `{steps} steps`)
+				-- Nothing of it while something that is seen needs the time.
+				look(7.5, 7.5)
+				for _ = 1, 9 do
+					ahead:cacheAhead(true)
+				end
+				local before, count = there(ahead), steps
+				ahead:cacheAhead(true)
+				assert.equal({ there(ahead), steps }, { before, count })
+				assert.equal(contents(ahead, 7, 7) ~= nil, true)
+				settle(ahead, whole)
+				assert.truthy(there(ahead) > before)
+			end)
+			Spread.run = nil
+			assert.equal(ok, true, tostring(err))
 		end)
 	end,
 

@@ -22,7 +22,8 @@
 --   - underwaterBlend.apply() and its kin are the host's: a draw's blending says it.
 --   - dynamic is a host's to set, where upstream has a constant. With it, a world has only those chunks that somebody saw: reload
 --     draws what the camera sees, and from then on cacheAhead has one chunk a frame of those in view, or a part of one just
---     outside. What the map editor asks for (drawFloor and reload with arguments) is there at once, as upstream's.
+--     outside: as many of its columns as the host has time for, if it spreads work over frames (Spread). What the map editor asks for
+--     (drawFloor and reload with arguments) is there at once, as upstream's.
 --   - jumps is a host's to set too: where the camera was put to a place whose middle isn't there yet, cacheAhead has all of those in
 --     view in one frame.
 local Batch = require("../arc/graphics/g2d/Batch")
@@ -40,6 +41,7 @@ local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
 local Rect = require("../arc/math/geom/Rect")
 local Seq = require("../arc/struct/Seq")
+local Spread = require("./Spread")
 local Threads = require("../arc/util/Threads")
 local Time = require("../arc/util/Time")
 local Tmp = require("../arc/util/Tmp")
@@ -443,8 +445,9 @@ local function cacheChunk(self: FloorRenderer, cx: number, cy: number, ignoreWal
 end
 
 -- Not upstream's: with dynamic, has the chunk that is needed next and isn't there yet. The nearest to the camera's middle comes
--- first. One in view is there after the call, and one of those around it after some calls, so once a frame.
-function FloorRenderer.cacheAhead(self: FloorRenderer)
+-- first. One in view is there after the call, and one of those around it after some calls, so once a frame. onlySeen: only those in view, as
+-- something that is seen waits for the frame's time.
+function FloorRenderer.cacheAhead(self: FloorRenderer, onlySeen: boolean?)
 	local cache = self.cache
 	if not FloorRenderer.dynamic or cache == nil or Lod.disable then
 		return
@@ -487,6 +490,8 @@ function FloorRenderer.cacheAhead(self: FloorRenderer)
 			end
 		end
 		return
+	elseif onlySeen then
+		return
 	end
 
 	-- One that was begun is finished, if nobody made it meanwhile and it is still near.
@@ -506,13 +511,27 @@ function FloorRenderer.cacheAhead(self: FloorRenderer)
 	end
 	local begun = ahead :: Ahead
 	local left = COLUMNS
-	local ok, why = coroutine.resume(begun.draws, self, begun.x, begun.y, false, function()
+	local function waits()
+		if Spread.on() then
+			coroutine.yield()
+			return
+		end
 		left -= 1
 		if left < 0 then
 			coroutine.yield()
 			left = COLUMNS - 1
 		end
-	end)
+	end
+	local ok: boolean, why: any = true, nil
+	local function draw(): boolean
+		ok, why = coroutine.resume(begun.draws, self, begun.x, begun.y, false, waits)
+		return ok and coroutine.status(begun.draws) ~= "dead"
+	end
+	if Spread.on() then
+		Spread.each(draw)
+	else
+		draw()
+	end
 	if not ok then
 		self.ahead = nil
 		error(why, 0)

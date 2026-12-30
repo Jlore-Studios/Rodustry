@@ -949,7 +949,7 @@ function BlockRenderer.checkChanges(self: BlockRenderer)
 		end
 	end)
 	-- Not upstream's, and nothing without FloorRenderer.dynamic.
-	self.floor:cacheAhead()
+	self.floor:cacheAhead(self.sweep ~= nil)
 end
 
 function BlockRenderer.drawDarkness(self: BlockRenderer)
