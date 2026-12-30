@@ -1472,8 +1472,12 @@ function capture(name: string)
 	-- The menu has no world, and so no camera over it.
 	shown.camera = if camera ~= nil then { camera.X, camera.Y, camera.Z, player.camera.FieldOfView } else { 0, 0, 0, 1 }
 	for _, object in folder:GetDescendants() do
-		-- What isn't used now waits far below.
-		if object:IsA("BasePart") and object.CFrame.Y > -5000 then
+		-- What isn't used now waits far below, or lies with its picture down. A wedge has no picture, and lies on its side.
+		if
+			object:IsA("BasePart")
+			and object.CFrame.Y > -5000
+			and (object.CFrame.UpVector.Y > -0.5 or object:IsA("WedgePart"))
+		then
 			local surface = object:FindFirstChildOfClass("SurfaceGui")
 			local label = if surface ~= nil then surface:FindFirstChildOfClass("ImageLabel") else nil
 			if label ~= nil and label.AnchorPoint.X == 0.5 then

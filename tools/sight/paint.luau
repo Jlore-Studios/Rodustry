@@ -125,6 +125,10 @@ local function readPart(object: any, things: { Thing }, sizes: (uri: string) -> 
 		local color = object.Color
 		thing.r, thing.g, thing.b, thing.alpha = color.R, color.G, color.B, 1 - object.Transparency
 	elseif decal ~= nil then
+		if frame.UpVector.Y < 0 then
+			-- Its picture looks down (BoardParts).
+			return
+		end
 		local along, color = -frame.RightVector, decal.Color3
 		thing.kind, thing.width, thing.height = "image", size.X / UNIT, size.Z / UNIT
 		thing.alongX, thing.alongY = along.X, along.Z
