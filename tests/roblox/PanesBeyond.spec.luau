@@ -175,6 +175,27 @@ return keep({ Core, FileSystem, Time, UI, Vars }, {
 		end
 	end),
 
+	["the planets rest while nobody turns them"] = clients.playing(false, function(shown: clients.Shown)
+		shown.load()
+		local planet = Vars.ui.planet
+		planet:show()
+		shown.frame(LONG)
+		local acted = 0
+		local act = planet.act
+		planet.act = function(self: any, delta: number)
+			acted += 1
+			act(self, delta)
+		end
+		shown.frame(60)
+		local still = acted
+		assert.truthy(still >= 10 and still <= 20, `{still} of 60 frames`)
+		-- Zooming has every frame again until it is done.
+		planet.zoom += 0.3
+		acted = 0
+		shown.frame(12)
+		assert.truthy(acted >= 8, `{acted} of 12 frames`)
+	end),
+
 	["what moves in steps has each of them in its frame"] = ingame(function(shown: clients.Shown)
 		local state = Vars.state
 		shown.frame(60)

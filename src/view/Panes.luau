@@ -18,7 +18,8 @@
 --   - Those that wait take turns, a few of them in a frame, so that no frame has all of them.
 --   - At once: one that is new or was laid out anew (whoever adds something to it does that), that has an action, that the pointer
 --     moves over or a finger holds, that is written in or just was, and one with a step in it that a host works on for more than a frame (a
---     chart, a planet).
+--     chart, a planet). A host may have one of the last kind rest between two frames (rest): a planet that nobody turns, or that another
+--     dialog lies over.
 --   - A key or a button that went down or up is there for one frame only, and any of them may ask for it. So all are acted then.
 --     What that changes is drawn at once where it is laid out anew, shows or hides, or lies under the pointer, the rest in the next frames.
 --
@@ -100,6 +101,8 @@ export type Pane = {
 	moving: boolean,
 	fresh: boolean,
 	restless: boolean,
+	-- How long it waits though it has such a step, in seconds.
+	rest: number,
 	-- Whether it was to be laid out, and seen, when it was drawn last.
 	unlaid: boolean,
 	seen: boolean,
@@ -365,6 +368,7 @@ local function collect(self: Panes, root: any)
 					moving = false,
 					fresh = false,
 					restless = false,
+					rest = 0,
 					unlaid = false,
 					seen = false,
 					dialog = Obj.instanceOf(element, Dialog),
@@ -434,6 +438,20 @@ function Panes.slow(self: Panes, element: any, seconds: number)
 	if pane ~= nil then
 		pane.least = seconds
 	end
+end
+
+-- Has the pane that an element is in wait so many seconds though it has a step that is never done. What it does by itself, as fading away,
+-- and what a player does to it have it due as ever, but for the pointer over it, which has 30 frames a second then.
+function Panes.rest(self: Panes, element: any, seconds: number)
+	local pane = self:find(element)
+	if pane ~= nil then
+		pane.rest = seconds
+	end
+end
+
+-- Whether one with a step that is never done is due by that alone.
+local function rested(self: Panes, pane: Pane, seconds: number): boolean
+	return pane.rest <= 0 or self.clock - pane.acted + math.min(self.seconds / 2, EARLY) >= seconds
 end
 
 -- Notes a label that has asked for its text, by textProv, as it was acted (Label.setTextProv).
@@ -573,7 +591,7 @@ function Panes.act(self: Panes, root: any, delta: number)
 	local focus = scene.keyboardFocus
 	if self.lively or self.over ~= over then
 		for _, pane in { self.over or false, over or false } :: { any } do
-			if pane then
+			if pane and (not pane.restless or rested(self, pane, SHORT)) then
 				pane.now = true
 			end
 		end
@@ -600,8 +618,8 @@ function Panes.act(self: Panes, root: any, delta: number)
 		if
 			every
 			or pane.moving
-			or pane.restless
-			or pane.wait <= 0
+			or (pane.restless and rested(self, pane, pane.rest))
+			or (pane.wait <= 0 and not (pane.restless and pane.rest > 0))
 			or (pane.element.needsLayoutField and not pane.unlaid)
 			or (self.lively and pane.holder.parent == nil)
 			or pane.element.visibleField ~= pane.seen
@@ -611,6 +629,10 @@ function Panes.act(self: Panes, root: any, delta: number)
 		if pane.seen and pane.holder.seen then
 			seen += 1
 			pane.past = clock - pane.acted - math.min(pane.wait, longest)
+			if pane.restless and pane.rest > 0 then
+				-- It has had its turn, or waits for it.
+				pane.past = -math.huge
+			end
 			if pane.wait <= SHORT and pane.least <= SHORT and pane.past + late >= 0 then
 				pane.now = true
 			end

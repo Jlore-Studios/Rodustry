@@ -813,19 +813,39 @@ function Planet.drawBorders(self: Planet, batch: any, sector: any, base: any, al
 	end
 end
 
+-- The vertices of a sector's plane by their distance from the planet's middle, as a batch has them: a place and a color each. They
+-- are the same in each frame, and a planet has hundreds of them.
+local planes: { [any]: { [number]: { number } } } = setmetatable({}, { __mode = "k" }) :: any
+
 -- Draws sector plane. Supply the batch with triangle vertices.
 function Planet.fill(self: Planet, batch: any, sector: any, color: any, offset: number)
 	local rr = f32(f32(outlineRad() * self.radius) + offset)
-	local corners = sector.tile.corners
-	for i = 1, #corners do
-		local c, next = corners[i], corners[i % #corners + 1]
-		batch:tri(
-			Tmp.v31:set(c.v):setLength(rr),
-			Tmp.v32:set(next.v):setLength(rr),
-			Tmp.v33:set(sector.tile.v):setLength(rr),
-			color
-		)
+	local own = planes[sector]
+	if own == nil then
+		own = {}
+		planes[sector] = own
 	end
+	local plane = own[rr]
+	local bits = color:toFloatBits()
+	if plane == nil then
+		plane = {}
+		local corners = sector.tile.corners
+		for i = 1, #corners do
+			for _, at in { corners[i].v, corners[i % #corners + 1].v, sector.tile.v } do
+				local v = Tmp.v31:set(at):setLength(rr)
+				table.insert(plane, v.x)
+				table.insert(plane, v.y)
+				table.insert(plane, v.z)
+				table.insert(plane, bits)
+			end
+		end
+		own[rr] = plane
+	elseif plane[4] ~= bits then
+		for i = 4, #plane, 4 do
+			plane[i] = bits
+		end
+	end
+	batch:vertexAll(plane)
 end
 
 -- Draws sector when selected. Supply the batch with triangle vertices.
