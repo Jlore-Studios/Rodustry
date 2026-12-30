@@ -82,6 +82,7 @@ local LONG = {
 	"upstream/mindustry/SectorValidity7",
 	"core/io/BundledMaps7",
 	"core/io/BundledMaps8",
+	"roblox/MusicAlways",
 }
 
 local filters: { string } = {}
