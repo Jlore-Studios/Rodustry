@@ -1,0 +1,92 @@
+-- For tools/play with MODE=campaign SECTOR=serpulo-86: what a frame costs under each dialog that opens over a world with a base of 700
+-- buildings, in ms: the frames in which it opens, then at rest, with the pointer moving over it, and as it is scrolled (docs/lanes/dialogs.md).
+-- FRAME=1 MODE=campaign SECTOR=serpulo-86 WINDOW=1366x768 sh tools/play/run.sh tools/play/dialogs.txt
+-- ONLY=research,planet has those alone, and FPS30=1 frames of a 15th of a second.
+local BaseDialog = module("ui/dialogs/BaseDialog")
+server([[
+local rules = Vars.state.rules
+rules.waveTimer, rules.canGameOver = false, false
+Call.setRules(rules)
+local core = Team.sharded:core()
+local NAMES = { "conveyor", "duo", "copper-wall", "conveyor", "mender", "conveyor", "router", "junction" }
+local put = 0
+for ring = 4, 40 do
+	for y = -ring, ring do
+		for x = -ring, ring do
+			if put < 700 and math.max(math.abs(x), math.abs(y)) == ring then
+				local tile = Vars.world:tile(core.tile.x + x, core.tile.y + y)
+				if tile ~= nil and tile:block() == module("content/Blocks").air and not tile:floor().isDeep then
+					put += 1
+					tile:setNet(Vars.content:block(NAMES[(x * 3 + y * 5) % #NAMES + 1]), Team.sharded, 0)
+				end
+			end
+		end
+	end
+end
+]])
+for _, planet in Vars.content:planets() do
+	if planet.techTree ~= nil then
+		planet.techTree:each(function(node) node.content:unlock() end)
+	end
+end
+pass(60)
+play(60)
+longest(1)
+local function one()
+	play(1)
+	return tonumber(string.match(longest(1), "[%d.]+"))
+end
+local function mean(count, each)
+	local all = {}
+	for i = 1, count do
+		if each ~= nil then each(i) end
+		all[i] = one()
+	end
+	local sum = 0
+	for _, ms in all do sum += ms end
+	table.sort(all)
+	return string.format("%5.1f (%5.1f)", sum / count, all[math.ceil(count * 0.95)])
+end
+print("opens: its first eight frames; then the mean of 60 frames, and what 95 in 100 are within")
+print(string.format("%-14s %s", "no dialog", mean(60)))
+local only = env.ONLY
+local function dialog(name, open, close)
+	if only ~= nil and not table.find(string.split(only, ","), name) then return end
+	move(3, 300)
+	play(20)
+	longest(1)
+	local first = {}
+	local began = os.clock()
+	open()
+	local call = (os.clock() - began) * 1000
+	for i = 1, 8 do first[i] = string.format("%.0f", one()) end
+	play(40)
+	longest(1)
+	local width, height = Core.graphics:getWidth(), Core.graphics:getHeight()
+	local rest = mean(60)
+	local over = mean(40, function(i) move(width * (0.3 + 0.01 * i), height * (0.35 + 0.007 * i)) end)
+	local scrolls = mean(40, function(i) if i % 5 == 1 then scroll(if i < 21 then -1 else 1) end end)
+	print(string.format("%-14s call %4.0f  %-34s rest %s  pointer %s  scroll %s", name, call, table.concat(first, " "), rest, over, scrolls))
+	local ok, fault = pcall(close or function() Core.scene:getDialog():hide() end)
+	if not ok then print(fault) end
+	play(5)
+	-- One may have opened others.
+	while Core.scene:getDialog() ~= nil do
+		Core.scene:getDialog():hide()
+		play(15)
+	end
+end
+local ui = Vars.ui
+for _, name in { "paused", "settings", "research", "planet", "database", "coreinfo", "schematics", "effects", "traces", "bans", "admins", "about", "custom", "load", "maps", "join", "host", "mods", "campaignComplete", "content" } do
+	local it = ui[name]
+	if it == nil or name == "content" or name == "effects" or name == "host" or name == "traces" then continue end
+	dialog(name, function() it:show() end)
+end
+dialog("block", function() ui.content:show(Vars.content:block("ripple")) end)
+dialog("unit", function() ui.content:show(Vars.content:unit("dagger")) end)
+dialog("gameover", function() ui.restart:show(module("game/Team").crux) end)
+dialog("confirm", function() ui:showConfirm("@confirm", "@quit.confirm", function() end) end)
+dialog("research+map", function() ui.planet:show(); play(30); ui.research:show() end)
+dialog("players", function() ui.listfrag:toggle() end, function() ui.listfrag:toggle() end)
+dialog("chat", function() ui.chatfrag:toggle() end, function() ui.chatfrag:toggle() end)
+for _, line in warnings() do print("WARNING " .. line) end

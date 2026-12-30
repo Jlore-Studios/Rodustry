@@ -9,6 +9,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Assets = require("./render/Assets")
+local Behind = require("./Behind")
 local Breaks = require("./Breaks")
 local Charts = require("./render/Charts")
 local Ease = require("./Ease")
@@ -67,6 +68,8 @@ local EASED: { Eased } = {
 	{ stands = 1 / 10, mapStands = 1 / 4, mapMoves = 1 / 10, longest = 1 / 2, tells = 1 / 4 },
 }
 local BRISK = 1 / 2
+-- How long a dialog waits that shows the same again and that nobody does anything to, in seconds.
+local DIALOG_STANDS = 1 / 10
 -- How many layers that no pane has any more are kept for the next ones: a dialog that opens finds its letters made.
 local SPARES = 4
 -- How many sprites of layers that are over go in a frame: 200 took Roblox up to 12 ms.
@@ -92,6 +95,11 @@ export type Screen = typeof(setmetatable(
 		passing: Layer?,
 		over: { Layer },
 		panes: any,
+		-- What stands in for a dialog that another one is over: how large it is and by which style's black, and whose view it is now, with that
+		-- one's own.
+		shade: Layer?,
+		shaded: any,
+		covered: { pane: any, view: Layer }?,
 		-- Those that no pane has, the one that was left last at the end.
 		spares: { Layer },
 		-- The screen's size in the last frame, in pixels.
@@ -177,6 +185,9 @@ function Screen.new(assets: Assets.Assets, parent: Instance, images: Images.Imag
 		passing = nil :: Layer?,
 		over = {},
 		panes = Panes.new(),
+		shade = nil :: Layer?,
+		shaded = nil :: any,
+		covered = nil :: any,
 		spares = {},
 		width = 0,
 		height = 0,
@@ -435,6 +446,7 @@ function Screen.turn(self: Screen, draw: () -> (), rests: boolean?)
 		panes.longest = if not playing then Panes.SHORT elseif eased ~= nil then eased.longest else Panes.LONG
 		panes.tells = if eased ~= nil then eased.tells else 0
 		panes.eased = eased ~= nil
+		panes.cover, panes.stands = Behind.cover(), DIALOG_STANDS
 		-- A screen may be there without a world to look at.
 		if playing and Core.camera ~= nil then
 			follow(self)
@@ -474,9 +486,48 @@ local function newLayer(backend: ScreenBackend.ScreenBackend, options: SpriteFra
 	return layer
 end
 
+-- A dialog that another one is over shows through it, and behind that one the world, and on it are texts that lie across the other's. So only its
+-- black is there, by itself: what it shows stays made, and is back in one frame. pane: which that is, and it has a view.
+local function shade(self: any, pane: any)
+	local layer = self.shade
+	if layer == nil then
+		layer = newLayer(self.backend:layer(), self.options)
+		self.shade = layer
+	end
+	local element = pane.element
+	local by = `{self.width} {self.height}`
+	if self.shaded == nil or self.shaded.by ~= by or self.shaded.style ~= element.style then
+		self.shaded = { by = by, style = element.style }
+		local list = DrawList.new()
+		local before = Core.batch
+		Core.batch = list
+		list:begin()
+		Draw.reset()
+		Draw.proj(Core.scene:getCamera())
+		element:drawStageBackground(0, 0, Core.scene:getWidth(), Core.scene:getHeight())
+		Draw.flush()
+		Core.batch = before
+		list:finish()
+		layer.sprites:show(list, 0, 0, self.width, self.height)
+	end
+	pane.view.backend:stack(false, pane.order)
+	self.covered = { pane = pane, view = pane.view }
+	pane.view = layer
+	layer.backend:stack(true, pane.order)
+end
+
+-- Takes that away again.
+local function unshade(self: any)
+	local covered = self.covered
+	if covered ~= nil then
+		covered.pane.view, self.covered = covered.view, nil
+	end
+end
+
 -- Shows those panes that changed, and takes those that are gone off the screen.
 local function stack(self: any)
 	local panes, spares = self.panes, self.spares
+	unshade(self)
 	for _, pane in panes.gone do
 		if pane.view ~= nil then
 			pane.view.backend:stack(false, 0)
@@ -512,10 +563,20 @@ local function stack(self: any)
 			end
 		end
 	end
+	local covered: any = nil
 	for _, pane in panes.panes do
 		if pane.view ~= nil then
-			pane.view.backend:stack(pane.seen and panes.drew, pane.order)
+			local covers = pane.under and pane.dialog and pane.seen and panes.drew
+			if covers then
+				covered = pane
+			end
+			pane.view.backend:stack(pane.seen and panes.drew and not covers, pane.order)
 		end
+	end
+	if covered ~= nil then
+		shade(self, covered)
+	elseif self.shade ~= nil then
+		self.shade.backend:stack(false, self.shade.backend.order)
 	end
 end
 

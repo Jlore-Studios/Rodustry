@@ -270,10 +270,11 @@ end
 -- that wasn't drawn then.
 local function canRest(self: Stage, renderer: any): boolean
 	local view, list, camera, last = self.view, self.list, Core.camera, self.last
+	local opens = Behind.opens()
 	return Stage.RESTS
 		and not self.stands
 		and self.behind == 0
-		and (not self.rests or self.ticks < Slow.waits())
+		and (not self.rests or self.ticks < math.max(opens, Slow.waits()))
 		and view ~= nil
 		and view.settled
 		and last.renderer == renderer
@@ -284,7 +285,7 @@ local function canRest(self: Stage, renderer: any): boolean
 		and math.abs(camera.position.x - last.x) + (camera.width - last.width) / 2 <= last.margin
 		and math.abs(camera.position.y - last.y) + (camera.height - last.height) / 2 <= last.margin
 		and renderer.landTime <= 0
-		and not Turns.pressed()
+		and (opens > 0 or not Turns.pressed())
 end
 
 -- What renderer.draw is in Stage.game: it draws the world, or has it rest.

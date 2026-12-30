@@ -2,6 +2,7 @@
 -- Rodustry: original file (GPL-3.0).
 -- What isn't done while a dialog is open: the world behind it is drawn less often (roblox/client/Behind), and the database acts and
 -- draws the icons in view alone, and makes them as it fades in.
+local Actions = require("../../src/core/arc/scene/actions/Actions") :: any
 local assert = require("../assert")
 local BaseDialog = require("../../src/core/ui/dialogs/BaseDialog") :: any
 local clients = require("./clients")
@@ -92,7 +93,8 @@ return keep({ Core, FarUnits, FileSystem, Renderer, Time, UI, Vars }, {
 			shown.frame(30)
 			assert.equal(draws(60), 2)
 			dark:hide()
-			shown.frame(30)
+			-- Every ten seconds the floor is looked through again, for which the world is drawn in four frames in a row. That is over by then.
+			shown.frame(80)
 			assert.equal(draws(64), 32)
 		end
 	),
@@ -148,6 +150,84 @@ return keep({ Core, FarUnits, FileSystem, Renderer, Time, UI, Vars }, {
 			Fx.coreBurn.render, rig.look = render, look
 		end
 	),
+
+	["what lies behind a dialog waits, and a dialog behind another one isn't seen"] = ingame(
+		function(shown: clients.Shown)
+			local hud = Core.scene.panes
+			local function pane(element: any): any
+				return hud:find(element)
+			end
+			local minimap = Core.scene.root:find("minimap")
+			local acts = 0
+			local act = minimap.act
+			minimap.act = function(self: any, delta: number)
+				acts += 1
+				act(self, delta)
+			end
+			-- What moves there all the time.
+			minimap:addAction(Actions.forever(Actions.rotateBy(360, 1)))
+			shown.frame(30)
+			assert.truthy(acts >= 28, tostring(acts))
+			local before = pictures.of(shown.player)
+			Vars.ui.paused:show()
+			shown.frame(30)
+			acts = 0
+			shown.frame(60)
+			assert.truthy(acts >= 1 and acts <= 3, `{acts} in a second`)
+
+			local paused, settings = Vars.ui.paused, Vars.ui.settings
+			local alone = pictures.of(shown.player)
+			settings:show()
+			shown.frame(4)
+			local own = pane(paused).view
+			assert.equal(own.backend.seen, true, "while the other fades in")
+			shown.frame(30)
+			assert.equal(own.backend.seen, false)
+			assert.equal(pane(settings).view.backend.seen, true)
+			-- Only its black is there.
+			local through = 0
+			for _, object in clients.interface(shown.player) do
+				if object.ClassName == "TextLabel" and object.Text == "Menu" then
+					through += 1
+				end
+			end
+			assert.equal(through, 0)
+			settings:hide()
+			shown.frame(1)
+			assert.equal(pane(paused).view, own)
+			assert.equal(own.backend.seen, true, "as the other goes")
+			shown.frame(30)
+			assert.equal(pictures.differs(pictures.of(shown.player), alone), {})
+			paused:hide()
+			acts = 0
+			shown.frame(1)
+			assert.equal(acts, 1)
+			minimap:clearActions()
+			minimap.act = act
+			minimap.rotation = 0
+			assert.truthy(#before > 0)
+		end
+	),
+
+	["a dialog fades in though the frame that made it was long"] = ingame(function(shown: clients.Shown)
+		local paused = Vars.ui.paused
+		paused:show()
+		-- It has its action from here on.
+		shown.frame(1)
+		local seen = {}
+		for i = 1, 4 do
+			shown.frame(1, 1 / 5)
+			seen[i] = paused.color.a
+		end
+		assert.truthy(seen[1] > 0 and seen[1] < 0.6, `{seen[1]}`)
+		assert.truthy(seen[2] > seen[1] and seen[2] < 1, `{seen[2]}`)
+		assert.equal(seen[4], 1)
+		paused:hide()
+		shown.frame(1, 1 / 5)
+		assert.truthy(paused.color.a > 0.4, `{paused.color.a}`)
+		shown.frame(4, 1 / 5)
+		assert.equal(paused:isShown(), false)
+	end),
 
 	["a world that is paused and one's own isn't drawn again behind a dialog"] = ingame(function(shown: clients.Shown)
 		local drawn = 0

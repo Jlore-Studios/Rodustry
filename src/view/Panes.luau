@@ -26,6 +26,10 @@
 -- Each has its own time: Time.delta and the frame's length are what went by since it was acted or drawn last. So what fades, fills or
 -- counts takes as long as it does upstream.
 --
+-- Behind a dialog that a host says is over all else (cover), a pane is acted and drawn twice a second (UNDER), or when it shows or hides: a
+-- tenth of its light is seen. Another dialog there is acted as ever, and not drawn at all: the host doesn't show it then. A press has all of
+-- them acted. Once the dialog goes, they are due at once.
+--
 -- A host whose client has too much to do may have those that change little wait longer (longest), and have labels asked less often (tells).
 --
 -- With KEEPS false every pane has every frame, and the picture is upstream's.
@@ -59,6 +63,13 @@ Panes.SPECKS = nil :: number?
 -- In seconds. A dialog is what a player looks at, so it waits no longer than SHORT.
 local SHORT, LONG = 1 / 30, 1 / 5
 Panes.SHORT, Panes.LONG = SHORT, LONG
+-- How long one waits behind a dialog, in seconds.
+Panes.UNDER = 1 / 2
+-- How much time a dialog that comes or goes has in one frame at most, in seconds: the frame after the one that it was made in is told of all
+-- the time that took, and it would be there without having faded in.
+Panes.FADES = 1 / 25
+-- For how long a dialog has shown the same before it waits longer than SHORT, in seconds.
+local STAYS = 1
 -- How much sooner one may have its turn, since frames don't come as asked.
 local EARLY = 1 / 100
 -- How much longer one waits each time that it showed the same.
@@ -92,6 +103,8 @@ export type Pane = {
 	-- How long it waits, in seconds, and how long at least when nothing has it due at once.
 	wait: number,
 	least: number,
+	-- When it showed something else last.
+	since: number,
 	-- Whether it was acted and not drawn since, and whether that has to be in this frame.
 	owed: boolean,
 	now: boolean,
@@ -107,6 +120,8 @@ export type Pane = {
 	unlaid: boolean,
 	seen: boolean,
 	dialog: boolean,
+	-- Whether it is behind the dialog that covers all.
+	under: boolean,
 	-- What a host shows it with. One that is gone has nil once the host has taken it off the screen.
 	view: any,
 }
@@ -128,6 +143,9 @@ export type Panes = typeof(setmetatable(
 		-- For how long a pane isn't asked again whether a label in it says something else, in seconds, and whether the host has much to do.
 		tells: number,
 		eased: boolean,
+		-- The dialog that all else is behind, or nil, and how long a dialog waits at most that has shown the same for a second (STAYS).
+		cover: any,
+		stands: number,
 		-- What the host says of this frame: a key, a button or a finger went down or up, and something moves under the pointer.
 		pressed: boolean,
 		lively: boolean,
@@ -160,6 +178,8 @@ function Panes.new(): Panes
 		longest = LONG,
 		tells = 0,
 		eased = false,
+		cover = nil :: any,
+		stands = SHORT,
 		pressed = false,
 		lively = false,
 		over = nil :: Pane?,
@@ -362,6 +382,7 @@ local function collect(self: Panes, root: any)
 					told = false,
 					wait = 0,
 					least = SHORT,
+					since = self.clock,
 					owed = true,
 					now = true,
 					past = 0,
@@ -372,6 +393,7 @@ local function collect(self: Panes, root: any)
 					unlaid = false,
 					seen = false,
 					dialog = Obj.instanceOf(element, Dialog),
+					under = false,
 					view = nil,
 				}
 			else
@@ -518,7 +540,7 @@ end
 -- isn't a pane yet.
 function Panes.moves(self: Panes, root: any?): boolean
 	for _, pane in self.panes do
-		if pane.moving and pane.element.visibleField and pane.holder.seen then
+		if pane.moving and not pane.under and pane.element.visibleField and pane.holder.seen then
 			return true
 		end
 	end
@@ -528,7 +550,7 @@ end
 -- Whether one that is seen has a step that is never done, as a planet that turns.
 function Panes.works(self: Panes): boolean
 	for _, pane in self.panes do
-		if pane.restless and pane.seen then
+		if pane.restless and pane.seen and not pane.under then
 			return true
 		end
 	end
@@ -614,7 +636,21 @@ function Panes.act(self: Panes, root: any, delta: number)
 
 	-- Those that only had to wait: the ones that did for longest have their turn, as many as it takes for all to have one in that time.
 	local seen = 0
+	local cover = if every or self.cover == nil then nil else self.of[self.cover]
+	local front = if cover ~= nil then cover.order else 0
 	for _, pane in self.panes do
+		local under = pane.order < front
+		if under ~= pane.under then
+			pane.under = under
+			pane.now = pane.now or not under
+		end
+		if under and not pane.dialog then
+			pane.past = -math.huge
+			if clock - pane.acted + late >= Panes.UNDER or pane.element.visibleField ~= pane.seen then
+				pane.now = true
+			end
+			continue
+		end
 		if
 			every
 			or pane.moving
@@ -661,7 +697,13 @@ function Panes.act(self: Panes, root: any, delta: number)
 			pane.now = pane.now or pane.seen
 			continue
 		end
-		if not pane.now and not self.pressed and pane.seen and clock - pane.acted + self.seconds / 2 >= tells then
+		if
+			not pane.now
+			and not self.pressed
+			and pane.seen
+			and not pane.under
+			and clock - pane.acted + self.seconds / 2 >= tells
+		then
 			ask(pane)
 		end
 		-- One that isn't seen only has to be asked whether it is.
@@ -672,6 +714,9 @@ function Panes.act(self: Panes, root: any, delta: number)
 		local element = pane.element
 		-- An action doesn't have the time from before it was there.
 		graphics.deltaTime = if pane.fresh then seconds else clock - pane.acted
+		if pane.dialog and element.actionsField.size > 0 then
+			graphics.deltaTime = math.min(graphics.deltaTime, Panes.FADES)
+		end
 		Time.delta = tickClock - pane.actedTicks
 		pane.fresh = false
 		pane.acted, pane.actedTicks = clock, tickClock
@@ -816,12 +861,15 @@ local function drawPane(self: Panes, pane: Pane, camera: any)
 	local bytes = buffer.readstring(list.data, 0, list.records * STRIDE)
 	if not pane.restless and bytes == pane.bytes and same(list, pane.list) then
 		pane.wait = if pane.dialog
-			then SHORT
+			then if self.clock - pane.since < STAYS
+				then SHORT
+				else math.min(self.stands, math.max(SHORT, pane.wait * GROWS))
 			else math.max(pane.least, math.min(self.longest, math.max(SHORT, pane.wait) * GROWS))
 		return
 	end
 	-- A text by itself doesn't say that more is to come.
 	pane.wait = if pane.dialog then 0 elseif told then pane.wait else pane.least
+	pane.since = self.clock
 	pane.list, pane.spare, pane.bytes = list, pane.list, bytes
 	table.insert(self.changed, pane)
 end
@@ -849,6 +897,14 @@ function Panes.draw(self: Panes, root: any, camera: any)
 			continue
 		end
 		local element = pane.element
+		if pane.under and (pane.dialog or not pane.now) and element.visibleField and pane.seen then
+			-- A dialog has what it shows until it is seen again.
+			pane.now = false
+			if pane.dialog then
+				pane.wait = self.stands
+			end
+			continue
+		end
 		if
 			not pane.now
 			and Panes.KEEPS
