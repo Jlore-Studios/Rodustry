@@ -111,7 +111,7 @@ local function gaps(unit: any): (number, number)
 		-- Several of its events come in one step, and hardly a shot is lost.
 		return math.min(CrowdUnits.GAP * (much :: number), CrowdUnits.SHOOTS), short
 	elseif x < left or x > right or y < bottom or y > top then
-		return math.min(CrowdUnits.GAP, long), long
+		return long, long
 	end
 	return CrowdUnits.GAP * (much :: number), short + (long - short) * (much :: number)
 end

@@ -6,10 +6,9 @@
 -- A bullet flies straight. So as it is shot, it is worked out once how far it comes: to the first enemy or enemy building on its way, or to its end. Until
 -- then a frame only adds its speed to its place. As it is due it has upstream's own update, for all the time that went by, and is held against that one enemy: if it
 -- hits, all comes of it that ever does. If not, as that one has gone on meanwhile, it is worked out anew, and at the latest every LOOK ticks. No tree of units
--- and no square is filled for it.
+-- and no square is filled for it. An enemy's that comes near the player's unit (CrowdUnits.passes) is worked out anew every CLOSE ticks.
 --
--- One that seeks, weaves or leaves smoke has its update every BUSY ticks. Not this way, but as src/view/Shots has them: the player's own bullets and an enemy's
--- that comes near the player's unit (CrowdUnits.passes), one that draws a trail, turns, speeds up, sticks or has a mover, a beam, flak, and what has an update that isn't
+-- One that seeks, weaves or leaves smoke has its update every BUSY ticks. Not this way, but as src/view/Shots has them: the player's own bullets, one that draws a trail, turns, speeds up, sticks or has a mover, a beam, flak, and what has an update that isn't
 -- known here.
 --
 -- What a player can notice: a bullet that flies through the edge of a unit that has just stepped into its way, and missiles with less smoke.
@@ -25,8 +24,8 @@ local CrowdShots = {}
 
 -- Whether there are any. It can change while the game runs.
 CrowdShots.on = true
--- For how many ticks a bullet's way is known at most, and one's that does more than to fly.
-CrowdShots.LOOK, CrowdShots.BUSY = 24, 8
+-- For how many ticks a bullet's way is known at most, one's that does more than to fly, and one's that comes near the player's unit.
+CrowdShots.LOOK, CrowdShots.BUSY, CrowdShots.CLOSE = 24, 8, 4
 -- How soon one that is still there is looked at again, as one that goes on through what it hits.
 local AGAIN = 3
 -- Vars.tilesize, and how far apart the places on a way are at which a building is looked for.
@@ -119,7 +118,8 @@ function CrowdShots.plan(bullet: any, group: any, own: any, again: boolean): boo
 	local ux, uy = vx / speed, vy / speed
 	local team = bullet.team
 	if own ~= nil and own.team ~= team and CrowdUnits.passes(x, y, ux, uy, far) then
-		return false
+		ticks = math.min(ticks, CrowdShots.CLOSE)
+		far = speed * ticks
 	end
 	if (kind :: Kind).units then
 		if count < 0 then

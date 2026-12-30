@@ -70,6 +70,10 @@ type Slot = {
 	-- Its place in its pool, and the next one of its size, both as sizesOf last wrote them down.
 	at: number?,
 	same: Slot?,
+	-- The id of whose it was in the last picture that had it, the next one that this had then, and, in its first, its last (keeps).
+	by: number?,
+	with: Slot?,
+	tail: Slot?,
 }
 
 -- What a quad on a font's page shows, as HostFonts.find says it: a character's code, or the region of an image.
@@ -334,6 +338,9 @@ type Pool = {
 	-- Of a sheet: the first slot of each size (sizesOf), and whether this frame has written them down.
 	sizes: { [number]: Slot }?,
 	sorted: boolean,
+	-- By the ids of things, the first slot that each had in the last picture, and has in this one.
+	whose: { [number]: Slot }?,
+	coming: { [number]: Slot }?,
 }
 
 -- What a picture has at one place in its order: as show was asked for it, with x and y from the picture's place.
@@ -414,6 +421,9 @@ export type SpriteFrame = typeof(setmetatable(
 		waits: number,
 		waitPools: { Pool },
 		waitNumbers: { number },
+		-- The ids of a list's entities, by their numbers in it, and which are in it.
+		ids: { number },
+		present: { [number]: boolean },
 		entityCount: number,
 		-- One in how many units glides in a frame (glide), and which were on turn in the last.
 		turns: number,
@@ -605,6 +615,8 @@ function SpriteFrame.new(backend: Backend.Backend, options: Options?): SpriteFra
 		ownedCount = 0,
 		ownedSlots = {},
 		ownedBy = {},
+		ids = {},
+		present = {},
 		entityCount = 0,
 		turns = 1,
 		turn = 0,
@@ -1145,6 +1157,92 @@ local function sizeKey(width: number, height: number): number
 	return math.floor(width * GRAIN + 0.5) * 0x1000000 + math.floor(height * GRAIN + 0.5)
 end
 
+-- Whether a thing keeps its sprites from picture to picture, wherever in the list it is drawn, or has those that were as far down it, to compare. What
+-- jumps from one end of the view to the other costs Roblox many times what a small move does.
+SpriteFrame.KEEPS = true
+
+-- Before a picture: who is in it.
+local function present(self: SpriteFrame, list: any)
+	local ids, here, entities = self.ids, self.present, list.entities
+	table.clear(here)
+	table.clear(ids)
+	if not SpriteFrame.KEEPS then
+		return
+	end
+	for n = 1, list.owned do
+		local id = entities[n].id
+		if type(id) == "number" then
+			ids[n], here[id] = id, true
+		end
+	end
+	if list.owned > 0 or next(here) ~= nil then
+		for _, pool in self.order do
+			local before = pool.whose
+			if before ~= nil then
+				table.clear(before)
+				pool.whose, pool.coming = pool.coming, before
+			end
+		end
+	end
+end
+
+-- Has the slot at `used` be one that a thing had in the last picture. For one that is new, or shows more than it did, it is one of nobody's who is still
+-- there, as far as LOOKS of them say, or the last. Whether it is one's own, and whether it is somebody else's.
+local function claim(self: SpriteFrame, pool: Pool, used: number, id: number): (boolean, boolean)
+	local slots, whose = pool.slots, pool.whose
+	if whose ~= nil then
+		local own = whose[id]
+		while own ~= nil do
+			whose[id] = own.with :: any
+			local at = own.at :: number
+			if at >= used and slots[at] == own and own.by == id then
+				if at ~= used then
+					swap(pool, used, at)
+				end
+				return true, false
+			end
+			own = own.with :: any
+		end
+	end
+	local here, count = self.present, #slots
+	for n = used, math.min(count, used + LOOKS) do
+		local by = slots[n].by
+		if by == nil or not here[by] then
+			if n ~= used then
+				swap(pool, used, n)
+			end
+			return false, false
+		end
+	end
+	if count > used then
+		local by = slots[count].by
+		if by == nil or not here[by] then
+			swap(pool, used, count)
+			return false, false
+		end
+	end
+	return false, count >= used
+end
+
+-- A slot is a thing's in this picture.
+local function mark(pool: Pool, slot: Slot, used: number, id: number?)
+	slot.by, slot.at, slot.with = id, used, nil
+	if id == nil then
+		return
+	end
+	local coming = pool.coming
+	if coming == nil then
+		coming = {}
+		pool.whose, pool.coming = {}, coming
+	end
+	local first = (coming :: any)[id]
+	if first == nil then
+		(coming :: any)[id], slot.tail = slot, slot
+	else
+		first.tail.with, first.tail = slot, slot
+	end
+end
+
 -- The slots from `used` on that the last frame showed, by their size.
 local function sizesOf(pool: Pool, used: number): { [number]: Slot }
 	local slots, sizes = pool.slots, pool.sizes or {}
@@ -1164,10 +1262,10 @@ local function sizesOf(pool: Pool, used: number): { [number]: Slot }
 	return sizes
 end
 
--- Has the slot at `used` be one that has a size already, if there is one. Roblox shows where a part is at once, and how large it is a
+-- Has the slot at `used` be one that has a size already and is nobody's who is still there, if there is one. Roblox shows where a part is at once, and how large it is a
 -- picture later when much changes: one that was another triangle in the last picture is seen as that one, in the new one's place.
-local function ofSize(pool: Pool, used: number, width: number, height: number, still: number): boolean
-	local slots = pool.slots
+local function ofSize(self: SpriteFrame, pool: Pool, used: number, width: number, height: number): boolean
+	local slots, still, here = pool.slots, self.still, self.present
 	if byIndex(pool.look) then
 		local sizes, key = sizesOf(pool, used), sizeKey(width, height)
 		local slot = sizes[key]
@@ -1175,7 +1273,7 @@ local function ofSize(pool: Pool, used: number, width: number, height: number, s
 			sizes[key] = slot.same :: any
 			local at = slot.at :: number
 			-- One that was taken is before `used`, and one that a picture took isn't there (takeOut).
-			if at >= used and slots[at] == slot then
+			if at >= used and slots[at] == slot and (slot.by == nil or not here[slot.by]) then
 				swap(pool, used, at)
 				return true
 			end
@@ -1188,7 +1286,7 @@ local function ofSize(pool: Pool, used: number, width: number, height: number, s
 		local dw = slot.width - width
 		if dw <= still and dw >= -still then
 			local dh = slot.height - height
-			if dh <= still and dh >= -still then
+			if dh <= still and dh >= -still and (slot.by == nil or not here[slot.by]) then
 				swap(pool, used, n)
 				return true
 			end
@@ -1259,6 +1357,11 @@ local function show(
 	if used == 1 and pool.last == 0 and pool.turns ~= nil then
 		follow(pool, pool.turns)
 	end
+	local id = self.ids[self.owner]
+	local own, others = false, false
+	if id ~= nil and self.sized and pool.turns == nil then
+		own, others = claim(self, pool, used, id)
+	end
 	local slot = pool.slots[used]
 	if slot == nil then
 		local box = self.box
@@ -1274,13 +1377,13 @@ local function show(
 	elseif pool.turns ~= nil and slot.look ~= pool.look then
 		slot = relook(self, pool, slot)
 		pool.slots[used] = slot
-	elseif self.sized and pool.turns == nil then
+	elseif self.sized and pool.turns == nil and not own then
 		local dw, dh = math.abs(slot.width - width), math.abs(slot.height - height)
 		local far = dw > TINY and dw > math.abs(width) * NEARLY or dh > TINY and dh > math.abs(height) * NEARLY
-		if far or (dw > self.still or dh > self.still) and byIndex(pool.look) then
-			if ofSize(pool, used, width, height, self.still) then
+		if far or others or (dw > self.still or dh > self.still) and byIndex(pool.look) then
+			if not others and ofSize(self, pool, used, width, height) then
 				slot = pool.slots[used]
-			elseif far and not self.cuts then
+			elseif (far or others) and not self.cuts then
 				-- One that comes later may want that one.
 				pool.used = used - 1
 				local waits, numbers = self.waits, self.waitNumbers
@@ -1296,6 +1399,9 @@ local function show(
 		end
 	end
 	local owner = self.owner
+	if pool.turns == nil then
+		mark(pool, slot, used, id)
+	end
 	if owner ~= 0 then
 		local owned = self.ownedCount + 1
 		self.ownedCount = owned
@@ -3339,6 +3445,7 @@ local function showFile(self: SpriteFrame, file: any, left: number, bottom: numb
 	local put = levels.put
 	local moved, placements, ownedSlots, ownedBy = self.moved, self.placements, self.ownedSlots, self.ownedBy
 	local moves, owned = self.moves, self.ownedCount
+	local ids = self.ids
 	for n = 1, file.runs do
 		local from, to = file.starts[n], if n < file.runs then file.starts[n + 1] - 1 else file.count
 		local width, height, reach = file.widths[n], file.heights[n], file.reaches[n]
@@ -3365,18 +3472,23 @@ local function showFile(self: SpriteFrame, file: any, left: number, bottom: numb
 			local region = regions[i]
 			local level, turn = put(levels, x, y, reach, reach), turns[i] % 360
 			used += 1
+			local owner = owners[i]
+			local id = ids[owner]
+			if id ~= nil then
+				claim(self, pool, used, id)
+			end
 			local slot = slots[used]
 			if slot == nil or slot.isCut then
 				-- Another sprite.
 				local part = self.part
 				part[1], part[2], part[3], part[4] = region.u, region.v, region.u2, region.v2
 				pool.used = used - 1
-				self.moves, self.ownedCount, self.owner = moves, owned, owners[i]
+				self.moves, self.ownedCount, self.owner = moves, owned, owner
 				show(self, pool, x, y, level, turn, width, height, false, false, color, alpha)
 				moves, owned, used = self.moves, self.ownedCount, pool.used
 				continue
 			end
-			local owner = owners[i]
+			mark(pool, slot, used, id)
 			if owner ~= 0 then
 				owned += 1
 				ownedSlots[owned], ownedBy[owned] = slot, owner
@@ -3871,6 +3983,7 @@ function SpriteFrame.draw(
 		pool.sorted = false
 	end
 	self.waits = 0
+	present(self, list)
 	self.pieces, self.runCount = 0, 0
 	self.ground = self.options.ground
 	run(self, list, left - beside, bottom - beside, right + beside, top + beside, pixels)
