@@ -283,7 +283,7 @@ function standins.guis(): { Gui }
 	local found: { [any]: Gui } = {}
 	local list: { Gui } = {}
 	local tells = assert(toldIn, "standins.guis: GUIS=1")
-	for object in assert(objects) do
+	for object in assert(objects, "standins.guis: GUIS=1") do
 		local at: any = object
 		local gone = false
 		while type(at) == "table" and rawget(at, PROPERTIES) ~= nil do
