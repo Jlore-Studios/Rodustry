@@ -11,7 +11,8 @@
 --   class is a field of its outer class's module, and a generated entity (mindustry.gen) is in entities/ or gen/. A
 --   class not ported yet errors "not yet ported".
 -- - Class.of(x) is x.getClass(), and Class.ofModule(module) the class a class table ports. Luau's class tables don't
---   carry their Java names, so the first question about a table not met before looks through every ported class once.
+--   carry their Java names, so the first question about a table not met before looks through every ported class once
+--   (Class.scan).
 --   A value Luau can't type as Java does gets the nearest answer: a number is an Integer or a Float as Obj.hashCode
 --   reads one, a table without a metatable is an Object[], and a function a class named "java.lang.Object".
 -- - A class of the caller's own, as a test makes, is described with Class.define(module, data).
@@ -493,9 +494,11 @@ end
 
 local scanned = false
 
--- Loads every ported class, so byModule and byConstant know them all.
-local function scan()
-	scanned = true
+-- Loads every ported class, so byModule and byConstant know them all. A host that has frames calls it ahead, with what to do after each class.
+function Class.scan(rest: (() -> ())?)
+	if scanned then
+		return
+	end
 	local names = {}
 	for name in ClassData do
 		table.insert(names, name)
@@ -511,14 +514,18 @@ local function scan()
 				end
 			end
 		end
+		if rest ~= nil then
+			rest()
+		end
 	end
+	scanned = true
 end
 
 -- The class a class table ports, or nil for a table that ports none.
 function Class.ofModule(module: any): Class?
 	local class = byModule[module]
 	if class == nil and not scanned then
-		scan()
+		Class.scan()
 		class = byModule[module]
 	end
 	return class
@@ -550,7 +557,7 @@ function Class.of(x: any): Class?
 	end
 	if isConstant(x) then
 		if byConstant[x] == nil and not scanned then
-			scan()
+			Class.scan()
 		end
 		if byConstant[x] ~= nil then
 			return byConstant[x]

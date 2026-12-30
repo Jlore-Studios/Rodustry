@@ -24,6 +24,7 @@ local Admins = require("@self/Admins")
 local Campaign = require("@self/Campaign")
 local CampaignStore = require("@self/CampaignStore")
 local Files = require("@self/Files")
+local FrameReport = require("@self/FrameReport")
 local Game = require("@self/Game")
 local Guard = require("@self/Guard")
 local Invites = require("@self/Invites")
@@ -108,6 +109,8 @@ export type Options = {
 	robloxList: boolean?,
 	-- The least light there is at night, for those who look, from 0 to 1: 0, as dark as Mindustry has it, if nil.
 	leastLight: number?,
+	-- Has the players' clients count their frames, and say now and then how it runs for them: the event "frameReport" of onEvent (server/FrameReport).
+	frameReport: FrameReport.Options?,
 	-- Who hears a player who talks: "everyone", or "team" for those of the same one. Nobody, if nil.
 	voice: string?,
 	-- When a world has music, if the place has any: "always", a track after another from its beginning, or "sometimes", as upstream has it,
@@ -147,6 +150,7 @@ local OPTIONS: { [string]: string } = {
 	skins = "table",
 	robloxList = "boolean",
 	leastLight = "number",
+	frameReport = "table",
 	voice = "string",
 	music = "string",
 	launchData = "function",
@@ -184,6 +188,9 @@ export type Server = typeof(setmetatable(
 		closing: boolean,
 		-- Where a world behind a menu can be looked at. Nil if this one isn't behind any.
 		views: { any }?,
+		-- Where each player looks at it, and the same as a list, or nil while that is nobody.
+		looks: { [Player]: any },
+		sees: { any }?,
 	},
 	Running
 ))
@@ -249,6 +256,9 @@ local function check(options: Options)
 	end
 	if options.leastLight ~= nil and not (options.leastLight >= 0 and options.leastLight <= 1) then
 		error(`Rodustry: the option "leastLight" is a number from 0 to 1`, 0)
+	end
+	if options.frameReport ~= nil then
+		FrameReport.check(options.frameReport)
 	end
 	local store: any = options.store
 	if store ~= nil and (type(store.load) ~= "function" or type(store.save) ~= "function") then
@@ -371,6 +381,21 @@ local function show(_round: number): (Made, string?)
 	return { mode = "show" }, nil
 end
 
+-- Keeps where a player looks, or that they don't any more, for the world to know which parts of it are seen.
+local function looksAt(self: any, player: Player, view: any)
+	if self.looks[player] == view then
+		return
+	end
+	self.looks[player] = view
+	local sees = {}
+	for _, one in self.looks do
+		if table.find(sees, one) == nil then
+			table.insert(sees, one)
+		end
+	end
+	self.sees = if #sees > 0 then sees else nil
+end
+
 -- Lets whoever may enter a backdrop in to look, whatever else the place says of them.
 local function looks(mayEnter: ((player: Player) -> (boolean, any))?): (player: Player) -> (boolean, any)
 	return function(player: Player): (boolean, any)
@@ -456,6 +481,29 @@ local function start(given: Options): Server
 	first.world = if campaign ~= nil then campaign:begin(make) else make(first.options, first.name)
 
 	local views = if options.backdrop then first.world:views() else nil
+	local self: any = nil
+	if options.frameReport ~= nil then
+		-- Before the remotes, which a client waits for: it looks for this one once.
+		FrameReport.new(options.frameReport, {
+			tell = function(player: Player, report: any)
+				if current ~= nil then
+					current:tell({
+						type = "frameReport",
+						tick = if current.world:isClosed() then nil else current.world:status().tick,
+						player = tostring(player.UserId),
+						input = report.input,
+						display = report.display,
+						screen = report.screen,
+						quality = report.quality,
+						memory = report.memory,
+						seconds = report.seconds,
+						states = report.states,
+					})
+				end
+			end,
+			clock = os.clock,
+		}):serve()
+	end
 
 	Files.serve(os.clock)
 	local texts = Texts.new(
@@ -510,6 +558,11 @@ local function start(given: Options): Server
 		most = options.most or Players.MaxPlayers,
 		mostWatchers = options.mostWatchers,
 		goesOn = options.backdrop,
+		sees = if options.backdrop
+			then function(): { any }?
+				return if self ~= nil then self.sees else nil
+			end
+			else nil,
 		entries = Entries.ids(options.paused),
 		deltas = true,
 		isAdmin = options.isAdmin,
@@ -599,7 +652,7 @@ local function start(given: Options): Server
 		local tick = if playing.world:isClosed() then 0 else playing.world:status().tick
 		playing:tell({ type = "failed", tick = tick, problem = problem })
 	end)
-	local self = setmetatable({
+	self = setmetatable({
 		game = playing,
 		kept = kept,
 		campaign = campaign,
@@ -608,6 +661,8 @@ local function start(given: Options): Server
 		stopped = false,
 		closing = false,
 		views = views,
+		looks = {},
+		sees = nil :: { any }?,
 	}, Running)
 	table.insert(
 		self.connections,
@@ -615,6 +670,7 @@ local function start(given: Options): Server
 			gone[player] = true
 			playing:remove(player)
 			kept:leave(player)
+			looksAt(self, player, nil)
 		end)
 	)
 	running = self
@@ -798,9 +854,12 @@ function Running.look(self: Server, player: Player, view: string): boolean
 		error("Rodustry: look takes the view as a text", 2)
 	elseif self.views == nil then
 		error("Rodustry: look is for a server with the option backdrop", 2)
-	elseif player.Parent == nil or Views.find(self.views, view) == nil then
+	end
+	local place = if player.Parent ~= nil then Views.find(self.views, view) else nil
+	if place == nil then
 		return false
 	end
+	looksAt(self, player, place)
 	player:SetAttribute(Views.LOOK, view)
 	return true
 end

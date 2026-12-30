@@ -131,6 +131,7 @@ local function ensureSectors(self: Planet)
 	local SectorInfo = (require :: any)("../game/SectorInfo")
 	local Plane = (require :: any)("../arc/math/geom/Plane")
 	for i = 0, self.sectors.size - 1 do
+		Threads.rest()
 		local sector: any = self.sectors:get(i)
 		setmetatable(sector, SectorClass)
 		sector["$class"] = nil

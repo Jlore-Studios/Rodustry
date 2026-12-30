@@ -33,6 +33,8 @@ export type ShowConfig = {
 	life: number,
 	-- How far from its place an attacker comes, in tiles.
 	spread: number,
+	-- After how many ticks a scene at which nobody looks rests, if the host says where somebody does (Show.look): its battle is on by then.
+	ready: number,
 	-- How much stronger the blocks of a scene are than a player's.
 	blockHealth: number,
 
@@ -67,6 +69,7 @@ local defaults: ShowConfig = {
 	restoreTicks = 900,
 	life = 5400,
 	spread = 3,
+	ready = 1200,
 	blockHealth = 3,
 
 	pathFloor = "metal-floor",

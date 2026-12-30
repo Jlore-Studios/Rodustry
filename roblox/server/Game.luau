@@ -94,6 +94,8 @@ Game.MOST_FAILURES, Game.FAILED_EARLY = 3, 60 * 60
 Game.ABOUT_TICKS = 60
 -- How often the players of a mode with a clock see how the round stands, in ticks.
 Game.STANDING_TICKS = 60
+-- How many ticks each update of a world has that goes on while nobody plays, for those who watch. Their clients move everything in between.
+Game.WATCHED_TICKS = 2
 -- The bytes a second of snapshots that a player may get. Roblox gives no figure, but drops an unreliable event that waits
 -- too long to be sent, and what players have measured is some 50 KB for a client and second, with all else that is sent.
 -- In a large battle the snapshots come at a longer interval, and clients take longer from one to the next. This is the
@@ -173,6 +175,8 @@ export type Options = {
 	mostWatchers: number?,
 	-- Whether the world goes on while nobody plays and somebody watches. It stands still, if nil.
 	goesOn: boolean?,
+	-- For such a world: where those look who look at it, as World.look takes it, or nil if nobody knows. The same table until that is another.
+	sees: (() -> { any }?)?,
 	-- The ids of the place's own entries in the menu (roblox/shared/Entries). None, if nil.
 	entries: { [string]: boolean }?,
 	-- Whether the clients read with the API's packetReader, as roblox/client does: they are sent a third as many bytes.
@@ -269,6 +273,11 @@ export type Game = typeof(setmetatable(
 		working: thread?,
 		-- In the order they came.
 		seats: { Seat },
+		-- Of a world that goes on for those who watch: the ticks that its next update has yet to wait for, and what it was told of where
+		-- they look.
+		owed: number,
+		seen: { any }?,
+		seenIn: any,
 	},
 	Game
 ))
@@ -318,6 +327,9 @@ function Game.new(options: Options): Game
 		works = {},
 		working = nil :: thread?,
 		seats = {},
+		owed = 0,
+		seen = nil :: { any }?,
+		seenIn = nil :: any,
 	}, Game)
 	if self.coming == nil then
 		-- Whoever makes the game can wait, and hears what is wrong.
@@ -1803,6 +1815,14 @@ local function update(self: Game, ticks: number)
 		end
 	end
 	self.options.texts:update()
+	local sees = self.options.sees
+	if sees ~= nil then
+		local seen = sees()
+		if seen ~= self.seen or self.world ~= self.seenIn then
+			self.seen, self.seenIn = seen, self.world
+			self.world:look(seen)
+		end
+	end
 	-- What is due at once, as one update.
 	local began = self.options.clock()
 	self.world:step(ticks, ticks)
@@ -1868,6 +1888,12 @@ local function advance(self: Game, due: number)
 	elseif not anyone and not self.options.goesOn then
 		idle(self)
 		return
+	elseif not anyone then
+		self.owed += due
+		if self.owed < Game.WATCHED_TICKS then
+			return
+		end
+		due, self.owed = math.min(self.owed, Vars.maxDeltaServer), 0
 	end
 	self.age += due
 	if self.age > Game.FAILED_EARLY then
