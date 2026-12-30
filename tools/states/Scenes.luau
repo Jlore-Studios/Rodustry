@@ -47,16 +47,22 @@ return function(module: (path: string) -> any): any
 
 	local put: { any } = {}
 	local came: { any } = {}
-	local rulesBefore: { canGameOver: boolean, infiniteResources: boolean }? = nil
+	local rulesBefore: { canGameOver: boolean, infiniteResources: boolean, unitCap: number }? = nil
 
 	-- What is there stays, whatever hits it, and the round goes on.
 	local function rules(on: boolean)
 		local own = Vars.state.rules
 		if on and rulesBefore == nil then
-			rulesBefore = { canGameOver = own.canGameOver, infiniteResources = own.infiniteResources }
-			own.canGameOver, own.infiniteResources = false, true
+			rulesBefore = {
+				canGameOver = own.canGameOver,
+				infiniteResources = own.infiniteResources,
+				unitCap = own.unitCap,
+			}
+			-- Units over the cap die by themselves.
+			own.canGameOver, own.infiniteResources, own.unitCap = false, true, 1000
 		elseif not on and rulesBefore ~= nil then
 			own.canGameOver, own.infiniteResources = rulesBefore.canGameOver, rulesBefore.infiniteResources
+			own.unitCap = rulesBefore.unitCap
 			rulesBefore = nil
 		end
 		for _, team in { own.defaultTeam, own.waveTeam } do
@@ -99,17 +105,19 @@ return function(module: (path: string) -> any): any
 		local core = own:core()
 		rules(true)
 		local size = Vars.tilesize
-		for i = 0, scenes.UNITS - 1 do
-			local ours = i % 3 == 0
-			-- In rows, those of the core around it and the others beyond.
-			local turn = i * 2.4
-			local far = (if ours then 6 else 16) + i % 10
-			local unit = Vars.content:unit(KINDS[i % #KINDS + 1]):spawn(
-				if ours then own else other,
-				core.x + math.cos(turn) * far * size,
-				core.y + math.sin(turn) * far * size
-			)
-			table.insert(came, unit)
+		-- Outward from the core, those around it first and the others beyond, wherever there is ground to stand on.
+		local place = 0
+		while #came < scenes.UNITS and place < 20000 do
+			place += 1
+			local ours = #came % 3 == 0
+			local turn, far = place * 2.4, (if ours then 6 else 14) + math.sqrt(place) * 0.7
+			local x = core.tile.x + math.round(math.cos(turn) * far)
+			local y = core.tile.y + math.round(math.sin(turn) * far)
+			local tile = Vars.world:tile(x, y)
+			if tile ~= nil and not tile:solid() and not tile:floor():isDeep() then
+				local kind = Vars.content:unit(KINDS[#came % #KINDS + 1])
+				table.insert(came, kind:spawn(if ours then own else other, x * size, y * size))
+			end
 		end
 		return #came
 	end

@@ -186,7 +186,9 @@ return keep({ Core, FileSystem, FloorRenderer, OwnedCampaign, Time, UI, Vars }, 
 		assert.truthy(string.find(result.failed[1], `fight, round 0: the server's "fight"`, 1, true), result.failed[1])
 	end),
 	["the place without the game"] = function()
-		local States = beside((require("./host") :: any).new())
+		local world = (require("./host") :: any).new()
+		world.services.Players = {}
+		local States = beside(world)
 		States.ARRIVES, States.PULSES = 0.1, 2
 		local clock = 0
 		local row = States.empty({

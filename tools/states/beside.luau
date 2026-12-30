@@ -14,6 +14,7 @@ local function beside(world: any): any
 	return host.run(PATH, fs.readFile(PATH), {
 		game = world.game,
 		os = world.os,
+		task = world.task,
 		require = function(what: any): any
 			return if type(what) == "string" then Results else world.load(what.path)
 		end,
@@ -24,4 +25,10 @@ local function encode(value: any): string
 	return serde.encode("json", value)
 end
 
-return { beside = beside, encode = encode }
+-- What the server of tools/play is told, which runs a text: sets a scene (Scenes.luau).
+local function scene(name: string): string
+	local source = fs.readFile("tools/states/Scenes.luau")
+	return `kept.scenes = kept.scenes or (function(...) {source}\nend)()(module) return kept.scenes.{name}()`
+end
+
+return { beside = beside, encode = encode, scene = scene }

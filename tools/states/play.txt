@@ -14,8 +14,7 @@ local run = States.start({
 	-- No work is done here in what is burned: its times say nothing anyway.
 	burns = function() end,
 	scene = function(name)
-		scenes = scenes or load("@lune/fs").readFile("tools/states/Scenes.luau")
-		print(`the server's {name}: ` .. server(`kept.scenes = kept.scenes or (function(...) {scenes}\nend)()(module) return kept.scenes.{name}()`))
+		print(`the server's {name}: ` .. server(load("tools/states/beside").scene(name)))
 	end,
 	say = print,
 })
