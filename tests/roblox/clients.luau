@@ -287,12 +287,12 @@ function clients.playing(phone: boolean, test: (shown: Shown) -> (), ready: ((pl
 		BlockRenderer.joins, BlockRenderer.later, OverlayRenderer.apart = false, false, nil
 		Teams.LOOKS, Teams.COUNT, UnitSteps.RANKS = 0, 10, 0
 		SettingsMenuDialog.once, MenuFragment.black, ResearchDialog.rests = false, nil, false
-		LoadRenderer.stripes = false
+		LoadRenderer.stripes, Spread.run = false, nil
 		Logic.updateUnits, Logic.updateBuildings, Logic.updateTeamStats, Effect.spares = nil, nil, nil, nil
 		Logic.updateGraphs, Logic.updateBullets, Logic.updateEffects, Logic.updateAll = nil, nil, nil, nil
 		DrawList.sees, Schematics.room, MapObjectives.drawText = nil, nil, nil
 		table.clear(Rules.nowhere)
-		NetClient.hears, Spread.run = nil, nil
+		NetClient.hears = nil
 		Arrivals.MOST, CrowdUnits.FROM = nil, nil
 		NetClient.randomBytes, Links.links, UI.printed = bytes, links, nil
 		Control.DesktopInput, Control.MobileInput = desktop, mobile
