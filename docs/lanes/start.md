@@ -130,6 +130,9 @@ buildings' trees are of that world and are made anew.
 | next round, the old world's end | 678 839 942 (67 65 61) | 533 560 819 (24 26 21) |
 | next round, until the player is there | 294 316 324 (70 86 93) | 272 283 378 (21 20 24) |
 
+In Studio, to see it: log each piece over 26 ms in `Breaks.rest`, play into Ground Zero, launch to a neighbor as the campaign's owner, and let a round of Hex PvP end. `Blocks.load`, `Bullets`, `Planets`, `UnitTypes`, `loadTree` and
+`SectorPresets` should be gone from the log. Then open the map editor from the menu's maps: it comes a moment later than before the first time, and as before after that.
+
 What the tool can't tell: it counts no compiling and no way to the server, which are what the parts and `Asking` save. The frames of the first second that are over 25 ms in it decode a PNG file, which
 is the tool's stand-in for Roblox loading an image. The time on the screen is no shorter in it (3.5 to 4.5 s before, 4.3 to 4.7 after), as it counts 8 ms of Roblox's for each frame and there are more of them. Half the time from joining to the
 first picture isn't reached.
