@@ -162,7 +162,7 @@ would need neither.
 
 What is left on the screen, the largest first:
 
-1. Items on belts: some 2,900 of a factory's sprites. Most of them move.
+1. Items on belts: some 2,900 of a factory's sprites. Most of them move, a little way each.
 2. Power lines: 3 sprites each, two of them the ends, which hardly show from far above.
 3. Buildings that are drawn anew in each frame though they look the same: the bases of drills, crafters and turrets, bridges' ends. About 480 on layer 30 in sector 27
    and 280 in the factory, and 350 of turrets at rest. An image of those needs the renderer to know that they are still.
