@@ -27,8 +27,9 @@
 -- counts takes as long as it does upstream.
 --
 -- Behind a dialog that a host says is over all else (cover), a pane is acted and drawn twice a second (UNDER), or when it shows or hides: a
--- tenth of its light is seen. If it shows something else then it has the next frame too, since what an act changes may only be laid out by another. Another dialog there is acted as ever, and not drawn at all: the host doesn't show it then. A press has all of
--- them acted. Once the dialog goes, they are due at once.
+-- tenth of its light is seen. If it shows something else then, and not because it moves, it has the next frame too: what an act changes may
+-- only be laid out by another. Another dialog there is acted as ever, and not drawn at all: the host doesn't show it then. A press has all
+-- of them acted. Once the dialog goes, they are due at once.
 --
 -- A host whose client has too much to do may have those that change little wait longer (longest), and have labels asked less often (tells).
 --
@@ -873,7 +874,7 @@ local function drawPane(self: Panes, pane: Pane, camera: any)
 	-- A text by itself doesn't say that more is to come.
 	pane.wait = if pane.dialog then 0 elseif told then pane.wait else pane.least
 	pane.since = self.clock
-	pane.again = not pane.again
+	pane.again = not pane.again and not pane.moving
 	pane.list, pane.spare, pane.bytes = list, pane.list, bytes
 	table.insert(self.changed, pane)
 end
