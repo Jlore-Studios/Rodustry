@@ -139,6 +139,101 @@ for name, size in { phone = { 844, 390 }, upright = { 390, 844 } } do
 	end)
 end
 
+-- The blocks to build with the box over them that says what a block costs, on the screen.
+local function blocks(name: string): any
+	local fragment = Vars.ui.hudfrag.blockfrag
+	local stack, info = screens.boxOf(fragment.mainStack), screens.boxOf(fragment.topTable)
+	assert.truthy(fragment.topTable.visibleField and info.top > stack.top + 40, `{name}: it says what the block costs`)
+	return { left = math.min(stack.left, info.left), right = stack.right, bottom = stack.bottom, top = info.top }
+end
+
+for name, size in
+	{
+		window = { 1280, 720, 150 },
+		studio = { 1140, 520, 110 },
+		low = { 911, 416, 90 },
+		phone = { 844, 390, 0 },
+		small = { 720, 360, 0 },
+		upright = { 390, 844, 0 },
+	}
+do
+	local phone = size[3] == 0
+	tests[`the small map gives way to the blocks to build: {name}`] = game(
+		phone,
+		size[1],
+		size[2],
+		function(shown: Shown)
+			local input, scene = Vars.control.input, Core.scene
+			-- A phone has it only for who turns it on.
+			Core.settings:put("minimap", true)
+			if not phone then
+				items(shown, 10)
+			end
+			input.block = Vars.content:block("ripple")
+			shown.frame(30)
+			local function clear(when: string)
+				local map, panel = box("minimap"), blocks(when)
+				local band = screens.boxOf(Vars.ui.hudGroup:find("band"):getChildren():first())
+				assert.truthy(panel.top > 250 * (panel.right - panel.left) / 330, `{when}: all categories are there`)
+				for _, other in { panel, band, box("statustable") } do
+					assert.truthy(apart(map, other), `{name}, {when}: the map is free`)
+				end
+				assert.truthy(
+					map.left >= 0 and map.right <= scene:getWidth() + 0.5 and map.top <= scene:getHeight() + 0.5
+				)
+				assert.truthy(near(map.right - map.left, map.top - map.bottom), "it is a square")
+				if not phone then
+					assert.truthy(map.right - map.left >= size[3] - 1, `{name}, {when}: no smaller than it must be`)
+					assert.truthy(apart(band, panel) and apart(screens.boxOf(Vars.ui.hudfrag.coreItems), panel), when)
+				end
+				return map
+			end
+			clear("a block is chosen")
+
+			-- What the place tells is beside the map or under it, and still is when the map comes there.
+			if not phone then
+				local events = shown.player.remotes.Events
+				local function told(when: string)
+					local group = Core.scene.root:getChildren():find(function(element: any): boolean
+						return element.name == "toasts"
+					end)
+					assert.truthy(group ~= nil and group:getChildren().size > 0, "it is told")
+					local map, panel, status =
+						box("minimap"), screens.boxOf(Vars.ui.hudfrag.blockfrag.mainStack), box("statustable")
+					for _, one in group:getChildren() do
+						for i, other in { map, panel, status } do
+							assert.truthy(apart(screens.boxOf(one), other), `{name}, {when}: a line and {i}`)
+						end
+					end
+				end
+				events:fire("told", "short")
+				events:fire("told", string.rep("many words ", 12))
+				shown.frame(10)
+				told("beside")
+				input.block = nil
+				shown.frame(180)
+				events:fire("told", string.rep("many words ", 12))
+				shown.frame(10)
+				told("in its corner")
+				input.block = Vars.content:block("ripple")
+				shown.frame(30)
+				told("as it comes")
+			end
+
+			-- Once the box over the blocks is gone it goes back to its corner, but not at once, and it has one size all the while.
+			local before = clear("still")
+			input.block = nil
+			shown.frame(5)
+			assert.equal(box("minimap"), before, "it stays")
+			shown.frame(240)
+			local after = box("minimap")
+			assert.truthy(near(after.right, scene:getWidth()), "back in its corner")
+			assert.truthy(near(after.right - after.left, before.right - before.left), "as large as before")
+			Core.settings:remove("minimap")
+		end
+	)
+end
+
 tests["the band goes when Roblox has its bar for itself, and comes back"] = game(
 	false,
 	1280,
