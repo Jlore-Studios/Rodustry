@@ -294,6 +294,10 @@ local function handle(self: HostNet, packet: any, hurried: boolean?)
 		-- Of a server that doesn't tell of each unit each time (src/net/Steady).
 		EntityIO.spacing = packet.spacing
 		EntityIO.hurried = hurried == true
+	elseif packet.call == "stateSnapshot" then
+		-- NetClient takes it that the server is gone once no entities come, of which upstream's always has the player's own. A client that only
+		-- looks may look where there are none: behind a menu whose page hides the battles, which rest (Show).
+		Vars.netClient.lastSnapshotTimestamp = Time.millis()
 	end
 	Vars.net:handleClientReceived(packet)
 	EntityIO.spacing, EntityIO.hurried = nil, false
