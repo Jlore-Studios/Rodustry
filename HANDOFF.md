@@ -35,7 +35,9 @@ Part 1 is complete:
     ViewportFrame has Roblox sort all of its still parts anew, 25 to 35 ms; a part in a Model of its own with a Humanoid moves for nothing.
   - The menu in a world leads to the map of the planets and to research, fits low windows, and can hold entries of a place's own (#771,
     `roblox/shared/Entries.luau`). One band at the top beside Roblox's own buttons, and the key under Escape opens the menu too (#779, `roblox/client/Band.luau`).
-  - A sector that is lost can be started again, nothing leads back into a dead world, and a captured one says where to go (#776, `src/view/NextSector.luau`).
+  - A sector that is lost can be started again, nothing leads back into a dead world, and a captured one says where to go
+    and what to research for it (#776, #782, `src/view/NextSector.luau`). What an objective says can be read where its place isn't on the screen, as in Frozen
+    Forest in a small window (#781, `src/view/Signs.luau`).
   - What takes long is spread over frames: a map that grows (#772), schematics, rules and unlocks (#777).
   - Music within seconds of a world's beginning, if the place says so (`music = "always"`), and on the loading screen (#775).
   - Boxes and lines meet at their corners (#773). At night the pools of light are smooth, there is no bright border, and a place can set
