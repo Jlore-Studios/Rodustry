@@ -120,7 +120,8 @@ What one time of each costs in a container, in ms, interpreted (`interface.txt`)
    (`HostGraphics.getTopBar`, by `GetInsetArea(TopbarSafeInsets)`). It has the menu's button and the core's items at a computer, and upstream's
    five buttons on a phone. The box with the waves hangs from it, and the small map goes up beside it. The items have two rows, as high
    as Roblox's bar, or three where the window is narrow, and all under the band goes down for that (`CoreItemsDisplay.across`). Without what
-   Roblox says is free, or without room, everything is where it was. Backquote opens the menu as Backspace does, and the button has what is
+   Roblox says is free, or without room, everything is where it was: the items alone under some 750 points of width, where fewer than three
+   fit between the button and the map, and a phone's buttons where it is narrower than some 390. Backquote opens the menu as Backspace does, and the button has what is
    on that key on the player's keyboard. While Roblox's own menu is open the game takes no key, and a text field gives up the focus.
    `tests/roblox/Band.spec` has it in five windows, and as Roblox takes its bar and gives it back.
 
