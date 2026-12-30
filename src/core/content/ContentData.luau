@@ -53,7 +53,7 @@ local ContentData = {}
 type Entry = { [string]: any }
 type Data = DataType.DataType
 
--- The data modules, required on first use: block's is 3 MB.
+-- The data modules, required on first use.
 local DATA: { [string]: () -> Data } = {
 	block = function()
 		return require("./data/block")
@@ -1221,6 +1221,7 @@ local function dataOf(typeName: string): Data
 	end
 	local data = get()
 	asked[typeName] = data
+	data.load(Threads.rest)
 	return data
 end
 
