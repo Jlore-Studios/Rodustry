@@ -7,6 +7,9 @@
 --   dots:begin()
 --   dots:add(unit, region, x, y, width, height, rotation, color)     in the order they are drawn
 --   dots:same(other)                                                 whether two show the same
+--
+-- whole says that they are those of the map over the whole screen, where a unit is an icon of some 15 pixels: they aren't cut at an edge, and
+-- are dragged with the map as one.
 
 local writef32 = buffer.writef32
 
@@ -25,6 +28,7 @@ export type Dots = typeof(setmetatable(
 		regions: { any },
 		data: buffer,
 		room: number,
+		whole: boolean,
 	},
 	Dots
 ))
@@ -37,6 +41,7 @@ function Dots.new(): Dots
 		regions = {},
 		data = buffer.create(16 * STRIDE),
 		room = 16,
+		whole = false,
 	}, Dots)
 end
 
