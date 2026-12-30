@@ -84,6 +84,12 @@ function Pair.__div(a: any, b: number): any
 end
 standins.Vector2 = { new = pair, zero = pair(0, 0), one = pair(1, 1) }
 
+standins.Rect = {
+	new = function(a: number, b: number, c: number, d: number): any
+		return { Min = pair(a, b), Max = pair(c, d), Width = c - a, Height = d - b }
+	end,
+}
+
 standins.UDim2 = {
 	new = function(a: number?, b: number?, c: number?, d: number?): any
 		return { X = { Scale = a or 0, Offset = b or 0 }, Y = { Scale = c or 0, Offset = d or 0 } }
