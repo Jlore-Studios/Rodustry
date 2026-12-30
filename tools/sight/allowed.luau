@@ -10,6 +10,8 @@ local Core = require("../../src/core/arc/Core") :: any
 local DrawList = require("../../src/view/DrawList") :: any
 local Fill = require("../../src/core/arc/graphics/g2d/Fill") :: any
 local Groups = require("../../src/core/gen/Groups") :: any
+local Layer = require("../../src/core/graphics/Layer") :: any
+local Spills = require("../../src/view/Spills") :: any
 local Strides = require("../../src/view/Strides") :: any
 local Vec2 = require("../../src/core/arc/math/geom/Vec2") :: any
 local UnitType = require("../../src/core/type/UnitType") :: any
@@ -30,6 +32,8 @@ allowed.reasons = {
 	bursts = "an effect that has a sheet is one of three or four of its kind's random looks, turned by quarters, and at one of up to 24 "
 		.. "ages: another burst than upstream's, of the same kind, at the same place, and its edges are as soft as the sheet's pixels, "
 		.. "of which there are four to a unit or fewer (src/view/Bursts)",
+	spills = "a puddle has one of 32 sizes and is one sprite, as sharp as a full one's four pixels to a unit, and where two liquids meet the one with "
+		.. "the higher number is on top (src/view/Spills)",
 	still = "a sprite nearer than an eighth of a pixel to its place stays where it is (STILL in roblox/client/render/WorldView)",
 	insects = "four insects of a type or more have the legs of one that walks straight on, by how far each has walked "
 		.. "(src/view/Strides, docs/lanes/crowds.md)",
@@ -291,6 +295,67 @@ function allowed.bursts(shown: { [any]: Cell }): () -> ()
 	return function()
 		for entity in shown do
 			entity.draw = nil
+		end
+	end
+end
+
+-- Remembers which puddles are one sprite, and how large each is, from 0 to 1.
+function allowed.watchSpills(spills: any): { [any]: number }
+	local shown: { [any]: number } = {}
+	function spills.again(own: any, list: any, puddle: any): boolean
+		local is = Spills.again(own, list, puddle)
+		shown[puddle] = if is
+			then math.ceil(math.min(puddle.amount / Spills.FULL, 1) * Spills.SIZES) / Spills.SIZES
+			else nil
+		return is
+	end
+	return shown
+end
+
+-- Their edges are as soft as the image's pixels: has the painter filter them, and tells compare where they are.
+function allowed.softSpills(things: { any }, soft: { any }, shown: { [any]: number })
+	if not allowed.is("spills") then
+		return
+	end
+	for puddle, size in shown do
+		local reach, x, y = size * Spills.REACH, puddle.x, puddle.y
+		table.insert(soft, {
+			left = x - reach,
+			right = x + reach,
+			bottom = y - reach,
+			top = y + reach,
+			pixel = size / Spills.SHARP,
+		})
+		for _, thing in things do
+			if
+				thing.kind == "image"
+				and math.abs(thing.x - x) < 0.01
+				and math.abs(thing.y - y) < 0.01
+				and math.abs(math.abs(thing.width) - reach * 2) < 0.01
+			then
+				thing.soft = true
+			end
+		end
+	end
+end
+
+-- Has upstream's renderer draw those as large as they are shown, and a liquid over those with a lower number.
+function allowed.spills(shown: { [any]: number }): () -> ()
+	if not allowed.is("spills") then
+		return function() end
+	end
+	for puddle, size in shown do
+		function puddle.draw(self: any)
+			local batch, amount = Core.batch, self.amount
+			batch:z(Layer.debris - 1 + self.liquid.id % 32 / 64)
+			self.amount = size * Spills.FULL
+			self.liquid:drawPuddle(self)
+			self.amount = amount
+		end
+	end
+	return function()
+		for puddle in shown do
+			puddle.draw = nil
 		end
 	end
 end

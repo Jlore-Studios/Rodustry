@@ -52,6 +52,7 @@ local Styles = require("../Styles")
 local Table = require("../../arc/scene/ui/layout/Table")
 local TechTree = require("../../content/TechTree")
 local Tex = require("../../gen/Tex")
+local Threads = require("../../arc/util/Threads")
 local TextButton = require("../../arc/scene/ui/TextButton")
 local Touchable = require("../../arc/scene/event/Touchable")
 local TreeLayout = require("../layout/TreeLayout")
@@ -776,6 +777,7 @@ function View.rebuildAll(self: any)
 
 	for _, node in self.dialog.nodes do
 		addNode(self, node)
+		Threads.rest()
 	end
 
 	if Vars.mobile then

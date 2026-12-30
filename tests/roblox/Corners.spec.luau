@@ -280,6 +280,10 @@ return {
 		assets:add({ button = { image = "rbxassetid://1", width = 32, height = 32 } })
 		local backend = world.load("roblox/client/render/ScreenBackend").new(assets, roblox.Instance.new("Folder"))
 		local sprites = SpriteFrame.new(backend)
+		-- The nine pieces are for what one sliced image can't show, and for a backend without those. Beside it one that has them.
+		backend.slices = false
+		local whole = world.load("roblox/client/render/ScreenBackend").new(assets, roblox.Instance.new("Folder"))
+		local slices = SpriteFrame.new(whole)
 		local region = Core.atlas:find("button")
 		for _, scale in { 0.5, 0.8, 1, 1.25, 1.33, 1.5, 1.75, 2, 2.5, 3 } do
 			for _, split in { { 12, 12, 12, 12 }, { 7, 9, 10, 13 } } do
@@ -316,6 +320,23 @@ return {
 						assert.equal(#starts, 3, where)
 						assert.equal(starts[1] + lines[starts[1]], starts[2], where)
 						assert.equal(starts[2] + lines[starts[2]], starts[3], where)
+					end
+					-- The one image is where they are.
+					slices:show(list, 0, 0, 400, 400, 1)
+					local one = nil :: any
+					for _, object in whole.gui:GetChildren() do
+						if object.Visible then
+							assert.equal(one, nil, where)
+							one = object
+						end
+					end
+					for lines, side in { [columns] = "X", [rows] = "Y" } :: { [any]: string } do
+						local first, last = math.huge, -math.huge
+						for start, size in lines do
+							first, last = math.min(first, start), math.max(last, start + size)
+						end
+						assert.equal(one.Position[side].Offset, first, where)
+						assert.equal(one.Size[side].Offset, last - first, where)
 					end
 				end
 			end

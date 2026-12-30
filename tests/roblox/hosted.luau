@@ -96,7 +96,7 @@ function hosted.setup(body: (it: Hosted) -> ())
 	end
 	it.keeping = host.signal()
 	function world.makers.RemoteEvent(): any
-		return { OnServerEvent = it.keeping }
+		return host.attributed({ OnServerEvent = it.keeping })
 	end
 	it.Server = world.load("roblox/server")
 	function it.start(options: any): any

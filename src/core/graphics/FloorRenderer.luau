@@ -716,8 +716,7 @@ function FloorRenderer.reload(self: FloorRenderer, ignoreWalls: boolean?)
 		local minx, miny, maxx, maxy = seen(self)
 		for x = minx, maxx do
 			for y = miny, maxy do
-				Threads.rest()
-				cacheChunk(self, x, y, false)
+				cacheChunk(self, x, y, false, Threads.rest)
 			end
 		end
 	end

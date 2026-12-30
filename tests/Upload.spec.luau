@@ -165,6 +165,15 @@ return {
 		local module, named = lib.module(roblox.host, images, known)
 		assert.equal(named, 5)
 		local pack = Assets.parse(string.match(module, "%[%[\n(.*)%]%]") :: string)
+		-- A client rests between two sprites. The upload, which has no Roblox, gives no rest.
+		local sprites, rests = 0, 0
+		for _ in pack do
+			sprites += 1
+		end
+		Assets.parse(string.match(module, "%[%[\n(.*)%]%]") :: string, function()
+			rests += 1
+		end)
+		assert.equal(rests, sprites)
 		assert.equal(pack["clouds.png"], { image = "rbxassetid://104", width = 256, height = 128 } :: any)
 		assert.equal(pack["cursor/hand"], { image = "rbxassetid://105", width = 64, height = 64 } :: any)
 		-- The icon font's characters are on the interface's page, each larger than it was drawn.
