@@ -67,7 +67,7 @@ local client = side(
 	end,
 	standins.tell
 )
-meshes(client)
+meshes(client, true)
 local meter = client.meter
 budget = if process.env.BUDGET ~= nil then client.load("tools/frame/budget") else nil
 if budget ~= nil then
