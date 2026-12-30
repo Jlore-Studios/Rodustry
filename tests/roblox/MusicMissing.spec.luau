@@ -4,9 +4,7 @@
 local assert = require("../assert")
 local Core = require("../../src/core/arc/Core") :: any
 local FileSystem = require("../../src/core/java/FileSystem") :: any
-local GameState = require("../../src/core/core/GameState") :: any
 local keep = require("../keep")
-local Team = require("../../src/core/game/Team") :: any
 local tracks = require("./tracks")
 local Vars = require("../../src/core/Vars") :: any
 

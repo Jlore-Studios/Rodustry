@@ -210,16 +210,23 @@ local tests = {
 					assert.truthy(now == nil or now == name, now)
 				end
 				assert.equal(track(shown), nil)
+				Vars.control:playSector(Vars.content:sector("groundZero").sector)
+				for _ = 1, 30 do
+					if Vars.state:isGame() then
+						break
+					end
+					pass(shown, 1 / 15)
+				end
 			end)
 			net.active = active
 			assert.truthy(ok, tostring(thrown))
-			Vars.control:playSector(Vars.content:sector("groundZero").sector)
 			-- And one who only watches hears the next world's.
 			Vars.player.team = Team.derelict
-			local waited = await(shown, 5)
+			local waited, own, sound = await(shown, 5)
 			assert.truthy(waited < 4, waited)
 			pass(shown, 5)
-			assert.truthy(track(shown) ~= nil)
+			assert.equal({ track(shown) }, { own, sound } :: any)
+			assert.equal(sound.Volume, 0.5)
 		end,
 		nil,
 		"always"
