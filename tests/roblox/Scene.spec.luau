@@ -392,6 +392,49 @@ return keep({ Core, Vars, Time }, {
 		assert.equal(#set.frame().airs, 0)
 	end),
 
+	["an atmosphere that is seen at another size keeps its picture until the next one is whole"] = planets(
+		function(set)
+			set.params.zoom = 4
+			for _ = 1, 60 do
+				set.frame()
+			end
+			local first = set.frame().airs[1]
+			local size, image = first.image.Size.X, first.image
+			-- In how many of a picture's cells of 4 by 4 all are the same and aren't clear, which a rough one has.
+			local function cells(of: any): number
+				local n, side = 0, of.Size.X
+				for y = 0, side - 4, 4 do
+					for x = 0, side - 4, 4 do
+						local one = buffer.readu32(of.data, (y * side + x) * 4)
+						local same = one // 16777216 > 0
+						for at = 1, 15 do
+							same = same and buffer.readu32(of.data, ((y + at // 4) * side + x + at % 4) * 4) == one
+						end
+						n += if same then 1 else 0
+					end
+				end
+				return n
+			end
+			local fine = cells(image)
+			-- Near enough for the next size, a little nearer in each frame.
+			local kept, wide, changed = 0, first.width, false
+			for n = 1, 200 do
+				set.params.zoom = 4 - 3 * math.min(n / 40, 1)
+				local air = set.frame().airs[1]
+				assert.truthy(cells(air.image) <= fine + 40, `frame {n}: {cells(air.image)} rough cells`)
+				if air.image == image then
+					kept += if air.width > wide then 1 else 0
+				else
+					changed = true
+					assert.truthy(air.image.Size.X ~= size)
+				end
+				wide = air.width
+			end
+			assert.truthy(kept >= 5, `the old one was shown for {kept} frames`)
+			assert.truthy(changed, "there was no other size")
+		end
+	),
+
 	["sectors side by side that are darkened are one image without a gap"] = planets(function(set)
 		local renderer = Vars.renderer.planets
 		local dark = Color.new(0, 0, 0, 0.7)

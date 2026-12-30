@@ -8,7 +8,10 @@
 --   map.opening(90)                            the first frames, each with what was told and how long it took, if nothing was drawn before
 --   map.rest()                                 lets it come to rest, however many frames that takes
 --   map.frames("turned", 30)                   { told = what was told a frame, objects = how many heard of it a frame, most =
---                                              the most told in one of them, by = the same by what was told }
+--                                              the most told in one of them, by = the same by what was told, and vertices, mostVertices,
+--                                              heavy and quiet: how large the meshes were that were told anything, which is what Roblox's
+--                                              own part of the frame goes by }
+--   count.parts                                how long the parts of a frame took since it was cleared, by their names, in seconds
 local host = require("../../tests/roblox/host")
 local standins = require("../frame/standins")
 
@@ -16,6 +19,7 @@ local Core = require("../../src/core/arc/Core") :: any
 local DrawList = require("../../src/view/DrawList") :: any
 local HostFonts = require("../../src/view/HostFonts") :: any
 local Items = require("../../src/core/content/Items") :: any
+local PlanetDialog = require("../../src/core/ui/dialogs/PlanetDialog") :: any
 local PlanetRenderer = require("../../src/core/graphics/g3d/PlanetRenderer") :: any
 local Mathf = require("../../src/core/arc/math/Mathf") :: any
 local SectorPresets = require("../../src/core/content/SectorPresets") :: any
@@ -30,13 +34,30 @@ local count = {}
 count.drawing, count.showing = 0, 0
 -- And how long what waits for a frame to go by, as the making of the meshes does, has run.
 count.making = 0
+count.parts = {} :: { [string]: number }
+-- What a mesh may have that is told in every frame.
+count.FEW = 1000
 -- Whether what lies on a planet comes by name (PlanetRenderer.marks), as it does in the game.
 count.marks = true
+-- Whether the parts of a frame are timed, from open on.
+count.times = false
 
 local LIGHT = { "CFrame", "Color3", "Enum", "Instance", "UDim2", "Vector2", "Vector3" }
 
 export type Kind = "standing" | "turned" | "zoomed"
-export type Told = { told: number, objects: number, most: number, by: { [string]: number } }
+export type Told = {
+	told: number,
+	objects: number,
+	most: number,
+	by: { [string]: number },
+	-- How many vertices are in the meshes that were told anything, a frame and in the worst one, and in how many of 100 frames there were
+	-- more than a few (count.FEW).
+	vertices: number,
+	mostVertices: number,
+	heavy: number,
+	-- And in how many none was told anything.
+	quiet: number,
+}
 export type Map = {
 	scene: any,
 	draw: (kind: Kind) -> (),
@@ -51,6 +72,16 @@ export type First = { made: number, drawn: number, shown: number, told: number, 
 -- What was told since it was cleared, and by whom.
 local told: { [string]: number } = {}
 local objects: { [any]: boolean } = {}
+-- How many vertices a mesh has. Roblox takes in all of them again if one color or one place of it is told.
+local sizes: { [any]: number } = setmetatable({}, { __mode = "k" }) :: any
+
+local function touched(): number
+	local sum = 0
+	for object in objects do
+		sum += sizes[object] or 0
+	end
+	return sum
+end
 
 local function tell(object: any, name: string)
 	told[name] = (told[name] or 0) + 1
@@ -88,8 +119,12 @@ local function service(): any
 	local function mesh(): any
 		local own: any = {}
 		local object = counted("EditableMesh", own)
+		sizes[object] = 0
 		for _, name in { "AddVertex", "AddColor", "AddTriangle" } do
 			own[name] = function(): number
+				if name == "AddVertex" then
+					sizes[object] += 1
+				end
 				return id(object, `EditableMesh:{name}`)
 			end
 		end
@@ -107,6 +142,24 @@ local function service(): any
 			return counted("EditableImage", { Size = options.Size })
 		end,
 	}
+end
+
+-- Has a method's time counted, less what is counted of others in it.
+local inside: { number } = {}
+local function timed(owner: any, name: string, as: string)
+	local run = owner[name]
+	owner[name] = function(...: any): ...any
+		local began = os.clock()
+		table.insert(inside, 0)
+		local out = table.pack(run(...))
+		local took = os.clock() - began
+		local others = table.remove(inside) :: number
+		count.parts[as] = (count.parts[as] or 0) + took - others
+		if #inside > 0 then
+			inside[#inside] += took
+		end
+		return table.unpack(out, 1, out.n)
+	end
 end
 
 -- The instances are tools/frame's, which count by their class. Here who was told counts too.
@@ -208,6 +261,20 @@ function count.open(it: any, width: number, height: number): Map
 		scenes = scene,
 	})
 	host.run = run
+	if count.times then
+		local Scene, surface = getmetatable(scene), getmetatable(scene.surface)
+		for _, name in { "begin", "marks", "grid", "finish" } do
+			timed(surface.__index, name, `Surface.{name}`)
+		end
+		timed(Scene.__index, "step", "Scene")
+		timed(world.load("roblox/client/render/Air"), "write", "Air.write")
+		timed(getmetatable(frame).__index, "show", "SpriteFrame")
+		for _, name in { "renderSectors", "renderOverProjections", "renderProjections" } do
+			dialog[name] = dialog[name]
+			timed(dialog, name, `PlanetDialog.{name}`)
+		end
+		timed(dialog.planets, "render", "PlanetRenderer.render")
+	end
 
 	local list = DrawList.new()
 	local mouseX, mouseY = width / 2 + 40, height / 2 + 30
@@ -263,13 +330,13 @@ function count.open(it: any, width: number, height: number): Map
 		count.making += began - start
 		list:begin()
 		-- As roblox/client/init.client has it.
-		PlanetRenderer.marks = count.marks
+		PlanetRenderer.marks, PlanetDialog.stands = count.marks, 15
 		dialog.planets:render(state)
 		list:finish()
 		local drawn = os.clock()
 		Core.batch, Core.graphics, Core.input = before, graphics, input
 		frame:show(list, 0, 0, width, height)
-		PlanetRenderer.marks = false
+		PlanetRenderer.marks, PlanetDialog.stands = false, 0
 		count.drawing += drawn - began
 		count.showing += os.clock() - drawn
 		scene:next()
@@ -309,6 +376,7 @@ function count.open(it: any, width: number, height: number): Map
 		frames = function(kind: Kind, much: number): Told
 			local by: { [string]: number } = {}
 			local sum, heard, most = 0, 0, 0
+			local vertices, mostVertices, heavy, quiet = 0, 0, 0, 0
 			for _ = 1, much do
 				table.clear(told)
 				table.clear(objects)
@@ -323,8 +391,22 @@ function count.open(it: any, width: number, height: number): Map
 				end
 				sum += all
 				most = math.max(most, all)
+				local now = touched()
+				vertices += now
+				mostVertices = math.max(mostVertices, now)
+				heavy += if now > count.FEW then 1 else 0
+				quiet += if now == 0 then 1 else 0
 			end
-			return { told = sum / much, objects = heard / much, most = most, by = by }
+			return {
+				told = sum / much,
+				objects = heard / much,
+				most = most,
+				by = by,
+				vertices = vertices / much,
+				mostVertices = mostVertices,
+				heavy = heavy / much * 100,
+				quiet = quiet / much * 100,
+			}
 		end,
 	}
 end

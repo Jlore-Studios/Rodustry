@@ -157,7 +157,7 @@ function PlanetRenderer.render(self: PlanetRenderer, params: any)
 	if marks ~= nil then
 		self.marked = nil
 		if marks.count > 0 or #marks.arcs > 0 or #marks.orbits > 0 then
-			marks.planet, marks.renderer = params.planet, self
+			marks.planet, marks.renderer, marks.alpha = params.planet, self, math.max(params.uiAlpha, 0.01)
 			marks:flush(cam.combined.val, params.planet:getTransform(self.mat).val)
 		end
 	end
@@ -184,7 +184,10 @@ function PlanetRenderer.renderPlanet(self: PlanetRenderer, planet: any, params: 
 	end
 
 	local cam = self.cam
-	cam:update()
+	-- Java's updates it for each planet. Nothing moves it between the sun and the last of them.
+	if planet.parent == nil then
+		cam:update()
+	end
 
 	if cam.frustum:containsSphere(planet.position, planet.clipRadius) then
 		-- render planet at offsetted position in the world

@@ -11,8 +11,13 @@
 --   surface:finish(frame)                          shows what was given since begin, and hides the rest
 --   surface:settled()                              whether all of it is as it should be
 --
--- Meshes are made once, with room for more, while frames go by, and there is nothing to see of one until then. What comes and goes with
--- the pointer takes a block of a mesh that is free, and gives it back by being clear.
+-- Meshes are made once, while frames go by, and there is nothing to see of one until then.
+--
+-- Roblox takes in all of a mesh again when one color or one place of it is told, and that takes as long as the mesh is large: some
+-- 10 ms for these. So a large mesh is told nothing while the camera moves, and as it stands one of them in one frame out of some
+-- (view.may), with all there is to tell it. What fades is a part's Transparency, as all of the marks have the interface's alpha (marks.alpha).
+-- And what comes and goes with the pointer, or has a color of its own that changes, is in small meshes: a few blocks (few), the arcs, and one
+-- for each sector with sides (Board).
 --
 -- How it differs from OpenGL:
 --   - What is clear hides nothing here. So what a filled sector would hide is left out: a second fill under it, and each side of a sector
@@ -20,7 +25,7 @@
 --   - Clear parts are drawn from the farthest to the nearest by their middles, which are all in the planet's. So each lies nearer to the
 --     camera by a little (APART) and is smaller by as much, which looks the same.
 --   - A line of a pixel is a strip in space, as wide as a pixel is where it lies. It is widened anew when the camera has come nearer or
---     gone further and rests, and the lines near the pointer follow it by few a frame while the map is turned.
+--     gone further and rests. The lines near the pointer and the arcs' colors stand while the camera moves, too.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local PlanetMarks = require(
 	ReplicatedStorage:WaitForChild("Rodustry")
@@ -42,21 +47,27 @@ local CLEAR = 0.02
 -- By how much of the way to the camera one mesh is nearer than the one under it.
 local APART = 0.002
 -- How many blocks a mesh has more than are needed as it's made, and how many corners are made before a frame gets to go by.
-local SPARE, CORNERS_AT_ONCE = 24, 1000
+local SPARE, FEW, CORNERS_AT_ONCE = 4, 16, 1000
+-- And how many may be in the small one before the large one is made anew.
+local MOST_FEW = 40
 -- How wide a line of a pixel is, in pixels, and by how much of it that may be off.
 local LINE, OFF = 0.9, 0.12
--- By how much of 255 a line's color may be off, and how many of its ends are told theirs in a frame, while the map is turned and as it stands.
-local LEVELS_MOVED, LEVELS = 12, 3
-local ENDS_MOVED, ENDS = 5, 200
+-- By how much of 255 a line's color near the pointer may be off, or one that a block has told (its alpha as if the interface had all of its).
+local LEVELS, SHADES = 3, 3
+-- How many frames are between two meshes that are told, for what is late, and for the lines near a pointer that moves.
+local SOON, POINTED = 2, 4
 -- In how many frames the arcs are told their colors once.
-local ARCS_MOVED, ARCS = 6, 3
+local ARCS = 3
 -- In how many frames a sector's sides are looked at once while the map is turned, and by how much one of their
 -- corners may be off then (a pixel is 4e-3 or so) and at rest.
-local SIDES_MOVED, SIDES_OFF_MOVED, SIDES_OFF = 4, 3e-3, 1e-4
--- How many of an orbit's points get another width in a frame.
-local POINTS_MOVED, POINTS = 1, 120
+local SIDES_MOVED, SIDES_OFF_MOVED, SIDES_OFF = 8, 3e-3, 1e-4
+-- How many of the lines and of an orbit's points have their widths worked out in a frame.
+local WIDENED = 200
 -- An arc's points (PlanetRenderer.drawArc).
 local ARC = 26
+
+-- The layer of the sectors' sides, among the pools': under the outlines, whose edges they end at.
+local SIDES = 1.75
 
 local STRIDE = PlanetMarks.STRIDE
 local FILL, BORDERS = PlanetMarks.FILL, PlanetMarks.BORDERS
@@ -81,6 +92,8 @@ export type View = {
 	pixel: number,
 	-- Whether the camera moves.
 	moves: boolean,
+	-- Whether a large mesh may be told something now, so many frames after the last one that was.
+	may: (frames: number) -> boolean,
 }
 
 -- A color as a float, as red, green, blue and alpha from 0 to 255. A float has lost the lowest bit of its alpha.
@@ -100,6 +113,7 @@ type Pool = {
 	colors: number,
 	colorOf: { number },
 	whole: boolean,
+	spare: number,
 	-- 1 for the mesh that is nearest to the planet.
 	layer: number,
 	solid: Solid.Solid?,
@@ -121,6 +135,11 @@ type Pool = {
 	places: { [any]: () -> { number } },
 	synced: boolean,
 	used: boolean,
+	-- What the mesh was made with, or is being made with.
+	members: { [any]: boolean },
+	renews: boolean,
+	-- The part's Transparency.
+	clear: number,
 	cframe: { number },
 }
 
@@ -131,25 +150,39 @@ export type Surface = typeof(setmetatable(
 		gone: { [any]: boolean },
 		dark: Pool,
 		lines: Pool,
+		few: Pool,
+		-- What is filled and isn't dark, under the outlines: the sector under the pointer.
+		glow: Pool,
+		boards: { Board },
+		-- What has had more than one color, and so goes into the small mesh.
+		lively: { [any]: boolean },
 		arcs: Pool,
 		-- The marks of the last frame, and which of them has the color of all that is dark.
 		last: any,
 		darkAt: number,
 		darks: { number },
 		-- For each block that is wanted of the lines, its mark.
-		of: { number },
+		of: { [any]: number },
 		-- The sectors that are filled, and the sides that may be seen through one.
 		filled: { [any]: number },
 		sided: { Sided },
 		-- Where the camera was as they were last looked at.
 		sidedAt: Vector3?,
 		sidedOff: number,
+		-- The frame that has any.
+		sidedIn: number,
 		-- By sector, those around it.
 		around: { [any]: { any } },
 		-- Where an arc begins and ends, as a number.
 		names: { [any]: number },
 		named: number,
 		turn: number,
+		-- The interface's alpha as the arcs were told their colors.
+		arcsAlpha: number,
+		-- The outlines that are wanted, and whether they were shared between the two meshes.
+		want: { any },
+		places: { [any]: () -> { number } },
+		shared: boolean,
 		mesh: Grid?,
 		orbits: { [any]: Orbit },
 		count: number,
@@ -160,16 +193,21 @@ export type Surface = typeof(setmetatable(
 	Surface
 ))
 
--- The sides of a sector: the two blocks they are in, their upper corners and the lower ones, from the planet's middle in its units, and
--- the corners of what is seen of them, as they were told to a mesh.
-type Sided = {
-	keys: { any },
-	sector: any,
-	high: { Vector3 },
-	low: { Vector3 },
-	told: { Vector3 },
+-- The sides of a sector: their upper corners and the lower ones, from the planet's middle in its units, and where their mark is.
+type Sided = { key: any, sector: any, at: number, high: { Vector3 }, low: { Vector3 }, board: Board? }
+
+-- A small mesh of 12 four-sided pieces for what is seen of one sector's sides.
+type Board = {
 	solid: Solid.Solid?,
-	blocks: { number },
+	making: boolean,
+	failed: boolean,
+	vertexIds: { number },
+	spots: { Vector3 },
+	color: number,
+	told: number,
+	clear: number,
+	cframe: { number },
+	of: Sided?,
 }
 
 type Grid = {
@@ -186,11 +224,12 @@ type Grid = {
 	lines: { number },
 	vertexIds: { number },
 	width: number,
-	next: number,
-	left: number,
+	-- Whether the lines near the pointer are to be told their colors.
+	late: boolean,
 	mouse: { number },
-	-- How many of the lines have been widened.
+	-- How many of the lines have their corners for another width, and those.
 	widened: number,
+	strips: { Vector3 },
 	seen: number,
 	cframe: { number },
 }
@@ -201,17 +240,25 @@ type Orbit = {
 	failed: boolean,
 	radius: number,
 	points: number,
-	color: number,
-	told: number,
 	vertexIds: { number },
 	widths: { number },
+	-- The next point to look at, whether the camera went somewhere since all were, and the points that get another width.
 	next: number,
-	left: number,
+	late: boolean,
+	wider: { number },
+	clear: number,
 	seen: number,
 	cframe: { number },
 }
 
-local function pool(layer: number, corners: number, faces: { number }, colors: number, whole: boolean): Pool
+local function pool(
+	layer: number,
+	corners: number,
+	faces: { number },
+	colors: number,
+	whole: boolean,
+	spare: number
+): Pool
 	local colorOf = {}
 	for corner = 1, corners do
 		colorOf[corner] = if colors == 1 then 1 else (corner + 1) // 2
@@ -222,6 +269,7 @@ local function pool(layer: number, corners: number, faces: { number }, colors: n
 		colors = colors,
 		colorOf = colorOf,
 		whole = whole,
+		spare = spare,
 		layer = layer,
 		solid = nil,
 		making = false,
@@ -239,6 +287,9 @@ local function pool(layer: number, corners: number, faces: { number }, colors: n
 		places = {},
 		synced = false,
 		used = false,
+		members = {},
+		renews = false,
+		clear = CLEAR,
 		cframe = {},
 	}
 end
@@ -265,9 +316,13 @@ function Surface.new(pause: () -> (), later: (run: () -> ()) -> ()): Surface
 		pause = pause,
 		later = later,
 		gone = {},
-		dark = pool(1, 7, FAN, 1, true),
-		lines = pool(2, 24, QUADS, 1, false),
-		arcs = pool(4, ARC * 2, STRIP, ARC, false),
+		dark = pool(1, 7, FAN, 1, true, SPARE),
+		lines = pool(2, 24, QUADS, 1, false, 0),
+		few = pool(2.5, 24, QUADS, 1, false, FEW),
+		glow = pool(1.5, 7, FAN, 1, false, 2),
+		arcs = pool(4, ARC * 2, STRIP, ARC, false, SPARE),
+		boards = {},
+		lively = {},
 		last = nil :: any,
 		darkAt = -1,
 		darks = {},
@@ -276,10 +331,15 @@ function Surface.new(pause: () -> (), later: (run: () -> ()) -> ()): Surface
 		sided = {},
 		sidedAt = nil :: Vector3?,
 		sidedOff = 0,
+		sidedIn = -1,
 		around = setmetatable({}, { __mode = "k" }) :: any,
 		names = setmetatable({}, { __mode = "k" }) :: any,
 		named = 0,
 		turn = 0,
+		arcsAlpha = -1,
+		want = {},
+		places = {},
+		shared = true,
 		mesh = nil :: Grid?,
 		orbits = {},
 		count = 0,
@@ -327,7 +387,11 @@ end
 -- Makes a pool's mesh, with what is wanted in it.
 local function build(self: Surface, it: Pool, reach: number)
 	making(self, it, function(rest)
-		local room, want = #it.want + SPARE, it.want
+		local room, want = #it.want + it.spare, it.want
+		it.members = {}
+		for _, key in want do
+			it.members[key] = true
+		end
 		local mesh = Solid.mesh()
 		local vertexIds, spots, colorIds, told, keys, at, free = {}, {}, {}, {}, {}, {}, {}
 		if it.whole then
@@ -371,10 +435,11 @@ local function build(self: Surface, it: Pool, reach: number)
 		end
 		solid.part.Transparency = CLEAR
 		drop(it.solid)
-		it.solid, it.room, it.reach = solid, room, reach
+		it.solid, it.room, it.reach, it.clear, it.renews = solid, room, reach, CLEAR, false
 		it.spots = spots
 		it.vertexIds, it.colorIds, it.told, it.keys, it.at, it.free = vertexIds, colorIds, told, keys, at, free
 		it.synced = false
+		self.shared = false
 		table.clear(it.cframe)
 	end)
 end
@@ -414,8 +479,9 @@ local function sync(self: Surface, it: Pool, reach: number): boolean
 		return false
 	end
 	local solid = it.solid
-	if solid == nil or #it.want > it.room or reach > it.reach then
-		if it.used and not it.making then
+	if solid == nil or #it.want > it.room or reach > it.reach or it.renews then
+		-- The small one is there before it is needed.
+		if (it.used or it == self.few or it == self.glow) and not it.making then
 			build(self, it, reach)
 		end
 		if solid == nil then
@@ -434,7 +500,7 @@ local function sync(self: Surface, it: Pool, reach: number): boolean
 	for block = 1, it.room do
 		local key = it.keys[block]
 		if key ~= nil and not wanted[key] then
-			it.keys[block], it.at[key] = nil, nil
+			it.keys[block], it.at[key], it.members[key] = nil, nil, nil
 			table.insert(it.free, block)
 			local first = (block - 1) * it.corners
 			if it.whole then
@@ -466,13 +532,13 @@ local function sync(self: Surface, it: Pool, reach: number): boolean
 end
 
 -- A sector's triangles as upstream draws them, three numbers for each corner, as four-sided pieces of 12 numbers.
-local function pieces(kind: number, from: { number }, scale: number): { number }
+local function pieces(kind: number, from: { number }): { number }
 	local out: { number } = {}
 	local function piece(...: number)
 		for n = 1, 4 do
 			local at = (select(n, ...) - 1) * 3
 			for k = 1, 3 do
-				table.insert(out, from[at + k] * scale)
+				table.insert(out, from[at + k])
 			end
 		end
 	end
@@ -596,132 +662,6 @@ local function seen(self: Surface, eye: Vector3, it: Sided, radius: number): { V
 	return out
 end
 
--- Tells the sides what is seen of them from here: always once the camera stands, and every few frames while it moves.
-local function sides(self: Surface, view: View, radius: number)
-	local it = self.lines
-	local eye = Vector3.new(view.x, view.y, view.z)
-	local at, off = self.sidedAt, if view.moves then SIDES_OFF_MOVED else SIDES_OFF
-	if at ~= nil then
-		local same = self.sidedOff <= off and not apart(at, eye, 1e-4)
-		if same or (view.moves and self.count % SIDES_MOVED ~= 0) then
-			return
-		end
-	end
-	self.sidedAt, self.sidedOff = eye, off
-	local solid = it.solid :: Solid.Solid
-	local scale = STUDS * (1 - APART * it.layer)
-	for _, sided in self.sided do
-		local one, two = it.at[sided.keys[1]], it.at[sided.keys[2]]
-		if one == nil or two == nil then
-			-- There is a larger mesh to come.
-			self.sidedAt = nil
-			continue
-		end
-		if sided.solid ~= solid or sided.blocks[1] ~= one or sided.blocks[2] ~= two then
-			sided.solid, sided.blocks, sided.told = solid, { one, two }, table.create(48, Vector3.zero)
-		end
-		for n, corner in seen(self, eye, sided, radius) do
-			if apart(corner, sided.told[n], off) then
-				sided.told[n] = corner
-				local first = ((if n > 24 then two else one) - 1) * it.corners + (n - 1) % 24 + 1
-				move(it, first, corner * scale)
-			end
-		end
-	end
-end
-
--- What is wanted of the sectors' marks, once they aren't those of the last frame.
-local function plan(self: Surface, renderer: any, marks: any)
-	local list = marks.list
-	local dark, lines = self.dark, self.lines
-	-- By sector, how high its highest fill is.
-	local filled = self.filled
-	table.clear(filled)
-	self.darkAt = -1
-	for at = 0, (marks.count - 1) * STRIDE, STRIDE do
-		if list[at + 1] == FILL then
-			local sector, offset = list[at + 2], list[at + 3]
-			filled[sector] = max(filled[sector] or -math.huge, offset)
-		end
-	end
-	table.clear(self.darks)
-	table.clear(self.of)
-	local was: { [any]: Sided } = {}
-	for _, sided in self.sided do
-		was[sided.keys[1]] = sided
-	end
-	table.clear(self.sided)
-	self.sidedAt = nil
-	dark.want, dark.places, lines.want, lines.places = {}, {}, {}, {}
-	dark.synced, lines.synced = false, false
-	local darkScale, lineScale = STUDS * (1 - APART * dark.layer), STUDS * (1 - APART * lines.layer)
-	for at = 0, (marks.count - 1) * STRIDE, STRIDE do
-		local kind, sector, a, b = list[at + 1], list[at + 2], list[at + 3], list[at + 4]
-		if kind == FILL and a < filled[sector] then
-			continue
-		end
-		if kind == FILL and (self.darkAt < 0 or list[at + 5] == list[self.darkAt + 5]) then
-			self.darkAt = if self.darkAt < 0 then at else self.darkAt
-			table.insert(self.darks, at)
-			local key = `{sector.planet.name} {sector.id} {a}`
-			table.insert(dark.want, key)
-			dark.places[key] = function(): { number }
-				local from = PlanetMarks.shape(renderer, kind, sector, a, b)
-				local out = {}
-				local count = #from // 9
-				for corner = 0, 5 do
-					local n = (if corner < count then corner else 0) * 9
-					for k = 1, 3 do
-						out[corner * 3 + k] = from[n + k] * darkScale
-					end
-				end
-				for k = 1, 3 do
-					out[18 + k] = from[6 + k] * darkScale
-				end
-				return out
-			end
-			continue
-		end
-		-- A sector has six sides at most, and what has more pieces takes more blocks: its sides' two faces, and the ends of a special outline.
-		local made: { number }? = nil
-		local keys = {}
-		for block = 1, if kind == BORDERS or kind == PlanetMarks.SPECIAL then 2 else 1 do
-			local key = `{sector.planet.name} {sector.id} {kind} {a} {b} {block}`
-			-- The one under the pointer may be chosen as well, with the same shape again.
-			while lines.places[key] ~= nil do
-				key ..= "+"
-			end
-			table.insert(lines.want, key)
-			self.of[#lines.want] = at
-			table.insert(keys, key)
-			lines.places[key] = function(): { number }
-				if kind == BORDERS then
-					-- What is seen of them comes with the camera.
-					return table.create(72, 0)
-				end
-				local all = made or pieces(kind, PlanetMarks.shape(renderer, kind, sector, a, b), lineScale)
-				made = all
-				local out = table.create(72, 0)
-				table.move(all, (block - 1) * 72 + 1, min(block * 72, #all), 1, out)
-				return out
-			end
-		end
-		if kind == BORDERS then
-			local sided = was[keys[1]]
-			if sided == nil then
-				sided = { keys = keys, sector = sector, high = {}, low = {}, told = {}, solid = nil, blocks = {} }
-				-- Two triangles make a side, each there twice, for who sees it from the front and from behind.
-				local from = PlanetMarks.shape(renderer, kind, sector, a, b)
-				for corner = 0, #from // 3 - 1, 12 do
-					table.insert(sided.high, vector(from, corner))
-					table.insert(sided.low, vector(from, corner + 2))
-				end
-			end
-			table.insert(self.sided, sided)
-		end
-	end
-end
-
 -- Whether numbers are within some of what they were. If not, they are those from here on.
 local function near(by: { number }, most: number, now: { number }): boolean
 	for n, value in now do
@@ -757,6 +697,293 @@ local function put(solid: Solid.Solid, was: { number }, view: View, layer: numbe
 	end
 end
 
+-- Has a pool's part as clear as the interface is, with what its mesh has for all of the interface's alpha.
+local function fade(it: Pool, alpha: number)
+	local clear = 1 - alpha * (1 - CLEAR)
+	if it.solid ~= nil and math.abs(it.clear - clear) > 1e-3 then
+		it.clear = clear
+		it.solid.part.Transparency = clear
+	end
+end
+
+-- Makes a mesh for the sides of any sector.
+local function board(self: Surface, it: Board, reach: number)
+	making(self, it, function(rest)
+		local mesh = Solid.mesh()
+		local color = mesh:AddColor(Color3.new(), 1)
+		local ids = {}
+		for n = 1, 48 do
+			ids[n] = mesh:AddVertex(Vector3.zero)
+		end
+		for first = 0, 24, 24 do
+			for n = 1, #QUADS, 3 do
+				local face = mesh:AddTriangle(
+					ids[first + QUADS[n] + 1],
+					ids[first + QUADS[n + 1] + 1],
+					ids[first + QUADS[n + 2] + 1]
+				)
+				mesh:SetFaceColors(face, { color, color, color })
+			end
+		end
+		rest(48)
+		local solid = Solid.make(mesh, reach, function(): boolean
+			return self.gone[it] == true
+		end)
+		if solid ~= nil then
+			solid.part.Transparency = CLEAR
+			it.solid, it.vertexIds, it.color = solid, ids, color
+			it.spots, it.told, it.clear = table.create(48, Vector3.zero), 0, CLEAR
+			self.sidedAt = nil
+		end
+	end)
+end
+
+-- Gives each sector with sides a mesh, with what is seen of them from here: always once the camera stands, and every few frames while it
+-- moves.
+local function sides(self: Surface, marks: any, view: View, radius: number, reach: number)
+	self.sidedIn = self.count
+	-- One more than there mostly is, for the sector that the pointer comes to.
+	while #self.boards < max(2, #self.sided) do
+		local new: Board = {
+			solid = nil,
+			making = false,
+			failed = false,
+			vertexIds = {},
+			spots = {},
+			color = 0,
+			told = 0,
+			clear = CLEAR,
+			cframe = {},
+			of = nil,
+		}
+		table.insert(self.boards, new)
+		board(self, new, reach)
+	end
+	for _, it in self.boards do
+		self.whole = self.whole and not it.making
+		if it.of ~= nil and table.find(self.sided, it.of) == nil then
+			it.of.board = nil
+			it.of = nil
+		end
+	end
+	for _, sided in self.sided do
+		if sided.board == nil then
+			for _, it in self.boards do
+				if it.of == nil and it.solid ~= nil then
+					it.of, sided.board = sided, it
+					self.sidedAt = nil
+					break
+				end
+			end
+		end
+		local it = sided.board
+		if it ~= nil then
+			local solid = it.solid :: Solid.Solid
+			put(solid, it.cframe, view, SIDES)
+			local red, green, blue, alpha = parts(marks.list[sided.at + 5])
+			local told = red + green * 256 + blue * 65536
+			if it.told ~= told then
+				it.told = told
+				solid.mesh:SetColor(it.color, Color3.new(red / 255, green / 255, blue / 255))
+			end
+			local clear = max(CLEAR, 1 - alpha / 255)
+			if it.clear ~= clear then
+				it.clear = clear
+				solid.part.Transparency = clear
+			end
+		end
+	end
+	local eye = Vector3.new(view.x, view.y, view.z)
+	local at, off = self.sidedAt, if view.moves then SIDES_OFF_MOVED else SIDES_OFF
+	if at ~= nil then
+		local same = self.sidedOff <= off and not apart(at, eye, 1e-4)
+		if same or (view.moves and self.count % SIDES_MOVED ~= 0) then
+			return
+		end
+	end
+	self.sidedAt, self.sidedOff = eye, off
+	local scale = STUDS * (1 - APART * SIDES)
+	for _, sided in self.sided do
+		local it = sided.board
+		if it == nil then
+			continue
+		end
+		for n, corner in seen(self, eye, sided, radius) do
+			local spot = corner * scale
+			if apart(spot, it.spots[n], off * STUDS) then
+				it.spots[n] = spot;
+				(it.solid :: Solid.Solid).mesh:SetPosition(it.vertexIds[n], spot)
+			end
+		end
+	end
+end
+
+-- What is wanted of the sectors' marks, once they aren't those of the last frame.
+local function plan(self: Surface, renderer: any, marks: any)
+	local list = marks.list
+	local dark = self.dark
+	-- By sector, how high its highest fill is.
+	local filled = self.filled
+	table.clear(filled)
+	self.darkAt = -1
+	for at = 0, (marks.count - 1) * STRIDE, STRIDE do
+		if list[at + 1] == FILL then
+			local sector, offset = list[at + 2], list[at + 3]
+			filled[sector] = max(filled[sector] or -math.huge, offset)
+		end
+	end
+	table.clear(self.darks)
+	table.clear(self.of)
+	local was: { [any]: Sided } = {}
+	for _, sided in self.sided do
+		was[sided.key] = sided
+	end
+	table.clear(self.sided)
+	self.sidedAt = nil
+	local darkWas, glow = dark.want, self.glow
+	glow.want, glow.places, glow.synced = {}, {}, false
+	dark.want, dark.places = {}, {}
+	local want: { any }, places: { [any]: () -> { number } } = {}, {}
+	for at = 0, (marks.count - 1) * STRIDE, STRIDE do
+		local kind, sector, a, b = list[at + 1], list[at + 2], list[at + 3], list[at + 4]
+		if kind == FILL and a < filled[sector] then
+			continue
+		end
+		if kind == FILL then
+			local it = self.glow
+			if self.darkAt < 0 or list[at + 5] == list[self.darkAt + 5] then
+				self.darkAt = if self.darkAt < 0 then at else self.darkAt
+				table.insert(self.darks, at)
+				it = dark
+			end
+			local key = `{sector.planet.name} {sector.id} {a}`
+			table.insert(it.want, key)
+			self.of[key] = at
+			local scale = STUDS * (1 - APART * it.layer)
+			it.places[key] = function(): { number }
+				local from = PlanetMarks.shape(renderer, kind, sector, a, b)
+				local out = {}
+				local count = #from // 9
+				for corner = 0, 5 do
+					local n = (if corner < count then corner else 0) * 9
+					for k = 1, 3 do
+						out[corner * 3 + k] = from[n + k] * scale
+					end
+				end
+				for k = 1, 3 do
+					out[18 + k] = from[6 + k] * scale
+				end
+				return out
+			end
+			continue
+		end
+		if kind == BORDERS then
+			local key = `{sector.planet.name} {sector.id}`
+			-- The one under the pointer may be chosen as well.
+			for _, sided in self.sided do
+				if sided.key == key then
+					key ..= "+"
+				end
+			end
+			local sided = was[key]
+			if sided == nil then
+				sided = { key = key, sector = sector, at = at, high = {}, low = {}, board = nil }
+				-- Two triangles make a side, each there twice, for who sees it from the front and from behind.
+				local from = PlanetMarks.shape(renderer, kind, sector, a, b)
+				for corner = 0, #from // 3 - 1, 12 do
+					table.insert(sided.high, vector(from, corner))
+					table.insert(sided.low, vector(from, corner + 2))
+				end
+			end
+			sided.at = at
+			table.insert(self.sided, sided)
+			continue
+		end
+		-- A special outline has more pieces, its ends, and takes two blocks.
+		local made: { number }? = nil
+		for block = 1, if kind == PlanetMarks.SPECIAL then 2 else 1 do
+			local key = `{sector.planet.name} {sector.id} {kind} {a} {b} {block}`
+			while places[key] ~= nil do
+				key ..= "+"
+			end
+			table.insert(want, key)
+			self.of[key] = at
+			places[key] = function(): { number }
+				local all = made or pieces(kind, PlanetMarks.shape(renderer, kind, sector, a, b))
+				made = all
+				local out = table.create(72, 0)
+				table.move(all, (block - 1) * 72 + 1, min(block * 72, #all), 1, out)
+				return out
+			end
+		end
+	end
+	if #darkWas ~= #dark.want then
+		dark.synced = false
+	else
+		for n, key in dark.want do
+			if darkWas[n] ~= key then
+				dark.synced = false
+				break
+			end
+		end
+	end
+	self.want, self.places = want, places
+	self.shared = false
+end
+
+-- A mark's color as if the interface had all of its alpha, as four numbers of 255. told: what it was told, which its alpha stays if it is as
+-- good.
+local function shade(marks: any, at: number, told: number): (number, number, number, number)
+	local red, green, blue, alpha = parts(marks.list[at + 5])
+	local was = told // 16777216
+	if was > 0 and math.abs(alpha - was * marks.alpha) <= SHADES then
+		return red, green, blue, was
+	end
+	return red, green, blue, min(255, floor(alpha / marks.alpha + 0.5))
+end
+
+-- Which of the outlines are in the large mesh and which in the small one: the large one has those that it was made with and that
+-- keep their colors.
+local function share(self: Surface)
+	self.shared = true
+	local lines, few = self.lines, self.few
+	local first = lines.solid == nil and not lines.making
+	local steady, others = {}, {}
+	for _, key in self.want do
+		if not self.lively[key] and (first or lines.members[key]) then
+			table.insert(steady, key)
+		else
+			table.insert(others, key)
+		end
+	end
+	if #others > MOST_FEW and not lines.making then
+		-- Another planet: the large one is made anew, with all of them.
+		lines.renews = true
+		steady, others = {}, {}
+		for _, key in self.want do
+			table.insert(if self.lively[key] then others else steady, key)
+		end
+	elseif lines.making and #others > MOST_FEW then
+		others = {}
+	end
+	lines.want, few.want = steady, others
+	lines.synced, few.synced = false, false
+	local places = self.places
+	for _, it in { lines, few } do
+		local scale = STUDS * (1 - APART * it.layer)
+		it.places = {}
+		for _, key in it.want do
+			it.places[key] = function(): { number }
+				local out = places[key]()
+				for n, value in out do
+					out[n] = value * scale
+				end
+				return out
+			end
+		end
+	end
+end
+
 local function show(solid: Solid.Solid?, frame: Instance?)
 	if solid ~= nil and solid.model.Parent ~= frame then
 		solid.model.Parent = frame
@@ -766,7 +993,9 @@ end
 function Surface.begin(self: Surface)
 	self.count += 1
 	self.whole = true
-	self.dark.used, self.lines.used, self.arcs.used = false, false, false
+	for _, it in { self.dark, self.glow, self.lines, self.few, self.arcs } do
+		it.used = false
+	end
 end
 
 local function arcs(self: Surface, marks: any, view: View)
@@ -823,10 +1052,13 @@ local function arcs(self: Surface, marks: any, view: View)
 	end
 	put(it.solid, it.cframe, view, it.layer)
 	-- A color goes along an arc in more than a second. All of them at once, so that nothing is drawn anew in the frames between.
+	-- They stand while the camera moves, and fade with the interface.
 	self.turn += 1
-	if self.turn % (if view.moves then ARCS_MOVED else ARCS) ~= 0 and not new then
+	local fades = self.arcsAlpha ~= marks.alpha
+	if not new and (view.moves and not fades or self.turn % ARCS ~= 0) then
 		return
 	end
+	self.arcsAlpha = marks.alpha
 	for i, arc in marks.arcs do
 		local block = it.at[keys[i]]
 		if block == nil then
@@ -875,12 +1107,12 @@ local function orbits(self: Surface, marks: any, view: View): boolean
 				failed = false,
 				radius = mark.radius,
 				points = mark.points,
-				color = 0,
-				told = -1,
 				vertexIds = {},
 				widths = {},
 				next = 0,
-				left = 0,
+				late = false,
+				wider = {},
+				clear = -1,
 				seen = 0,
 				cframe = {},
 			}
@@ -902,7 +1134,8 @@ local function orbits(self: Surface, marks: any, view: View): boolean
 			if not orbit.making then
 				making(self, orbit, function(rest)
 					local mesh = Solid.mesh()
-					local color = mesh:AddColor(Color3.new(), 0)
+					local red, green, blue = parts(mark.color)
+					local color = mesh:AddColor(Color3.new(red / 255, green / 255, blue / 255), 1)
 					local ids, widths = {}, {}
 					for point = 0, orbit.points - 1 do
 						widths[point + 1] = width(point)
@@ -927,22 +1160,18 @@ local function orbits(self: Surface, marks: any, view: View): boolean
 						return self.gone[orbit] == true
 					end)
 					if solid ~= nil then
-						solid.part.Transparency = CLEAR
-						orbit.solid, orbit.color, orbit.vertexIds, orbit.widths = solid, color, ids, widths
+						orbit.solid, orbit.vertexIds, orbit.widths = solid, ids, widths
 					end
 				end)
 			end
 			continue
 		end
 		local solid = orbit.solid :: Solid.Solid
-		if orbit.told ~= mark.color then
-			local red, green, blue, alpha = parts(mark.color)
-			local fresh = orbit.told < 0
-			orbit.told = mark.color
-			if fresh then
-				solid.mesh:SetColor(orbit.color, Color3.new(red / 255, green / 255, blue / 255))
-			end
-			solid.mesh:SetColorAlpha(orbit.color, min(1, alpha / 255 / (1 - CLEAR)))
+		local _, _, _, alpha = parts(mark.color)
+		local clear = max(CLEAR, 1 - alpha / 255)
+		if orbit.clear ~= clear then
+			orbit.clear = clear
+			solid.part.Transparency = clear
 		end
 		local now = {
 			(mark.x - view.originX) * STUDS,
@@ -952,55 +1181,60 @@ local function orbits(self: Surface, marks: any, view: View): boolean
 		if not near(orbit.cframe, 2e-3, now) then
 			solid.part.CFrame = CFrame.new(now[1], now[2], now[3])
 		end
-		-- The nearest points to the camera first, whose width changes most, then all of them by and by.
-		local budget = if view.moves then POINTS_MOVED else POINTS
-		local closest = floor(math.atan2(ez, ex) / (math.pi * 2) * orbit.points + 0.5)
-		local function widen(point: number)
-			local wide, was = width(point), orbit.widths[point + 1]
-			if budget > 0 and math.abs(wide / was - 1) > OFF then
-				budget -= 1
-				orbit.left = orbit.points
-				orbit.widths[point + 1] = wide
-				for n, corner in around(orbit, point, wide) do
-					solid.mesh:SetPosition(orbit.vertexIds[point * 4 + n], corner)
+		-- Once the camera rests, all of the points are looked at in turn, and those that need another width get it at once.
+		if view.moves then
+			orbit.late, orbit.next = true, 0
+			table.clear(orbit.wider)
+		elseif orbit.late then
+			for _ = 1, min(WIDENED, orbit.points - orbit.next) do
+				local wide = width(orbit.next)
+				if math.abs(wide / orbit.widths[orbit.next + 1] - 1) > OFF then
+					table.insert(orbit.wider, orbit.next)
 				end
+				orbit.next += 1
+			end
+			if orbit.next >= orbit.points and (#orbit.wider == 0 or view.may(SOON)) then
+				for _, point in orbit.wider do
+					local wide = width(point)
+					orbit.widths[point + 1] = wide
+					for n, corner in around(orbit, point, wide) do
+						solid.mesh:SetPosition(orbit.vertexIds[point * 4 + n], corner)
+					end
+				end
+				orbit.late, orbit.next = false, 0
+				table.clear(orbit.wider)
 			end
 		end
-		for by = -3, 3 do
-			widen((closest + by) % orbit.points)
-		end
-		if view.moves then
-			orbit.left = orbit.points
-		end
-		for _ = 1, min(orbit.left, 60) do
-			orbit.next = (orbit.next + 1) % orbit.points
-			orbit.left -= 1
-			widen(orbit.next)
-		end
-		self.whole = self.whole and orbit.left <= 0
+		self.whole = self.whole and not orbit.late
 	end
 	return true
 end
 
 function Surface.marks(self: Surface, renderer: any, step: any, view: View): boolean
 	local marks, was = step.marks, self.last
-	if self.dark.failed or self.lines.failed or self.arcs.failed then
+	if self.dark.failed or self.lines.failed or self.few.failed or self.glow.failed or self.arcs.failed then
 		return false
 	end
 	local list, count = marks.list, marks.count
 	local same, colors = was ~= nil and was.count == count, was == nil
 	if same and was ~= marks then
-		local old = was.list
-		for at = 1, count * STRIDE, STRIDE do
+		local before = was.list
+		-- What the dialog has kept is as it was.
+		local kept = if marks.kept ~= nil
+				and marks.kept == was.kept
+				and marks.alpha == was.alpha
+			then marks.keptCount
+			else 0
+		for at = kept * STRIDE + 1, count * STRIDE, STRIDE do
 			if
-				list[at] ~= old[at]
-				or list[at + 1] ~= old[at + 1]
-				or list[at + 2] ~= old[at + 2]
-				or list[at + 3] ~= old[at + 3]
+				list[at] ~= before[at]
+				or list[at + 1] ~= before[at + 1]
+				or list[at + 2] ~= before[at + 2]
+				or list[at + 3] ~= before[at + 3]
 			then
 				same = false
 				break
-			elseif list[at + 4] ~= old[at + 4] then
+			elseif list[at + 4] ~= before[at + 4] then
 				colors = true
 			end
 		end
@@ -1019,30 +1253,60 @@ function Surface.marks(self: Surface, renderer: any, step: any, view: View): boo
 	end
 	self.last = marks
 	local reach = STUDS * marks.planet.radius * renderer.outlineRad * 1.1
-	local dark, lines = self.dark, self.lines
-	local freshDark, freshLines = not dark.synced, not lines.synced
-	self.whole = sync(self, dark, reach) and self.whole
-	self.whole = sync(self, lines, reach) and self.whole
+	local dark, lines, few = self.dark, self.lines, self.few
+	if dark.solid == nil or #dark.want == 0 or dark.synced or view.may(SOON) then
+		self.whole = sync(self, dark, reach) and self.whole
+	else
+		dark.used, self.whole = true, false
+	end
 	if dark.solid ~= nil and dark.used then
 		put(dark.solid, dark.cframe, view, dark.layer)
-		if freshDark or colors then
-			tint(dark, 1, parts(list[self.darkAt + 5]))
-		end
+		tint(dark, 1, shade(marks, self.darkAt, dark.told[1]))
+		fade(dark, marks.alpha)
 	end
-	if lines.solid ~= nil and lines.used then
-		put(lines.solid, lines.cframe, view, lines.layer)
-		sides(self, view, marks.planet.radius * renderer.outlineRad)
-		if freshLines or colors then
-			for i, key in lines.want do
+	if not same or colors then
+		-- One that has another color than it was told, though the interface isn't clearer than it was, is one that changes.
+		if lines.solid ~= nil then
+			for _, key in lines.want do
 				local block = lines.at[key]
-				if block ~= nil then
-					tint(lines, block, parts(list[self.of[i] + 5]))
+				local told = if block ~= nil and self.of[key] ~= nil then lines.told[block] else 0
+				if told // 16777216 > 0 then
+					local red, green, blue, alpha = shade(marks, self.of[key], told)
+					if red + green * 256 + blue * 65536 + alpha * 16777216 ~= told then
+						self.lively[key] = true
+						self.shared = false
+					end
 				end
 			end
 		end
 	end
+	if not self.shared then
+		share(self)
+	end
+	if #lines.want == 0 and lines.solid ~= nil and not lines.renews then
+		-- They come again as they were.
+		lines.used = false
+	else
+		self.whole = sync(self, lines, reach) and self.whole
+	end
+	self.whole = sync(self, few, reach) and self.whole
+	self.whole = sync(self, self.glow, reach) and self.whole
+	for _, it in { lines, few, self.glow } do
+		if it.solid ~= nil and it.used then
+			put(it.solid, it.cframe, view, it.layer)
+			fade(it, marks.alpha)
+			for _, key in it.want do
+				local block = it.at[key]
+				if block ~= nil and (it ~= lines or it.told[block] < 16777216) then
+					tint(it, block, shade(marks, self.of[key], it.told[block]))
+				end
+			end
+		end
+	end
+	sides(self, marks, view, marks.planet.radius * renderer.outlineRad, reach)
 	arcs(self, marks, view)
-	return orbits(self, marks, view) and not (dark.failed or lines.failed or self.arcs.failed)
+	return orbits(self, marks, view)
+		and not (dark.failed or lines.failed or few.failed or self.glow.failed or self.arcs.failed)
 end
 
 -- The four corners of a line's strip.
@@ -1109,10 +1373,10 @@ local function read(step: any): Grid
 		lines = lines,
 		vertexIds = {},
 		width = 0,
-		next = 0,
-		left = 0,
+		late = false,
 		mouse = {},
 		widened = 0,
+		strips = {},
 		seen = 0,
 		cframe = {},
 	}
@@ -1181,26 +1445,22 @@ function Surface.grid(self: Surface, step: any, view: View): boolean
 	local count = #ends // 3
 	local mouse = step.shader.uniforms.u_mouse
 	if not near(grid.mouse, 2e-3, mouse) then
-		grid.left = count
+		grid.late = true
 	end
-	if grid.left > 0 then
-		local most, budget = LEVELS, ENDS
-		if view.moves then
-			most, budget = LEVELS_MOVED, ENDS_MOVED
-		end
+	if view.moves then
+		self.whole = false
+		return true
+	end
+	if grid.late and view.may(POINTED) then
+		grid.late = false
 		local mx, my, mz = mouse[1], mouse[2], mouse[3]
-		local at = grid.next
-		for _ = 1, count do
+		for at = 0, count - 1 do
 			local n = at * 3
 			local dx, dy, dz = ends[n + 1] - mx, ends[n + 2] - my, ends[n + 3] - mz
 			local far = dx * dx + dy * dy + dz * dz
 			local level = if far >= 1 then 0 else floor((1 - sqrt(far)) * 255 + 0.5)
 			local was = grid.levels[at + 1]
-			if level ~= was and (math.abs(level - was) >= most or (level == 0 and not view.moves)) then
-				if budget == 0 then
-					break
-				end
-				budget -= 1
+			if level ~= was and (math.abs(level - was) >= LEVELS or level == 0) then
 				grid.levels[at + 1] = level
 				-- Twice over what is there, as upstream draws it, with a color that is darker the farther it is.
 				local red, green, blue, alpha = parts(grid.base[at + 1])
@@ -1212,40 +1472,37 @@ function Surface.grid(self: Surface, step: any, view: View): boolean
 				end
 				solid.mesh:SetColorAlpha(id, min(1, (1 - clear * clear) / (1 - CLEAR)))
 			end
-			at = (at + 1) % count
-			grid.left -= 1
-		end
-		grid.next = at
-		-- What was let go by as the map was turned is looked at again once it stands.
-		if view.moves then
-			grid.left = count
-		else
-			grid.left = if budget == 0 then count else 0
 		end
 	end
 
-	-- While the camera rests.
-	if not view.moves then
-		local all = #grid.lines // 2
-		if grid.widened >= all and math.abs(width / grid.width - 1) > OFF then
-			grid.width, grid.widened = width, 0
-		end
-		for _ = 1, min(all - grid.widened, 200) do
-			for n, corner in strip(grid, grid.widened, grid.width, scale) do
-				solid.mesh:SetPosition(grid.vertexIds[grid.widened * 4 + n], corner)
-			end
+	-- Another width: all the corners are worked out first, some a frame, and then told at once.
+	local all = #grid.lines // 2
+	if grid.widened >= all and math.abs(width / grid.width - 1) > OFF then
+		grid.width, grid.widened = width, 0
+		table.clear(grid.strips)
+	end
+	if grid.widened < all then
+		for _ = 1, min(all - grid.widened, WIDENED) do
+			table.move(strip(grid, grid.widened, grid.width, scale), 1, 4, #grid.strips + 1, grid.strips)
 			grid.widened += 1
 		end
-		self.whole = self.whole and grid.widened >= all and grid.left <= 0
-	else
-		self.whole = false
 	end
+	if grid.widened >= all and #grid.strips > 0 and view.may(SOON) then
+		for n, corner in grid.strips do
+			solid.mesh:SetPosition(grid.vertexIds[n], corner)
+		end
+		table.clear(grid.strips)
+	end
+	self.whole = self.whole and not grid.late and grid.widened >= all and #grid.strips == 0
 	return true
 end
 
 function Surface.finish(self: Surface, frame: Instance)
-	for _, it in { self.dark, self.lines, self.arcs } do
+	for _, it in { self.dark, self.glow, self.lines, self.few, self.arcs } do
 		show(it.solid, if it.used then frame else nil)
+	end
+	for _, it in self.boards do
+		show(it.solid, if it.of ~= nil and self.sidedIn == self.count then frame else nil)
 	end
 	local grid = self.mesh
 	if grid ~= nil then
@@ -1262,10 +1519,15 @@ end
 
 -- Lets go of all the meshes. They are made again when they are wanted.
 function Surface.free(self: Surface)
-	for _, it in { self.dark, self.lines, self.arcs } do
+	for _, it in { self.dark, self.glow, self.lines, self.few, self.arcs } do
 		self.gone[it] = true
 		drop(it.solid)
 	end
+	for _, it in self.boards do
+		self.gone[it] = true
+		drop(it.solid)
+	end
+	self.boards, self.sided, self.lively = {}, {}, {}
 	if self.mesh ~= nil then
 		self.gone[self.mesh] = true
 		drop(self.mesh.solid)
@@ -1276,9 +1538,11 @@ function Surface.free(self: Surface)
 		drop(orbit.solid)
 	end
 	table.clear(self.orbits)
-	self.dark = pool(1, 7, FAN, 1, true)
-	self.lines = pool(2, 24, QUADS, 1, false)
-	self.arcs = pool(4, ARC * 2, STRIP, ARC, false)
+	self.dark = pool(1, 7, FAN, 1, true, SPARE)
+	self.lines = pool(2, 24, QUADS, 1, false, 0)
+	self.few = pool(2.5, 24, QUADS, 1, false, FEW)
+	self.glow = pool(1.5, 7, FAN, 1, false, 2)
+	self.arcs = pool(4, ARC * 2, STRIP, ARC, false, SPARE)
 	self.last = nil
 end
 

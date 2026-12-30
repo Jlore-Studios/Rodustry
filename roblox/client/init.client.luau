@@ -99,6 +99,7 @@ local Logic = require(core:WaitForChild("core"):WaitForChild("Logic")) :: any
 local NetClient = require(core:WaitForChild("core"):WaitForChild("NetClient")) :: any
 local LoadRenderer = require(core:WaitForChild("graphics"):WaitForChild("LoadRenderer")) :: any
 local OverlayRenderer = require(core:WaitForChild("graphics"):WaitForChild("OverlayRenderer")) :: any
+local PlanetDialog = require(core:WaitForChild("ui"):WaitForChild("dialogs"):WaitForChild("PlanetDialog")) :: any
 local ResearchDialog = require(core:WaitForChild("ui"):WaitForChild("dialogs"):WaitForChild("ResearchDialog")) :: any
 local SettingsMenuDialog =
 	require(core:WaitForChild("ui"):WaitForChild("dialogs"):WaitForChild("SettingsMenuDialog")) :: any
@@ -241,6 +242,8 @@ PlanetRenderer.marks = true
 SunMesh.later = true
 -- The map editor and other dialogs that few players open are made as somebody does.
 UI.later = true
+-- And what its 270 sectors look like is looked at four times a second.
+PlanetDialog.stands = 15
 -- What is unlocked in a game that is played needs no tree of all there is until somebody looks at it.
 ResearchDialog.rests = true
 -- Its darkness and its fog, where a large part of them changes at once, come in as many frames as they need.
