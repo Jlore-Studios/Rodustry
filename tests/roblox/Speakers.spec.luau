@@ -258,6 +258,30 @@ local tests = {
 		assert.equal(#set.heard.playing(), 0)
 	end,
 
+	["a track that Roblox refuses is over at once, and is asked for again after a minute"] = function()
+		local set = setup()
+		local song = set.load(Music, "music/game1.ogg")
+		set.heard.refused[SONG] = true
+		song:play()
+		assert.truthy(song:isPlaying())
+		set.pass(0.1)
+		assert.equal(song:isPlaying(), false)
+		song:play()
+		assert.equal(song:isPlaying(), false)
+		-- It can be there by then.
+		set.heard.refused = {}
+		set.pass(59)
+		song:play()
+		assert.equal(song:isPlaying(), false)
+		set.pass(1.1)
+		song:play()
+		set.pass(1)
+		assert.truthy(song:isPlaying())
+		assert.near(song:getPosition(), 1, 1e-6)
+		-- All of it was one Sound.
+		assert.equal(#set.heard.made, 1)
+	end,
+
 	["sounds that share a file play their own part of it, go round in it, and never reach the next"] = function()
 		local world = host.new()
 		local heard = sounds.use(world, { ["rbxassetid://7"] = 10 })

@@ -544,6 +544,69 @@ return keep({ Core, Vars }, {
 		end)
 	end,
 
+	["with rests, what is unlocked lays out a tree that is shown, and a closed one as it is shown"] = function()
+		hosted(function(host)
+			local core = Core :: any
+			core.scene = Scene.new()
+			Tex.loadStyles()
+			for _, content in unlockable() do
+				content.alwaysUnlocked, content.unlocked = false, false
+				content.uiIcon = (Core.atlas :: any):find("error")
+			end
+			host.client = true
+			local posted: { () -> () } = {}
+			local app: any = scenes.app
+			local post = app.post
+			function app.post(_: any, run: () -> ())
+				table.insert(posted, run)
+			end
+			local d = ResearchDialog.new()
+			d:switchTree(Planets.serpulo.techTree)
+			local laid = 0
+			local treeLayout = d.treeLayout
+			rawset(d, "treeLayout", function(self: any)
+				laid += 1
+				treeLayout(self)
+			end)
+			local function unlock(content: any): number
+				local before = laid
+				content.unlocked = true
+				-- What a client knows of its server's.
+				vars.state.rules.researched:add(content)
+				Events.fire(EventType.UnlockEvent.new(content))
+				while #posted > 0 do
+					(table.remove(posted, 1) :: () -> ())()
+				end
+				return laid - before
+			end
+			-- Which nodes the tree shows.
+			local function shown(): string
+				local names = {}
+				for _, node in d.nodes do
+					if node.visible then
+						table.insert(names, node.node.content.name)
+					end
+				end
+				return table.concat(names, " ")
+			end
+			local ok, e = pcall(function()
+				assert.equal(unlock(Blocks.coreShard), 1, "upstream's lays it out")
+				ResearchDialog.rests = true
+				assert.equal(unlock(Blocks.conveyor), 0)
+				d:show()
+				local closed = shown()
+				d:checkNodes(d.root)
+				assert.equal(shown(), closed)
+				assert.truthy(string.find(closed, "junction", 1, true) ~= nil, closed)
+				assert.equal(unlock(Blocks.junction), 1)
+			end)
+			ResearchDialog.rests, app.post = false, post
+			if not ok then
+				error(e, 0)
+			end
+		end)
+	end,
+
 	["the game's trees are laid out as Java lays them out"] = function()
 		hosted(function()
 			local core = Core :: any

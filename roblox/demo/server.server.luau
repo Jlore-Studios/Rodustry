@@ -8,6 +8,8 @@
 --   RodustryOwners     the user ids of those whose it is, with commas between them
 --   RodustryCampaign   what it is kept as from one server to the next, any text; it isn't kept, if empty. One server at a
 --                      time can play it.
+--
+-- And RodustryMusic, for any of them, is the option music: "always" or "sometimes".
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -43,4 +45,5 @@ Server.start({
 	isAdmin = Server.admins(ServerStorage:GetAttribute("RodustryAdmins")),
 	packs = Server.packsIn(ServerStorage:FindFirstChild("RodustryPacks")),
 	store = Server.dataStore(),
+	music = said("RodustryMusic"),
 })

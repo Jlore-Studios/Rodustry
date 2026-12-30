@@ -13,7 +13,8 @@
 --   - Interface.prepare() has done what waits for the server's files: the settings, the texts and the atlas.
 --   - Vars.renderer draws into Stage's list, and the interface into Screen's. What a module draws as it starts goes into
 --     the list of the frames it draws.
---   - The sounds and the music are those of the place's SoundPack, through HostFiles. One that isn't in it is silent.
+--   - The sounds and the music are those of the place's SoundPack, through HostFiles. One that isn't in it is silent. The loading screen
+--     has music (audio/Opening).
 --   - The enemies' base parts, the planets' meshes, the maps and their pictures are loaded when something needs them, or beside the menu
 --     (lateBases, planets, Later, previews).
 --   - block_colors.png is made by upstream's packer (tools/sprites/run.sh). In a place built without it, a block's color on
@@ -24,15 +25,16 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Backdrop = require("./Backdrop")
+local Band = require("./Band")
 local Breaks = require("./Breaks")
 local Fitting = require("./Fitting")
 local HostNet = require("./host/HostNet")
 local HostPlatform = require("./host/HostPlatform")
 local Invites = require("./Invites")
 local Later = require("./Later")
+local Opening = require("./audio/Opening")
 local OwnMenu = require("./OwnMenu")
 local PlayerStats = require("./PlayerStats")
-local MenuKey = require("./MenuKey")
 local Notices = require("./Notices")
 local Place = require("./Place")
 local Screen = require("./Screen")
@@ -131,6 +133,8 @@ function Launcher.new(
 	ApplicationCore.construct(self)
 	self.stage, self.screen, self.provider, self.place, self.later = stage, screen, provider, place, later
 	self.backdrop = backdrop
+	-- Behind a menu of the place's own there is no loading screen.
+	self.opening = if backdrop == nil then Opening.new() else nil
 	self.finished, self.written = false, false
 	-- Whether all of the content is there: its init() makes the last of it.
 	self.content = false
@@ -330,9 +334,11 @@ function Launcher.setup(self: Launcher)
 	Vars.mods:load()
 	Vars.schematics = Schematics.new()
 
+	-- Upstream's come after the font. They are references of some bytes here, and the loading screen has its music from its first frames.
+	Musics.load()
+
 	Fonts.loadDefaultFont()
 
-	Musics.load()
 	Sounds.load()
 
 	assets:loadRun("contentcreate", Content, function()
@@ -380,6 +386,7 @@ function Launcher.setup(self: Launcher)
 		end
 		screen:turn(function()
 			WayOut.give()
+			Band.fit()
 			Fitting.fit()
 			self.provider:update()
 			self.place:update()
@@ -431,7 +438,7 @@ local function start(self: Launcher)
 	Vars.ui.mods.show = Notices.noMods
 	Vars.mods.getScripts = Notices.scripts
 	Notices.keepCode(Vars.ui.logic)
-	MenuKey.add()
+	Band.add()
 	WayOut.add()
 	Fitting.add()
 	OwnMenu.follow()
@@ -446,6 +453,10 @@ local function start(self: Launcher)
 	end)
 	self.finished = true
 	Events.fire(EventType.ClientLoadEvent.new())
+	if self.opening ~= nil then
+		self.opening:into(Vars.control.sound)
+		self.opening = nil
+	end
 	Log.info("Total time to load: @ms", { Time.timeSinceMillis(self.beginTime) })
 	Vars.clientLoaded = true
 	local function resize()
@@ -489,6 +500,9 @@ function Launcher.update(self: Launcher)
 				Draw.color()
 				self.loader:draw()
 			end, true)
+		end
+		if self.opening ~= nil then
+			self.opening:update(Core.graphics:getDeltaTime())
 		end
 		-- Core.assets:update(1000 / LOADING_FPS), but for the clock: the game's own stands still while a frame runs.
 		local before = os.clock()

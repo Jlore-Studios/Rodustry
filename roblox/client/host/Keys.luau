@@ -3,8 +3,8 @@
 -- The game's name (arc's KeyCode) for each of Roblox's keys, by its name in Enum.KeyCode. The keypad's digits are the same
 -- keys as the row's, as on upstream's desktop. A key that isn't here is "unknown".
 --
--- Two keys are the engine's own, whatever a game does: Escape opens Roblox's menu, and F9 its console. So Backspace also
--- goes back, where upstream has Escape, when no text is being written (HostInput).
+-- Two keys are the engine's own, whatever a game does: Escape opens Roblox's menu, and F9 its console. So Backspace and Backquote,
+-- the key under Escape, which upstream binds to nothing, go back where upstream has Escape, when no text is being written (HostInput).
 local Keys: { [string]: string } = {
 	Backspace = "backspace",
 	Tab = "tab",

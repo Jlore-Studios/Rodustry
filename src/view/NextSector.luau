@@ -4,15 +4,21 @@
 -- the rest to a hint, and who has never seen the map of the planets doesn't know that there is one.
 --
 --   NextSector.listen()       once for each game's client (OwnerCampaign.listen)
+--   NextSector.open()         has the box be there, for the owner
 --   NextSector.refresh()      what the server says of the campaign has changed
 --
 -- - The owner gets a box, when the sector they play is captured and when another opens while it is: which one is next, or what is still to be
---   researched for it, and a button that opens the map there. It stays until that or its cross was pressed, or they saw the map otherwise.
+--   researched for it, with a button that opens the map there, and one that opens the tech tree at the first of these. It stays until the
+--   map was opened or its cross was pressed.
+-- - Upstream's hint about launching says the same, so it rests while the box is there, and so does any other that would lie under it.
 -- - When all objectives of the sector where a planet begins are done and it isn't captured yet, everyone reads what is left to do.
+local Core: any = require("../core/arc/Core")
 local Events = require("../core/arc/Events")
 local EventType = require("../core/game/EventType")
 local Icon: any = require("../core/gen/Icon")
+local Objectives: any = require("../core/game/Objectives")
 local OwnedCampaign = require("../core/net/OwnedCampaign")
+local Scl = require("../core/arc/scene/ui/layout/Scl")
 local SectorPreset: any = require("../core/type/SectorPreset")
 local Styles: any = require("../core/ui/Styles")
 local Touchable = require("../core/arc/scene/event/Touchable")
@@ -20,8 +26,7 @@ local Vars: any = require("../core/Vars")
 
 local NextSector = {}
 
--- What a player reads, beside upstream's own "Sector Captured".
-NextSector.MAP = "World Map"
+-- What a player reads, beside upstream's own "Sector Captured", "Planet Map" and "Research".
 NextSector.NEXT = "Next: %s"
 NextSector.HOLD = "[accent]Objectives done![]\nHold out until wave %d to capture this sector."
 -- For how long that stays, in seconds.
@@ -29,9 +34,10 @@ NextSector.SECONDS = 8
 -- The box's name in the interface.
 NextSector.NAME = "next sector"
 
--- The box while it is there, and what it says.
+-- The box while it is there, what it says, and what is to be researched first.
 local box: any = nil
 local text = ""
+local first: any = nil
 
 -- Of these sectors the one that follows this one in the tech tree, or else the nearest.
 local function best(sectors: { any }, here: any): any?
@@ -77,18 +83,39 @@ function NextSector.find(): any?
 	return best(open, here) or best(closed, here)
 end
 
+-- What an objective asks for. Upstream's text has ??? for what isn't in reach yet, which tells a newcomer nothing.
+local function asks(objective: any): string
+	local kind = getmetatable(objective)
+	local key = if kind == Objectives.Research
+		then "requirement.research"
+		elseif kind == Objectives.Produce then "requirement.produce"
+		else nil
+	if key == nil then
+		return objective:display()
+	end
+	local content = objective.content
+	return Core.bundle:format(key, { content:emoji() .. " " .. content.localizedName })
+end
+
 local function say()
 	local sector = NextSector.find()
+	text, first = "", nil
 	if sector == nil then
-		text = ""
 		return
 	end
 	local lines = { string.format(NextSector.NEXT, sector:name()) }
 	local node = sector.preset.techNode
 	if not sector.preset:isUnlocked() and node ~= nil then
 		for _, objective in node.objectives do
-			if not objective:complete() then
-				table.insert(lines, `[lightgray]> {objective:display()}[]`)
+			if objective:complete() then
+				continue
+			end
+			local line = `[lightgray]> {asks(objective)}[]`
+			if table.find(lines, line) == nil then
+				table.insert(lines, line)
+			end
+			if first == nil and getmetatable(objective) == Objectives.Research then
+				first = objective.content
 			end
 		end
 	end
@@ -102,12 +129,57 @@ local function close()
 	end
 end
 
-local function open()
+-- What is in the box, for what there is to say.
+local function fill(c: any)
+	c:clearChildren()
+	c:margin(8)
+	c:tableCons(function(head: any)
+		head:add("@sector.curcapture"):style(Styles.outlineLabel):growX():left()
+		head:button(Icon.cancel, Styles.cleari, close):size(40):name("put away")
+	end)
+		:growX()
+		:row()
+	c:add(text):left():padBottom(6):row()
+	c:tableCons(function(buttons: any)
+		buttons:defaults():height(50)
+		-- Smaller pictures than upstream's 32, so that no text breaks and the box is no wider than there is room for beside the blocks to build.
+		buttons
+			:button("@planetmap", Icon.map, 24, function()
+				local sector = NextSector.find()
+				close()
+				Vars.ui.planet:showAt(sector)
+			end)
+			:width(152)
+			:name("planetmap")
+		if first ~= nil then
+			buttons
+				:button("@research", Icon.tree, 24, function()
+					Vars.ui.research:showAt(first)
+				end)
+				:width(136)
+				:padLeft(4)
+				:name("research")
+		end
+	end)
+end
+
+-- Whether a hint is to wait until the box is gone (HintsFragment.rests).
+local function rests(hint: any): boolean
+	if box == nil then
+		return false
+	end
+	-- A hint's text and its margins, from the left edge.
+	local wide = Scl.scl(if Vars.mobile then 282 else 412)
+	return hint:name() == "launch" or box:getChildren():first().x < wide
+end
+
+function NextSector.open()
+	say()
 	if box ~= nil then
-		say()
+		fill(box:getChildren():first())
 		return
 	end
-	say()
+	Vars.ui.hints.rests = rests
 	Vars.ui.hudGroup:fill(function(t: any)
 		box = t
 		t.name = NextSector.NAME
@@ -122,31 +194,17 @@ local function open()
 				close()
 			end
 		end)
-		t:table(Styles.black6, function(c: any)
-			c:margin(8)
-			c:add("@sector.curcapture"):style(Styles.outlineLabel):colspan(2):row()
-			c:label(function(): string
-				return text
-			end)
-				:colspan(2)
-				:left()
-				:padBottom(6)
-				:row()
-			c:button(NextSector.MAP, Icon.planet, function()
-				local sector = NextSector.find()
-				close()
-				Vars.ui.planet:showAt(sector)
-			end)
-				:size(180, 50)
-				:name("world map")
-			c:button(Icon.cancel, Styles.cleari, close):size(50):padLeft(4):name("put away")
-		end):padBottom(8)
+		t:table(Styles.black6, fill):padBottom(8)
 	end)
 end
 
 function NextSector.refresh()
 	if box ~= nil then
+		local said, asked = text, first
 		say()
+		if text ~= said or first ~= asked then
+			fill(box:getChildren():first())
+		end
 	end
 end
 
@@ -159,7 +217,7 @@ function NextSector.listen()
 	end)
 	Events.on(EventType.SectorCaptureEvent, function(e: any)
 		if OwnedCampaign.ask ~= nil and rawequal(e.sector, Vars.state:getSector()) then
-			open()
+			NextSector.open()
 		end
 	end)
 	Events.on(EventType.UnlockEvent, function(e: any)
@@ -172,7 +230,7 @@ function NextSector.listen()
 			and Vars.state:isGame()
 			and not Vars.ui.planet:isShown()
 		then
-			open()
+			NextSector.open()
 		end
 	end)
 	Events.run(EventType.Trigger.update, function()

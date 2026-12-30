@@ -5,12 +5,23 @@
 --
 -- A light shows as a round glow of its size, whatever region it has: upstream's glow, circle-shadow, is nearly all of
 -- them. A line's glow comes as three quads of circle-end: its middle, which says where it is, then its two ends.
+--
+-- The cells are as fine as they can be without the picture taking longer than one with LightMap's own cells did (cellFor): how much of the world
+-- the last picture's lights went over says how long. With a core and a unit in a wide view that is 8 units where it was 16.
 
 local Editable = require("./Editable")
 local LightMap = require("./LightMap")
 
 local Lights = {}
 Lights.__index = Lights
+
+-- The cells there may be, the finest first.
+local CELLS = { 4, 6, 8, 12, 16, 24 }
+-- What a picture with LightMap's own cells may take, counted in cells that a light goes over: a part of its cells, and of those that lights
+-- go over there. (docs/lanes/light.md has how it was measured.)
+local PLAIN, LIT = 1 / 4, 0.85
+-- Finer ones than now have to take that much less, so that the light doesn't change its look to and fro.
+local LESS = 0.8
 
 type Kept = { image: EditableImage? }
 
@@ -24,6 +35,10 @@ export type Lights = typeof(setmetatable(
 		passed: number,
 		-- How many of a line's quads are still to come.
 		ends: number,
+		-- How much of the world the last picture's lights went over, in square units, one counted for each. None yet, if nil.
+		area: number?,
+		-- How large the box was that it saw.
+		seen: number,
 	},
 	Lights
 ))
@@ -35,7 +50,27 @@ function Lights.new(every: number): Lights
 		every = every,
 		passed = every,
 		ends = 0,
+		area = nil :: number?,
+		seen = 1,
 	}, Lights)
+end
+
+-- How large the cells are for a box, where lights go over so much of the world: now is what they were.
+function Lights.cellFor(width: number, height: number, beside: number, area: number?, now: number): number
+	local plain = LightMap.cellOf(width, height)
+	if area == nil then
+		return plain
+	end
+	local cells = LightMap.across(width, beside, plain) * LightMap.across(height, beside, plain)
+	local most = cells * PLAIN + area / (plain * plain) * LIT
+	for _, cell in CELLS do
+		if cell >= plain then
+			break
+		elseif area / (cell * cell) <= (if cell < now then most * LESS else most) then
+			return cell
+		end
+	end
+	return plain
 end
 
 -- Starts a frame that sees a box of the world, and may see as far as beside outside it until the next. False if the lights
@@ -53,7 +88,13 @@ function Lights.begin(self: Lights, left: number, bottom: number, right: number,
 		return false
 	end
 	self.passed, self.ends = 0, 0
-	map:start(left, bottom, right, top, beside)
+	local width, height, area = right - left, top - bottom, self.area
+	if area ~= nil then
+		-- What comes into view as it gets larger is taken to be as full of lights.
+		area *= math.max(1, width * height / self.seen)
+	end
+	self.seen = width * height
+	map:start(left, bottom, right, top, beside, Lights.cellFor(width, height, beside, area, map.cell))
 	return true
 end
 
@@ -93,7 +134,9 @@ end
 
 -- Ends a frame's drawing, over an ambient color. The image stays as it is until finish.
 function Lights.mix(self: Lights, ambient: any)
-	self.map:write(ambient.r, ambient.g, ambient.b, ambient.a)
+	local map = self.map
+	map:write(ambient.r, ambient.g, ambient.b, ambient.a)
+	self.area = map.reached * map.cell * map.cell
 end
 
 -- Puts it into the image.

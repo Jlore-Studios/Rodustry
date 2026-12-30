@@ -53,6 +53,20 @@ local function measure(self: HostGraphics): boolean
 	return changed
 end
 
+-- How often it is asked for the free part of Roblox's top bar, in frames. That changes as Roblox shows another button there.
+local ASKS = 30
+
+-- What Roblox's own buttons leave of its top bar, from the window's left. Nil where Roblox can't tell, or has no such bar.
+local function measureBar(self: HostGraphics)
+	local all = GuiService:GetInsetArea(Enum.ScreenInsets.None)
+	local told, free = pcall(GuiService.GetInsetArea, GuiService, Enum.ScreenInsets.TopbarSafeInsets)
+	if told and free.Width > 0 and free.Height > 0 then
+		self.barFrom, self.barTo = free.Min.X - all.Min.X, free.Max.X - all.Min.X
+	else
+		self.barFrom, self.barTo = nil, nil
+	end
+end
+
 -- A cursor's image is the asset "cursor/<name>".
 function HostGraphics.new(assets: Assets.Assets): HostGraphics
 	local self: any = setmetatable(
@@ -61,6 +75,8 @@ function HostGraphics.new(assets: Assets.Assets): HostGraphics
 			width = 0,
 			height = 0,
 			insets = { 0, 0, 0, 0 },
+			barFrom = nil :: number?,
+			barTo = nil :: number?,
 			images = nil :: any,
 			frameId = 0,
 			deltaTime = 0,
@@ -73,6 +89,7 @@ function HostGraphics.new(assets: Assets.Assets): HostGraphics
 		HostGraphics
 	)
 	measure(self)
+	measureBar(self)
 	return self
 end
 
@@ -94,7 +111,11 @@ function HostGraphics.tick(self: HostGraphics, seconds: number): boolean
 		count(self, seconds)
 	end
 	self.frameId += 1
-	return measure(self)
+	local changed = measure(self)
+	if changed or self.frameId % ASKS == 0 then
+		measureBar(self)
+	end
+	return changed
 end
 
 -- A frame of the screen's, so many seconds after the last. The game's can take several (Pace), and what a player means by frames a
@@ -118,6 +139,12 @@ HostGraphics.getBackBufferHeight = HostGraphics.getHeight
 -- What Roblox's top bar and a phone's edges take, in the order left-right-top-bottom.
 function HostGraphics.getSafeInsets(self: HostGraphics): { number }
 	return self.insets
+end
+
+-- The part of Roblox's top bar that its own buttons leave free, by where it begins and ends from the window's left. Nil if
+-- there is none. What stands there can be seen and touched.
+function HostGraphics.getTopBar(self: HostGraphics): (number?, number?)
+	return self.barFrom, self.barTo
 end
 
 function HostGraphics.getFrameId(self: HostGraphics): number

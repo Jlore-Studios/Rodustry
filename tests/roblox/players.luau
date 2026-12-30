@@ -66,6 +66,7 @@ export type Player = {
 	camera: any,
 	edges: { number },
 	bars: { number },
+	free: { number }?,
 	mouse: any,
 	files: { [string]: string },
 	asked: { string },
@@ -117,6 +118,8 @@ function players.setup(): Player
 	-- What a phone's edges take of the screen, and what Roblox's own interface takes of the rest: left, top, right, bottom.
 	-- camera.ViewportSize is the screen without the first.
 	player.edges, player.bars = { 0, 0, 0, 0 }, { 0, 10, 3, 4 }
+	-- What Roblox's own buttons take of its top bar, from the left and from the right. Nil for a Roblox that doesn't tell.
+	player.free = nil
 	player.mouse = Vector2.new(0, 0)
 	local uis: any = {
 		PreferredInput = roblox.Enum.PreferredInput.KeyboardAndMouse,
@@ -152,6 +155,9 @@ function players.setup(): Player
 			local left, top, right, bottom = -bars[1], -bars[2], size.X - bars[1], size.Y - bars[2]
 			if insets == roblox.Enum.ScreenInsets.None then
 				return roblox.Rect.new(left - edges[1], top - edges[2], right + edges[3], bottom + edges[4])
+			end
+			if insets == roblox.Enum.ScreenInsets.TopbarSafeInsets and player.free ~= nil then
+				return roblox.Rect.new(player.free[1], top, right - player.free[2], 0)
 			end
 			if insets ~= roblox.Enum.ScreenInsets.CoreUISafeInsets then
 				error("players: another part of the screen")

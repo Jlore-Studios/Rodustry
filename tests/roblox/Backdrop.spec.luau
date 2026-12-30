@@ -37,7 +37,9 @@ end
 -- comes through what lies over it, from 0 to 1.
 local function behind(
 	test: (shown: clients.Shown, look: (where: string) -> (), clear: () -> number) -> (),
-	views: string?
+	views: string?,
+	music: string?,
+	own: ((player: any) -> ())?
 )
 	clients.playing(false, function(shown)
 		local me = shown.player.world.services.Players.LocalPlayer
@@ -49,7 +51,10 @@ local function behind(
 	end, function(player)
 		player.world.script(CLIENT):SetAttribute("RodustryBackdrop", "14171c")
 		player.world.services.Players.LocalPlayer:SetAttribute("RodustryLook", "large")
-		player.said = { straight = true, leaves = false, views = views }
+		player.said = { straight = true, leaves = false, views = views, music = music }
+		if own ~= nil then
+			own(player)
+		end
 	end)()
 end
 
@@ -239,6 +244,42 @@ return keep({ Core, Vars, FileSystem.current }, {
 			assert.equal(#shown.heard.playing(), 0)
 			assert.equal(player.kicked, nil)
 		end, "large,20,15,16,33.75;small,30,20,16,9")
+	end,
+
+	["it is silent unless the place says when it has music, and its settings never become the player's"] = function()
+		local by = serve()
+		for _, music in { "none", "always" } do
+			behind(
+				function(shown)
+					shown.load()
+					shown.frame(30)
+					for _, fired in by do
+						serving.fire(shown.player, fired)
+						shown.frame(1)
+					end
+					assert.equal(Vars.state:isGame(), true)
+					shown.frame(12 * 15, 1 / 15)
+					local heard = shown.heard.playing()
+					assert.equal(#heard, if music == "always" then 1 else 0)
+					for _, sound in heard do
+						assert.equal({ sound.SoundId ~= "rbxassetid://20", sound.Volume }, { true, 0.5 } :: any)
+					end
+					-- Longer than it takes until what a player changed is kept (HostApplication.KEEP_SECONDS).
+					assert.equal(shown.player.changes, {})
+				end,
+				nil,
+				if music == "always" then music else nil,
+				function(player)
+					local pack = "music/menu 20 - 70 Anuke, GPL-3.0\n"
+					player.lengths = { ["rbxassetid://20"] = 70 }
+					for i = 1, 9 do
+						pack ..= `music/game{i} {i} - 100 Anuke, GPL-3.0\n`
+						player.lengths[`rbxassetid://{i}`] = 100
+					end
+					player.world.replicated.RodustrySounds = { value = pack }
+				end
+			)
+		end
 	end,
 
 	["one that can't go on takes nobody out of the place"] = function()

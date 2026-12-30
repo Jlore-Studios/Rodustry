@@ -7,12 +7,17 @@
 -- screen, so nothing flickers as the camera moves. The lights are soft, so a picture that is stretched shows them well.
 --
 --   map:start(left, bottom, right, top)       the box to cover, in world units
---                                             (and beside: how far outside it to go on)
+--                                             (and beside: how far outside it to go on, and cell: how large the cells are, if
+--                                             not by the box)
 --   map:glow(...), map:line(...), map:quad(...)
 --   map:write(r, g, b, a)                     the picture under an ambient color, each from 0 to 1, into map.pixels
 --
 -- The picture covers map.x, map.y (its bottom left) and map.columns by map.rows cells of map.cell units, and its first
 -- row is the top one. A color is an ABGR int, as a draw list has it.
+--
+-- Most of a picture is just dark, so each row knows from where to where it is lit: the rest is copied, and nothing of it is emptied for the
+-- next picture. map.reached counts the cells that lights went over, and map.lit those between the first and the last lit one of each row, which
+-- is what a picture costs (Lights).
 local LightMap = {}
 LightMap.__index = LightMap
 
@@ -44,7 +49,15 @@ export type LightMap = typeof(setmetatable(
 		alphas: { number },
 		dark: { vector },
 		clear: { number },
+		-- The first and the last cell of each row, from row 1 and cell 0, that a light may have reached: none if the last is before the first.
+		lows: { number },
+		highs: { number },
+		reached: number,
+		lit: number,
 		pixels: buffer,
+		-- A row without light, and the color that is in it.
+		row: buffer,
+		rowColor: number,
 	},
 	LightMap
 ))
@@ -60,35 +73,85 @@ function LightMap.new(): LightMap
 		alphas = {},
 		dark = {},
 		clear = {},
+		lows = {},
+		highs = {},
+		reached = 0,
+		lit = 0,
 		pixels = buffer.create(0),
+		row = buffer.create(0),
+		rowColor = 0,
 	}, LightMap)
 end
 
-function LightMap.start(self: LightMap, left: number, bottom: number, right: number, top: number, beside: number?)
-	local width, height = right - left, top - bottom
-	local more = (beside or 0) * 2
+-- The size of the cells for a box, if nothing else says it.
+function LightMap.cellOf(width: number, height: number): number
 	local cell = CELL
 	while (width / cell) * (height / cell) > MOST_CELLS do
 		cell *= 2
 	end
-	-- What is beside the box doesn't make the cells larger: the light would change its look as the camera sets off.
+	return cell
+end
+
+-- How many cells there are across a box that is so long, with so much of it beside.
+function LightMap.across(length: number, beside: number, cell: number): number
 	-- A cell more on each side, for the stretching, and one for where the box starts within a cell.
-	local columns = math.ceil(((width + more) / cell + 3) / STEP) * STEP
-	local rows = math.ceil(((height + more) / cell + 3) / STEP) * STEP
+	return math.ceil(((length + beside * 2) / cell + 3) / STEP) * STEP
+end
+
+function LightMap.start(
+	self: LightMap,
+	left: number,
+	bottom: number,
+	right: number,
+	top: number,
+	beside: number?,
+	size: number?
+)
+	local width, height = right - left, top - bottom
+	-- What is beside the box doesn't make the cells larger: the light would change its look as the camera sets off.
+	local cell = size or LightMap.cellOf(width, height)
+	local columns = LightMap.across(width, beside or 0, cell)
+	local rows = LightMap.across(height, beside or 0, cell)
 	self.cell = cell
 	self.x = ((left + right - columns * cell) / 2 // cell) * cell
 	self.y = ((bottom + top - rows * cell) / 2 // cell) * cell
+	local lows, highs = self.lows, self.highs
 	if columns ~= self.columns or rows ~= self.rows then
 		self.columns, self.rows = columns, rows
 		local cells = columns * rows
-		self.dark, self.clear = table.create(cells, DARK), table.create(cells, 0)
-		self.colors, self.alphas = table.clone(self.dark), table.clone(self.clear)
+		self.dark, self.clear = table.create(columns, DARK), table.create(columns, 0)
+		self.colors, self.alphas = table.create(cells, DARK), table.create(cells, 0)
 		self.pixels = buffer.create(cells * 4)
+		self.row, self.rowColor = buffer.create(columns * 4), 0
+		self.lows, self.highs = table.create(rows, columns), table.create(rows, -1)
 	else
-		local cells = columns * rows
-		table.move(self.dark, 1, cells, 1, self.colors)
-		table.move(self.clear, 1, cells, 1, self.alphas)
+		local dark, clear, colors, alphas = self.dark, self.clear, self.colors, self.alphas
+		for row = 1, rows do
+			local low, high = lows[row], highs[row]
+			if high >= low then
+				local at = (row - 1) * columns + low + 1
+				table.move(dark, 1, high - low + 1, at, colors)
+				table.move(clear, 1, high - low + 1, at, alphas)
+				lows[row], highs[row] = columns, -1
+			end
+		end
 	end
+	self.reached, self.lit = 0, 0
+end
+
+-- A light goes over the cells of a row from first to last.
+local function reach(self: LightMap, row: number, first: number, last: number)
+	if last < first then
+		return
+	end
+	local lows, highs = self.lows, self.highs
+	if first < lows[row + 1] then
+		lows[row + 1] = first
+	end
+	if last > highs[row + 1] then
+		highs[row + 1] = last
+	end
+	self.reached += last - first + 1
 end
 
 -- The cells whose middles lie between two places along an axis: the first and the last.
@@ -117,23 +180,40 @@ local function round(self: LightMap, x: number, y: number, radius: number, color
 	local low, high = span(y - radius, y + radius, self.y, cell, self.rows)
 	local wide, fine = radius * radius, FINE / (radius * radius)
 	local left = self.x + 0.5 * cell - x
+	local lows, highs, reached = self.lows, self.highs, self.reached
 	for row = low, high do
 		local dy = self.y + (row + 0.5) * cell - y
 		local up = dy * dy
-		local reach = math.sqrt(math.max(wide - up, 0))
-		local first, last = span(x - reach, x + reach, self.x, cell, columns)
+		local wideHere = math.sqrt(math.max(wide - up, 0))
+		local first, last = span(x - wideHere, x + wideHere, self.x, cell, columns)
+		if last < first then
+			continue
+		end
+		if first < lows[row + 1] then
+			lows[row + 1] = first
+		end
+		if last > highs[row + 1] then
+			highs[row + 1] = last
+		end
+		reached += last - first + 1
 		local at = row * columns + first + 1
 		for column = first, last do
 			local dx = left + column * cell
 			-- At the very edge it is GLOW's last, 0.
 			local bright = a * readf32(GLOW, (dx * dx + up) * fine // 1 * 4)
-			colors[at] = own * bright + colors[at] * (1 - bright)
-			if bright > alphas[at] then
-				alphas[at] = bright
+			local before = alphas[at]
+			if before == 0 then
+				colors[at], alphas[at] = own * bright, bright
+			else
+				colors[at] = own * bright + colors[at] * (1 - bright)
+				if bright > before then
+					alphas[at] = bright
+				end
 			end
 			at += 1
 		end
 	end
+	self.reached = reached
 end
 
 -- A glow around x, y that fades to nothing at the edges of a box of width by height, turned by rotation degrees.
@@ -167,6 +247,7 @@ function LightMap.glow(
 	for row = low, high do
 		local dy = self.y + (row + 0.5) * cell - y
 		local at = row * columns + first + 1
+		reach(self, row, first, last)
 		for column = first, last do
 			local dx = self.x + (column + 0.5) * cell - x
 			local across, up = (dx * cos + dy * sin) / halfX, (dy * cos - dx * sin) / halfY
@@ -197,6 +278,7 @@ function LightMap.line(self: LightMap, x: number, y: number, x2: number, y2: num
 	for row = low, high do
 		local dy = self.y + (row + 0.5) * cell - y
 		local at = row * columns + first + 1
+		reach(self, row, first, last)
 		for column = first, last do
 			local dx = self.x + (column + 0.5) * cell - x
 			-- From the nearest place on the line.
@@ -237,6 +319,7 @@ function LightMap.quad(
 	local low, high = span(math.min(y1, y2, y3, y4), math.max(y1, y2, y3, y4), self.y, cell, self.rows)
 	for row = low, high do
 		local py = self.y + (row + 0.5) * cell
+		reach(self, row, first, last)
 		for column = first, last do
 			local px = self.x + (column + 0.5) * cell
 			local s1 = (x2 - x1) * (py - y1) - (y2 - y1) * (px - x1)
@@ -264,10 +347,30 @@ function LightMap.write(self: LightMap, red: number, green: number, blue: number
 	local dark = byte(red) + byte(green) * 256 + byte(blue) * 65536 + byte(alpha) * 16777216
 	-- As a byte, and half of one more, to round.
 	local ambient, half = vector.create(red, green, blue) * 255, vector.create(0.5, 0.5, 0.5)
-	local at = 1
+	local bare, wide = self.row, columns * 4
+	if dark ~= self.rowColor then
+		self.rowColor = dark
+		for column = 0, columns - 1 do
+			writeu32(bare, column * 4, dark)
+		end
+	end
+	local lows, highs, all = self.lows, self.highs, 0
 	for row = 0, rows - 1 do
-		local to = (rows - 1 - row) * columns * 4
-		for _ = 1, columns do
+		local start = (rows - 1 - row) * wide
+		local low, high = lows[row + 1], highs[row + 1]
+		if high < low then
+			buffer.copy(pixels, start, bare, 0, wide)
+			continue
+		end
+		if low > 0 then
+			buffer.copy(pixels, start, bare, 0, low * 4)
+		end
+		if high < columns - 1 then
+			buffer.copy(pixels, start + (high + 1) * 4, bare, 0, (columns - 1 - high) * 4)
+		end
+		all += high - low + 1
+		local at, to = row * columns + low + 1, start + low * 4
+		for _ = low, high do
 			local a = alphas[at]
 			if a == 0 then
 				writeu32(pixels, to, dark)
@@ -280,6 +383,7 @@ function LightMap.write(self: LightMap, red: number, green: number, blue: number
 			to += 4
 		end
 	end
+	self.lit = all
 end
 
 return LightMap

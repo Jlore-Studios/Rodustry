@@ -13,6 +13,7 @@ local fs = require("@lune/fs")
 local Fonts = require("../../src/core/ui/Fonts") :: any
 local GlyphLayout = require("../../src/core/arc/graphics/g2d/GlyphLayout") :: any
 local keep = require("../keep")
+local Layer = require("../../src/core/graphics/Layer")
 local MapObjectives = require("../../src/core/game/MapObjectives") :: any
 local Obj = require("../../src/core/java/Obj") :: any
 local OwnedCampaign = require("../../src/core/net/OwnedCampaign")
@@ -47,12 +48,12 @@ local function owner(at: owning.Straight, test: (shown: clients.Shown) -> ()): (
 end
 
 -- What is drawn of a marker's text, and its box on the screen, as WorldLabel.drawAt has it.
-type Drawn = { text: string, box: screens.Box, size: number }
+type Drawn = { text: string, box: screens.Box, size: number, layer: number }
 
 local function drawn(run: () -> ()): { Drawn }
 	local out: { Drawn } = {}
 	local drawAt = WorldLabelComp.drawAt
-	WorldLabelComp.drawAt = function(text, x, y, _layer, flags, fontSize, align)
+	WorldLabelComp.drawAt = function(text, x, y, layer, flags, fontSize, align)
 		local font = if bit32.btest(flags, WorldLabelComp.flagOutline) then Fonts.outline else Fonts.def
 		local layout = GlyphLayout.new()
 		font:getData():setScale(1)
@@ -70,6 +71,7 @@ local function drawn(run: () -> ()): { Drawn }
 		end
 		table.insert(out, {
 			text = text,
+			layer = layer,
 			size = 0.25 * fontSize * pixels,
 			box = {
 				left = middleX - wide / 2,
@@ -289,6 +291,54 @@ local function both(shown: clients.Shown)
 	assert.equal(over(texts[1].box, texts[2].box), false)
 end
 
+-- Frozen Forest's texts are 15 tiles beside the core and 12 below it, which isn't on every screen, and Ground Zero's turrets are 126 tiles
+-- up. The nearest marker's text stays on the screen, in the usual letters and over the dark, for as long as none is there itself.
+local function away(shown: clients.Shown)
+	shown.frame(60)
+	local x, y = Core.camera.position.x, Core.camera.position.y
+	local objective: any
+	Vars.state.rules.objectives:eachRunning(function(it: any)
+		objective = it
+	end)
+	local function now(...: any): { Drawn }
+		objective.markers = { ... }
+		shown.frame(120)
+		local out = {}
+		for _, it in drawnNext(shown) do
+			if
+				it.box.right > 0
+				and it.box.left < Core.scene:getWidth()
+				and it.box.top > 0
+				and it.box.bottom < Core.scene:getHeight()
+			then
+				table.insert(out, it)
+			end
+		end
+		return out
+	end
+	local Text = MapObjectives.TextMarker
+	for _, at in { { 15, -12 }, { 5, 126 }, { -60, 0 }, { 200, -200 } } do
+		local texts = now(Text.new("@ff.coal", x + at[1] * 8, y + at[2] * 8))
+		assert.equal(#texts, 1)
+		assert.equal(fault(texts[1]), nil)
+		assert.truthy(texts[1].layer > Layer.light, "the dark is over it")
+	end
+	local usual = now(Text.new("@ff.coal", x, y))[1].size
+	local large = now(Text.new("@gz.zone1", x, y + 126 * 8, 3))
+	assert.equal({ #large, fault(large[1]) or "" } :: { any }, { 1, "" })
+	assert.truthy(large[1].size <= usual + 0.01, "large letters are for who looks at the place")
+	-- Of two the nearer, and none of a marker that isn't there while one is.
+	local texts = now(Text.new("one", x, y + 100 * 8), Text.new("two", x, y - 90 * 8))
+	assert.equal({ #texts, texts[1].text } :: { any }, { 1, "two" })
+	texts = now(Text.new("one", x, y), Text.new("two", x, y - 90 * 8))
+	assert.equal({ #texts, texts[1].text } :: { any }, { 1, "one" })
+	-- One that a map hides stays hidden.
+	local hidden = Text.new("one", x, y - 90 * 8)
+	hidden.world = -1
+	texts = now(hidden, Text.new("two", x, y + 100 * 8))
+	assert.equal({ #texts, texts[1].text } :: { any }, { 1, "two" })
+end
+
 -- As one who lost their only sector: the planets are the place's to choose, so the map asks for none.
 local function lost(shown: clients.Shown)
 	shown.frame(30)
@@ -308,6 +358,8 @@ end
 return keep({ Core, Vars, FileSystem, OwnedCampaign, WorldLabelComp, MapObjectives }, {
 	["who begins a campaign on a server is in its first sector at once, in a small window"] = owner(WINDOW, begins),
 	["who begins a campaign on a server is in its first sector at once, on a phone"] = owner(SMALL, begins),
+	["the text of a marker that isn't on the screen is, in a small window"] = owner(WINDOW, away),
+	["the text of a marker that isn't on the screen is, on a phone"] = owner(SMALL, away),
 	["the texts of two markers don't lie on each other"] = owner(SMALL, both),
 	["the map of the planets asks an owner on a server for no planet"] = owner(WINDOW, lost),
 	["what the first sectors' markers say can be read in a small window"] = owner(WINDOW, readable),

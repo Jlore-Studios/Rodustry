@@ -71,6 +71,7 @@ local Effect = require(core:WaitForChild("entities"):WaitForChild("Effect")) :: 
 local NameStyles =
 	require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("net"):WaitForChild("NameStyles")) :: any
 local Skins = require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("net"):WaitForChild("Skins")) :: any
+local LightRenderer = require(core:WaitForChild("graphics"):WaitForChild("LightRenderer")) :: any
 local PlayerListFragment =
 	require(core:WaitForChild("ui"):WaitForChild("fragments"):WaitForChild("PlayerListFragment")) :: any
 local Planet = require(core:WaitForChild("type"):WaitForChild("Planet")) :: any
@@ -78,11 +79,13 @@ local Logic = require(core:WaitForChild("core"):WaitForChild("Logic")) :: any
 local NetClient = require(core:WaitForChild("core"):WaitForChild("NetClient")) :: any
 local LoadRenderer = require(core:WaitForChild("graphics"):WaitForChild("LoadRenderer")) :: any
 local OverlayRenderer = require(core:WaitForChild("graphics"):WaitForChild("OverlayRenderer")) :: any
+local ResearchDialog = require(core:WaitForChild("ui"):WaitForChild("dialogs"):WaitForChild("ResearchDialog")) :: any
 local SettingsMenuDialog =
 	require(core:WaitForChild("ui"):WaitForChild("dialogs"):WaitForChild("SettingsMenuDialog")) :: any
 local Renderer = require(core:WaitForChild("core"):WaitForChild("Renderer")) :: any
 local Rules = require(core:WaitForChild("game"):WaitForChild("Rules")) :: any
 local Schematics = require(core:WaitForChild("game"):WaitForChild("Schematics")) :: any
+local SoundControl = require(core:WaitForChild("audio"):WaitForChild("SoundControl")) :: any
 local Teams = require(core:WaitForChild("game"):WaitForChild("Teams")) :: any
 local UI = require(core:WaitForChild("core"):WaitForChild("UI")) :: any
 local Vars = require(core:WaitForChild("Vars")) :: any
@@ -166,8 +169,8 @@ local own = HostFiles.new(kept, sounds:files(files.resource, files.has))
 local app = HostApplication.new(playerGui, stage.assets, own)
 -- What is drawn into buffers is there to read, as for a schematic's preview.
 app.graphics.images = stage.images
--- A place can keep the schematics alone.
-if saving or listed ~= nil then
+-- A place can keep the schematics alone. A backdrop's settings, silence among them, aren't the player's.
+if (saving or listed ~= nil) and not behind then
 	app.keep = Kept.keep
 end
 if not saving and not keepsNone then
@@ -211,6 +214,8 @@ Teams.COUNT = 25
 UnitSteps.RANKS = 30
 -- A world is there before all of its floor and of its small map are, and the game before the planets.
 FloorRenderer.dynamic, MinimapRenderer.later, Planet.later, EffectsDialog.later = true, true, true, true
+-- What is unlocked in a game that is played needs no tree of all there is until somebody looks at it.
+ResearchDialog.rests = true
 -- Its darkness and its fog, where a large part of them changes at once, come in as many frames as they need.
 Spreading.install(function(): number
 	return app.graphics:getFrameId()
@@ -219,6 +224,8 @@ end)
 FloorRenderer.jumps, WorldView.jumps = true, true
 -- Fewer take longer, and no value took more of the long frames away.
 WorldView.comes = 400
+-- A schematic of 300 blocks has 800 at once with the effects of being built, and a blast is not as many.
+WorldView.bursts = 200
 -- A crowd that is too large for it has each unit as one sprite, and a little off (src/view/Rough).
 Wholes.on = true
 -- Units that nothing announced, in a view that stands still.
@@ -295,13 +302,18 @@ end, {
 })
 provider = HostNet.new(link :: any)
 if sheet ~= nil then
-	local picture = Backdrop.new(Players.LocalPlayer, link:said().views, sheet)
+	local picture = Backdrop.new(Players.LocalPlayer, link:said().views, sheet, link:said().music)
 	picture:prepare()
 	app.over = function()
 		picture:over()
 	end
 	backdrop = picture
 end
+-- In ticks: a track a second after the one of the menu is gone, and 20 seconds between two. At half of upstream's loudness they are as loud as
+-- the menu's track, and a shot is heard over them.
+SoundControl.always = if link:said().music == "always"
+	then { begins = 60, pause = 20 * 60, patience = 20 * 60, level = 0.5 }
+	else nil
 local styles = NameStyles.read(link:said().nameStyles or "")
 stage.nameStyles = styles
 local skins = link:said().skins
@@ -312,6 +324,7 @@ end
 for _, name in link:said().bannedBlocks or {} do
 	Rules.nowhere[name] = true
 end
+LightRenderer.least = link:said().leastLight or 0
 PlayerListFragment.nameOf = function(user: any): (() -> string)?
 	return if stage.appearances ~= nil then stage.appearances:named(user) else nil
 end
