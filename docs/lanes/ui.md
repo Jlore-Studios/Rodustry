@@ -202,7 +202,7 @@ See [LANES.md](../LANES.md).
 - Slice 15, `lane/ui-16-input` (on slice 14): Roblox as the game's host, in `client/host`, and the demo place's interface.
   - `HostApplication` is `Core.app`: a frame at a time, in `SdlApplication`'s order. A player with only fingers is Android to
     the game. `HostGraphics` and `HostInput` are `Core.graphics` and `Core.input`. Roblox's events wait for the next frame.
-  - **Escape** is Roblox's own key, so Backspace sends the game `escape` when no text is being written.
+  - **Escape** is Roblox's own key, so Backspace and Backquote, the key under Escape, send the game `escape` when no text is being written.
   - **Typing:** Roblox tells a game which keys go down, not what they write. `Typing` has a TextBox nobody sees, with
     Roblox's focus while a field of the game has the keyboard, and passes on what appears in it. On a phone `TextPrompt`
     asks instead, as Android's dialog does upstream.

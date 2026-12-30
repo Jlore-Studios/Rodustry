@@ -116,6 +116,14 @@ What one time of each costs in a container, in ms, interpreted (`interface.txt`)
    buttons get smaller, in more columns. A place has entries of its own in it (`PausedDialog.own`, `roblox/shared/Entries`), and hears `pressed`.
    `tests/roblox/Entries.spec` has the menu in seven windows with 0, 1, 4 and 12 of them, and each step from the option to the event.
 
+8. `lane/hud-08-top`: the top of the screen is one band (`roblox/client/Band`), in the part of Roblox's top bar that its own buttons leave free
+   (`HostGraphics.getTopBar`, by `GetInsetArea(TopbarSafeInsets)`). It has the menu's button and the core's items at a computer, and upstream's
+   five buttons on a phone. The box with the waves hangs from it, and the small map goes up beside it. The items have two rows, as high
+   as Roblox's bar, or three where the window is narrow, and all under the band goes down for that (`CoreItemsDisplay.across`). Without what
+   Roblox says is free, or without room, everything is where it was. Backquote opens the menu as Backspace does, and the button has what is
+   on that key on the player's keyboard. While Roblox's own menu is open the game takes no key, and a text field gives up the focus.
+   `tests/roblox/Band.spec` has it in five windows, and as Roblox takes its bar and gives it back.
+
 ## Tried, and left out
 
 - Polling a pane 30 times a second for 1.25 seconds after each change, for the steps: right too, but each kill then has the waves' pane drawn
