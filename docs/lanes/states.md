@@ -22,7 +22,7 @@ sees the map of the planets). Pictures and sounds that are in `build/` for the d
 1. Open it in Studio and press Play. It begins by itself. Keep the window as large as it is and in front, and the mouse off it: a real one
    takes the pointer from the benchmark, and a window behind others gets fewer frames.
 2. It says what it plays in the output, and in the attribute `Now` of `ReplicatedStorage.RodustryStates` on the client: `done` in the end. Five
-   rounds of all states take some seven minutes, and twelve with a flag.
+   rounds of all states and the four that burn take some twenty minutes, so say which you want in `StatesOnly`: `empty small planets` takes six.
 3. The result is in the output, in a box on the screen to copy from, and in the StringValue `Result` in that folder. Save it as a text file. A
    whole log with it does as well: the lines that begin with `STATES` are what counts, a JSON text each.
 
@@ -32,9 +32,11 @@ another run:
 | Attribute | |
 |---|---|
 | `StatesRun` | any number but 0 begins a run |
-| `StatesOnly` | which states, with spaces between: `menu small flying planets research`. All, if empty |
+| `StatesOnly` | which states, with spaces between: `empty menu entering small flying planets research base fight sector`. All, if empty |
 | `StatesRounds` | 5: how many rounds, of each side with a flag. Fewer than 4 can tell nothing |
 | `StatesSeconds` | 4: how long a state is timed. Opening and closing have 1 |
+| `StatesCosts` | 4: how many more rounds say what a frame costs, of each side with a flag. 0 for none |
+| `StatesBurn` | 20: how many ms are burned in each frame of those |
 | `StatesFlag` | what the rounds switch, `core/graphics/FloorRenderer.jumps=false`: a module of `src`, or of the client as `client/Pace.BUDGET=0.008`, a field of it, and `true`, `false`, `nil` or a number |
 | `StatesLabel` | which build it is, for the reader |
 
@@ -42,8 +44,23 @@ another run:
 works for a field that the game reads as it goes, and not for one that it looks at once as it starts. Two places are for the rest: play
 them one right after the other, and once more in the other order if it is close.
 
+**The states**, in their order. Those from `base` on need the server to set the scene (`Scenes.luau`). What `base` and `fight` put there is taken away again. For `sector` the first one is captured, in round 0, and
+stays so.
+
+| | |
+|---|---|
+| `empty` | the place without the game: its client, and what shows before it, are switched off until then. It is played once, before all else, so a second run in the same place has the first one's numbers |
+| `menu` | the main menu |
+| `entering` | from the press that joins until four seconds after the world is there |
+| `small`, `flying` | the campaign's first sector, at rest and flown over |
+| `planets`, `research` | opened, left alone, dragged, zoomed and closed |
+| `base` | 2,000 buildings around the core, at rest and flown over |
+| `fight` | 300 units, 100 of them the player's. Nobody dies, so it is the same fight all the time |
+| `sector` | from the owner's word until four seconds after the next sector is there, and back without a clock |
+
 A place of your own can have it too: put `States`, `Results` and `bench/pulse.luau` into `ReplicatedStorage.RodustryStates`, `Run.client.luau` into
-StarterPlayerScripts, and set the attributes. It enters the world from the main menu, so it needs one.
+StarterPlayerScripts, and set the attributes. It enters the world from the main menu, so it needs one. The three states that need the server need what `Place.server.luau` does with `Scenes.luau` as well,
+which nobody should be able to ask of a server that others play on. Without them, leave those out in `StatesOnly`.
 
 ### Its numbers
 
@@ -55,6 +72,8 @@ StarterPlayerScripts, and set the attributes. It enters the world from the main 
 | `script`, `script99` | what our script took of a frame: the client's step, and taking in what the network brought. The mean, and 99 in 100. What runs in threads of its own beside it (files, pictures that load) isn't in it |
 | `cpu`, `gpu` | Roblox's own: `Stats.RenderCPUFrameTime` and `RenderGPUFrameTime` |
 | `pulse` | a fixed piece of Luau work (`bench/pulse.luau`), done right before and after the state in 16 frames that aren't timed |
+| `cost (burn 20)` | what a frame costs, whatever the screen shows: see below |
+| `over empty` | that, less what a frame of the empty place cost |
 | `draws`, `guis`, `instances` | `Stats.SceneDrawcallCount`, `UI2DDrawcallCount`, `InstanceCount`: they don't go by the computer's speed |
 
 - `16.7 (16.6 to 17.1)` is the middle of the rounds, and between what the middle half of them is: the spread.
@@ -64,6 +83,22 @@ StarterPlayerScripts, and set the attributes. It enters the world from the main 
   no middle.
 - `opens` and `closes` are the second from the call on, with the dialog's fading. `turned` and `moved` drag it there and back twice, `zoomed` is six turns of
   the wheel out and six in. The flight is a circle around the world's middle at 24 tiles a second.
+
+- A second list has each frame over 25 ms, the twelve longest of a round: how many seconds after the state began, how long it was, and in brackets the script's part.
+  What is long with little of ours in it is Roblox's, or of whatever else the computer does. That is what to read of `entering` and `sector`, whose frames have no middle.
+
+### What a frame costs
+
+At 60 frames a second a frame that needs 6 ms and one that needs 15 look alike: both wait for the screen. So after the rounds that are timed there are four in which each frame does nothing useful for
+20 ms besides, for three seconds. Now none is done in time, and nothing waits. The middle frame's length less those 20 is what a frame costs, with Roblox's part and whatever else runs
+on that thread. The coordinator found this in Studio, where burns from 14 to 25 ms gave the same within 1 ms: an empty place cost 10.0 ms there, and the first sector at rest 15.6, so 5.6 are ours.
+
+- **Compare `over empty`**, not `cost`, between two computers, or Studio and the app: Studio's own part is in both.
+- What the screen waits for has to be over by then. On one with 60 pictures a second that Roblox does wait for, `cost` comes in steps (13.3 and 30 with 20 burned). A look at two burns shows that: `StatesBurn` 20 and
+  26 have to say the same.
+- A client that is that late takes itself for slow, as it should: under 30 frames a second it leaves out small effects, and draws the world less often (`Detail`, `Slow`). So a state that costs much
+  costs less here than it would without that. `StatesBurn` 14 leaves most of them above it. It is also why these rounds are apart: nothing of them is in the other numbers.
+- What happens once (a dialog that opens, a world being entered) has no cost.
 
 ### Better, worse, can't tell
 
@@ -172,4 +207,4 @@ be played. With `PACE=2` the game's frames go over several of the screen's, as i
 
 ## Next
 
-More states in the Roblox part: a base, a fight, night and rain, the other dialogs, and the change between two sectors. They need the server to set the scene.
+More states in the Roblox part: night and rain, the other dialogs, and a world that somebody only watches.

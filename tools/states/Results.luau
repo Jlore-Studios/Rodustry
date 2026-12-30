@@ -28,12 +28,23 @@ Results.COLUMNS = {
 local PULSE = 9
 -- What two results are held to each other by. The frames a second are the frame's time again, and the worst frame of a few seconds is
 -- chance.
-Results.COMPARED = { "frame", "p99", "script", "script99", "cpu", "gpu" }
+Results.COMPARED = { "frame", "p99", "script", "script99", "cpu", "gpu", "cost" }
+-- A frame that is longer than that is late, in ms, and so many of a round's are kept, the longest.
+Results.LATE, Results.KEPT = 25, 12
 -- A difference counts if chance alone would have it in fewer than so many of a hundred pairs of runs, and if it is no smaller than this share.
 Results.CHANCE = 0.03
 Results.LEAST = 0.03
 
-export type Row = { state: string, variant: string, first: { number }?, rounds: { { number } } }
+export type Row = {
+	state: string,
+	variant: string,
+	first: { number }?,
+	rounds: { { number } },
+	-- What a frame cost beside what was burned in it, and the pulse, both in ms: one of each round that burned. None for what happens once.
+	costs: { { number } }?,
+	-- The frames that were late, of every round: which round, when in it, in seconds, how long, and the script's part, both in ms.
+	slow: { { number } }?,
+}
 export type Result = {
 	-- What was run and where: texts and numbers for a reader.
 	about: { [string]: any },
@@ -116,7 +127,11 @@ function Results.chance(a: { number }, b: { number }): number
 	return far / total
 end
 
-local function indexOf(name: string): number
+-- Nil for what a frame costs, which has rounds of its own.
+local function indexOf(name: string): number?
+	if name == "cost" then
+		return nil
+	end
 	for i, column in Results.COLUMNS do
 		if column.name == name then
 			return i
@@ -126,8 +141,14 @@ local function indexOf(name: string): number
 end
 
 -- A column's numbers, one of each round, and those in pulses.
-local function numbers(row: Row, column: number): ({ number }, { number })
+local function numbers(row: Row, column: number?): ({ number }, { number })
 	local plain, pulses = {}, {}
+	if column == nil then
+		for i, one in row.costs or {} :: { { number } } do
+			plain[i], pulses[i] = one[1], if one[2] > 0 then one[1] / one[2] else 0
+		end
+		return plain, pulses
+	end
 	for i, round in row.rounds do
 		plain[i] = round[column]
 		pulses[i] = if round[PULSE] > 0 then round[column] / round[PULSE] else 0
@@ -155,6 +176,9 @@ function Results.compare(a: { Row }, b: { Row }): { Verdict }
 				local column = indexOf(name)
 				local plainA, pulsesA = numbers(before, column)
 				local plainB, pulsesB = numbers(after, column)
+				if #plainA == 0 or #plainB == 0 then
+					continue
+				end
 				local more, sign = verdict(plainA, plainB)
 				local morePulses, signPulses = verdict(pulsesA, pulsesB)
 				table.insert(
@@ -196,6 +220,40 @@ local function grid(out: { string }, head: { string }, lines: { { string } })
 		table.insert(out, `| {table.concat(line, " | ")} |`)
 	end
 	table.insert(out, "")
+end
+
+-- What a frame of the place without the game cost, if that was played.
+local function emptyOf(rows: { Row }): number?
+	for _, row in rows do
+		if row.state == "empty" and row.costs ~= nil and #row.costs > 0 then
+			return (Results.spread((numbers(row))))
+		end
+	end
+	return nil
+end
+
+-- The late frames of a round, the longest of them, in the order they came.
+function Results.late(slow: { { number } }, round: number, frames: { number }, scripts: { number })
+	local own: { { number } }, when = {}, 0
+	for i, ms in frames do
+		if ms > Results.LATE then
+			table.insert(
+				own,
+				{ round, math.round(when) / 1000, math.round(ms * 10) / 10, math.round(scripts[i] * 10) / 10 }
+			)
+		end
+		when += ms
+	end
+	table.sort(own, function(a, b): boolean
+		return if a[3] ~= b[3] then a[3] > b[3] else a[2] < b[2]
+	end)
+	for i = #own, Results.KEPT + 1, -1 do
+		own[i] = nil
+	end
+	table.sort(own, function(a, b): boolean
+		return a[2] < b[2]
+	end)
+	table.move(own, 1, #own, #slow + 1, slow)
 end
 
 local function percent(share: number): string
@@ -264,6 +322,7 @@ function Results.text(result: Result, encode: (value: any) -> string): string
 	end
 	local head, lines = { "state" }, {}
 	local pulseHead, pulseLines = { "state, in pulses" }, {}
+	local empty = emptyOf(result.rows)
 	for _, row in result.rows do
 		if #row.rounds == 0 then
 			continue
@@ -276,6 +335,17 @@ function Results.text(result: Result, encode: (value: any) -> string): string
 				table.insert(pulseLine, shown(pulses, 2))
 			end
 		end
+		local costs, costsPulses = numbers(row)
+		table.insert(line, if #costs > 0 then shown(costs, 1) else "")
+		table.insert(pulseLine, if #costs > 0 then shown(costsPulses, 1) else "")
+		table.insert(
+			line,
+			if #costs > 0
+					and empty ~= nil
+					and row.state ~= "empty"
+				then string.format("%.1f", (Results.spread(costs)) - empty)
+				else ""
+		)
 		-- The first time in this game that it was seen, which has the longest frames and is in no middle.
 		table.insert(line, if row.first ~= nil then string.format("%.0f", row.first[4]) else "")
 		table.insert(lines, line)
@@ -287,9 +357,29 @@ function Results.text(result: Result, encode: (value: any) -> string): string
 			table.insert(pulseHead, column.name)
 		end
 	end
+	table.insert(head, `cost (burn {result.about.burn or 20})`)
+	table.insert(head, "over empty")
+	table.insert(pulseHead, "cost")
 	table.insert(head, "worst, first time")
 	grid(out, head, lines)
 	grid(out, pulseHead, pulseLines)
+	local lates: { { string } } = {}
+	for _, row in result.rows do
+		local rounds: { [number]: { string } }, last = {}, 0
+		for _, one in row.slow or {} :: { { number } } do
+			rounds[one[1]] = rounds[one[1]] or {}
+			table.insert(rounds[one[1]], string.format("%.2f s: %.0f (%.0f)", one[2], one[3], one[4]))
+			last = math.max(last, one[1])
+		end
+		for round = 0, last do
+			if rounds[round] ~= nil then
+				table.insert(lates, { named(row), tostring(round), table.concat(rounds[round], ", ") })
+			end
+		end
+	end
+	if #lates > 0 then
+		grid(out, { "state", "round", `frames over {Results.LATE} ms: when, how long (our script)` }, lates)
+	end
 	local a, b = Results.sides(result)
 	if a ~= nil and b ~= nil then
 		table.insert(out, "b after a:")
