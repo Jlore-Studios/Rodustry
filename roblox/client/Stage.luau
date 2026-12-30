@@ -372,6 +372,7 @@ local function draw(self: Stage, renderer: any)
 	end
 	self.list.pictures.wholes = wholes
 	self.list.bursts = if self.view ~= nil then self.view.bursts else nil
+	self.list.spills = if self.view ~= nil then self.view.spills else nil
 	self.list.lasers = self.list.lasers or Lasers.new()
 	self.list.filed = Stage.FILES
 	-- What changes as it is drawn changes by what went by since it was.
@@ -572,6 +573,7 @@ function Stage.game(self: Stage)
 		self.stands, self.behind = false, 0
 		self.x, self.y = camera.position.x, camera.position.y
 		list.board, list.pictures, list.bursts, list.lasers, list.filed = nil, nil, nil, nil, false
+		list.spills = nil
 		renderer:update()
 	else
 		function renderer.draw(own: any)

@@ -3414,8 +3414,16 @@ local function showHerd(
 		herd:begin(self.frame, pixels)
 	end
 	local waits
-	self.left, waits =
-		herd:show(file, list, levelsFor(self):over(Herd.TALL, file.z), left, bottom, right, top, self.left)
+	self.left, waits = herd:show(
+		file,
+		list,
+		levelsFor(self):over(if file.flat then 1 else Herd.TALL, file.z),
+		left,
+		bottom,
+		right,
+		top,
+		self.left
+	)
 	self.pending = self.pending or waits
 end
 
@@ -4465,6 +4473,28 @@ function SpriteFrame.release(self: SpriteFrame, most: number): number
 	end
 	for _, key in self.keptOrder do
 		most = self.kept[key].frame:release(most)
+	end
+	return most
+end
+
+-- Destroys at most so many of the sprites that the last frame didn't show, but leaves some for the next one. Gives how many more it could have: above 0 it is
+-- done. For a host that shows it seldom: without this they go once so many frames were shown (keep).
+function SpriteFrame.trim(self: SpriteFrame, most: number, leaves: number): number
+	local backend, waiting = self.backend, -leaves
+	for _, pool in self.order do
+		waiting += #pool.slots - pool.used
+	end
+	for _, pool in self.order do
+		local slots = pool.slots
+		while waiting > 0 and #slots > pool.used do
+			if most <= 0 then
+				return 0
+			end
+			backend:destroy((table.remove(slots) :: Slot).sprite)
+			self.made -= 1
+			most -= 1
+			waiting -= 1
+		end
 	end
 	return most
 end

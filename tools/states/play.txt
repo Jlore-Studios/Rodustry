@@ -1,0 +1,22 @@
+-- For tools/play with MODE=campaign MENU=1 OWNERS=Ana: the benchmark of the states (tools/states/States.luau) beside the client, as in Roblox, to see that
+-- it goes through all of them. Its times say nothing here.
+-- MODE=campaign MENU=1 OWNERS=Ana ROUNDS=1 sh tools/play/run.sh tools/states/play.txt
+-- PACE=2 gives the game so many ms of each of the screen's frames, as in Roblox, where one of its own goes over several.
+if env.PACE ~= nil then pace(tonumber(env.PACE)) end
+local States = load("tools/states/beside").beside(player.world)
+local run = States.start({
+	pulse = load("bench/pulse"),
+	rounds = tonumber(env.ROUNDS) or 1,
+	seconds = 1,
+	groups = if env.ONLY ~= nil then string.split(env.ONLY, ",") else nil,
+	flag = env.FLAG,
+	say = print,
+})
+local frames = 0
+while not run.done and frames < 60000 do
+	play(1)
+	frames += 1
+end
+print(`{frames} frames`)
+print(load("tools/states/Results").text(run.result, load("tools/states/beside").encode))
+for _, line in warnings() do print("WARNING " .. line) end

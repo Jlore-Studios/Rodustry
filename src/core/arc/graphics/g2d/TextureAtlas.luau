@@ -31,6 +31,7 @@ local PixmapRegion = require("./PixmapRegion")
 local Pixmaps = require("../Pixmaps")
 local Seq = require("../../struct/Seq")
 local Texture = require("../Texture")
+local Threads = require("../../util/Threads")
 local TextureRegion = require("./TextureRegion")
 
 -- Describes the region of a packed image and provides information about the original image before it was packed.
@@ -264,9 +265,11 @@ local function load(self: TextureAtlas, data: TextureAtlasData)
 		texture:setWrap(page.uWrap, page.vWrap)
 		self.textures:add(texture)
 		pageToTexture[page] = texture
+		Threads.rest()
 	end
 
 	for _, region in data.regions do
+		Threads.rest()
 		local width, height = region.width, region.height
 		local atlasRegion = AtlasRegion.new(
 			pageToTexture[region.page],

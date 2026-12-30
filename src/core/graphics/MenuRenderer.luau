@@ -25,6 +25,7 @@ local Seq = require("../arc/struct/Seq")
 local Simplex = require("../arc/util/noise/Simplex")
 local Structs = require("../arc/util/Structs")
 local Team = require("../game/Team")
+local Threads = require("../arc/util/Threads")
 local Time = require("../arc/util/Time")
 local Tmp = require("../arc/util/Tmp")
 local UnitTypes: any = require("../content/UnitTypes")
@@ -146,6 +147,7 @@ function MenuRenderer.generate(self: MenuRenderer)
 	local floord2, walld2 = selected2[1], selected2[2]
 
 	for x = 0, width - 1 do
+		Threads.rest()
 		for y = 0, height - 1 do
 			local floor = floord
 			local ore = air
@@ -254,12 +256,25 @@ function MenuRenderer.cache(self: MenuRenderer)
 	self.batch = batch
 	Core.batch = batch
 
+	-- What a host draws meanwhile is its own.
+	local count = 0
+	local function rest()
+		count += 1
+		if count % 64 == 0 then
+			Core.batch = prev
+			Threads.rest()
+			Core.batch = batch
+		end
+	end
+
 	for _, tile in world.tiles do
 		tile:floor():drawBase(tile)
+		rest()
 	end
 
 	for _, tile in world.tiles do
 		tile:overlay():drawBase(tile)
+		rest()
 	end
 
 	-- A host may bake them (DrawList): all the tiles, with what a wall draws past its own.
@@ -269,6 +284,7 @@ function MenuRenderer.cache(self: MenuRenderer)
 
 	for _, tile in world.tiles do
 		tile:block():drawBase(tile)
+		rest()
 	end
 
 	self.cacheWall = { name = "list", list = batch.cache:seal(), sheet = "menu wall", area = area, disposed = false }

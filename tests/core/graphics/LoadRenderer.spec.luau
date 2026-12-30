@@ -243,6 +243,73 @@ return keep({ Core, Vars, OS, Version }, {
 		end
 	end),
 
+	["with only the names' tail laid out the panel reads the same"] = kept(function()
+		local compared = 0
+		for n, case in vectors.cases do
+			-- Eight screens say it.
+			if not case.tech or compared == 8 then
+				continue
+			end
+			local where = `case {n - 1}`
+			-- All that is drawn, how high up the lowest corner of each letter is, and the top of the first panel, which has the names.
+			local function letters(tail: boolean): ({ string }, { [string]: number }, number)
+				local list = setup(case)
+				-- More than any screen has room for.
+				for i = 1, 400 do
+					Core.assets:addAsset(`sounds/name{i}.ogg`, Sound, {})
+				end
+				local loader = LoadRenderer.new()
+				loader.lastFrameTime = Time.millis() - case.span * 1000
+				LoadRenderer.tail = tail
+				list:begin()
+				local ok, why = pcall(loader.draw, loader)
+				LoadRenderer.tail = false
+				assert.truthy(ok, why)
+				list:finish()
+				local out, low, top, masks = {}, {}, -math.huge, 0
+				for _, event in events(list) do
+					local command: any = if event[1] == "draw" then drawn.command(list, event[2]) else event
+					if command[1] == "stencil" then
+						masks += 1
+					elseif masks == 1 and command[1] == "q" then
+						top = math.max(top, command[7], command[12], command[17], command[22])
+					end
+					-- A thousandth of a pixel is what the two sums' rounding differs by.
+					for i, value in command do
+						command[i] = if type(value) == "number" then math.round(value * 100) / 100 else value
+					end
+					local text = frames.show(command)
+					table.insert(out, text)
+					if command[1] == "q" then
+						low[text] = math.min(command[7], command[12], command[17], command[22])
+					end
+				end
+				loader:dispose()
+				return out, low, top
+			end
+			local all, low, top = letters(false)
+			local some = letters(true)
+			if #some == #all then
+				-- A phone held upright has no room for the panel.
+				assert.equal(some, all, where)
+				continue
+			end
+			assert.truthy(#all - #some > 4000, `{where}: {#some} of {#all}`)
+			-- What isn't there any more is above the panel, and the rest is the same, in its order.
+			local next_ = 1
+			for _, text in all do
+				if text == some[next_] then
+					next_ += 1
+				else
+					assert.truthy((low[text] or 0) >= top, `{where}: {text}, and not {some[next_]}`)
+				end
+			end
+			assert.equal(next_, #some + 1, where)
+			compared += 1
+		end
+		assert.truthy(compared > 5, `{compared} have the panel`)
+	end),
+
 	["the square matrix as stripes covers what its squares do, and nothing else is another"] = kept(function()
 		-- How far within a quad a point is, less than 0 if it is outside.
 		local function within(quad: { number }, x: number, y: number): number
