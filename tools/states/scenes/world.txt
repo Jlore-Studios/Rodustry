@@ -98,8 +98,14 @@ Vars.content:getByName(module("ctype/ContentType").weather, "rain"):create(1, 10
 ]])
 play(240)
 state("rain", 120)
+-- A client keeps its own weather to its end.
+local GONE = 'module("gen/Groups").weather:each(function(one) one:remove() end)'
+server(GONE)
+play(30)
+module("gen/Groups").weather:each(function(one) one:remove() end)
+play(30)
+assert(module("gen/Groups").weather:size() == 0)
 server([[
-module("gen/Groups").weather:clear()
 local rules = Vars.state.rules
 rules.fog, rules.staticFog = true, true
 Call.setRules(rules)

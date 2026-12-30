@@ -80,15 +80,79 @@ had another window or device.
 Tried under Lune on a busy container, five rounds a side: with a flag that changes nothing all 12 comparisons of two states said `can't tell`, though middles were
 up to 25% apart. With `view/Panes.KEEPS=false`, an interface that keeps nothing, the script of a small world was `worse`, 3.08 ms to 3.64, 18% in ms and in pulses.
 
-## In Lune
+## In Lune: counts, the same on every machine
 
-`MODE=campaign MENU=1 OWNERS=Ana ONLY=small,planets sh tools/play/run.sh tools/states/play.txt` plays the same states beside the client under Lune, to see that they can
+```sh
+. tools/env.sh
+sh tools/fetch-upstream.sh && sh tools/sprites/run.sh     # once
+lune run tools/states                                     # the table, and what got worse than tools/states/kept.json: then it fails
+lune run tools/states dialogs world                       # these scenes alone
+lune run tools/states functions=flying                    # and which functions a state calls the most, on average a frame
+lune run tools/states keep                                # the same, and writes the kept file anew, or the lines of the scenes that it names
+FOLDER=build/before/ lune run tools/states                # the client of another checkout (tools/before.sh)
+```
+
+All of it takes some three minutes: nine scenes (`tools/states/scenes`, in `tools/play`'s language), two at a time, each a server and a client of its own. The client is
+the whole game with its entry script. Its clock stands, so nothing in it goes by how fast the computer is, and one tick is one frame. `JOBS=1` plays one
+scene at a time, on a computer with little memory.
+
+**No clock is in these numbers, so they don't say how long a frame takes.** They say what a change made more or less of. For what that is worth in
+milliseconds there is the part above, and `tools/frame`.
+
+The scenes are `world` (loading, the menu, joining, a small world, that world behind a menu, flying, zooming, building, night, rain, fog), `planets` (and research), `dialogs`,
+`base`, `factory` (3,000 buildings that work), `sectors`, `watching`, `crowd100`, `crowd300` and `crowd600`.
+
+Each number is a frame's, on average over the state. `loading`, `joining` and `from one sector to the next` happen once, however many frames they are spread over, so theirs are
+of all of it together, but for `sprites` and `interface`, which are always what stands in a frame.
+
+| Count | What it is | May grow by |
+|---|---|---|
+| `calls` | calls of the functions of `src`'s modules. Not Luau's own, nor a module's local functions: work that is moved from one into the other changes it without being less | 5% |
+| `calls, most` | the frame that has the most of them: a hitch. The clock stands, so what takes a break by the clock (`Breaks`, `Pace`) has none here, and all of it is one frame's | 15% |
+| `sprites` | sprites of the world that stand on the screen, moved or not. Roblox pays for each | 3% |
+| `interface` | the same for the interface, with the letters | 3% |
+| `created`, `destroyed` | instances | 10% |
+| `moved`, `resized`, `recolored`, `re-imaged`, `shown` | properties set, by what they are, and parts moved with `BulkMoveTo`. A color and its transparency are two. `shown` is `Visible` and `Enabled` | 5%, `shown` 10% |
+| `guis laid out` | ScreenGuis of which any object was moved, sized, shown, added or given another text. Roblox then works out the place of all that is in it | 10% |
+| `objects laid out` | how many objects those have | 10% |
+| `images written` | writes to EditableImages: the minimap, lights, fog, the planets' air | 10% |
+| `tiles lit` | tiles of a planet's mesh that got another color | 5% |
+| `bytes` | what the server sent, as the test's server packs it. Not Roblox's own bytes | 10% |
+
+Small numbers may change by a little more: `least` in `tools/states/Counts.luau`, one instance, three moved, 50 calls.
+
+- `opens` and `closes` are the 60 frames from the call on, `stands` 60 frames later, `the pointer over` it with the mouse moving, `scrolled` with the wheel. The planets and research are
+  `dragged` and `zoomed` instead.
+- What it doesn't count: what `TextBox` and `TextButton` are told, which the specs' own objects stand in for, and what a pointer's hover does by itself in Roblox.
+
+**If the check fails**, the line says which state and which count: `WORSE  flying: moved, 18.7 to 45.2 (+142%)`. If that is a mistake, `functions=` helps to find it. If it is meant, run
+`keep`, commit the file with the change, and say why in the pull request. A change that makes a count smaller keeps the file too, or the gain can go again unseen.
+
+**How exact it is.** Two runs of all 71 states gave the same numbers to the last digit but for three: the calls of `loading`, 0.15% apart, and the calls and colors of
+`600 units fight`, 0.02% apart at most. With `view/Panes.KEEPS=false`, an interface that keeps nothing, `watching` and `a base of 560` had 16% more calls, and `watching` laid out four times
+as many objects: both failed.
+
+### What the first table says
+
+Where a frame at rest does more than one would think. Each of these is in one state that stands, so nothing in it has to change:
+
+- **The map of the planets, open and left alone**, has 94,000 calls a frame where a small world has 4,300. It tells 2,500 colors, and its ScreenGui of some 1,800 objects is laid out in
+  every frame. What is called most is `Vec3.set`, and `Eye.project`, 9,400 times: everything in it is projected anew.
+- **A tower defense base of 560 at rest** recolors 405 objects of the interface a frame: 101 letters get another color, in four properties each.
+- **A world behind a menu** still has 62% of the calls that the same world has without one.
+- **Rain** has three times the calls of the same world without it.
+- **Loading's longest stretch without a break by the clock** is the previews of the maps in the menu: 12 million calls. There they have breaks (`Breaks`), and take their time.
+- **Schematics, open and left alone**, lays out a ScreenGui in every twentieth frame.
+
+## For CI
+
+A job of its own, after the steps for the toolchain, `upstream/` and the sprites that the job `test` has: `lune run tools/states`. It takes some three minutes, and needs no JDK beyond the
+sprites' packing. The specs `tools/States`, `tools/StatesCounts`, `roblox/States` and `roblox/StatesPlace` run with all others, and hold the kept file's form, not its numbers.
+`lune run tools/states/place` only builds.
+
+`MODE=campaign MENU=1 OWNERS=Ana ONLY=small,planets sh tools/play/run.sh tools/states/play.txt` plays the states of the Roblox part under Lune, to see that they can
 be played. With `PACE=2` the game's frames go over several of the screen's, as in Roblox. Its times say nothing.
-
-**For CI:** `lune run tools/states/place` (after the sprites' and files' steps, or without them: it only builds), and the specs `tools/States`, `roblox/States` and
-`roblox/StatesPlace`, which run with all others.
 
 ## Next
 
-1. The counts in Lune, for all states, with a kept file (`tools/states`, a slice of its own): what a frame has the script do and tells Roblox.
-2. More states here: a base, a fight, night and rain, the other dialogs, and the change between two sectors. They need the server to set the scene.
+More states in the Roblox part: a base, a fight, night and rain, the other dialogs, and the change between two sectors. They need the server to set the scene.
