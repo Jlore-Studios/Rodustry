@@ -76,6 +76,31 @@ before) and `units600` every 395 ms (625 before). The world on joining is 4.5 KB
    away without its id would leave it there for good if a snapshot from before came after it. Add to `APART` only what has nothing to do with units, or
    goes by a unit's id and has it remembered as gone.
 
+3. `lane/fast-wire-03-server`: what a server does for its snapshots (`tools/wire/server`, which says it by part and by count). Snapshots are in one
+   tick of twelve, which takes 5 to 10 ms more than the others in a crowd.
+
+   - A snapshot is one packet up to where it is taken apart (`NetServer.entitySnapshotSize`). Each of upstream's packets of 800 bytes went to each player,
+     only to be put together again: 730 calls of `Connection.send` a snapshot with 16 players, now 148.
+   - With fog each team gets a snapshot of its own. A unit that several see is now written once, and compared once with what they had
+     (`Provider.reuses`). Only within one `sync`, and only once `isSyncHidden` has let it through for that team.
+   - A unit that is far from everybody's view isn't written (`Provider.isUnseen`). No client was sent it anyway. It goes twice when it is new, with every
+     fifth snapshot, and to whoever has just come or looks there. If a client hasn't said what it sees, all are written.
+   - `Steady` and `UnitDelta` say `--!native` (93 and 99 KB): 40 and 25 in 100 less of their time.
+   - A view that jumped just when `beginSteady` looked at it anyway, one time in five, wasn't seen as a jump: what was there could come a second late. Fixed.
+
+   Compiled as a server, 20 snapshots a run, three runs each way in turns, the middle one and all, ms for each snapshot in `NetServer.sync`:
+
+   | | before | after |
+   |---|---|---|
+   | 300 units fighting, 1 player | 6.2 (5.1 to 6.5) | 4.9 (4.1 to 5.8), within the spread |
+   | the same, 8 players | 6.9 (6.5 to 7.5) | 5.7 (5.7 to 6.0) |
+   | the same, 16 players | 9.3 (9.1 to 10.6) | 7.6 (6.7 to 8.5) |
+   | Hex PvP with fog, 8 teams | 5.7 (5.5 to 6.5) | 3.8 (3.3 to 3.9) |
+   | the same, units written | 381 | 107 |
+
+   What clients are sent is the same to the byte in each scene, and so are the hashes. Spread over the twelve ticks it is 0.1 to 0.2 ms of each, so
+   of a crowd's 16 to 18 ms on a server nearly all is the game itself. In `tools/place` (1, 8 and 16 players) `sync` is 0.1 ms of a tick, before and after: units are capped there.
+
 ## Tried and dropped
 
 - **A unit's step guessed from its speed.** It saves 0.7 of 18 bytes, since both are rounded.
@@ -83,6 +108,7 @@ before) and `units600` every 395 ms (625 before). The world on joining is 4.5 KB
 
 ## What is left
 
+- In a full place what players send costs a server more than what it sends: `clientSnapshot` takes 0.11 ms, 240 times a second with 16 players, and a join 125 ms in one tick.
 - The buildings of a second's packets are still read in one frame: 4 to 5 ms in the fight.
 - Reading a unit takes some 18 µs interpreted, about a third of it to put its bytes together.
 - A phone gets as much as a desktop.

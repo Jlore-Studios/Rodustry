@@ -413,16 +413,16 @@ function Provider.watch(self: Provider, server: any)
 			local all = name == "writeEntitySnapshotsAll"
 			self:beginSteady(all)
 			self:beginParts(all)
-			local server = (...) :: any
-			local size = server.entitySnapshotSize
+			local its = (...) :: any
+			local size = its.entitySnapshotSize
 			if self:allDeltas() then
 				self:beginCollecting(all)
 				self.reuses = if name == "writeEntitySnapshotsTeam" then self.entries else nil
 				-- One packet, since nobody gets it as it is.
-				server.entitySnapshotSize = math.huge
+				its.entitySnapshotSize = math.huge
 			end
 			self:gather(write, ...)
-			server.entitySnapshotSize = size
+			its.entitySnapshotSize = size
 			self.writes, self.collecting, self.reuses = nil, nil, nil
 			self.steady.on = self.steady.on and all
 		end
