@@ -68,7 +68,7 @@ who have none count for no battle: with only them there, all rest.
 
 What it costs in looks: a screen that is much higher than it is wide sees some of the neighbor's ground, where all may stand still.
 
-## A save beside the game
+## A save beside the game (`lane/fast-tick-02-save`)
 
 A server saves its campaign every two minutes. Making the save small already went on beside the game, but the world was written in one tick, and in a base of
 15,000 buildings (sector 27 of `tools/bases` after a minute) everyone saw that.
