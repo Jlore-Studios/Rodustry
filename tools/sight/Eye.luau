@@ -169,7 +169,7 @@ end
 function Eye.new(options: Options): any
 	local self: any = setmetatable({ options = options, scale = 4, x = 0, y = 0 }, Eye)
 	-- What sheets showed in the last look (allowed.watch).
-	self.joined, self.legged, self.bodied, self.burst = {}, {}, {}, {}
+	self.joined, self.legged, self.bodied, self.burst, self.spilt = {}, {}, {}, {}, {}
 	self.settings = Core.settings
 	Core.settings = Settings.new()
 	set(options.settings)
@@ -388,6 +388,7 @@ function Eye.see(self: any, folder: any): Shown
 	local pixelsOf = self.images.pixelsOf
 	local things = paint.read(folder, pixelsOf)
 	allowed.soften(things, self.burst)
+	allowed.softSpills(things, {}, self.spilt)
 	return {
 		things = things,
 		picture = paint.draw(things, {
@@ -418,12 +419,13 @@ function Eye.kept(self: any, settles: number?): Shown
 	allowed.still(view)
 	self.joined, self.legged, self.bodied = allowed.watch(pictures, view)
 	self.burst = allowed.watchBursts(view.bursts)
+	self.spilt = allowed.watchSpills(view.spills)
 	for _ = 1, settles or SETTLES do
 		lucky()
 		self:frame(0)
 	end
 	Stage.RESTS, Mathf.rand, pictures.join = rests, random, nil
-	view.strides.again, view.bodies.draw, view.bursts.again = nil, nil, nil
+	view.strides.again, view.bodies.draw, view.bursts.again, view.spills.again = nil, nil, nil, nil
 	return self:see(self.folder)
 end
 
@@ -448,7 +450,7 @@ function Eye.plain(self: any): Shown
 	local list = DrawList.new()
 	local view: any = nil
 	local unlegs, unstep = nil :: (() -> ())?, nil :: (() -> ())?
-	local unburst: (() -> ())? = nil
+	local unburst: (() -> ())?, unspill: (() -> ())? = nil, nil
 	local drop: (() -> ())? = nil
 	local delta = Time.delta
 	-- A client has no such view: its images take none of the client's memory.
@@ -465,6 +467,7 @@ function Eye.plain(self: any): Shown
 		unlegs = allowed.legs(self.stage.view, self.legged)
 		unstep = allowed.steps(self.stage.view, self.bodied)
 		unburst = allowed.bursts(self.burst)
+		unspill = allowed.spills(self.spilt)
 		WorldView.jumps, WorldView.comes = false, nil
 		view = WorldView.new(self.stage.assets, folder)
 		local options = view.sprites.options
@@ -536,6 +539,9 @@ function Eye.plain(self: any): Shown
 	if unburst ~= nil then
 		unburst()
 	end
+	if unspill ~= nil then
+		unspill()
+	end
 	if drop ~= nil then
 		drop()
 	end
@@ -566,6 +572,7 @@ function Eye.patches(self: any, most: number?, settles: number?): ({ compare.Pat
 	local world = Vars.world
 	local edge = { -4, -4, world:width() * 8 - 4, world:height() * 8 - 4 }
 	local soft = allowed.soft(self.burst)
+	allowed.softSpills({}, soft, self.spilt)
 	if Vars.renderer.overview ~= nil and Core.camera.detail ~= nil then
 		allowed.far(soft, edge, Core.camera.detail)
 	end

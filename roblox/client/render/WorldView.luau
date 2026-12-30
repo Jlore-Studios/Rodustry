@@ -43,6 +43,7 @@ local Vars = require(core:WaitForChild("Vars")) :: any
 local Bursts = require(rodustry:WaitForChild("view"):WaitForChild("Bursts")) :: any
 local Bodies = require(rodustry:WaitForChild("view"):WaitForChild("Bodies")) :: any
 local Sheets = require(rodustry:WaitForChild("view"):WaitForChild("Sheets")) :: any
+local Spills = require(rodustry:WaitForChild("view"):WaitForChild("Spills")) :: any
 local Coming = require(rodustry:WaitForChild("view"):WaitForChild("Coming")) :: any
 local Strides = require(rodustry:WaitForChild("view"):WaitForChild("Strides")) :: any
 
@@ -123,6 +124,8 @@ export type WorldView = typeof(setmetatable(
 		whites: Whites.Whites,
 		-- For the draw list, which has effects by it (DrawList.bursts).
 		bursts: any,
+		-- The same for puddles (DrawList.spills).
+		spills: any,
 		-- For what keeps units' pictures, which has their legs and a crowd's bodies by these (Pictures.strides, Pictures.bodies).
 		strides: any,
 		bodies: any,
@@ -236,6 +239,7 @@ function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ()
 		edges = {},
 		whites = Whites.new(sources),
 		bursts = Bursts.new(Cells.make),
+		spills = Spills.new(Cells.make),
 		strides = Strides.new(sheets),
 		bodies = Bodies.new(sheets),
 		wholes = Wholes.new(sheets),

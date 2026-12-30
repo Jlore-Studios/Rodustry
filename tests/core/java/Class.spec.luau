@@ -7,9 +7,11 @@ local fs = require("@lune/fs")
 
 local assert = require("../../assert")
 local lib = require("../../../tools/classes/lib")
+local loader = require("../../../bench/loader") :: any
 
 local BuildVisibility = require("../../../src/core/world/meta/BuildVisibility")
 local Class = require("../../../src/core/java/Class")
+local ClassData = require("../../../src/core/java/ClassData") :: any
 local Item = require("../../../src/core/type/Item")
 local ItemStack = require("../../../src/core/type/ItemStack")
 local Rules = require("../../../src/core/game/Rules")
@@ -147,6 +149,24 @@ return {
 		local category = Class.forName("mindustry.type.Category")
 		assert.equal(#category:getEnumConstants(), #category.data.constants)
 		assert.equal(Class.of(category:getEnumConstants()[2]), category)
+	end,
+
+	["the look through all classes rests after each, and is done once"] = function()
+		local rests = 0
+		local function rest()
+			rests += 1
+		end
+		-- Another copy of the module, which hasn't been asked yet.
+		local fresh = loader.new("none")("src/core/java/Class")
+		fresh.scan(rest)
+		local classes = 0
+		for _ in ClassData do
+			classes += 1
+		end
+		assert.equal(rests, classes)
+		fresh.scan(rest)
+		assert.equal(fresh.ofModule({}), nil)
+		assert.equal(rests, classes)
 	end,
 
 	["isInstance takes a subclass and leaves alone what Luau can't tell"] = function()

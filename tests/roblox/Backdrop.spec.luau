@@ -7,6 +7,7 @@ local assert = require("../assert")
 local clients = require("./clients")
 local Core = require("../../src/core/arc/Core") :: any
 local FileSystem = require("../../src/core/java/FileSystem") :: any
+local Groups = require("../../src/core/gen/Groups") :: any
 local host = require("./host")
 local hosted = require("./hosted")
 local keep = require("../keep")
@@ -119,6 +120,49 @@ return keep({ Core, Vars, FileSystem.current }, {
 				names[i] = view.name
 			end
 			assert.equal(names, { "campaign", "survival", "hex", "towers" })
+		end)
+	end,
+
+	["battles that no player looks at rest, and one update has two ticks"] = function()
+		hosted.setup(function(it)
+			it.start({ backdrop = true })
+			local idle = function(): any
+				return Groups.build.idle
+			end
+			local function goOn(): { string }
+				local out = {}
+				local views = it.server.game.world:views()
+				for _, view in views do
+					for _, place in idle().only or {} do
+						local build = Groups.build:index(place - 1)
+						if math.abs(build.x / 8 - view.x) < 50 and math.abs(build.y / 8 - view.y) < 30 then
+							table.insert(out, view.name)
+							break
+						end
+					end
+				end
+				return out
+			end
+			local ana, bo = it.enter("ana"), it.enter("bo")
+			it.beat(10)
+			assert.equal(idle().only, nil, "nobody has said yet who looks where")
+			local tick, updates = it.server:status().tick, Vars.state.updateId
+			it.beat(20)
+			assert.equal({ it.server:status().tick - tick, Vars.state.updateId - updates }, { 20, 10 })
+			-- The first that nobody sees comes into its own beside those that are seen.
+			it.server:look(ana.player, "hex")
+			it.beat(2)
+			assert.equal(goOn(), { "campaign", "hex" })
+			it.server:look(bo.player, "towers")
+			it.beat(2)
+			assert.equal(goOn(), { "campaign", "hex", "towers" })
+			it.leave(ana)
+			it.beat(2)
+			assert.equal(goOn(), { "campaign", "towers" })
+			-- Another world hears of it as well.
+			assert.equal(it.server:nextRound(), true)
+			it.beat(4)
+			assert.equal(goOn(), { "campaign", "towers" })
 		end)
 	end,
 

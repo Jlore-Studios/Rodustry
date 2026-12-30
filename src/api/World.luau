@@ -1381,6 +1381,28 @@ function World.views(self: World): { View }
 	return if round == nil then table.freeze({}) else Rounds.views(round)
 end
 
+-- Says where somebody looks: views, or other places of the world, as { x, y, width, height } in tiles. The scenes of a "show" world that nobody sees rest
+-- then, each once its battle has begun. With nil all go on, as they do until this is called. Other worlds go on in any case.
+function World.look(self: World, places: { Rounds.Place }?)
+	local round = open(self).round
+	if places ~= nil then
+		if type(places) ~= "table" then
+			fail("where somebody looks is a list of places")
+		end
+		for _, place in places do
+			for _, field in { "x", "y", "width", "height" } do
+				local value = if type(place) == "table" then (place :: any)[field] else nil
+				if type(value) ~= "number" or value - value ~= 0 then
+					fail(`a place's {field} is a number of tiles`)
+				end
+			end
+		end
+	end
+	if round ~= nil then
+		Rounds.look(round, places)
+	end
+end
+
 -- What has happened since the last call, in order.
 function World.events(self: World): { Event }
 	local running = open(self)
