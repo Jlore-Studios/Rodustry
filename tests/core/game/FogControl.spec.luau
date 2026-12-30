@@ -387,7 +387,7 @@ return pathworlds.tests({
 				assert.equal(runs(fog.fogField[id + 1].read, width * height), runs(want[id], width * height), `{round}`)
 			end
 			if wide == 12 and widest == 24 then
-				-- One for each row and team, or a few more. Circle by circle it was over 5,000.
+				-- One for each row and team, or a few more. Circle by circle it was 4,491.
 				assert.truthy(sets < 2 * height + 40, `{sets} calls`)
 			end
 		end
