@@ -288,7 +288,8 @@ function BlockIndexer.new(): BlockIndexer
 		for _, team in Team.all do
 			local data = state.teams:getOrNull(team)
 
-			if data ~= nil and team:rules().prebuildAi and data:hasCore() then
+			-- Each team is asked for its rules, data or not: that makes them, and a save and a world that is sent have what is made.
+			if team:rules().prebuildAi and data ~= nil and data:hasCore() then
 				(require :: any)("./types/PrebuildAI").sortPlans(data.plans)
 			end
 		end
