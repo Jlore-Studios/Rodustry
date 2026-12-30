@@ -44,7 +44,8 @@ another run:
 works for a field that the game reads as it goes, and not for one that it looks at once as it starts. Two places are for the rest: play
 them one right after the other, and once more in the other order if it is close.
 
-**The states**, in their order. Those from `base` on need the server to set the scene (`Scenes.luau`), and leave the world as it was.
+**The states**, in their order. Those from `base` on need the server to set the scene (`Scenes.luau`). What `base` and `fight` put there is taken away again. For `sector` the first one is captured, in round 0, and
+stays so.
 
 | | |
 |---|---|
@@ -84,7 +85,7 @@ which nobody should be able to ask of a server that others play on. Without them
   the wheel out and six in. The flight is a circle around the world's middle at 24 tiles a second.
 
 - A second list has each frame over 25 ms, the twelve longest of a round: how many seconds after the state began, how long it was, and in brackets the script's part.
-  What is long with little of ours in it is Roblox's, or the browser's behind it. That is what to read of `entering` and `sector`, whose frames have no middle.
+  What is long with little of ours in it is Roblox's, or of whatever else the computer does. That is what to read of `entering` and `sector`, whose frames have no middle.
 
 ### What a frame costs
 

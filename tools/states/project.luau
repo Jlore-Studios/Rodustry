@@ -30,9 +30,9 @@ return function(demo: any, folder: string?, label: string): any
 		pulse = { ["$path"] = "../bench/pulse.luau" },
 		Scene = { ["$className"] = "RemoteFunction" },
 	}
-	-- They begin when Run.client says so: the place without them is a state too.
+	-- They begin when Run.client says so: the place without them is a state too. A place's file has Disabled, and Rojo leaves out Enabled without a word.
 	for _, script in { tree.ReplicatedFirst.RodustryFirst, tree.StarterPlayer.StarterPlayerScripts.RodustryClient } do
-		script["$properties"] = { Enabled = false }
+		script["$properties"] = { Disabled = true }
 	end
 	tree.ServerScriptService.RodustryScenes = { ["$path"] = "../tools/states/Scenes.luau" }
 	tree.ServerScriptService.RodustryDemo = { ["$path"] = "../tools/states/Place.server.luau" }

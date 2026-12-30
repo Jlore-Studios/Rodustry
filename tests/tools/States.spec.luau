@@ -151,8 +151,8 @@ return {
 		assert.equal(before.ReplicatedStorage.Rodustry["$path"], "../build/before/src")
 		assert.equal(before.StarterPlayer.StarterPlayerScripts.RodustryClient["$path"], "../build/before/roblox/client")
 		-- The place without the game is played before it begins.
-		assert.equal(own.ReplicatedFirst.RodustryFirst["$properties"].Enabled, false)
-		assert.equal(own.StarterPlayer.StarterPlayerScripts.RodustryClient["$properties"].Enabled, false)
+		assert.equal(own.ReplicatedFirst.RodustryFirst["$properties"].Disabled, true)
+		assert.equal(own.StarterPlayer.StarterPlayerScripts.RodustryClient["$properties"].Disabled, true)
 		-- What measures is the same for both.
 		for _, tree in { own, before } do
 			local states = tree.ReplicatedStorage.RodustryStates
