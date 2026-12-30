@@ -1,8 +1,11 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/CoreItemsDisplay.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a host can say how many items stand beside each other.
 
 -- What the player's core has of each item it has had.
+--
+-- `across`, which a host sets, is how many of them are in a row, in place of upstream's four. With it the display has no
+-- background of its own and no margin: it is then part of something that has them. Call rebuild after setting it.
 local Class = require("../java/Class")
 local ObjectSet = require("../arc/struct/ObjectSet")
 local Styles = require("./Styles")
@@ -20,6 +23,8 @@ function CoreItemsDisplay.construct(self: any)
 	Table.construct(self)
 	self.usedItems = ObjectSet.new()
 	self.core = nil
+	-- The host's.
+	self.across = nil :: number?
 	self:rebuild()
 end
 
@@ -37,7 +42,10 @@ end
 function CoreItemsDisplay.rebuild(self: CoreItemsDisplay)
 	local usedItems = self.usedItems
 	self:clear()
-	if usedItems.size > 0 then
+	if self.across ~= nil then
+		self:background(nil)
+		self:margin(0)
+	elseif usedItems.size > 0 then
 		self:background(Styles.black6)
 		self:margin(4)
 	end
@@ -54,7 +62,7 @@ function CoreItemsDisplay.rebuild(self: CoreItemsDisplay)
 		end
 	end)
 
-	local i = 0
+	local i, across = 0, self.across or 4
 
 	for _, item in Vars.content:items() do
 		if usedItems:contains(item) then
@@ -77,7 +85,7 @@ function CoreItemsDisplay.rebuild(self: CoreItemsDisplay)
 				end)
 
 			i += 1
-			if i % 4 == 0 then
+			if i % across == 0 then
 				self:row()
 			end
 		end
