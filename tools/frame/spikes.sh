@@ -2,7 +2,7 @@
 # Rodustry: original file (GPL-3.0).
 # What a client's longest frames did (tools/frame/spikes.luau), in the scenes of tools/frame/spikes/:
 #
-#   sh tools/frame/spikes.sh fight|night|flight|lap|jump|wave|build|screens [1|function]
+#   sh tools/frame/spikes.sh fight|night|flight|lap|jump|grow|wave|build|screens [1|function]
 #
 # With "function" it says which functions took the time, and takes longer. The rest of the environment is that of tools/play/run.sh with
 # FRAME=1: FOLDER=build/before/ plays another checkout's client, ROWS=20 prints more of them.
@@ -14,6 +14,7 @@ script="tools/frame/spikes/$scene.txt"
 case "$scene" in
 flight | lap) export MENU=1 MODE=campaign SECTOR="${SECTOR:-serpulo-27}" ;;
 jump) export JUMP=1 MENU=1 MODE=campaign SECTOR="${SECTOR:-serpulo-27}" ;;
+grow) export MENU=1 MODE=campaign SECTOR="${SECTOR:-groundZero}" ;;
 fight) export MODE=towerDefense && script=tools/play/fight.txt ;;
 night) export MODE=towerDefense && script=tools/play/lit.txt ;;
 *) export MODE=towerDefense ;;

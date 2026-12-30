@@ -48,6 +48,7 @@ local Rodustry = require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild
 local Screen = require("@self/Screen")
 local Slow = require("@self/Slow")
 local SoundPack = require("@self/audio/SoundPack")
+local Spreading = require("@self/Spreading")
 local Stage = require("@self/Stage")
 local TextSize = require("@self/TextSize")
 local Toasts = require("@self/Toasts")
@@ -210,6 +211,10 @@ Teams.COUNT = 25
 UnitSteps.RANKS = 30
 -- A world is there before all of its floor and of its small map are, and the game before the planets.
 FloorRenderer.dynamic, MinimapRenderer.later, Planet.later, EffectsDialog.later = true, true, true, true
+-- Its darkness and its fog, where a large part of them changes at once, come in as many frames as they need.
+Spreading.install(function(): number
+	return app.graphics:getFrameId()
+end)
 -- The camera can be put anywhere in it.
 FloorRenderer.jumps, WorldView.jumps = true, true
 -- Fewer take longer, and no value took more of the long frames away.
