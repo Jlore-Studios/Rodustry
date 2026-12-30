@@ -6,6 +6,7 @@ local Core = require("../../src/core/arc/Core") :: any
 local count = require("../../tools/planet/count")
 local FileSystem = require("../../src/core/java/FileSystem") :: any
 local keep = require("../keep")
+local OwnedCampaign = require("../../src/core/net/OwnedCampaign") :: any
 local screens = require("./screens")
 local Time = require("../../src/core/arc/util/Time") :: any
 local Vars = require("../../src/core/Vars") :: any
@@ -43,7 +44,7 @@ local function sized(width: number, height: number, fine: number, moved: number)
 	end)
 end
 
-return keep({ Core, Vars, Time, FileSystem }, {
+return keep({ Core, OwnedCampaign, Vars, Time, FileSystem }, {
 	["on a large screen it is told as little, and the atmosphere is finer once it stands"] = sized(
 		2560,
 		1440,
@@ -62,6 +63,24 @@ return keep({ Core, Vars, Time, FileSystem }, {
 			assert.truthy(told.told <= 25, `{kind}: {told.told} told a frame: {names(told.by)}`)
 			assert.truthy(told.vertices <= most, `{kind}: {told.vertices} vertices a frame`)
 			assert.truthy((told.by["EditableMesh:SetColor"] or 0) > 0.5, `{kind}: nothing pulses`)
+			map.rest()
+		end
+	end),
+
+	["with everything researched no mesh is made anew for what pulses"] = screens.playing("window", function(it)
+		local map = count.open(it, 1140, 520, "all")
+		assert.truthy(map.rest() < 1000, "it never comes to rest")
+		-- More than are taken for another planet's.
+		local surface = map.scene.surface
+		assert.truthy(surface.pulsing > 40, `{surface.pulsing} pulse`)
+		-- What is under the pointer is another sector every few frames as it is turned, and that one doesn't pulse. It was a new mesh in each frame,
+		-- with 1,900 vertices told while it turned and 2,800 while it stood.
+		for kind, most in { standing = 2000, turned = 900, zoomed = 400 } :: { [any]: number } do
+			local told = map.frames(kind, 60)
+			for _, name in { "EditableMesh:AddTriangle", "EditableMesh:AddVertex", "EditableMesh:Destroy" } do
+				assert.equal(told.by[name], nil, `{kind}: {name}`)
+			end
+			assert.truthy(told.vertices <= most, `{kind}: {told.vertices} vertices a frame`)
 			map.rest()
 		end
 	end),

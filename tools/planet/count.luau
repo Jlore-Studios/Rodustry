@@ -22,6 +22,7 @@ local Items = require("../../src/core/content/Items") :: any
 local PlanetDialog = require("../../src/core/ui/dialogs/PlanetDialog") :: any
 local PlanetRenderer = require("../../src/core/graphics/g3d/PlanetRenderer") :: any
 local Mathf = require("../../src/core/arc/math/Mathf") :: any
+local OwnedCampaign = require("../../src/core/net/OwnedCampaign") :: any
 local SectorPresets = require("../../src/core/content/SectorPresets") :: any
 local Time = require("../../src/core/arc/util/Time") :: any
 local Tmp = require("../../src/core/arc/util/Tmp") :: any
@@ -191,8 +192,19 @@ local function instances(): any
 	}
 end
 
--- A campaign with some sectors of the player's own, one that sends to another, and one chosen.
+-- A campaign with some sectors of the player's own, one that sends to another, and one chosen. planet: "erekir", or "all" for Serpulo with
+-- everything researched and its owner on a server, where each sector that has a name pulses twice.
 local function campaign(planet: string?)
+	if planet == "all" then
+		OwnedCampaign.ask = function() end
+		for _, one in Vars.content:planets() do
+			if one.techTree ~= nil then
+				one.techTree:each(function(node: any)
+					node.content:quietUnlock()
+				end)
+			end
+		end
+	end
 	if planet == "erekir" then
 		local onset, aegis = SectorPresets.onset.sector, SectorPresets.aegis.sector
 		for _, sector in { onset, aegis } do

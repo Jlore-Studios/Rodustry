@@ -52,6 +52,8 @@ local SPARE, FEW, CORNERS_AT_ONCE = 4, 16, 1000
 local MOST_FEW = 40
 -- For how many outlines that pulse there is a mesh of their own, which is told their colors in every frame. More of them are in the small one.
 local LIVE = 4
+-- In how many frames those are told their colors once where there are more. They stand while the camera moves.
+local PULSES = 3
 -- How wide a line of a pixel is, in pixels, and by how much of it that may be off.
 local LINE, OFF = 0.9, 0.12
 -- By how much of 255 a line's color near the pointer may be off, or one that a block has told (its alpha as if the interface had all of its).
@@ -159,6 +161,8 @@ export type Surface = typeof(setmetatable(
 		boards: { Board },
 		-- What has had more than one color, and so doesn't go into the large mesh.
 		lively: { [any]: boolean },
+		-- How many of those there are now.
+		pulsing: number,
 		arcs: Pool,
 		-- The marks of the last frame, and which of them has the color of all that is dark.
 		last: any,
@@ -327,6 +331,7 @@ function Surface.new(pause: () -> (), later: (run: () -> ()) -> ()): Surface
 		arcs = pool(4, ARC * 2, STRIP, ARC, false, SPARE),
 		boards = {},
 		lively = {},
+		pulsing = 0,
 		last = nil :: any,
 		darkAt = -1,
 		darks = {},
@@ -955,27 +960,29 @@ local function share(self: Surface)
 	self.shared = true
 	local lines, few, live = self.lines, self.few, self.live
 	local first = lines.solid == nil and not lines.making
-	local steady, others = {}, {}
+	local steady, calm, pulsing = {}, {}, {}
 	for _, key in self.want do
-		if not self.lively[key] and (first or lines.members[key]) then
+		if self.lively[key] then
+			table.insert(pulsing, key)
+		elseif first or lines.members[key] then
 			table.insert(steady, key)
 		else
-			table.insert(others, key)
+			table.insert(calm, key)
 		end
 	end
-	if #others > MOST_FEW and not lines.making then
-		-- Another planet: the large one is made anew, with all of them.
-		lines.renews = true
-		steady, others = {}, {}
-		for _, key in self.want do
-			table.insert(if self.lively[key] then others else steady, key)
+	-- What pulses is never in the large one, so however many of those there are, they are no reason for another.
+	if #calm > MOST_FEW then
+		if not lines.making then
+			-- Another planet: the large one is made anew, with all of them.
+			lines.renews = true
+			table.move(calm, 1, #calm, #steady + 1, steady)
 		end
-	elseif lines.making and #others > MOST_FEW then
-		others = {}
+		calm = {}
 	end
-	local pulsing, calm = {}, {}
-	for _, key in others do
-		table.insert(if self.lively[key] and #pulsing < live.room then pulsing else calm, key)
+	self.pulsing = #pulsing
+	if #pulsing > live.room then
+		table.move(pulsing, 1, #pulsing, #calm + 1, calm)
+		pulsing = {}
 	end
 	lines.want, few.want, live.want = steady, calm, pulsing
 	lines.synced, few.synced, live.synced = false, false, false
@@ -1315,13 +1322,20 @@ function Surface.marks(self: Surface, renderer: any, step: any, view: View): boo
 	self.whole = sync(self, few, reach) and self.whole
 	self.whole = sync(self, self.live, reach) and self.whole
 	self.whole = sync(self, self.glow, reach) and self.whole
+	local pulses = self.pulsing <= LIVE or (not view.moves and self.count % PULSES == 0)
 	for _, it in { lines, few, self.live, self.glow } do
 		if it.solid ~= nil and it.used then
 			put(it.solid, it.cframe, view, it.layer)
 			fade(it, marks.alpha)
 			for _, key in it.want do
 				local block = it.at[key]
-				if block ~= nil and (it ~= lines or it.told[block] < 16777216) then
+				if
+					block ~= nil
+					and (
+						it.told[block] < 16777216
+						or (it ~= lines and (pulses or it == self.glow or not self.lively[key]))
+					)
+				then
 					tint(it, block, shade(marks, self.of[key], it.told[block]))
 				end
 			end

@@ -2,7 +2,7 @@
 -- Rodustry: original file (GPL-3.0).
 -- What the map of the planets tells Roblox in a frame while it stands, is turned and is zoomed (count.luau), and what a frame of it takes in Lune:
 --
---   lune run tools/planet [turned,zoomed] [width height [erekir]]      all three, 1140 520 and serpulo if they are left out
+--   lune run tools/planet [turned,zoomed] [width height [erekir|all]]  all three, 1140 520 and serpulo if they are left out. all: with everything researched
 --   lune run tools/planet opening                                      the slowest of its first frames instead
 --
 -- "told" is how many properties were set and methods called, "objects" how many objects heard of any, both a frame, and
