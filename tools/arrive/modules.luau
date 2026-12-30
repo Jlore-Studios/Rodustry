@@ -1,11 +1,13 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- Writes roblox/client/Modules.luau, the order in which a client's modules load (roblox/client/Ahead):
+-- Writes roblox/client/Modules.luau, the order in which a client's modules load (roblox/client/Ahead), and roblox/server/Modules.luau, the same
+-- for a server that begins while others play (roblox/server/Ahead):
 --
---   lune run tools/arrive/modules            writes it
+--   lune run tools/arrive/modules            writes the client's
 --   lune run tools/arrive/modules times      what each module's own code takes, interpreted: all of it, and the longest
+--   lune run tools/arrive/modules server [times]   the server's, until it has a world behind a menu
 --
--- It starts the client under the specs' stand-in for Roblox (tests/roblox/clients) and notes what each module requires while it loads.
+-- It starts the client, or the server, under the specs' stand-in for Roblox (tests/roblox/clients, hosted) and notes what each module requires while it loads.
 -- From that the order is worked out as the entry script has it: what a module needs, one after another, and then the module. What the specs
 -- load for themselves before the client doesn't change it. Run it when a module of the client's is new or gone.
 local fs = require("@lune/fs") :: any
@@ -14,8 +16,10 @@ local process = require("@lune/process") :: any
 
 local loader = require("../../bench/loader") :: any
 
-local ENTRY = "roblox/client/init.client"
-local OUT = "roblox/client/Modules.luau"
+local serves = process.args[1] == "server"
+local side = if serves then "server" else "client"
+local ENTRY = if serves then "roblox/server" else "roblox/client/init.client"
+local OUT = `roblox/{side}/Modules.luau`
 
 -- By module, without its ".luau" or "/init.luau", what it requires as it loads, in order, and how long its own code takes, in seconds.
 local needs: { [string]: { string } } = {}
@@ -115,16 +119,24 @@ function host.run(path: string, source: string, environment: { [string]: any }):
 	end
 	return loader.run(`{path}.luau`, source, false, names, values)
 end
-local clients = load("tests/roblox/clients")
-clients.playing(false, function(shown: any)
-	shown.load()
-end)()
+if serves then
+	load("tests/roblox/hosted").setup(function(it: any)
+		it.start({ backdrop = true })
+		it.server:look(it.enter("ana").player, "hex")
+		it.beat(10)
+	end)
+else
+	local clients = load("tests/roblox/clients")
+	clients.playing(false, function(shown: any)
+		shown.load()
+	end)()
+end
 
 local seen: { [string]: boolean } = {
 	[ENTRY] = true,
 	-- The entry script needs these first of all, and this is what they load.
-	["roblox/client/Ahead"] = true,
-	["roblox/client/Modules"] = true,
+	[`roblox/{side}/Ahead`] = true,
+	[`roblox/{side}/Modules`] = true,
 }
 local function gather(name: string, out: { string })
 	if seen[name] then
@@ -135,7 +147,7 @@ local function gather(name: string, out: { string })
 		gather(needed, out)
 	end
 	local root = string.match(name, "^src/")
-		or string.match(name, "^roblox/client/")
+		or string.match(name, `^roblox/{side}/`)
 		or string.match(name, "^roblox/shared/")
 	if root ~= nil then
 		table.insert(out, name)
@@ -149,7 +161,7 @@ for _, name in later do
 	gather(name, list)
 end
 
-if process.args[1] == "times" then
+if process.args[if serves then 2 else 1] == "times" then
 	local all = 0
 	local sorted = table.clone(list)
 	for _, name in sorted do
@@ -168,7 +180,7 @@ end
 local lines = {
 	"--!strict",
 	"-- Rodustry: original file (GPL-3.0).",
-	"-- Which modules a client loads until its game is up, in order: tools/arrive/modules.luau writes this, and Ahead reads it.",
+	`-- Which modules a {side} loads until its game is up, in order: tools/arrive/modules.luau writes this, and Ahead reads it.`,
 	"return [[",
 	table.concat(list, "\n"),
 	"]]",

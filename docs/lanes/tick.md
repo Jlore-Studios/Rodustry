@@ -41,6 +41,24 @@ The longest ticks of `hex` (`lune run bench/longest hex`): every 20th, in which 
 
 ## Done
 
+### A world behind a menu begins in pieces (`lane/fast-tick-04-lobby`)
+
+A lobby's scripts answer players while the game's server starts beside them, at the first look of the first player.
+
+- **The modules one after another** (`roblox/server/Ahead`, `Modules`), as the client has it: `Ahead.load()` before the server is required. By messages it does so by itself, for a `backdrop`. The code is
+  the client's, now in `roblox/shared/Ahead`. `lune run tools/arrive/modules server` writes the list.
+- **A rest every 15 ms** (`Pauses.BESIDE`) while a backdrop is made, where any other world has 100 ms (`Pauses.SECONDS`), and before what is long once a quarter of that is over (`Threads.rest(true)`).
+- **More places to rest** in `Show`: before each block that it puts there, and between the parts of its start.
+
+`lune run tools/arrive/lobby`, interpreted, five runs each, in turns, ms. A piece is what runs between two of Roblox's frames:
+
+| | pieces | the longest, middle (least to most) | the second longest | all of it |
+|---|---|---|---|---|
+| before | 10 to 12 | 255 (241 to 390) | 236 (191 to 250) | 1,318 (1,293 to 1,643) |
+| after | 87 to 93 | 43 (42 to 68) | 28 (27 to 35) | 1,419 (1,408 to 1,550) |
+
+The longest that is left is the blocks' data, which is one module: with `lane/fast-start-02-change`, which splits it, the longest was 22 ms. Every rest gives Roblox a frame, so with 90 of them the start takes some 1.5 s of frames besides.
+
 ### Only the battles of the show that somebody looks at go on (`lane/fast-tick-01-show`)
 
 - `Show.look` takes the units, bullets, fires and puddles of the other battles out of their groups as they are (`rest`), and their buildings stand still as those do that a client doesn't see
