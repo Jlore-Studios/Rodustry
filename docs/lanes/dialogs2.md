@@ -65,9 +65,28 @@ Objects that show, 1366x768, before and after:
 
 `SpriteFrame.SLICES = false` draws the nine again, for a comparison.
 
+## 3. The tree of the research moves as one
+
+From #785. `src/view/Slide` has the tree drawn into a list of its own, as if it weren't dragged, with 128 pixels more on each side. `ScreenSlide` shows that in
+one frame among the pane's sprites, and dragging moves the frame. A node that changes is drawn anew at once, and a node's details come along.
+
+In Studio it was faster than main at normal zoom and slower at 0.45. What is told can't be why: that fell at each zoom. But Roblox lays out what is in a
+frame that moves, so there was as much of that as before, and what lies in the 128 pixels besides, which is the more nodes the smaller they are. Which of it
+cost the 2 ms was not measured. A nine patch that is one object (2.) takes away two thirds of what is in the frame.
+
+A dragged frame, 1366x768 (`ONLY="tree 1,tree 0.7,tree 0.45"`), told and laid out:
+
+| Zoom | main | with 1. and 2. | and the frame |
+|---|---|---|---|
+| 1 | 175, 350 | 64, 222 | 15, 234 |
+| 0.7 | 310, 575 | 90, 395 | 5, 397 |
+| 0.45 | 369, 595 | 104, 401 | 6, 402 |
+
+**The frame stays in the dialog's gui.** One of its own would need three, since the buttons lie over the tree and the black behind it, and would save the
+dialog's own 31 objects.
+
 ## Left
 
-- Research: a frame of its own for the tree (#785) tells Roblox 23 things for 176, but lays out as many objects, 601 for 533. It needs a gui of its own.
 - A list that is scrolled tells each of its sprites its place, 870 to 2,400 a frame.
 - The first opening: what isn't at the top could come some frames later.
 - Texts are half of all objects: each letter is one, and its shadow another.

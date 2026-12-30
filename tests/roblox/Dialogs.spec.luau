@@ -397,6 +397,25 @@ return keep({ Core, FarUnits, FileSystem, Renderer, Time, UI, Vars }, {
 			both("small")
 			view.panX += 200
 			both("small and moved")
+			-- However small it is, only the frame moves, and there is no more in it than twice what is seen of it.
+			for _, scale in { 1, 0.7, 0.45 } do
+				view.panX, view.panY = 0, 0
+				view:setScale(scale)
+				both(`at {scale}`)
+				view.panX += 1
+				shown.frame(4)
+				local _, stood, at = look()
+				local from = at.Position.X.Offset
+				for _ = 1, 10 do
+					view.panX += 6 / scale
+					shown.frame(1)
+				end
+				shown.frame(3)
+				local seen, dragged, now = look()
+				assert.near(now.Position.X.Offset - from, 60, 1)
+				assert.equal(dragged, stood, `at {scale}`)
+				assert.truthy(#dragged < 2 * #seen, `at {scale}: {#dragged} for {#seen}`)
+			end
 			view:setScale(1)
 			for _, button in view.children do
 				view.hoverNode = if button.userObject == root then button else view.hoverNode
