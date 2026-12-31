@@ -231,6 +231,20 @@ another one, and its light then reaches elsewhere.
 
 These are frames in which it has work, on a PC that did other things meanwhile. The price: the first look at a place makes the answers, so the worst frame of a flight has 7 % more calls (`tools/states`, `flying over a base of 3,000`, 110,644 to 118,071; on average 19,525 and 19,236).
 
+## Belts that work, on a client
+
+**`lane/fast-bases-12-lists`** (`BeltFlow`, whose notes are in `belts.md`): a client's belts are in the server's lists too, and drawn from there.
+
+| 2,595 belts in a factory, and 2,893 that run full | before | now |
+|---|---|---|
+| updates of belts a frame, usual zoom | 117 to 138, and 1,165 | 3.2, and 0.5 |
+| from afar | 155 to 159, and 1,185 | 4.8, and 0.7 |
+| all buildings' updates, ms a frame, usual zoom | 4.6, and 14.6 | 3.4, and 7.7 |
+| from afar, two rounds | 5.1 and 5.1, and 20.0 and 21.2 | 4.2 and 4.1, and 9.7 and 9.9 |
+
+`drawBlocks` takes as long as before. **How to clock such a thing here:** by turns within one process, 40 frames each, the middle of 200. Two processes one after the other said that drawing had become a fifth dearer, twice, and it
+was only what else the PC did.
+
 ## Buildings that rest
 
 `src/core/entities/Idle.luau`, whose head says how it works. `Groups.build` passes over a building whose next update would change nothing, until

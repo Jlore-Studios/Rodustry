@@ -86,6 +86,21 @@ local function four(world: any): { Belt }
 	}
 end
 
+-- What Rows says of one, asked as ConveyorBuild.drawHeld does.
+local function ask(rows: any, build: Belt): (number, number)
+	local xs, ys, ids = build.xs, build.ys, build.ids
+	return rows:of(
+		build,
+		LAYER,
+		build.len,
+		vector.create(xs[1] or 0, xs[2] or 0, xs[3] or 0),
+		vector.create(ys[1] or 0, ys[2] or 0, ys[3] or 0),
+		ids[1],
+		ids[2],
+		ids[3]
+	)
+end
+
 -- One picture. What Rows says of each, and how many sprites it drew.
 local function picture(world: any, belts: { Belt }, pixels: number): ({ { number } }, number)
 	local said = {}
@@ -94,7 +109,7 @@ local function picture(world: any, belts: { Belt }, pixels: number): ({ { number
 	world.list:setSort(true)
 	local asks = world.rows:asks()
 	for i, build in belts do
-		said[i] = if asks then { world.rows:of(build, LAYER) } else { 0, 0 }
+		said[i] = if asks then { ask(world.rows, build) } else { 0, 0 }
 	end
 	world.list:setSort(false)
 	world.list:finish()
