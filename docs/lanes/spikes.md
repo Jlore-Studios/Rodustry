@@ -7,7 +7,7 @@ of 20.
 
 ```sh
 . tools/env.sh && sh tools/sprites/run.sh      # once
-sh tools/frame/spikes.sh flight                # or fight, wave, build, screens (tools/frame/spikes/*.txt). 1 to 2 minutes
+sh tools/frame/spikes.sh flight                # or fight, wave, build, screens, planets (tools/frame/spikes/*.txt). 1 to 2 minutes
 sh tools/frame/spikes.sh wave function         # which functions took the time of the longest, and which ran for the first time
 sh tools/before.sh && FOLDER=build/before/ SAVE=build/a.json sh tools/frame/spikes.sh flight      # another checkout's client
 SAVE=build/b.json sh tools/frame/spikes.sh flight && lune run tools/frame/spikes/report build/a.json build/b.json

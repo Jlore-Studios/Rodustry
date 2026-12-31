@@ -837,17 +837,23 @@ function Planet.fill(self: Planet, batch: any, sector: any, color: any, offset: 
 	local plane = own[rr]
 	local bits = color:toFloatBits()
 	if plane == nil then
-		plane = {}
 		local corners = sector.tile.corners
-		for i = 1, #corners do
-			for _, at in { corners[i].v, corners[i % #corners + 1].v, sector.tile.v } do
-				local v = Tmp.v31:set(at):setLength(rr)
-				table.insert(plane, v.x)
-				table.insert(plane, v.y)
-				table.insert(plane, v.z)
-				table.insert(plane, bits)
-			end
+		local much = #corners
+		local made = table.create(much * 12, bits)
+		-- Each corner is in two of the triangles, and the middle in all.
+		local function put(at: any, first: number, second: number)
+			local v = Tmp.v31:set(at):setLength(rr)
+			made[first + 1], made[first + 2], made[first + 3] = v.x, v.y, v.z
+			made[second + 1], made[second + 2], made[second + 3] = v.x, v.y, v.z
 		end
+		for i = 1, much do
+			put(corners[i].v, (i - 1) * 12, (i - 2) % much * 12 + 4)
+		end
+		put(sector.tile.v, 8, 8)
+		for i = 2, much do
+			table.move(made, 9, 11, i * 12 - 3)
+		end
+		plane = made
 		own[rr] = plane
 	elseif plane[4] ~= bits then
 		for i = 4, #plane, 4 do

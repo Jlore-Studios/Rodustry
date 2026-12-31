@@ -96,10 +96,49 @@ return keep({ Core, FarUnits, FileSystem, Renderer, Time, UI, Vars }, {
 			dark:hide()
 			assert.equal(draws(1), 1, "dark goes")
 			-- Every ten seconds the floor is looked through again, for which the world is drawn in four frames in a row. That is over by then.
-			shown.frame(80)
+			shown.frame(110)
 			assert.equal(draws(64), 32)
 		end
 	),
+
+	["a dialog that goes has the frames in which it fades, but for the first"] = ingame(function(shown: clients.Shown)
+		local drawn = 0
+		local draw = Renderer.draw
+		Renderer.draw = function(self: any)
+			drawn += 1
+			draw(self)
+		end
+		local function draws(frames: number): number
+			drawn = 0
+			shown.frame(frames)
+			return drawn
+		end
+		local dark = BaseDialog.new("dark", Styles.fullDialog)
+		for _, dialog in { Vars.ui.settings, dark } do
+			dialog:show()
+			shown.frame(40)
+			dialog:hide()
+			-- Each picture of a busy world is a heavy frame, and so is one of the planets' map.
+			assert.equal(draws(1), 1, "the world is back in the first")
+			local fades, came = 0, 0
+			while dialog:isShown() or dialog.parent ~= nil do
+				came += draws(1)
+				fades += 1
+			end
+			assert.truthy(fades >= 4 and fades <= 12, `{fades} frames`)
+			assert.equal(came, 0, "and is drawn again when it is gone")
+			assert.truthy(draws(3) >= 1, "which is at once")
+			-- A press is the world's again.
+			dialog:show()
+			shown.frame(40)
+			dialog:hide()
+			shown.frame(2)
+			shown.player.uis.InputBegan:fire(players.event("Keyboard", "Semicolon"), false)
+			assert.truthy(draws(2) >= 1, "a press")
+			shown.player.uis.InputEnded:fire(players.event("Keyboard", "Semicolon"), false)
+			shown.frame(40)
+		end
+	end),
 
 	["what is in the world stands still behind a dialog, without effects, and is back as it goes"] = ingame(
 		function(shown: clients.Shown)

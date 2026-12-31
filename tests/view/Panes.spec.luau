@@ -531,6 +531,66 @@ return keep({ Core, Time, Panes }, {
 		assert.equal(stage.panes:moves(stage.scene.root), false)
 	end),
 
+	["what was behind a dialog comes back by turns as that fades away, and all at once if something is pressed"] = staged(
+		function(stage)
+			local counts = {}
+			for i = 1, 9 do
+				local element = block(i * 20, 0)
+				stage.scene.root:addChild(element)
+				counts[i] = count(element)
+			end
+			local dialog = block(200, 0, Dialog)
+			stage.scene.root:addChild(dialog)
+			local own = count(dialog)
+			-- How many of them were drawn in a frame, and the dialog.
+			local function drawn(): { number }
+				local before, dialogs = 0, own.draws
+				for _, one in counts do
+					before -= one.draws
+				end
+				stage.frame()
+				for _, one in counts do
+					before += one.draws
+				end
+				return { before, own.draws - dialogs }
+			end
+			local function behind()
+				stage.panes.cover = dialog
+				dialog.color.a = 1
+				settle(stage)
+				for i = 1, 9 do
+					-- Something that takes all of their turns.
+					counts[i].acts = 0
+				end
+			end
+			behind()
+			own.seconds = 0
+			dialog:addAction(Actions.fadeOut(0.1))
+			stage.panes.cover = nil
+			-- The first frame is for what comes back behind them.
+			assert.equal(drawn(), { 0, 0 })
+			assert.equal({ drawn(), drawn(), drawn() }, { { 3, 1 }, { 3, 1 }, { 3, 1 } })
+			-- The fade has the time that went by meanwhile.
+			assert.near(own.seconds, 4 * FRAME, 1e-6)
+			assert.near(dialog.color.a, 1 - 4 * FRAME / 0.1, 1e-3)
+			settle(stage)
+			behind()
+			dialog:addAction(Actions.fadeOut(0.1))
+			stage.panes.cover = nil
+			stage.panes.pressed = true
+			drawn()
+			for _, one in counts do
+				assert.truthy(one.acts >= 1, "a press is there for all")
+			end
+			stage.panes.pressed = false
+			settle(stage)
+			-- One that is gone at once has nothing fade over them.
+			behind()
+			stage.panes.cover = nil
+			assert.equal(drawn()[1], 9)
+		end
+	),
+
 	["what is held, written in or up as a dialog has every frame"] = staged(function(stage)
 		local held, field = block(0, 0), block(100, 0)
 		local dialog = block(200, 0, Dialog)

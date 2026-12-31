@@ -137,7 +137,7 @@ scene at a time, on a computer with little memory.
 **No clock is in these numbers, so they don't say how long a frame takes.** They say what a change made more or less of. For what that is worth in
 milliseconds there is the part above, and `tools/frame`.
 
-The scenes are `world` (loading, the menu, joining, a small world, that world behind a menu, flying, zooming, building, night, rain, fog), `planets` (and research), `dialogs`,
+The scenes are `world` (loading, the menu, joining, a small world, that world behind a menu, flying, zooming, building, night, rain, fog), `planets` (and research), `dialogs`, `opened` (the planets' map over a busy base),
 `base`, `factory` (3,000 buildings that work), `sectors`, `watching`, `show` (a battle behind a place's own menu, whose client only shows it: `MODE=show`, and
 `seen("hex", "dimmed")` in a script is the server's `look`), `crowd100`, `crowd300` and `crowd600`.
 
