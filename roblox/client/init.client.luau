@@ -342,6 +342,9 @@ provider = HostNet.new(link :: any)
 if sheet ~= nil then
 	local picture = Backdrop.new(Players.LocalPlayer, link:said().views, sheet, link:said().music)
 	picture:prepare()
+	picture.stage = stage :: any
+	-- It never flies over the world.
+	FloorRenderer.stays, WorldView.stays = true, true
 	app.over = function()
 		picture:over()
 	end
@@ -353,6 +356,8 @@ if sheet ~= nil then
 	Players.LocalPlayer:GetAttributeChangedSignal(Backdrop.SEEN):Connect(function()
 		app.pace.least = 0
 	end)
+	-- What nobody misses in a world that is only looked at.
+	Slow.least, Load.least, Horizon.EARSHOT = Backdrop.DRAWN, Backdrop.LATE, 0
 	backdrop = picture
 end
 -- In ticks: a track a second after the one of the menu is gone, and 20 seconds between two. At half of upstream's loudness they are as loud as

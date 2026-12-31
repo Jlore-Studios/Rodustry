@@ -6,6 +6,7 @@
 --   Load.frame(seconds, apart)   a frame of the screen: how long it took, and how far apart the game's own frames are of late
 --   Load.level                   what it is now. While Load.on is false it is 0
 --   Load.forced                  a level that it has whatever the frames do, to compare: Load.forced = 1. nil: as the frames are
+--   Load.least                   the level that it has at the least: a host's whose world is only looked at (roblox/client/Backdrop)
 --
 -- The game's frames count too: its work is cut in slices (Pace), so the screen can have 60 while the world has 15.
 local Load = {}
@@ -13,6 +14,7 @@ local Load = {}
 -- The host turns it on. It can change while the game runs.
 Load.on = false
 Load.forced = nil :: number?
+Load.least = 0
 Load.level = 0
 
 -- With frames longer than LATE it goes up, and with ones shorter than FINE down, and it stays between them. In seconds, for the screen's
@@ -60,7 +62,7 @@ function Load.frame(seconds: number, apart: number?)
 	else
 		fast = 0
 	end
-	Load.level = if not Load.on then 0 else Load.forced or own
+	Load.level = if not Load.on then 0 else Load.forced or math.max(own, Load.least)
 end
 
 return Load
