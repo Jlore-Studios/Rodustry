@@ -121,7 +121,7 @@ function Marks.since(at: number, what: string)
 	end
 	first, last, since = at, at, at
 	table.insert(marks, { what = what, at = 0, took = 0, own = 0, waits = {}, times = {} })
-	Marks.away("roblox")
+	waiting, times.roblox = "roblox", 1
 	Marks.back()
 end
 
