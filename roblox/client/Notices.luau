@@ -20,7 +20,7 @@
 --   Notices.LEAVING               while the place is to send the player elsewhere
 --   Notices.scripts()             in place of Vars.mods:getScripts(), which runs what is typed into the console
 --   Notices.about(dialog, source) what the game is, whose work, and where its source is, in the About dialog
---   Notices.license()             the license's text, down to its end
+--   Notices.license()             the license's text and that of Arc's, down to their ends
 --
 -- What of the files is told while the game still loads is shown once it is there.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -287,21 +287,23 @@ local ABOUT = "Rodustry, by Jlore Studios. An unofficial port of Mindustry by An
 Notices.heard = nil :: string?
 Notices.SOURCE = "on GitHub, Jlore-Studios/Rodustry"
 
--- Roblox's Community Standards ("Directing Users Off-Platform") allow no game to show another site's address, and the license has
--- four, none of them in its terms. So these say that there is one. The text in ./License has them, which every player's
--- copy of the game comes with.
+-- Roblox's Community Standards ("Directing Users Off-Platform") allow no game to show another site's address, and the GPL has
+-- four and the Apache License two, none of them in their terms. So these say that there is one. The texts in ./License and
+-- ./LicenseApache have them, which every player's copy of the game comes with.
 local ADDRESS = "(web address)"
 local LEFT_OUT = "Roblox doesn't allow web addresses here, so they are left out below. The files of the game have the "
-	.. "license word for word, and so has its source code."
+	.. "licenses word for word, and so has its source code."
+local ARC = "The parts of Arc are under this license:"
 
--- The license's paragraphs, each on one line. It breaks its lines where they are 70 letters long.
+-- A license's paragraphs, each on one line. It breaks its lines where they are 70 letters long.
 local function paragraphs(text: string): { string }
-	local out = { LEFT_OUT }
-	text = string.gsub(text, "<https?://[^>]+>", ADDRESS)
+	local out = {}
+	text = string.gsub(string.gsub(text, "<https?://[^>]+>", ADDRESS), "https?://%S+", ADDRESS)
 	for _, paragraph in string.split(string.gsub(text, "\n%s*\n", "\0"), "\0") do
-		local line = string.gsub(string.gsub(paragraph, "^%s+", ""), "%s+", " ")
+		local line = string.gsub(string.match(paragraph, "^%s*(.-)%s*$") :: string, "%s+", " ")
 		if line ~= "" then
-			table.insert(out, line)
+			-- A "[" is a letter, and begins no color.
+			table.insert(out, (string.gsub(line, "%[", "[[")))
 		end
 	end
 	return out
@@ -314,8 +316,12 @@ function Notices.license()
 	-- The scroll bar takes this much of the pane, on the right.
 	local bar = 40
 	local width = math.min(700, Core.graphics:getWidth() / Scl.scl() - 40 - bar)
-	for _, paragraph in paragraphs(License) do
-		text:add(paragraph):width(width):wrap():padBottom(12):padRight(bar):row()
+	-- Loaded here, for few players read it and it needn't come before the game.
+	local apache = require("./LicenseApache")
+	for _, part in { { LEFT_OUT }, paragraphs(License), { ARC }, paragraphs(apache) } do
+		for _, paragraph in part do
+			text:add(paragraph):width(width):wrap():padBottom(12):padRight(bar):row()
+		end
 	end
 	dialog.cont:pane(text)
 	dialog:show()
