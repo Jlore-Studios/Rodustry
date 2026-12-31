@@ -52,8 +52,8 @@ export type Conveyor = any
 Conveyor.itemSpace = f32(0.4)
 Conveyor.capacity = 3
 -- The port's: a host may draw several of a belt's items as one, on a layer that rises as theirs do (src/view/Rows). It answers with the first and the
--- last of those it drew, or 0, 0, and the others are drawn one by one.
-Conveyor.rows = nil :: ((build: any, layer: number) -> (number, number))?
+-- last of those it drew, or 0, 0, and the others are drawn one by one. `held` has the items (BeltFlow.Held).
+Conveyor.rows = nil :: ((build: any, layer: number, held: any) -> (number, number))?
 
 local itemSpace = Conveyor.itemSpace
 local capacity = Conveyor.capacity
@@ -307,8 +307,13 @@ end
 
 function ConveyorBuild.draw(self: any)
 	settle(self)
+	self:drawHeld(self, self.clogHeat)
+end
+
+-- The same of one that holds these items and has this clogHeat: its own, or what BeltFlow has of it.
+function ConveyorBuild.drawHeld(self: any, held: any, clogHeat: number)
 	local block, x, y, rotation = self.block, self.x, self.y, self.rotation
-	local runs = self.enabled and self.clogHeat <= 0.5 and not Vars.state.rules.editor
+	local runs = self.enabled and clogHeat <= 0.5 and not Vars.state.rules.editor
 	local frame = if runs
 		then Num.toInt(math.fmod(f32(f32(f32(f32(Time.time * block.speed) * 8) * self.timeScale) * self.efficiency), 4))
 		else 0
@@ -345,7 +350,7 @@ function ConveyorBuild.draw(self: any)
 		rotation * 90
 	)
 
-	local len = self.len
+	local len = held.len
 	if len == 0 then
 		-- What is drawn next is on this layer, unless it sets another.
 		Draw.z(ITEM_LAYER)
@@ -356,12 +361,12 @@ function ConveyorBuild.draw(self: any)
 	local wwidth, wheight, scaling = Vars.world:unitWidth(), Vars.world:unitHeight(), f32(0.01)
 	local way = ways[rotation] or wayOf(rotation)
 	local along, back, sideways = way.along, way.back, way.sideways
-	local ids, xs, ys, itemSize = self.ids, self.xs, self.ys, Vars.itemSize
+	local ids, xs, ys, itemSize = held.ids, held.xs, held.ys, Vars.itemSize
 	local middle, whole = vector.create(x, y, 0), vector.create(wwidth, wheight, 1)
 	local first, last = 0, 0
 	local rows = Conveyor.rows
 	if rows ~= nil and len > 1 then
-		first, last = rows(self, layer)
+		first, last = rows(self, layer, held)
 	end
 
 	for i = 1, len do

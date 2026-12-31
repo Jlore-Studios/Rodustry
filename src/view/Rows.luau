@@ -4,7 +4,7 @@
 -- above more than half of a base's are items on belts. On a full belt they lie Conveyor.itemSpace apart, whether it runs or stands. So two or three
 -- that do are one picture: those items in a row, painted into an image with all other rows that are about, across or up, as upstream draws them.
 --
---   rows:of(build, layer)                      what Conveyor.rows answers: the first and the last of its items that were drawn as one, or 0, 0
+--   rows:of(build, layer, held?)               what Conveyor.rows answers: the first and the last of its items that were drawn as one, or 0, 0
 --   rows:next(pixels, left, bottom, right, top)    begins a picture, in which a unit has so many of the screen's pixels and this box is seen
 --   rows:asks()                                whether it has to be asked in this picture at all
 --
@@ -361,11 +361,12 @@ function Rows.asks(self: Rows): boolean
 	return self.far or self.turn - self.since < BACK or Rows.on and self.turn % LOOK == 0
 end
 
-function Rows.of(self: Rows, build: any, layer: number): (number, number)
+function Rows.of(self: Rows, build: any, layer: number, held: any?): (number, number)
 	local turn = self.turn
 	local passed = turn - self.since
 	local far = self.far
-	local xs, ys, len = build.xs, build.ys, build.len
+	local has = held or build
+	local xs, ys, len = has.xs, has.ys, has.len
 	-- A belt has three at most, so one row.
 	local first, last = 0, 0
 	for i = 2, len do
@@ -378,7 +379,7 @@ function Rows.of(self: Rows, build: any, layer: number): (number, number)
 	if first == 0 or last - first > 2 then
 		return 0, 0
 	end
-	local ids, rotation = build.ids, build.rotation
+	local ids, rotation = has.ids, build.rotation
 	-- From the left, or from below: so upstream has them over each other.
 	local back = rotation >= 2
 	local up = rotation % 2 == 1

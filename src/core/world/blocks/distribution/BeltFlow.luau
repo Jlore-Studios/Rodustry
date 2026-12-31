@@ -1,7 +1,7 @@
 --!strict
 --!native
 -- Rodustry: original file (GPL-3.0).
--- Conveyors that work, all in a few lists. A server's base has thousands of them, each a table of some hundred fields with five more under
+-- Conveyors that work, all in a few lists. A base has thousands of them, each a table of some hundred fields with five more under
 -- it, all over the memory, and what an update of one costs is mostly to fetch and to call those. A conveyor that only carries has
 -- its items here instead, each thing it holds in a list of its own at the place `slot`, and its updates are done on those (`step`), with
 -- none of its tables touched. When an item goes on to another conveyor that is here too, neither is that one's. The sums are those of
@@ -11,7 +11,7 @@
 -- Who is here has no items of its own meanwhile: the fields in HIDDEN are gone from the building, and its class is one that knows (`join`).
 -- Whoever reads or writes one of them, or an item of its ItemModule, has the building `leave` first: it is an ordinary conveyor
 -- again, as it would be upstream at that moment. So nobody else has to know. After a while it comes back (`enter`, asked after an update of its own).
--- What is asked all the time, whether it takes an item, and what a save writes, is answered from here.
+-- What is asked all the time, whether it takes an item, what a save writes, and what a client draws and hears of it, is answered from here.
 --
 -- When a conveyor has its next step is what BeltRest.luau says, whose states these are, by the same rules: MOVING in the next tick, EMPTY,
 -- FREE and STILL when their rest is over. `catch` is its catchUp. Those that wait for it are the slots of other conveyors here
@@ -169,8 +169,12 @@ end
 
 -- Counts what is left of its boost up to this pass, as BuildingComp.update does.
 local function age(flow: Flow, slot: number, to: number)
-	local build = flow.builds[slot]
-	Idle.countBoost(flow.idle, build, flow.places[slot], to)
+	local build, idle, place = flow.builds[slot], flow.idle, flow.places[slot]
+	if idle.live ~= nil and not idle.live[place] then
+		idle.boosts[place] = to
+		return
+	end
+	Idle.countBoost(idle, build, place, to)
 	if build.timeScale ~= 1 and build.timeScaleDuration <= 0 then
 		build.timeScale = 1
 	end
@@ -227,6 +231,24 @@ local function advance(ys: vector, len: number, moved: number, nextMax: number):
 	return vector.create(if y1 > nextMax then nextMax else y1, y2, y3)
 end
 
+-- Its clogHeat after this pass, up to which it is kept from now on.
+local function heatTo(flow: Flow, slot: number, to: number): number
+	local from = flow.heated[slot]
+	if from < 0 then
+		return 0
+	end
+	local deltas, heat = flow.idle.deltas, flow.heats[slot]
+	for pass = from + 1, to do
+		if heat == 1 then
+			break
+		end
+		local step, left = f32(deltas[pass % KEPT + 1] * CLOG_SPEED), f32(1 - heat)
+		heat = f32(heat + (if left > step then step elseif left < -step then -step else left))
+	end
+	flow.heats[slot], flow.heated[slot] = heat, math.max(from, to)
+	return heat
+end
+
 -- What the updates of the passes up to this one do to one that rests (BeltRest.catchUp).
 local function catch(flow: Flow, slot: number, to: number)
 	local from = flow.since[slot]
@@ -234,6 +256,15 @@ local function catch(flow: Flow, slot: number, to: number)
 		return
 	end
 	flow.since[slot] = to
+	local live = flow.idle.live
+	if live ~= nil and not live[flow.places[slot]] then
+		-- its time stands still, as in Idle's settle
+		if flow.heated[slot] >= 0 then
+			heatTo(flow, slot, from)
+			flow.heated[slot] = to
+		end
+		return
+	end
 	local state = flow.states[slot]
 	if state == FREE then
 		local pace, deltas = flow.paces[slot], flow.idle.deltas
@@ -578,18 +609,7 @@ local function show(flow: Flow, slot: number, build: any)
 	ys[1], ys[2], ys[3] = y.x, y.y, y.z
 	xs[1], xs[2], xs[3] = x.x, x.y, x.z
 	ids[1], ids[2], ids[3] = all[id.x + 1], all[id.y + 1], all[id.z + 1]
-	local heat, from = 0, flow.heated[slot]
-	if from >= 0 then
-		local deltas = flow.idle.deltas
-		heat = flow.heats[slot]
-		for pass = from + 1, flow.since[slot] - (if flow.busy == slot then 1 else 0) do
-			if heat == 1 then
-				break
-			end
-			local step, left = f32(deltas[pass % KEPT + 1] * CLOG_SPEED), f32(1 - heat)
-			heat = f32(heat + (if left > step then step elseif left < -step then -step else left))
-		end
-	end
+	local heat = heatTo(flow, slot, flow.since[slot] - (if flow.busy == slot then 1 else 0))
 	build.ids, build.xs, build.ys, build.len = ids, xs, ys, len
 	build.minitem, build.mid, build.clogHeat, build.sleepTime = flow.mins[slot], flow.mids[slot], heat, flow.slept[slot]
 	build.belt, build.held, build.tail = BeltRest.MOVING, flow.held[slot], false
@@ -1118,8 +1138,6 @@ function BeltFlow.enter(build: any, still: boolean): boolean
 		build.timeScale < 1
 		or build.len == 0
 		or idle.pass < build.flowAway
-		or not Vars.headless
-		or Vars.net:client()
 		or Idle.check ~= nil
 		or not build.enabled
 	then
@@ -1282,12 +1300,44 @@ local function write(self: any, out: any)
 	end
 end
 
+-- What it holds now, for whoever draws it, until the next one is asked for.
+export type Held = { len: number, ids: { any }, xs: { number }, ys: { number } }
+local held: Held = { len = 0, ids = {}, xs = {}, ys = {} }
+local function look(flow: Flow, slot: number)
+	local to = upTo(flow.idle, flow.places[slot])
+	catch(flow, slot, to)
+	age(flow, slot, to)
+	local len = flow.lens[slot]
+	held.len = len
+	if len > 0 then
+		local all, y, x, id = Vars.content:items().items, flow.ys[slot], flow.xs[slot], flow.ids[slot]
+		local ids, xs, ys = held.ids, held.xs, held.ys
+		ids[1], xs[1], ys[1] = all[id.x + 1], x.x, y.x
+		if len > 1 then
+			ids[2], xs[2], ys[2] = all[id.y + 1], x.y, y.y
+			if len > 2 then
+				ids[3], xs[3], ys[3] = all[id.z + 1], x.z, y.z
+			end
+		end
+	end
+end
+
 -- Has the conveyors of this class come here. What it writes must be ConveyorBuild's, and what it accepts too, or, with `only`, that
--- from what faces it and from conveyors.
+-- from what faces it and from conveyors. It is drawn by drawHeld.
 function BeltFlow.join(class: any, sideOf: (any, any) -> number, only: ((source: any) -> boolean)?)
 	local own: { [any]: any } = { handleItem = handleItem, write = write, writeBase = writeBase }
 	own.acceptItem = function(self: any, source: any): boolean
 		return acceptItem(self, source, sideOf) and (only == nil or self.side == BEHIND or only(source))
+	end
+	function own.draw(self: any)
+		local flow: Flow, slot = self.flow, self.flowSlot
+		look(flow, slot)
+		class.drawHeld(self, held, heatTo(flow, slot, flow.since[slot]))
+	end
+	function own.shouldAmbientSound(self: any): boolean
+		local flow: Flow, slot = self.flow, self.flowSlot
+		catch(flow, slot, upTo(flow.idle, flow.places[slot]))
+		return heatTo(flow, slot, flow.since[slot]) <= 0.5
 	end
 	local here = {}
 	-- those that look for a method by the class (Idle's speaker)
