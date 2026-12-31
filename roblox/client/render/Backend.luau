@@ -74,6 +74,8 @@ export type Backend = {
 	destroy: (self: any, sprite: Sprite) -> (),
 	-- In place of destroy, where others are likely to be made soon: a backend with this may make them of it.
 	spare: ((self: any, sprite: Sprite) -> ())?,
+	-- Whether one waits that a new sprite of an image would be made of, and no other has to be made for that.
+	waits: ((self: any) -> boolean)?,
 	-- How much of a sprite that isn't turned is cut off at its left, bottom, right and top, each from 0 to 1. A backend
 	-- without this shows a sprite at a scissor's edge whole, if its middle is inside.
 	setCut: ((self: any, sprite: Sprite, left: number, bottom: number, right: number, top: number) -> ())?,

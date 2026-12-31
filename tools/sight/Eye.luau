@@ -17,6 +17,7 @@ local roblox: any = require("@lune/roblox")
 local Bits = require("../../src/core/arc/struct/Bits") :: any
 local BasicBulletType = require("../../src/core/entities/bullet/BasicBulletType") :: any
 local BlockRenderer = require("../../src/core/graphics/BlockRenderer") :: any
+local Conveyor = require("../../src/core/world/blocks/distribution/Conveyor") :: any
 local Core = require("../../src/core/arc/Core") :: any
 local Draw = require("../../src/core/arc/graphics/g2d/Draw") :: any
 local DrawList = require("../../src/view/DrawList") :: any
@@ -117,8 +118,8 @@ end
 local function short(on: boolean)
 	BlockRenderer.joins, BlockRenderer.later = on, on
 	OverlayRenderer.apart = if on then 2 else nil
-	-- Stage sets it for each of the client's own pictures.
-	BasicBulletType.joined = nil
+	-- Stage sets them for each of the client's own pictures.
+	BasicBulletType.joined, Conveyor.rows = nil, nil
 	FloorRenderer.dynamic, MinimapRenderer.later = true, on
 	FloorRenderer.jumps = on
 	DrawList.sees = if on then Reach.sees else nil
@@ -368,6 +369,10 @@ function Eye.frame(self: any, delta: number)
 	Core.camera.position:set(self.x, self.y)
 	Core.graphics.incrementFrameId()
 	allowed.insects(self.stage.view)
+	local seen = self.stage.view
+	if seen ~= nil and self.rows ~= seen.rows then
+		self.rows, self.rowed = seen.rows, allowed.watchRows(seen.rows)
+	end
 	local ok, fault = xpcall(self.stage.game, debug.traceback, self.stage)
 	Time.delta = before
 	if not ok then
@@ -605,6 +610,7 @@ function Eye.patches(self: any, most: number?, settles: number?): ({ compare.Pat
 	local edge = { -4, -4, world:width() * 8 - 4, world:height() * 8 - 4 }
 	local soft = allowed.soft(self.burst)
 	allowed.softSpills({}, soft, self.spilt)
+	allowed.softRows(soft, self.rowed)
 	if Vars.renderer.overview ~= nil and Core.camera.detail ~= nil then
 		allowed.far(soft, edge, Core.camera.detail)
 	end

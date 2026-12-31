@@ -733,6 +733,11 @@ local function blank(self: PartBackend)
 	})
 end
 
+-- Whether more images' parts wait than are always to be there: create can take one, and none has to be made in its place.
+function PartBackend.waits(self: PartBackend): boolean
+	return #self.spares[DECAL] > self.ready
+end
+
 -- How many images' parts show something, or are kept by who had them.
 function PartBackend.used(self: PartBackend): number
 	return self.images - #self.spares[DECAL]

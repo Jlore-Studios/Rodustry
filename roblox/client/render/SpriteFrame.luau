@@ -510,6 +510,9 @@ export type SpriteFrame = typeof(setmetatable(
 		ground: number?,
 		runLevel: number,
 		frame: number,
+		-- The pools that can lend a sprite, and the frame in which they were looked for (lent).
+		lenders: { Pool },
+		lentAt: number,
 		-- What becomes of draws now, and before each buffer that hasn't ended.
 		mode: Mode,
 		modes: { Mode },
@@ -676,6 +679,8 @@ function SpriteFrame.new(backend: Backend.Backend, options: Options?): SpriteFra
 		ground = nil :: number?,
 		runLevel = 0,
 		frame = 0,
+		lenders = {},
+		lentAt = -1,
 		mode = "screen" :: Mode,
 		modes = {},
 		fade = 1,
@@ -1074,23 +1079,6 @@ local function slotOf(sprite: Backend.Sprite, look: Backend.Look): Slot
 	}
 end
 
-local function newSlot(self: SpriteFrame, pool: Pool): Slot
-	self.made += 1
-	return slotOf(self.backend:create(pool.look), pool.look)
-end
-
--- A slot of another image's (follow) shows the pool's, or is a new one if that can't be.
-local function relook(self: SpriteFrame, pool: Pool, slot: Slot): Slot
-	local backend, look = self.backend, pool.look
-	if (backend.setLook :: any)(backend, slot.sprite, look) then
-		slot.look = look
-		return slot
-	end
-	self.made -= 1
-	(backend.spare or backend.destroy)(backend, slot.sprite)
-	return newSlot(self, pool)
-end
-
 local function colorSlot(self: SpriteFrame, slot: Slot, color: number, alpha: number)
 	slot.color, slot.alpha = color, alpha
 	self.backend:setColor(
@@ -1126,6 +1114,79 @@ local function unfile(slot: Slot)
 		end
 	end
 	slot.square, slot.places, slot.beside = nil, nil, nil
+end
+
+-- How many that show nothing a pool keeps for itself, and how many more it has for others to take one (lent).
+local OWN, OVER = 8, 8
+
+-- Whether what a pool has can be another's: an image that is told no part of it.
+local function lends(pool: Pool): boolean
+	local look = pool.look
+	return look.kind == "image"
+		and pool.turns == nil
+		and not (look.cells or look.repeats or look.cuts or look.runs)
+		and look.scene == nil
+end
+
+-- One that lies hidden in another image's pool, where there are more than that will need soon: to show another image costs less than to make a part.
+-- Those of the backend that wait go first, as nobody will want them back.
+-- When the items on belts become rows (src/view/Rows), hundreds of one look's go as hundreds of others come, and later the other way round.
+local function lent(self: SpriteFrame, pool: Pool): Slot?
+	local backend = self.backend
+	if backend.setLook == nil or not lends(pool) or backend.waits ~= nil and (backend.waits :: any)(backend) then
+		return nil
+	end
+	local lenders = self.lenders
+	if self.lentAt ~= self.frame then
+		self.lentAt = self.frame
+		table.clear(lenders)
+		for _, other in self.order do
+			if #other.slots - math.max(other.used, other.last) >= OWN + OVER and lends(other) then
+				table.insert(lenders, other)
+			end
+		end
+	end
+	while #lenders > 0 do
+		local lender = lenders[#lenders]
+		local slots = lender.slots
+		local slot = slots[#slots]
+		if
+			lender == pool
+			or #slots - math.max(lender.used, lender.last) <= OWN
+			or slot.shown
+			or slot.isCut
+			or not (backend.setLook :: any)(backend, slot.sprite, pool.look)
+		then
+			lenders[#lenders] = nil
+			continue
+		end
+		slots[#slots] = nil
+		unfile(slot)
+		slot.look = pool.look
+		return slot
+	end
+	return nil
+end
+
+local function newSlot(self: SpriteFrame, pool: Pool): Slot
+	local other = lent(self, pool)
+	if other ~= nil then
+		return other
+	end
+	self.made += 1
+	return slotOf(self.backend:create(pool.look), pool.look)
+end
+
+-- A slot of another image's (follow) shows the pool's, or is a new one if that can't be.
+local function relook(self: SpriteFrame, pool: Pool, slot: Slot): Slot
+	local backend, look = self.backend, pool.look
+	if (backend.setLook :: any)(backend, slot.sprite, look) then
+		slot.look = look
+		return slot
+	end
+	self.made -= 1
+	(backend.spare or backend.destroy)(backend, slot.sprite)
+	return newSlot(self, pool)
 end
 
 -- Files a slot under the cell of the world that it is in now. Most stay in theirs from one picture to the next.

@@ -702,6 +702,78 @@ scenes["belts"] = {
 	end,
 }
 
+-- Full belts from as far above as a player gets, where two or three items are one sprite (src/view/Rows).
+scenes["belts-far"] = {
+	map = plain(120, 60),
+	rules = QUIET,
+	run = function(eye: any, check: Check)
+		local items = Vars.content:items()
+		-- Lines of 12 that lead nowhere, in each rotation, of one item each or of up to three in turns.
+		local all = {}
+		for i = 0, 47 do
+			local rotation = i % 4
+			local x, y = 14 + i // 4 % 6 * 15, 12 + i // 24 * 20
+			local name = if i % 3 == 0 then "conveyor" else "titanium-conveyor"
+			for n = 0, 11 do
+				local on = if rotation < 2 then n else 11 - n
+				local side = i % 4 // 2 * 2
+				table.insert(all, {
+					build = if rotation % 2 == 0
+						then put(name, x + on, y + side, rotation)
+						else put(name, x + 1 + side, y + 5 + on, rotation),
+					line = i,
+					ends = n == 11,
+				})
+			end
+		end
+		local fed = 0
+		local function feed(ticks: number)
+			for _ = 1, ticks do
+				for _, belt in all do
+					local item = items:get((belt.line + fed % (1 + belt.line % 3)) % 16)
+					if belt.build:acceptItem(belt.build, item) then
+						belt.build:handleItem(belt.build, item)
+						fed += 1
+					end
+				end
+				eye:step(1)
+			end
+		end
+		eye:look(55 * 8, 28 * 8, 1.5)
+		feed(60)
+		check("items, and a while later rows")
+		feed(240)
+		check("rows")
+		-- Something takes from the end of every other line, so it runs, and three items go on as one.
+		local ends = {}
+		for _, belt in all do
+			if belt.line % 2 == 0 and belt.ends then
+				table.insert(ends, belt.build)
+			end
+		end
+		local function drain()
+			for _, build in ends do
+				if build.len > 0 then
+					build:removeStack(build.ids[build.len], 1)
+				end
+			end
+		end
+		for _ = 1, 3 do
+			drain()
+			feed(3)
+		end
+		check("they run")
+		eye:look(70 * 8, 24 * 8, 1.7)
+		feed(2)
+		check("from elsewhere")
+		eye:look(55 * 8, 28 * 8, 3)
+		feed(8)
+		check("some are items again")
+		feed(40)
+		check("from near")
+	end,
+}
+
 scenes["power"] = {
 	map = plain(120, 60),
 	rules = QUIET,
