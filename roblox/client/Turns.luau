@@ -66,9 +66,12 @@ function Turns.updateUnits()
 	had = had or not Turns.rests
 end
 
+-- Whether crafters, drills, unloaders and the like have theirs then too, and belts none of the asking (src/view/Turrets). Off to compare.
+Turns.spares = true
+
 -- Logic.updateBuildings. What a turret shows is seen when the world is drawn, so it is then that they have their turn.
 function Turns.updateBuildings()
-	Turrets.update(not Turns.draws)
+	Turrets.update(not Turns.draws, Turns.spares)
 end
 
 -- Logic.updateBullets, updateEffects and updateAll: as the world is drawn, so that what a bullet hits, and how old an effect

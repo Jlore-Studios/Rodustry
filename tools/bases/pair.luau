@@ -2,7 +2,7 @@
 -- Rodustry: original file (GPL-3.0).
 -- What a change saves a server with a large base: this checkout and another one, in one process, tick by tick in turn.
 --
---   lune run tools/bases/pair build/before [--length 4] [--settle 70] [--pairs 40] [--swap 1] [--client 1] [--fight 100] [--from build/late.campaign]
+--   lune run tools/bases/pair build/before [--length 4] [--settle 70] [--pairs 40] [--swap 1] [--client 1] [--fight 100] [--factory 14] [--uneven 0.1] [--x 520 --y 54] [--from build/late.campaign]
 --
 -- `build/before` is another checkout, inside of this one: `git archive <commit> src tests tools bench data | tar x -C build/before`,
 -- with a link to upstream/. Both land in sector 27 (tools/bases), take the same ticks, and have to have the same hash after them. After
@@ -13,11 +13,15 @@
 --
 -- With `--from <file>` both go on with a campaign that `tools/bases/long --keep` wrote.
 --
--- With `--client 1` the updates that are timed are a client's, whose view is at its core: of the buildings (src/view/Turrets.luau) and
+-- With `--client 1` the updates that are timed are a client's, whose view is at its core, or at the tile x, y: of the buildings (src/view/Turrets.luau) and
 -- of the power graphs. It hears nothing of a server, and each side goes its own way, so the hashes may differ.
 --
 -- With `--fight 100` so many units fight in it (scene.luau) from the end of `settle` on, and the first second of that isn't timed. Turrets
 -- that were placed together look for a target in the same update, so look at the long ones too, which are printed.
+--
+-- With `--factory 14` both land in Ground Zero, with a player's base of so many rows (factory.luau). With `--uneven 0.1` a client's frames are up to a
+-- tenth longer or shorter, as those of a screen are.
+local factory = require("./factory")
 local fs = require("@lune/fs")
 local process = require("@lune/process")
 local loader = require("../../bench/loader")
@@ -27,7 +31,8 @@ local stats = require("../../bench/stats")
 
 local folder: string? = nil
 local from: string? = nil
-local options: { [string]: number } = { length = 4, settle = 70, pairs = 40, swap = 0, client = 0, fight = 0 }
+local options: { [string]: number } =
+	{ length = 4, settle = 70, pairs = 40, swap = 0, client = 0, fight = 0, factory = 0, uneven = 0, x = 0, y = 0 }
 do
 	local i = 1
 	while i <= #process.args do
@@ -68,7 +73,10 @@ local function land(name: string, at: string, play: (Side) -> ())
 	end
 	local host = own("tests/hostcampaign")
 	host.closing(function()
-		local world = start(own, host, "serpulo-27", from)
+		local world = start(own, host, if options.factory > 0 then "groundZero" else "serpulo-27", from)
+		if options.factory > 0 then
+			factory(own, options.factory)
+		end
 		local Groups = own("src/core/gen/Groups")
 		-- How many rest, by kind.
 		local function resting(): { [string]: number }
@@ -84,21 +92,33 @@ local function land(name: string, at: string, play: (Side) -> ())
 		local Turrets = own("src/view/Turrets")
 		-- one from before they took turns has none
 		local graphs = if fs.isFile(`{at}src/view/PowerGraphs.luau`) then own("src/view/PowerGraphs") else nil
-		local camera, net, drawn = Core.camera, Vars.net, false
+		local camera, net, drawn, frames = Core.camera, Vars.net, false, 0
 		-- What a client's frame does with the buildings. Every other one draws the world.
 		local function frame()
 			if Core.camera == camera then
 				Core.camera = own("src/core/arc/graphics/Camera").new()
 				Core.camera:resize(480, 270)
-				Core.camera.position:set(Vars.state.rules.defaultTeam:core())
+				if options.x > 0 then
+					Core.camera.position:set(options.x * 8, options.y * 8)
+				else
+					Core.camera.position:set(Vars.state.rules.defaultTeam:core())
+				end
 				net.client = function(): boolean
 					return true
 				end
+				-- as roblox/client/Breaks has it, whose frames are cut in slices
+				local till = math.huge
+				own("src/core/arc/util/Threads").setSlice(function()
+					if os.clock() >= till then
+						coroutine.yield()
+					end
+				end)
 				-- the world has just come, and nobody rests yet
 				own("src/core/entities/Idle").wakeAll()
 			end
 			drawn = not drawn
-			Time.delta = options.length
+			frames += 1
+			Time.delta = options.length * (1 + options.uneven * math.sin(frames * 2.4))
 			Time.update()
 			Vars.state.updateId += 1
 			if graphs ~= nil then
@@ -106,7 +126,7 @@ local function land(name: string, at: string, play: (Side) -> ())
 			else
 				Groups.powerGraph:update()
 			end
-			Turrets.update(not drawn)
+			Turrets.update(not drawn, true)
 		end
 		play({
 			name = name,
