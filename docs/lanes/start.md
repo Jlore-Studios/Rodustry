@@ -137,6 +137,93 @@ What the tool can't tell: it counts no compiling and no way to the server, which
 is the tool's stand-in for Roblox loading an image. The time on the screen is no shorter in it (3.5 to 4.5 s before, 4.3 to 4.7 after), as it counts 8 ms of Roblox's for each frame and there are more of them. Half the time from joining to the
 first picture isn't reached.
 
+## A server that is found early: 03
+
+**What a player waits for in their own world, in its order.** A client's scripts begin while the server's first world is still being made whenever the two start together: a new server for one player, as a campaign's or a private
+round's, and always in Studio. Then:
+
+| who | what | before | with the option `early` |
+|---|---|---|---|
+| Roblox | the place's files come | then | then |
+| client | its modules, a rest after each | beside the server's start | the same |
+| server | its modules, the content, the first world | nobody finds the server until it is over: "The server is starting" | the same, and the client goes on meanwhile |
+| client | asks for the kept files and the texts, and waits for the answers | after the server's world | while the server loads |
+| client | the content, the interface, the pictures | after that | while the server loads |
+| client | asks for the world, and has it | after that | asks when it is ready, and has the world as soon as there is one |
+
+So the wait was the server's first world and then the client's loading, and is the longer of the two. A server that had its world before the first client came is as it was.
+
+- **`early`** ([API.md](../API.md), "A server that is found early") makes the remotes and what answers them (`serve` in `roblox/server/init.luau`) before the first world. What a client wants of the world waits for it. It is off by default:
+  without it a client finds nothing until the world is there, as `tests/roblox/Start.spec` says.
+- `tests/roblox/Early.spec` counts beats of the server: the files are answered before the world is made, and a player who has asked is in the world two beats after it is.
+
+**A stopwatch for Studio.** The same text as a LocalScript in ReplicatedFirst and as a Script in ServerScriptService. It changes nothing, and prints each step with its time since the script began and by the server's clock, by which both sides'
+lines can be laid beside each other. The wait is from the client's first line to "in the world".
+
+```lua
+local Players, Storage = game:GetService("Players"), game:GetService("ReplicatedStorage")
+local side = if game:GetService("RunService"):IsServer() then "server" else "client"
+local begun = os.clock()
+local function say(what: string)
+	print(string.format("[stopwatch] %s %6.2f  %.2f  %s", side, os.clock() - begun, workspace:GetServerTimeNow() % 1000, what))
+end
+local function when(what: string, is: () -> any)
+	task.spawn(function()
+		while not is() do
+			task.wait()
+		end
+		say(what)
+	end)
+end
+local function remotes(): any
+	return Storage:FindFirstChild("RodustryRemotes")
+end
+say("begins")
+when("the server can be found", function()
+	return Storage:FindFirstChild("RodustryKept")
+end)
+when("a world is there", function()
+	local about = remotes() and remotes():FindFirstChild("About")
+	return about and about.Value ~= "" and not about:GetAttribute("Making")
+end)
+if side == "server" then
+	local function came(player: Player)
+		say(player.Name .. " has joined")
+		when(player.Name .. " is in the world", function()
+			return player:GetAttribute("RodustryName")
+		end)
+	end
+	Players.PlayerAdded:Connect(came)
+	for _, player in Players:GetPlayers() do
+		came(player)
+	end
+else
+	local gui = Players.LocalPlayer:WaitForChild("PlayerGui")
+	when("the place has come", function()
+		return game:IsLoaded()
+	end)
+	when("the game's loading screen", function()
+		return gui:FindFirstChild("Rodustry")
+	end)
+	task.spawn(function()
+		local isFirst = true
+		Storage:WaitForChild("RodustryRemotes", 600):WaitForChild("Packets").OnClientEvent:Connect(function()
+			if isFirst then
+				isFirst = false
+				say("the world's first packet")
+			end
+		end)
+	end)
+	when("the first floor", function()
+		local floor = workspace:FindFirstChild("Floor", true)
+		return floor and #floor:GetChildren() > 0
+	end)
+	when("in the world", function()
+		return Players.LocalPlayer:GetAttribute("RodustryName")
+	end)
+end
+```
+
 ## Next
 
 - `ResearchDialog`'s tree, 25 ms at the start and once more for a campaign's owner, could wait until somebody opens it. Another lane works on that file.
