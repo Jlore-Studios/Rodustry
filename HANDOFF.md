@@ -255,3 +255,12 @@ Part 1 is complete:
   `Integer.spec` and `JsonValue.spec` each fail one test over the text of an error. CI, on Linux, passes them all.
 - A frame's work that runs for ten seconds without a pause is stopped by Roblox. Long loads call `Threads.rest()`.
 - A client has 80 MB for all the images and meshes it can edit, together.
+- **Belts in sight can stand still on a client** while they run on the server: in a base that is one piece of more than 1,500 belts and
+  routers (`Horizon.MOST`, since v0.1.8), the farthest rest, and once they are full all before them back up. The mend is small: a belt
+  that hands on to one that rests loses the item instead. Not begun.
+- Roblox's own part of a frame is most of what is left in a fight. Of 23.4 ms with 300 units over a base of 1,469 buildings, Present takes
+  7.3, our scripts 9.2, Roblox's other work 4.6. So 14 ms are there without a line of ours on that laptop, and 60 frames a second can't be
+  had there. Also: a moved part wakes its cell of 128 studs with every part in it, hidden or not; a decal told another image, offset or
+  transparency costs 7 to 23 microseconds; and `debug.profileend` once more than begun writes a warning each time, 3 to 7 ms a frame.
+- Numbers from Studio say little while the laptop's graphics card sleeps, or with the PC over about 55 % busy. The client's work in
+  milliseconds says more than its frames.
