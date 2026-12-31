@@ -53,13 +53,10 @@ function TileTree.new(bounds: Rect.Rect): any
 	return setmetatable(QuadTree.new(bounds) :: any, TileTree)
 end
 
--- Has the nodes on the way down to where something is forget what was made of them. Only the tree itself is gathered from (gathers), and it goes by all
--- of them. A child is told by its parent, which has forgotten by then, or by split and unsplit.
+-- Has the nodes on the way down to where something is forget what was made of them. Only the tree itself is gathered from (gathers), and it goes by all of
+-- them, so a child that is told by its parent needn't. When a node splits, its children are empty, and were cleared or on the way when they became so.
 local function forget(self: any, obj: any)
 	if not self.gathers then
-		if self.made ~= nil then
-			self.made = nil
-		end
 		return
 	end
 	self:hitbox(obj)
