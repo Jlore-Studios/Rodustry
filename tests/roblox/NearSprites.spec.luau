@@ -209,16 +209,16 @@ local tests = {
 		})
 		local made, came, by = #backend.sprites, 0, 0
 		for _ = 1, 3 do
-			local before = nil
+			local before, last = nil, math.huge
 			for _, reach in { 90, 60, 40, 60, 90, 140 } do
 				by += 0.4
 				local now = look(reach, by)
-				if before ~= nil and reach > 40 then
+				if before ~= nil and reach > last then
 					local far, new, gone = went(before, now)
 					assert.equal({ gone, far < 1 }, { 0, true }, `{reach}`)
 					came += new
 				end
-				before = now
+				before, last = now, reach
 			end
 		end
 		assert.equal(#backend.sprites, made)
