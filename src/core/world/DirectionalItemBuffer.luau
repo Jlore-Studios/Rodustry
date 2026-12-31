@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/DirectionalItemBuffer.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: each packed long is two 32-bit halves in flat buffer arrays.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: each packed long is two 32-bit halves in flat buffer arrays; write writes its bytes at once.
 
 -- ItemBuffer in four directions: one timed item queue per side, as junctions buffering per
 -- direction use. Each entry is the @Struct long upstream's BufferItem packs (the item id in
@@ -164,17 +164,30 @@ function DirectionalItemBuffer.remove(self: DirectionalItemBuffer, buffer: numbe
 	self.indexes[buffer + 1] = index - 1
 end
 
+-- What write makes.
+local bytes = buffer.create(256)
+
 function DirectionalItemBuffer.write(self: DirectionalItemBuffer, w: any)
-	for b = 0, 3 do
-		local buffer = self.buffers[b + 1]
-		local capacity = capacityOf(buffer)
-		w:b(self.indexes[b + 1])
-		w:b(capacity)
-		for i = 0, capacity - 1 do
-			local hi, lo = getAt(buffer, i)
-			w:l(hi, lo)
+	local at = 0
+	for b = 1, 4 do
+		local held = self.buffers[b]
+		local capacity = capacityOf(held)
+		-- two bytes and the longs, all at once
+		local size = at + 2 + 8 * capacity
+		if buffer.len(bytes) < size then
+			local grown = buffer.create(size * 2)
+			buffer.copy(grown, 0, bytes, 0, at)
+			bytes = grown
 		end
+		buffer.writeu8(bytes, at, self.indexes[b])
+		buffer.writeu8(bytes, at + 1, capacity)
+		for i = 0, capacity - 1 do
+			buffer.writeu32(bytes, at + 2 + 8 * i, bit32.byteswap(held[2 * i + 2]))
+			buffer.writeu32(bytes, at + 6 + 8 * i, bit32.byteswap(held[2 * i + 1]))
+		end
+		at = size
 	end
+	w:b(bytes, 0, at)
 end
 
 -- read(r): the current format. read(r, true): each value in the old 1-byte-item format,

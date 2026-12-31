@@ -50,6 +50,8 @@ function HostInput.new(parent: Instance): HostInput
 	self.seen = {} :: { [number]: any }
 	-- The host's: something was pressed or let go, and is to be heard soon (Pace).
 	self.hurry = nil :: (() -> ())?
+	-- Whether a finger or a button of the mouse went down or up in this frame.
+	self.pointed = false
 	self.x, self.y = 0, 0
 	self.dx, self.dy = 0, 0
 	-- The mouse's buttons that are down, and the keys, by Roblox's name: what the game was told each is.
@@ -370,6 +372,7 @@ function HostInput.mouseAt(self: HostInput, x: number, y: number)
 end
 
 function HostInput.buttonBegan(self: HostInput, kind: string, x: number, y: number)
+	self.pointed = true
 	self:mouseAt(x, y)
 	if self.buttons[kind] == nil then
 		local button = KeyCode[BUTTONS[kind]]
@@ -384,6 +387,7 @@ function HostInput.buttonEnded(self: HostInput, kind: string)
 	if button == nil then
 		return
 	end
+	self.pointed = true
 	self.buttons[kind] = nil
 	self.buttonCount -= 1
 	self.inputMultiplexer:touchUp(self.x, self.y, 0, button)
@@ -398,6 +402,7 @@ function HostInput.fingerBegan(self: HostInput, input: any, x: number, y: number
 		return
 	end
 	local finger = { pointer = pointer, x = x, y = y, dx = 0, dy = 0 }
+	self.pointed = true
 	self.pointers[pointer] = finger
 	self.fingers[input] = finger
 	if pointer == 0 then
@@ -433,6 +438,7 @@ function HostInput.fingerEnded(self: HostInput, input: any, x: number, y: number
 	if finger == nil then
 		return
 	end
+	self.pointed = true
 	self.fingers[input] = nil
 	self.pointers[finger.pointer] = nil
 	self.inputMultiplexer:touchUp(x, y, finger.pointer, KeyCode.mouseLeft)
@@ -445,6 +451,7 @@ function HostInput.process(self: HostInput)
 	end
 	local queue, seen = self.queue, self.seen
 	self.queue, self.seen = {}, {}
+	self.pointed = false
 	for i, event in queue do
 		if seen[i] ~= nil and self.through ~= nil then
 			self.through(seen[i], event)

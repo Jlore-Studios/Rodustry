@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/ItemBuffer.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: each packed long is two 32-bit halves in a flat buffer array.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: each packed long is two 32-bit halves in a flat buffer array; write writes its bytes at once.
 
 -- A fixed queue of items that come out one speed-ticks after they went in: junctions hold
 -- items in one of these. Each entry is the @Struct long upstream's TimeItem packs (data in
@@ -125,14 +125,24 @@ function ItemBuffer.remove(self: ItemBuffer)
 	self.index -= 1
 end
 
+-- What write makes.
+local bytes = buffer.create(128)
+
 function ItemBuffer.write(self: ItemBuffer, w: any)
-	w:b(self.index)
-	local capacity = capacityOf(self.buffer)
-	w:b(capacity)
-	for i = 0, capacity - 1 do
-		local hi, lo = getAt(self.buffer, i)
-		w:l(hi, lo)
+	local held = self.buffer
+	local capacity = capacityOf(held)
+	-- two bytes and the longs, all at once
+	local size = 2 + 8 * capacity
+	if buffer.len(bytes) < size then
+		bytes = buffer.create(size)
 	end
+	buffer.writeu8(bytes, 0, self.index)
+	buffer.writeu8(bytes, 1, capacity)
+	for i = 0, capacity - 1 do
+		buffer.writeu32(bytes, 2 + 8 * i, bit32.byteswap(held[2 * i + 2]))
+		buffer.writeu32(bytes, 6 + 8 * i, bit32.byteswap(held[2 * i + 1]))
+	end
+	w:b(bytes, 0, size)
 end
 
 function ItemBuffer.read(self: ItemBuffer, r: any)

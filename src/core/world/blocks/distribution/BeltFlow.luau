@@ -19,13 +19,17 @@
 --
 -- A flow belongs to a pass over the group (Idle.Idle), so it goes when its world does.
 local Building: any = require("../../../entities/Building")
+local ByteArrayOutputStream = require("../../../java/ByteArrayOutputStream")
 local BuildingComp: any = require("../../../entities/comp/BuildingComp")
 local BeltRest = require("./BeltRest")
 local Idle = require("../../../entities/Idle")
 local ItemModule = require("../../modules/ItemModule")
+local Mathf: any = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Time = require("../../../arc/util/Time")
 local Vars = require("../../../Vars")
+
+local roomIn = ByteArrayOutputStream.room
 
 local BeltFlow = {}
 
@@ -1282,6 +1286,70 @@ local function write(self: any, out: any)
 	end
 end
 
+-- BuildingComp.writeAllTo of one that is here and has nothing but what most have: what writeBase and write above write, at once.
+local function writeTo(self: any, out: any): boolean
+	local flow: Flow, slot, module = self.flow, self.flowSlot, rawget(self, "itemsAway")
+	if
+		flow.counted[slot]
+		or module == nil
+		or self.timeScale ~= 1
+		or rawget(self, "lastDisabler") ~= nil
+		or rawget(self, "power") ~= nil
+		or rawget(self, "liquids") ~= nil
+		or self.efficiency ~= 1
+		or self.flowClass.writeBase ~= BuildingComp.writeBase
+	then
+		return false
+	end
+	catch(flow, slot, upTo(flow.idle, flow.places[slot]))
+	local at = roomIn(out, 10)
+	local buf, health = out.buf, self.health
+	buffer.writeu8(buf, at, self.flowClass.version(self))
+	-- as writeFloat, which has one NaN
+	buffer.writef32(buf, at + 1, health)
+	buffer.writeu32(
+		buf,
+		at + 1,
+		if health == health then bit32.byteswap(buffer.readu32(buf, at + 1)) else bit32.byteswap(0x7fc00000)
+	)
+	-- Its rotation with 0x80, its team, writeBase's version, and whether it is enabled. Then what modules it has: items.
+	buffer.writeu32(
+		buf,
+		at + 5,
+		self.rotation % 128 + 128 + self.team.id * 256 + (if self.enabled then 16973824 else 196608)
+	)
+	buffer.writeu8(buf, at + 9, 9)
+	local away = module.itemsAway
+	count(flow, slot, away, 1)
+	ItemModule.writeItems(away, out)
+	count(flow, slot, away, -1)
+	local optional = self.optionalEfficiency
+	local len, ys, xs, ids = flow.lens[slot], flow.ys[slot], flow.xs[slot], flow.ids[slot]
+	at = roomIn(out, 6 + 4 * len)
+	buf = out.buf
+	buffer.writeu16(buf, at, 255 + Num.toInt(f32(Mathf.clamp(optional) * 255)) * 256)
+	-- an int
+	buffer.writeu32(buf, at + 2, len * 16777216)
+	for i = 1, len do
+		local id, x, y = ids.x, xs.x, ys.x
+		if i == 2 then
+			id, x, y = ids.y, xs.y, ys.y
+		elseif i == 3 then
+			id, x, y = ids.z, xs.z, ys.z
+		end
+		-- a short and two bytes
+		buffer.writeu32(
+			buf,
+			at + 2 + 4 * i,
+			id // 256
+				+ id % 256 * 256
+				+ Num.toInt(f32(x * 127)) % 256 * 65536
+				+ Num.toInt(f32(f32(y * 255) - 128)) % 256 * 16777216
+		)
+	end
+	return true
+end
+
 -- Has the conveyors of this class come here. What it writes must be ConveyorBuild's, and what it accepts too, or, with `only`, that
 -- from what faces it and from conveyors.
 function BeltFlow.join(class: any, sideOf: (any, any) -> number, only: ((source: any) -> boolean)?)
@@ -1312,6 +1380,7 @@ function BeltFlow.join(class: any, sideOf: (any, any) -> number, only: ((source:
 		rawset(self, key, value)
 	end
 	classes[class] = setmetatable(here, class)
+	BuildingComp.writers[here] = writeTo
 	Idle.accepting(here, function(build: any, source: any, who: any): boolean
 		return watched(build, source, who, sideOf)
 	end)

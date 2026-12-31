@@ -261,6 +261,12 @@ local ANSWERS: { [string]: (...any) -> ...any } = {
 	saveCampaign = function(): buffer?
 		return running():saveCampaign()
 	end,
+	writeSave = function(): buffer?
+		return running():writeSave()
+	end,
+	writeCampaign = function(): buffer?
+		return running():writeCampaign()
+	end,
 	nextRound = function(made: any, name: string?): (boolean, string?)
 		return running():nextRound(madeOf(made, name))
 	end,

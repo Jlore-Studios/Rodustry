@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/core/UI.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: DiscordDialog, a link out of Roblox, is left out: a stand-in that is never shown. A text's tooltip is made when it is first shown. With UI.later, a host's switch, so are the dialogs that few players open.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: DiscordDialog, a link out of Roblox, is left out: a stand-in that is never shown. A text's tooltip is made when it is first shown. With UI.later, a host's switch, so are the dialogs that few players open. With ui.quick, a host's too, a dialog shows in the frame that opens it.
 
 -- The game's user interface: its fragments and dialogs, and the messages anything can show.
 --
@@ -16,6 +16,8 @@
 --   is, and errors on anything else. A host removes the menu's button for it.
 -- - later is a host's to set: the dialogs in LATER, the map editor above all, are made when one of the methods that others call opens
 --   them, and their modules are loaded then. Until then what stands for one isn't shown.
+-- - quick is a host's as well, before init: a dialog begins to show in the frame that opens it. Upstream's is wholly clear in that one, and is
+--   seen from the second on.
 local Actions = require("../arc/scene/actions/Actions")
 local Align = require("../arc/util/Align")
 local AssetDescriptor = require("../arc/assets/AssetDescriptor")
@@ -173,6 +175,7 @@ UI.billions, UI.millions, UI.thousands = nil :: string?, nil :: string?, nil :: 
 
 function UI.new(): UI
 	local self: any = setmetatable({}, UI)
+	self.quick = false
 	self.lastAnnouncement = nil
 	-- Maps popups to ids so that they can be removed or updated by id.
 	self.popups = ObjectMap.new()
@@ -234,6 +237,10 @@ function UI.loadSync(self: UI)
 	Fonts.loadContentIcons()
 
 	Dialog.setShowAction(function()
+		if self.quick then
+			-- The one after the other in the same frame.
+			return Actions.parallel(Actions.alpha(0), Actions.fadeIn(f32(0.1)))
+		end
 		return Actions.sequence(Actions.alpha(0), Actions.fadeIn(f32(0.1)))
 	end)
 	Dialog.setHideAction(function()

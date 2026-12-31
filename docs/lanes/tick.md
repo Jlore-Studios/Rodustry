@@ -97,9 +97,72 @@ who have none count for no battle: with only them there, all rest.
 
 What it costs in looks: a screen that is much higher than it is wide sees some of the neighbor's ground, where all may stand still.
 
+## A save beside the game (`lane/fast-tick-02-save`)
+
+A server saves its campaign every two minutes. Making the save small already went on beside the game, but the world was written in one tick, and in a large base
+everyone saw that.
+
+**A save is of one tick, all of it**: the one in which its writing ends. To the byte it is what `saveCampaign()` gives in that tick. The first version of this
+lane wasn't, and was never in a release. It had 17.5 ms in the longest piece because it left out two things:
+
+- What belts, crafters and turrets hold was a second or so older than the rest, by design. An item on its way into the core could be saved twice, and one that an
+  unloader took out of it not at all.
+- What was written in the end could rest on the way, as a processor's program or another sector's file was made small in it. The server went on with the game there,
+  and what came after was of a later tick than what came before. Nobody had seen this one.
+
+Now, in the ticks before (`src/core/io/SaveAhead.luau`, `MapBytes`), only this is written ahead: the ground, what merely stands on it (walls, nodes, batteries: no items, no liquids,
+nothing of their own to say), and the rules of each team and each group of the waves. In the end each of these is held to what it is by then, field by field, and is written again if it is another.
+Nobody has to tell of a change, so none can be forgotten. All else is written in the end, and nothing rests there.
+
+The longest piece, interpreted, on a PC with other work on it, so also in units of a fixed piece of work (`bench/pulse`) that was timed beside each. Two rounds of five saves, the middle one of
+each, least to most in the second:
+
+| | before (main) | after |
+|:--|--:|--:|
+| Sector 27 of `tools/bases`, 14,833 buildings at work and as many walls, ms | 1,389 and 831 | 405 and 376 |
+| the same, units | 153 and 161 (137 to 199) | 77 and 65 (56 to 69) |
+| `works`, 6,000 belts, ms | 271 and 266 | 106 and 115 |
+| the same, units | 45 and 45 (42 to 47) | 18 and 20 (14 to 26) |
+
+- Most of that is from writing buildings in fewer steps (`BuildingComp.writeAllTo`, `BeltFlow`, the buffers of bridges and junctions), the names and the rules, and that helps each save. `core/io/SaveMoment` and `api/Joining` hold
+  them to upstream's way of writing, to the byte.
+- To write ahead takes a tenth to a fifth off the last piece in sector 27, and nothing where all is belts. Of its buildings and tiles some 17,000 are written in the end, and 26,000 walls and nodes aren't.
+- So a large base still stands still once in two minutes, for less than half as long as before. More would need each building to say when it changes, for all that a save has of it.
+- `core/io/SaveMoment` plays a base at work, with fights, units that build and carry, and trade, and compares a save written in pieces with one written in one go in the same tick, to the byte.
+  `api/CampaignMoment` does so for a whole campaign, `roblox/ServerCampaignSafe`, `Closed` and `Cut` for a server, its store and the next server: a close, a crash, an owner who leaves, a launch, a lost or captured
+  sector, two saves at once, an error.
+- A server so slow that the next save was due before one was through never finished any. Now they come one after the other, and the campaign is held meanwhile. After an error the next save waits as briefly as the
+  failed one did, and is written in one go. What the host is told then names what went wrong, not only in which part of the save.
+- Found on the way: a processor's program was deflated for each save and each player who joins, 1.3 ms each. It is kept until it changes. `writeUTF` writes
+  a text of plain ASCII in one step, which is every name in a save's or a world's head.
+
+## The same for a host that keeps the world itself (`lane/fast-tick-04-host`)
+
+`server:writeCampaign()` and `server:writeSave()` (docs/API.md, "Saving without a jerk") are `saveCampaign()` and `save()` for a script that can wait. The world is written beside the game, as for
+the server's own saves, and `World.capture` is `World.captureCampaign` for a world without a campaign.
+
+- What they give is of one tick, the one in which the world was taken, which is never before the call. To make it small takes some ticks more.
+- Who asks before that tick gets the one under way, the server's own save too, and the server's own takes what a script asked for. After it, a new one is begun (`roblox/server/Writing.luau`).
+- **A launch in the middle.** Whoever waits gets nil, as after any other change of the world: what was being written is another sector's than they asked for. The writing itself goes on, for the server's own
+  save if that shares it, but nothing that was written ahead fits the new sector, so all of it is written in one go. It is a sector that was just landed on, with little in it, or one with a base as large as it was left:
+  then that one save is as long as `saveCampaign()` was without the deflating. The next is written ahead again.
+The longest piece in sector 27 of `tools/bases`, for a host that has the world written, interpreted, in units of a fixed piece of work (`bench/pulse`) as the PC had other work. Two rounds of five, the middle one, least to most in the
+first:
+
+| | at once | written beside the game |
+|:--|--:|--:|
+| the campaign, units | 1,182 and 1,068 (1,045 to 1,234) | 67 and 63 (57 to 75) |
+| the same, ms | 3,630 and 5,859 | 203 and 346 |
+| the world as a file, units | 814 and 667 (467 to 1,612) | 67 and 58 (38 to 80) |
+| the same, ms | 2,666 and 3,902 | 232 and 322 |
+
+Most of what goes is the deflating, which `save()` and `saveCampaign()` have in the same tick.
+
+- `core/io/SaveMoment` holds `World.capture` to `save()`, to the byte. `roblox/ServerWrites` has the rest, and fails without each of the checks in `Writing`, `writeSave` and `writeCampaign`.
+
 ## Next
 
-- Saving a large world while it runs, in slices.
+- The last piece of a large base's save, which is still the longest: what is at work is written in it.
 - The first tick of a world with many belts.
 - What a large base's loop over its buildings costs for those that rest.
 

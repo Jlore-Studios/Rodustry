@@ -36,6 +36,7 @@ local Remote = require("../core/gen/Remote")
 local Packs = require("./Packs")
 local Rounds = require("./Rounds")
 local Rules = require("../core/game/Rules")
+local SaveAhead = require("../core/io/SaveAhead")
 local SchematicText = require("./SchematicText")
 local Seq = require("../core/arc/struct/Seq")
 local Team = require("../core/game/Team")
@@ -1360,12 +1361,16 @@ end
 -- The same as saveCampaign() gives in this tick, but only the writing of the world is done in it. The rest takes longer than that, reads nothing of the
 -- game, and is the function that this returns: call it once, whenever you like, and it gives the buffer. It calls what setRest was given where it can
 -- wait.
-function World.captureCampaign(self: World): () -> buffer
+-- ahead: a large base takes a third of a second to write, all in one tick. With true as much of that as can be is done before, and this calls what setRest
+-- was given on the way, which may yield, and then the world may be stepped: this returns some ticks later, and what the function gives is to the byte
+-- what saveCampaign() gives in the tick in which it returns (SaveAhead). Errors if the world was closed.
+function World.captureCampaign(self: World, ahead: boolean?): () -> buffer
 	local campaign = open(self).campaign
 	if campaign == nil then
 		fail("this world is no campaign")
 	end
-	return Campaign.capture(campaign :: Campaign.Campaign)
+	local options = if ahead then Campaign.ahead(campaign :: Campaign.Campaign) else nil
+	return Campaign.capture(open(self).campaign :: Campaign.Campaign, options)
 end
 
 -- The hexes of a "hexPvp" world, and who holds each: hex 0 of the events is the first. Other worlds have none.
@@ -1438,6 +1443,15 @@ end
 function World.save(self: World): buffer
 	open(self)
 	return Files.save()
+end
+
+-- save() in two halves, as captureCampaign() is saveCampaign(): the world is written now, or with `ahead` over some ticks, and the function that this
+-- returns gives the file. It is the same to the byte as save() is in the tick in which this returns.
+function World.capture(self: World, ahead: boolean?): () -> buffer
+	open(self)
+	local options = if ahead then SaveAhead.write() else nil
+	open(self)
+	return Files.capture(options)
 end
 
 -- A hash of the game's whole state: the ground, every building and entity as a save writes them, the wave, the rules'
