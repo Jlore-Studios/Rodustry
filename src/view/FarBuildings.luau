@@ -18,6 +18,9 @@
 --            server sends (turrets, crafters, generators, storage).
 --   BOOST    overdrive projectors, whose boosts last a tick longer than the 60 from one to the next.
 --
+-- In view, on a client whose host says so (Turrets.update's `spares`), WORK, shields, phase conveyors, unloaders and landing pads wait for the
+-- frame that draws, if two frames are less than they may wait, with the time of both. Liquids and BOOST have every update there.
+--
 -- Always updated, and in a frame of more than 4 ticks in each part of that: what passes on one item in an update (conveyors, routers, junctions, bridge conveyors): with 4 ticks in each a full
 -- titanium conveyor passes a quarter fewer, and a line that leads out of the view would back up into it. So is an unloader or a
 -- landing pad that gives to one of them. And every other kind (cores, processors, mass drivers and more), what has an updateTile
