@@ -353,8 +353,9 @@ type Pool = {
 	unasked: number,
 }
 
--- A text of a font's page (written): how wide the host sets it, for the font at size 1, or nil if it can't say, and its pool.
-type Line = { em: number?, pool: Pool? }
+-- A text of a font's page (written): how wide the host sets it, for the font at size 1, where in it the middle of each letter is, and its pool. Then
+-- whether each letter is where the game has it when the text is so wide and high.
+type Line = { em: number, middles: { number }, pool: Pool?, width: number, height: number, fits: boolean }
 
 -- What a picture has at one place in its order: as show was asked for it, with x and y from the picture's place.
 type Item = {
@@ -4382,8 +4383,8 @@ local EVEN = 1 / 100
 
 -- Whether the letters of a text are one sprite where the host sets them as the game does (written), for a comparison.
 SpriteFrame.LINES = true
--- How far from where the game has it a text's first and last letter may be then, in pixels. Each letter by itself is up to half a pixel off, and the game
--- rounds how wide each is.
+-- How far from where the game has it the middle of each letter may be then, in pixels. The game rounds how wide each is, and Roblox moves some closer to
+-- the one before.
 local OFF = 1
 -- How far a letter's box may be from the one before, in the list's units: they are rounded up, and the next one's place isn't.
 local BESIDE = 2
@@ -4454,8 +4455,8 @@ local function linePool(self: SpriteFrame, page: any, line: Line, text: string):
 	return pool :: Pool
 end
 
--- Shows the letters of a text (written) from one to another, by their numbers: as one sprite if the host sets them as wide as the game does, or as two halves,
--- each by itself, and so on.
+-- Shows the letters of a text (written) from one to another, by their numbers: as one sprite if the host sets each where the game does, or as two halves, each
+-- by itself, and so on.
 local function lay(
 	self: SpriteFrame,
 	list: any,
@@ -4507,12 +4508,26 @@ local function lay(
 	local text, font = utf8.char(table.unpack(codes, from, to)), page.font
 	local line = texts[text]
 	if line == nil then
-		line = { em = font.face.wide(text), pool = nil }
+		local em, middles = font.face.middles(codes, from, to)
+		line = { em = em, middles = middles, pool = nil, width = -1, height = -1, fits = false }
 		texts[text] = line
 		self.textCount += 1
 	end
-	local size = font.parameter.size
-	if line.em == nil or math.abs(line.em * size * height / font.face.boxHeight(size) - width) > OFF * 2 then
+	if line.width ~= width or line.height ~= height then
+		line.width, line.height, line.fits = width, height, true
+		local size, starts, ends = font.parameter.size, self.starts, self.ends
+		local scale, across = size * height / font.face.boxHeight(size), width / (ends[to] - starts[from])
+		-- The host has it in the middle of its box.
+		local begins = (width - line.em * scale) / 2
+		for n = from, to do
+			local wanted = ((starts[n] + ends[n]) / 2 - starts[from]) * across
+			if codes[n] ~= SPACE and math.abs(begins + line.middles[n - from + 1] * scale - wanted) > OFF then
+				line.fits = false
+				break
+			end
+		end
+	end
+	if not line.fits then
 		-- At the space that is nearest the middle, if there is one.
 		local middle = (from + to) // 2
 		local cut = middle
@@ -4556,7 +4571,7 @@ function written(self: SpriteFrame, list: any, i: number, outside: (number, numb
 	local font = if type(page) == "table" then rawget(page, "font") else nil
 	if
 		font == nil
-		or font.face.wide == nil
+		or font.face.middles == nil
 		or font.parameter.borderWidth > 0
 		or font.parameter.spaceX ~= 0
 		or self.find == nil

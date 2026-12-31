@@ -79,34 +79,63 @@ function Faces.text(font: Enum.Font, icons: { [number]: string }?): any
 	local ems: { [number]: number } = {}
 	-- Bars around the letters, so that a space counts like any other.
 	local bars, measured = widthOf("||", font), TextSize.shown(MEASURED)
+	-- How far it is from the middle of a letter to that of the next, by both.
+	local steps: { [number]: number } = {}
+
+	local function wide(text: string): number
+		local now = TextSize.shown(MEASURED)
+		return (widthOf(`|{text}|`, font) - bars * (now / measured)) / now * shape.line
+	end
+
+	local function advance(code: number, size: number): number?
+		if icons ~= nil and icons[code] ~= nil then
+			return size
+		end
+		if (code ~= 0 and code < 32) or (code >= 0x7F and code < 0xA0) or isPrivate(code) or isHalf(code) then
+			return nil
+		end
+		local em = ems[code]
+		if em == nil then
+			local letter = Letters.of(code)
+			-- The player may have chosen another size of texts since the bars.
+			local now = TextSize.shown(MEASURED)
+			local width = widthOf(`|{string.rep(letter, REPEATED)}|`, font) - bars * (now / measured)
+			em = width / REPEATED / now * shape.line
+			ems[code] = em
+		end
+		return em * size
+	end
+
 	return {
 		font = font,
 		line = shape.line,
 		boxHeight = boxHeight(shape),
 		metrics = metrics(shape),
 		images = if icons ~= nil then nameOf(icons) else nil,
-		-- How wide Roblox sets a text of several characters, in ems: it may move two of them closer than each is wide.
-		wide = function(text: string): number
-			local now = TextSize.shown(MEASURED)
-			return (widthOf(`|{text}|`, font) - bars * (now / measured)) / now * shape.line
-		end,
-		advance = function(code: number, size: number): number?
-			if icons ~= nil and icons[code] ~= nil then
-				return size
+		advance = advance,
+		-- How wide Roblox sets a text of the characters from one to another, in ems, and where in it the middle of each is. It may move two of them
+		-- closer than each is wide. It is asked for the text and for each two letters, once.
+		middles = function(codes: { number }, from: number, to: number): (number, { number })
+			local all = wide(utf8.char(table.unpack(codes, from, to)))
+			local at = (advance(codes[from], 1) or 0) / 2
+			local out = { at }
+			for i = from, to - 1 do
+				local one, two = codes[i], codes[i + 1]
+				local key = one * 0x110000 + two
+				local step = steps[key]
+				if step == nil then
+					step = wide(utf8.char(one, two)) - ((advance(one, 1) or 0) + (advance(two, 1) or 0)) / 2
+					steps[key] = step
+				end
+				at += step
+				table.insert(out, at)
 			end
-			if (code ~= 0 and code < 32) or (code >= 0x7F and code < 0xA0) or isPrivate(code) or isHalf(code) then
-				return nil
+			-- What Roblox rounds in each of them is in the text only once.
+			local whole = at + (advance(codes[to], 1) or 0) / 2
+			for i, middle in out do
+				out[i] = middle * (all / whole)
 			end
-			local em = ems[code]
-			if em == nil then
-				local letter = Letters.of(code)
-				-- The player may have chosen another size of texts since the bars.
-				local now = TextSize.shown(MEASURED)
-				local width = widthOf(`|{string.rep(letter, REPEATED)}|`, font) - bars * (now / measured)
-				em = width / REPEATED / now * shape.line
-				ems[code] = em
-			end
-			return em * size
+			return all, out
 		end,
 	}
 end

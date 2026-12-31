@@ -180,7 +180,7 @@ local function inPane(lines: boolean, want: { string })
 end
 
 -- Has a label say one text after another, and gives its sprites from the left, "text left width". The letters of a font of 10 pixels are 6 wide here, and V
--- is closer to an A before it. objects: how many labels there are.
+-- is closer to an A before it, and as much further from a T after it. objects: how many labels there are.
 local function written(options: any, run: (say: (text: string) -> { string }, objects: () -> number) -> ())
 	scenes.hosted(function()
 		local _, made = setup()
@@ -189,8 +189,9 @@ local function written(options: any, run: (say: (text: string) -> { string }, ob
 		world.services.TextService = {
 			GetTextSize = function(self: any, text: string, size: number, of: any, frame: any): any
 				local all = plainly.GetTextSize(self, text, size, of, frame)
-				local _, pairs_ = string.gsub(text, "AV", "")
-				return roblox.Vector2.new(all.X - pairs_ * size * 0.45, all.Y)
+				local _, closer = string.gsub(text, "AV", "")
+				local _, further = string.gsub(text, "VT", "")
+				return roblox.Vector2.new(all.X + (further - closer) * size * 0.45, all.Y)
 			end,
 		}
 		world.load("roblox/client/render/SpriteFrame").LINES = options.off ~= true
@@ -891,6 +892,8 @@ local tests = {
 			assert.equal(say("a"), { "a 0 6" })
 			-- A and V stand closer together than each is wide, by more than anybody would overlook.
 			assert.equal(say("abAVcd"), { "abA 0 18", "Vcd 18 18" })
+			-- As wide as it should be as a whole, but the letter in the middle isn't where it should be.
+			assert.equal(say("AVT"), { "A 0 6", "V 6 6", "T 12 6" })
 			-- At a space, if there is one.
 			assert.equal(say("ab AV cdefg"), { "ab 0 12", "A 18 6", "V 24 6", "cdefg 36 30" })
 			-- A mark stands on the letter before it.

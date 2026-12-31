@@ -88,9 +88,9 @@ dialog's own 31 objects.
 ## 4. A text is one object
 
 Each letter was a `TextLabel`, and its shadow another. Letters in a row, of one font, color and height, are now one label with the whole text
-(`SpriteFrame`'s `written`), if the backend can show it (`Backend.setText`: the screen's does, the world's doesn't) and if Roblox sets the text as wide as
-the game does. `Faces`' `wide` asks Roblox that once for each text. Where the two differ by more than 2 pixels the text is halved at a space, and again, so
-no text begins or ends more than a pixel from where the game has it. Single letters stay: in a font with a border, turned ones, marks, scripts whose letters
+(`SpriteFrame`'s `written`), if the backend can show it (`Backend.setText`: the screen's does, the world's doesn't) and if Roblox sets each letter within a
+pixel of where the game has it. `Faces`' `middles` says where: it asks Roblox once for each text and for each two letters. Where one is further off the
+text is halved at a space, and again. Single letters stay: in a font with a border, turned ones, marks, scripts whose letters
 join, and icons.
 
 A text that changes keeps its label, so a clock makes no more of them. What only moves isn't told its size, its shadow or its part of an image again

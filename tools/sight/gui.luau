@@ -156,7 +156,8 @@ local function slices(out: { items.Item }, object: any, whole: items.Item, box: 
 	end
 end
 
--- A label with several letters is as many things, and a space is none.
+-- A label with several letters is as many things, and a space is none. Each is in the middle of a box of whole pixels, as one that has a label to itself is,
+-- and the box is on a whole pixel, as listed.luau has all that isn't turned: between two of them a pattern would be another one. exact says where it was.
 local function letters(out: { items.Item }, object: any, whole: items.Item, box: Box, find: Find)
 	assert(box.turn == 0, "gui: a turned text")
 	local text: string = object.Text
@@ -170,7 +171,9 @@ local function letters(out: { items.Item }, object: any, whole: items.Item, box:
 				find.wide(object, string.sub(text, 1, first - 1)),
 				find.wide(object, string.sub(text, 1, first + #letter - 1))
 			item.name = `"{letter}" of {whole.name}`
-			item.x, item.sx = left + from, to - from
+			item.sx = math.ceil(to - from - 1e-6)
+			item.exact = left + (from + to - item.sx) / 2
+			item.x = math.round(item.exact :: number)
 			item.pixels, item.us, item.vt = pixels, pixels.width, pixels.height
 			table.insert(out, item)
 		end
