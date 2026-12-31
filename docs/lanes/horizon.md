@@ -183,20 +183,16 @@ stood still since it was last live: a belt with items on it still, in line with 
 7. `lane/fast-idle-01-turrets`: what a client's pass over its buildings needn't do. In a quiet base its turrets have about one update a frame altogether: those without a target rest, those out of reach of the view
    have one every 8 ticks or none, those with a target one in the frame that draws. What the profile has under Turrets and EntityGroup there is mostly the asking, once a frame for each building that is awake, belts included.
    - **Not asked**: a block whose buildings never wait (belts, routers, cores) is known by its block (`Idle.always`), and `Groups.build` goes on to its update. Every 8th in a row is asked all the same, so that a long
-     frame has places where it may wait.
-   - **In view, in the frame that draws**: crafters, drills, extractors, generators, menders, shields, unloaders, landing pads and phase conveyors, with the time of both frames, as turrets with a target have it.
-     The host says so (`Turns.spares`).
-   - **Tried, and not done**: the same for liquids' routers, bridges, tanks and pumps. It saves as many updates again, which are cheap, and a router was 0.04 of its tank off as the view came to it at 11 units a tick
-     (0.006 before), with jumps of as much where the view's edge crosses a line of pipes. Overdrive projectors: a boost would end before the next. A margin of 16 to 40 units in place of 80: next to nothing on top of this.
+     frame has places where it may wait. What has an update is the same. The host says so (`Turns.spares`).
+   - **Tried, and not done**: that crafters, drills, generators, unloaders and the like in view have their update in the frame that draws, as turrets with a target have it. It took a tenth of the updates in the
+     most crowded place, and with it and the above a fight of 300 over 1,469 buildings in Studio had 30.1 to 30.8 frames a second either way (1.85 to 1.7 ms of the buildings' pass): within the noise, for something that
+     is seen. The same for liquids' routers, bridges, tanks and pumps: a router was 0.04 of its tank off as the view came to it at 11 units a tick (0.006 before), with jumps of as much where the view's edge crosses a
+     line of pipes. Overdrive projectors: a boost would end before the next. A margin of 16 to 40 units in place of 80: next to nothing.
 
    A frame of `tools/bases/awake`, at 1 tick a frame, before and now:
 
    | | awake or not | asked for | updates |
    |---|---|---|---|
-   | a factory of belts at the core (`--factory 14`) | 552 | 208.3, 22.7 | 208.3, 208.3 |
-   | the base at its core | 491 | 64.9, 29.3 | 64.7, 62.2 |
-   | its most crowded place | 1,342 | 132.0, 93.5 | 131.9, 121.9 |
-   | drawn out over that | 2,885 | 267.4, 217.5 | 267.3, 224.7 |
-   | the fight of a hundred units | 451 | 213.6, 121.9 | 205.6, 178.7 |
-
-   `tools/bases/pair`, main first and then this first: the crowded place 0.981 and 0.968 of the time, the fight 0.954 and 0.887, the factory 0.959 and 0.930. Not measured in Studio.
+   | the base at its core | 491 | 64.9, 29.5 | 64.7, 64.7 |
+   | its most crowded place | 1,342 | 132.0, 89.2 | 131.9, 131.9 |
+   | drawn out over that | 2,885 | 267.4, 215.8 | 267.3, 267.3 |
