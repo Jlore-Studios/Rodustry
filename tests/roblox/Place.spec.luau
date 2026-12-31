@@ -3,6 +3,8 @@
 -- The client of a place that has its own way into the world and out of it (roblox/client/Place), as Server.start's straight,
 -- menu, paused and onLeave have it.
 
+local fs = require("@lune/fs")
+
 local assert = require("../assert")
 local clients = require("./clients")
 local Core = require("../../src/core/arc/Core") :: any
@@ -300,16 +302,22 @@ for _, mobile in { false, true } do
 			for _, part in
 				{
 					"unofficial port of Mindustry",
-					"Anuken/Mindustry",
-					"aren't affiliated with Rodustry",
+					"An unofficial port of Mindustry by Anuke and contributors, who aren't affiliated with it and don't endorse it.",
 					"Copyright (C) Anuke and contributors",
 					"Copyright (C) 2026 Jlore Studios",
 					"GNU General Public License, version 3",
-					"no warranty",
-					"Its complete source code: on GitHub, Somebody/TheirPlace, release 5.",
+					"with no warranty",
+					"you may copy, change and share it",
+					"parts of Arc (Apache License 2.0)",
+					"Source code: on GitHub, Somebody/TheirPlace, release 5.",
 				}
 			do
 				assert.truthy(string.find(text, part, 1, true), part)
+			end
+			-- One page: no other with credits, and no address.
+			assert.equal(buttons(about.buttons), { "@back", "License" })
+			for _, pattern in { "://", "www%.", "@%w" } do
+				assert.equal(string.find(text, pattern), nil, pattern)
 			end
 			-- All of the license, down to its end.
 			press(about.buttons, "License")
@@ -330,7 +338,18 @@ for _, mobile in { false, true } do
 			assert.equal(all[2], "GNU GENERAL PUBLIC LICENSE Version 3, 29 June 2007")
 			assert.truthy(table.find(all, "END OF TERMS AND CONDITIONS") ~= nil)
 			assert.truthy(
-				string.find(all[#all], "instead of this License. But first, please read (web address).", 1, true)
+				table.find(all, "The parts of Arc are under this license:") :: number
+					> table.find(all, "END OF TERMS AND CONDITIONS") :: number
+			)
+			-- Word for word, but for the addresses.
+			local function words(path: string): string
+				local whole = string.gsub(fs.readFile(path), "<https?://[^>]+>", "(web address)")
+				whole = string.gsub(string.gsub(whole, "https?://%S+", "(web address)"), "%s+", " ")
+				return (string.gsub(string.gsub(whole, "^ ", ""), " $", ""))
+			end
+			assert.truthy(
+				string.gsub(table.concat(all, " ", 2), "%[%[", "[")
+					== `{words("LICENSE")} The parts of Arc are under this license: {words("licenses/Apache-2.0.txt")}`
 			)
 			-- Roblox allows no other site's address in a game.
 			for _, paragraph in all do

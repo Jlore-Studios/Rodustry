@@ -48,6 +48,7 @@ local OwnedCampaign = require("../../net/OwnedCampaign")
 local Pal = require("../../graphics/Pal")
 local Planet = require("../../type/Planet")
 local PlanetParams = require("../../graphics/g3d/PlanetParams")
+local PlanetMarks = require("../../graphics/g3d/PlanetMarks")
 local PlanetRenderer = require("../../graphics/g3d/PlanetRenderer")
 local Planets = require("../../content/Planets")
 local Ptile = require("../../graphics/g3d/PlanetGrid").Ptile
@@ -104,7 +105,8 @@ PlanetDialog.debugSelect = false
 PlanetDialog.debugSectorAttackEdit = false
 PlanetDialog.debugShowNumbers = false
 -- A host's to set, with PlanetRenderer.marks: for how many frames what the sectors look like and their icons are used again, if the planet, the
--- sector that is chosen, the mode and the interface's alpha stay as they are. 0 has all of them looked at in each frame, as Java's.
+-- sector that is chosen, the mode and the interface's alpha stay as they are. A few of them are looked at in each frame, and all in the next
+-- one if any isn't what it was. 0 has all of them looked at in each frame, as Java's.
 PlanetDialog.stands = 0
 
 PlanetDialog.sectorShowDuration = f32(60 * f32(2.4))
@@ -342,6 +344,8 @@ function PlanetDialog.construct(self: any)
 		-- What was kept is of when it was open before.
 		rawset(self, "sectorsHeld", nil)
 		rawset(self, "iconsHeld", nil)
+		rawset(self, "nextHeld", nil)
+		rawset(self, "arcsHeld", nil)
 		self:setup()
 	end)
 
@@ -672,16 +676,19 @@ local function sectorColor(sec: any): any?
 	return if sec:hasEnemyBase() then Team.crux.color else nil
 end
 
--- What was kept under a name (stands), or a new table for it if that is too old or of something else: what is nil then.
-local function holds(self: any, name: string, planet: any): any?
-	if PlanetDialog.stands <= 0 then
+-- What was kept under a name (stands), or a new table for it if that is of something else, and the first and the last of the planet's sectors, from
+-- 1, that are to be looked at in this frame: all of them for a new one, and if one was found to be another way (again).
+local function holds(self: any, name: string, planet: any): (any?, number, number)
+	local stands, count = PlanetDialog.stands, planet.sectors.size
+	if stands <= 0 then
 		rawset(self, name, nil)
-		return nil
+		return nil, 1, count
 	end
 	local state, held = self.state, rawget(self, name)
 	if
 		held == nil
-		or held.left <= 0
+		or held.again
+		or held.stands ~= stands
 		or held.planet ~= planet
 		or held.selected ~= self.selected
 		or held.mode ~= self.mode
@@ -689,18 +696,50 @@ local function holds(self: any, name: string, planet: any): any?
 		or held.alpha ~= state.uiAlpha
 	then
 		held = {
-			left = PlanetDialog.stands,
+			stands = stands,
+			left = stands - 1,
 			planet = planet,
 			selected = self.selected,
 			mode = self.mode,
 			launchSector = self.launchSector,
 			alpha = state.uiAlpha,
+			again = stands == 1,
 			what = nil,
 		}
 		rawset(self, name, held)
+		return held, 1, count
 	end
+	-- One frame less than it is kept for: the last shows what was found.
+	local turns = stands - 1
+	if held.left <= 0 then
+		held.left = turns
+	end
+	local turn = turns - held.left
 	held.left -= 1
-	return held
+	return held, count * turn // turns + 1, count * (turn + 1) // turns
+end
+
+-- Those of a planet's sectors that are something, in their order, by what was kept under a name. Nil if nothing is to be kept.
+local function those(self: any, name: string, planet: any, are: (sec: any) -> boolean): { any }?
+	local held, from, to = holds(self, name, planet)
+	if held == nil then
+		return nil
+	end
+	local sectors = planet.sectors.items
+	if held.what == nil then
+		held.what, held.is = {}, {}
+		for i = from, to do
+			held.is[i] = are(sectors[i])
+			if held.is[i] then
+				table.insert(held.what, sectors[i])
+			end
+		end
+	else
+		for i = from, to do
+			held.again = held.again or held.is[i] ~= are(sectors[i])
+		end
+	end
+	return held.what
 end
 
 -- What a sector that isn't chosen looks like.
@@ -728,35 +767,74 @@ local function pulses(sec: any): boolean
 	return preset ~= nil and preset.requireUnlock and not sec:hasBase() and preset:isUnlocked()
 end
 
+-- Looks at some of a planet's sectors for what is kept: all of them for a new one, which has its marks and those that pulse then.
+local function watch(self: PlanetDialog, planet: any, held: any, from: number, to: number)
+	local planets, selected, sectors = self.planets, self.selected, planet.sectors.items
+	local seen, new = self.state.uiAlpha > f32(0.01), held.what == nil
+	if new then
+		-- first: by sector, from 1, how many marks those before it have. pulse: whether it pulses.
+		held.pulsing, held.pulse, held.first, held.probe = {}, {}, {}, PlanetMarks.new()
+	end
+	local marked, probe = planets.marked, held.probe
+	local what, first = held.what, held.first
+	probe.count = 0
+	planets.marked = probe
+	for i = from, to do
+		local sec = sectors[i]
+		local shows = seen and sec ~= selected
+		local moves = shows and pulses(sec)
+		if new then
+			held.pulse[i], first[i] = moves, probe.count
+			if moves then
+				table.insert(held.pulsing, sec)
+			end
+		else
+			probe.count = 0
+		end
+		if shows and not moves then
+			markSector(self, sec)
+		end
+		if new then
+			continue
+		end
+		local much, base = probe.count * PlanetMarks.STRIDE, first[i] * PlanetMarks.STRIDE
+		if held.pulse[i] ~= moves or (first[i + 1] - first[i]) * PlanetMarks.STRIDE ~= much then
+			held.again = true
+		end
+		for n = 1, much do
+			if what[base + n] ~= probe.list[n] then
+				held.again = true
+				break
+			end
+		end
+	end
+	planets.marked = marked
+	if new then
+		first[planet.sectors.size + 1] = probe.count
+		held.what = probe:keep()
+	end
+end
+
 function PlanetDialog.renderSectors(self: PlanetDialog, planet: any)
 	local state, planets, selected, hovered = self.state, self.planets, self.selected, self.hoveredField
 
 	-- What all but the chosen one look like: kept for some frames, for a host that has them come by name, but for those that pulse.
 	local marked = planets.marked
-	local held = if marked ~= nil and marked.count == 0 then holds(self, "sectorsHeld", planet) else nil
-	if held ~= nil and held.what ~= nil then
-		marked:take(held.what)
-	else
-		local pulsing = {}
-		if state.uiAlpha > f32(0.01) then
-			for _, sec in planet.sectors do
-				if sec == selected then
-					continue
-				end
-				if held ~= nil and pulses(sec) then
-					table.insert(pulsing, sec)
-				else
-					markSector(self, sec)
-				end
-			end
-		end
-		if held ~= nil then
-			held.what, held.pulsing = marked:keep(), pulsing
-		end
+	local held, from, to = nil, 0, 0
+	if marked ~= nil and marked.count == 0 then
+		held, from, to = holds(self, "sectorsHeld", planet)
 	end
 	if held ~= nil then
+		watch(self, planet, held, from, to)
+		marked:take(held.what)
 		for _, sec in held.pulsing do
 			markSector(self, sec)
+		end
+	elseif state.uiAlpha > f32(0.01) then
+		for _, sec in planet.sectors do
+			if sec ~= selected then
+				markSector(self, sec)
+			end
 		end
 	end
 
@@ -767,8 +845,12 @@ function PlanetDialog.renderSectors(self: PlanetDialog, planet: any)
 
 	-- The port's: where the owner of a campaign on a server can go next.
 	if OwnedCampaign.ask ~= nil and self.mode == look and state.uiAlpha > f32(0.01) then
-		for _, sec in planet.sectors do
-			if sec ~= selected and sec ~= hovered and OwnedCampaign.isNext(sec) and self:canSelect(sec) then
+		local function isNext(sec: any): boolean
+			return OwnedCampaign.isNext(sec) and self:canSelect(sec)
+		end
+		local nexts = if marked ~= nil then those(self, "nextHeld", planet, isNext) else nil
+		for _, sec in nexts or planet.sectors do
+			if sec ~= selected and sec ~= hovered and isNext(sec) then
 				local alpha = f32(state.uiAlpha * f32(0.4 + Mathf.absin(Time.globalTime, 10, f32(0.6))))
 				planets:drawSelection(sec, alpha)
 				planets:drawBorders(sec, borderColor, alpha)
@@ -816,7 +898,12 @@ function PlanetDialog.renderOverProjections(self: PlanetDialog, planet: any)
 	if uiAlpha <= f32(0.001) then
 		return
 	end
-	for _, sec in planet.sectors do
+	local held = if PlanetRenderer.marks
+		then those(self, "arcsHeld", planet, function(sec: any): boolean
+			return sec.shieldTarget ~= nil or sec:hasBase()
+		end)
+		else nil
+	for _, sec in held or planet.sectors do
 		-- draw shield arc
 		local target = sec.shieldTarget
 		if
@@ -922,19 +1009,11 @@ function PlanetDialog.renderProjections(self: PlanetDialog, planet: any)
 	local iw = 64 / 4
 
 	local held = if PlanetRenderer.marks and not PlanetDialog.debugShowNumbers
-		then holds(self, "iconsHeld", planet)
+		then those(self, "iconsHeld", planet, function(sec: any): boolean
+			return projectedIcon(self, sec, sec:icon()) ~= nil
+		end)
 		else nil
-	if held ~= nil and held.what == nil then
-		held.what = {}
-		for _, sec in planet.sectors do
-			local preficon = sec:icon()
-			local icon = projectedIcon(self, sec, preficon)
-			if icon ~= nil then
-				table.insert(held.what, sec)
-			end
-		end
-	end
-	for _, sec in if held ~= nil then held.what else planet.sectors do
+	for _, sec in held or planet.sectors do
 		if sec ~= hovered then
 			local preficon = sec:icon()
 			local icon = projectedIcon(self, sec, preficon)

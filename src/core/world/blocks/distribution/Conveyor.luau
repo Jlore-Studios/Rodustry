@@ -1,7 +1,7 @@
 --!strict
 --!native
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/distribution/Conveyor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: updateTile written out, for speed; conveyors rest (BeltRest.luau).
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: updateTile written out, for speed; conveyors rest (BeltRest.luau); a host may draw several items as one (rows).
 
 -- The belt everything rides: items move along it to the block it faces, at most
 -- capacity of them held itemSpace apart.
@@ -51,6 +51,9 @@ export type Conveyor = any
 
 Conveyor.itemSpace = f32(0.4)
 Conveyor.capacity = 3
+-- The port's: a host may draw several of a belt's items as one, on a layer that rises as theirs do (src/view/Rows). It answers with the first and the
+-- last of those it drew, or 0, 0, and the others are drawn one by one.
+Conveyor.rows = nil :: ((build: any, layer: number) -> (number, number))?
 
 local itemSpace = Conveyor.itemSpace
 local capacity = Conveyor.capacity
@@ -355,8 +358,16 @@ function ConveyorBuild.draw(self: any)
 	local along, back, sideways = way.along, way.back, way.sideways
 	local ids, xs, ys, itemSize = self.ids, self.xs, self.ys, Vars.itemSize
 	local middle, whole = vector.create(x, y, 0), vector.create(wwidth, wheight, 1)
+	local first, last = 0, 0
+	local rows = Conveyor.rows
+	if rows ~= nil and len > 1 then
+		first, last = rows(self, layer)
+	end
 
 	for i = 1, len do
+		if i >= first and i <= last then
+			continue
+		end
 		-- A vector's sums are Java's of floats, each part rounded.
 		local place = (middle + along * ys[i]) + (back + sideways * (f32(xs[i] * tilesize) / 2))
 		local part = place / whole

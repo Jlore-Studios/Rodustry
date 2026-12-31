@@ -20,7 +20,7 @@
 --   Notices.LEAVING               while the place is to send the player elsewhere
 --   Notices.scripts()             in place of Vars.mods:getScripts(), which runs what is typed into the console
 --   Notices.about(dialog, source) what the game is, whose work, and where its source is, in the About dialog
---   Notices.license()             the license's text, down to its end
+--   Notices.license()             the license's text and that of Arc's, down to their ends
 --
 -- What of the files is told while the game still loads is shown once it is there.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -275,34 +275,35 @@ function Notices.scripts(): any
 	return Scripts
 end
 
--- Whose work this is, under which license, and where its source is: the license asks that who plays can learn it. Roblox allows a
--- game no links, so the places are named. It says what the game comes from, and not that it is that game: the name is Anuken's.
-local ABOUT = "Rodustry, by Jlore Studios.\n\n"
-	.. "It is built on Mindustry, by Anuke and contributors (on GitHub: Anuken/Mindustry): an unofficial port of Mindustry to Roblox. "
-	.. "They aren't affiliated with Rodustry and don't endorse it.\n\n"
+-- Whose work this is, that it has no warranty, its license, and where its source is: the license asks that who plays can learn
+-- them, and this is the one screen that says so. Roblox allows a game no links, so the source is named. It says what the game
+-- comes from, and not that it is that game: the name is Anuken's.
+local ABOUT = "Rodustry, by Jlore Studios. An unofficial port of Mindustry by Anuke and contributors, who aren't affiliated with it "
+	.. "and don't endorse it.\n\n"
 	.. "Copyright (C) Anuke and contributors\nCopyright (C) 2026 Jlore Studios\n\n"
-	.. "Rodustry has Mindustry's code, translated to Luau and changed, and its art, maps and texts, and parts of Arc (Anuken/Arc), "
-	.. "which are under the Apache License 2.0. It is free software under the GNU General Public License, version 3, and comes "
-	.. "with no warranty. You may copy, change and share it under that license.\n\nIts complete source code: "
+	.. "It uses Mindustry's code, changed, and its art, and parts of Arc (Apache License 2.0). It is free software under the GNU "
+	.. "General Public License, version 3, with no warranty: you may copy, change and share it.\n\nSource code: "
 -- Whose the sounds and the music are (SoundPack.credits), or nil if the place has none.
 Notices.heard = nil :: string?
 Notices.SOURCE = "on GitHub, Jlore-Studios/Rodustry"
 
--- Roblox's Community Standards ("Directing Users Off-Platform") allow no game to show another site's address, and the license has
--- four, none of them in its terms. So these say that there is one. The text in ./License has them, which every player's
--- copy of the game comes with.
+-- Roblox's Community Standards ("Directing Users Off-Platform") allow no game to show another site's address, and the GPL has
+-- four and the Apache License two, none of them in their terms. So these say that there is one. The texts in ./License and
+-- ./LicenseApache have them, which every player's copy of the game comes with.
 local ADDRESS = "(web address)"
 local LEFT_OUT = "Roblox doesn't allow web addresses here, so they are left out below. The files of the game have the "
-	.. "license word for word, and so has its source code."
+	.. "licenses word for word, and so has its source code."
+local ARC = "The parts of Arc are under this license:"
 
--- The license's paragraphs, each on one line. It breaks its lines where they are 70 letters long.
+-- A license's paragraphs, each on one line. It breaks its lines where they are 70 letters long.
 local function paragraphs(text: string): { string }
-	local out = { LEFT_OUT }
-	text = string.gsub(text, "<https?://[^>]+>", ADDRESS)
+	local out = {}
+	text = string.gsub(string.gsub(text, "<https?://[^>]+>", ADDRESS), "https?://%S+", ADDRESS)
 	for _, paragraph in string.split(string.gsub(text, "\n%s*\n", "\0"), "\0") do
-		local line = string.gsub(string.gsub(paragraph, "^%s+", ""), "%s+", " ")
+		local line = string.gsub(string.match(paragraph, "^%s*(.-)%s*$") :: string, "%s+", " ")
 		if line ~= "" then
-			table.insert(out, line)
+			-- A "[" is a letter, and begins no color.
+			table.insert(out, (string.gsub(line, "%[", "[[")))
 		end
 	end
 	return out
@@ -315,19 +316,24 @@ function Notices.license()
 	-- The scroll bar takes this much of the pane, on the right.
 	local bar = 40
 	local width = math.min(700, Core.graphics:getWidth() / Scl.scl() - 40 - bar)
-	for _, paragraph in paragraphs(License) do
-		text:add(paragraph):width(width):wrap():padBottom(12):padRight(bar):row()
+	-- Loaded here, for few players read it and it needn't come before the game.
+	local apache = require("./LicenseApache")
+	for _, part in { { LEFT_OUT }, paragraphs(License), { ARC }, paragraphs(apache) } do
+		for _, paragraph in part do
+			text:add(paragraph):width(width):wrap():padBottom(12):padRight(bar):row()
+		end
 	end
 	dialog.cont:pane(text)
 	dialog:show()
 end
 
--- Upstream's dialog has links, which Launcher takes away. source: where the source of this place is (Said), SOURCE if nil.
+-- In place of what upstream's dialog has: links, and a page with an address to write to. source: where the source of this place
+-- is (Said), SOURCE if nil.
 function Notices.about(dialog: any, source: string?)
-	local setup = dialog.setup
 	function dialog.setup(self: any)
-		setup(self)
 		self.cont:clear()
+		self.buttons:clear()
+		self:addCloseButton()
 		self.cont
 			:add(`{ABOUT}{source or Notices.SOURCE}.` .. (if Notices.heard ~= nil then `\n\n{Notices.heard}` else ""))
 			:width(math.min(600, Core.graphics:getWidth() / Scl.scl() - 40))

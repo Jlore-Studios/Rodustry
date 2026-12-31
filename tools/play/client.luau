@@ -1517,7 +1517,7 @@ local function chat(text: string)
 end
 
 local function reads(): string
-	local lines: { [number]: { { x: number, text: string } } } = {}
+	local lines: { [number]: { { x: number, last: number, text: string } } } = {}
 	local rows: { number } = {}
 	local objects: { any } = {}
 	for _, child in guis.of(player.parent):GetChildren() do
@@ -1543,7 +1543,10 @@ local function reads(): string
 				lines[y] = {}
 				table.insert(rows, y)
 			end
-			table.insert(lines[y], { x = place.X.Offset, text = object.Text })
+			-- Where its last letter is, if it has more than one.
+			local letters = utf8.len(object.Text) or 1
+			local last = place.X.Offset + object.Size.X.Offset * (1 - 1 / math.max(1, letters))
+			table.insert(lines[y], { x = place.X.Offset, last = last, text = object.Text })
 		end
 	end
 	table.sort(rows)
@@ -1556,7 +1559,7 @@ local function reads(): string
 		for _, one in lines[y] do
 			-- A space isn't drawn, and neither is what is between two texts.
 			text ..= (if one.x - right_ > 40 then "   " elseif one.x - right_ > 14 then " " else "") .. one.text
-			right_ = one.x
+			right_ = one.last
 		end
 		table.insert(all, text)
 	end

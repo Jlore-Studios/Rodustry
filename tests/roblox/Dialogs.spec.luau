@@ -96,10 +96,49 @@ return keep({ Core, FarUnits, FileSystem, Renderer, Time, UI, Vars }, {
 			dark:hide()
 			assert.equal(draws(1), 1, "dark goes")
 			-- Every ten seconds the floor is looked through again, for which the world is drawn in four frames in a row. That is over by then.
-			shown.frame(80)
+			shown.frame(110)
 			assert.equal(draws(64), 32)
 		end
 	),
+
+	["a dialog that goes has the frames in which it fades, but for the first"] = ingame(function(shown: clients.Shown)
+		local drawn = 0
+		local draw = Renderer.draw
+		Renderer.draw = function(self: any)
+			drawn += 1
+			draw(self)
+		end
+		local function draws(frames: number): number
+			drawn = 0
+			shown.frame(frames)
+			return drawn
+		end
+		local dark = BaseDialog.new("dark", Styles.fullDialog)
+		for _, dialog in { Vars.ui.settings, dark } do
+			dialog:show()
+			shown.frame(40)
+			dialog:hide()
+			-- Each picture of a busy world is a heavy frame, and so is one of the planets' map.
+			assert.equal(draws(1), 1, "the world is back in the first")
+			local fades, came = 0, 0
+			while dialog:isShown() or dialog.parent ~= nil do
+				came += draws(1)
+				fades += 1
+			end
+			assert.truthy(fades >= 4 and fades <= 12, `{fades} frames`)
+			assert.equal(came, 0, "and is drawn again when it is gone")
+			assert.truthy(draws(3) >= 1, "which is at once")
+			-- A press is the world's again.
+			dialog:show()
+			shown.frame(40)
+			dialog:hide()
+			shown.frame(2)
+			shown.player.uis.InputBegan:fire(players.event("Keyboard", "Semicolon"), false)
+			assert.truthy(draws(2) >= 1, "a press")
+			shown.player.uis.InputEnded:fire(players.event("Keyboard", "Semicolon"), false)
+			shown.frame(40)
+		end
+	end),
 
 	["what is in the world stands still behind a dialog, without effects, and is back as it goes"] = ingame(
 		function(shown: clients.Shown)
@@ -250,6 +289,17 @@ return keep({ Core, FarUnits, FileSystem, Renderer, Time, UI, Vars }, {
 
 			local paused, settings = Vars.ui.paused, Vars.ui.settings
 			local alone = pictures.of(shown.player)
+			-- How often its title is on the screen. The button in the corner has the same name.
+			local function titles(): number
+				local count = 0
+				for _, object in clients.interface(shown.player) do
+					if object.ClassName == "TextLabel" and object.Text == "Menu" and object.Position.X.Offset > 200 then
+						count += 1
+					end
+				end
+				return count
+			end
+			assert.equal(titles(), 1)
 			settings:show()
 			shown.frame(4)
 			local own = pane(paused).view
@@ -258,13 +308,7 @@ return keep({ Core, FarUnits, FileSystem, Renderer, Time, UI, Vars }, {
 			assert.equal(own.backend.seen, false)
 			assert.equal(pane(settings).view.backend.seen, true)
 			-- Only its black is there.
-			local through = 0
-			for _, object in clients.interface(shown.player) do
-				if object.ClassName == "TextLabel" and object.Text == "Menu" then
-					through += 1
-				end
-			end
-			assert.equal(through, 0)
+			assert.equal(titles(), 0)
 			settings:hide()
 			shown.frame(1)
 			assert.equal(pane(paused).view, own)
@@ -500,11 +544,11 @@ return keep({ Core, FarUnits, FileSystem, Renderer, Time, UI, Vars }, {
 			local over = 0
 			for _, object in moves.Parent:GetChildren() do
 				if object.ClassName == "TextLabel" and object.Visible then
-					over += 1
+					over += utf8.len(object.Text) or 0
 					assert.truthy(object.ZIndex > moves.ZIndex)
 				end
 			end
-			assert.truthy(over > 10, "the buttons' texts")
+			assert.truthy(over > 10, "the letters of the buttons' texts")
 			dialog:hide()
 			shown.frame(30)
 			-- Its layer may be another dialog's now.

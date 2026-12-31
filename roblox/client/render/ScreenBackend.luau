@@ -77,6 +77,12 @@ type ScreenSprite = {
 	-- Whether it is to be placed again when the frame ends, and whether the part of its image may be another.
 	moved: boolean,
 	redrawn: boolean,
+	-- Of a character: how high it was when it was fitted into its box last, how far its shadow was below it, and what was cut off an icon's part then.
+	-- What is only moved, as in a list that is scrolled, isn't told all of that again.
+	fitted: number,
+	down: number,
+	partBottom: number,
+	partTop: number,
 	-- What Roblox was told of the object: whether it is seen, its ZIndex, its turn, and its place and its size in pixels.
 	seen: boolean,
 	level: number,
@@ -85,6 +91,9 @@ type ScreenSprite = {
 	top: number,
 	wide: number,
 	tall: number,
+	-- And its color.
+	color: Color3?,
+	alpha: number?,
 }
 
 export type ScreenBackend = typeof(setmetatable(
@@ -326,6 +335,10 @@ function ScreenBackend.create(self: ScreenBackend, look: Backend.Look): ScreenSp
 		cutTop = 0,
 		moved = false,
 		redrawn = true,
+		fitted = -1,
+		down = 0,
+		partBottom = 0,
+		partTop = 0,
 		seen = false,
 		level = -1,
 		turned = 0,
@@ -333,6 +346,8 @@ function ScreenBackend.create(self: ScreenBackend, look: Backend.Look): ScreenSp
 		top = NOWHERE,
 		wide = NOWHERE,
 		tall = NOWHERE,
+		color = nil,
+		alpha = nil,
 	}
 	if look.scene ~= nil then
 		sprite.object = look.scene
@@ -421,6 +436,12 @@ function ScreenBackend.setSize(self: ScreenBackend, sprite: ScreenSprite, width:
 	change(self, sprite)
 end
 
+function ScreenBackend.setText(_self: ScreenBackend, sprite: ScreenSprite, text: string)
+	if sprite.letter ~= nil then
+		Letters.say(sprite.letter, text)
+	end
+end
+
 function ScreenBackend.setPart(self: ScreenBackend, sprite: ScreenSprite, u: number, v: number, u2: number, v2: number)
 	local run = sprite.run
 	if run ~= nil then
@@ -477,25 +498,46 @@ function ScreenBackend.setColor(
 	elseif run ~= nil then
 		run.from, run.clear, run.told = color, clear, false
 		change(self, sprite)
+		return
 	elseif letter ~= nil then
 		Letters.color(letter, sprite.look, color, alpha)
-	elseif image ~= nil and sprite.asset ~= nil then
-		image.ImageColor3 = color
-		image.ImageTransparency = clear
-		if sprite.shade ~= nil then
+		return
+	end
+	-- Of what fades or flashes only one of the two is another.
+	local other, clearer = color ~= sprite.color, alpha ~= sprite.alpha
+	sprite.color, sprite.alpha = color, alpha
+	if image ~= nil and sprite.asset ~= nil then
+		if other then
+			image.ImageColor3 = color
+		end
+		if clearer then
+			image.ImageTransparency = clear
+		end
+		local shade = sprite.shade
+		if shade ~= nil then
 			local around = sprite.look.font.parameter.shadowColor
-			sprite.shade.ImageColor3 = Letters.tinted(around, color)
-			sprite.shade.ImageTransparency = 1 - alpha * around.a
+			if other then
+				shade.ImageColor3 = Letters.tinted(around, color)
+			end
+			if clearer then
+				shade.ImageTransparency = 1 - alpha * around.a
+			end
 		end
 		for _, side in ipairs(sprite.rim or NONE) do
-			side.ImageColor3 = Letters.tinted(sprite.look.font.parameter.borderColor, color)
-			side.ImageTransparency = clear
+			if other then
+				side.ImageColor3 = Letters.tinted(sprite.look.font.parameter.borderColor, color)
+			end
+			if clearer then
+				side.ImageTransparency = clear
+			end
 		end
 	elseif sprite.look.kind ~= "triangle" then
-		if sprite.look.kind == "rect" then
+		if other and sprite.look.kind == "rect" then
 			sprite.object.BackgroundColor3 = color
 		end
-		sprite.object.BackgroundTransparency = clear
+		if clearer then
+			sprite.object.BackgroundTransparency = clear
+		end
 	end
 end
 
@@ -617,15 +659,21 @@ local function place(self: ScreenBackend, sprite: ScreenSprite)
 		run.gradient.Transparency = NumberSequence.new(run.clear, run.toClear)
 	end
 	if letter ~= nil then
-		down = Letters.fit(letter, sprite.look, height)
+		if sprite.fitted ~= height then
+			sprite.fitted, sprite.down = height, Letters.fit(letter, sprite.look, height)
+		end
+		down = sprite.down
 	elseif sprite.look.kind == "glyph" then
 		if sprite.shade ~= nil then
 			-- At the lower edge of a scissor it is behind the icon, or it would lie beyond.
 			down = if bottomCut > 0 then 0 else Letters.down(sprite.look, height)
-			local icon = sprite.image :: ImageLabel
-			icon.Position = UDim2.fromOffset(0, -down)
+			if sprite.down ~= down then
+				sprite.down = down;
+				(sprite.image :: ImageLabel).Position = UDim2.fromOffset(0, -down)
+			end
 		end
-		if sprite.rim ~= nil then
+		if sprite.rim ~= nil and (sprite.redrawn or sprite.fitted ~= height) then
+			sprite.fitted = height
 			-- A border isn't cut with its icon, so there is none where a scissor cuts.
 			local cut = sprite.cutLeft > 0 or bottomCut > 0 or sprite.cutRight > 0 or topCut > 0
 			local far = if cut then 0 else Letters.border(sprite.look, height)
@@ -642,8 +690,8 @@ local function place(self: ScreenBackend, sprite: ScreenSprite)
 		height = width
 	end
 	-- An icon's part goes by its size too.
-	if sprite.redrawn or sprite.look.kind == "glyph" then
-		sprite.redrawn = false
+	if sprite.redrawn or sprite.partBottom ~= bottomCut or sprite.partTop ~= topCut then
+		sprite.redrawn, sprite.partBottom, sprite.partTop = false, bottomCut, topCut
 		region(sprite, sprite.image, bottomCut, topCut)
 		region(sprite, sprite.shade, bottomCut, topCut)
 		for _, side in ipairs(sprite.rim or NONE) do

@@ -126,6 +126,26 @@ So a quarter to a third is unseen, but **no way to leave it out gains 3 in 100 o
 
 The first count said 14 of 58 units were hidden. It had missed their bodies, which are kept pictures (`Groups`) and carry their owner elsewhere than single sprites do.
 
+## Fixed images come two at a time
+
+A sheet's image is made, then turned into content that can't be edited (`CreateDataModelContentAsync`), and that is work of Roblox's background threads. As a battle behind the menu came for the first time, 15 to 24 sheets began in one frame.
+They took every thread for 130 to 340 ms, and the frame waited for them (`WaitOnRenderNodeQueryFence` 97 of 161 ms in Studio's MicroProfiler, `AsyncTask` in five threads at once). `Fixed` lets two be made at once, for sheets, floors and
+prints together. Six floor chunks of 960 by 960 took 114 ms all at once, and take 226 now; each shows the image it was drawn into until then.
+
+**The floor goes before the sheets.** A world's floor is drawn into 8 canvases, and the next chunk is black until one of them is given back, which waits for this queue. So floors, walls and plates go to its front (`Fixed.content(content, true)`), and
+the next one goes on in the frame that one is over in. Frames until a world's first view of 12 chunks has its floor and its walls, with 20 sheets that began just before, at 3 frames for each image and as if Roblox took no longer for many at once
+(`tests/roblox/Fixed.spec`):
+
+| | the floor is whole | the sheets are there | a view of 6 chunks |
+|---|---|---|---|
+| all at once | 26 | 3 | 13 |
+| two at a time, in their order | 65 | 30 | 46 |
+| two at a time, the floor first | 40 | 66 | 19 |
+| the same without a sheet | 35 | | |
+
+**`Fixed.LOADING`** is how many at once while something loads, from a world's first packet until it has been shown for a second. It is 2, as `MOST`. By the same count 4 make the floor whole after 34 frames and the sheets after 27, and 6 after 32 and 15:
+the canvases, not the queue, are what the floor waits for then. What longer frames that costs is for Studio to say.
+
 ## Next
 
 Nothing that this lane has found is left to do. Fewer sprites come from the lanes that draw them: effects (sparks, crowds), legs and turrets (retained).

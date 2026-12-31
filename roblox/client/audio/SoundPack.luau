@@ -91,7 +91,6 @@ function SoundPack.credits(self: SoundPack): string?
 	if #lines == 0 then
 		return nil
 	end
-	table.insert(lines, "The rest of Mindustry's sounds and music isn't in this game.")
 	return table.concat(lines, "\n")
 end
 

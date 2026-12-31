@@ -76,9 +76,11 @@ type PartSprite = {
 	-- The same, if it repeats, and what it shows: u, v, u2 and v2.
 	texture: Texture?,
 	shows: { number },
-	-- How large a part of its sheet setPart last showed, or 0. All cells of a sheet are as large.
-	wide: number,
-	tall: number,
+	-- What part of its image a decal was last told to show: how large, and where.
+	wide: number?,
+	tall: number?,
+	left: number?,
+	top: number?,
 	label: ImageLabel?,
 	asset: Assets.Asset?,
 	-- A character, and what it, an icon or a scene is on.
@@ -86,7 +88,7 @@ type PartSprite = {
 	gui: SurfaceGui?,
 	flipX: boolean,
 	flipY: boolean,
-	-- What its image was told, if it is one.
+	-- What color it was told.
 	color: Color3?,
 	alpha: number?,
 	-- What it is, which the calls of each frame go by, and how far it is turned for what is on it to have its top up.
@@ -154,6 +156,19 @@ local function newPart(self: PartBackend, class: "Part" | "WedgePart"): BasePart
 	return part
 end
 
+-- Has a decal show a part of its image. Most that change keep one of the two: a sheet's cells are all as large.
+local function show(sprite: PartSprite, left: number, top: number, wide: number, tall: number)
+	local decal = sprite.decal :: Decal
+	if wide ~= sprite.wide or tall ~= sprite.tall then
+		sprite.wide, sprite.tall = wide, tall
+		decal.UVScale = Vector2.new(wide, tall)
+	end
+	if left ~= sprite.left or top ~= sprite.top then
+		sprite.left, sprite.top = left, top
+		decal.UVOffset = Vector2.new(left, top)
+	end
+end
+
 -- The part of an image that the look names, mirrored as the sprite is. One that repeats hears it in `tile`.
 local function place(sprite: PartSprite)
 	local asset, look = sprite.asset, sprite.look
@@ -186,9 +201,7 @@ local function place(sprite: PartSprite)
 		if asset.left ~= nil then
 			wide, tall = asset.pageWidth or Assets.PAGE, asset.pageHeight or Assets.PAGE
 		end
-		decal.UVScale = Vector2.new(width / wide, height / tall)
-		decal.UVOffset = Vector2.new(x / wide, y / tall)
-		sprite.wide, sprite.tall = 0, 0
+		show(sprite, x / wide, y / tall, width / wide, height / tall)
 	end
 end
 
@@ -310,7 +323,8 @@ local function another(self: PartBackend, look: Backend.Look): PartSprite?
 	self.waiting -= 1
 	sprite.flipX, sprite.flipY = false, false
 	if asset == nil then
-		sprite.look, sprite.asset = look, nil
+		-- It may have been one that was missing, which was told no other color.
+		sprite.look, sprite.asset, sprite.color = look, nil, nil
 		if look.image ~= nil then
 			sprite.part.Color = MISSING
 		end
@@ -333,8 +347,10 @@ function PartBackend.create(self: PartBackend, look: Backend.Look): PartSprite
 		decal = nil,
 		texture = nil,
 		shows = { 0, 0, 1, 1 },
-		wide = 0,
-		tall = 0,
+		wide = nil,
+		tall = nil,
+		left = nil,
+		top = nil,
 		label = nil,
 		asset = if look.object ~= nil then assetOf(look.object) elseif image ~= nil then self.assets:get(image) else nil,
 		letter = nil,
@@ -419,13 +435,7 @@ function PartBackend.setPart(_self: PartBackend, sprite: PartSprite, u: number, 
 		return
 	elseif sprite.form == DECAL then
 		-- A cell of a sheet, which is an image of its own.
-		local decal = sprite.decal :: Decal
-		local wide, tall = u2 - u, v2 - v
-		decal.UVOffset = Vector2.new(u, v)
-		if wide ~= sprite.wide or tall ~= sprite.tall then
-			sprite.wide, sprite.tall = wide, tall
-			decal.UVScale = Vector2.new(wide, tall)
-		end
+		show(sprite, u, v, u2 - u, v2 - v)
 		return
 	end
 	shows[1], shows[2], shows[3], shows[4] = u, v, u2, v2
@@ -469,28 +479,36 @@ function PartBackend.setColor(
 	alpha: number
 )
 	local color, form = Color3.new(red, green, blue), sprite.form
+	if sprite.letter ~= nil then
+		Letters.color(sprite.letter, sprite.look, color, alpha)
+		return
+	end
+	-- Most that take another's place are as that one was, and of what fades or flashes only one of the two is another.
+	local other, clearer = color ~= sprite.color, alpha ~= sprite.alpha
+	sprite.color, sprite.alpha = color, alpha
 	if form == DECAL or form == TEXTURE then
-		-- Most that take another's place are as that one was.
 		local decal = sprite.decal :: Decal
-		if color ~= sprite.color then
-			sprite.color = color
+		if other then
 			decal.Color3 = color
 		end
-		if alpha ~= sprite.alpha then
-			sprite.alpha = alpha
+		if clearer then
 			decal.Transparency = 1 - alpha
 		end
 	elseif form == PLAIN or form == WEDGE then
 		-- One that is missing keeps its color.
-		if sprite.look.kind ~= "image" and sprite.look.kind ~= "glyph" then
+		if other and sprite.look.kind ~= "image" and sprite.look.kind ~= "glyph" then
 			sprite.part.Color = color
 		end
-		sprite.part.Transparency = 1 - alpha
-	elseif sprite.letter ~= nil then
-		Letters.color(sprite.letter, sprite.look, color, alpha)
+		if clearer then
+			sprite.part.Transparency = 1 - alpha
+		end
 	elseif sprite.label ~= nil then
-		sprite.label.ImageColor3 = color
-		sprite.label.ImageTransparency = 1 - alpha
+		if other then
+			sprite.label.ImageColor3 = color
+		end
+		if clearer then
+			sprite.label.ImageTransparency = 1 - alpha
+		end
 	end
 end
 
@@ -701,8 +719,10 @@ local function blank(self: PartBackend)
 		decal = decal,
 		texture = nil,
 		shows = { 0, 0, 1, 1 },
-		wide = 0,
-		tall = 0,
+		wide = nil,
+		tall = nil,
+		left = nil,
+		top = nil,
 		label = nil,
 		asset = nil,
 		letter = nil,
@@ -714,6 +734,11 @@ local function blank(self: PartBackend)
 		form = DECAL,
 		turn = IMAGE_TURN,
 	})
+end
+
+-- Whether more images' parts wait than are always to be there: create can take one, and none has to be made in its place.
+function PartBackend.waits(self: PartBackend): boolean
+	return #self.spares[DECAL] > self.ready
 end
 
 -- How many images' parts show something, or are kept by who had them.

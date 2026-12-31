@@ -2,7 +2,8 @@
 -- Rodustry: original file (GPL-3.0).
 -- What a conveyor draws is what Conveyor.java's draw() does, written out here step by step with a float for each of Java's: the same
 -- sprites, on the same layers and in the same places, to the bit. Ours has the angle's sums ready by rotation, adds in vectors, and hands
--- an item's layer and sprite over in one call. The layer it leaves is Java's too.
+-- an item's layer and sprite over in one call. The layer it leaves is Java's too. What a host draws itself of the items (Conveyor.rows) is left out,
+-- and no more.
 local Api = require("../../../../../src/api")
 local assert = require("../../../../assert")
 local Conveyor = require("../../../../../src/core/world/blocks/distribution/Conveyor")
@@ -92,7 +93,7 @@ local function frame(list: any, draw: () -> ()): { string }
 	return read(list)
 end
 
-return keep({ Core, Time }, {
+return keep({ Core, Time, Conveyor }, {
 	["a conveyor draws what Java's does"] = function()
 		local rand = Rand.new(5)
 		local blocks: { any } = {}
@@ -118,7 +119,7 @@ return keep({ Core, Time }, {
 			item.fullIcon = region(item.name, 32, 32)
 			table.insert(items, item)
 		end
-		local slices, turned = 0, 0
+		local slices, turned, left = 0, 0, 0
 		for name in { ["armored-conveyor"] = true, ["titanium-conveyor"] = true } do
 			local block = Vars.content:block(name)
 			block.regions = {}
@@ -156,10 +157,49 @@ return keep({ Core, Time }, {
 			for i, line in theirs do
 				assert.equal(ours[i], line, `{given.block} at {given.x}, {given.y}`)
 			end
+			-- A host draws the first or the last two of its items, on a layer among theirs.
+			local first, asked = 1 + rand:randomInt(1), 0
+			local ids = build.ids
+			-- Which of three are left has to be clear by their names.
+			local two = build.len > first
+				and (build.len < 3 or ids[4 - first] ~= ids[first] and ids[4 - first] ~= ids[2])
+			local function named(line: string, name: string): boolean
+				return string.sub(line, 1, #name + 1) == name .. " "
+			end
+			local plain = Core.atlas:find("plain")
+			Conveyor.rows = function(own: any, layer: number): (number, number)
+				assert.truthy(own == build and layer == f32(Layer.block - f32(0.1)))
+				asked += 1
+				if not two then
+					return 0, 0
+				end
+				Draw.z(layer)
+				return first, first + 1
+			end
+			local others = frame(list, function()
+				build:draw()
+			end)
+			Conveyor.rows = nil
+			assert.equal(asked, if build.len > 1 then 1 else 0)
+			local want = {}
+			for _, line in theirs do
+				if two and (named(line, ids[first].name) or named(line, ids[first + 1].name)) then
+					left += 1
+				elseif not named(line, plain.texture.name) then
+					table.insert(want, line)
+				end
+			end
+			for at = #others, 1, -1 do
+				if named(others[at], plain.texture.name) then
+					table.remove(others, at)
+				end
+			end
+			assert.equal(others, want, `{given.block} at {given.x}, {given.y}, without two`)
 			slices += if build.blending ~= 0 then 1 else 0
 			turned += if build.blendbits ~= 0 then 1 else 0
 		end
 		world:close()
 		assert.truthy(slices > 20 and turned > 20, `{slices} with a slice, {turned} turned`)
+		assert.truthy(left > 100, `{left} were left to the host`)
 	end,
 })

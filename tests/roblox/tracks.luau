@@ -51,12 +51,33 @@ end
 -- How far the client's clock is ahead of the machine's, in seconds.
 local ahead = 0
 
--- music: what the place says of it. loads: what happens in place of the loading screen's frames.
+-- How long nothing has been heard for, in seconds, the longest that was, and in all: since tracks.listen().
+tracks.silent = { now = 0, longest = 0, all = 0 }
+-- As loud as this is still heard: a sixteenth of what a world's track has.
+local FAINT = 1 / 32
+
+function tracks.listen()
+	tracks.silent = { now = 0, longest = 0, all = 0 }
+end
+
+-- So many seconds went by with what plays now.
+function tracks.hear(heard: any, seconds: number)
+	local silent, audible = tracks.silent, false
+	for _, sound in heard.playing() do
+		audible = audible or (names[sound.SoundId] ~= nil and sound.IsLoaded and sound.Volume > FAINT)
+	end
+	silent.now = if audible then 0 else silent.now + seconds
+	silent.longest = math.max(silent.longest, silent.now)
+	silent.all += if audible then 0 else seconds
+end
+
+-- music: what the place says of it. loads: what happens in place of the loading screen's frames. first: what is there before the client.
 function tracks.visit(
 	test: (shown: clients.Shown) -> (),
 	kept: { [string]: buffer }?,
 	music: string?,
-	loads: ((shown: clients.Shown) -> ())?
+	loads: ((shown: clients.Shown) -> ())?,
+	first: ((world: any, heard: any) -> ())?
 ): () -> ()
 	return clients.playing(false, function(shown)
 		if loads ~= nil then
@@ -77,6 +98,11 @@ function tracks.visit(
 			return os.clock() + ahead
 		end
 		player.kept = kept or player.kept
+		if first ~= nil then
+			(player :: any).first = function(heard: any)
+				first(player.world, heard)
+			end
+		end
 	end)
 end
 
@@ -86,6 +112,7 @@ function tracks.pass(shown: clients.Shown, seconds: number, frame: number?)
 	for _ = 1, math.round(seconds / each) do
 		shown.heard.pass(each)
 		shown.frame(1, each)
+		tracks.hear(shown.heard, each)
 	end
 end
 
@@ -165,6 +192,7 @@ function tracks.loading(shown: clients.Shown, held: number, each: (name: string?
 			return
 		end
 		local name, sound = tracks.track(shown)
+		tracks.hear(shown.heard, 1 / 15)
 		each(name, if sound ~= nil then sound.Volume else 0)
 		if waits > 0 and Core.assets:isLoaded("music/launch.ogg") and Core.assets:isLoaded("music/menu.ogg") then
 			waits -= 1

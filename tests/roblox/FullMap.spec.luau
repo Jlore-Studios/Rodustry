@@ -107,33 +107,71 @@ return keep({ Core, FogRenderer, Panes, Renderer, Time, UI, Vars }, {
 	["the world isn't drawn behind the map over the whole screen, and is there again as it goes"] = ingame(
 		function(shown: clients.Shown)
 			local map, draws, fogs = Vars.ui.minimapfrag, calls(Renderer, "draw"), calls(FogRenderer, "drawFog")
+			local world = shown.player.world
+			local WorldView = world.load("roblox/client/render/WorldView")
+			local show, pictures, backend = WorldView.show, 0, nil :: any
+			WorldView.show = function(self: any, ...: any): any
+				pictures += 1
+				backend = self.backend
+				return show(self, ...)
+			end
 			shown.frame(60)
-			draws()
+			pictures = 0
 			shown.frame(64)
-			assert.equal(draws(), 32)
+			assert.equal({ pictures, backend.seen } :: any, { 32, true } :: any)
+			-- The camera is away from the frame after the one that has the map's black, and never before.
 			map:toggle()
-			-- Once without its effects, and then nobody sees it.
-			shown.frame(1)
-			assert.truthy(draws() <= 1)
-			shown.frame(100)
-			assert.truthy(draws() <= 1)
+			local function black(): boolean
+				local held = Core.scene.panes.of[map.elem]
+				return held ~= nil and held.view ~= nil and held.view.backend.seen
+			end
+			local frames = 0
+			while backend.seen do
+				local was = black()
+				shown.frame(1)
+				frames += 1
+				assert.truthy(backend.seen or was, "nothing is on the screen")
+				assert.truthy(frames <= 3, "the world is still drawn")
+			end
+			local pane = Core.scene.panes.of[map.elem].view.backend
+			pictures = 0
+			local ground = 0
+			for _, object in pane.gui:GetDescendants() do
+				if object.ClassName ~= "Frame" or object.Name == "Layer" then
+					continue
+				end
+				local size, color = object.Size, object.BackgroundColor3
+				if
+					size.X.Offset >= Core.graphics:getWidth()
+					and size.Y.Offset >= Core.graphics:getHeight()
+					and color.R + color.G + color.B == 0
+					and (object.BackgroundTransparency or 0) == 0
+				then
+					ground += 1
+				end
+			end
+			assert.equal(ground, 1)
+			local tick = Vars.state.tick
 			shown.frame(240)
-			assert.equal(draws(), 2)
+			assert.equal(pictures, 0)
+			assert.near(Vars.state.tick - tick, 240, 0.1)
 			-- The fog on the map is as new as ever, without the world.
 			Vars.state.rules.fog = true
 			fogs()
 			shown.frame(120)
-			assert.truthy(draws() <= 1)
+			assert.equal({ pictures, backend.seen } :: any, { 0, false } :: any)
 			local drawn = fogs()
 			assert.truthy(drawn >= 8 and drawn <= 9, `the fog was drawn {drawn} times`)
 			Vars.state.rules.fog = false
 			map:toggle()
-			shown.frame(1)
-			assert.equal(draws(), 1)
-			shown.frame(30)
 			draws()
+			shown.frame(1)
+			assert.equal({ draws(), pictures, backend.seen } :: any, { 1, 1, true } :: any)
+			shown.frame(30)
+			pictures = 0
 			shown.frame(64)
-			assert.equal(draws(), 32)
+			assert.equal(pictures, 32)
+			WorldView.show = show
 		end
 	),
 
