@@ -100,6 +100,8 @@ Launcher.__index = Launcher
 local LOADING_FPS = 10
 -- How many times as long as its picture took the loading goes on until the next: on a slow computer a picture takes 0.2 s.
 local LOADS = 4
+-- How long the loading screen takes to fade out, in seconds. Upstream's 0.5 hide nothing here: the world has come, and the player can play in it.
+local CLEARS = 0.15
 -- After how many frames with their unit in a world that has come it is on the screen: its first pictures are the longest there are. And how many
 -- frames that is waited for at most: who watches has none.
 local SHOWN, APPEARS = 60, 180
@@ -387,6 +389,7 @@ function Launcher.setup(self: Launcher)
 		stage:game()
 	end)
 	local ui = UI.new()
+	ui.quick = true
 	-- Upstream queues this before the interface's fonts. HostFonts puts the icons on a font's page, so they come first.
 	assets:loadRun("mergeUI", PixmapPacker, function() end, function()
 		Fonts.mergeFontAtlas(Core.atlas)
@@ -452,6 +455,7 @@ local function start(self: Launcher)
 		module:init()
 	end
 	Core.scene:find("discord"):remove()
+	Vars.ui.loadfrag.fades = CLEARS
 	Vars.ui.host.show = Notices.cantHost
 	Vars.ui.mods.show = Notices.noMods
 	Vars.mods.getScripts = Notices.scripts
