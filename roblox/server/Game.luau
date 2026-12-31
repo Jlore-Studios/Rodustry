@@ -26,6 +26,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local rodustry = ReplicatedStorage:WaitForChild("Rodustry")
 local shared = ReplicatedStorage:WaitForChild("RodustryShared")
+local Views = require(shared:WaitForChild("Views"))
 local Api = require(rodustry:WaitForChild("api")) :: any
 local core = rodustry:WaitForChild("core")
 local Config = (require(core:WaitForChild("net"):WaitForChild("Administration")) :: any).Config
@@ -179,6 +180,8 @@ export type Options = {
 	goesOn: boolean?,
 	-- For such a world: where those look who look at it, as World.look takes it, or nil if nobody knows. The same table until that is another.
 	sees: (() -> { any }?)?,
+	-- For such a world: hears that a player's client has all of a view there, the one that it was to make ready (next) or the one that it shows.
+	onWhole: ((player: Player, view: string, next: boolean) -> ())?,
 	-- The ids of the place's own entries in the menu (roblox/shared/Entries). None, if nil.
 	entries: { [string]: boolean }?,
 	-- Whether the clients read with the API's packetReader, as roblox/client does: they are sent a third as many bytes.
@@ -1369,6 +1372,16 @@ function Game.take(self: Game, player: Player, data: buffer)
 	end
 	if intent.type == "pressed" then
 		pressed(self, seat, intent.id)
+		return
+	elseif intent.type == Views.WHOLE then
+		local onWhole = self.options.onWhole
+		if
+			onWhole ~= nil
+			and type(intent.view) == "string"
+			and self.presses:take(player.UserId, 1, self.options.clock())
+		then
+			onWhole(player, intent.view, intent.next == true)
+		end
 		return
 	elseif intent.type == "packetsReceived" then
 		-- What the filter has of theirs doesn't matter to it.

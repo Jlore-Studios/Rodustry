@@ -11,6 +11,11 @@ Views.LOOK = "RodustryLook"
 -- "none", as behind one that covers it.
 Views.SEEN = "RodustrySeen"
 Views.HOW = { "all", "dimmed", "none" }
+-- And the one that says which view is to be made ready ahead, if any.
+Views.NEXT = "RodustryNext"
+-- What a client tells the server (roblox/server/Game): that all of a view is there. { type = "whole", view = "hex", next = true }, next for one that it
+-- made ready, and false for the one that is seen.
+Views.WHOLE = "whole"
 
 export type View = { name: string, x: number, y: number, width: number, height: number }
 
