@@ -478,4 +478,29 @@ return keep({ Core, Vars, FloorRenderer, Lod }, {
 			assert.equal(contents(ahead, 1, 7) ~= nil, true)
 		end)
 	end,
+
+	["a host whose camera only goes to another place at once has nothing around the view, and hears whether there was a chunk to make"] = function()
+		scene(function(ahead, whole)
+			FloorRenderer.stays = true
+			local ok, why = pcall(function()
+				local seen = there(ahead)
+				for _ = 1, 100 do
+					frame(ahead, whole)
+				end
+				assert.equal(there(ahead), seen)
+				look(1.5, 1.5)
+				local made = 0
+				while ahead:cacheAhead(true) do
+					made += 1
+					assert.equal(there(ahead), seen + made, "one in each call")
+				end
+				assert.truthy(made >= 3, tostring(made))
+				ahead:drawFloor()
+				assert.equal(there(ahead), seen + made, "none was missing")
+				same(ahead, whole, "made ahead")
+			end)
+			FloorRenderer.stays = false
+			assert.equal({ ok, why }, { true } :: any)
+		end)
+	end,
 })

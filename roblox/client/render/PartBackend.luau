@@ -110,6 +110,8 @@ export type PartBackend = typeof(setmetatable(
 		spares: { { PartSprite } },
 		waiting: number,
 		ready: number,
+		-- Whether none is to wait any more: nothing will be shown again (WorldView.release).
+		over: boolean,
 		-- How many images' parts there are, and how many of them stay.
 		images: number,
 		stock: number,
@@ -225,6 +227,7 @@ function PartBackend.new(assets: Assets.Assets, parent: Instance): PartBackend
 		spares = { {}, {}, {} },
 		waiting = 0,
 		ready = 0,
+		over = false,
 		images = 0,
 		stock = 0,
 		box = nil,
@@ -689,7 +692,7 @@ end
 -- An image made as the game runs doesn't wait with its part: its memory is to go.
 function PartBackend.spare(self: PartBackend, sprite: PartSprite)
 	local stays = sprite.form == DECAL and self.images <= self.stock
-	if not stays and (sprite.form > ALIKE or sprite.look.object ~= nil or self.waiting >= SPARES) then
+	if self.over or not stays and (sprite.form > ALIKE or sprite.look.object ~= nil or self.waiting >= SPARES) then
 		self:destroy(sprite)
 		return
 	elseif sprite.look.object ~= nil then
@@ -798,6 +801,21 @@ function PartBackend.dropGroup(self: PartBackend, group: Groups.Group)
 end
 
 -- The world is gone: so is all that waits.
+-- Destroys at most so many of those that wait to be others. Gives how many more it could have: above 0 none is left.
+function PartBackend.release(self: PartBackend, most: number): number
+	for _, spares in self.spares do
+		while #spares > 0 do
+			if most <= 0 then
+				return 0
+			end
+			self:destroy(table.remove(spares) :: PartSprite)
+			self.waiting -= 1
+			most -= 1
+		end
+	end
+	return most
+end
+
 function PartBackend.clear(self: PartBackend)
 	for _, spares in self.spares do
 		for _, sprite in spares do
