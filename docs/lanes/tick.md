@@ -136,9 +136,21 @@ each, least to most in the second:
 - Found on the way: a processor's program was deflated for each save and each player who joins, 1.3 ms each. It is kept until it changes. `writeUTF` writes
   a text of plain ASCII in one step, which is every name in a save's or a world's head.
 
+## The same for a host that keeps the world itself (`lane/fast-tick-04-host`)
+
+`server:writeCampaign()` and `server:writeSave()` (docs/API.md, "Saving without a jerk") are `saveCampaign()` and `save()` for a script that can wait. The world is written beside the game, as for
+the server's own saves, and `World.capture` is `World.captureCampaign` for a world without a campaign.
+
+- What they give is of one tick, the one in which the world was taken, which is never before the call. To make it small takes some ticks more.
+- Who asks before that tick gets the one under way, the server's own save too, and the server's own takes what a script asked for. After it, a new one is begun (`roblox/server/Writing.luau`).
+- **A launch in the middle.** Whoever waits gets nil, as after any other change of the world: what was being written is another sector's than they asked for. The writing itself goes on, for the server's own
+  save if that shares it, but nothing that was written ahead fits the new sector, so all of it is written in one go. It is a sector that was just landed on, with little in it, or one with a base as large as it was left:
+  then that one save is as long as `saveCampaign()` was without the deflating. The next is written ahead again.
+- `core/io/SaveMoment` holds `World.capture` to `save()`, to the byte. `roblox/ServerWrites` has the rest, and fails without each of the checks in `Writing`, `writeSave` and `writeCampaign`.
+
 ## Next
 
-- Saving a large world while it runs, in slices.
+- The last piece of a large base's save, which is still the longest: what is at work is written in it.
 - The first tick of a world with many belts.
 - What a large base's loop over its buildings costs for those that rest.
 
