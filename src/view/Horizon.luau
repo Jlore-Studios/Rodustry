@@ -11,6 +11,7 @@
 --     junctions, conduits and the like, up to the first that isn't such a carrier, and that one too. So a belt that leaves the view goes on
 --     to its end and doesn't back up, and one that comes into it brings what it should. The nearest MOST of them, if there are more;
 --   - those that reach into the view from outside: projectors, menders, mass drivers, and turrets, which are heard as well (EARSHOT);
+--   - those in another box that the host makes ready to be seen next (beside), and all that is in one piece with them;
 --   - cores, world processors, diodes, and a processor that has a link to one that is live, with what it is linked to.
 --
 -- Beam nodes that stand still look for their neighbors all the same once a tile has changed (beams): a network that is in view may reach far.
@@ -39,6 +40,8 @@ local Horizon = {}
 Horizon.on = true
 -- Sends the server an intent that has these places, on a client that has a server to ask.
 Horizon.ask = nil :: ((places: { number }) -> ())?
+-- Where the host's camera will be, in world units: left, right, bottom and top. The walk finds those that are there (prepare).
+Horizon.beside = nil :: { number }?
 -- How many are live at most for being in one piece with the view.
 Horizon.MOST = 1500
 -- How far from the view a turret is still heard, in world units: a shot there has a tenth of its volume.
@@ -138,6 +141,8 @@ type Known = {
 	-- When the last one began, by the clock, and whether the view has moved since.
 	at: number,
 	moved: boolean,
+	-- The box beside, as it was.
+	beside: { number }?,
 	-- Those that have become live, and whose contents the server has yet to be asked for.
 	asks: Asks.Asks,
 	-- When those stopped being near that did so since the last walk or two. If one finds that they lead there, they stood still for less than
@@ -377,6 +382,23 @@ local function walk(idle: any, known: Known)
 			end
 		end
 	end
+	local beside = Horizon.beside
+	if beside ~= nil then
+		for y = column(beside[3]), column(beside[4]) do
+			for x = column(beside[1]), column(beside[2]) do
+				local square = squares[y * ROW + x]
+				if square ~= nil then
+					for i = 1, #square.builds do
+						local build = square.builds[i]
+						if build ~= nil then
+							take(build)
+							step()
+						end
+					end
+				end
+			end
+		end
+	end
 	local at, most = 1, #queue + Horizon.MOST
 	while at <= #queue and #queue < most do
 		local build = queue[at]
@@ -525,6 +547,7 @@ function Horizon.begin(moved: boolean)
 			walk = nil,
 			at = -math.huge,
 			moved = true,
+			beside = nil,
 			asks = Asks.new(),
 			left = {},
 		}
@@ -534,7 +557,8 @@ function Horizon.begin(moved: boolean)
 		end
 		Idle.limit(idle, true)
 	end
-	known.moved = known.moved or moved
+	known.moved = known.moved or moved or known.beside ~= Horizon.beside
+	known.beside = Horizon.beside
 	local news = idle.news
 	if #news > 0 then
 		for _, build in news do

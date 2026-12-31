@@ -467,6 +467,7 @@ local function start(self: Launcher)
 	MapObjectives.drawText = Signs.draw
 	if self.backdrop ~= nil then
 		self.backdrop:quiet(Vars.control.sound)
+		self.backdrop:plain(Vars.content:blocks())
 	end
 	self.place:prepare()
 	self.later:install(function(pictured: () -> ())
@@ -526,6 +527,7 @@ local function unseen(self: Launcher, backdrop: Backdrop.Backdrop)
 	Vars.control.sound:update()
 	Time.update()
 	backdrop:clean()
+	backdrop:goesOn()
 	self.provider:update()
 	self.place:update()
 	Vars.netClient:update()
