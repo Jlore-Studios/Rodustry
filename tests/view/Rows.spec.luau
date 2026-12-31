@@ -118,9 +118,9 @@ local function far(world: any, belts: { Belt })
 end
 
 -- Where an item is, and its layer (Conveyor.draw).
-local WAYS = { [0] = { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } }
+local WAYS = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } }
 local function place(build: Belt, i: number): (number, number, number)
-	local way, along = WAYS[build.rotation], (build.ys[i] - 0.5) * 8
+	local way, along = WAYS[build.rotation + 1], (build.ys[i] - 0.5) * 8
 	local x, y = build.x + way[1] * along, build.y + way[2] * along
 	return x, y, LAYER + (x / 1600 + y / 800) * 0.01
 end
@@ -233,7 +233,7 @@ return keep({ Core, Vars, Rows }, {
 		assert.equal(#world.images, 1)
 		picture(world, belts, FAR)
 		local before = 0
-		for n = 1, 62 do
+		for _ = 1, 62 do
 			local said = picture(world, belts, FAR)
 			local seen, others = 0, 0
 			for at, answer in said do
