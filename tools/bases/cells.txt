@@ -1,6 +1,6 @@
 -- For tools/play: how many of the world's parts leave their cell of Roblox's in 100 pictures, by what they show, and how many lie in the camera's view and
 -- show nothing (docs/lanes/bases.md). By Studio's measurements it isn't how far a part goes that costs, but whether it gets into another cell, of 128
--- studs. WHAT, AT, ZOOM and FLIES are hops.txt's:
+-- studs. WHAT, AT, ZOOM and FLIES are hops.txt's, and with KINDS=1 each image is a kind of its own, those told first of which the most are in view:
 --
 --   CENSUS=1 FRAME=1 MODE=factory WHAT=factory WINDOW=1920x1080 sh tools/play/run.sh tools/bases/cells.txt
 --   printf 'tools/play/throng.txt\ntools/bases/cells.txt\n' | WHAT=here CENSUS=1 FRAME=1 MODE=towerDefense WINDOW=911x416 sh tools/play/run.sh -
@@ -16,7 +16,7 @@ local function add(part: any, column: number)
 	for _, name in { kinds[part] or "waits", "all" } do
 		local row = rows[name]
 		if row == nil then
-			row = { 0, 0 }
+			row = { 0, 0, 0 }
 			rows[name] = row
 		end
 		row[column] += 1
@@ -37,7 +37,9 @@ local function sent(part: any, frame: any)
 end
 local function named(sprite: any)
 	local look = sprite.look
-	kinds[sprite.part] = if look.cells and look.object ~= nil
+	kinds[sprite.part] = if env.KINDS ~= nil and look.object == nil and look.image ~= nil
+		then look.image
+		elseif look.cells and look.object ~= nil
 		then "sheets' cells"
 		elseif look.object ~= nil then "images made here"
 		elseif look.image ~= nil then "images"
@@ -110,12 +112,13 @@ while pictures < 100 do
 	play(1)
 	if pictures % 10 == 0 then
 		looks += 1
-		for _, frame in at do
+		for part, frame in at do
 			if frame.Y > -5000 and frame.X > box[1] and frame.X < box[3] and frame.Z > box[2] and frame.Z < box[4] then
 				if frame.over then
 					lie += 1
 				else
 					stand += 1
+					add(part, 3)
 				end
 			end
 		end
@@ -126,9 +129,12 @@ local names = {}
 for name in rows do
 	table.insert(names, name)
 end
-table.sort(names)
-print(string.format("%-20s %10s %18s", "parts a picture", "moved", "to another cell"))
+table.sort(names, if env.KINDS == nil then nil else function(one: string, other: string): boolean
+	return rows[one][3] > rows[other][3]
+end)
+print(string.format("%-28s %10s %18s %10s", "parts a picture", "moved", "to another cell", "in view"))
 for _, name in names do
-	print(string.format("%-20s %10.1f %18.1f", name, rows[name][1] / 100, rows[name][2] / 100))
+	local row = rows[name]
+	print(string.format("%-28s %10.1f %18.1f %10.1f", name, row[1] / 100, row[2] / 100, row[3] / looks))
 end
 print(string.format("in view: %d show something, %d lie there and show nothing", stand / looks, lie / looks))
