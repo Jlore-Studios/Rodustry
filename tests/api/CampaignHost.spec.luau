@@ -230,13 +230,8 @@ return keep({ Core, Vars, FileSystem }, {
 			return world
 		end
 		local world = begin()
-		local rests, longs = 0, 0
-		Api.setRest(function(long: boolean?)
-			longs += if long then 1 else 0
-			if longs == 2 then
-				-- The rules are written, and they have how long it is until the weather changes: a tick less in the next.
-				return
-			end
+		local rests = 0
+		Api.setRest(function()
 			rests += 1
 			world:step(1)
 			if rests == 20 then
@@ -249,7 +244,6 @@ return keep({ Core, Vars, FileSystem }, {
 		assert.truthy(rests > 30, `{rests}`)
 		local hash, status = world:hash(), world:campaign()
 		assert.truthy(has(world, "conveyor"))
-		-- No plain building of this sector has changed since it was written.
 		local state = finish()
 		assert.truthy(buffer.tostring(state) == buffer.tostring(world:saveCampaign()))
 		world:close()

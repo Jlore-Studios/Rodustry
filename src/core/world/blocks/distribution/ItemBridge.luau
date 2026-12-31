@@ -847,18 +847,27 @@ function ItemBridgeBuild.version(_self: any): number
 	return 1
 end
 
+-- What write makes.
+local bytes = buffer.create(64)
+
 function ItemBridgeBuild.write(self: any, write: any)
 	Building.write(self, write)
-	write:i(self.link)
-	write:f(self.warmupField)
-	local incoming = self.incoming
-	write:b(incoming.size)
-
-	for i = 0, incoming.size - 1 do
-		write:i(incoming:get(i))
+	-- An int, a float, a byte, as many ints as that says, and a boolean, all at once.
+	local incoming, warmup = self.incoming, self.warmupField
+	local size, items = incoming.size, incoming.items
+	if buffer.len(bytes) < 10 + 4 * size then
+		bytes = buffer.create(10 + 4 * size)
 	end
-
-	write:bool(self.wasMoved or self.moved)
+	buffer.writeu32(bytes, 0, bit32.byteswap(self.link))
+	-- as writeFloat, which has one NaN
+	buffer.writef32(bytes, 4, warmup)
+	buffer.writeu32(bytes, 4, bit32.byteswap(if warmup == warmup then buffer.readu32(bytes, 4) else 0x7fc00000))
+	buffer.writeu8(bytes, 8, size)
+	for i = 1, size do
+		buffer.writeu32(bytes, 5 + 4 * i, bit32.byteswap(items[i]))
+	end
+	buffer.writeu8(bytes, 9 + 4 * size, if self.wasMoved or self.moved then 1 else 0)
+	write:b(bytes, 0, 10 + 4 * size)
 end
 
 function ItemBridgeBuild.read(self: any, read: any, revision: number)

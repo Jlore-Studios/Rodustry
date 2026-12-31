@@ -1,7 +1,7 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- A save whose long part was written ahead (SaveAhead) is, to the byte, the one that is written in one go: also if something was built,
--- configured, linked, paid or taken meanwhile. Only what plain buildings hold is as old as it was written, and hardly any is written in the end.
+-- A save whose long part was written ahead (SaveAhead) is, to the byte, the one that is written in one go, whatever changes meanwhile. What only
+-- stands there, as walls do, is taken over from before, and written again only if it isn't what it was. SaveMoment.spec has a world at work.
 local Api = require("../../../src/api")
 local Core: any = require("../../../src/core/arc/Core")
 local LAccess: any = require("../../../src/core/logic/LAccess")
@@ -14,7 +14,7 @@ local Vars: any = require("../../../src/core/Vars")
 local assert = require("../../assert")
 local keep = require("../../keep")
 
-local ROUTERS = 200
+local ROUTERS, WALLS = 200, 180
 
 local function create(): any
 	local blocks: { any } = {
@@ -199,13 +199,11 @@ local CHANGES: { { name: string, change: () -> () } } = {
 }
 
 return keep({ Core, Vars }, {
-	["whatever changes meanwhile, but for what plain buildings hold, it is the save that is written in one go"] = closing(
-		function()
-			for _, one in CHANGES do
-				assert.truthy(same(before(one.change)), one.name)
-			end
+	["whatever changes meanwhile, it is the save that is written in one go"] = closing(function()
+		for _, one in CHANGES do
+			assert.truthy(same(before(one.change)), one.name)
 		end
-	),
+	end),
 
 	["a processor's program is deflated once, until it or a link changes"] = closing(function()
 		local processor, compress, count = build(60, 30), LogicBlock.compress, 0
@@ -249,30 +247,140 @@ return keep({ Core, Vars }, {
 		assert.truthy(same(options))
 	end),
 
-	["what plain buildings hold is written a few at a time, and none of it in the end"] = closing(function()
-		local since, most, all = 0, 0, 0
-		for i = 0, ROUTERS - 1 do
-			local router = build(2 + i % 90, 40 + 2 * (i // 90))
-			local write = router.write
-			router.write = function(self: any, writes: any)
-				since += 1
-				write(self, writes)
-			end
+	["what only stands there is written ahead, and of that in the end no more than what changed"] = closing(function()
+		for i = 0, WALLS - 1 do
+			Vars.world:tile(2 + i % 90, 50 + i // 90):setNet(Vars.content:block("copper-wall"), Team.sharded, 0)
 		end
-		local options = ahead(function()
-			most, all, since = math.max(most, since), all + since, 0
+		local kept: any
+		local function wrote(change: () -> ()): number
+			local options = before(change)
+			assert.truthy(same(options))
+			kept = Vars.world.tiles.kept
+			SaveIO.capture(options)
+			return kept.wrote
+		end
+		local at = wrote(function() end)
+		SaveIO.capture()
+		assert.truthy(kept.wrote - at >= WALLS, `{kept.wrote} without, {at} with`)
+		-- Each of these is one more, and none is missed: nobody is told of what is written to a field.
+		local wall: any = nil
+		for i, change in
+			{
+				function()
+					wall.health -= 1
+				end,
+				function()
+					wall.rotation = 1
+				end,
+				function()
+					wall.team = Team.crux
+				end,
+				function()
+					wall.enabled = false
+				end,
+				function()
+					wall.efficiency = 0.5
+				end,
+				function()
+					wall.optionalEfficiency = 0.5
+				end,
+				function()
+					wall.timeScale, wall.timeScaleDuration = 2, 30
+				end,
+				function()
+					wall.lastDisabler = build(10, 10)
+				end,
+				function()
+					wall.health = 0 / 0
+				end,
+			} :: { () -> () }
+		do
+			wall = build(2 + i, 50)
+			local more = wrote(change) - at
+			-- One that has something of its own now isn't taken over the next time either.
+			assert.equal(more, 1, `change {i}`)
+			at = wrote(function() end)
+		end
+		-- And a node's links and status, which are its power module's.
+		local node = build(20, 20)
+		assert.equal(wrote(function()
+			node.power.status = 0.25
+		end) - at, 1)
+		-- -0 is 0 to ==, but not in a file. It is written again each time.
+		node.power.status = 0
+		at = wrote(function() end)
+		assert.equal(wrote(function()
+			node.power.status = 0 * -1
+		end) - at, 1)
+		assert.equal(wrote(function()
+			node.power.status = 0
+		end) - at, 1)
+		assert.equal(wrote(function()
+			node.power.links:add(77)
+		end) - at, 1)
+		assert.equal(wrote(function()
+			node.power.links:set(0, 78)
+		end) - at, 1)
+	end),
+
+	["the rules of the teams and the waves are taken over from before, but for those that changed"] = closing(
+		function()
+			local rules = Vars.state.rules
+			local JsonIO: any = require("../../../src/core/io/JsonIO")
+			local write, given = JsonIO.write, 0
+			JsonIO.write = function(object: any, class: any?, texts: any?): string
+				for _ in texts or {} do
+					given += 1
+				end
+				return write(object, class, texts)
+			end
+			local ok, err = pcall(function()
+				local function taken(change: () -> ()): number
+					local options = before(function() end)
+					change()
+					given = 0
+					local text = SaveAhead.rulesOf(options.ahead)
+					assert.truthy(text == write(rules))
+					return given
+				end
+				local all = taken(function() end)
+				assert.truthy(all > 250, `{all}`)
+				assert.equal(
+					taken(function()
+						rules.teams:get(Team.crux).infiniteResources = true
+					end),
+					all - 1
+				)
+				assert.equal(
+					taken(function()
+						rules.spawns:first().shields = 77
+					end),
+					all - 1
+				)
+				assert.equal(
+					taken(function()
+						rules.spawns:removeInt(0)
+					end),
+					all
+				)
+			end)
+			JsonIO.write = write
+			assert.truthy(ok, tostring(err))
+		end
+	),
+
+	["nothing rests while the save itself is written, or the rest of it would be of another tick"] = closing(function()
+		build(60, 30):updateCode(string.rep("set done 0\nset done 1\n", 400))
+		local rests = 0
+		Threads.restingBy(function()
+			rests += 1
+		end, function()
+			LogicBlock.compress(build(60, 30).code, build(60, 30).links)
+			assert.truthy(rests > 0, "to make a program small does")
+			rests = 0
+			SaveIO.capture()
 		end)
-		assert.equal(all, ROUTERS)
-		assert.truthy(most <= 32, `{most} at a time`)
-		build(2, 40).items:add(item("lead"), 1)
-		build(3, 40).items:add(item("lead"), 1)
-		local whole = SaveIO.capture()
-		assert.equal(since, ROUTERS)
-		since = 0
-		local raw = SaveIO.capture(options)
-		assert.equal(since, 0, "written in the end")
-		-- What the two hold is as it was before.
-		assert.equal(buffer.len(whole) - buffer.len(raw), 12)
+		assert.equal(rests, 0)
 	end),
 
 	["if another save begins meanwhile, or another world, all of it is written in the end"] = closing(function()

@@ -44,7 +44,6 @@ local Position = require("../arc/math/geom/Position")
 local Scaling = require("../arc/util/Scaling")
 local Team = require("../game/Team")
 local Threads = require("../arc/util/Threads")
-local Idle = require("../entities/Idle")
 
 local f32 = Num.f32
 local idiv = Num.idiv
@@ -1275,8 +1274,6 @@ function Tile.reflowPower(team: any, build: any)
 			then
 				links:removeIndex(i)
 				other.power.links:removeValue(build:pos())
-				Idle.relinked(other)
-				Idle.relinked(build)
 
 				newGraph():reflow(other)
 			else

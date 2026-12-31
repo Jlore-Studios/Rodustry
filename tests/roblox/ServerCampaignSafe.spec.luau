@@ -155,9 +155,9 @@ return keep({ Core, Vars, FileSystem }, {
 		assert.equal(now, file.files)
 	end,
 
-	["what unloaders put on belts meanwhile is missing at most, and only as much as they can move in that time"] = function()
+	["what unloaders put on belts meanwhile is in the storage or on a belt, and once"] = function()
 		local UNLOADERS = 6
-		local data: any, live: any, ticks = nil, nil, 0
+		local data: any, live: any = nil, nil
 		setup(function(it: any)
 			begun(it)
 			local x, y = keptcampaigns.at()
@@ -173,7 +173,7 @@ return keep({ Core, Vars, FileSystem }, {
 				end
 			end
 			due(it)
-			ticks, live = written(it, function(beat: number)
+			_, live = written(it, function(beat: number)
 				if beat == 0 then
 					-- They begin with it, which is the worst that can be: later the belts give away as much as they get.
 					for i = -1, 1 do
@@ -187,9 +187,8 @@ return keep({ Core, Vars, FileSystem }, {
 		end)()
 		local found = keptcampaigns.found(data)
 		same(found, live, "the storage")
-		local missing = (live.plain.silicon or 0) - (found.plain.silicon or 0)
 		assert.truthy(live.plain.silicon > UNLOADERS, `{live.plain.silicon} on the belts`)
-		assert.truthy(missing >= 0 and missing <= UNLOADERS * (11 / 60 * ticks + 1), `{missing} in {ticks} ticks`)
+		assert.equal((live.items.silicon or 0) + live.plain.silicon, 300)
 	end,
 
 	["whatever happens while a save is written, the next server finds what was there as it was taken"] = function()
@@ -219,15 +218,8 @@ return keep({ Core, Vars, FileSystem }, {
 			local found = keptcampaigns.found(data)
 
 			same(found, live, happens.name)
-			-- What a belt holds is as old as it was written, so what it brought to the core since is in both, and no more than that.
-			local twice, came = (found.plain.sand or 0) - (live.plain.sand or 0), live.items.sand - sand
-			most = math.max(most, twice)
-			assert.truthy(twice >= 0 and twice <= came, `{happens.name}: {twice} of {came}`)
-			for name, amount in live.plain do
-				if name ~= "sand" then
-					assert.equal(found.plain[name], amount, `{happens.name}: {name}`)
-				end
-			end
+			-- What the belts brought to the core meanwhile.
+			most = math.max(most, live.items.sand - sand)
 		end
 		assert.truthy(most > 0, "the belts went on")
 	end,

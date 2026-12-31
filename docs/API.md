@@ -1811,9 +1811,7 @@ its last save.
 
 Writing the world down takes 0.3 seconds for a base of 15,000 buildings, which every player sees as a jerk. `captureCampaign(true)` is for a
 coroutine of that kind, too: it writes most of it ahead, calls what `setRest` was given on the way, and you may step the world whenever that yields.
-It returns some ticks later, and what its function gives is the campaign as it is then. Two things are older. What buildings hold is as old as it was
-written, a second or two with 15,000 of them, and so is their health: the items on belts and in crafters, ammo, liquids, power, a player's processors. But not what
-cores, storages, launch pads, a map's processors and whatever makes or takes in units or buildings hold, nor what a unit took from or brought to a building meanwhile. So
-an item that a belt brought to the core in that time can be in both, and one that an unloader took out of a storage in neither. The rules' objectives and
-weather are a tick old. Don't close the world meanwhile, or drop the coroutine then. Two steps in it can't be cut, and take 10 to 20 ms for such a base: before
-each, `setRest`'s function is called with `true`, so that you can yield at once and give it a tick of its own.
+It returns some ticks later, and what its function gives is the campaign as it is in that tick, all of it: the same to the byte as `saveCampaign()` gives
+then. Don't close the world meanwhile, or drop the coroutine then. Its last step can't be cut, because the game must stand still for it. Walls, nodes and whatever else
+only stands there are taken over from before in it, but what moves is written in it: belts, crafters, turrets. So it is short for a base that is mostly
+walls, and longer the more there is at work. Before it `setRest`'s function is called with `true`, so that you can yield at once and give it a tick of its own.

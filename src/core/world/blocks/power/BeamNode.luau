@@ -13,7 +13,6 @@ local Building: any = require("../../../entities/Building")
 local Color = require("../../../arc/graphics/Color")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Drawf = require("../../../graphics/Drawf")
-local Idle = require("../../../entities/Idle")
 local Env = require("../../meta/Env")
 local Geometry = require("../../../arc/math/geom/Geometry")
 local Layer = require("../../../graphics/Layer")
@@ -378,8 +377,6 @@ function BeamNodeBuild.updateDirections(self: any)
 			if prev ~= nil and prev:isAdded() then
 				prev.power.links:removeValue(self:pos())
 				self.power.links:removeValue(prev:pos())
-				Idle.relinked(prev)
-				Idle.relinked(self)
 
 				local newgraph = PowerGraph.new()
 				--reflow from this point, covering all tiles on this side
@@ -396,8 +393,6 @@ function BeamNodeBuild.updateDirections(self: any)
 			if next ~= nil then
 				self.power.links:addUnique(next:pos())
 				next.power.links:addUnique(self:pos())
-				Idle.relinked(next)
-				Idle.relinked(self)
 
 				self.power.graph:addGraph(next.power.graph)
 			end

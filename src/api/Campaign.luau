@@ -30,8 +30,10 @@ local Plain = require("./Plain")
 local SchematicText = require("./SchematicText")
 local SectorPreset: any = require("../core/type/SectorPreset")
 local Seq = require("../core/arc/struct/Seq")
+local SaveAhead = require("../core/io/SaveAhead")
 local State = require("./CampaignState")
 local TechTree: any = require("../core/content/TechTree")
+local Threads = require("../core/arc/util/Threads")
 local Throwable = require("../core/java/Throwable")
 local Vars: any = require("../core/Vars")
 local Zlib = require("../core/java/Zlib")
@@ -1106,7 +1108,8 @@ function Campaign.apply(self: Campaign, con: any, intent: any)
 end
 
 -- Has run save the sector that is played, and then what State.gather gives. run returns the slot whose file is still the one before, if there is one.
-local function gather(self: Campaign, run: (self: Campaign) -> any): (later: { [string]: buffer }?) -> buffer
+-- Nothing in it rests (Threads.rest): the sector and what is researched would be of two ticks if a host went on with the game in between.
+local function gatherNow(self: Campaign, run: (self: Campaign) -> any): (later: { [string]: buffer }?) -> buffer
 	local ok, err = (pcall :: any)(function()
 		local waits = run(self)
 		for _, slot in self.saves:getSaveSlots() do
@@ -1124,6 +1127,27 @@ local function gather(self: Campaign, run: (self: Campaign) -> any): (later: { [
 	return State.gather(self.aside)
 end
 
+local function gather(self: Campaign, run: (self: Campaign) -> any): (later: { [string]: buffer }?) -> buffer
+	return Threads.restingBy(nil, function(): any
+		return gatherNow(self, run)
+	end)
+end
+
+-- What capture() has the less to do for, over some ticks: it rests on the way (Threads.rest), and the world may go on. Returns capture's options.
+function Campaign.ahead(self: Campaign): any
+	-- What a sector that was left before has yet to have in its file. It is deflated first.
+	local slots = {}
+	for _, slot in self.saves:getSaveSlots() do
+		table.insert(slots, slot)
+	end
+	for _, slot in slots do
+		if slot ~= self.saves:getCurrent() then
+			slot:settle()
+		end
+	end
+	return SaveAhead.write()
+end
+
 -- The whole campaign as one buffer.
 function Campaign.save(self: Campaign): buffer
 	return gather(self, save)()
@@ -1131,7 +1155,7 @@ end
 
 -- The same, by the function that this returns, which can be called whenever its caller likes, also when the world has gone on or is gone: it is the
 -- campaign as it is now. The sector's file is still the one before, until somebody needs it (SaveSlot.settle) or it is saved again.
--- options: with what was written ahead, if anything was (SaveAhead).
+-- options: what ahead() gave, or nil.
 function Campaign.capture(self: Campaign, options: any?): () -> buffer
 	local raw: buffer?, name: string = nil, ""
 	local write = gather(self, function(): any
