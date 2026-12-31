@@ -325,12 +325,19 @@ return keep({ Core, Groups, MinimapRenderer, Panes, Time, Vars }, {
 				drawn += 1
 				draw(...)
 			end
+			-- Where the camera is when the interface looks, however the game follows the player.
+			local at, away = Core.camera.position.x, 0
+			local next = Panes.next
+			Panes.next = function(...: any)
+				Core.camera.position.x = at + away
+				next(...)
+			end
 			-- In a second, with the camera by so much more to the right in each frame.
 			local function draws(by: number, shakes: boolean): number
 				shown.frame(180)
 				drawn = 0
 				for i = 1, 60 do
-					Core.camera.position.x += if shakes and i % 2 == 0 then -by else by
+					away += if shakes and i % 2 == 0 then -by else by
 					shown.frame(1)
 				end
 				return drawn
