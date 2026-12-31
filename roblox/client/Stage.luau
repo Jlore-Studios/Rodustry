@@ -85,6 +85,8 @@ Stage.GOES = 60
 -- How many degrees apart the marks around the player are that point at enemies out of view (OverlayRenderer.apart), and those of a client that is as
 -- late. A mark is four wide where it stands, so then none lies on another.
 Stage.MARKS, Stage.MARKS_LATE = 2, 4
+-- Of how many pictures it is known how long one takes (Stage.took).
+local TOOK = 4
 
 -- How the world was drawn: by which renderer and of which world, where the camera was and how large its view, and how far
 -- outside that it was drawn too, which is how far the camera may go before it is drawn again.
@@ -140,6 +142,8 @@ export type Stage = typeof(setmetatable(
 			-- How much time each may hold.
 			longest: number?,
 			forget: ((self: any) -> ())?,
+			-- Whether the player pressed something that no picture shows yet.
+			hurries: string?,
 		}?,
 		-- What the last of the game's frames cost that Slow heard of.
 		cost: number,
@@ -156,8 +160,11 @@ export type Stage = typeof(setmetatable(
 		eyeY: number,
 		-- When the game's last frame began, and whether what is shown is being changed, as by a frame that waits.
 		since: number,
-		-- The time at which the world was shown last.
+		-- The time at which the world was shown last, or -1 while a picture is worked out, and the one that the glides are at.
 		shown: number,
+		advanced: number,
+		-- How many seconds showing it takes of late, without those that it waits.
+		took: number,
 		showing: boolean,
 		-- For how many ticks the world waits behind a dialog (Behind), and whether it was drawn since that is there. Then what is shown
 		-- stands still.
@@ -225,6 +232,8 @@ function Stage.new(camera: Camera, parent: Instance): Stage
 		eyeY = 0,
 		since = 0,
 		shown = -1,
+		advanced = -1,
+		took = 0,
 		showing = false,
 		behind = 0,
 		stands = false,
@@ -713,7 +722,10 @@ function Stage.between(self: Stage, seconds: number, at: number)
 	local eye = glides.eye
 	local x, y, height = eye.x, eye.y, eye.height
 	if self.shown ~= at then
-		glides:advance(at, seconds)
+		if self.advanced ~= at then
+			glides:advance(at, seconds)
+			self.advanced = at
+		end
 		view:glide(glides.x, glides.y)
 	end
 	if self.bound then
@@ -759,6 +771,28 @@ function Stage.through(_self: Stage, seen: Seen, run: () -> ())
 	if not ok then
 		error(fault, 0)
 	end
+end
+
+-- Where a picture can wait while it is worked out: the frames of the screen go on with the one before it. Then, as it is laid down, where all of it is by
+-- now.
+local function slicesOf(self: Stage): WorldView.Slices
+	return {
+		wait = function(name: string?)
+			self.showing = false
+			Breaks.slice(name)
+			self.showing = true
+		end,
+		places = function(): ({ number }?, { number }?)
+			local pace, glides = self.pace :: any, self.glides
+			if self.advanced ~= pace.time then
+				-- Nothing has moved in this frame of the screen's yet.
+				glides:advance(pace.time, pace.seconds)
+				self.advanced = pace.time
+			end
+			self.shown = pace.time
+			return glides.x, glides.y
+		end,
+	}
 end
 
 -- Draws a frame of the game, which Vars.renderer makes, and shows it. A menu has no world: its own picture is the
@@ -839,6 +873,7 @@ function Stage.game(self: Stage)
 		glides:look(camera.position.x, camera.position.y, camera.height)
 		self.shakeX, self.shakeY = self.x - camera.position.x, self.y - camera.position.y
 	end
+	local whole = true
 	if not self.rests then
 		Breaks.slice()
 		list:finish()
@@ -847,8 +882,18 @@ function Stage.game(self: Stage)
 			-- A world's first pictures are its longest.
 			Breaks.rest(true)
 		end
-		-- From here on it is shown, all at once.
-		Breaks.slice("the world")
+		-- From here on it is shown: all at once, or worked out in slices first if that takes longer than one. What the player pressed is seen as soon
+		-- as it can be, and what goes along with the camera is right only where it was drawn.
+		local pace = self.pace
+		whole = not WorldView.LATER
+			or pace == nil
+			or pace.hurries ~= nil
+			or Vars.state:isMenu()
+			or renderer.overview ~= nil
+			or self.bound
+			or edged()
+			or Breaks.fits(self.took)
+		Breaks.slice(if whole then "the world" else nil)
 	end
 	self.showing = true
 	if not self.rests then
@@ -864,10 +909,17 @@ function Stage.game(self: Stage)
 			end
 			glides:advance(now, seconds)
 			glides:adopt(list, now)
-			self.shown = now
+			self.shown, self.advanced = if whole then now else -1, now
 			view.slow = self.pace ~= nil and self.pace.sliced
 			view.calm = renderer.overview ~= nil
-			local seen = view:show(list, Core.graphics:getWidth(), self.last.margin)
+			local began, waited = os.clock(), Breaks.gone()
+			local slices = if whole then nil else slicesOf(self)
+			local seen = view:show(list, Core.graphics:getWidth(), self.last.margin, slices)
+			self.took += (os.clock() - began - (Breaks.gone() - waited) - self.took) / TOOK
+			if self.shown == -1 then
+				-- It was shown at once after all.
+				self.shown = now
+			end
 			self.bound = self.pace ~= nil and edged()
 			if seen ~= nil and self.bound then
 				glides:put(camera.position.x, camera.position.y, camera.height, now)

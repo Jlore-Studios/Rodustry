@@ -415,12 +415,25 @@ local function tile(sprite: PartSprite)
 	texture.OffsetStudsU, texture.OffsetStudsV = OFFSET * shows[1] * wide, OFFSET * shows[2] * tall
 end
 
-function PartBackend.setLook(self: PartBackend, sprite: PartSprite, look: Backend.Look): boolean
+-- The image that a sprite is to show for a look, or nil if it can't.
+local function wears(self: PartBackend, sprite: PartSprite, look: Backend.Look): Assets.Asset?
 	local asset = if look.object ~= nil
 		then assetOf(look.object)
 		elseif look.image ~= nil then self.assets:get(look.image)
 		else nil
 	if sprite.form ~= DECAL or look.scene ~= nil or asset == nil or repeating(look, asset) then
+		return nil
+	end
+	return asset
+end
+
+function PartBackend.mayLook(self: PartBackend, sprite: PartSprite, look: Backend.Look): boolean
+	return wears(self, sprite, look) ~= nil
+end
+
+function PartBackend.setLook(self: PartBackend, sprite: PartSprite, look: Backend.Look): boolean
+	local asset = wears(self, sprite, look)
+	if asset == nil then
 		return false
 	end
 	dress(sprite, look, asset)

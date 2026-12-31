@@ -56,6 +56,8 @@ export type Backend = {
 	setColor: (self: any, sprite: Sprite, red: number, green: number, blue: number, alpha: number) -> (),
 	-- Has a sprite of an image show another, where it is and as large and as colored as it is. False if it can't.
 	setLook: ((self: any, sprite: Sprite, look: Look) -> boolean)?,
+	-- Whether it can, for one that is told later (LaidDown).
+	mayLook: ((self: any, sprite: Sprite, look: Look) -> boolean)?,
 	-- Has a sprite of a text show another one.
 	setText: ((self: any, sprite: Sprite, text: string) -> ())?,
 	-- Whether it can show a look that runs.

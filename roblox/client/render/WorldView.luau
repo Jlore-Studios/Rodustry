@@ -34,6 +34,7 @@ local FloorBaker = require("./FloorBaker")
 local Floors = require("./Floors")
 local Foresight = require("./Foresight")
 local Images = require("./Images")
+local LaidDown = require("./LaidDown")
 local Lights = require("./Lights")
 local PartBackend = require("./PartBackend")
 local Plates = require("./Plates")
@@ -90,6 +91,10 @@ WorldView.EARLY = true
 -- stood for some seconds (Plates): read in every frame. A host sets it.
 WorldView.PLATES = false
 
+-- Whether a picture that takes longer than a slice of the game's frame is worked out in several, and laid down once it is all there (LaidDown): read in every
+-- frame. False as to compare.
+WorldView.LATER = true
+
 -- Whether belts that lie in a line are one part (BoardLines). A host sets it before there is a view.
 WorldView.LINES = false
 
@@ -131,6 +136,9 @@ local SHARED = 12
 -- how many at most (tools/bases/makes.txt). To make them during the zoom costs far more than to move them.
 local EACH, CARRIES, STOCK = 3, 5, 10000
 
+-- Where a picture that is worked out in slices can wait, and where what glides is now (Glides), by its number in the list.
+export type Slices = { wait: (name: string?) -> (), places: () -> ({ number }?, { number }?) }
+
 -- The box a frame sees, in world units.
 export type Box = { x: number, y: number, width: number, height: number }
 
@@ -153,6 +161,8 @@ export type WorldView = typeof(setmetatable(
 		plates: Plates.Plates?,
 		newPlates: () -> Plates.Plates,
 		sprites: SpriteFrame.SpriteFrame,
+		-- What is told only once a picture is all there.
+		later: LaidDown.LaidDown,
 		hidden: boolean,
 		-- The tiles of the world whose images were asked for ahead, or are being (Foresight).
 		foreseen: { tiles: any },
@@ -327,7 +337,12 @@ function WorldView.new(
 	self.canvases, self.parent, self.pause = canvases, parent, pause
 	self.home = if first ~= nil then home else nil
 	local ground = FloorBaker.new(assets, home, sources, canvases)
-	self.floors = Floors.new(ground :: any, FloorBaker.new(assets, home, sources, canvases) :: any, {
+	local walls = FloorBaker.new(assets, home, sources, canvases)
+	self.later = LaidDown.new()
+	self.later:watch(self.backend, LaidDown.SPRITES)
+	self.later:watch(ground, LaidDown.IMAGES)
+	self.later:watch(walls, LaidDown.IMAGES)
+	self.floors = Floors.new(ground :: any, walls :: any, {
 		walls = CacheLayer.walls,
 		size = function(): (number, number)
 			return Vars.world:width(), Vars.world:height()
@@ -338,7 +353,9 @@ function WorldView.new(
 	})
 	self.plates = nil :: Plates.Plates?
 	self.newPlates = function(): Plates.Plates
-		return Plates.new(FloorBaker.new(assets, home, sources, canvases), { limit = PLATES, pause = pause })
+		local baker = FloorBaker.new(assets, home, sources, canvases)
+		self.later:watch(baker, LaidDown.IMAGES)
+		return Plates.new(baker, { limit = PLATES, pause = pause })
 	end
 	self.lights, self.slow, self.calm = Lights.new(LIGHTS_EVERY), false, false
 	self.background = Background.new(assets, function(): any
@@ -509,8 +526,9 @@ function WorldView.more(self: WorldView, list: any, width: number)
 end
 
 -- Shows a finished list on a screen so many pixels wide. Returns the box it sees, or nil if it has no camera. margin is how
--- far outside that sprites are shown too.
-function WorldView.show(self: WorldView, list: any, width: number, margin: number?): Box?
+-- far outside that sprites are shown too. With slices it may wait, and what it showed before stays and glides on until all is there: glide's places are
+-- those of the new list's entities from when it is called.
+function WorldView.show(self: WorldView, list: any, width: number, margin: number?, slices: Slices?): Box?
 	if self.version ~= self.assets.version then
 		-- What was made without an image may have one now.
 		self.version = self.assets.version
@@ -561,7 +579,11 @@ function WorldView.show(self: WorldView, list: any, width: number, margin: numbe
 		end
 		plates = nil
 	end
-	self.sprites:show(list, left, bottom, right, top, width / seen.width, margin)
+	local later = if slices ~= nil and Core.camera.detail == nil then self.later else nil
+	if slices ~= nil then
+		self.later.wait, self.later.places = slices.wait, slices.places
+	end
+	self.sprites:show(list, left, bottom, right, top, width / seen.width, margin, later)
 	local detail = Core.camera.detail
 	if detail ~= nil then
 		-- A picture of the map is under the floor (src/view/Overview), so none of it has to come at once.

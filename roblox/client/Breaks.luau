@@ -19,6 +19,8 @@
 --                    what the code around it still holds. Does so if the slice it runs in is over (Pace)
 --   Breaks.slice("show")   the same before something long, up to the next slice(): it also waits if what is left of the slice is
 --                    less than that took of late, by its name
+--   Breaks.fits(seconds)   whether so much work has room in one slice as long as this one, or the frame has none
+--   Breaks.gone()    how many seconds the game's frames have waited so far
 --   Breaks.small(run, seconds)   runs what nobody waits for, with slices of so many seconds at most
 --
 -- What the game shows stays as it is meanwhile, and HostApplication begins no other frame. The core's own long work calls
@@ -72,6 +74,15 @@ local till = math.huge
 local start = 0
 local long: string?, longSince = nil, 0
 local took: { [string]: number } = {}
+local gone = 0
+
+function Breaks.fits(seconds: number): boolean
+	return till == math.huge or seconds <= till - start
+end
+
+function Breaks.gone(): number
+	return gone
+end
 
 function Breaks.slice(name: string?)
 	if till == math.huge then
@@ -97,8 +108,10 @@ function Breaks.slice(name: string?)
 		local thread = coroutine.running()
 		if thread == frame then
 			waiting = thread
+			local from = os.clock()
 			coroutine.yield()
 			now = os.clock()
+			gone += now - from
 			-- What runs in a slice isn't a long wait for a player.
 			since = now
 		end

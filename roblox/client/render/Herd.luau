@@ -23,6 +23,8 @@ Herd.STILL, Herd.STILL_TURN = 2, 3
 -- the legs of a small unit are never over a large one, and the two never have the same level.
 local HALF, LARGE = 24, 28
 Herd.TALL = HALF * 2
+-- Of how many units one is a place to wait (show).
+local WAITS = 32
 -- For how many frames one that no unit has is kept.
 local KEEP = 600
 
@@ -123,7 +125,8 @@ local function penOf(self: Herd, texture: any, shades: boolean): Pen
 end
 
 -- Shows a file (DrawList.File) of units, whose numbers are a list's, on the levels from `base`: those whose middle is in the box or so near it that
--- they reach into it. At most `left` sprites are made. Returns how many of those are left, and whether one had to wait.
+-- they reach into it. At most `left` sprites are made. Returns how many of those are left, and whether one had to wait. wait, if it is there, is called
+-- wherever the work can.
 function Herd.show(
 	self: Herd,
 	file: any,
@@ -133,7 +136,8 @@ function Herd.show(
 	bottom: number,
 	right: number,
 	top: number,
-	may: number
+	may: number,
+	wait: (() -> ())?
 ): (number, boolean)
 	local slack = file.slack
 	local shades, flat = slack ~= 1, file.flat
@@ -154,6 +158,9 @@ function Herd.show(
 		local of, seen = pen.of, 0
 		local floor = if flat then base + regions[from].lift elseif width >= LARGE then base + HALF else base
 		for i = from, to do
+			if wait ~= nil and i % WAITS == 0 then
+				wait()
+			end
 			local x, y = xs[i], ys[i]
 			if not (x >= least and x <= most and y >= lowest and y <= highest) then
 				continue
@@ -244,13 +251,18 @@ function Herd.show(
 	return may, waits
 end
 
--- After each picture: what no unit in it has goes, and what moved is sent there.
-function Herd.finish(self: Herd, frame: number)
-	local backend = self.backend
+-- A picture that has none, if this one is it.
+function Herd.absent(self: Herd, frame: number)
 	if self.shown ~= frame then
 		self.moves, self.casts = 0, 0
 		table.clear(self.sole)
 	end
+end
+
+-- After each picture: what no unit in it has goes, and what moved is sent there.
+function Herd.finish(self: Herd, frame: number)
+	local backend = self.backend
+	self:absent(frame)
 	-- Before any sprite goes for good: `moved` is one list for all pens.
 	if self.moves > 0 then
 		backend:move(self.moved, self.placements, self.moves)

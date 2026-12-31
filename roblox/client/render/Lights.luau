@@ -10,6 +10,7 @@
 -- the last picture's lights went over says how long. With a core and a unit in a wide view that is 8 units where it was 16.
 
 local Editable = require("./Editable")
+local LaidDown = require("./LaidDown")
 local LightMap = require("./LightMap")
 
 local Lights = {}
@@ -139,8 +140,12 @@ function Lights.mix(self: Lights, ambient: any)
 	self.area = map.reached * map.cell * map.cell
 end
 
--- Puts it into the image.
-function Lights.finish(self: Lights)
+local function write(image: any, size: Vector2, pixels: buffer)
+	image:WritePixelsBuffer(Vector2.zero, size, pixels)
+end
+
+-- Puts it into the image: at once, or with what else is to be done `later`.
+function Lights.finish(self: Lights, later: LaidDown.LaidDown?)
 	local map = self.map
 	local size, key = Vector2.new(map.columns, map.rows), map.columns * 65536 + map.rows
 	local kept = self.images[key]
@@ -149,8 +154,12 @@ function Lights.finish(self: Lights)
 		self.images[key] = kept
 	end
 	local image = kept.image
-	if image ~= nil then
-		image:WritePixelsBuffer(Vector2.zero, size, map.pixels)
+	if image == nil then
+		return
+	elseif later ~= nil then
+		later:add(write, image, size, map.pixels)
+	else
+		write(image, size, map.pixels)
 	end
 end
 

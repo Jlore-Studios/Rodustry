@@ -32,6 +32,7 @@
 -- whose step names no place in the world (spot), as the menu's background, is cut to what is seen, and stays.
 local Backend = require("./Backend")
 local Herd = require("./Herd")
+local LaidDown = require("./LaidDown")
 local Levels = require("./Levels")
 local Shapes = require("./Shapes")
 local Shields = require("./Shields")
@@ -40,8 +41,8 @@ local Standing = require("./Standing")
 local SpriteFrame = {}
 SpriteFrame.__index = SpriteFrame
 
--- How many steps to take between two calls of rest.
-local REST = 2048
+-- How many steps to take between two calls of rest, and between two places to wait where a picture is worked out in slices (LaidDown).
+local REST, WAITS = 2048, 32
 
 -- A sprite, and what the backend was last told about it.
 type Slot = {
@@ -191,7 +192,8 @@ export type Lights = {
 	draw: (self: any, list: any, index: number) -> (),
 	-- All of them are there. What is shown stays as it was until finish.
 	mix: (self: any, ambient: any) -> (),
-	finish: (self: any) -> (),
+	-- later: with what else is laid down then.
+	finish: (self: any, later: LaidDown.LaidDown?) -> (),
 	-- The image of the dark with the lights in it, and where it goes: its middle, its width and its height.
 	shown: (self: any) -> (any?, number, number, number, number),
 }
@@ -404,6 +406,33 @@ type Shot = {
 	level: number,
 }
 
+-- The picture that is on the screen while the next one is worked out, whose slots say already where that has them.
+type Old = {
+	-- Which of the entities each of its own is in the new list, or 0, where each is shown, how far one may be off, and whether it goes on now and did
+	-- since the new one was begun.
+	to: { number },
+	x: { number },
+	y: { number },
+	still: { number },
+	goes: { boolean },
+	went: { boolean },
+	-- What they own: the sprites, whose each is, and where it was as the new one was begun.
+	count: number,
+	slots: { any },
+	owners: { number },
+	places: { number },
+	-- From which of those on they are the shadows of a crowd (Herd.glide): how far each is from its unit, and whether it went since.
+	casts: number,
+	offX: { number },
+	offY: { number },
+	castWent: { boolean },
+	-- What glides, and to where: `moved` and `placements` are the new one's.
+	moved: { Backend.Sprite },
+	placements: { number },
+	-- By sprite, those that were sent where they belong as the new one is laid down.
+	sent: { [any]: boolean },
+}
+
 export type SpriteFrame = typeof(setmetatable(
 	{} :: {
 		backend: Backend.Backend,
@@ -451,6 +480,11 @@ export type SpriteFrame = typeof(setmetatable(
 		wentY: { number },
 		-- The units that are one sprite each, once there were any.
 		herd: Herd.Herd?,
+		-- What keeps all that is told while a picture is worked out in slices, and the one that is still shown then.
+		later: LaidDown.LaidDown?,
+		old: Old?,
+		-- The tables of the last one that was, for the next.
+		spareOld: Old?,
 		-- How far outside the frame's box sprites are shown too.
 		beside: number,
 		triangles: { Shapes.RightTriangle },
@@ -656,6 +690,9 @@ function SpriteFrame.new(backend: Backend.Backend, options: Options?): SpriteFra
 		wentX = {},
 		wentY = {},
 		herd = nil :: Herd.Herd?,
+		later = nil :: LaidDown.LaidDown?,
+		old = nil :: Old?,
+		spareOld = nil :: Old?,
 		beside = 0,
 		triangles = {},
 		edge = 0,
@@ -1218,6 +1255,7 @@ local function relook(self: SpriteFrame, pool: Pool, slot: Slot): Slot
 		return slot
 	end
 	self.made -= 1
+	slot.shown = false
 	(backend.spare or backend.destroy)(backend, slot.sprite)
 	return newSlot(self, pool)
 end
@@ -1901,7 +1939,11 @@ local function settle(self: SpriteFrame)
 	local sized, near = self.sized, self.near
 	self.sized, self.near, self.cuts = false, nil, false
 	cut[1], cut[2], cut[3], cut[4] = 0, 0, 0, 0
+	local wait = if self.later ~= nil then self.later.wait else nil
 	for n = 1, self.waits do
+		if wait ~= nil and n % WAITS == 0 then
+			wait()
+		end
 		local pool, at = self.waitPools[n], (n - 1) * WAIT
 		local slots, used = pool.slots, pool.used + 1
 		local width, height = numbers[at + 5], numbers[at + 6]
@@ -2688,7 +2730,7 @@ local function target(self: SpriteFrame, list: any, i: number, pixels: number): 
 		self.mode = "skip"
 	elseif name == "lightEnd" then
 		if self.lit then
-			(self.options.lights :: Lights):finish()
+			(self.options.lights :: Lights):finish(self.later)
 		end
 		self.mode = (table.remove(self.modes) or "screen") :: Mode
 		return self.mode ~= "screen"
@@ -2745,9 +2787,359 @@ local function leave(self: SpriteFrame, standing: Standing.Standing)
 	standing:leave(box[1] - beside, box[2] - beside, box[3] + beside, box[4] + beside)
 end
 
+-- Has what is shown go where its entities went, by glide's rules. Writes what is to be moved into these two, and returns how many that is.
+local function go(
+	self: SpriteFrame,
+	xs: { number }?,
+	ys: { number }?,
+	keeps: any,
+	moved: { Backend.Sprite },
+	placements: { number }
+): number
+	local entities, fromX, fromY, still = self.entities, self.entityX, self.entityY, self.still
+	local ways, ups = self.wentX, self.wentY
+	local went = false
+	local herd = self.herd
+	local sole: { [number]: Herd.Slot } = if herd ~= nil then herd.sole else NONE
+	local herdStill = if herd ~= nil then herd.still else 0
+	local moves, at = 0, 0
+	local turns = self.turns
+	local turn = (self.turn + 1) % turns
+	self.turn = turn
+	for n = 1, self.entityCount do
+		local x, y
+		if turns > 1 and n % turns ~= turn then
+			local entity = entities[n]
+			if entity.mounts ~= nil and entity ~= keeps then
+				ways[n], ups[n] = 0, 0
+				continue
+			end
+		end
+		if xs ~= nil and ys ~= nil then
+			x, y = xs[n], ys[n]
+		else
+			local entity = entities[n]
+			x, y = entity.x, entity.y
+		end
+		local slot = sole[n]
+		if slot ~= nil then
+			-- One of a large crowd stays where it is until it is far enough from there, and so does what lies over it.
+			local dx, dy = x - slot.x, y - slot.y
+			if (dx > herdStill or dx < -herdStill or dy > herdStill or dy < -herdStill) and (dx + dy) * 0 == 0 then
+				slot.x, slot.y = x, y
+				ways[n], ups[n], went = x - fromX[n], y - fromY[n], true
+				fromX[n], fromY[n] = x, y
+				moves += 1
+				moved[moves] = slot.sprite
+				placements[at + 1], placements[at + 2], placements[at + 3], placements[at + 4] =
+					x, y, slot.level, slot.rotation
+				at += 4
+			else
+				ways[n], ups[n] = 0, 0
+			end
+			continue
+		end
+		local dx, dy = x - fromX[n], y - fromY[n]
+		if dx > still or dx < -still or dy > still or dy < -still then
+			ways[n], ups[n], went = dx, dy, true
+			-- They are there now. One that went less is still where it was: many small steps are a way too.
+			fromX[n], fromY[n] = x, y
+		else
+			ways[n], ups[n] = 0, 0
+		end
+	end
+	if herd ~= nil and herd.casts > 0 and turn == 0 then
+		local before = moves
+		moves = herd:glide(entities, xs, ys, moved, placements, moves)
+		at, went = moves * 4, went or moves > before
+	end
+	if not went then
+		return moves
+	end
+	local slots, by = self.ownedSlots, self.ownedBy
+	for _, shot in self.shotOrder do
+		local dx, dy = ways[shot.owner] or 0, ups[shot.owner] or 0
+		if (dx ~= 0 or dy ~= 0) and (dx + dy) * 0 == 0 then
+			shot.x += dx
+			shot.y += dy
+			for _, slot in shot.slots do
+				local x, y = slot.x + dx, slot.y + dy
+				slot.x, slot.y = x, y
+				moves += 1
+				moved[moves] = slot.sprite
+				placements[at + 1], placements[at + 2], placements[at + 3], placements[at + 4] =
+					x, y, slot.level, slot.rotation
+				at += 4
+			end
+		end
+	end
+	for n = 1, self.ownedCount do
+		local owner = by[n]
+		local dx, dy = ways[owner], ups[owner]
+		if (dx ~= 0 or dy ~= 0) and (dx + dy) * 0 == 0 then
+			local slot = slots[n]
+			local x, y = slot.x + dx, slot.y + dy
+			slot.x, slot.y = x, y
+			if slot.places ~= nil then
+				fileAt(slot, slot.places)
+			end
+			moves += 1
+			moved[moves] = slot.sprite
+			placements[at + 1], placements[at + 2], placements[at + 3], placements[at + 4] =
+				x, y, slot.level, slot.rotation
+			at += 4
+		end
+	end
+	return moves
+end
+
+-- Four numbers of each: where a sprite is, its level and its turn.
+local PLACE = 4
+
+-- Notes the picture that is shown, before the next one is worked out.
+local function begin(self: SpriteFrame, list: any, later: LaidDown.LaidDown)
+	local old: Old = self.spareOld
+		or {
+			to = {},
+			x = {},
+			y = {},
+			still = {},
+			goes = {},
+			went = {},
+			count = 0,
+			slots = {},
+			owners = {},
+			places = {},
+			casts = 0,
+			offX = {},
+			offY = {},
+			castWent = {},
+			moved = {},
+			placements = {},
+			sent = {},
+		}
+	self.spareOld, self.old, self.later = old, old, later
+	local numbers: { [any]: number } = {}
+	for n = 1, list.owned do
+		numbers[list.entities[n]] = n
+	end
+	local herd = self.herd
+	local sole: { [number]: Herd.Slot } = if herd ~= nil then herd.sole else NONE
+	for n = 1, self.entityCount do
+		old.to[n] = numbers[self.entities[n]] or 0
+		local slot = sole[n]
+		if slot ~= nil then
+			-- One of a large crowd isn't told of a way that is short, so where it is shown is what counts.
+			old.x[n], old.y[n], old.still[n] = slot.x, slot.y, (herd :: Herd.Herd).still
+		else
+			old.x[n], old.y[n], old.still[n] = self.entityX[n], self.entityY[n], self.still
+		end
+		old.goes[n], old.went[n] = false, false
+	end
+	local slots, owners, places, count = old.slots, old.owners, old.places, 0
+	local function note(slot: any, owner: number)
+		local at = count * PLACE
+		count += 1
+		slots[count], owners[count] = slot, owner
+		places[at + 1], places[at + 2], places[at + 3], places[at + 4] = slot.x, slot.y, slot.level, slot.rotation
+	end
+	for n = 1, self.ownedCount do
+		note(self.ownedSlots[n], self.ownedBy[n])
+	end
+	for _, shot in self.shotOrder do
+		if shot.owner ~= 0 then
+			for _, slot in shot.slots do
+				note(slot, shot.owner)
+			end
+		end
+	end
+	for n, slot in sole do
+		note(slot, n)
+		places[count * PLACE - 3], places[count * PLACE - 2] = self.entityX[n], self.entityY[n]
+	end
+	old.casts = count
+	if herd ~= nil then
+		for n = 1, herd.casts do
+			local slot = herd.cast[n]
+			note(slot, herd.castBy[n])
+			old.offX[n], old.offY[n], old.castWent[n] = slot.offX, slot.offY, false
+		end
+	end
+	old.count = count
+	later:hold()
+end
+
+-- The same as glide, for the picture that is shown while the next one is worked out. The places are the new list's entities' then. One that isn't in that
+-- stays where it is until it goes.
+local function glideOld(self: SpriteFrame, old: Old, xs: { number }?, ys: { number }?, keeps: any)
+	local entities, turns, some = self.entities, self.turns, false
+	local turn = (self.turn + 1) % turns
+	self.turn = turn
+	local to, atX, atY, stills, goes = old.to, old.x, old.y, old.still, old.goes
+	for n = 1, self.entityCount do
+		goes[n] = false
+		local entity = entities[n]
+		if n % turns ~= turn and entity.mounts ~= nil and entity ~= keeps then
+			continue
+		end
+		local x, y = entity.x, entity.y
+		if xs ~= nil and ys ~= nil then
+			local number = to[n]
+			if number == 0 then
+				continue
+			end
+			x, y = xs[number], ys[number]
+		end
+		local dx, dy, still = x - atX[n], y - atY[n], stills[n]
+		if (dx > still or dx < -still or dy > still or dy < -still) and (dx + dy) * 0 == 0 then
+			atX[n], atY[n], goes[n], old.went[n], some = x, y, true, true, true
+		end
+	end
+	local fromX, fromY, owners, places = self.entityX, self.entityY, old.owners, old.places
+	local moved, placements, moves, at = old.moved, old.placements, 0, 0
+	for n = 1, if some then old.casts else 0 do
+		local owner = owners[n]
+		if goes[owner] then
+			local from = (n - 1) * PLACE
+			moves += 1
+			moved[moves] = old.slots[n].sprite
+			placements[at + 1], placements[at + 2] =
+				places[from + 1] + atX[owner] - fromX[owner], places[from + 2] + atY[owner] - fromY[owner]
+			placements[at + 3], placements[at + 4] = places[from + 3], places[from + 4]
+			at += PLACE
+		end
+	end
+	local herd = self.herd
+	if herd ~= nil and turn == 0 then
+		local still = herd.castStill
+		for n = 1, old.count - old.casts do
+			local owner, from = owners[old.casts + n], (old.casts + n - 1) * PLACE
+			local x, y = entities[owner].x, entities[owner].y
+			if xs ~= nil and ys ~= nil then
+				local number = to[owner]
+				if number == 0 then
+					continue
+				end
+				x, y = xs[number], ys[number]
+			end
+			x += old.offX[n]
+			y += old.offY[n]
+			local dx, dy = x - places[from + 1], y - places[from + 2]
+			if (dx > still or dx < -still or dy > still or dy < -still) and (dx + dy) * 0 == 0 then
+				places[from + 1], places[from + 2], old.castWent[n] = x, y, true
+				moves += 1
+				moved[moves] = old.slots[old.casts + n].sprite
+				table.move(places, from + 1, from + PLACE, at + 1, placements)
+				at += PLACE
+			end
+		end
+	end
+	if moves == 0 then
+		return
+	end
+	local later = self.later
+	local move = if later ~= nil then later:now(self.backend, "move") else self.backend.move
+	move(self.backend, moved, placements, moves)
+end
+
+-- Sends the new picture where it belongs, all in one call: what its entities own to where those are by now, the rest to where it was drawn, and what
+-- the last one had elsewhere since then and nothing of this one moves, back to its place.
+local function arrive(self: SpriteFrame, list: any, later: LaidDown.LaidDown)
+	local old = self.old :: Old
+	local moved, placements, sent, herd = old.moved, old.placements, old.sent, self.herd
+	table.clear(sent)
+	if herd ~= nil then
+		herd:absent(self.frame)
+	end
+	-- Whose each of the last one's was, before the list's are this one's.
+	local went = old.went
+	take(self, list)
+	local turns = self.turns
+	self.turns = 1
+	local xs, ys = later.places()
+	local moves = go(self, xs, ys, nil, moved, placements)
+	self.turns = turns
+	for n = 1, moves do
+		sent[moved[n]] = true
+	end
+	local function add(sprites: { Backend.Sprite }, places: { number }, count: number)
+		for n = 1, count do
+			local sprite = sprites[n]
+			if sent[sprite] == nil then
+				sent[sprite] = true
+				table.move(places, n * PLACE - 3, n * PLACE, moves * PLACE + 1, placements)
+				moves += 1
+				moved[moves] = sprite
+			end
+		end
+	end
+	add(self.moved, self.placements, self.moves)
+	if herd ~= nil then
+		add(herd.moved, herd.placements, herd.moves)
+		herd.moves = 0
+	end
+	for n = 1, old.count do
+		local slot = old.slots[n]
+		-- One of a unit's that is alone (Herd) says so by its unit, and is hidden after this if that is gone.
+		local gone = if n > old.casts then old.castWent[n - old.casts] else went[old.owners[n]]
+		if gone and slot.shown ~= false and sent[slot.sprite] == nil then
+			sent[slot.sprite] = true
+			local at = moves * PLACE
+			placements[at + 1], placements[at + 2], placements[at + 3], placements[at + 4] =
+				slot.x, slot.y, slot.level, slot.rotation
+			moves += 1
+			moved[moves] = slot.sprite
+		end
+	end
+	if moves > 0 or hides > 0 then
+		self.backend:move(moved, placements, moves, hidden, hides)
+		table.clear(hidden)
+		hides = 0
+	end
+	-- They hold nothing that may be gone by the next.
+	table.clear(old.slots)
+	table.clear(sent)
+end
+
+-- One that was begun and didn't come to its end, as its frame failed: what it told is done, and the next one goes on from there.
+local function abandon(self: SpriteFrame)
+	local later = self.later
+	if later ~= nil then
+		self.later = nil
+		later:lay()
+		local herd, old = self.herd, self.old
+		if old ~= nil then
+			-- The last one's went on, and are where this one has them from now on.
+			local moves = 0
+			for n = 1, old.count do
+				local slot = old.slots[n]
+				if slot.shown ~= false then
+					local at = moves * PLACE
+					old.placements[at + 1], old.placements[at + 2] = slot.x, slot.y
+					old.placements[at + 3], old.placements[at + 4] = slot.level, slot.rotation
+					moves += 1
+					old.moved[moves] = slot.sprite
+				end
+			end
+			if moves > 0 then
+				self.backend:move(old.moved, old.placements, moves)
+			end
+		end
+		if self.moves > 0 then
+			self.backend:move(self.moved, self.placements, self.moves)
+		end
+		if herd ~= nil and herd.moves > 0 then
+			self.backend:move(herd.moved, herd.placements, herd.moves)
+			herd.moves = 0
+		end
+	end
+	self.old = nil
+end
+
 -- Shows a finished draw list: what lies in the box from (left, bottom) to (right, top), in the list's units. pixels is
 -- how many of the screen's go to a unit, which scissors are in: 1 if it's left out. beside is how far outside that box
--- sprites are shown too.
+-- sprites are shown too. With later, it is worked out in slices, and laid down once it is all there. What was shown before glides on meanwhile, as the
+-- places are those of the new list's entities from here on. A world's first picture and one after a jump aren't: nothing is there that could stay.
 function SpriteFrame.show(
 	self: SpriteFrame,
 	list: any,
@@ -2756,8 +3148,10 @@ function SpriteFrame.show(
 	right: number,
 	top: number,
 	pixels: number?,
-	beside: number?
+	beside: number?,
+	later: LaidDown.LaidDown?
 )
+	abandon(self)
 	self.frame += 1
 	self.beside = beside or 0
 	if self.again then
@@ -2786,6 +3180,7 @@ function SpriteFrame.show(
 	elseif not self.first and self.bursts ~= nil then
 		self.left = self.bursts
 	end
+	local begins = self.first
 	self.first = false
 	local still = self.options.still
 	if still ~= nil then
@@ -2793,9 +3188,17 @@ function SpriteFrame.show(
 		self.still = still / (pixels or 1)
 		self.stillTurn = math.deg(self.still) * 2
 	end
+	if later ~= nil and not begins and not self.jumped and not self.again then
+		begin(self, list, later)
+	end
 	self:draw(list, left, bottom, right, top, pixels or 1, 0, nil)
 	self.jumped = self.jumped and self.pending
-	take(self, list)
+	if self.old ~= nil then
+		-- That was taken over as it was laid down.
+		self.old = nil
+	else
+		take(self, list)
+	end
 
 	-- The kept lists that weren't in it.
 	local order = self.keptOrder
@@ -2881,103 +3284,13 @@ end
 -- list, if that isn't where they are (Glides). With `turns`, in a crowd, a unit goes in one of so many frames, as far as it went in all of them, and what
 -- else there is, as a bullet, in each. keeps: the player's own, which goes in each too.
 function SpriteFrame.glide(self: SpriteFrame, xs: { number }?, ys: { number }?, keeps: any)
-	local entities, fromX, fromY, still = self.entities, self.entityX, self.entityY, self.still
-	local ways, ups = self.wentX, self.wentY
-	local went = false
-	local herd = self.herd
-	local sole: { [number]: Herd.Slot } = if herd ~= nil then herd.sole else NONE
-	local herdStill = if herd ~= nil then herd.still else 0
-	local moved, placements = self.moved, self.placements
-	local moves, at = 0, 0
-	local turns = self.turns
-	local turn = (self.turn + 1) % turns
-	self.turn = turn
-	for n = 1, self.entityCount do
-		local x, y
-		if turns > 1 and n % turns ~= turn then
-			local entity = entities[n]
-			if entity.mounts ~= nil and entity ~= keeps then
-				ways[n], ups[n] = 0, 0
-				continue
-			end
-		end
-		if xs ~= nil and ys ~= nil then
-			x, y = xs[n], ys[n]
-		else
-			local entity = entities[n]
-			x, y = entity.x, entity.y
-		end
-		local slot = sole[n]
-		if slot ~= nil then
-			-- One of a large crowd stays where it is until it is far enough from there, and so does what lies over it.
-			local dx, dy = x - slot.x, y - slot.y
-			if (dx > herdStill or dx < -herdStill or dy > herdStill or dy < -herdStill) and (dx + dy) * 0 == 0 then
-				slot.x, slot.y = x, y
-				ways[n], ups[n], went = x - fromX[n], y - fromY[n], true
-				fromX[n], fromY[n] = x, y
-				moves += 1
-				moved[moves] = slot.sprite
-				placements[at + 1], placements[at + 2], placements[at + 3], placements[at + 4] =
-					x, y, slot.level, slot.rotation
-				at += 4
-			else
-				ways[n], ups[n] = 0, 0
-			end
-			continue
-		end
-		local dx, dy = x - fromX[n], y - fromY[n]
-		if dx > still or dx < -still or dy > still or dy < -still then
-			ways[n], ups[n], went = dx, dy, true
-			-- They are there now. One that went less is still where it was: many small steps are a way too.
-			fromX[n], fromY[n] = x, y
-		else
-			ways[n], ups[n] = 0, 0
-		end
-	end
-	if herd ~= nil and herd.casts > 0 and turn == 0 then
-		local before = moves
-		moves = herd:glide(entities, xs, ys, moved, placements, moves)
-		at, went = moves * 4, went or moves > before
-	end
-	if not went then
+	if self.old ~= nil then
+		glideOld(self, self.old, xs, ys, keeps)
 		return
 	end
-	local slots, by = self.ownedSlots, self.ownedBy
-	for _, shot in self.shotOrder do
-		local dx, dy = ways[shot.owner] or 0, ups[shot.owner] or 0
-		if (dx ~= 0 or dy ~= 0) and (dx + dy) * 0 == 0 then
-			shot.x += dx
-			shot.y += dy
-			for _, slot in shot.slots do
-				local x, y = slot.x + dx, slot.y + dy
-				slot.x, slot.y = x, y
-				moves += 1
-				moved[moves] = slot.sprite
-				placements[at + 1], placements[at + 2], placements[at + 3], placements[at + 4] =
-					x, y, slot.level, slot.rotation
-				at += 4
-			end
-		end
-	end
-	for n = 1, self.ownedCount do
-		local owner = by[n]
-		local dx, dy = ways[owner], ups[owner]
-		if (dx ~= 0 or dy ~= 0) and (dx + dy) * 0 == 0 then
-			local slot = slots[n]
-			local x, y = slot.x + dx, slot.y + dy
-			slot.x, slot.y = x, y
-			if slot.places ~= nil then
-				fileAt(slot, slot.places)
-			end
-			moves += 1
-			moved[moves] = slot.sprite
-			placements[at + 1], placements[at + 2], placements[at + 3], placements[at + 4] =
-				x, y, slot.level, slot.rotation
-			at += 4
-		end
-	end
+	local moves = go(self, xs, ys, keeps, self.moved, self.placements)
 	if moves > 0 then
-		self.backend:move(moved, placements, moves)
+		self.backend:move(self.moved, self.placements, moves)
 	end
 end
 
@@ -3034,6 +3347,7 @@ local function emptyShot(self: SpriteFrame, shot: Shot)
 	if group ~= nil then
 		(self.backend :: any):dropGroup(group)
 		shot.group = nil
+		shot.slots[1].shown = false
 	else
 		for n, slot in shot.slots do
 			giveBack(self, shot.pools[n], slot)
@@ -3073,6 +3387,7 @@ end
 
 -- Hides everything, for a while.
 function SpriteFrame.hide(self: SpriteFrame)
+	abandon(self)
 	dropShots(self, true)
 	for _, pool in self.order do
 		hideFrom(self, pool, 1, pool.used)
@@ -3685,6 +4000,7 @@ local function showFile(self: SpriteFrame, file: any, left: number, bottom: numb
 	local put = levels.put
 	local moved, placements, ownedSlots, ownedBy = self.moved, self.placements, self.ownedSlots, self.ownedBy
 	local moves, owned = self.moves, self.ownedCount
+	local wait = if self.later ~= nil then self.later.wait else nil
 	for n = 1, file.runs do
 		local from, to = file.starts[n], if n < file.runs then file.starts[n + 1] - 1 else file.count
 		local width, height, reach = file.widths[n], file.heights[n], file.reaches[n]
@@ -3699,6 +4015,9 @@ local function showFile(self: SpriteFrame, file: any, left: number, bottom: numb
 		-- How much of a turn shows.
 		local turnStill = math.max(STILL_TURN, stillTurn / (width + height))
 		for i = from, to do
+			if wait ~= nil and i % WAITS == 0 then
+				wait()
+			end
 			local x, y, packed = xs[i], ys[i], colors[i]
 			-- One that is nowhere is in no box.
 			if not (x >= least and x <= most and y >= lowest and y <= highest) or packed < 0x1000000 then
@@ -3791,7 +4110,8 @@ local function showHerd(
 		bottom,
 		right,
 		top,
-		self.left
+		self.left,
+		if self.later ~= nil then self.later.wait else nil
 	)
 	self.pending = self.pending or waits
 end
@@ -3809,6 +4129,7 @@ function run(self: SpriteFrame, list: any, left: number, bottom: number, right: 
 	local images, whites = self.options.images, self.options.whites
 	local SPRITE, QUAD, CALL, PICTURE, CELLS = list.SPRITE, list.QUAD, list.CALL, list.PICTURE, list.CELLS
 	local rest = self.options.rest
+	local wait = if self.later ~= nil then self.later.wait else nil
 	local data, commands, sources, shaders, pixmaps = list.data, list.order, list.sources, list.shaders, list.images
 	local looks: { [number]: any }? = if list.looked then list.looks else nil
 	local quicks = self.quick
@@ -3820,6 +4141,9 @@ function run(self: SpriteFrame, list: any, left: number, bottom: number, right: 
 	for i = 0, list.count - 1 do
 		if rest ~= nil and i % REST == REST - 1 then
 			rest()
+		end
+		if wait ~= nil and i % WAITS == WAITS - 1 then
+			wait()
 		end
 		if i < self.past then
 			continue
@@ -4233,6 +4557,13 @@ function SpriteFrame.draw(
 	if self.waits > 0 then
 		settle(self)
 	end
+	local later = self.later
+	if later ~= nil then
+		-- From here on it is laid down.
+		later.wait("the picture")
+		self.later = nil
+		later:lay()
+	end
 
 	-- What the last frame showed and this one doesn't.
 	dropShots(self)
@@ -4274,7 +4605,9 @@ function SpriteFrame.draw(
 		end
 	end
 
-	if self.moves > 0 then
+	if later ~= nil then
+		arrive(self, list, later)
+	elseif self.moves > 0 then
 		-- What goes away does so in the same call.
 		backend:move(self.moved, self.placements, self.moves, hidden, hides)
 		if hides > 0 then
@@ -4290,6 +4623,7 @@ function SpriteFrame.draw(
 	if self.made < made then
 		-- A frame that moved more than this one left its sprites there, and those that went are among them.
 		table.clear(self.moved)
+		self.spareOld = nil
 	end
 end
 
@@ -4390,9 +4724,9 @@ function SpriteFrame.object(
 		return
 	end
 	local pool = objectPool(self, object, minU, minV, maxU, maxV)
-	local any_: boolean
-	any_, x, y, width, height = clipped(self, "image", x, y, width, height, rotation)
-	if any_ then
+	local some: boolean
+	some, x, y, width, height = clipped(self, "image", x, y, width, height, rotation)
+	if some then
 		local level = levelsFor(self):place(x, y, width, height, rotation)
 		show(self, pool, x, y, level, rotation, width, height, flipX, flipY, color, alpha)
 	end
@@ -5259,6 +5593,7 @@ end
 -- Destroys at most so many sprites of one that shows nothing any more, for a host that has thousands to let go of. Gives how many more it could have:
 -- above 0 they are all gone, and destroy() has only the rest to do.
 function SpriteFrame.release(self: SpriteFrame, most: number): number
+	abandon(self)
 	local backend = self.backend
 	for _, pool in self.order do
 		local slots = pool.slots
@@ -5308,6 +5643,8 @@ end
 
 -- Destroys every sprite. spares: others will be made soon (Backend.spare).
 function SpriteFrame.destroy(self: SpriteFrame, spares: boolean?)
+	abandon(self)
+	self.spareOld = nil
 	local backend = self.backend
 	local destroy: any = if spares then backend.spare or backend.destroy else backend.destroy
 	if self.boards ~= nil then
