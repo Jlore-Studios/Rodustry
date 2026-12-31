@@ -309,6 +309,9 @@ local function paragraphs(text: string): { string }
 	return out
 end
 
+-- How many letters of the licenses are laid out in a frame, all of a paragraph with its first. All 50,000 at once took half a second.
+local LETTERS = 700
+
 function Notices.license()
 	local dialog = BaseDialog.new("GNU General Public License")
 	dialog:addCloseButton()
@@ -318,13 +321,46 @@ function Notices.license()
 	local width = math.min(700, Core.graphics:getWidth() / Scl.scl() - 40 - bar)
 	-- Loaded here, for few players read it and it needn't come before the game.
 	local apache = require("./LicenseApache")
+	local all, rest = {}, 0
 	for _, part in { { LEFT_OUT }, paragraphs(License), { ARC }, paragraphs(apache) } do
 		for _, paragraph in part do
-			text:add(paragraph):width(width):wrap():padBottom(12):padRight(bar):row()
+			table.insert(all, paragraph)
+			rest += #paragraph
 		end
 	end
+	local made, shown, high = 0, 0, 0
+	-- Adds what comes next, and leaves as much room below as the rest will take by what there is, so that the scroll bar is as long as it will be.
+	local function more(letters: number)
+		local till = shown + letters
+		while shown < till and made < #all do
+			made += 1
+			local cell = text:add(all[made]):width(width):wrap():padBottom(12):padRight(bar)
+			cell:row()
+			shown += #all[made]
+			rest -= #all[made]
+			-- Laid out here at the size that it will have, so that the page does it no more.
+			local label = cell:get()
+			label:setWidth(Scl.scl(width))
+			label:setHeight(label:getPrefHeight())
+			label:validate()
+			high += label:getHeight() / Scl.scl() + 12
+		end
+		text:marginBottom(high / shown * rest)
+	end
+	-- What is seen of it at first.
+	repeat
+		more(LETTERS)
+	until made == #all or high > Core.graphics:getHeight() / Scl.scl()
 	dialog.cont:pane(text)
 	dialog:show()
+	-- The rest, a frame after another: a dialog itself has fewer frames while nothing on it changes.
+	local function on()
+		if made < #all and dialog:isShown() then
+			more(LETTERS)
+			Core.app:post(on)
+		end
+	end
+	Core.app:post(on)
 end
 
 -- In place of what upstream's dialog has: links, and a page with an address to write to. source: where the source of this place
