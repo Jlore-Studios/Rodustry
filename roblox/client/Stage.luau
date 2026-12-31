@@ -333,6 +333,8 @@ local function furnish(list: any, view: WorldView.WorldView?)
 	end
 	list.lasers = list.lasers or Lasers.new()
 	list.filed = Stage.FILES
+	-- The rows of items are those of the view on the screen (draw): in a place that is made ready, each item is drawn by itself.
+	Conveyor.rows = nil
 end
 
 -- Whether there is something behind the world that goes with the camera, or slower than the world does, or a core lands or starts,
