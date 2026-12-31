@@ -754,12 +754,14 @@ return {
 		assert.near(heard, loud, 6)
 		assert.truthy(heard > 180, `{heard}`)
 		assert.equal(others, 40)
-		local cuts = 0
+		local cuts, there = 0, 0
 		local again = run(function(waits: boolean)
+			there += Groups.all:size()
 			cuts += cutUp(Shots.updateAll, waits, function() end)
 		end)
 		assert.equal(again, want)
-		assert.truthy(cuts >= 40 * 13, `{cuts}`)
+		-- One before each. Some puddles dry up on the way.
+		assert.truthy(there > 300 and cuts >= there, `{cuts} for {there}`)
 	end,
 
 	["in a crowd a puddle has an update every PUDDLE ticks, for all of them, and dries as ever"] = function()
