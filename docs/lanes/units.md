@@ -309,6 +309,19 @@ for 391 on a client that keeps up, and 157 for 159 on a late one, though half as
 an effect is another picture in each frame, whoever has it. A way within a cell of 128 studs costs next to nothing, and the crossings of cells stayed at 7.6. To match a sheet's
 sprites by the cell that they show saved 4 to 6 in a hundred of the world's, for one more look at each sprite: not worth it.
 
+## A fight over a factory
+
+What a frame costs Roblox goes by the parts that move and by those that lie in the cells of 128 studs that a moved part wakes, the hidden ones too: in Studio some 0.4 us each in every
+frame. Over a factory of 5,977 buildings those cells held four times the hidden parts that they do in the open. Half were the belts' other pictures, a third walls and
+routers that the view had left behind.
+
+- **A late client's belts have two pictures and not four, and a group of them turns in every second drawn picture** (`BoardParts.late`, from a load of `WorldView.BELTS` on). A client that
+  is late now and then keeps the two: it goes back to four after 300 drawn pictures without a late one, a few parts a frame, and shows a picture only once all of its parts are there.
+- **A hidden image waits in its cell for 40 pictures and not 300** before it goes far away (`WorldView.LIES`), where it costs nothing.
+
+Hidden parts in the cells, 300 units over the factory, counted headless: 3,193 to 2,016 on a late client, 3,388 to 1,033 on one that keeps up. What is shown and what is told is the
+same. To compare in a running place: `WorldView.BELTS = math.huge` and `WorldView.LIES = 300`.
+
 ## Next
 
 The lane's row in LANES.md and the seven fragments of `mindustry/ui/fragments` are ported, and nothing of the lane's is
