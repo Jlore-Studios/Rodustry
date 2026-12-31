@@ -106,6 +106,9 @@ export type ScreenBackend = typeof(setmetatable(
 		-- Where slide has it.
 		slidX: number,
 		slidY: number,
+		-- What such a one is seen through, once something was, and that box: left, bottom, width and height.
+		frame: Frame?,
+		window: { number }?,
 		-- The image of a right triangle, once one is asked for: nil if Roblox makes none.
 		triangle: Content?,
 		triangleMade: boolean,
@@ -139,6 +142,8 @@ local function wrap(assets: Assets.Assets, gui: ScreenGui | Frame, whole: any): 
 		order = 0,
 		slidX = 0,
 		slidY = 0,
+		frame = nil :: Frame?,
+		window = nil :: { number }?,
 		triangle = nil :: Content?,
 		triangleMade = false,
 		changed = {},
@@ -185,7 +190,7 @@ function ScreenBackend.stack(self: ScreenBackend, visible: boolean, order: numbe
 	if self.seen ~= visible then
 		self.seen = visible
 		if within then
-			(gui :: Frame).Visible = visible
+			(self.frame or gui :: Frame).Visible = visible
 		else
 			(gui :: ScreenGui).Enabled = visible
 		end
@@ -193,7 +198,7 @@ function ScreenBackend.stack(self: ScreenBackend, visible: boolean, order: numbe
 	if self.order ~= order then
 		self.order = order
 		if within then
-			(gui :: Frame).ZIndex = FRONT + order
+			(self.frame or gui :: Frame).ZIndex = FRONT + order
 		else
 			(gui :: ScreenGui).DisplayOrder = self.whole.gui.DisplayOrder + 1 + order
 		end
@@ -204,21 +209,69 @@ end
 function ScreenBackend.lift(self: ScreenBackend, level: number)
 	if self.order ~= level then
 		self.order = level;
-		(self.gui :: Frame).ZIndex = level
+		(self.frame or self.gui :: Frame).ZIndex = level
 	end
+end
+
+local function slid(self: ScreenBackend)
+	local window = self.window
+	-- The frame's bottom left corner is the window's.
+	local left, bottom = if window ~= nil then window[1] else 0, if window ~= nil then window[2] else 0
+	(self.gui :: Frame).Position = UDim2.fromOffset(self.slidX - left, bottom - self.slidY)
+end
+
+-- Has such a one be seen only in a box of the screen, in whole pixels from its bottom left, or all of it without one. What is in it stays where it is.
+function ScreenBackend.look(self: ScreenBackend, window: { x: number, y: number, width: number, height: number }?)
+	local before = self.window
+	if window == nil then
+		if before == nil then
+			return
+		end
+		self.window = nil
+		local frame = self.frame :: Frame
+		frame.ClipsDescendants = false
+		frame.Position, frame.Size = UDim2.new(), UDim2.fromScale(1, 1)
+	else
+		local x, y, width, height = window.x, window.y, window.width, window.height
+		if before ~= nil and before[1] == x and before[2] == y and before[3] == width and before[4] == height then
+			return
+		end
+		self.window = { x, y, width, height }
+		local gui, frame = self.gui :: Frame, self.frame
+		if frame == nil then
+			local made = Instance.new("Frame")
+			made.Name = "Layer"
+			made.BackgroundTransparency = 1
+			made.BorderSizePixel = 0
+			made.Visible, made.ZIndex = gui.Visible, gui.ZIndex
+			made.Parent = gui.Parent
+			gui.Visible = true
+			gui.Parent = made
+			self.frame, frame = made, made
+		end
+		if before == nil then
+			(frame :: Frame).ClipsDescendants = true
+		end
+		(frame :: Frame).Position = UDim2.new(0, x, 1, -y - height);
+		(frame :: Frame).Size = UDim2.fromOffset(width, height)
+		if before ~= nil and before[1] == x and before[2] == y then
+			return
+		end
+	end
+	slid(self)
 end
 
 -- Moves such a one with all that is in it, in whole pixels to the right and up.
 function ScreenBackend.slide(self: ScreenBackend, x: number, y: number)
 	if self.slidX ~= x or self.slidY ~= y then
-		self.slidX, self.slidY = x, y;
-		(self.gui :: Frame).Position = UDim2.fromOffset(x, -y)
+		self.slidX, self.slidY = x, y
+		slid(self)
 	end
 end
 
 -- Of a layer whose sprites are destroyed: with 9,700 of them in it this took Roblox 1.1 seconds.
 function ScreenBackend.destroyLayer(self: ScreenBackend)
-	self.gui:Destroy()
+	(self.frame or self.gui :: any):Destroy()
 end
 
 -- A right triangle: white below its diagonal, from the bottom left to the top right, and clear above. Roblox makes images

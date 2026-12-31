@@ -29,6 +29,9 @@
 -- Steady ones also give each sprite the level that one of its size had in its place in the last frame, if that isn't much too high: else one
 -- more thing that comes into view has all that is over it in a row go up by one, and down again after it. That is asked of
 -- each, so only while what the frames show moves, and for AFTER more. And they don't once a frame reaches above CEILING: it could add up too.
+--
+-- In a list that is scrolled, rows come and go, and each row touches the next one by a cell. So a sprite of one is at least as high as it is far down the
+-- list (deep): more than the rows over it can add up to, whichever of them are there.
 local Levels = {}
 Levels.__index = Levels
 
@@ -101,6 +104,8 @@ export type Levels = typeof(setmetatable(
 		-- Of steady ones, the level of each sprite in the last frame and in this one, by its place and its size.
 		were: { [number]: number },
 		are: { [number]: number },
+		-- Of a list that is scrolled: where it begins at the top, in the units of the sprites. Its owner sets it.
+		deep: number?,
 	},
 	Levels
 ))
@@ -137,6 +142,7 @@ function Levels.new(cell: number?, shift: number?, steady: boolean?): Levels
 		went = -math.huge,
 		were = {},
 		are = {},
+		deep = nil :: number?,
 	}, Levels)
 end
 
@@ -285,6 +291,10 @@ end
 function Levels.put(self: Levels, x: number, y: number, halfX: number, halfY: number, tall: number?): number
 	local rise = tall or 1
 	local cell, shift = self.cell, self.shift
+	local least = self.base
+	if self.deep ~= nil then
+		least = math.max(least, (self.deep :: number - y - halfY) // 1)
+	end
 	x += shift
 	y += shift
 	-- A sprite that ends on a cell's edge doesn't touch the next cell. -(-a // b) is a / b, rounded up.
@@ -303,7 +313,7 @@ function Levels.put(self: Levels, x: number, y: number, halfX: number, halfY: nu
 	end
 
 	local under = self.under
-	local level = self.base + under
+	local level = least + under
 	local large = self.large
 	if self.larges then
 		local blockLeft, blockRight = left // BLOCK, right // BLOCK

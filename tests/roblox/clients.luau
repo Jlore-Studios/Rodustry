@@ -217,6 +217,7 @@ function clients.playing(phone: boolean, test: (shown: Shown) -> (), ready: ((pl
 			function shown.frame(count: number, seconds: number?)
 				for _ = 1, count do
 					local warned = #player.world.warnings
+					player.seconds += seconds or 1 / 60
 					rendered.fire(seconds or 1 / 60)
 					for i = warned + 1, #player.world.warnings do
 						local text = player.world.warnings[i]
