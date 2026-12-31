@@ -2,6 +2,8 @@
 -- Rodustry: original file (GPL-3.0).
 -- With BlockRenderer.later the trees of a world have only what is near the camera (Waiting). Beside a renderer that has all of it from the
 -- start, as upstream's, it finds the same in each frame, wherever the camera goes and whatever changes in what waits and in what doesn't.
+--
+-- And what processBlocks keeps of the squares that are in sight (partOf) is what it would be if each block were asked, in the same order.
 local assert = require("../../assert")
 local BlockIndexer = require("../../../src/core/ai/BlockIndexer")
 local BlockRenderer: any = require("../../../src/core/graphics/BlockRenderer")
@@ -9,7 +11,10 @@ local Core: any = require("../../../src/core/arc/Core")
 local Draw: any = require("../../../src/core/arc/graphics/g2d/Draw")
 local GameState: any = require("../../../src/core/core/GameState")
 local Groups: any = require("../../../src/core/gen/Groups")
+local PowerNode: any = require("../../../src/core/world/blocks/power/PowerNode")
 local Rand = require("../../../src/core/arc/math/Rand")
+local Rect = require("../../../src/core/arc/math/geom/Rect")
+local Seq = require("../../../src/core/arc/struct/Seq")
 local Sprites = require("../../../src/view/Sprites")
 local Team: any = require("../../../src/core/game/Team")
 local Vars: any = require("../../../src/core/Vars")
@@ -94,6 +99,83 @@ local function compare(got: { [string]: number }, want: { [string]: number }, wh
 	end
 	for line in got do
 		assert.truthy(want[line] ~= nil, `{where}: {line} isn't upstream's`)
+	end
+	return count
+end
+
+-- What upstream's processBlocks finds, each block asked, in its order: the tiles drawn, the lights, those that are cached, consumers and chunks.
+local function asked(blocks: any): { { any } }
+	local bounds = Core.camera:bounds(Rect.new()):grow(16)
+	local tiles, lights, extras, consumers, chunks = {}, {}, {}, {}, {}
+	local links, lit, known = {}, {}, {}
+	local function light(tile: any)
+		table.insert(lights, tile)
+	end
+	blocks.floorTree:intersect(bounds, light)
+	blocks.overlayTree:intersect(bounds, light)
+	blocks.blockLightTree:intersect(bounds, function(tile: any)
+		if tile:block().emitLight and (tile.build == nil or not lit[tile.build]) then
+			if tile.build ~= nil then
+				lit[tile.build] = true
+			end
+			light(tile)
+		end
+	end)
+	local out = Seq.new()
+	blocks.blockTree:intersect(bounds, function(tile: any)
+		local build, block = tile.build, tile:block()
+		if block.drawCached then
+			local at = tile.x // 30 * 65536 + tile.y // 30
+			if not known[at] then
+				known[at] = true
+				table.insert(chunks, at)
+			end
+		end
+		if build ~= nil and block.hasConsumers and build.team == Vars.player.team then
+			table.insert(consumers, build)
+		end
+		if not block.drawDynamic then
+			if build ~= nil then
+				table.insert(extras, build)
+			end
+			return
+		end
+		if build == nil or not links[build] then
+			if build ~= nil then
+				links[build] = true
+			end
+			table.insert(tiles, tile)
+		end
+		if build ~= nil and build.power ~= nil and build.power.links.size > 0 then
+			for _, other in build:getPowerConnections(out) do
+				if PowerNode.instanceOf(other.block) and not links[other] then
+					links[other] = true
+					table.insert(tiles, other.tile)
+				end
+			end
+		end
+	end)
+	return { tiles, lights, extras, consumers, chunks }
+end
+
+-- Has the renderer look at what is in sight, whether the camera moved or not, and compares. Returns how many there are.
+local function look(blocks: any, where: string): number
+	blocks.lastCamX = -99
+	blocks:processBlocks()
+	local chunks = {}
+	blocks.chunksToDraw:each(function(at: number)
+		table.insert(chunks, bit32.rshift(at, 16) * 65536 + bit32.band(at, 0xffff))
+	end)
+	local count = 0
+	local got =
+		{ blocks.tileview, blocks.lightview, blocks.tileExtraCachedView, blocks.tileWithConsumerView, chunks } :: { any }
+	for n, want in asked(blocks) do
+		local list = if n == 5 then got[n] else got[n].items
+		assert.equal(if n == 5 then #list else got[n].size, #want, `{where}, list {n}`)
+		for i, one in want do
+			assert.truthy(rawequal(list[i], one), `{where}, list {n}, {i}`)
+		end
+		count += #want
 	end
 	return count
 end
@@ -241,6 +323,96 @@ return keep({ Core, Vars }, {
 				assert.equal(later[name].totalObjects, whole[name].totalObjects, name)
 			end
 			assert.truthy(later.floorTree.totalObjects <= whole.floorTree.totalObjects, "the floors")
+		end)
+	end,
+
+	["what is kept of the squares in sight is what each block would say, in the same order"] = function()
+		scene(4, function(_, whole, rand, put)
+			local camera, tiles = Core.camera, Vars.world.tiles
+			local nodes = {}
+			local function link()
+				-- Power nodes near each other, which may be on either side of the view's edge.
+				table.clear(nodes)
+				for _, tile in tiles do
+					if tile.build ~= nil and tile.build.power ~= nil and tile:isCenter() then
+						table.insert(nodes, tile.build)
+					end
+				end
+				local a, b = nodes[rand:randomInt(#nodes - 1) + 1], nodes[rand:randomInt(#nodes - 1) + 1]
+				if a ~= b then
+					a.power.links:addUnique(b:pos())
+					b.power.links:addUnique(a:pos())
+				end
+			end
+			for _ = 1, 150 do
+				link()
+			end
+			local seen, linked = 0, 0
+			for frame = 1, 300 do
+				local half = 60 + 50 * math.sin(frame / 6)
+				camera:resize(half * 16, half * 10)
+				camera.position:set(800 + 500 * math.sin(frame / 40), 600 + 300 * math.cos(frame / 30))
+				camera:update()
+				for _ = 1, rand:randomInt(3) do
+					local tile = tiles:get(rand:randomInt(WIDTH - 1), rand:randomInt(HEIGHT - 1))
+					local what = rand:randomInt(4)
+					if what <= 1 then
+						put()
+					elseif what == 2 then
+						tile:setBlock(find("air"))
+					elseif what == 3 then
+						tile:setFloor(find(FLOORS[rand:randomInt(#FLOORS - 1) + 1]):asFloor())
+					elseif tile.build ~= nil then
+						-- Nobody is told.
+						tile.build.team = if tile.build.team == Team.sharded then Team.crux else Team.sharded
+					end
+				end
+				if frame % 20 == 0 then
+					link()
+				end
+				seen += look(whole, `frame {frame}`)
+				for i = 1, whole.tileview.size do
+					local build = whole.tileview.items[i].build
+					linked += if build ~= nil and build.power ~= nil and build.power.links.size > 0 then 1 else 0
+				end
+			end
+			assert.truthy(seen > 300000 and linked > 5000, `{seen} found, {linked} of them linked`)
+		end)
+	end,
+
+	["as the camera moves, few of the blocks in sight are asked again"] = function()
+		scene(5, function(_, whole)
+			local camera = Core.camera
+			local class = getmetatable(Vars.world.tiles:get(0, 0) :: any)
+			local block, calls = class.block, 0
+			-- How often a block is asked for with what is kept, and without.
+			local function process(half: number): (number, number)
+				camera:resize(half * 16, half * 10)
+				camera.position:set(800, 600)
+				camera:update()
+				whole.lastCamX, calls = -99, 0
+				whole:processBlocks()
+				local kept = calls
+				calls = 0
+				asked(whole)
+				return kept, calls
+			end
+			function class.block(self: any): any
+				calls += 1
+				return block(self)
+			end
+			local ok, why = pcall(function()
+				process(100)
+				local all, before = 0, 0
+				for half = 40, 90, 2 do
+					local count, each = process(half)
+					all += count
+					before += each
+				end
+				assert.truthy(before > 20000 and all < before * 0.5, `{all} times, and {before} if each is asked`)
+			end)
+			class.block = block
+			assert.equal({ ok, why }, { true } :: any)
 		end)
 	end,
 
