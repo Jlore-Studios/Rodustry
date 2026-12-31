@@ -8,11 +8,13 @@ local ingame = require("./ingame")
 local keep = require("../keep")
 local Core = require("../../src/core/arc/Core") :: any
 local GlyphLayout = require("../../src/core/arc/graphics/g2d/GlyphLayout") :: any
+local Time = require("../../src/core/arc/util/Time") :: any
+local Vars = require("../../src/core/Vars") :: any
 
 -- How many letters are laid out in a frame, all of a paragraph with its first, each some times over; and as it opens, at this size of a screen.
 local FRAME, OPENS = 9000, 20000
 
-return keep({ Core, GlyphLayout }, {
+return keep({ Core, GlyphLayout, Time, Vars }, {
 	["the licenses open with what is seen of them, and no frame has more than some paragraphs of the rest"] = ingame(
 		function(shown: clients.Shown)
 			local Notices = shown.player.world.load("roblox/client/Notices")

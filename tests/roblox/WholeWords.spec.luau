@@ -5,12 +5,15 @@
 local assert = require("../assert")
 local clients = require("./clients")
 local ingame = require("./ingame")
+local keep = require("../keep")
 local Core = require("../../src/core/arc/Core") :: any
 local Icon = require("../../src/core/gen/Icon") :: any
 local Styles = require("../../src/core/ui/Styles") :: any
 local Table = require("../../src/core/arc/scene/ui/layout/Table") :: any
+local Time = require("../../src/core/arc/util/Time") :: any
+local Vars = require("../../src/core/Vars") :: any
 
-return {
+return keep({ Core, Time, Vars }, {
 	["a word that is too wide for its button gets smaller, and no other text does"] = ingame(
 		function(shown: clients.Shown)
 			local scene = Core.scene
@@ -82,4 +85,4 @@ return {
 			assert.truthy(plain:getLabel():getGlyphLayout().height > plain:getLabel():getStyle().font:getLineHeight())
 		end
 	),
-}
+})

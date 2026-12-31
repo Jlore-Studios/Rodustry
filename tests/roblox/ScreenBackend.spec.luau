@@ -904,11 +904,11 @@ local tests = {
 		written({ borderWidth = 1, borderColor = Color.black }, function(say)
 			assert.equal(#say("abc"), 3)
 		end)
-		-- The game rounds how wide each letter is, here from 5.6 pixels to 6. A word that is off by that alone isn't cut in two.
+		-- The game rounds how wide each letter is, here from 5.6 pixels to 6 (an i is half as wide). A word that is off by that alone isn't cut in two.
 		written({ wide = 5.6 / 6 }, function(say)
-			assert.equal(say("following"), { "following 0 54" })
-			assert.equal(say("the following"), { "the 0 18", "following 24 54" })
-			assert.equal(say("follAVing"), { "follA 0 30", "Ving 30 24" })
+			assert.equal(say("following"), { "following 0 51" })
+			assert.equal(say("the following"), { "the 0 18", "following 24 51" })
+			assert.equal(say("follAVing"), { "follA 0 30", "Ving 30 21" })
 		end)
 		written({ off = true }, function(say)
 			assert.equal(say("ab c"), { "a 0 6", "b 6 6", "c 18 6" })
