@@ -256,6 +256,10 @@ local function of(size: Size): any
 			if tick % 120 == 0 then
 				for _, store in stores do
 					local build = Vars.world:tile(store.x, store.y).build
+					-- A base that fell may have lost it.
+					if build == nil or build.items == nil then
+						continue
+					end
 					for _, item in Vars.content:items() do
 						local amount = store.brings[item.name]
 						if amount ~= nil then

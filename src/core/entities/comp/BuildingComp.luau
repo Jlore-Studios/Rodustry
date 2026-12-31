@@ -1,7 +1,7 @@
 --!strict
 --!native
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/comp/BuildingComp.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: the renames listed below; repeatProximity, writeAllTo and writers are added.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: the renames listed below; repeatProximity, writeAllTo, writers and gather are added; addPlan asks Plans.has first.
 
 -- A building's data and behavior (docs/ENTITY_COMPONENTS.md): the mixin every Building assembles. It holds the comp's
 -- fields as a fields table of defaults and its methods as functions taking the entity first. A method calls the
@@ -693,7 +693,7 @@ function BuildingComp.addPlan(entity: any, checkPrevious: boolean, ignoreConditi
 
 	local data = team:data()
 
-	if checkPrevious then
+	if checkPrevious and data.plans:has(tile.x, tile.y) then
 		-- remove existing blocks that have been placed here.
 		-- painful O(n) iteration + copy
 		for i = 0, data.plans.size - 1 do
@@ -2629,11 +2629,55 @@ function BuildingComp.removeFromProximity(entity: any)
 	proximityChanged(entity)
 end
 
+-- While many buildings change at once (gather): those whose onProximityUpdate waits, in the order in which they were first told, and
+-- whether one is among them.
+local waiting: { any }? = nil
+local waits: { [any]: boolean } = {}
+
+-- onProximityUpdate, or a note of it.
+local function tellProximity(entity: any)
+	local update = entity.onProximityUpdate
+	if waiting == nil or not Neighbors.isOwn(update) or update == BuildingComp.onProximityUpdate then
+		entity:onProximityUpdate()
+		return
+	end
+	-- What the game's order goes by is done now: one that slept is the group's next. (A beam drill's own doesn't do this, but none ever sleeps.)
+	BuildingComp.onProximityUpdate(entity)
+	if not waits[entity] then
+		waits[entity] = true
+		table.insert(waiting :: { any }, entity)
+	end
+end
+
+-- Not upstream's: runs `change`, which changes many buildings in a row, as when a base falls (Tile.setTeams). A building hears of each neighbor that
+-- changes, up to five times for one tile. If its onProximityUpdate is its own (Neighbors), only the last time counts, and it has that one
+-- once all have changed.
+function BuildingComp.gather(change: () -> ())
+	if waiting ~= nil then
+		change()
+		return
+	end
+	local list: { any } = {}
+	waiting = list
+	local ok, problem = pcall(change)
+	waiting = nil
+	table.clear(waits)
+	if not ok then
+		error(problem, 0)
+	end
+	for _, entity in list do
+		-- one that has gone meanwhile has nothing around it
+		if entity.tile ~= nil and entity.tile.build == entity then
+			entity:onProximityUpdate()
+		end
+	end
+end
+
 -- What updateProximity does once it knows the neighbors.
 local function proximityUpdated(entity: any)
 	Idle.changed(entity)
 	entity:onProximityAdded()
-	entity:onProximityUpdate()
+	tellProximity(entity)
 
 	-- During a load each building gets to its own turn.
 	local loads = Idle.isMaking()
@@ -2659,7 +2703,7 @@ local function proximityUpdated(entity: any)
 		for _, rest in table.move(items, i, size, 1, {}) do
 			if not (loads and Neighbors.isOwn(rest.onProximityUpdate)) then
 				Idle.changed(rest)
-				rest:onProximityUpdate()
+				tellProximity(rest)
 			end
 		end
 		break
