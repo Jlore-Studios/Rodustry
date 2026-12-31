@@ -102,6 +102,8 @@ export type Player = {
 	core: { [string]: any },
 	coreAsked: number,
 	coreLate: number,
+	-- How many seconds the test's frames were together (clients), for one that has the client's os.clock go by them.
+	seconds: number,
 	-- Why they were sent out of the place, if they were.
 	kicked: string?,
 }
@@ -112,7 +114,7 @@ export type Player = {
 -- is what the server has of the game's own files.
 function players.setup(): Player
 	local world = host.new()
-	local player: any = { world = world, boxes = {}, buttons = {}, assets = Assets.new() }
+	local player: any = { world = world, boxes = {}, buttons = {}, assets = Assets.new(), seconds = 0 }
 	player.parent = roblox.Instance.new("Folder")
 	player.camera = { ViewportSize = Vector2.new(200, 100) }
 	-- What a phone's edges take of the screen, and what Roblox's own interface takes of the rest: left, top, right, bottom.

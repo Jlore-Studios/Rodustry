@@ -247,8 +247,15 @@ tests["a dialog has nothing of the ones before it, and what it shows no more goe
 	end
 	-- Those that wait for the next frame that needs them.
 	local waiting = 0
-	for _, pool in Core.scene.panes:find(ui.database).view.sprites.order do
-		waiting += #pool.slots - pool.used
+	local view = Core.scene.panes:find(ui.database).view
+	local frames = { view.sprites }
+	for _, slide in view.slides do
+		table.insert(frames, slide.own)
+	end
+	for _, one in frames do
+		for _, pool in one.order do
+			waiting += #pool.slots - pool.used
+		end
 	end
 	assert.truthy(waiting <= 60, `{waiting} sprites that aren't seen`)
 	local _, after = own(ui.database)
