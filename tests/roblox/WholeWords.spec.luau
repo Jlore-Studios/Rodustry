@@ -62,7 +62,7 @@ return keep({ Core, Time, Vars }, {
 				{
 					"Command units",
 					"Donaudampfschifffahrtsgesellschaft",
-					"\u{6307}\u{6325}\u{5355}\u{4F4D}\u{6307}\u{6325}\u{5355}\u{4F4D}\u{6307}\u{6325}\u{5355}\u{4F4D}\u{6307}\u{6325}",
+					string.rep(utf8.char(0x6307, 0x6325), 7),
 				}
 			do
 				local seen = button(text)
