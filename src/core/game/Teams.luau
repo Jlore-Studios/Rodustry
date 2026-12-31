@@ -374,7 +374,7 @@ function Teams.asFallen(self: Teams, write: () -> ())
 		write()
 		return
 	end
-	local teams = table.clone(self.falling)
+	local teams: { [any]: any } = table.clone(self.falling)
 	for build, team in teams do
 		if build.team == team then
 			build.team = Team.derelict

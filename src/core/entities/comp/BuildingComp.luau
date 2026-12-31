@@ -2631,21 +2631,21 @@ end
 
 -- While many buildings change at once (gather): those whose onProximityUpdate waits, in the order in which they were first told, and
 -- whether one is among them.
-local waiting: { any }? = nil
-local waits: { [any]: boolean } = {}
+local gathered: { any }? = nil
+local isGathered: { [any]: boolean } = {}
 
 -- onProximityUpdate, or a note of it.
 local function tellProximity(entity: any)
 	local update = entity.onProximityUpdate
-	if waiting == nil or not Neighbors.isOwn(update) or update == BuildingComp.onProximityUpdate then
+	if gathered == nil or not Neighbors.isOwn(update) or update == BuildingComp.onProximityUpdate then
 		entity:onProximityUpdate()
 		return
 	end
 	-- What the game's order goes by is done now: one that slept is the group's next. (A beam drill's own doesn't do this, but none ever sleeps.)
 	BuildingComp.onProximityUpdate(entity)
-	if not waits[entity] then
-		waits[entity] = true
-		table.insert(waiting :: { any }, entity)
+	if not isGathered[entity] then
+		isGathered[entity] = true
+		table.insert(gathered :: { any }, entity)
 	end
 end
 
@@ -2653,15 +2653,15 @@ end
 -- changes, up to five times for one tile. If its onProximityUpdate is its own (Neighbors), only the last time counts, and it has that one
 -- once all have changed.
 function BuildingComp.gather(change: () -> ())
-	if waiting ~= nil then
+	if gathered ~= nil then
 		change()
 		return
 	end
 	local list: { any } = {}
-	waiting = list
-	local ok, problem = pcall(change)
-	waiting = nil
-	table.clear(waits)
+	gathered = list
+	local ok, problem = (pcall :: any)(change)
+	gathered = nil
+	table.clear(isGathered)
 	if not ok then
 		error(problem, 0)
 	end
