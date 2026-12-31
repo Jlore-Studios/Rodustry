@@ -10,6 +10,7 @@ local EventType = require("../../src/core/game/EventType") :: any
 local FileSystem = require("../../src/core/java/FileSystem") :: any
 local GameState = require("../../src/core/core/GameState") :: any
 local keep = require("../keep")
+local Musics = require("../../src/core/gen/Musics") :: any
 local SpawnGroup = require("../../src/core/game/SpawnGroup") :: any
 local StatusEffects = require("../../src/core/content/StatusEffects") :: any
 local tracks = require("./tracks")
@@ -145,7 +146,84 @@ local function way(shown: clients.Shown)
 	quiet("back in the menu")
 end
 
+-- To the end of the track that plays, the last of it in frames that are all the game's clock counts, and what comes then.
+local function ends(shown: clients.Shown): string
+	local name, sound = track(shown)
+	local length = (tracks.TRACKS :: any)[name :: string]
+	pass(shown, math.floor(length - sound.TimePosition - 35), 1)
+	assert.equal({ track(shown) }, { name, sound } :: any)
+	for _ = 1, 40 * 15 do
+		pass(shown, 1 / 15)
+		local now, its = track(shown)
+		if now ~= name or its.TimePosition < 1 then
+			pass(shown, 1)
+			return track(shown) :: string
+		end
+	end
+	error(`{name} goes on`)
+end
+
+-- In a world in peace, its first track playing.
+local function peace(shown: clients.Shown)
+	Vars.control.sound.isDark = function(): boolean
+		return false
+	end
+	land(shown)
+	pass(shown, 10)
+	quiet("a world's first seconds")
+end
+
+-- The same track again would not be silent either, but it is only for when there is no other.
+local function turns(shown: clients.Shown)
+	peace(shown)
+	local last = track(shown)
+	for i = 1, 3 do
+		local own = ends(shown)
+		assert.truthy(own ~= last and table.find(tracks.INGAME, own) ~= nil, `the {i}.: {own} after {last}`)
+		quiet(`after {last}`)
+		last = own
+	end
+end
+
+-- Whether Roblox says so or its file just never comes, another one is there in time.
+local function refused(shown: clients.Shown)
+	peace(shown)
+	for _, how in { "refused", "loading" } do
+		local last = track(shown)
+		local music, chosen: string? = nil, nil
+		for _, each in Vars.control.sound.ambientMusic do
+			for name in tracks.TRACKS do
+				if each == (Musics :: any)[name] and name ~= last and tracks.made(shown)[name] == nil then
+					music, chosen = each, name
+				end
+			end
+		end
+		for id, name in tracks.names do
+			if name == chosen then
+				shown.heard[how][id] = true
+			end
+		end
+		-- It is the next one's turn.
+		Vars.control.sound.first = music
+		local own = ends(shown)
+		assert.equal(tracks.made(shown)[chosen :: string], 1, how)
+		assert.truthy(own ~= last and own ~= chosen, `{how}: {own} after {last}, not {chosen}`)
+		quiet(`{chosen} is {how}`)
+	end
+end
+
+local function visit(test: (shown: clients.Shown) -> ()): () -> ()
+	return tracks.visit(test, nil, "always", function(shown)
+		tracks.listen()
+		tracks.loading(shown, 5, function() end)
+	end, first)
+end
+
 return keep({ Core, FileSystem, Vars }, {
+	["each track that is over is followed by another at once, though that takes three seconds to come"] = visit(turns),
+
+	["one that Roblox refuses, or that never comes, is passed over before the last is over"] = visit(refused),
+
 	["from the loading screen to the way back nothing is silent for more than half a second"] = tracks.visit(
 		way,
 		nil,

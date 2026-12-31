@@ -9,6 +9,7 @@ local ByteArrayOutputStream = require("../../src/core/java/ByteArrayOutputStream
 local host = require("./host")
 local keep = require("../keep")
 local roblox: any = require("@lune/roblox")
+local Settings = require("../../src/core/arc/Settings") :: any
 local sounds = require("./sounds")
 
 local ID = "rbxassetid://12"
@@ -139,9 +140,48 @@ return keep({ Core }, {
 		first.told(settings({ { "musicvol", 1, 0 } }))
 		assert.equal(#heard.playing(), 0)
 		assert.equal(world.kept.RodustryMusic, 0)
-		-- And without files of theirs it is Mindustry's own setting.
+	end,
+
+	["files that don't arrive say nothing: it stays as it was in the place before, and off if it was off"] = function()
+		for _, before in { 0, 0.4 } do
+			local world, heard = setup(function(new)
+				packed(new)
+				new.kept.RodustryMusic = before
+			end)
+			local first = world.load("roblox/client/audio/First")
+			first.told({})
+			assert.equal(world.kept.RodustryMusic, before)
+			pass(heard, 2.1)
+			local sound = heard.playing()[1]
+			assert.near(if sound ~= nil then sound.Volume else 0, before, 1e-6)
+			-- And the game has it from there, with the settings that it begins with.
+			local own = Settings.new()
+			first.into(own)
+			assert.equal(own:getInt("musicvol", 100), before * 100)
+		end
+		-- Who comes from elsewhere has Mindustry's own, and nothing is stored.
+		local world, heard = setup(packed)
+		local first, own = world.load("roblox/client/audio/First"), Settings.new()
 		first.told({})
-		assert.equal(world.kept.RodustryMusic, 1)
+		first.into(own)
+		assert.equal(own:has("musicvol"), false)
+		assert.equal(world.kept.RodustryMusic, nil)
+		pass(heard, 2.1)
+		assert.equal(heard.playing()[1].Volume, 1)
+	end,
+
+	["a file that did arrive goes before the place before, also if it only has what isn't changed"] = function()
+		for _, values in { {}, { { "musicvol", 1, 70 } } } :: { { any } } do
+			local world = setup(function(new)
+				packed(new)
+				new.kept.RodustryMusic = 0
+			end)
+			local first, own = world.load("roblox/client/audio/First"), Settings.new()
+			first.told(settings(values))
+			assert.equal(world.kept.RodustryMusic, if #values == 0 then 1 else 0.7)
+			first.into(own)
+			assert.equal(own:has("musicvol"), false)
+		end
 	end,
 
 	["the game's own voice of that track goes on with the same Sound, where and as loud as it is"] = function()

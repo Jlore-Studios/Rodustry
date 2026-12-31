@@ -27,7 +27,9 @@ See [LANES.md](../LANES.md). Music that is there while somebody plays for ten mi
    - With `always` nothing that plays ends before what follows has loaded: `SoundControl.goOn` in a world, `play` in the menu. `Speakers.prepare` has Roblox load a track that
      doesn't play yet. A world's next is chosen 30 seconds before the end, its first one on the loading screen (`beginAhead`). If nothing new comes, the last one plays again.
    - `SoundEngine` ends a music's voice that Roblox has stopped before its time, after half a second, so another begins.
-   - `MusicWhole.spec` counts the silent seconds of a whole visit where each track takes three seconds to come.
+   - `MusicWhole.spec` counts the silent seconds of a whole visit where each track takes three seconds to come. Without the 30 seconds ahead nothing is silent, for the last
+     track plays again, but each plays twice: so the spec also wants another track after each, and after one that is refused or never comes.
+   - `First.into`: if the player's file didn't arrive, the music is as loud as in the place before, for `Opening` and the game too, whose own setting would be 100.
 
 ## What plays, state by state (music = "always")
 

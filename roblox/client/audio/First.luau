@@ -3,6 +3,7 @@
 -- The music that roblox/first begins, before any of the game is there, and how loud the player has it.
 --
 --   First.told(files)           what the server has kept of the player's files is here: it is as loud as they say, or gone
+--   First.into(settings)        the game's settings are loaded: without a file of theirs the music is as loud as in the place they come from
 --   First.level(volume)         how far it has faded in, from 0 to 1, for a player who has the music that loud. 0 if there is none
 --   First.take(name)            the Sound, if it plays what Speakers calls that: it is the caller's from here on, and goes on as it is
 --   First.over()                without it
@@ -19,6 +20,8 @@ First.SETTING = "RodustryMusic"
 First.SETTINGS = "settings.bin"
 
 local remembered: number? = nil
+-- Whether the player's own file has said it.
+local known = false
 
 function First.find(): Sound?
 	return SoundService:FindFirstChild(First.NAME) :: Sound?
@@ -27,10 +30,10 @@ end
 -- What is after a value of each type in upstream's settings (arc/Settings).
 local SKIPS: { [number]: string } = { [0] = "b", [1] = ">i4", [2] = ">i8", [3] = ">f", [4] = ">s2", [5] = ">s4" }
 
--- The setting musicvol of a settings file, from 0 to 1. Nil if that can't be read. The game's own reader isn't there so early.
+-- The setting musicvol of a settings file, from 0 to 1. Nil if there is none or it can't be read. The game's own reader isn't there so early.
 function First.volumeIn(file: buffer?): number?
 	if file == nil then
-		return 1
+		return nil
 	end
 	local ok, volume = pcall(function(): number
 		local text = buffer.tostring(file)
@@ -68,8 +71,10 @@ end
 function First.told(files: { [string]: buffer })
 	local volume = First.volumeIn(files[First.SETTINGS])
 	if volume == nil then
+		-- Nothing new is known, be it that they have no file or that it didn't arrive.
 		return
 	end
+	known = true
 	-- It may not have begun yet.
 	First.remember(volume)
 	local sound = First.find()
@@ -77,6 +82,18 @@ function First.told(files: { [string]: buffer })
 		First.over()
 	elseif sound ~= nil then
 		sound:SetAttribute(First.VOLUME, volume)
+	end
+end
+
+function First.into(settings: any)
+	if known or settings:has("musicvol") then
+		return
+	end
+	local ok, volume = pcall(function(): any
+		return TeleportService:GetTeleportSetting(First.SETTING)
+	end)
+	if ok and type(volume) == "number" then
+		settings:put("musicvol", math.round(math.clamp(volume, 0, 1) * 100))
 	end
 end
 

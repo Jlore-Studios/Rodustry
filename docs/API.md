@@ -558,6 +558,7 @@ The tracks are those that `tools/sounds` put into `RodustrySounds` ([Your projec
   it. Have the place's project tell the script which asset that is, or it waits for `RodustrySounds`: the attribute `RodustryMusic`, `"1234567"`, or with the
   seconds that it goes round between, `"1234567 1 68.2"`, as the pack has them. It plays as loud as the player last had the music in this place or in the one they come from
   (Roblox's teleport setting `RodustryMusic`, from 0 to 1). Who comes from elsewhere hears it at full volume until their files are there, a few seconds later.
+  If those don't arrive, it stays as loud as in the place before, also in the game's settings.
 - **Silence at a track's ends** needn't be played: a line of `RodustrySounds` has the second where the track begins, or `-`, and how long it plays, `music/game1 1234567 0 91`.
   Six of Mindustry's have some at an end, up to 5.7 seconds of it.
 - **A player's own settings count first**: their music's volume, at 0 of which nothing is even loaded, and Mindustry's setting "Always Play Music", which leaves

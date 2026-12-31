@@ -83,6 +83,27 @@ local tests = {
 		end, kept, "always")()
 	end,
 
+	["who had it off in the place before hears none when their files don't arrive, and it stays off"] = function()
+		local world: any = nil
+		visit(
+			function(shown)
+				pass(shown, 5)
+				land(shown)
+				pass(shown, 10, 0.5)
+				assert.equal(made(shown), {})
+				assert.equal(Core.settings:getInt("musicvol"), 0)
+				assert.equal(world.kept.RodustryMusic, 0)
+			end,
+			nil,
+			"always",
+			nil,
+			function(its)
+				world = its
+				world.kept.RodustryMusic = 0
+			end
+		)()
+	end,
+
 	["with music always a track that Roblox refuses is passed over, and a late one is heard whole"] = visit(
 		function(shown)
 			-- All but one of those of a world in peace, and all of those of trouble.

@@ -145,6 +145,7 @@ function Launcher.new(
 	-- Behind a menu of the place's own there is no loading screen.
 	self.opening = if backdrop == nil then Opening.new() else nil
 	if self.opening ~= nil then
+		First.into(Core.settings)
 		-- By then there are the modules (setup).
 		self.opening.heard = function(): boolean
 			return Vars.control.sound:beginAhead()
