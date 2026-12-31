@@ -309,6 +309,23 @@ for 391 on a client that keeps up, and 157 for 159 on a late one, though half as
 an effect is another picture in each frame, whoever has it. A way within a cell of 128 studs costs next to nothing, and the crossings of cells stayed at 7.6. To match a sheet's
 sprites by the cell that they show saved 4 to 6 in a hundred of the world's, for one more look at each sprite: not worth it.
 
+### A picture in slices
+
+To show a picture of 300 units is one long piece of the game's frame: working out what is new of each sprite, and telling Roblox. A client that is late waited
+with it for a frame of the screen that had room, and mostly none had.
+
+Now the first of the two may wait (`roblox/client/render/LaidDown`, `WorldView.LATER`). `SpriteFrame.show` goes over the list as always, with a place to wait after each 32
+sprites, and what it tells the backend is kept in a list. On the screen the last picture stays whole, and its units and bullets glide on. Once all is
+worked out, the list is done in one piece, with each sprite moved once, to where its unit is by then.
+
+- It is shown at once, as before, if it fits into one slice (`Breaks.fits`), if the player pressed something that no picture shows yet, in a menu, while a core lands, and
+  where the camera is bound to what was drawn.
+- The game does nothing else while a picture waits, so nothing dies in between, and the next picture begins only after this one is laid down.
+- What a frame that failed has kept is done before the next picture.
+- The player's own unit glides in each frame, as before. What is new of the block in their hand comes with the picture.
+
+`tests/roblox/LaidDown.spec.luau` has the same fight shown both ways.
+
 ## Next
 
 The lane's row in LANES.md and the seven fragments of `mindustry/ui/fragments` are ported, and nothing of the lane's is

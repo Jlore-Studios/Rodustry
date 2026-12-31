@@ -8,6 +8,7 @@ local newBackend = require("./backend")
 local Core: any = require("../../src/core/arc/Core")
 local Draw: any = require("../../src/core/arc/graphics/g2d/Draw")
 local DrawList: any = require("../../src/view/DrawList")
+local Herd = require("../../roblox/client/render/Herd")
 local LaidDown = require("../../roblox/client/render/LaidDown")
 local Rand: any = require("../../src/core/arc/math/Rand")
 local SpriteFrame = require("../../roblox/client/render/SpriteFrame")
@@ -80,6 +81,25 @@ local function seen(backend: any): { string }
 	end
 	table.sort(out)
 	return out
+end
+
+-- That two are the same, or which are in one of them alone.
+local function same(now: { string }, should: { string }, when: string)
+	local count: { [string]: number } = {}
+	for _, one in now do
+		count[one] = (count[one] or 0) + 1
+	end
+	for _, one in should do
+		count[one] = (count[one] or 0) - 1
+	end
+	local out = {}
+	for one, by in count do
+		if by ~= 0 then
+			table.insert(out, `{one} {if by > 0 then "too many" else "missing"}`)
+		end
+	end
+	table.sort(out)
+	assert.truthy(#out == 0, `{when}: {#out} of {#should} differ: {table.concat(out, "; ", 1, math.min(#out, 6))}`)
 end
 
 -- A fight that goes on by itself: the same one for the same seed.
@@ -216,7 +236,16 @@ local function fight(seed: number, count: number): any
 	return self
 end
 
+-- How far one of a large crowd may be from where it is, and its shadow: which way it came there is no picture's matter, so two that are the same fight
+-- agree only without that.
+local STILL, STILL_TURN = Herd.STILL, Herd.STILL_TURN
+
+local function exactly()
+	Herd.STILL, Herd.STILL_TURN = 0, 0
+end
+
 local function cleanup()
+	Herd.STILL, Herd.STILL_TURN = STILL, STILL_TURN
 	Core.batch, Core.camera, Core.atlas = nil, nil, nil
 end
 
@@ -233,6 +262,7 @@ local PICTURES = 60
 return {
 	["a picture that is worked out in slices is the one that is shown at once, and until then the last one is seen whole and glides"] = function()
 		for seed = 1, 4 do
+			exactly()
 			-- What was seen after each step, and beside it: the last picture where it had gone to by then.
 			local before, after = {}, {}
 			local one, backend = fight(seed, 90), world()
@@ -253,6 +283,7 @@ return {
 			local moved = backend.calls.moved
 			cleanup()
 
+			exactly()
 			local other, slow = fight(seed, 90), world()
 			local parts, later = frameOf(slow), LaidDown.new()
 			later:watch(slow, LaidDown.SPRITES)
@@ -276,7 +307,7 @@ return {
 					assert.truthy(slow.told - told <= 1)
 					told = slow.told
 					if here % 7 == 1 then
-						assert.equal(seen(slow), before[n], `fight {seed}, picture {n}, wait {here}`)
+						same(seen(slow), before[n], `fight {seed}, picture {n}, wait {here}`)
 					end
 				end
 				show(parts, other.list, later)
@@ -288,7 +319,7 @@ return {
 				end
 				most = math.max(most, here)
 				assert.equal({ later.held, later.size, parts.old == nil } :: any, { false, 0, true } :: any)
-				assert.equal(seen(slow), after[n], `fight {seed}, picture {n}`)
+				same(seen(slow), after[n], `fight {seed}, picture {n}`)
 			end
 			assert.truthy(waits > PICTURES * 3, `it waited {waits} times`)
 			assert.truthy(moved > 1000)
@@ -333,6 +364,7 @@ return {
 		local PICTURE = 9
 		local looks = {}
 		for _, fails in { false, true } do
+			exactly()
 			local one, backend = fight(5, 90), world()
 			local sprites, later = frameOf(backend), LaidDown.new()
 			later:watch(backend, LaidDown.SPRITES)
@@ -362,8 +394,50 @@ return {
 			cleanup()
 		end
 		for n = PICTURE + 1, 20 do
-			assert.equal(looks[n][2], looks[n][1], `picture {n}`)
+			same(looks[n][2], looks[n][1], `picture {n}`)
 		end
+	end,
+
+	["one of a large crowd is never further from where it is than it may be, whatever came between"] = function()
+		local one, backend = fight(11, 200), world()
+		local sprites, later = frameOf(backend), LaidDown.new()
+		later:watch(backend, LaidDown.SPRITES)
+		local far, checked = STILL / 4, 0
+		-- Where each is on the screen: `left` are those that the last picture had.
+		local function near(left: { [any]: boolean }?)
+			local herd = sprites.herd
+			for _, thing in one.things do
+				if thing.kind ~= "crowd" or left ~= nil and not left[thing] then
+					continue
+				end
+				for file, pens in { herd.pens, herd.shades } do
+					local sprite = (next(pens) and pens[next(pens)] :: any).of[thing].sprite
+					local x, y = if file == 1 then thing.x else thing.x - 6, if file == 1 then thing.y else thing.y - 7
+					local most = if file == 1 then far else far * 3
+					assert.truthy(math.abs(sprite.x - x) <= most + 1e-6 and math.abs(sprite.y - y) <= most + 1e-6)
+					checked += 1
+				end
+			end
+		end
+		local had: { [any]: boolean } = {}
+		for _ = 1, 60 do
+			one.step()
+			later.wait = function()
+				one.go(0.02)
+				sprites:glide()
+				near(had)
+			end
+			show(sprites, one.list, later)
+			one.go(0.02)
+			sprites:glide()
+			near()
+			table.clear(had)
+			for _, thing in one.things do
+				had[thing] = true
+			end
+		end
+		assert.truthy(checked > 10000, `{checked} looked at`)
+		cleanup()
 	end,
 
 	["the first picture, and one after a jump, are shown at once"] = function()
