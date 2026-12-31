@@ -18,6 +18,7 @@ local Prints = require("./render/Prints")
 local Scene = require("./render/Scene")
 local ScreenBackend = require("./render/ScreenBackend")
 local ScreenDots = require("./render/ScreenDots")
+local ScreenMarks = require("./render/ScreenMarks")
 local ScreenSlide = require("./render/ScreenSlide")
 local Sheets = require("./render/Sheets")
 local SpriteFrame = require("./render/SpriteFrame")
@@ -54,6 +55,9 @@ local STANDS = 1 / 30
 local SETTLES = 1
 -- How long the small map stands, in seconds, while the camera does and while it moves.
 local MAP_STANDS, MAP_MOVES = 1 / 7, 1 / 15
+-- How far the camera may be from where it was for the small map to stand, in world units: about a pixel of it. A fight shakes it in each
+-- frame. It stands once the camera was within that for as long as MAP_SETTLES.
+local MAP_SHAKES = 4
 -- How long the map of the planets rests between two frames, in seconds, while the player leaves it as it is: a planet turns by less than a
 -- pixel in that time. And while another dialog lies over it.
 local MAP_RESTS, MAP_UNDER = 1 / 15, 1
@@ -80,11 +84,12 @@ local GOES = 45
 -- rest, and a layer has had several dialogs, or all of a long list that was scrolled.
 local CALMS, LEAVES = 1, 60
 
--- What a pane is shown with. dots: the small map's units, once there were some.
+-- What a pane is shown with. dots: the small map's units, once there were some. marks: the places on it that are under attack.
 type Layer = {
 	backend: ScreenBackend.ScreenBackend,
 	sprites: SpriteFrame.SpriteFrame,
 	dots: ScreenDots.ScreenDots?,
+	marks: ScreenMarks.ScreenMarks?,
 	slide: ScreenSlide.ScreenSlide?,
 	-- What it was shown for last, how long ago that was, in seconds, and whether what it doesn't show is gone since.
 	element: any,
@@ -119,6 +124,10 @@ export type Screen = typeof(setmetatable(
 		pointed: number,
 		-- Where the camera was.
 		cameraX: number,
+		-- Where the small map takes it to be, and when that was somewhere else.
+		mapX: number,
+		mapY: number,
+		mapMoved: number,
 		cameraY: number,
 		-- Where the camera of the planets' map was, with its zoom and its lines' alpha.
 		orbit: { number },
@@ -205,6 +214,9 @@ function Screen.new(assets: Assets.Assets, parent: Instance, images: Images.Imag
 		height = 0,
 		pointed = 0,
 		cameraX = 0,
+		mapX = 0,
+		mapY = 0,
+		mapMoved = -math.huge,
 		cameraY = 0,
 		orbit = { 0, 0, 0, 0, 0 },
 		orbits = 0,
@@ -312,7 +324,11 @@ local function follow(self: any)
 	self.follows = false
 	for _, pane in self.panes.panes do
 		if pane.element.name == "minimap/position" then
-			self.panes:slow(pane.element, if still then mapStands else mapMoves)
+			local now = self.panes.clock
+			if math.abs(at.x - self.mapX) > MAP_SHAKES or math.abs(at.y - self.mapY) > MAP_SHAKES then
+				self.mapX, self.mapY, self.mapMoved = at.x, at.y, now
+			end
+			self.panes:slow(pane.element, if now - self.mapMoved > MAP_SETTLES then mapStands else mapMoves)
 			break
 		end
 	end
@@ -410,6 +426,9 @@ local function drop(self: any, layer: Layer)
 	if layer.dots ~= nil then
 		layer.dots:leave()
 	end
+	if layer.marks ~= nil then
+		layer.marks:leave()
+	end
 	table.insert(self.over, layer)
 end
 
@@ -421,6 +440,9 @@ local function trim(layer: Layer?, seconds: number, most: number): number
 	layer.calm += seconds
 	if layer.calm < CALMS or most <= 0 then
 		return most
+	end
+	if layer.marks ~= nil then
+		most = layer.marks:release(most)
 	end
 	most = layer.sprites:trim(most, LEAVES)
 	layer.trimmed = most > 0
@@ -434,6 +456,9 @@ local function clear(self: any, seconds: number)
 		local layer: Layer = over[1]
 		if layer.dots ~= nil then
 			most = layer.dots:release(most)
+		end
+		if layer.marks ~= nil then
+			most = layer.marks:release(most)
 		end
 		if layer.slide ~= nil then
 			most = layer.slide.own:release(most)
@@ -556,6 +581,7 @@ local function newLayer(backend: ScreenBackend.ScreenBackend, options: SpriteFra
 		backend = backend,
 		sprites = SpriteFrame.new(backend :: any, options),
 		dots = nil,
+		marks = nil,
 		slide = nil,
 		element = nil :: any,
 		calm = 0,
@@ -567,6 +593,10 @@ local function newLayer(backend: ScreenBackend.ScreenBackend, options: SpriteFra
 			local dots = layer.dots or ScreenDots.new(backend, layer.sprites)
 			layer.dots = dots
 			dots:show(step)
+		elseif step ~= nil and step.name == "marks" then
+			local marks = layer.marks or ScreenMarks.new(backend, layer.sprites)
+			layer.marks = marks
+			marks:show(step)
 		elseif step ~= nil and step.name == "slide" then
 			local slide = layer.slide or ScreenSlide.new(backend, layer.sprites, options)
 			layer.slide = slide
@@ -648,6 +678,9 @@ local function stack(self: any)
 			if layer.dots ~= nil then
 				layer.dots:begin()
 			end
+			if layer.marks ~= nil then
+				layer.marks:begin()
+			end
 			if layer.slide ~= nil then
 				layer.slide:begin()
 			end
@@ -655,6 +688,9 @@ local function stack(self: any)
 			-- The step may have been its first.
 			if layer.dots ~= nil then
 				layer.dots:finish()
+			end
+			if layer.marks ~= nil then
+				layer.marks:finish()
 			end
 			if layer.slide ~= nil then
 				layer.slide:finish()

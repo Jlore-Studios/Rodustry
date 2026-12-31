@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/graphics/MinimapRenderer.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: update() draws its pixels into the texture at once, not one by one, a host can have the picture made a few rows a frame, and for panes the units come as dots (view/Dots) in their group's order, on the big map too.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: update() draws its pixels into the texture at once, not one by one, a host can have the picture made a few rows a frame, and for panes the units come as dots (view/Dots) in their group's order, on the big map too, and the places under attack as marks (view/Marks), whose color goes in steps.
 
 -- The map in the corner, and the big one: a picture of the world, a pixel a tile, and what is drawn over it.
 --
@@ -52,6 +52,9 @@ local writeu32, byteswap = buffer.writeu32, bit32.byteswap
 local tilesize = Vars.tilesize
 
 local baseSize, updateInterval = 16, 2
+-- The port's: in how many steps a mark on the small map goes from orange to scarlet in a second or so, where a host takes them. In the
+-- first it stays while the place is hit again and again.
+local SHADES = 4
 -- How many tiles a frame makes with `later` for each tick that it is long, in whole rows, for how many ticks at most, and after how many
 -- rows the picture is shown again: that copies all of it.
 local TILES, LONG, SHOWS = 600, 8, 64
@@ -616,6 +619,10 @@ function MinimapRenderer.drawEntities(
 	local fin = math.fmod(f32(Time.globalTime / 30), 1)
 	local rad = f32(f32(f32(fin * 5) + tilesize) - 2)
 	Lines.stroke(Scl.scl(f32(f32(f32(1 - fin) * 4) + 0.5)))
+	-- The port's: a host may take them all in one step of its list (src/view/Marks), and then on the small map a color goes in steps.
+	local marks = if indicators.size > 0 and batch.marks ~= nil
+		then batch:marks(rad, Lines.getStroke(), fullView)
+		else nil
 
 	for i = 0, indicators.size - 1 do
 		-- An Indicator (game/AttackIndicators).
@@ -629,9 +636,18 @@ function MinimapRenderer.drawEntities(
 			offset = f32(build.block.offset / tilesize)
 		end
 
-		Draw.color(Color.orange, Color.scarlet, Mathf.clamp(f32(ticks / 70)))
-
-		Lines.square(f32(f32(f32(ix + 0.5) + offset) * tilesize), f32(f32(f32(iy + 0.5) + offset) * tilesize), rad)
+		local old = Mathf.clamp(f32(ticks / 70))
+		local px, py = f32(f32(f32(ix + 0.5) + offset) * tilesize), f32(f32(f32(iy + 0.5) + offset) * tilesize)
+		if marks ~= nil then
+			Draw.color(Color.orange, Color.scarlet, if fullView then old else old * SHADES // 1 / SHADES)
+			marks:add(pos, px, py, batch.colorPacked)
+		else
+			Draw.color(Color.orange, Color.scarlet, old)
+			Lines.square(px, py, rad)
+		end
+	end
+	if marks ~= nil then
+		batch:call(marks)
 	end
 
 	Draw.reset()

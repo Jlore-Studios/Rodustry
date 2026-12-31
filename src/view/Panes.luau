@@ -45,6 +45,7 @@ local Dots = require("./Dots")
 local DrawList = require("./DrawList") :: any
 local Element = require("../core/arc/scene/Element") :: any
 local Group = require("../core/arc/scene/Group") :: any
+local Marks = require("./Marks")
 local Num = require("../core/java/Num")
 local Obj = require("../core/java/Obj")
 local RepeatAction = require("../core/arc/scene/actions/RepeatAction") :: any
@@ -62,6 +63,8 @@ Panes.__index = Panes
 Panes.KEEPS = true
 -- Whether the small map's units are one step of its list, which the host shows by a shorter way (Dots).
 Panes.DOTS = true
+-- Whether the places under attack on a map are one too (Marks).
+Panes.MARKS = true
 -- Whether what a player drags about as a whole is one, which the host moves (Slide).
 Panes.SLIDES = true
 -- From how many units on it on the small map has one dot for those that lie on each other (Specks), or nil: never. It has one for each again
@@ -229,7 +232,7 @@ local function blends(list: any): boolean
 end
 
 function PaneList.call(self: any, what: any)
-	if what.name ~= "dots" and what.name ~= "scissor" and what.name ~= "slide" then
+	if what.name ~= "dots" and what.name ~= "marks" and what.name ~= "scissor" and what.name ~= "slide" then
 		self.restless = true
 	end
 	DrawList.call(self, what)
@@ -246,6 +249,22 @@ function PaneList.dots(self: any): Dots.Dots?
 		self.units = dots
 	end
 	return dots
+end
+
+-- The places under attack on a map, to be added and then called, or nil to have each drawn. reach and stroke: how far their sides are from the middle, and
+-- how thick. whole: the map is the one over the whole screen, where each can be told from the next.
+function PaneList.marks(self: any, reach: number, stroke: number, whole: boolean): Marks.Marks?
+	local scale = self:getTransform().val[1]
+	if not Panes.MARKS or scale <= 0 then
+		return nil
+	end
+	local marks = self.marked
+	if marks == nil then
+		marks = Marks.new()
+		self.marked = marks
+	end
+	marks:begin(reach, stroke, if whole then nil else Marks.SIDE / scale)
+	return marks
 end
 
 -- The same for a crowd, and from how many units on.
@@ -889,7 +908,11 @@ function same(a: any, b: any): boolean
 			if not sameMatrix(source, other) then
 				return false
 			end
-		elseif kind == DrawList.CALL and source.name == "dots" and other.name == "dots" then
+		elseif
+			kind == DrawList.CALL
+			and (source.name == "dots" or source.name == "marks")
+			and other.name == source.name
+		then
 			if not source:same(other) then
 				return false
 			end
