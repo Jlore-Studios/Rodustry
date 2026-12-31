@@ -317,6 +317,40 @@ return keep({ Core, Groups, MinimapRenderer, Panes, Time, Vars }, {
 		assert.truthy(made >= 4 * 4 and made <= 36 * 4, `{made} sides`)
 	end),
 
+	["a large fight has a mark for each few pixels of the small map, each one object, and pulses without a word to them"] = playing(
+		function(play)
+			play.map.zoom = 4
+			-- 400 places, of which each fourth comes again and again, in a front of half the map.
+			local at = 0
+			local function hits(count: number)
+				for _ = 1, count do
+					play.attacks:add(4 + at % 25, 8 + at // 25 % 16)
+					at += 1
+				end
+			end
+			hits(400)
+			for _ = 1, 40 do
+				pass(play, 2)
+				play.step.frame()
+				play.apart.frame()
+			end
+			local told, before = play.step.told, play.apart.told
+			-- One for each width that a mark has as it pulses.
+			assert.truthy(told.made <= 160 * 2, `{told.made} objects for {before.made}`)
+			assert.truthy(before.made >= 1600, `{before.made}`)
+			told.moved, told.colors, before.moved, before.colors = 0, 0, 0, 0
+			for _ = 1, 40 do
+				hits(10)
+				pass(play, 2)
+				play.step.frame()
+				play.apart.frame()
+			end
+			assert.equal(told.moved, 0)
+			assert.truthy(told.colors <= 40 * 12, `{told.colors} colors for {before.colors}`)
+			assert.truthy(before.moved > 40 * 400, `{before.moved}`)
+		end
+	),
+
 	["a camera that is pushed about by a pixel of the small map has it drawn no more often than one that stands"] = ingame(
 		function(shown: clients.Shown)
 			local drawn = 0

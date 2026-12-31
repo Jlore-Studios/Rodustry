@@ -8,7 +8,8 @@
 -- mark because another one ended.
 --
 -- On the small map a mark is two to five pixels wide. There each is on whole pixels, and those of each width have a frame of their own, with all marks in
--- it (Ring): all of them pulse at once, so one frame goes off and another one comes on, and no mark is told anything.
+-- it (Ring): all of them pulse at once, so one frame goes off and another one comes on, and no mark is told anything. One of up to four pixels is filled, and one
+-- object, not four.
 --
 --   marks:begin()         before a pane is shown
 --   sprites.onStep        hands it the step
@@ -31,6 +32,9 @@ type Mark = { sides: { Side }, color: number, showing: number }
 
 -- As ScreenBackend has it: what is this near below a half goes the way of the half.
 local TIE = 1 / 512
+
+-- Up to so many pixels from its middle to a side a mark on the small map is filled.
+local FULL = 2
 
 local LOOK: Backend.Look = table.freeze({ kind = "rect" :: "rect", u = 0, v = 0, u2 = 1, v2 = 1 })
 
@@ -86,7 +90,7 @@ local function take(self: Ring): Mark
 	if mark == nil then
 		local sides = {}
 		for i = 1, 4 do
-			sides[i] = { sprite = self.backend:create(LOOK), left = 0, bottom = 0, right = 0, top = 0, seen = false }
+			sides[i] = { sprite = nil, left = 0, bottom = 0, right = 0, top = 0, seen = false }
 		end
 		mark = { sides = sides, color = -1, showing = 0 }
 	end
@@ -133,8 +137,10 @@ function ScreenMarks.release(self: ScreenMarks, most: number): number
 				return 0
 			end
 			for _, side in (table.remove(free) :: Mark).sides do
-				ring.backend:destroy(side.sprite)
-				most -= 1
+				if side.sprite ~= nil then
+					ring.backend:destroy(side.sprite)
+					most -= 1
+				end
 			end
 		end
 	end
@@ -162,6 +168,8 @@ function ScreenMarks.show(self: ScreenMarks, marks: any)
 		-- However the map lies on the screen's pixels, they lie so to each other.
 		overX, overY = 0, 0
 	end
+	-- So small a one has no middle that could be seen: it is one object and not four.
+	local full = small and (reachX <= FULL or strokeX >= reachX)
 	local ring = ringOf(self, if small then reachX else 0)
 	local backend, of = ring.backend, ring.of
 	backend:lift(sprites.levels:over(nil, "marks"))
@@ -198,13 +206,16 @@ function ScreenMarks.show(self: ScreenMarks, marks: any)
 			mark.color = color
 			local r, g, b = DrawList.components(color)
 			for _, side in mark.sides do
-				backend:setColor(side.sprite, r / 255, g / 255, b / 255, 1)
+				if side.sprite ~= nil then
+					backend:setColor(side.sprite, r / 255, g / 255, b / 255, 1)
+				end
 			end
 		end
 		for n, side in mark.sides do
 			local x1, y1, x2, y2 = left, bottom, right, top
+			-- Of a filled one the first is all of it.
 			if n == 1 then
-				y2 = bottom + strokeY
+				y2 = if full then top else bottom + strokeY
 			elseif n == 2 then
 				y1 = top - strokeY
 			elseif n == 3 then
@@ -213,8 +224,7 @@ function ScreenMarks.show(self: ScreenMarks, marks: any)
 				x2 = left + strokeX
 			end
 			x1, y1, x2, y2 = math.max(x1, least), math.max(y1, lowest), math.min(x2, most), math.min(y2, highest)
-			-- Of a full one two sides are all of it.
-			if x1 >= x2 or y1 >= y2 or (small and strokeX >= reachX and n > 2) then
+			if x1 >= x2 or y1 >= y2 or (full and n > 1) then
 				hide(ring, side)
 				continue
 			end
@@ -223,6 +233,11 @@ function ScreenMarks.show(self: ScreenMarks, marks: any)
 			local c, d = math.round(x2 + TIE), math.round(y2 + TIE)
 			if side.seen and side.left == a and side.bottom == b and side.right == c and side.top == d then
 				continue
+			end
+			if side.sprite == nil then
+				side.sprite = backend:create(LOOK)
+				local red, green, blue = DrawList.components(color)
+				backend:setColor(side.sprite, red / 255, green / 255, blue / 255, 1)
 			end
 			side.seen, side.left, side.bottom, side.right, side.top = true, a, b, c, d
 			backend:setSize(side.sprite, x2 - x1, y2 - y1)
