@@ -211,6 +211,34 @@ return keep({ Core, Vars, FileSystem }, {
 		end
 	),
 
+	["what is worth a save and comes after the place's was taken has one of its own soon"] = setup(function(it: any)
+		begun(it)
+		local number = kept(it).state.number
+		local one = ask(it)
+		local writing = it.server.campaign.writing
+		while not writing.taken do
+			it.beat(1)
+		end
+		assert.equal(one.done, false)
+		-- It isn't in that one any more, which the server takes for its store all the same.
+		it.server.campaign:hear({ type = "researched" })
+		it.place.now += 35
+		for _ = 1, 20 do
+			if not writing.keeps then
+				it.beat(1)
+			end
+		end
+		assert.equal({ writing.keeps, writing.done }, { true, false })
+		goOn(it, { one })
+		it.look = 0
+		it.beat(1)
+		assert.equal(kept(it).state.number, number + 1)
+		-- Half a minute, not the two that others wait.
+		pass(it, 45)
+		it.beat(1)
+		assert.equal(kept(it).state.number, number + 2)
+	end),
+
 	["without a store of the server's what the place asks for is the newest that the server has, too"] = setup(
 		function(it: any)
 			hosting(it)
@@ -308,27 +336,17 @@ return keep({ Core, Vars, FileSystem }, {
 		end
 	end,
 
-	["of a world that has just failed there is nothing to write, as there is nothing to save"] = setup(
-		function(it: any)
-			hosting(it)
-			local logic = Vars.logic
-			local update = logic.update
-			logic.update = function()
-				error("a fault of the game's", 0)
+	["of a world that has failed there is nothing to write, as there is nothing to save"] = setup(function(it: any)
+		hosting(it)
+		-- As it is from when Roblox stopped the script that made a world until the next tick begins another.
+		it.server.game.broken = true
+		local taken = watched(it, function()
+			for _, what in { "writeCampaign", "writeSave", "save" } do
+				assert.equal(ask(it, what), { done = true, ok = true, state = nil } :: any, what)
 			end
-			it.beat(1)
-			logic.update = update
-			assert.equal(it.server.game.broken, true)
-			local taken = watched(it, function()
-				for _, what in { "writeCampaign", "writeSave" } do
-					local one = ask(it, what)
-					assert.equal(one, { done = true, ok = true, state = nil } :: any, what)
-				end
-				assert.equal(it.server:save(), nil)
-			end)
-			assert.equal(#taken, 0)
-		end
-	),
+		end)
+		assert.equal(#taken, 0)
+	end),
 
 	["who waits as the place closes still gets it, and the store has the last word"] = function()
 		for _, begins in { true, false } do
@@ -493,7 +511,9 @@ return keep({ Core, Vars, FileSystem }, {
 					return { mode = "hexPvp", seed = 3 }
 				end,
 			})
-			assert.equal({ it.server:save(), it.server:writeSave(), it.server:writeCampaign() }, {})
+			for _, what in { "save", "writeSave", "writeCampaign" } do
+				assert.equal(ask(it, what), { done = true, ok = true, state = nil } :: any, what)
+			end
 		end)()
 	end,
 })
