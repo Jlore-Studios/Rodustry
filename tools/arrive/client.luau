@@ -347,7 +347,8 @@ function clients.entry(player: any): (any, any)
 		return answer
 	end
 	if RATE ~= nil then
-		player.world.os = own
+		-- tools/play has loaded some of the client before, with this table.
+		player.world.os.clock = seen
 	end
 	meter.step("the scripts begin")
 	since = now()
