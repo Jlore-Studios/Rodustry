@@ -13,7 +13,8 @@
 -- MARKS=1 has the steps that the client itself says (roblox/shared/Marks), and those of its server.
 --
 -- RATE=60 counts the time on the screen as a screen has it that shows so many pictures a second: each frame lasts a whole number of them. RATE=15 is
--- about what Roblox gives a window that isn't in front. Without it a frame lasts as long as it takes.
+-- about what Roblox gives a window that isn't in front. The client's own clock goes on then while a frame of its waits for the screen, as a real one's does.
+-- Without RATE a frame lasts as long as it takes, and the client sees nothing of a wait.
 -- SPEED=0.5 is a computer half as fast as this one: a frame's work goes by the clock (Launcher), so it has more frames then.
 local fs = require("@lune/fs") :: any
 local luau = require("@lune/luau") :: any
@@ -113,7 +114,15 @@ function frameClock.outside(run: (...any) -> ...any, ...: any): ...any
 	return table.unpack(answers, 1, answers.n)
 end
 
-local own = setmetatable({ clock = now }, { __index = os })
+-- How long the screen was waited for (RATE).
+local rested = 0
+local function seen(): number
+	return now() + rested
+end
+local own = setmetatable({ clock = seen }, { __index = os })
+local function screened(took: number): number
+	return if RATE ~= nil then math.ceil((took + ROBLOX) * RATE - 1e-6) / RATE else math.max(SCREEN, took + ROBLOX)
+end
 local modules, unpacking = 0, 0
 -- What the modules took that the one which runs has required.
 local nested = 0
@@ -225,9 +234,7 @@ local function finish()
 	local sum, screen, longest = 0, 0, table.clone(one.frames)
 	for _, took in one.frames do
 		sum += took
-		screen += if RATE ~= nil
-			then math.ceil((took + ROBLOX) * RATE - 1e-6) / RATE
-			else math.max(SCREEN, took + ROBLOX)
+		screen += screened(took)
 	end
 	total += sum
 	shown += screen
@@ -311,6 +318,9 @@ function meter.frame()
 			table.insert(pieces, { name = "---- a frame ends", began = at, ended = at, took = at - since })
 		end
 	end
+	if RATE ~= nil and not waiting then
+		rested += screened(at - since) - (at - since)
+	end
 	since = at
 end
 
@@ -335,6 +345,9 @@ function clients.entry(player: any): (any, any)
 			print("   asks for", path)
 		end
 		return answer
+	end
+	if RATE ~= nil then
+		player.world.os = own
 	end
 	meter.step("the scripts begin")
 	since = now()
