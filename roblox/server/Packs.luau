@@ -377,9 +377,10 @@ function Packs.new(
 end
 
 local function allows(self: Packs, name: string, planets: { string }?): boolean
-	local filter = self.filter or ContentFilter.new()
-	self.filter = filter
-	return filter:allows(name, planets)
+	if self.filter == nil then
+		self.filter = ContentFilter.new()
+	end
+	return (self.filter :: ContentFilter.ContentFilter):allows(name, planets)
 end
 
 local function isFor(pack: Pack, planets: { string }?): boolean
