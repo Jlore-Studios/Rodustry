@@ -30,6 +30,7 @@ local SCENES: { Scene } = {
 	{ name = "opened", script = "opened", env = { MODE = "campaign", OWNERS = "Ana" } },
 	{ name = "base", script = "base", env = { MODE = "towerDefense" } },
 	{ name = "factory", script = "factory", env = { MODE = "factory" } },
+	{ name = "busy", script = "busy", env = { MODE = "factory" } },
 	{ name = "license", script = "license", env = { MODE = "campaign", OWNERS = "Ana" } },
 	{ name = "launch", script = "launch", env = { MODE = "campaign", OWNERS = "Ana" } },
 	{ name = "sectors", script = "sectors", env = { MODE = "campaign", OWNERS = "Ana" } },
