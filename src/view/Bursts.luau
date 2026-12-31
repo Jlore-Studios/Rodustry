@@ -139,7 +139,7 @@ local SIDE = 1024
 -- What all sheets have together, at most: 32 MB, as Roblox holds them.
 local ALL = 8000000
 -- As long as they have less than this together a sheet's cells are of few sizes (roomy), which takes two fifths more: a fight's twelve take a third of it all.
-local EASY = ALL / 2
+local EASY = ALL * 3 / 8
 -- How often a kind is drawn before it has a sheet, and how many strengths of one have their own.
 local WORTH, STRENGTHS = 60, 8
 -- How many colors of a kind are known at once.
