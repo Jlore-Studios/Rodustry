@@ -478,7 +478,8 @@ return keep({ Core, Vars, FileSystem.current }, {
 			SaveIO.capture = capture
 			for _, answer in answers do
 				assert.equal(answer[1], false)
-				assert.truthy(string.find(answer[2], "can't be written: no room", 1, true), answer[2])
+				assert.truthy(string.find(answer[2], "the world can't be written: ", 1, true), answer[2])
+				assert.truthy(string.find(answer[2], "no room", 1, true), answer[2])
 			end
 			self.ask("stop")
 		end
