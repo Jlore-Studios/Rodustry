@@ -89,7 +89,6 @@ local function land(name: string, at: string, play: (Side) -> ())
 		end
 		local Core, Time, Vars = own("src/core/arc/Core"), own("src/core/arc/util/Time"), own("src/core/Vars")
 		local Turrets = own("src/view/Turrets")
-		Turrets.others = true
 		-- one from before they took turns has none
 		local graphs = if fs.isFile(`{at}src/view/PowerGraphs.luau`) then own("src/view/PowerGraphs") else nil
 		local camera, net, drawn = Core.camera, Vars.net, false
@@ -118,7 +117,7 @@ local function land(name: string, at: string, play: (Side) -> ())
 			else
 				Groups.powerGraph:update()
 			end
-			Turrets.update(not drawn)
+			Turrets.update(not drawn, true)
 		end
 		play({
 			name = name,

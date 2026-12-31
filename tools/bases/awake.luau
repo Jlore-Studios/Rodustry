@@ -72,7 +72,6 @@ host.closing(function()
 		return true
 	end
 	Idle.wakeAll()
-	Turrets.others = true
 
 	local drawn = false
 	local graphs = 0
@@ -84,7 +83,7 @@ host.closing(function()
 		local began = os.clock()
 		PowerGraphs.update()
 		graphs += os.clock() - began
-		Turrets.update(not drawn)
+		Turrets.update(not drawn, true)
 	end
 
 	-- Plays so many frames, each `by` units further to the right, and prints how long the usual ones and the long ones were. Returns ms in all.

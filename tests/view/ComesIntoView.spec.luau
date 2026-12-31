@@ -135,14 +135,14 @@ end
 local AWAY = 200
 
 -- A frame of a client, whose every other one draws the world, or one that updates all.
-local function frame(tick: number, all: boolean?)
+local function frame(tick: number, all: boolean?, spares: boolean?)
 	Time.update()
 	Vars.state.updateId += 1
 	Groups.powerGraph:update()
 	if all then
 		Groups.build:update()
 	else
-		Turrets.update(tick % 2 == 0)
+		Turrets.update(tick % 2 == 0, spares)
 	end
 end
 
@@ -206,7 +206,8 @@ local function comes(speed: number, all: boolean): { [string]: Shown }
 			for build, last in updated do
 				waited[build] = tick - 1 - last
 			end
-			frame(tick, all)
+			-- warmed up in steps of one length
+			frame(tick, all or tick < AWAY, true)
 			for build in updated do
 				local name, half = build.block.name, build.block.size * 4
 				if
@@ -232,10 +233,10 @@ local function comes(speed: number, all: boolean): { [string]: Shown }
 	return out
 end
 
-return keep({ Core, Vars, Time, Idle, Horizon, Turrets }, {
+return keep({ Core, Vars, Time, Idle, Horizon }, {
 	["one that was left alone is right in the first frame that shows it"] = function()
 		-- All are live, as those are that are in one piece with the view: what stands still is Horizon.spec's.
-		Horizon.on, Turrets.others = false, true
+		Horizon.on = false
 		for _, resting in { false, true } do
 			Idle.on = resting
 			for _, speed in { 0, 1, 3, 11 } do
@@ -264,9 +265,8 @@ return keep({ Core, Vars, Time, Idle, Horizon, Turrets }, {
 	["what is in view has its update in the frames that draw, and does as much"] = function()
 		Horizon.on = false
 		type Seen = { updates: number, ticks: number, fields: { [string]: number }, held: number }
-		local function stands(others: boolean, delta: number): { [string]: Seen }
+		local function stands(spares: boolean, delta: number): { [string]: Seen }
 			local out: { [string]: Seen } = {}
-			Turrets.others = others
 			based(function(view: any)
 				view:set(360, 240)
 				Core.camera:resize(1000, 1000)
@@ -289,8 +289,8 @@ return keep({ Core, Vars, Time, Idle, Horizon, Turrets }, {
 							+ (if liquids ~= nil then liquids:currentAmount() / self.block.liquidCapacity else 0)
 					end
 				end
-				for tick = 1, 601 do
-					frame(tick)
+				for tick = 1, AWAY + 601 do
+					frame(tick, tick <= AWAY, spares)
 				end
 			end)
 			return out
@@ -305,19 +305,19 @@ return keep({ Core, Vars, Time, Idle, Horizon, Turrets }, {
 				-- the mender's and the projector's is round once in so many
 				same(name, seen.fields, all.fields, which)
 				assert.near(seen.held, all.held, math.max(2, all.held * 0.03), which)
-				fewer += if seen.updates < all.updates * 0.51 then 1 else 0
+				fewer += if seen.updates < all.updates * 0.64 then 1 else 0
 			end
-			assert.truthy(fewer >= 9, `{fewer} kinds have half as many at {delta}`)
+			assert.truthy(fewer >= 9, `{fewer} kinds have fewer at {delta}`)
 			assert.equal(got["titanium-conveyor"].updates, want["titanium-conveyor"].updates)
-			assert.equal(want["silicon-smelter"].updates, 601)
+			assert.equal(want["silicon-smelter"].updates, AWAY + 601)
 		end
 	end,
 
-	["one that is just outside the view waits, and a belt has its updates without being asked for"] = function()
+	["one that is far waits, and a belt has its updates without being asked for"] = function()
 		Horizon.on, Idle.on = false, false
 		based(function(view: any)
-			-- the generator is 50 units to the right of the view's edge
-			view:set(296 - 4 - 50 - 100, 200)
+			-- the generator is 100 units to the right of the view's edge
+			view:set(296 - 4 - 100 - 100, 200)
 			local generator, belts, asked = 0, 0, 0
 			for _, build in Groups.build do
 				local name, update = build.block.name, build.update
@@ -336,7 +336,7 @@ return keep({ Core, Vars, Time, Idle, Horizon, Turrets }, {
 				asked += 1
 			end)
 			for tick = 1, 600 do
-				frame(tick)
+				frame(tick, false, true)
 			end
 			-- once in 30 ticks and as the bounds are laid
 			assert.truthy(generator >= 19 and generator <= 25, `{generator} updates of a generator`)

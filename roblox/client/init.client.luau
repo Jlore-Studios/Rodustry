@@ -129,7 +129,6 @@ local Reach = require(view:WaitForChild("Reach")) :: any
 local Load = require(view:WaitForChild("Load")) :: any
 local Sparing = require(view:WaitForChild("Sparing")) :: any
 local Wholes = require(view:WaitForChild("Wholes")) :: any
-local Turrets = require(view:WaitForChild("Turrets")) :: any
 
 print(`Rodustry client, built on Mindustry {Rodustry.upstream.MINDUSTRY_TAG} by Anuke and contributors`)
 
@@ -298,7 +297,6 @@ Logic.updateUnits, Logic.updateBuildings, Logic.updateTeamStats =
 	Turns.updateUnits, Turns.updateBuildings, Turns.updateTeamStats
 Logic.updateBullets, Logic.updateEffects, Logic.updateAll = Turns.updateBullets, Turns.updateEffects, Turns.updateAll
 Logic.updateGraphs = PowerGraphs.update
-Turrets.others = true
 NetClient.hears = FarUnits.catch
 CrowdUnits.FROM, CrowdUnits.GAP = 40, 20
 DesktopInput.updateMovement = LongFrames.moves(DesktopInput.updateMovement)
