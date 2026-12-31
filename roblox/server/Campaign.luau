@@ -16,18 +16,22 @@
 --   campaign:take(world)          has the newest state be what this world is now
 --   campaign:update(world, later) every few seconds: saves it if it is time. No world: there is none, or it isn't a campaign. later is given what
 --                                 reads nothing of the game, to run a bit at a time.
+--   campaign:write(world, later)  the same for someone who wants it now: the Writing that they get it from, the one that is under way if it can be
 --   campaign:close(world)         the last save, for which it yields, and lets go of it. Whoever calls it again waits too. It
 --                                 may come while begin still loads: then no world begins.
 --
 -- To write a campaign takes as long as to save its sector's map, in one piece, and to deflate it even longer, which update leaves to later. So it is
 -- done as a sector begins, is captured or lost, as something is researched, and every two minutes, as upstream's own autosave.
 local CampaignStore = require("./CampaignStore")
+local Writing = require("./Writing")
 
 local Campaign = {}
 Campaign.__index = Campaign
 
 -- The seconds from one save to the next, and the least when something has happened that is worth one.
 Campaign.EVERY, Campaign.SOON = 120, 30
+-- After how many seconds one that is still being made isn't waited for any more: Roblox may have stopped its thread.
+Campaign.LONGEST = 600
 -- How often the last save is tried, and the seconds before the next try, twice as many each time. The server has 30
 -- seconds to close.
 Campaign.TRIES, Campaign.WAIT = 4, 1
@@ -77,13 +81,18 @@ export type Campaign = typeof(setmetatable(
 		-- Whether the store has yet to get the newest state, and whether something has happened that is worth a save.
 		unsaved: boolean,
 		due: boolean,
+		-- When the store was last asked for anything.
+		asked: number,
 		-- When it was last saved, or that was tried, and the world and its tick that the newest state is of.
 		saved: number,
 		world: any,
 		tick: number,
 		busy: boolean,
-		-- Counts the newest states. One that later still makes is dropped if another came meanwhile.
+		-- Counts the newest states that came by another way than later's. One that later still makes is dropped if it is older than that.
 		taken: number,
+		-- What later makes, the last one if there are more, and whether the last one that it was to make failed.
+		writing: Writing.Writing?,
+		failed: boolean,
 		closed: boolean,
 		done: boolean,
 	},
@@ -120,11 +129,14 @@ function Campaign.new(options: Options, host: Host): Campaign
 		held = false,
 		unsaved = false,
 		due = false,
+		asked = host.clock(),
 		saved = host.clock(),
 		world = nil :: any,
 		tick = 0,
 		busy = false,
 		taken = 0,
+		writing = nil :: Writing.Writing?,
+		failed = false,
 		closed = false,
 		done = false,
 	}, Campaign)
@@ -198,6 +210,8 @@ function Campaign.back(self: Campaign)
 end
 
 function Campaign.begun(self: Campaign, made: any)
+	-- What later had to do with the world before is dropped.
+	self.writing = nil
 	if made == self.made then
 		self.before = nil
 	end
@@ -235,7 +249,7 @@ end
 local function save(self: Campaign, leaving: boolean): boolean
 	local store = self.options.store :: CampaignStore.Interface
 	local state = if self.unsaved then self.made.campaign.state else nil
-	self.busy, self.unsaved = true, false
+	self.busy, self.unsaved, self.asked = true, false, self.host.clock()
 	local ok, ours: any = pcall(function(): any
 		return store:save(state, leaving)
 	end)
@@ -250,59 +264,95 @@ local function save(self: Campaign, leaving: boolean): boolean
 	return ok
 end
 
--- take(), but for what the tick must have, later has it. done runs once it is there, and not if another came first.
-local function takeLater(self: Campaign, world: any, later: (run: () -> ()) -> (), done: () -> ())
-	self.taken += 1
-	local taken, tick = self.taken, world:status().tick
-	local ok, finish: any = pcall(function(): any
-		return world:captureCampaign()
-	end)
-	if not ok then
-		self.host.notKept(tostring(finish), false)
-		done()
-		return
+-- Has the store get the newest state, or hold the campaign, unless it is at that.
+local function keep(self: Campaign)
+	if self.held and not self.busy then
+		self.host.spawn(function()
+			save(self, false)
+		end)
 	end
+end
+
+-- take(), but later has it, some ms after each tick: first the writing of the world, which goes on meanwhile, and then the rest. What `keeps` is for the
+-- store once it is there. If it fails, the next one is written all in one tick, as this one might fail the same way each time.
+local function takeLater(self: Campaign, world: any, later: (run: () -> ()) -> ()): Writing.Writing
+	local writing = Writing.new(world, self.host.clock())
+	self.writing = writing
 	later(function()
-		if self.closed or self.taken ~= taken then
+		if self.closed and writing.waiting == 0 then
+			writing:drop()
 			return
 		end
-		local made, state: any = pcall(finish)
-		if self.closed or self.taken ~= taken then
+		local tick, taken = 0, 0
+		writing:run(function(): () -> buffer
+			return world:captureCampaign(not self.failed)
+		end, function()
+			tick, taken = world:status().tick, self.taken
+			if self.options.store == nil then
+				-- It is as good as one of its own.
+				self.saved, self.due = self.host.clock(), false
+			end
+		end)
+		if self.writing == writing then
+			self.writing = nil
+		end
+		self.failed = writing.problem ~= nil
+		if self.closed then
 			return
-		elseif made then
-			self.made.campaign = { state = state }
+		elseif writing.problem == nil and self.taken == taken then
+			self.made.campaign = { state = writing.state }
 			self.world, self.tick, self.unsaved = world, tick, true
-		else
-			self.host.notKept(tostring(state), false)
 		end
-		done()
+		if writing.keeps then
+			if writing.problem ~= nil then
+				-- What was worth it still is.
+				self.due = self.due or writing.due
+				self.host.notKept(writing.problem, false)
+			end
+			keep(self)
+		end
 	end)
+	return writing
+end
+
+function Campaign.write(self: Campaign, world: any, later: (run: () -> ()) -> ()): Writing.Writing
+	local writing = self.writing
+	return if writing ~= nil and writing:isOpen(world) then writing else takeLater(self, world, later)
 end
 
 function Campaign.update(self: Campaign, world: any?, later: ((run: () -> ()) -> ())?)
-	local since = self.host.clock() - self.saved
-	if self.closed or self.busy or since < (if self.due then Campaign.SOON else Campaign.EVERY) then
+	local now = self.host.clock()
+	if self.closed or self.busy or now - self.saved < (if self.due then Campaign.SOON else Campaign.EVERY) then
 		return
 	end
-	self.saved = self.host.clock()
-	local function keep()
-		if self.held and not self.busy then
-			self.host.spawn(function()
-				save(self, false)
-			end)
+	local writing = self.writing
+	if writing ~= nil and not writing:isOver() and now - writing.began < Campaign.LONGEST then
+		if writing.keeps then
+			-- One after the other, or a slow server might never be through with any. The campaign is held meanwhile.
+			if now - self.asked >= Campaign.EVERY then
+				keep(self)
+			end
+		else
+			-- The place asked for it, and it is as good as one of its own.
+			writing.keeps, writing.due, self.saved = true, self.due, now
+			self.due = self.due and writing.taken
 		end
+		return
 	end
+	self.saved = now
 	local takes = world ~= nil and (self.due or moved(self, world))
+	if takes and later ~= nil then
+		local own = takeLater(self, world, later)
+		own.keeps, own.due, self.due = true, self.due, false
+		return
+	end
 	if world ~= nil then
 		self.due = false
 	end
-	if takes and later ~= nil then
-		takeLater(self, world, later, keep)
-		return
-	elseif takes then
+	if takes then
 		take(self, world)
 	end
-	keep()
+	keep(self)
 end
 
 function Campaign.close(self: Campaign, world: any?)

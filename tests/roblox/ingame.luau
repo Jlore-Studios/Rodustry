@@ -1,9 +1,12 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- A test of the whole client in a server's game. built has a building in the middle of the view: a block's, by its name, of a team.
+-- The client's clock goes by the test's frames. By the machine's, what it spreads over frames, as the sheets that the floor is baked into, was done sooner or
+-- later by how much else ran there, and the world was drawn once or twice more in the frames that a test counted.
 local assert = require("../assert")
 local clients = require("./clients")
 local Core = require("../../src/core/arc/Core") :: any
+local players = require("./players")
 local rounds = require("../../roblox/server/Rounds")
 local serving = require("./serving")
 local Vars = require("../../src/core/Vars") :: any
@@ -34,6 +37,12 @@ local function ingame(test: (shown: clients.Shown, built: (name: string, team: a
 				tile:setBlock(Vars.content:block(name), team, 0)
 				return tile.build
 			end)
+		end, function(player: players.Player)
+			player.world.os = setmetatable({
+				clock = function(): number
+					return player.seconds
+				end,
+			}, { __index = os })
 		end)()
 	end
 end

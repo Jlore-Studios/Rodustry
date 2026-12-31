@@ -362,6 +362,8 @@ if sheet ~= nil then
 end
 -- The next track is chosen, and loads, 30 seconds before the end of the one that plays. At half of upstream's loudness they are as loud as the
 -- menu's track, and a shot is heard over them.
+-- What hums is asked by turns, and heard in cells of eight tiles.
+SoundControl.AudioThread.CELL = 64
 SoundControl.always = if link:said().music == "always"
 	then {
 		prepare = function(music: any): string

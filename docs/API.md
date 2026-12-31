@@ -292,6 +292,7 @@ to leave.
 | `music` | When a world has music, if your place has any: `"always"`, one track after another from its beginning, or `"sometimes"`, as in Mindustry, after minutes and by chance ([Music](#music)). `"sometimes"`, if nil. |
 | `launchData(player, friend)` | What a friend brings along who comes by an invite of this player's, a text of 200 letters at most, or nil for nothing ([Invites](#invites)). |
 | `straight`, `menu`, `paused`, `onLeave(player)` | The way into the world and out of it ([How players come and go](#how-players-come-and-go)). |
+| `early` | `true`: the players' games load while the first world is made ([A server that is found early](#a-server-that-is-found-early)). Not with `backdrop`. |
 | `backdrop` | `true` for a world that is only there to be looked at, behind a menu of your place's own ([A world behind a menu](#a-world-behind-a-menu)). It needs no `rounds`. |
 | `onEvent(event)` | Hears everything that happens ([What a place hears](#what-a-place-hears)). |
 | `bannedBlocks` | Blocks that this server has in no world, a list by name, `{ "canvas", "large-canvas" }`: whatever a round's rules, its map, a save or a campaign say, nobody can build one, menus and the tech tree don't show it, a schematic is read without it, and what stands of it is taken down as a world begins. Not for cores. A sandbox may have all; a place that wants no pictures that its players draw bans those two and `"logic-display"`, `"large-logic-display"` and `"tile-logic-display"`. None, if nil. |
@@ -341,8 +342,10 @@ map's name) is UTF-8 and has 10,000 bytes at most. A `player` is a `Player`. Any
 | `server:status()` | The [world's `status()`](#a-world), and `number` (the round's, which `round.number` is too in Hex PvP and Tower Defense), `map` (its map's name), `left`, the ticks until the next round once this one is over, and `length`, how many ticks each update of the world has now: 1 while the server keeps up, and 2 or 3 while it doesn't ([Steps](#steps)). Nil after `stop`, and once no world can be made any more (`failed`). |
 | `server:players()` | Those in the world, as the world's `players()` has them ([Players](#players)), each with `player`, the Roblox `Player`. After them come those who only watch, with `watcher = true` ([Who watches](#who-watches)). |
 | `server:save()` | The game as it is now, a buffer. Nil after `stop`, when a world has failed, and as long as one is being made. It doesn't wait for that, so whatever it returns is whole and may take the place of the save you have. Always nil in `"hexPvp"` and `"towerDefense"`: no save holds their rounds, and the next server begins with a new one. |
+| `server:writeSave()` | What `save()` gives, for a script that can wait: the world is written beside the game, some ms after each update, and this yields until it is there, some ticks or seconds. [Which of the two](#saving-without-a-jerk). |
 | `server:campaignStatus()` | How the campaign stands, as the world's `campaign()` has it ([The campaign](#the-campaign)). Nil if none is played. |
 | `server:saveCampaign()` | The whole campaign as it is now, a buffer, or nil if there is none to give. It is for who keeps the campaign without a `store` ([A campaign's server](#a-campaigns-server)). |
+| `server:writeCampaign()` | What `saveCampaign()` gives, for a script that can wait, as `writeSave()` does. [Which of the two](#saving-without-a-jerk). |
 | `server:setAppearance(target, look)` | As the world's ([Appearance](#appearance)), and `{ player = player }` takes a `Player` or a user id, as a number or a text. They keep it from world to world until they leave the place. Before they have entered, give the `Player`: an id is only known from then on. |
 | `server:setStats(player, stats)` | Gives this `Player` up to four short values with names, `{ { name = "Wins", value = 12 } }`, in place of those they had ([The list of players](#the-list-of-players)). Returns `true`, or `false` if they have left the place. |
 | `server:letOut(player, reason)` | Out of the world, with a text that their game shows them. They are still in the place and may enter again, if `mayEnter` lets them. Returns whether they were in. |
@@ -966,6 +969,16 @@ you see what an update did.
 for everyone with `shows`, or for one player while their attribute `RodustryFrames` is `true` (`player:SetAttribute("RodustryFrames", true)`, from your
 server or in Studio's Properties). Both need the option `frameReport`.
 
+#### A server that is found early
+
+A player's game waits for `Server.start` to be over before it loads anything: until then there is no server to ask. With `early` the server can be found
+as soon as its options are seen to be right, and answers what a game asks as it loads (its files, the player's own, what the place says of the way in).
+The game loads while the first world is made, and its player is in that world two updates after it is there.
+
+If that world can't be, `start` is an error as ever, and you call it again with something else. The players who came by then wait for that one, behind the
+loading screen, which has a button for whoever won't. They have read the first start's options by then: give the next one the same `store`, `schematics`, `packs`,
+`straight`, `menu`, `paused`, `nameStyles` and `skins`. What the world is made of, and all functions, are the newer start's.
+
 ### A campaign's server
 
 A server can play one player's campaign, or a group's ([The campaign](#the-campaign)): one sector at a time, with everyone who is
@@ -1029,8 +1042,8 @@ local server = Server.start({
   moment that the old world is gone, with its `planets` and `seed`: in `saveCampaign()`, after a fault of the game, and in the
   store from its next save on. So a server can start with an empty campaign and get its host's as they come. If the given one can't be
   made, `nextRound` returns `false`, and the server plays its last world, and its own campaign, as before.
-- **If you keep the campaign yourself**, without `store`, call `saveCampaign()` every few minutes, as the owner leaves, and as the
-  server closes, and keep what isn't nil: it is what `state` takes.
+- **If you keep the campaign yourself**, without `store`, call `writeCampaign()` every few minutes, and `saveCampaign()` as the owner leaves and as the
+  server closes, and keep what isn't nil: it is what `state` takes. [Why both](#saving-without-a-jerk). Of `saveCampaign()`:
   - While a world is being made, as in a launch, it gives at once the last whole campaign that the server has kept, up to two minutes
     old, or nil if there is none: the one from before the launch.
   - It is never another campaign than the one given last. Until the server has saved that for the first time, up to two minutes after
@@ -1054,6 +1067,36 @@ What players write goes through the text filter as everywhere: the name that an 
 that a launch brings. One that isn't taken is left out, and the launch goes.
 
 The demo place is such a server if the attributes of its `ServerStorage` say so: `roblox/demo/server.server.luau` has them.
+
+### Saving without a jerk
+
+`save()` and `saveCampaign()` answer at once, and the game stands still for as long as that takes: in a large base seconds, which everyone sees. `writeSave()` and
+`writeCampaign()` give the same, but yield, and most of the work is done in some ms after each update. The world itself is still written in one go, in one tick. In a base of
+15,000 buildings that is 0.2 seconds, where `saveCampaign()` takes 3.6 (measured with Lune), and shorter the more of a base is walls.
+
+| | `save()`, `saveCampaign()` | `writeSave()`, `writeCampaign()` |
+|---|---|---|
+| When | As the server closes, as an owner leaves, before `nextRound` | Every few minutes, while the game goes on |
+| Waits | No. Only `saveCampaign()` may, as Roblox closes the server ([above](#a-campaigns-server)) | Until it is written: a second or a few, longer if the server can't keep up |
+| Which tick | The one of the call | One after the call, all of it. The rest of the wait is to make it small |
+| Nil | If there is nothing to give | Then, too, and if the world ends or becomes another meanwhile: a new round, a launch to another sector, a fault, `stop` |
+| Can't be written | An error | An error. The next one is written in one go |
+
+- Nil from the second pair is no fault: keep the save that you have, and ask again.
+- Whoever asks while one is being written gets that one, unless its tick is already past: then the next one, so what you get is never older than your call. With a `store` it is shared with the
+  server's own saves, and `writeCampaign()` doesn't put them off.
+- Don't wait for these in `BindToClose`. Roblox gives a server 30 seconds, and the updates that they are written after may have ended.
+
+```lua
+task.spawn(function()
+	while task.wait(180) do
+		local ok, state = pcall(server.writeCampaign, server)
+		if ok and state ~= nil then
+			keep(state) -- yours: a data store, say
+		end
+	end
+end)
+```
 
 ### By messages
 
@@ -1107,7 +1150,7 @@ ask("start", {
 ```
 
 - **`Ask:Invoke(what, ...)`** returns `true` and the answer, or `false` and why. `what` is `"start"`, or one of the functions that `start`
-  returns ([The server](#the-server)): `"status"`, `"players"`, `"save"`, `"campaignStatus"`, `"saveCampaign"`, `"nextRound"`, `"letOut"`,
+  returns ([The server](#the-server)): `"status"`, `"players"`, `"save"`, `"campaignStatus"`, `"saveCampaign"`, `"writeSave"`, `"writeCampaign"`, `"nextRound"`, `"letOut"`,
   `"watch"`, `"look"`, `"prepare"`, `"say"`, `"tell"`, `"setAppearance"`, `"setStats"` and `"stop"`. They take, return and wait for what those do. What doesn't wait there answers at once here too.
 - **`"start"`** takes the same options, but for the functions among them. In their place: `playlist`, what `Server.playlist` takes; `admins`,
   user ids as `"12, 34"`; `store`, `true` or a data store's name, and left out for none; a campaign's `store`, the id that `Server.campaignStore` takes; `leaves`,
@@ -1162,7 +1205,7 @@ close they are to it: [By messages](#by-messages) is about that.
 ### Which names are yours to use
 
 - `Server`, what `require(RodustryServer)` returns: `start`, `playlist`, `dataStore`, `campaignStore`, `packsIn`, `admins`, and `MENU` and `PAUSED`, the lists of the
-  menus' entries, and `Ahead.load` of its child `Ahead` ([A world behind a menu](#a-world-behind-a-menu)). Of what `start` returns, the fifteen functions of [The server](#the-server).
+  menus' entries, and `Ahead.load` of its child `Ahead` ([A world behind a menu](#a-world-behind-a-menu)). Of what `start` returns, the seventeen functions of [The server](#the-server).
 - `ReplicatedStorage.Rodustry.api`, on the server: this module ([The module](#the-module)), for `readPack`, `readMap` and the like. The
   server's world is its one world, and is `Server`'s to change: `createWorld` of your own would fail while it is there.
 
@@ -1259,7 +1302,7 @@ It is a frozen handle that holds nothing. What its methods return is frozen too,
 | `apply(id, intent)` | Does what a player asks, or says why not. |
 | `startRound(which?)`, `hexes()`, `views()`, `look(places)` | For modes that play in rounds ([Rounds](#rounds-hex-pvp-and-tower-defense)), and for [the show](#the-show). |
 | `campaign()`, `saveCampaign()` | What there is of a campaign, and all of it as a buffer ([The campaign](#the-campaign)). |
-| `captureCampaign()` | The same as `saveCampaign()` gives now, by a function that you call when there is time for it ([The campaign](#the-campaign)). |
+| `captureCampaign(ahead?)` | The same as `saveCampaign()` gives now, by a function that you call when there is time for it. With true it is written in slices, too ([The campaign](#the-campaign)). |
 | `status()` | `tick`, `wave`, `waveCountdown` (ticks), `enemies`, `gameOver`, `paused`, `units`, `buildings`, `teams`, those with a core, and `round` in a mode that plays in them. |
 | `events()` | What happened since the last call, in order. |
 | `schematicPlans(schematic, x, y, rotation?)` | What to build for a schematic ([Schematics](#schematics)). |
@@ -1267,6 +1310,7 @@ It is a frozen handle that holds nothing. What its methods return is frozen too,
 | `packs()` | The content packs in it ([Packs](#packs)). |
 | `hash()` | A string that stands for the whole state. Worlds with the same one are the same game, and stay so if stepped alike. |
 | `save()` | The game now, as a buffer of a file that `loadWorld` and Mindustry read ([Maps and saves](#maps-and-saves)). |
+| `capture(ahead?)` | What `save()` gives, as `captureCampaign` has it of a campaign: a function that gives the file, to the byte `save()`'s of the tick in which `capture` returned. |
 | `idle(milliseconds)` | For a world that stands still because nobody plays, while someone watches ([Watching](#watching)): sends those who are in what is due after so long. The game doesn't go on, and is paused to them. |
 | `isClosed()`, `close()` | Ends the world. Every other method errors from then on. |
 
@@ -1856,3 +1900,10 @@ world down, and returns a function that does the rest and gives the buffer, the 
 whenever you like: the world may have gone on by then, or be closed. It runs through unless you let it wait, by what you give
 `setRest`: in a coroutine that yields there, it takes some ms after each update. A server with a `store` does this by itself for all but
 its last save.
+
+Writing the world down takes 0.3 seconds for a base of 15,000 buildings, which every player sees as a jerk. `captureCampaign(true)` is for a
+coroutine of that kind, too: it writes most of it ahead, calls what `setRest` was given on the way, and you may step the world whenever that yields.
+It returns some ticks later, and what its function gives is the campaign as it is in that tick, all of it: the same to the byte as `saveCampaign()` gives
+then. Don't close the world meanwhile, or drop the coroutine then. Its last step can't be cut, because the game must stand still for it. Walls, nodes and whatever else
+only stands there are taken over from before in it, but what moves is written in it: belts, crafters, turrets. So it is short for a base that is mostly
+walls, and longer the more there is at work. Before it `setRest`'s function is called with `true`, so that you can yield at once and give it a tick of its own.

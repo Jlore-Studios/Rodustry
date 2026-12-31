@@ -202,6 +202,18 @@ function DataOutputStream.writeUTF(self: DataOutputStream, str: string?)
 	if str == nil then
 		error("NullPointerException", 0)
 	end
+	local plain = #str
+	if plain <= UTF_MAX and string.find(str, "[%z\128-\255]") == nil then
+		-- Each char is a byte, as nearly every string's is.
+		if self.bytearr == nil or buffer.len(self.bytearr) < plain + 2 then
+			self.bytearr = buffer.create(plain * 2 + 2)
+		end
+		writeu8(self.bytearr, 0, plain // 256)
+		writeu8(self.bytearr, 1, plain)
+		buffer.writestring(self.bytearr, 2, str)
+		self:write(self.bytearr, 0, plain + 2)
+		return
+	end
 	local units, strlen = JavaString.toChars(str, chars)
 	chars = units
 	local utflen = strlen
