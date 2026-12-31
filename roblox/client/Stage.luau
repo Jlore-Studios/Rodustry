@@ -613,6 +613,9 @@ local function draw(self: Stage, renderer: any)
 	last.x, last.y, last.width, last.height = x, y, camera.width, camera.height
 	self.x, self.y, self.width = x, y, camera.width
 	furnish(self.list, self.view)
+	-- All of this is drawn. What stands outside of it needn't leave at once.
+	local wide, high = camera.width / 2 + last.margin, camera.height / 2 + last.margin
+	self.list.board.box = { x - wide, y - high, x + wide, y + high }
 	FogRenderer.stands = self.fogs
 	BasicBulletType.joined = self.bolts
 	Conveyor.rows = if self.view ~= nil and self.view.rows:asks() then self.rows else nil

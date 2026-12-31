@@ -26,12 +26,12 @@ local NEAR, REACH = 8, 1000
 type Item = { x: number, y: number, region: any, owner: any? }
 
 -- Shows items as belts draw theirs: sorted by where they are.
-local function setup(options: any?): (any, any, (items: { Item }) -> ())
+local function setup(options: any?): (any, any, (items: { Item }, reach: number?) -> ())
 	local list, backend = drawn.setup(), newBackend()
 	local sprites: any = SpriteFrame.new(backend, options or { near = NEAR })
 	return sprites,
 		backend,
-		function(items: { Item })
+		function(items: { Item }, reach: number?)
 			local sorted = table.clone(items)
 			table.sort(sorted, function(a: Item, b: Item): boolean
 				return if a.x + a.y ~= b.x + b.y then a.x + a.y < b.x + b.y else a.x < b.x
@@ -44,7 +44,8 @@ local function setup(options: any?): (any, any, (items: { Item }) -> ())
 			end
 			list:own(nil)
 			list:finish()
-			sprites:show(list, -REACH, -REACH, REACH, REACH)
+			local far = reach or REACH
+			sprites:show(list, -far, -far, far, far)
 		end
 end
 
@@ -171,6 +172,58 @@ local tests = {
 		local far, came, gone = went(before, places(backend))
 		assert.near(far, 80, 1e-3)
 		assert.equal({ came, gone }, { 0, 1 })
+		cleanup()
+	end,
+
+	["as the view grows, what comes into it takes hidden parts, and is looked for nowhere"] = function()
+		local sprites, backend, show = setup()
+		local region = Core.atlas:find("plain")
+		local function look(reach: number, by: number): { [any]: { number } }
+			local items, want = {}, {}
+			for _, item in belts(region) do
+				local x, y = item.x * 3 - 90 + by, item.y - 132
+				table.insert(items, { x = x, y = y, region = region })
+				-- However it is turned, some of it could be seen.
+				local half = math.sqrt(50) / 2
+				if math.abs(x) - half <= reach and math.abs(y) - half <= reach then
+					table.insert(want, `{math.round(x * 100)} {math.round(y * 100)}`)
+				end
+			end
+			show(items, reach)
+			local now, seen = places(backend), {}
+			for _, at in now do
+				table.insert(seen, `{math.round(at[1] * 100)} {math.round(at[2] * 100)}`)
+			end
+			table.sort(want)
+			table.sort(seen)
+			assert.equal(seen, want, `{reach}`)
+			return now
+		end
+		look(140, 0)
+		local waited = 0
+		setmetatable(sprites.waitPools, {
+			__newindex = function(all: any, n: number, pool: any)
+				waited += 1
+				rawset(all, n, pool)
+			end,
+		})
+		local made, came, by = #backend.sprites, 0, 0
+		for _ = 1, 3 do
+			local before, last = nil, math.huge
+			for _, reach in { 90, 60, 40, 60, 90, 140 } do
+				by += 0.4
+				local now = look(reach, by)
+				if before ~= nil and reach > last then
+					local far, new, gone = went(before, now)
+					assert.equal({ gone, far < 1 }, { 0, true }, `{reach}`)
+					came += new
+				end
+				before, last = now, reach
+			end
+		end
+		assert.equal(#backend.sprites, made)
+		assert.truthy(came > 300, `{came} came`)
+		assert.truthy(waited < came * 0.05, `{waited} waited of {came} that came`)
 		cleanup()
 	end,
 

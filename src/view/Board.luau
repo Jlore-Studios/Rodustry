@@ -11,9 +11,14 @@
 -- what changed since the last frame, in order: a Member joins at the end, or the one at a place (from 1) leaves, whose place the
 -- last one takes. `total` counts them for all time, so a renderer that missed some knows it, and begins again from `members`.
 --
--- What isn't drawn in a frame has left at its end (sweep).
+-- What isn't drawn in a frame has left at its end (sweep). But who is only out of sight (board.box, all of which is drawn), and would be seen if the view
+-- were as wide as it was a while ago, stays and turns with the others: nobody sees it, and as a camera zooms in and out hundreds would leave and
+-- join, for which a renderer makes their lines anew. What a camera flies away from leaves at once.
 local Board = {}
 Board.__index = Board
+
+-- For how many turns the widest view counts, and as many more at most.
+local KEEP = 60
 
 export type Member = {
 	board: any,
@@ -46,6 +51,14 @@ export type Board = typeof(setmetatable(
 		stepped: number,
 		drawn: number,
 		z: number,
+		-- What is seen in this turn, and a little more: left, bottom, right, top. Without it, nobody stays who isn't drawn. Whoever draws sets it.
+		box: { number }?,
+		-- Half the width and the height of the widest view since the turn `since`, and of the KEEP turns before that.
+		wide: number,
+		high: number,
+		wideBefore: number,
+		highBefore: number,
+		since: number,
 		step: { name: string, groups: { Group } },
 		-- By their pictures, then by their kind.
 		known: { [any]: { [number]: Group } },
@@ -55,7 +68,19 @@ export type Board = typeof(setmetatable(
 
 function Board.new(): Board
 	return setmetatable(
-		{ turn = 1, stepped = 0, drawn = 0, z = 0, step = { name = "board", groups = {} }, known = {} } :: any,
+		{
+			turn = 1,
+			stepped = 0,
+			drawn = 0,
+			z = 0,
+			step = { name = "board", groups = {} },
+			known = {},
+			wide = 0,
+			high = 0,
+			wideBefore = 0,
+			highBefore = 0,
+			since = 1,
+		} :: any,
 		Board
 	)
 end
@@ -123,14 +148,38 @@ function Board.join(
 	return true
 end
 
--- Ends a turn: who hasn't been drawn in it leaves.
+-- Ends a turn: who hasn't been drawn in it leaves, unless they are only out of sight.
 function Board.sweep(self: Board)
-	local turn, groups = self.turn, self.step.groups
+	local turn, groups, box = self.turn, self.step.groups, self.box
+	local left, bottom, right, top = -math.huge, -math.huge, math.huge, math.huge
+	-- Where the middle of the view is, and how far from it one may be that stays.
+	local x, y, wide, high = 0, 0, 0, 0
+	if box ~= nil then
+		left, bottom, right, top = box[1], box[2], box[3], box[4]
+		x, y, wide, high = (left + right) / 2, (bottom + top) / 2, (right - left) / 2, (top - bottom) / 2
+		if turn - self.since >= KEEP then
+			self.wideBefore, self.highBefore, self.wide, self.high, self.since = self.wide, self.high, 0, 0, turn
+		end
+		self.wide, self.high = math.max(self.wide, wide), math.max(self.high, high)
+		wide, high = math.max(self.wide, self.wideBefore), math.max(self.high, self.highBefore)
+	end
 	for _, group in groups do
 		local members = group.members
 		for place = #members, 1, -1 do
-			if members[place].turn ~= turn then
-				leave(members[place])
+			local member = members[place]
+			if member.turn ~= turn then
+				-- However it is turned, it is within this.
+				local reach = (math.abs(member.width) + math.abs(member.height)) / 2
+				if
+					math.abs(member.x - x) - reach >= wide
+					or math.abs(member.y - y) - reach >= high
+					or member.x + reach > left
+						and member.x - reach < right
+						and member.y + reach > bottom
+						and member.y - reach < top
+				then
+					leave(member)
+				end
 			end
 		end
 	end

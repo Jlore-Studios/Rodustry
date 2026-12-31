@@ -211,6 +211,24 @@ wait than the backend always keeps (`PartBackend.waits`). Else images took each 
 
 The script's time is within its spread, so all that is said of it is that it isn't more.
 
+**`lane/fast-bases-09-zoom`** (`Board.sweep`, `arrives` in `SpriteFrame`): who makes the long frames of a zoom with the wheel. Most of such a frame is one piece that nothing cuts up, `WorldView.show`, and it is longest where the camera ends as it zooms out, at 2.3 to 2.8 pixels
+to a unit: the most is in view there, and in the same frame the most is new. By `tools/bases/wheel.txt`, the scene that Studio is measured with, belts that a zoom took out of sight left the board and joined it again a few frames later, for which their lines were made anew. Now those stay that
+would be seen if the view were as wide as it was in the last 60 to 120 frames (`KEEP`), and turn with the others. One that is gone leaves before anybody sees its place (`Board.box`), and what a camera flies away from leaves at once. And what comes in at the edge as the view grows takes a hidden part at once:
+it was looked for among those that show, and then waited until all others had theirs.
+
+| `LARGE=1`, 4,543 buildings, a frame of the zoom | before | now |
+|---|---|---|
+| belt lines told another part of their image, at 2 to 3 pixels to a unit | 40.3 | 6.7 |
+| the same in the worst frame | 152 | 16 |
+| sprites that wait for the others, in 16 pictures | 1,484 | 457 |
+| belts, of our script, eight runs in turns | 1.6 to 2.6 ms | 0.5 to 0.9 ms |
+| parts moved, at 2 to 3 and at 4 to 5 pixels to a unit | 2,324 and 737 | 2,240 and 1,328 |
+
+The last line is the price: belts out of sight are moved as they turn, some 600 parts more a frame near the ground, where frames are short. What a whole picture takes swung by more between runs (8.6 to 15.8 ms, and now 7.8 to 14.1) than it gained, so no gain shows there. Tried and left out: having the lines
+keep sharp images for a while as a camera zooms out. It changed no count in this scene, which never gets under the 2 pixels to a unit where they change.
+
+What is left of the zoom's longest frames: `WorldView.show` puts all that is in view on the screen in one go, and that takes as long zooming as standing. Only fewer sprites, or a picture that is spread over two frames, would make it shorter.
+
 What is left on the screen, the largest first:
 
 1. Items on belts, some 850 that lie by themselves in a factory's view, and some 600 rows of them.

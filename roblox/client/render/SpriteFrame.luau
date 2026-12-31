@@ -562,6 +562,9 @@ export type SpriteFrame = typeof(setmetatable(
 		part: { number },
 		-- What the frame sees: left, bottom, right, top.
 		box: { number },
+		-- All that the last picture showed something of, and whether this one shows that and more, as when a camera zooms out (arrives).
+		drawn: { number },
+		grows: boolean,
 		-- The plain shapes that wait for their level (piece): how many, PIECE numbers of each, the box around them, and the runs of one color.
 		pieces: number,
 		pieceNumbers: { number },
@@ -730,6 +733,8 @@ function SpriteFrame.new(backend: Backend.Backend, options: Options?): SpriteFra
 		cuts = false,
 		part = { 0, 0, 1, 1 },
 		box = { 0, 0, 0, 0 },
+		drawn = { 0, 0, 0, 0 },
+		grows = false,
 		pieces = 0,
 		pieceNumbers = {},
 		pieceBox = { 0, 0, 0, 0 },
@@ -1474,6 +1479,44 @@ local function nearest(
 	return true
 end
 
+-- Has the slot at `used` be one that shows nothing, for an image that comes into view from where the last picture had nothing: whatever that one showed is
+-- another's, so there is none to look for. False if it may have been there, or if none of its size waits.
+local function arrives(
+	self: SpriteFrame,
+	pool: Pool,
+	used: number,
+	x: number,
+	y: number,
+	width: number,
+	height: number
+): boolean
+	-- As far as one that was there can have stood out. What is so fast that it came from inside of it can have another part as well.
+	local drawn, reach = self.drawn, (math.abs(width) + math.abs(height)) / 2
+	if
+		x > drawn[1] - reach and x < drawn[3] + reach and y > drawn[2] - reach and y < drawn[4] + reach
+		or byIndex(pool.look)
+	then
+		return false
+	end
+	local slots, n = pool.slots, used
+	if slots[used].shown then
+		n = pool.last + 1
+	end
+	local slot = slots[n]
+	if
+		slot == nil
+		or slot.shown
+		or math.abs(slot.width - width) > self.still
+		or math.abs(slot.height - height) > self.still
+	then
+		return false
+	end
+	if n ~= used then
+		swap(pool, used, n)
+	end
+	return true
+end
+
 -- Has a sprite wait until all others of the frame have theirs (settle).
 local function putOff(
 	self: SpriteFrame,
@@ -1590,7 +1633,10 @@ local function show(
 			or math.abs(slot.width - width) > self.still
 			or math.abs(slot.height - height) > self.still
 		then
-			if nearest(pool, used, x, y, width, height, self.near) then
+			if
+				self.grows and arrives(self, pool, used, x, y, width, height)
+				or nearest(pool, used, x, y, width, height, self.near)
+			then
 				slot = pool.slots[used]
 			elseif not self.cuts then
 				-- One that comes later may be the one that was there.
@@ -4213,6 +4259,13 @@ function SpriteFrame.draw(
 	box[1], box[2], box[3], box[4] = left, bottom, right, top
 	levels:within(left - beside, bottom - beside, right + beside, top + beside)
 	levels:clear(base)
+	local drawn = self.drawn
+	self.grows = left - beside <= drawn[1]
+		and bottom - beside <= drawn[2]
+		and right + beside >= drawn[3]
+		and top + beside >= drawn[4]
+		and drawn[1] < drawn[3]
+		and right + beside - left + beside > drawn[3] - drawn[1]
 	self.moves = 0
 	self.owner, self.ownedCount = 0, 0
 	for _, pool in self.order do
@@ -4233,6 +4286,7 @@ function SpriteFrame.draw(
 	if self.waits > 0 then
 		settle(self)
 	end
+	drawn[1], drawn[2], drawn[3], drawn[4] = left - beside, bottom - beside, right + beside, top + beside
 
 	-- What the last frame showed and this one doesn't.
 	dropShots(self)
