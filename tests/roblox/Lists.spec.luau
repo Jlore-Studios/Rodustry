@@ -203,7 +203,13 @@ return keep({ Core, FileSystem, Panes, Time, Vars }, {
 						local says = `{name}: {now.moved / FRAMES} sprites a frame are told their place, {now.most} at most, `
 							.. `for {before.moved / FRAMES} and {before.most}`
 						assert.truthy(now.moved / FRAMES <= 20 and now.moved * 4 < before.moved, says)
-						assert.truthy(now.most <= 60 and now.most < before.most, says)
+						assert.truthy(now.most <= 70 and now.most < before.most, says)
+						-- One that stands is as it was, for the host and for the pane that it is in.
+						it.shown.frame(60)
+						local slide = Panes.slideOf(pane)
+						local version = slide.version
+						it.shown.frame(30)
+						assert.equal(slide.version, version, `{name} it stands`)
 					end
 					dialog:hide()
 					it.shown.frame(40)

@@ -304,6 +304,11 @@ function PaneList.slide(
 	return true
 end
 
+-- What moves so, if it was drawn: for the tests.
+function Panes.slideOf(owner: any): Slide.Slide?
+	return slides[owner]
+end
+
 function PaneList.draw(self: any, ...: any)
 	if clear(self.colorPacked) and blends(self) then
 		return

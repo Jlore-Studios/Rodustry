@@ -194,6 +194,8 @@ function Slide.draw(
 	end
 
 	local list = self.spare
+	-- What a record doesn't use is compared too.
+	buffer.fill(list.data, 0, 0, math.min(buffer.len(list.data), list.records * STRIDE))
 	Core.batch = list
 	list:begin()
 	list.restless = false
