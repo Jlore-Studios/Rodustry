@@ -83,6 +83,9 @@ WorldView.bursts = nil :: number?
 -- Whether a sprite takes a part that has its size already, before one that must be told a new one (SpriteFrame's ofSize): read in every
 -- frame. False as to compare.
 WorldView.SIZES = true
+-- Whether a sprite of a sheet takes a part that shows its cell already, and a sheet's pool has some more for that (SpriteFrame's ofCell): read in
+-- every frame. False as to compare.
+WorldView.CELLS = true
 
 -- Whether the sheets of the types that come are painted before they are seen (src/view/Coming), with WorldView.jumps: read in every frame.
 WorldView.EARLY = true
@@ -555,7 +558,7 @@ function WorldView.show(self: WorldView, list: any, width: number, margin: numbe
 	local left, bottom = seen.x - seen.width / 2, seen.y - seen.height / 2
 	local right, top = left + seen.width, bottom + seen.height
 	self.sprites.comes, self.sprites.bursts = self.making or WorldView.comes, WorldView.bursts
-	self.sprites.sized = WorldView.SIZES
+	self.sprites.sized, self.sprites.celled = WorldView.SIZES, WorldView.CELLS
 	if self.boards ~= nil then
 		self.boards.late = Load.level >= WorldView.BELTS
 	end
