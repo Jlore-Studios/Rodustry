@@ -1134,11 +1134,12 @@ Rodustry is free software under the GNU GPL, version 3, and so is what you make 
 Rodustry's own. A place sends its players a copy of the client, `src` and the images, so they have the license's rights to it. Nobody here
 is a lawyer, but this much the license plainly asks:
 
-- **They can read whose work it is, that there is no warranty, and the license itself.** The About screen has all three, and every
-  player gets to it ([How players come and go](#how-players-come-and-go)).
+- **They can read whose work it is, that there is no warranty, and the license itself.** The About screen has all three, and one
+  such place is enough. Every player gets to it ([How players come and go](#how-players-come-and-go)).
 - **They can get the source of exactly what you gave them.** If you use a release of this repository as it is, name that release in `source`.
   If you changed anything, publish yours under the same license, and name that.
-- **Say it on your place's page too**, in the description: what it is derived from, under which license, and where the source is.
+- **On your place's page a sentence is enough**: that it is built on Mindustry by Anuke, unofficially, under the GPL-3.0 and without
+  warranty, and that the credits and the source are in the game's menu. The license doesn't ask for more there.
 - **Roblox allows no address of another site**, in the place or on its page, nor other efforts to send players to one (its Community
   Standards, "Directing Users Off-Platform"). So name the project and the release instead of linking to them. The License screen
   leaves out the four addresses in the license's text, and says so.
@@ -1147,7 +1148,7 @@ is a lawyer, but this much the license plainly asks:
 - Sounds and music aren't in this repository. Of Mindustry's you may use 15 tracks, by Anuke under the GPL-3.0, and one sound, by Iwan
   Gabovitch, in the public domain. `data/sounds/terms.json` names them and says of each other file why not (`LICENSES.md`). Don't upload
   the others: some are another's to sell, and of most nobody has said whose they are. With `tools/sounds`' pack the About screen says whose
-  its music and sounds are. Name them on your place's page too.
+  its music and sounds are.
 
 What only your server runs is not given to anyone. Whether your own scripts there are still one work with Rodustry's is a question of how
 close they are to it: [By messages](#by-messages) is about that.

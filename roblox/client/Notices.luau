@@ -275,15 +275,14 @@ function Notices.scripts(): any
 	return Scripts
 end
 
--- Whose work this is, under which license, and where its source is: the license asks that who plays can learn it. Roblox allows a
--- game no links, so the places are named. It says what the game comes from, and not that it is that game: the name is Anuken's.
-local ABOUT = "Rodustry, by Jlore Studios.\n\n"
-	.. "It is built on Mindustry, by Anuke and contributors (on GitHub: Anuken/Mindustry): an unofficial port of Mindustry to Roblox. "
-	.. "They aren't affiliated with Rodustry and don't endorse it.\n\n"
+-- Whose work this is, that it has no warranty, its license, and where its source is: the license asks that who plays can learn
+-- them, and this is the one screen that says so. Roblox allows a game no links, so the source is named. It says what the game
+-- comes from, and not that it is that game: the name is Anuken's.
+local ABOUT = "Rodustry, by Jlore Studios. An unofficial port of Mindustry by Anuke and contributors, who aren't affiliated with it "
+	.. "and don't endorse it.\n\n"
 	.. "Copyright (C) Anuke and contributors\nCopyright (C) 2026 Jlore Studios\n\n"
-	.. "Rodustry has Mindustry's code, translated to Luau and changed, and its art, maps and texts, and parts of Arc (Anuken/Arc), "
-	.. "which are under the Apache License 2.0. It is free software under the GNU General Public License, version 3, and comes "
-	.. "with no warranty. You may copy, change and share it under that license.\n\nIts complete source code: "
+	.. "It uses Mindustry's code, changed, and its art, and parts of Arc (Apache License 2.0). It is free software under the GNU "
+	.. "General Public License, version 3, with no warranty: you may copy, change and share it.\n\nSource code: "
 -- Whose the sounds and the music are (SoundPack.credits), or nil if the place has none.
 Notices.heard = nil :: string?
 Notices.SOURCE = "on GitHub, Jlore-Studios/Rodustry"
@@ -322,12 +321,13 @@ function Notices.license()
 	dialog:show()
 end
 
--- Upstream's dialog has links, which Launcher takes away. source: where the source of this place is (Said), SOURCE if nil.
+-- In place of what upstream's dialog has: links, and a page with an address to write to. source: where the source of this place
+-- is (Said), SOURCE if nil.
 function Notices.about(dialog: any, source: string?)
-	local setup = dialog.setup
 	function dialog.setup(self: any)
-		setup(self)
 		self.cont:clear()
+		self.buttons:clear()
+		self:addCloseButton()
 		self.cont
 			:add(`{ABOUT}{source or Notices.SOURCE}.` .. (if Notices.heard ~= nil then `\n\n{Notices.heard}` else ""))
 			:width(math.min(600, Core.graphics:getWidth() / Scl.scl() - 40))

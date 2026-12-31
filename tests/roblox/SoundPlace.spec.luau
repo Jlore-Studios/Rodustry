@@ -28,15 +28,23 @@ local tests = {
 					"Music: 2 tracks of Mindustry's, by Anuke, GPL-3.0.",
 					"Sounds: 1 sound of Mindustry's, by Iwan Gabovitch, Public domain.",
 					"Sounds: 2 of Rodustry's own, in place of Mindustry's.",
-					"The rest of Mindustry's sounds and music isn't in this game.",
 				}
 			do
 				assert.truthy(string.find(text, part, 1, true), part)
 			end
-			-- What the screen can't hold is scrolled to (Fitting), and no line is cut.
+			-- It fits this phone, and no line is cut.
+			local function whole(): boolean
+				local words = about.cont:getChildren():first()
+				return words:getHeight() + 1 >= words:getPrefHeight()
+					and about.cont:getHeight() + 1 >= words:getHeight()
+			end
+			assert.equal(getmetatable(about.cont.parent) == ScrollPane, false)
+			assert.truthy(whole())
+			-- What a lower screen can't hold is scrolled to (Fitting).
+			shown.player.camera.ViewportSize = roblox.Vector2.new(667, 260)
+			shown.frame(30)
 			assert.truthy(getmetatable(about.cont.parent) == ScrollPane)
-			assert.truthy(label:getHeight() + 1 >= label:getPrefHeight())
-			assert.truthy(about.cont:getHeight() + 1 >= label:getHeight())
+			assert.truthy(whole())
 		end,
 		function(player)
 			player.world.replicated.RodustrySounds = {

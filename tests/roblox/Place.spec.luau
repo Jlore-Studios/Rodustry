@@ -300,16 +300,22 @@ for _, mobile in { false, true } do
 			for _, part in
 				{
 					"unofficial port of Mindustry",
-					"Anuken/Mindustry",
 					"aren't affiliated with Rodustry",
 					"Copyright (C) Anuke and contributors",
 					"Copyright (C) 2026 Jlore Studios",
 					"GNU General Public License, version 3",
-					"no warranty",
-					"Its complete source code: on GitHub, Somebody/TheirPlace, release 5.",
+					"with no warranty",
+					"you may copy, change and share it",
+					"Apache License 2.0",
+					"Source code: on GitHub, Somebody/TheirPlace, release 5.",
 				}
 			do
 				assert.truthy(string.find(text, part, 1, true), part)
+			end
+			-- One page: no other with credits, and no address.
+			assert.equal(buttons(about.buttons), { "@back", "License" })
+			for _, pattern in { "://", "www%.", "@%w" } do
+				assert.equal(string.find(text, pattern), nil, pattern)
 			end
 			-- All of the license, down to its end.
 			press(about.buttons, "License")
