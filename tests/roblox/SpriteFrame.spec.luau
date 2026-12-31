@@ -1781,6 +1781,56 @@ return {
 		cleanup()
 	end,
 
+	["beyond some number of units half of them glide in each frame, by turns, and all else and the player's own unit in every one"] = function()
+		local list, sprites, backend = setup()
+		local units: { any } = {}
+		for i = 1, 20 do
+			units[i] = { id = i, x = i * 20, y = 0, mounts = {} }
+		end
+		local own, bullet = units[7], { id = 100, x = 0, y = 90 }
+		local function draw()
+			for _, thing in { table.unpack(units), bullet } :: any do
+				list:own(thing)
+				Fill.rect(thing.x, thing.y, 8, 6)
+			end
+			for i = 2, 20 do
+				list:own(units[i])
+				Fill.rect(units[i].x, units[i].y, 8, 6)
+			end
+			list:own(bullet)
+			Fill.rect(bullet.x, bullet.y, 8, 6)
+			list:own(nil)
+		end
+		frame(list, sprites, draw)
+		local function go(): number
+			for _, unit in units do
+				unit.x += 1
+			end
+			bullet.x += 4
+			local calls = backend.calls.moved
+			sprites:glide(nil, nil, own)
+			return backend.calls.moved - calls
+		end
+		sprites.turns = 1
+		local all = sprites.ownedCount
+		assert.equal(go(), all)
+		sprites.turns = 2
+		for n = 1, 6 do
+			local moved = go()
+			assert.truthy(moved <= all * 0.65 and moved >= all * 0.45, `frame {n}: {moved} of {all}`)
+			for i = 1, sprites.ownedCount do
+				local thing, sprite = sprites.entities[sprites.ownedBy[i]], sprites.ownedSlots[i].sprite
+				local late = thing.x - sprite.x
+				if thing == own or thing == bullet then
+					assert.equal(late, 0)
+				else
+					assert.truthy(late == 0 or late == 1, `{late} late`)
+				end
+			end
+		end
+		cleanup()
+	end,
+
 	["what lies a little outside the view is shown if it is asked for"] = function()
 		local list, sprites, backend = setup()
 		local function draw()

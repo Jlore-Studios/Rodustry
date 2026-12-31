@@ -63,9 +63,10 @@ return keep({ Core, Vars, FileSystem }, {
 			end
 			due()
 			local beats, tick = 0, it.server:status().tick
-			-- It is written in some ticks, too, and what of that can't be cut has ticks of its own: the rules, and all that is written in the end.
+			-- It is written in some ticks, too. Of the rules each team's are written before the save, and the save itself has a tick of its own. The rules
+			-- as they are then are written in that one, or they would be older than the rest.
 			local captures, rules = SaveIO.capture, JsonIO.write
-			local captured, ruled = {} :: { number }, {} :: { number }
+			local captured, ruled, parted = {} :: { number }, {} :: { number }, {} :: { number }
 			SaveIO.capture = function(options: any)
 				assert.truthy(options.ahead ~= nil, "written ahead")
 				table.insert(captured, beats)
@@ -74,6 +75,8 @@ return keep({ Core, Vars, FileSystem }, {
 			JsonIO.write = function(value: any, ...: any)
 				if value == Vars.state.rules then
 					table.insert(ruled, beats)
+				elseif table.find(Vars.state.rules.teams.values, value) ~= nil then
+					table.insert(parted, beats)
 				end
 				return rules(value, ...)
 			end
@@ -84,8 +87,10 @@ return keep({ Core, Vars, FileSystem }, {
 			end
 			SaveIO.capture, JsonIO.write = captures, rules
 			assert.truthy(#ruled == 1 and #captured == 1)
-			assert.truthy(ruled[1] > 5, `{ruled[1]}`)
-			assert.equal(captured[1], ruled[1] + 1)
+			assert.truthy(captured[1] > 5, `{captured[1]}`)
+			assert.equal(ruled[1], captured[1])
+			assert.truthy(#parted > 200, `{#parted}`)
+			assert.truthy(parted[#parted] < captured[1], `{parted[#parted]}`)
 			assert.truthy(beats > 5, `{beats}`)
 			assert.truthy(it.server:status().tick >= tick + beats, `{tick}`)
 			assert.equal(kept(it).state.number, 2)

@@ -338,16 +338,18 @@ map's name) is UTF-8 and has 10,000 bytes at most. A `player` is a `Player`. Any
 
 | Function | What it does |
 |---|---|
-| `server:status()` | The [world's `status()`](#a-world), and `number` (the round's, which `round.number` is too in Hex PvP and Tower Defense), `map` (its map's name) and `left`, the ticks until the next round once this one is over. Nil after `stop`, and once no world can be made any more (`failed`). |
+| `server:status()` | The [world's `status()`](#a-world), and `number` (the round's, which `round.number` is too in Hex PvP and Tower Defense), `map` (its map's name), `left`, the ticks until the next round once this one is over, and `length`, how many ticks each update of the world has now: 1 while the server keeps up, and 2 or 3 while it doesn't ([Steps](#steps)). Nil after `stop`, and once no world can be made any more (`failed`). |
 | `server:players()` | Those in the world, as the world's `players()` has them ([Players](#players)), each with `player`, the Roblox `Player`. After them come those who only watch, with `watcher = true` ([Who watches](#who-watches)). |
 | `server:save()` | The game as it is now, a buffer. Nil after `stop`, when a world has failed, and as long as one is being made. It doesn't wait for that, so whatever it returns is whole and may take the place of the save you have. Always nil in `"hexPvp"` and `"towerDefense"`: no save holds their rounds, and the next server begins with a new one. |
+| `server:writeSave()` | What `save()` gives, for a script that can wait: the world is written beside the game, some ms after each update, and this yields until it is there, some ticks or seconds. [Which of the two](#saving-without-a-jerk). |
 | `server:campaignStatus()` | How the campaign stands, as the world's `campaign()` has it ([The campaign](#the-campaign)). Nil if none is played. |
 | `server:saveCampaign()` | The whole campaign as it is now, a buffer, or nil if there is none to give. It is for who keeps the campaign without a `store` ([A campaign's server](#a-campaigns-server)). |
+| `server:writeCampaign()` | What `saveCampaign()` gives, for a script that can wait, as `writeSave()` does. [Which of the two](#saving-without-a-jerk). |
 | `server:setAppearance(target, look)` | As the world's ([Appearance](#appearance)), and `{ player = player }` takes a `Player` or a user id, as a number or a text. They keep it from world to world until they leave the place. Before they have entered, give the `Player`: an id is only known from then on. |
 | `server:setStats(player, stats)` | Gives this `Player` up to four short values with names, `{ { name = "Wins", value = 12 } }`, in place of those they had ([The list of players](#the-list-of-players)). Returns `true`, or `false` if they have left the place. |
 | `server:letOut(player, reason)` | Out of the world, with a text that their game shows them. They are still in the place and may enter again, if `mayEnter` lets them. Returns whether they were in. |
 | `server:watch(player, how)` | Has one who is in the world only watch from now on, and `false` has them play again ([Who watches](#who-watches)). Returns `true`, or `false` and why. |
-| `server:look(player, view)` | Has this `Player` see another view of a backdrop ([A world behind a menu](#a-world-behind-a-menu)). Returns `true`, or `false` if they have left the place. |
+| `server:look(player, view, seen?)` | Has this `Player` see another view of a backdrop, and says how much of it your menu leaves to be seen ([A world behind a menu](#a-world-behind-a-menu)). Returns `true`, or `false` if they have left the place. |
 | `server:say(player, text)` | Shows this `Player` a text over their game, which stays until they press OK, also into the next round. They stay in the world and play on. Who isn't in the world sees it once they are, while a round changes too ([What a player is told](#what-a-player-is-told)). Returns `true`, or `false` if they have left the place. |
 | `server:tell(player, text)` | Shows this `Player` a line at the top of their screen that goes away by itself after some seconds ([What a player is told](#what-a-player-is-told)). Returns the same. |
 | `server:nextRound(options?, name?)` | Ends the round now. The next is what `rounds` says, or, with `options`, the world that they say: they are what `rounds` returns, and `name` is the map's. Those who are in come along. Returns `true`, or `false` and why, also if it is `rounds` that failed: then the last world is played again. While `rounds` has no answer it is `true`. It yields until the world is there, for seconds. If a world is being made already, it waits for that one first and then ends it: of two calls at once each gets its round, one after the other. |
@@ -490,6 +492,9 @@ Your place can have a menu of its own, a lobby say, with a battle that goes on b
 local server = Server.start({ backdrop = true })
 -- When a player's menu has opened, and as they point at something in it:
 server:look(player, "hex")
+-- And as a page of the menu covers it, and lets it through again:
+server:look(player, "hex", "none")
+server:look(player, "hex", "all")
 ```
 
 and in your project the client's script gets an attribute, the color that the players see as long as there is no battle to be seen:
@@ -509,9 +514,31 @@ and in your project the client's script gets an attribute, the color that the pl
   of a player's settings, and leaves Roblox's own windows, the chat and the touch controls
   as your place has them. It loads nothing before the player's first `look`, for that takes a client some seconds. If the game
   fails, the color stays, and nobody is taken out of the place.
+- **The server's start takes some two seconds of work.** Everything else that runs on your server, your lobby's scripts above all, waits as long as a piece
+  of it takes, so it is done in pieces of some 15 ms, one in each of a hundred or so frames. Loading the game's modules is a part of it. With [messages](#by-messages) and the attribute `RodustryLater`
+  that goes piece by piece too, by itself. If you require the server, have its modules loaded so before, as `require` alone loads all of them within one frame:
+
+  ```lua
+  local folder = ServerScriptService:WaitForChild("RodustryServer")
+  require(folder.Ahead).load() -- Yields until they are there.
+  local Server = require(folder)
+  ```
 - **`server:look(player, view)`** has a player see another view: one of `world:views()` by its name, or any place of the world as `"x,y,width,height"`, in tiles, whose
   middle is `x`, `y`. The camera is as near as it can be with all of that on the screen. The color comes over what they saw, and goes once the next is there. It
   returns whether there is such a view, and that the player is still in the place. They needn't be in the world yet.
+- **`server:look(player, view, seen)`** says how much of it your menu leaves to be seen, too. The less that is, the more of the player's frame is yours:
+
+  | `seen` | For | What their client does |
+  |---|---|---|
+  | `"all"`, or nothing | An open menu | The battle moves in every frame |
+  | `"dimmed"` | A page that lets a part of the light through | It draws the battle four times a second, and it stands still between those |
+  | `"none"` | A page that covers the whole screen | It draws nothing, works nothing out, and has nothing of the battle on the screen. The music goes on |
+
+  Say it with every `look`: one without it means `"all"`. Under `"none"` the screen has the color of `RodustryBackdrop`, and the battle that they saw last is back, all of it, in the frame in which the client
+  hears that it is seen again. A view that is new to them is made ready first, behind your page. On the server a battle that is covered for all who look at it rests, and goes
+  on from there.
+- The word from your server takes a moment. So say `"all"` as a page begins to go, not once it is gone, or have your own LocalScript say so at once, before the server does the same:
+  `Players.LocalPlayer:SetAttribute("RodustrySeen", "all")`.
 - All that this client draws has a `DisplayOrder` below 0, so your menu's ScreenGuis lie over it. Have what fills their screen a little
   transparent.
 - Tell your players whose work they see there, and under which license ([Whose work it is](#whose-work-it-is)): this client has no About screen.
@@ -986,8 +1013,8 @@ local server = Server.start({
   moment that the old world is gone, with its `planets` and `seed`: in `saveCampaign()`, after a fault of the game, and in the
   store from its next save on. So a server can start with an empty campaign and get its host's as they come. If the given one can't be
   made, `nextRound` returns `false`, and the server plays its last world, and its own campaign, as before.
-- **If you keep the campaign yourself**, without `store`, call `saveCampaign()` every few minutes, as the owner leaves, and as the
-  server closes, and keep what isn't nil: it is what `state` takes.
+- **If you keep the campaign yourself**, without `store`, call `writeCampaign()` every few minutes, and `saveCampaign()` as the owner leaves and as the
+  server closes, and keep what isn't nil: it is what `state` takes. [Why both](#saving-without-a-jerk). Of `saveCampaign()`:
   - While a world is being made, as in a launch, it gives at once the last whole campaign that the server has kept, up to two minutes
     old, or nil if there is none: the one from before the launch.
   - It is never another campaign than the one given last. Until the server has saved that for the first time, up to two minutes after
@@ -1011,6 +1038,36 @@ What players write goes through the text filter as everywhere: the name that an 
 that a launch brings. One that isn't taken is left out, and the launch goes.
 
 The demo place is such a server if the attributes of its `ServerStorage` say so: `roblox/demo/server.server.luau` has them.
+
+### Saving without a jerk
+
+`save()` and `saveCampaign()` answer at once, and the game stands still for as long as that takes: in a large base much of a second, which everyone sees. `writeSave()` and
+`writeCampaign()` give the same, but yield, and most of the work is done in some ms after each update. The world itself is still written in one go, in one tick: that is less than half as long as
+the whole was, and shorter the more of a base is walls.
+
+| | `save()`, `saveCampaign()` | `writeSave()`, `writeCampaign()` |
+|---|---|---|
+| When | As the server closes, as an owner leaves, before `nextRound` | Every few minutes, while the game goes on |
+| Waits | No. Only `saveCampaign()` may, as Roblox closes the server ([above](#a-campaigns-server)) | Until it is written: a second or a few, longer if the server can't keep up |
+| Which tick | The one of the call | One after the call, all of it. The rest of the wait is to make it small |
+| Nil | If there is nothing to give | Then, too, and if the world ends or becomes another meanwhile: a new round, a launch to another sector, a fault, `stop` |
+| Can't be written | An error | An error. The next one is written in one go |
+
+- Nil from the second pair is no fault: keep the save that you have, and ask again.
+- Whoever asks while one is being written gets that one, unless its tick is already past: then the next one, so what you get is never older than your call. With a `store` it is shared with the
+  server's own saves, and `writeCampaign()` doesn't put them off.
+- Don't wait for these in `BindToClose`. Roblox gives a server 30 seconds, and the updates that they are written after may have ended.
+
+```lua
+task.spawn(function()
+	while task.wait(180) do
+		local ok, state = pcall(server.writeCampaign, server)
+		if ok and state ~= nil then
+			keep(state) -- yours: a data store, say
+		end
+	end
+end)
+```
 
 ### By messages
 
@@ -1064,7 +1121,7 @@ ask("start", {
 ```
 
 - **`Ask:Invoke(what, ...)`** returns `true` and the answer, or `false` and why. `what` is `"start"`, or one of the functions that `start`
-  returns ([The server](#the-server)): `"status"`, `"players"`, `"save"`, `"campaignStatus"`, `"saveCampaign"`, `"nextRound"`, `"letOut"`,
+  returns ([The server](#the-server)): `"status"`, `"players"`, `"save"`, `"campaignStatus"`, `"saveCampaign"`, `"writeSave"`, `"writeCampaign"`, `"nextRound"`, `"letOut"`,
   `"watch"`, `"look"`, `"say"`, `"tell"`, `"setAppearance"`, `"setStats"` and `"stop"`. They take, return and wait for what those do. What doesn't wait there answers at once here too.
 - **`"start"`** takes the same options, but for the functions among them. In their place: `playlist`, what `Server.playlist` takes; `admins`,
   user ids as `"12, 34"`; `store`, `true` or a data store's name, and left out for none; a campaign's `store`, the id that `Server.campaignStore` takes; `leaves`,
@@ -1118,7 +1175,7 @@ close they are to it: [By messages](#by-messages) is about that.
 ### Which names are yours to use
 
 - `Server`, what `require(RodustryServer)` returns: `start`, `playlist`, `dataStore`, `campaignStore`, `packsIn`, `admins`, and `MENU` and `PAUSED`, the lists of the
-  menus' entries. Of what `start` returns, the fourteen functions of [The server](#the-server).
+  menus' entries, and `Ahead.load` of its child `Ahead` ([A world behind a menu](#a-world-behind-a-menu)). Of what `start` returns, the fourteen functions of [The server](#the-server).
 - `ReplicatedStorage.Rodustry.api`, on the server: this module ([The module](#the-module)), for `readPack`, `readMap` and the like. The
   server's world is its one world, and is `Server`'s to change: `createWorld` of your own would fail while it is there.
 
@@ -1223,6 +1280,7 @@ It is a frozen handle that holds nothing. What its methods return is frozen too,
 | `packs()` | The content packs in it ([Packs](#packs)). |
 | `hash()` | A string that stands for the whole state. Worlds with the same one are the same game, and stay so if stepped alike. |
 | `save()` | The game now, as a buffer of a file that `loadWorld` and Mindustry read ([Maps and saves](#maps-and-saves)). |
+| `capture(ahead?)` | What `save()` gives, as `captureCampaign` has it of a campaign: a function that gives the file, to the byte `save()`'s of the tick in which `capture` returned. |
 | `idle(milliseconds)` | For a world that stands still because nobody plays, while someone watches ([Watching](#watching)): sends those who are in what is due after so long. The game doesn't go on, and is paused to them. |
 | `isClosed()`, `close()` | Ends the world. Every other method errors from then on. |
 
@@ -1258,6 +1316,10 @@ than one of a tick, so it is how a server that is too slow keeps up:
 local due = math.min(ticksDue, 4)
 world:step(due, due)
 ```
+
+`Server.start` does more. If the server can't keep up for a second, each update has 2 ticks, or 3 if that isn't enough, and they come evenly:
+30 or 20 a second, with as many ticks a second as ever. Once shorter ones would fit again for some seconds, it goes back. It goes by what the
+updates took, so a server that keeps up always has updates of one tick. `server:status().length` says how long they are now.
 
 - Everything the API tells counts ticks, however long the updates are: `tick`, `waveCountdown`, a round's `elapsed` and `left`.
   What comes within an update has the tick it ends on, so a wave can come up to 3 ticks late.
@@ -1811,9 +1873,7 @@ its last save.
 
 Writing the world down takes 0.3 seconds for a base of 15,000 buildings, which every player sees as a jerk. `captureCampaign(true)` is for a
 coroutine of that kind, too: it writes most of it ahead, calls what `setRest` was given on the way, and you may step the world whenever that yields.
-It returns some ticks later, and what its function gives is the campaign as it is then. Two things are older. What buildings hold is as old as it was
-written, a second or two with 15,000 of them, and so is their health: the items on belts and in crafters, ammo, liquids, power, a player's processors. But not what
-cores, storages, launch pads, a map's processors and whatever makes or takes in units or buildings hold, nor what a unit took from or brought to a building meanwhile. So
-an item that a belt brought to the core in that time can be in both, and one that an unloader took out of a storage in neither. The rules' objectives and
-weather are a tick old. Don't close the world meanwhile, or drop the coroutine then. Two steps in it can't be cut, and take 10 to 20 ms for such a base: before
-each, `setRest`'s function is called with `true`, so that you can yield at once and give it a tick of its own.
+It returns some ticks later, and what its function gives is the campaign as it is in that tick, all of it: the same to the byte as `saveCampaign()` gives
+then. Don't close the world meanwhile, or drop the coroutine then. Its last step can't be cut, because the game must stand still for it. Walls, nodes and whatever else
+only stands there are taken over from before in it, but what moves is written in it: belts, crafters, turrets. So it is short for a base that is mostly
+walls, and longer the more there is at work. Before it `setRest`'s function is called with `true`, so that you can yield at once and give it a tick of its own.

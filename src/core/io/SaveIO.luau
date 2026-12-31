@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/io/SaveIO.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: overloads by a file or a stream are one function; exceptions are Throwables.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: overloads by a file or a stream are one function; exceptions are Throwables; capture is the port's own.
 
 -- Reads and writes save files: the header, the version, and what that version does with the rest.
 --
@@ -23,6 +23,7 @@ local Log = require("../arc/util/Log")
 local SaveOptions = require("./SaveOptions")
 local SaveReadState = require("./SaveReadState")
 local Seq = require("../arc/struct/Seq")
+local Threads = require("../arc/util/Threads")
 local Throwable = require("../java/Throwable")
 local Vars = require("../Vars")
 
@@ -127,7 +128,10 @@ local capturedSize, ROOM = 32, 65536
 function SaveIO.capture(options: SaveOptions.SaveOptions?): buffer
 	-- as long as the last, or its buffer would be made anew and copied as it grows
 	local bytes = ByteArrayOutputStream.new(capturedSize)
-	SaveIO.write(bytes, options)
+	-- A processor's program is deflated on the way, which rests where a host may go on with the game: what comes after it would be of another tick.
+	Threads.restingBy(nil, function()
+		SaveIO.write(bytes, options)
+	end)
 	capturedSize = bytes:size() + ROOM
 	return bytes:toByteArray()
 end

@@ -7,6 +7,10 @@ local Views = {}
 
 -- The attribute of a player that says where their client is to look, by a view's name or as a place of its own.
 Views.LOOK = "RodustryLook"
+-- And the one that says how much of it is seen: "all", which is what none means too, "dimmed", as behind a page that lets a part of it through, or
+-- "none", as behind one that covers it.
+Views.SEEN = "RodustrySeen"
+Views.HOW = { "all", "dimmed", "none" }
 
 export type View = { name: string, x: number, y: number, width: number, height: number }
 

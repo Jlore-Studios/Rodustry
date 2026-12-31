@@ -39,7 +39,36 @@ Where a tick goes: in 100 of it, the five largest parts, by the sampler (`sh ben
 
 The longest ticks of `hex` (`lune run bench/longest hex`): every 20th, in which all turrets look for a target at once, since the bench places them in one tick; ticks in which many lancers' lasers begin; and the first.
 
+Those of `serpulo`: the first, in which 2,400 items go onto belts, and those in which many units ask for a way at once (`ControlPathfinder.clusterAstar`, some 15 to 20 ms). How much of a search
+an update does is counted in steps, so that a world is the same on every machine. Fewer in one would change every world.
+
+A large base, sector 27 of `tools/bases`, 14,833 buildings with an update, after 200 ticks, is some 30 to 44 ms a tick. In 100 of it: the updates that buildings have of their own 24, the loop over them 13, `LiquidFlow.pour` 12, power 7,
+unloaders 6, units 5. The loop looks at all of them, 11,400 of which rest, and visits 3,465. A shorter way through it for the 2,227 that only pour liquid was 1 in 100, which is less than two runs differ, so it isn't in.
+
 ## Done
+
+### A world behind a menu begins in pieces (`lane/fast-tick-04-lobby`)
+
+A lobby's scripts answer players while the game's server starts beside them, at the first look of the first player.
+
+- **The modules one after another** (`roblox/server/Ahead`, `Modules`), as the client has it: `Ahead.load()` before the server is required. By messages it does so by itself, for a `backdrop`. The code is
+  the client's, now in `roblox/shared/Ahead`. `lune run tools/arrive/modules server` writes the list.
+- **A rest every 15 ms** (`Pauses.BESIDE`) while a backdrop is made, where any other world has 100 ms (`Pauses.SECONDS`), and before what is long once a quarter of that is over (`Threads.rest(true)`).
+- **More places to rest** in `Show`: before each block that it puts there, and between the parts of its start.
+
+`lune run tools/arrive/lobby`, interpreted, five runs each, in turns, ms. A piece is what runs between two of Roblox's frames:
+
+| | pieces | the longest, middle (least to most) | the second longest | all of it |
+|---|---|---|---|---|
+| before | 10 to 12 | 255 (241 to 390) | 236 (191 to 250) | 1,318 (1,293 to 1,643) |
+| after | 87 to 93 | 43 (42 to 68) | 28 (27 to 35) | 1,419 (1,408 to 1,550) |
+
+The longest that is left is the blocks' data, which is one module: with `lane/fast-start-02-change`, which splits it, the longest was 22 ms. Every rest gives Roblox a frame, so with 90 of them the start takes some 1.5 s of frames besides.
+
+### The teams' statistics (`lane/fast-tick-05-teams`)
+
+`Teams.updateTeamStats` made the data of all 256 teams and went over them two or three times in each tick. Now it goes over those that anybody ever asked for: of 256, 2 in `tower40` and `fight`, 3 in `factory`, 19 in `hex`. The block indexer made the others' as a world
+loads, and no longer does. Interpreted, by `bench/pair`, three pairs each: `tower40` and `factory` take 6 to 9 in 100 less. One pair each: `fight` 4, `hex` 2. Sector 27 is the same within what two runs differ.
 
 ### Only the battles of the show that somebody looks at go on (`lane/fast-tick-01-show`)
 
@@ -70,33 +99,42 @@ What it costs in looks: a screen that is much higher than it is wide sees some o
 
 ## A save beside the game (`lane/fast-tick-02-save`)
 
-A server saves its campaign every two minutes. Making the save small already went on beside the game, but the world was written in one tick, and in a base of
-15,000 buildings (sector 27 of `tools/bases` after a minute) everyone saw that.
+A server saves its campaign every two minutes. Making the save small already went on beside the game, but the world was written in one tick, and in a large base
+everyone saw that.
 
-Now most of it is written ahead, for some ms after each tick (`src/core/io/SaveAhead.luau`), and the rest in one go. Measured here, interpreted, five saves
-of each, the middle one and the range:
+**A save is of one tick, all of it**: the one in which its writing ends. To the byte it is what `saveCampaign()` gives in that tick. The first version of this
+lane wasn't, and was never in a release. It had 17.5 ms in the longest piece because it left out two things:
 
-| | before | after |
+- What belts, crafters and turrets hold was a second or so older than the rest, by design. An item on its way into the core could be saved twice, and one that an
+  unloader took out of it not at all.
+- What was written in the end could rest on the way, as a processor's program or another sector's file was made small in it. The server went on with the game there,
+  and what came after was of a later tick than what came before. Nobody had seen this one.
+
+Now, in the ticks before (`src/core/io/SaveAhead.luau`, `MapBytes`), only this is written ahead: the ground, what merely stands on it (walls, nodes, batteries: no items, no liquids,
+nothing of their own to say), and the rules of each team and each group of the waves. In the end each of these is held to what it is by then, field by field, and is written again if it is another.
+Nobody has to tell of a change, so none can be forgotten. All else is written in the end, and nothing rests there.
+
+The longest piece, interpreted, on a PC with other work on it, so also in units of a fixed piece of work (`bench/pulse`) that was timed beside each. Two rounds of five saves, the middle one of
+each, least to most in the second:
+
+| | before (main) | after |
 |:--|--:|--:|
-| Ticks that it takes part in | 1 | 76 (67 to 113) |
-| Its longest piece, ms | 274 (260 to 292) | 17.5 (17.5 to 25) |
-| Buildings written in the longest piece | 14,833 | 539 |
+| Sector 27 of `tools/bases`, 14,833 buildings at work and as many walls, ms | 1,389 and 831 | 405 and 376 |
+| the same, units | 153 and 161 (137 to 199) | 77 and 65 (56 to 69) |
+| `works`, 6,000 belts, ms | 271 and 266 | 106 and 115 |
+| the same, units | 45 and 45 (42 to 47) | 18 and 20 (14 to 26) |
 
-- What plain buildings hold is a second or so older than the rest. What the rest of a save speaks of, too, is written in the end, or a crash and a load could
-  double it: cores, storages, pads, whatever makes or holds units and buildings, and a map's own processors.
-- Also written again are those that were placed, configured, turned, turned off, linked or taken meanwhile. `Idle.changed` hears of them.
-- `saveCampaign()`, `captureCampaign()` without `true` and a server's last save are written in one go, as they were.
-- What was looked for afterwards, by a server, its store and the next server (`roblox/ServerCampaignSafe`, `Closed`, `Cut`): what v0.1.8 kept, whatever the game
-  does meanwhile, a close, a crash, an owner who leaves, a launch, a lost or captured sector, two saves at once and an error. It found three things, now fixed. What a
-  unit took out of a crafter or brought to a turret meanwhile was saved twice or not at all (`Idle.handed`). A server so slow that the next save was due before one was
-  through never finished any: now they come one after the other, and the campaign is held meanwhile. And after an error the next save waits as briefly as the failed one did, and is written in one go.
-- How much older what belts hold is, in sector 27 with its 14,833 buildings: 25 to 36 ticks where a server has time left in each, and 103 to 107 where it has none
-  (three saves of each, interpreted). An unloader moves 11 items a second, so 20 of them that begin just then have put 130 on belts that the save doesn't know, or 390.
-  Once the belts give away as much as they get, it is next to nothing.
+- Most of that is from writing buildings in fewer steps (`BuildingComp.writeAllTo`, `BeltFlow`, the buffers of bridges and junctions), the names and the rules, and that helps each save. `core/io/SaveMoment` and `api/Joining` hold
+  them to upstream's way of writing, to the byte.
+- To write ahead takes a tenth to a fifth off the last piece in sector 27, and nothing where all is belts. Of its buildings and tiles some 17,000 are written in the end, and 26,000 walls and nodes aren't.
+- So a large base still stands still once in two minutes, for less than half as long as before. More would need each building to say when it changes, for all that a save has of it.
+- `core/io/SaveMoment` plays a base at work, with fights, units that build and carry, and trade, and compares a save written in pieces with one written in one go in the same tick, to the byte.
+  `api/CampaignMoment` does so for a whole campaign, `roblox/ServerCampaignSafe`, `Closed` and `Cut` for a server, its store and the next server: a close, a crash, an owner who leaves, a launch, a lost or captured
+  sector, two saves at once, an error.
+- A server so slow that the next save was due before one was through never finished any. Now they come one after the other, and the campaign is held meanwhile. After an error the next save waits as briefly as the
+  failed one did, and is written in one go. What the host is told then names what went wrong, not only in which part of the save.
 - Found on the way: a processor's program was deflated for each save and each player who joins, 1.3 ms each. It is kept until it changes. `writeUTF` writes
   a text of plain ASCII in one step, which is every name in a save's or a world's head.
-
-What is left in the longest piece: 6 ms for the head (the sector's info, the tech tree), 8 for the map, of which most is copying 2.5 MB.
 
 ## Next
 

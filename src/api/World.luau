@@ -1361,14 +1361,15 @@ end
 -- The same as saveCampaign() gives in this tick, but only the writing of the world is done in it. The rest takes longer than that, reads nothing of the
 -- game, and is the function that this returns: call it once, whenever you like, and it gives the buffer. It calls what setRest was given where it can
 -- wait.
--- ahead: a large base takes a third of a second to write, all in one tick. With true most of that is done before, and this calls what setRest was given
--- on the way, which may yield, and then the world may be stepped: this returns some ticks later, and what the function gives is the campaign as it is then.
--- Only what buildings other than cores and storages hold, and their health, are a second or so older (SaveAhead). Errors if the world was closed.
+-- ahead: a large base takes a third of a second to write, all in one tick. With true as much of that as can be is done before, and this calls what setRest
+-- was given on the way, which may yield, and then the world may be stepped: this returns some ticks later, and what the function gives is to the byte
+-- what saveCampaign() gives in the tick in which it returns (SaveAhead). Errors if the world was closed.
 function World.captureCampaign(self: World, ahead: boolean?): () -> buffer
-	if open(self).campaign == nil then
+	local campaign = open(self).campaign
+	if campaign == nil then
 		fail("this world is no campaign")
 	end
-	local options = if ahead then SaveAhead.write() else nil
+	local options = if ahead then Campaign.ahead(campaign :: Campaign.Campaign) else nil
 	return Campaign.capture(open(self).campaign :: Campaign.Campaign, options)
 end
 
@@ -1445,7 +1446,7 @@ function World.save(self: World): buffer
 end
 
 -- save() in two halves, as captureCampaign() is saveCampaign(): the world is written now, or with `ahead` over some ticks, and the function that this
--- returns gives the file. It is the same to the byte as save() is in the tick in which this returns, but for what captureCampaign says is older.
+-- returns gives the file. It is the same to the byte as save() is in the tick in which this returns.
 function World.capture(self: World, ahead: boolean?): () -> buffer
 	open(self)
 	local options = if ahead then SaveAhead.write() else nil

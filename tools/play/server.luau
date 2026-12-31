@@ -89,6 +89,8 @@ end
 server.load("roblox/server/Files").read = read
 local owners = string.split(process.env.OWNERS or "", ",")
 local campaign = process.env.MODE == "campaign"
+-- A world behind a menu, whose rounds are the server's own.
+local shows = process.env.MODE == "show"
 -- One of the bench's worlds, by MODE.
 local scene: any = if process.env.MODE == "factory"
 	then require("../../bench/scenarios/factory") :: any
@@ -99,7 +101,8 @@ if process.env.SECTOR ~= nil then
 end
 local Server = server.load("roblox/server")
 local started = Server.start({
-	rounds = if campaign
+	backdrop = shows,
+	rounds = if campaign or shows
 		then nil
 		elseif scene ~= nil then function(): (any, string?)
 			return scene.draw(scene.seed), process.env.MODE
@@ -136,6 +139,13 @@ local environment = {
 	started = started,
 	game = game_,
 	scene = scene,
+	-- The place's word on where a player looks: Server.look.
+	look = function(name: string, view: string, seen: string?): boolean
+		return started:look(seats[name].player, view, seen)
+	end,
+	views = function(): string
+		return it.said.views
+	end,
 	kept = {},
 	keep = function(path: string)
 		fs.writeFile(path, buffer.tostring(started:saveCampaign()))

@@ -308,6 +308,32 @@ return keep({ Core, Vars, FileSystem }, {
 		end
 	end,
 
+	["who waits as the place closes still gets it, and the store has the last word"] = function()
+		for _, begins in { true, false } do
+			local one: any, taken: { Count }, data: any = nil, {}, nil
+			setup(function(it: any)
+				begun(it)
+				taken = watched(it, function()
+					-- Before the first piece of it is written, or in the middle.
+					one = ask(it)
+					if not begins then
+						goOn(it, { one }, 5)
+					end
+					assert.equal(one.done, false)
+					mark(it)
+					keptcampaigns.closes(it)
+					goOn(it, { one })
+				end)
+				data = table.clone(it.data)
+			end)()
+			local found = given(whole(one))
+			assert.equal(#taken, 2)
+			-- The one of the close is taken in one go, so it is there first.
+			same(found, taken[2], "who waited")
+			same(given(newest(data)), taken[1], "the store")
+		end
+	end,
+
 	["one asked for while a launch is under way is the campaign after it"] = function()
 		local state: any = nil
 		campaigns.slowly(function(it: any)
@@ -351,6 +377,28 @@ return keep({ Core, Vars, FileSystem }, {
 				local third = ask(it, what)
 				assert.truthy(goOn(it, { third }) >= 12, what)
 				whole(third)
+			end
+		end
+	),
+
+	["if Roblox stops the script that writes it, that is an error for who asked, and the next one is whole"] = setup(
+		function(it: any)
+			hosting(it)
+			for _, what in { "writeCampaign", "writeSave" } do
+				local one = ask(it, what)
+				goOn(it, { one }, 3)
+				assert.equal(one.done, false)
+				-- As after a script that went on for too long.
+				local writing: any = if what == "writeSave"
+					then it.server.writings.capture
+					else it.server.campaign.writing
+				coroutine.close(writing.thread)
+				assert.truthy(goOn(it, { one }, 5) <= 5, what)
+				assert.equal({ one.done, one.ok }, { true, false }, what)
+				assert.truthy(string.find(tostring(one.state), "stopped", 1, true), tostring(one.state))
+				local next_ = ask(it, what)
+				goOn(it, { next_ })
+				whole(next_)
 			end
 		end
 	),

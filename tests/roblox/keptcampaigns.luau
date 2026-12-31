@@ -327,7 +327,9 @@ end
 
 -- What the next server finds is what was there as the world was taken.
 function keptcampaigns.same(found: Count, live: Count, what: string)
-	for _, field in { "items", "blocks", "units", "configs", "researched", "sectors", "sector", "wave", "tick" } do
+	for _, field in
+		{ "items", "plain", "blocks", "units", "configs", "researched", "sectors", "sector", "wave", "tick" }
+	do
 		assert.equal((found :: any)[field], (live :: any)[field], `{what}: {field}`)
 	end
 end

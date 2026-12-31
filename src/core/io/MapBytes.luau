@@ -15,9 +15,10 @@
 -- What a building holds changes all the time, and so may a tile's own data. They aren't kept: a section has the tiles that have any, and where
 -- in its bytes what they hold now goes.
 --
--- A save that is written beside the game (SaveAhead) has what the buildings hold written ahead, too, some sections in each tick: a large base's takes a
--- tenth of a second. What write() then takes of it is as old as that. Written in the end, as they are then, are those that the rest of a
--- save speaks of, too (atLast), and those that changed otherwise than by what they hold.
+-- A save that is written beside the game (SaveAhead) has a part of that written ahead, some sections in each tick, and yet all of what write()
+-- gives then is as it is in that moment. The sections are made ahead, and so is what those buildings hold that only stand there, as walls and
+-- power nodes do, three of four in a large base (isPlain). Nobody has to say that one of these changed: write() looks at each again, at all that a save
+-- has of it, and what isn't as it was is written anew. That takes a tenth of writing it. All others are written in write() itself.
 local BuildingComp = require("../entities/comp/BuildingComp")
 local ByteArrayOutputStream = require("../java/ByteArrayOutputStream")
 local DataOutputStream = require("../java/DataOutputStream")
@@ -58,6 +59,8 @@ type Fields = {
 	holders: { { any } },
 	cuts: { { number } },
 	datas: { { [number]: boolean } | false },
+	-- For the specs: how many of the last write()'s buildings and tiles were written in it, and not taken over from what was written ahead.
+	wrote: number,
 }
 
 export type MapBytes = typeof(setmetatable({} :: Fields, MapBytes))
@@ -79,6 +82,7 @@ function MapBytes.new(tiles: any): MapBytes
 			holders = table.create(sections),
 			cuts = table.create(sections),
 			datas = table.create(sections, false) :: any,
+			wrote = 0,
 		} :: Fields,
 		MapBytes
 	)
@@ -201,39 +205,124 @@ local function blocksOf(self: MapBytes, section: number, from: number, till: num
 	return bytes, i
 end
 
--- By block, whether its buildings are always written in the end: the rest of a save has what they hold, or had it a moment ago, and it would be lost
--- or there twice. That is a core's and a storage's items, which the sector's info has and which research and builders are paid with, and whatever
--- takes in units and buildings, gives them out, or has one of its own. And what runs a map's program: a processor that is older than the units that it
--- just made would make them again.
-local last: { [any]: boolean } = setmetatable({}, { __mode = "k" }) :: any
-local function atLast(block: any): boolean
-	local is = last[block]
+-- By class, whether a save has nothing of its buildings but what every building has.
+local bare: { [any]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+local function isBare(class: any): boolean
+	local is = bare[class]
 	if is == nil then
-		is = block.privileged
-			or block.acceptsPayload
-			or block.outputsPayload
-			or block.acceptsUnitPayloads
-			or block.unitType ~= nil
-			or (require :: any)("../world/blocks/storage/StorageBlock").instanceOf(block)
-			or (require :: any)("../world/blocks/payloads/PayloadBlock").instanceOf(block)
-			or (require :: any)("../world/blocks/ConstructBlock").instanceOf(block)
-			or (require :: any)("../world/blocks/campaign/LaunchPad").instanceOf(block)
-			or (require :: any)("../world/blocks/campaign/LandingPad").instanceOf(block)
-			or (require :: any)("../world/blocks/campaign/Accelerator").instanceOf(block)
-		last[block] = is
+		is = class.write == BuildingComp.write
+			and class.writeAll == BuildingComp.writeAll
+			and class.writeBase == BuildingComp.writeBase
+			and class.version == BuildingComp.version
+			and class.moduleBitmask == BuildingComp.moduleBitmask
+			and class.catchUp == nil
+		bare[class] = is
 	end
 	return is
 end
 
--- What a section's buildings held, written ahead.
+-- Whether all that a save has of a building is what Stamps has room for. There is no fog.
+local function isPlain(build: any): boolean
+	return isBare(getmetatable(build))
+		and build.items == nil
+		and build.liquids == nil
+		and build.timeScale == 1
+		and build.lastDisabler == nil
+end
+
+-- What a save has of a section's plain buildings, as it was when they were written: by building, in their order, all that writeAllTo looks at.
+type Stamps = {
+	-- Which of the section's holders each is.
+	places: { number },
+	builds: { any },
+	health: { number },
+	rotation: { number },
+	team: { any },
+	enabled: { boolean },
+	efficiency: { number },
+	optional: { number },
+	-- Its power module, if it has one, with that one's status and what it is linked with.
+	power: { any },
+	status: { number },
+	links: { { number } | false },
+}
+
+-- Whether it is -0, which is 0 to ~= but has other bytes.
+local function isMinus(value: number): boolean
+	return value == 0 and 1 / value < 0
+end
+
+local NAN = 0 / 0
+
+local function stamp(stamps: Stamps, place: number, build: any)
+	local at = #stamps.places + 1
+	local power = build.power
+	stamps.places[at], stamps.builds[at] = place, build
+	-- NaN is never what it was, so -0 is written again.
+	stamps.health[at], stamps.rotation[at] = if isMinus(build.health) then NAN else build.health, build.rotation
+	stamps.team[at], stamps.enabled[at] = build.team, build.enabled
+	stamps.efficiency[at], stamps.optional[at] = build.efficiency, build.optionalEfficiency
+	stamps.power[at] = power or false
+	stamps.status[at] = if power == nil then 0 elseif isMinus(power.status) then NAN else power.status
+	stamps.links[at] = if power ~= nil then table.move(power.links.items, 1, power.links.size, 1, {}) else false
+end
+
+-- Whether the power module that one had says the same.
+local function linked(stamps: Stamps, at: number, power: any): boolean
+	local links = stamps.links[at] :: { number }
+	local items, size = power.links.items, power.links.size
+	if stamps.status[at] ~= power.status or isMinus(power.status) or #links ~= size then
+		return false
+	end
+	for i, link in links do
+		if items[i] ~= link then
+			return false
+		end
+	end
+	return true
+end
+
+-- The places of those that aren't what they were, or nil if there are none. One that is no number (NaN) isn't what it was.
+local function others(stamps: Stamps, holders: { any }): { number }?
+	local builds, healths, rotations, teams = stamps.builds, stamps.health, stamps.rotation, stamps.team
+	local enableds, efficiencies, optionals, powers = stamps.enabled, stamps.efficiency, stamps.optional, stamps.power
+	local out: { number }? = nil
+	for at, place in stamps.places do
+		local build = holders[place].build
+		if
+			build ~= builds[at]
+			or build.health ~= healths[at]
+			or (healths[at] == 0 and isMinus(build.health))
+			or build.rotation ~= rotations[at]
+			or build.team ~= teams[at]
+			or build.enabled ~= enableds[at]
+			or build.efficiency ~= efficiencies[at]
+			or build.optionalEfficiency ~= optionals[at]
+			or build.timeScale ~= 1
+			or build.lastDisabler ~= nil
+			or build.items ~= nil
+			or build.liquids ~= nil
+			or (build.power or false) ~= powers[at]
+			or (powers[at] and not linked(stamps, at, powers[at]))
+		then
+			local list: { number } = out or {}
+			table.insert(list, place)
+			out = list
+		end
+	end
+	return out
+end
+
+-- What was written of a section ahead.
 type Filled = {
 	-- The section's bytes that this goes by. If it has others by now, all of it is written again.
 	blocks: buffer,
-	-- The same with what the buildings hold, and by building where in them that begins and ends.
+	-- The same with what its plain buildings hold, and by holder where in them that begins and ends: nowhere yet, for the others.
 	bytes: buffer,
 	starts: { number },
 	ends: { number },
-	-- Which of them, in order, are written in the end.
+	stamps: Stamps,
+	-- Which holders are written in write(), in order.
 	open: { number },
 }
 
@@ -241,8 +330,6 @@ export type Ahead = {
 	-- The map that it is of.
 	of: any,
 	filled: { Filled },
-	-- Those that have changed since, but for what they hold (Idle.changed, Idle.relinked, Idle.handed).
-	changed: { [any]: boolean },
 }
 
 -- What a tile has in the place of its cut: its own data, if it has any, and what its building holds, after the length of that.
@@ -270,8 +357,8 @@ local function writeHolder(tile: any, hasData: boolean?, writes: any, output: an
 	buffer.writeu32(output.buf, at - 4, bit32.byteswap(output.count - at))
 end
 
--- Writes what the buildings hold ahead, for write() to take. Rests after each section and each few buildings (Threads.rest), and the world may go on
--- meanwhile. Nil if it is another world by then.
+-- Writes ahead what write() can take over. Rests after each section and each few buildings (Threads.rest), and the world may go on meanwhile. Nil if it
+-- is another world by then.
 function MapBytes.ahead(self: MapBytes): Ahead?
 	local world = Vars.world
 	local tiles = world.tiles
@@ -279,8 +366,7 @@ function MapBytes.ahead(self: MapBytes): Ahead?
 	local function gone(): boolean
 		return world.tiles ~= tiles or tiles.kept ~= self
 	end
-	local ahead: Ahead = { of = self, filled = {}, changed = setmetatable({}, { __mode = "k" }) :: any }
-	Idle.heard = ahead.changed
+	local ahead: Ahead = { of = self, filled = {} }
 	local scratch = buffer.create(SCRATCH)
 	local output = ReusableByteOutStream.new(PIECE)
 	local writes = Writes.new(DataOutputStream.new(output))
@@ -308,6 +394,19 @@ function MapBytes.ahead(self: MapBytes): Ahead?
 
 		local holders, cuts, datas = self.holders[section], self.cuts[section], self.datas[section] :: any
 		local starts, ends, open = table.create(#cuts, 0), table.create(#cuts, 0), {}
+		local stamps: Stamps = {
+			places = {},
+			builds = {},
+			health = {},
+			rotation = {},
+			team = {},
+			enabled = {},
+			efficiency = {},
+			optional = {},
+			power = {},
+			status = {},
+			links = {},
+		}
 		output:reset()
 		local done, torn = 0, false
 		for place, tile in holders do
@@ -325,9 +424,15 @@ function MapBytes.ahead(self: MapBytes): Ahead?
 			buffer.copy(output.buf, at, bytes, done, cut - done)
 			done = cut
 			starts[place] = output.count
-			if datas and datas[place] or atLast(tile.blockField) then
+			local build = tile.build
+			if datas and datas[place] or Vars.state.rules.fog or not isPlain(build) then
 				table.insert(open, place)
+				if build ~= nil then
+					-- So that write() has only some ticks to make up for.
+					Idle.settled(build)
+				end
 			else
+				stamp(stamps, place, build)
 				writeHolder(tile, false, writes, output)
 			end
 			ends[place] = output.count
@@ -340,29 +445,17 @@ function MapBytes.ahead(self: MapBytes): Ahead?
 		local at = ByteArrayOutputStream.room(output, rest)
 		buffer.copy(output.buf, at, bytes, done, rest)
 		ahead.filled[section] =
-			{ blocks = bytes, bytes = output:toByteArray(), starts = starts, ends = ends, open = open }
+			{ blocks = bytes, bytes = output:toByteArray(), starts = starts, ends = ends, stamps = stamps, open = open }
 	end
 	return ahead
 end
 
--- Writes the floors and the blocks to a stream, as writeMap does after the world's size.
--- ahead: what buildings hold where it was written ahead, or nil.
+-- Writes the floors and the blocks to a stream, as writeMap does after the world's size, all of it as it is now.
+-- ahead: what was written ahead, or nil.
 function MapBytes.write(self: MapBytes, stream: any, rests: boolean?, ahead: Ahead?)
-	-- By section, whether a building of it changed since.
-	local stirred: { [number]: boolean } = {}
-	if ahead ~= nil then
-		if ahead.of == self and Idle.heard == ahead.changed then
-			Idle.heard = nil
-			for build in ahead.changed do
-				local tile = build.tile
-				if tile ~= nil then
-					stirred[(tile.y * self.width + tile.x) // SECTION + 1] = true
-				end
-			end
-		else
-			-- Another save has begun since, and nobody told this one what changed. Or it is another map.
-			ahead = nil
-		end
+	if ahead ~= nil and (ahead.of ~= self or Vars.state.rules.fog) then
+		-- Another map, or one of which a save has more than Stamps.
+		ahead = nil
 	end
 
 	local len = self.len
@@ -386,6 +479,7 @@ function MapBytes.write(self: MapBytes, stream: any, rests: boolean?, ahead: Ahe
 	local output = ReusableByteOutStream.new(PIECE * 2)
 	local writes = Writes.new(DataOutputStream.new(output))
 	local copy, room = buffer.copy, ByteArrayOutputStream.room
+	local wrote = 0
 	from = 0
 	for section, kept in self.blocks do
 		if rests then
@@ -405,18 +499,12 @@ function MapBytes.write(self: MapBytes, stream: any, rests: boolean?, ahead: Ahe
 		if filled ~= nil and filled.blocks == bytes then
 			local starts, ends, places = filled.starts, filled.ends, filled.open
 			bytes = filled.bytes
-			if stirred[section] then
-				places = {}
-				local changed, nextOpen = (ahead :: Ahead).changed, 1
-				for place, tile in holders do
-					if filled.open[nextOpen] == place then
-						nextOpen += 1
-						table.insert(places, place)
-					elseif changed[tile.build] then
-						table.insert(places, place)
-					end
-				end
+			local again = others(filled.stamps, holders)
+			if again ~= nil then
+				places = table.move(places, 1, #places, #again + 1, again)
+				table.sort(places)
 			end
+			wrote += #places
 			for _, place in places do
 				local start = starts[place]
 				local at = room(output, start - done)
@@ -425,6 +513,7 @@ function MapBytes.write(self: MapBytes, stream: any, rests: boolean?, ahead: Ahe
 				writeHolder(holders[place], datas and datas[place], writes, output)
 			end
 		else
+			wrote += #holders
 			for place, tile in holders do
 				local cut = cuts[place]
 				local at = room(output, cut - done)
@@ -443,6 +532,7 @@ function MapBytes.write(self: MapBytes, stream: any, rests: boolean?, ahead: Ahe
 		end
 	end
 	stream:write(output:getBytes(), 0, output:size())
+	self.wrote = wrote
 end
 
 return MapBytes
