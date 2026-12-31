@@ -316,7 +316,6 @@ through all units in each frame for something that few ask:
 
 - **A crowd's bullets note where the units are once in 4 ticks** (`CrowdShots.HOLD`), and not in each frame in which one of them is planned. Whom a bullet meets is still asked with where
   that one is as it gets there. What can be seen: a bullet may pass one that has just come.
-- **One that is due asks for buildings at the end of its way only** (`CrowdShots.ENDS`): the rest was free as it was planned.
 - **Who could touch the player's unit is noted once in 4 ticks in a crowd** (`PhysicsProcess`), and only they are asked in between. If one does, all goes on as ever, so the unit is pushed
   as before, to the bit, by all that go no faster than a unit can. One that is put on it from afar pushes it up to 4 ticks later.
 

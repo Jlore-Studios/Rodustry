@@ -189,13 +189,6 @@ function CrowdShots.plan(bullet: any, group: any, own: any, again: boolean): boo
 	return true
 end
 
--- How far back in ticks a bullet that is due asks for buildings. The last frame has gone past the place where one was found, by a tile at most.
--- ENDS false: all of its way, to compare.
-CrowdShots.ENDS = true
-function CrowdShots.lately(vx: number, vy: number, delta: number): number
-	return if CrowdShots.ENDS then delta + 2 * TILE / math.sqrt(vx * vx + vy * vy) else math.huge
-end
-
 -- A frame of one that flies roughly. False if it is due, and has to have its update for `owes` and this frame.
 function CrowdShots.fly(bullet: any, delta: number): boolean
 	if clock >= bullet.due then
