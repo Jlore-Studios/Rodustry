@@ -270,6 +270,35 @@ return keep({ Core }, {
 		assert.truthy(most < 400, most)
 	end),
 
+	["a small factory is asked in every pass, and what it comes to is upstream's"] = listens(function()
+		local at = { sound(), sound(40) }
+		local first, second, all = AudioThread.new(), AudioThread.new(), {}
+		for i = 1, 60 do
+			all[i] = building(at[i % 2 + 1], (i % 10) * 24, 200 + (i // 10) * 24, 0.01)
+			first.sources:add(all[i])
+			second.sources:add(all[i])
+		end
+		local random = dice(5)
+		for turn = 1, 200 do
+			for _ = 1, 3 do
+				local each = all[random(1, 60)]
+				each.on = not each.on
+			end
+			Core.camera.position.x += random(-1, 1) * 8
+			first:doLoop()
+			second:hum(CELL)
+			assert.equal(first.outputData.size, second.outputData.size)
+			for _, data in first.outputData do
+				for _, other in second.outputData do
+					if other.sound == data.sound then
+						assert.near(other.volume, data.volume, 0.02 * data.volume, `{turn}`)
+						assert.near(other.sumX / other.total, data.sumX / data.total, 8)
+					end
+				end
+			end
+		end
+	end),
+
 	["one that is carried elsewhere hums there, those that are gone are let go, and one without a file is asked for nothing"] = listens(
 		function()
 			local thread, at = AudioThread.new(), sound()
