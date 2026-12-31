@@ -4,7 +4,7 @@
 -- above more than half of a base's are items on belts. On a full belt they lie Conveyor.itemSpace apart, whether it runs or stands. So two or three
 -- that do are one picture: those items in a row, painted into an image with all other rows that are about, across or up, as upstream draws them.
 --
---   rows:of(build, layer)                      what Conveyor.rows answers: the first and the last of its items that were drawn as one, or 0, 0
+--   rows:of(build, layer, len, xs, ys, one, two, three)    what Conveyor.rows answers: the first and the last of its items that were drawn as one, or 0, 0
 --   rows:next(pixels, left, bottom, right, top)    begins a picture, in which a unit has so many of the screen's pixels and this box is seen
 --   rows:asks()                                whether it has to be asked in this picture at all
 --
@@ -361,30 +361,49 @@ function Rows.asks(self: Rows): boolean
 	return self.far or self.turn - self.since < BACK or Rows.on and self.turn % LOOK == 0
 end
 
-function Rows.of(self: Rows, build: any, layer: number): (number, number)
+function Rows.of(
+	self: Rows,
+	build: any,
+	layer: number,
+	len: number,
+	xs: vector,
+	ys: vector,
+	a: any,
+	b: any,
+	c: any
+): (number, number)
 	local turn = self.turn
 	local passed = turn - self.since
 	local far = self.far
-	local xs, ys, len = build.xs, build.ys, build.len
 	-- A belt has three at most, so one row.
 	local first, last = 0, 0
-	for i = 2, len do
-		if abs(ys[i] - ys[i - 1] - APART) < OFF and abs(xs[i]) < ASIDE and abs(xs[i - 1]) < ASIDE then
-			first, last = if first == 0 then i - 1 else first, i
-		elseif first ~= 0 then
-			break
+	if len > 1 and abs(xs.y) < ASIDE then
+		if abs(ys.y - ys.x - APART) < OFF and abs(xs.x) < ASIDE then
+			first, last = 1, 2
+		end
+		if len > 2 and abs(ys.z - ys.y - APART) < OFF and abs(xs.z) < ASIDE then
+			first, last = if first == 0 then 2 else 1, 3
 		end
 	end
-	if first == 0 or last - first > 2 then
+	if first == 0 then
 		return 0, 0
 	end
-	local ids, rotation = build.ids, build.rotation
+	local rotation = build.rotation
 	-- From the left, or from below: so upstream has them over each other.
 	local back = rotation >= 2
 	local up = rotation % 2 == 1
-	local from, on = if back then last else first, if back then -1 else 1
-	local one, two = ids[from], ids[from + on]
-	local three = if last - first == 2 then ids[from + 2 * on] else nil
+	local on = if back then -1 else 1
+	local one, two, three = a, b, if last - first == 2 then c else nil
+	if first == 2 then
+		one, two = b, c
+	end
+	if three ~= nil then
+		if back then
+			one, three = three, one
+		end
+	elseif back then
+		one, two = two, one
+	end
 	local key = ((one.id * 4096 + two.id) * 4096 + (if three ~= nil then three.id + 1 else 0)) * 2
 		+ (if up then 1 else 0)
 	local row = self.rows[key]
@@ -428,7 +447,7 @@ function Rows.of(self: Rows, build: any, layer: number): (number, number)
 		end
 	end
 	-- Its middle, of the two at its ends.
-	local along = ((ys[first] + ys[last]) / 2 - 0.5) * 8 * on
+	local along = (((if first == 1 then ys.x else ys.y) + (if last == 3 then ys.z else ys.y)) / 2 - 0.5) * 8 * on
 	if up then
 		y += along
 	else
