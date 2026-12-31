@@ -10,6 +10,8 @@
 --   - Of the shaders for single sprites, only the ones for units and blocks being made show, as an average of what they
 --     do (shaded). They need the white images too.
 --   - The nine quads of a nine patch are one sprite where the backend has those (sliced).
+--   - The letters of a text are one sprite where the backend has those and sets them as wide as the game does (written). So
+--     a letter in it can be a pixel or so from its place.
 --   - Additive blending draws as normal blending.
 --   - A quad's four colors become their average, but quads that make a disc, one color in the middle and another at the
 --     edge (Fill.light), are one (discs), and on the screen a rectangle's color runs from one side to the other where
@@ -342,6 +344,8 @@ type Pool = {
 	-- Of an image that is one of an animation's, all of them that were shown, by their numbers, and its own.
 	turns: { [number]: Pool }?,
 	turn: number,
+	-- Whether it is among those of its font's page whose text another may take (linePool).
+	waits: boolean?,
 	-- Of a sheet: the first slot of each size (sizesOf), and whether this frame has written them down.
 	sizes: { [number]: Slot }?,
 	sorted: boolean,
@@ -350,6 +354,9 @@ type Pool = {
 	-- In how many frames since then none was.
 	unasked: number,
 }
+
+-- A text of a font's page (written): how wide the host sets it, for the font at size 1, or nil if it can't say, and its pool.
+type Line = { em: number?, pool: Pool? }
 
 -- What a picture has at one place in its order: as show was asked for it, with x and y from the picture's place.
 type Item = {
@@ -462,6 +469,15 @@ export type SpriteFrame = typeof(setmetatable(
 		-- The pool of each nine patch's texture (sliced), and whether they are used in this frame.
 		slicePools: { [any]: Pool },
 		slices: boolean,
+		-- Of each font's page, its texts, how many of them there are, and the pools of those that aren't shown, those that left first in front (written).
+		-- Then whether texts are one sprite in this frame, and the letters of the one in hand: what they are, and where each begins and ends.
+		texts: { [any]: { [string]: Line } },
+		textCount: number,
+		unread: { [any]: { Pool } },
+		lines: boolean,
+		codes: { number },
+		starts: { number },
+		ends: { number },
 		pageCount: number,
 		options: Options,
 		boards: Boards?,
@@ -648,6 +664,13 @@ function SpriteFrame.new(backend: Backend.Backend, options: Options?): SpriteFra
 		fluids = {},
 		slicePools = {},
 		slices = false,
+		texts = (setmetatable({}, { __mode = "k" }) :: any) :: { [any]: { [string]: Line } },
+		textCount = 0,
+		unread = (setmetatable({}, { __mode = "k" }) :: any) :: { [any]: { Pool } },
+		lines = false,
+		codes = {},
+		starts = {},
+		ends = {},
 		pageCount = 0,
 		options = given,
 		shown = (setmetatable({}, { __mode = "k" }) :: any) :: { [any]: { [number]: Shown } },
@@ -3346,6 +3369,8 @@ type Run = (
 ) -> ()
 local run: Run
 local sliced: (any, any, number, (number, number, number, number) -> boolean) -> boolean
+-- The same for a text, below that.
+local written: (any, any, number, (number, number, number, number) -> boolean) -> number
 
 -- Has a picture's items be one in the backend: a box around them all, whose middle moves. False if one of them can't be in one.
 local function groupShot(self: SpriteFrame, shot: Shot): boolean
@@ -4077,7 +4102,10 @@ function run(self: SpriteFrame, list: any, left: number, bottom: number, right: 
 			local count = if discs ~= nil and readu32(data, at + 20) ~= readu32(data, at + 40)
 				then discAt(list, i)
 				else 0
-			if count == 0 and self.slices and sliced(self, list, i, outside) then
+			local letters = if count == 0 and self.lines then written(self, list, i, outside) else 0
+			if letters > 0 then
+				self.past = i + letters
+			elseif count == 0 and self.slices and sliced(self, list, i, outside) then
 				self.past = i + 9
 			elseif count == 0 or not disc(self, discs :: Discs, list, i, count) then
 				self:quad(list, i, outside)
@@ -4114,6 +4142,7 @@ function SpriteFrame.draw(
 	self.runLayer = nil
 	self.mode, self.fade, self.edge, self.past = "screen", 1, 0, 0
 	self.slices = SpriteFrame.SLICES and self.backend.slices == true
+	self.lines = SpriteFrame.LINES and self.backend.setText ~= nil
 	table.clear(self.modes)
 	self.masked, self.before = false, nil
 	local port = self.viewport
@@ -4149,6 +4178,10 @@ function SpriteFrame.draw(
 	local made, spare = self.made, backend.spare or backend.destroy
 	for _, pool in self.order do
 		hideFrom(self, pool, pool.used + 1, pool.last)
+		if pool.used == 0 and pool.look.text ~= nil and not pool.waits then
+			pool.waits = true
+			table.insert(self.unread[pool.look.page], pool)
+		end
 		if #pool.slots > pool.used then
 			pool.idle += 1
 			if pool.idle > self.keep then
@@ -4371,10 +4404,252 @@ local function ramp(
 	return true
 end
 
+-- By what share the two sides of something may be of another scale.
+local EVEN = 1 / 100
+
+-- Whether the letters of a text are one sprite where the host sets them as the game does (written), for a comparison.
+SpriteFrame.LINES = true
+-- How far from where the game has it a text's first and last letter may be then, in pixels. Each letter by itself is up to half a pixel off, and the game
+-- rounds how wide each is.
+local OFF = 1
+-- How far a letter's box may be from the one before, in the list's units: they are rounded up, and the next one's place isn't.
+local BESIDE = 2
+-- The most letters of one text, and how many texts are remembered: a clock never ends.
+local LONGEST, TEXTS = 200, 4000
+
+-- Whether a character stands in a text as it does alone. Marks go on the letter before, some scripts join their letters or run to the left, and an icon is no
+-- letter.
+local function stands(code: number): boolean
+	return code >= 0x20 and code < 0x300
+		or code >= 0x370 and code < 0x483
+		or code >= 0x48A and code < 0x590
+		or code >= 0x1E00 and code < 0x2000
+		or code >= 0x2010 and code < 0x2028
+		or code >= 0x2030 and code < 0x205F
+		or code >= 0x2070 and code < 0x20D0
+		or code >= 0x2100 and code < 0x2C00
+		or code >= 0x3000 and code < 0x302A
+		or code >= 0x3030 and code < 0x3099
+		or code >= 0x309B and code < 0xA000
+		or code >= 0xAC00 and code < 0xD7A4
+		or code >= 0xFF01 and code < 0xFFA0
+end
+
+-- The pool of a text. One that isn't shown gets this text if there is one, so that a clock doesn't leave a sprite behind for each second.
+local function linePool(self: SpriteFrame, page: any, line: Line, text: string): Pool
+	local pool = line.pool
+	if pool ~= nil and pool.look.text == text then
+		return pool
+	end
+	local number = self.pages[page]
+	if number == nil then
+		number = self.pageCount + 1
+		self.pageCount = number
+		self.pages[page] = number
+	end
+	local key = `\0line{number}\0{text}`
+	pool = self.pools[key]
+	if pool == nil then
+		local unread = self.unread[page]
+		if unread == nil then
+			unread = {}
+			self.unread[page] = unread
+		end
+		local free: Pool? = nil
+		while free == nil and #unread > 0 do
+			local other = table.remove(unread, 1) :: Pool
+			other.waits = false
+			if other.used == 0 and other.last == 0 then
+				free = other
+			end
+		end
+		if free ~= nil then
+			self.pools[`\0line{number}\0{free.look.text}`] = nil
+			self.pools[key] = free
+			free.look.text, free.idle = text, 0
+			for _, slot in free.slots do
+				(self.backend.setText :: any)(self.backend, slot.sprite, text)
+			end
+			pool = free
+		else
+			local made = poolOf(self, key, "glyph", nil, 0, 0, 1, 1)
+			made.look.text, made.look.font, made.look.page = text, page.font, page
+			pool = made
+		end
+	end
+	line.pool = pool
+	return pool :: Pool
+end
+
+-- Shows the letters of a text (written) from one to another, by their numbers: as one sprite if the host sets them as wide as the game does, or as two halves,
+-- each by itself, and so on.
+local function lay(
+	self: SpriteFrame,
+	list: any,
+	i: number,
+	from: number,
+	to: number,
+	outside: (number, number, number, number) -> boolean
+)
+	local codes = self.codes
+	while from <= to and codes[from] == SPACE do
+		from += 1
+	end
+	while from <= to and codes[to] == SPACE do
+		to -= 1
+	end
+	if from >= to then
+		if from == to then
+			self:quad(list, i + from - 1, outside)
+		end
+		return
+	end
+	local data, first = list.data, list.order[i + from]
+	local at = first * STRIDE
+	local page = list.sources[first + 1]
+	local left, right = self.starts[from], self.ends[to]
+	local bottom, top = readf32(data, at + 16), readf32(data, at + 36)
+	local m = self.transform
+	if m ~= nil then
+		left, right, bottom, top = m[1] * left + m[7], m[1] * right + m[7], m[5] * bottom + m[8], m[5] * top + m[8]
+	end
+	local width, height = right - left, top - bottom
+	if (left + right + bottom + top) * 0 ~= 0 then
+		return
+	end
+	local x, y = left + width / 2, bottom + height / 2
+	if outside(x, y, width, height) then
+		return
+	end
+
+	local texts = self.texts[page]
+	if texts == nil or self.textCount > TEXTS then
+		if texts ~= nil then
+			table.clear(self.texts)
+			self.textCount = 0
+		end
+		texts = {}
+		self.texts[page] = texts
+	end
+	local text, font = utf8.char(table.unpack(codes, from, to)), page.font
+	local line = texts[text]
+	if line == nil then
+		line = { em = font.face.wide(text), pool = nil }
+		texts[text] = line
+		self.textCount += 1
+	end
+	local size = font.parameter.size
+	if line.em == nil or math.abs(line.em * size * height / font.face.boxHeight(size) - width) > OFF * 2 then
+		-- At the space that is nearest the middle, if there is one.
+		local middle = (from + to) // 2
+		local cut = middle
+		for away = 0, middle - from do
+			if codes[middle - away] == SPACE then
+				cut = middle - away
+				break
+			elseif codes[middle + away] == SPACE then
+				cut = middle + away
+				break
+			end
+		end
+		lay(self, list, i, from, cut, outside)
+		lay(self, list, i, cut + 1, to, outside)
+		return
+	end
+
+	local mix, given = readu32(data, at + 8), readu32(data, at + 20)
+	local color, alpha = bit32.band(given, 0xffffff), bit32.rshift(given, 24) * (255 / 254) / 255
+	if bit32.rshift(mix, 24) ~= 0 then
+		color, alpha = tint(list, given, mix)
+	end
+	alpha = math.min(1, alpha) * self.fade
+	if alpha <= 0 then
+		return
+	end
+	local shown, newX, newY, newWidth, newHeight = clipped(self, "glyph", x, y, width, height, 0)
+	if shown then
+		local pool = linePool(self, page, line, text)
+		local level = levelsFor(self):place(newX, newY, newWidth, newHeight, 0)
+		show(self, pool, newX, newY, level, 0, newWidth, newHeight, false, false, color, alpha)
+	end
+end
+
+-- Shows a text whose first letter is the ith command, with as few sprites as look the same. Gives how many letters it has: 0 if it isn't one, or a single
+-- letter. They are of one color, and stand side by side. What has a border is wider than its letters are (Fonts), so those stay single.
+function written(self: SpriteFrame, list: any, i: number, outside: (number, number, number, number) -> boolean): number
+	local data, order, sources = list.data, list.order, list.sources
+	local first = order[i + 1]
+	local page = sources[first + 1]
+	local font = if type(page) == "table" then rawget(page, "font") else nil
+	if
+		font == nil
+		or font.face.wide == nil
+		or font.parameter.borderWidth > 0
+		or font.parameter.spaceX ~= 0
+		or self.find == nil
+		or self.into ~= nil
+		or self.standing ~= nil
+		or self.edge > 0
+		or list.looked
+	then
+		return 0
+	end
+	local m = self.transform
+	if m ~= nil and (m[2] ~= 0 or m[4] ~= 0 or m[1] <= 0 or math.abs(m[1] - m[5]) > m[1] * EVEN) then
+		return 0
+	end
+	local at = first * STRIDE
+	local mix, color, bottom, top =
+		readu32(data, at + 8), readu32(data, at + 20), readf32(data, at + 16), readf32(data, at + 36)
+	local find, codes, starts, ends = self.find :: Find, self.codes, self.starts, self.ends
+	local count = 0
+	for n = 0, math.min(LONGEST, list.count - i) - 1 do
+		local r = order[i + n + 1]
+		local one = r * STRIDE
+		if readu8(data, one) ~= list.QUAD or sources[r + 1] ~= page or readu32(data, one + 8) ~= mix then
+			break
+		end
+		local x1, x2 = readf32(data, one + 12), readf32(data, one + 52)
+		if
+			x2 <= x1
+			or readf32(data, one + 32) ~= x1
+			or readf32(data, one + 72) ~= x2
+			or readf32(data, one + 16) ~= bottom
+			or readf32(data, one + 76) ~= bottom
+			or readf32(data, one + 36) ~= top
+			or readf32(data, one + 56) ~= top
+			or readu32(data, one + 20) ~= color
+			or readu32(data, one + 40) ~= color
+			or readu32(data, one + 60) ~= color
+			or readu32(data, one + 80) ~= color
+			or n > 0 and math.abs(x1 - ends[n]) > BESIDE
+		then
+			break
+		end
+		local code = find(
+			page,
+			readf32(data, one + 24),
+			readf32(data, one + 28),
+			readf32(data, one + 64),
+			readf32(data, one + 68)
+		)
+		if code == nil or not stands(code) then
+			break
+		end
+		count = n + 1
+		codes[count], starts[count], ends[count] = code, x1, x2
+	end
+	if count < 2 or top <= bottom then
+		return 0
+	end
+	lay(self, list, i, 1, count, outside)
+	return count
+end
+
 -- Whether what nine quads of a nine patch show is one sprite (sliced), for a comparison.
 SpriteFrame.SLICES = true
--- How far the edges of its pieces may be from each other, in the list's units, and by what share its corners may be of another scale.
-local MEETS, EVEN = 1 / 64, 1 / 100
+-- How far the edges of its pieces may be from each other, in the list's units.
+local MEETS = 1 / 64
 
 -- Shows the nine quads of a nine patch (NinePatch.draw), from the ith command on, as one sprite: false if they aren't, or one can't show them, as at a
 -- scissor's edge or where it is smaller than its corners. They come row by row from the bottom left.
@@ -4976,6 +5251,9 @@ function SpriteFrame.destroy(self: SpriteFrame, spares: boolean?)
 	table.clear(self.order)
 	table.clear(self.fluids)
 	table.clear(self.slicePools)
+	table.clear(self.texts)
+	table.clear(self.unread)
+	self.textCount = 0
 	table.clear(self.shown)
 	table.clear(self.quick)
 	table.clear(self.parts)
