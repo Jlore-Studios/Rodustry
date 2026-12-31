@@ -129,6 +129,8 @@ upstream's: `ScrollPane` puts them back after the drawing. So the scrolling, the
 - **What stays** is told nothing. Two things had it told all the same as rows came and went. The third image of a kind became the second: now each sprite
   is the one that was in its place (`near`). And a row that touches the next one by a cell raised it, and with it all below: now a sprite is at least on as
   high a level as it is far down the list (`Levels.deep`).
+- **One that stands** is told nothing at all. Its list is compared with the last one byte by byte, and what a record doesn't use still had what was there
+  before, so a list that had been scrolled was shown again in each frame. The research had that too. It is emptied first now, as a pane's list is.
 - **What a frame can't clip**: Roblox clips nothing that is turned. A list with something turned, or anything else than sprites, texts and cuts, in what is
   drawn of it, is drawn as before (`Slide`'s `clips`), and so is one within a list that is itself drawn so.
 - **The chat** isn't one of these. It has no such pane, and goes by whole lines, once for each notch of the wheel.
