@@ -11,6 +11,8 @@
 -- One that seeks, weaves or leaves smoke has its update every BUSY ticks. Not this way, but as src/view/Shots has them: the player's own bullets, one that draws a trail, turns, speeds up, sticks or has a mover, a beam, flak, and what has an update that isn't
 -- known here.
 --
+-- Where the units are is noted for HOLD ticks: a unit goes a few pixels in that. Whom a bullet meets is asked with where that one is by then.
+--
 -- What a player can notice: a bullet that flies through the edge of a unit that has just stepped into its way, and missiles with less smoke.
 local ArtilleryBulletType = require("../core/entities/bullet/ArtilleryBulletType") :: any
 local BulletType = require("../core/entities/bullet/BulletType") :: any
@@ -25,6 +27,10 @@ local CrowdShots = {}
 CrowdShots.on = true
 -- For how many ticks a bullet's way is known at most, one's that does more than to fly, and one's that comes near the player's unit.
 CrowdShots.LOOK, CrowdShots.BUSY, CrowdShots.CLOSE = 24, 8, 4
+-- For how many ticks it is noted where the units are. 0: anew in each frame, to compare. It can change while the game runs.
+CrowdShots.HOLD = 4
+-- How often that was done, for a spec.
+CrowdShots.fills = 0
 -- How soon one that is still there is looked at again, as one that goes on through what it hits.
 local AGAIN = 3
 -- Vars.tilesize, and how far apart the places on a way are at which a building is looked for.
@@ -39,11 +45,11 @@ local kinds: { [any]: Kind | false } = setmetatable({}, { __mode = "k" }) :: any
 local known: { tiles: any } = setmetatable({}, { __mode = "v" }) :: any
 local clock = 0
 
--- The units of a frame, once a bullet asks: filled at the first, gone after the last.
+-- The units, once a bullet asks: noted at the first, for HOLD ticks.
 local units: { any } = {}
 local teams: { any } = {}
 local xs: { number }, ys: { number }, halves: { number }, heights: { number } = {}, {}, {}, {}
-local count = -1
+local count, noted = -1, 0
 -- By the square of the map, SIDE world units wide, that a unit's middle is in: the last one put there, and by unit the one before it. And half the size of the largest.
 local SIDE, ROW = 64, 4096
 local lasts: { [number]: number }, befores: { number } = {}, {}
@@ -51,7 +57,8 @@ local largest = 0
 
 local function fill(group: any)
 	local items = group.array.items
-	count, largest = group.array.size, 0
+	count, largest, noted = group.array.size, 0, clock
+	CrowdShots.fills += 1
 	for i = 1, count do
 		local unit = items[i]
 		local x, y, half = unit.x, unit.y, unit.hitSize / 2
@@ -66,9 +73,9 @@ local function fill(group: any)
 	end
 end
 
--- After a frame's bullets: nobody of the world stays here.
-function CrowdShots.finish()
-	if count >= 0 then
+-- After a frame's bullets, and without a crowd: nobody of the world stays here for longer. crowd: whether the next frame may ask again.
+function CrowdShots.finish(crowd: boolean?)
+	if count >= 0 and (not crowd or clock - noted >= CrowdShots.HOLD) then
 		table.clear(units)
 		table.clear(teams)
 		table.clear(lasts)
@@ -104,6 +111,7 @@ function CrowdShots.begin(delta: number)
 	if known.tiles ~= Vars.world.tiles then
 		known.tiles = Vars.world.tiles
 		table.clear(kinds)
+		CrowdShots.finish()
 	end
 end
 
@@ -151,6 +159,7 @@ function CrowdShots.plan(bullet: any, group: any, own: any, again: boolean): boo
 							across < wide
 							and across > -wide
 							and ((air and heights[i] >= FLYING) or (ground and heights[i] < GROUNDED))
+							and units[i]:isAdded()
 							and not (pierces and bullet:hasCollided(units[i].id))
 						then
 							far, whom = math.max(along - wide, 0), units[i]
@@ -178,6 +187,13 @@ function CrowdShots.plan(bullet: any, group: any, own: any, again: boolean): boo
 	bullet.owes, bullet.fromX, bullet.fromY = 0, x, y
 	bullet.planned = bullet.id
 	return true
+end
+
+-- How far back in ticks a bullet that is due asks for buildings. The last frame has gone past the place where one was found, by a tile at most.
+-- ENDS false: all of its way, to compare.
+CrowdShots.ENDS = true
+function CrowdShots.lately(vx: number, vy: number, delta: number): number
+	return if CrowdShots.ENDS then delta + 2 * TILE / math.sqrt(vx * vx + vy * vy) else math.huge
 end
 
 -- A frame of one that flies roughly. False if it is due, and has to have its update for `owes` and this frame.

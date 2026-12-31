@@ -81,6 +81,8 @@ local function meetings()
 		if whom ~= nil then
 			bullet.meets, again = nil, true
 			if bullet:isAdded() and whom:isAdded() then
+				-- It may have passed that one since it was planned.
+				bullet.lastX, bullet.lastY = bullet.fromX, bullet.fromY
 				Vars.collisions:meet(bullet, whom)
 			end
 		end
@@ -88,7 +90,7 @@ local function meetings()
 			CrowdShots.plan(bullet, group, own, again)
 		end
 	end
-	CrowdShots.finish()
+	CrowdShots.finish(true)
 	table.clear(checked)
 end
 
@@ -102,6 +104,7 @@ function Shots.updateBullets(waits: boolean?)
 		return
 	end
 	if bullets.array.size == 0 then
+		CrowdShots.finish()
 		return
 	end
 	local SPAN, MARGIN = Shots.SPAN, Shots.MARGIN
@@ -114,6 +117,8 @@ function Shots.updateBullets(waits: boolean?)
 	if crowd then
 		CrowdShots.begin(delta)
 		table.clear(checked)
+	else
+		CrowdShots.finish()
 	end
 	bullets:update(function(bullet: any): boolean
 		if bullet.planned == bullet.id then
@@ -129,7 +134,13 @@ function Shots.updateBullets(waits: boolean?)
 				if slows ~= 0 then
 					vel:scl(math.max(1 - slows * delta, 0))
 				end
-				bullet.lastX, bullet.lastY = bullet.fromX, bullet.fromY
+				-- Up to here the way was free of buildings as it was planned, so BulletComp.tileRaycast has the end of it.
+				local back = CrowdShots.lately(vel.x, vel.y, delta)
+				if back < all then
+					bullet.lastX, bullet.lastY = f32(bullet.x - vel.x * back), f32(bullet.y - vel.y * back)
+				else
+					bullet.lastX, bullet.lastY = bullet.fromX, bullet.fromY
+				end
 				bullet.justSpawned, bullet.owes = true, 0
 				Time.delta = all
 				table.insert(checked, bullet)
