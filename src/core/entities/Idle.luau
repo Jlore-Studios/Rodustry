@@ -97,6 +97,8 @@ export type Idle = {
 	holds: { number },
 	-- Of one that a filter has wait, the clock's time up to which it had its updates, or -1.
 	froms: { number },
+	-- By block: whether its buildings have every update whatever a filter goes by, so that it isn't asked for each. Or nil.
+	always: { [any]: boolean }?,
 	-- On a client in a server's game (src/view/Horizon.luau): the places of those that are live, in order, and by place whether it is one. All
 	-- others stand still: they have no update, aren't asked, and their time doesn't pass. Nil where all are live.
 	only: { number }?,
@@ -164,6 +166,7 @@ function Idle.new(): Idle
 		paces = {},
 		holds = {},
 		froms = {},
+		always = nil,
 		only = nil,
 		live = nil,
 		news = {},

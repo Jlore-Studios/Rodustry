@@ -64,6 +64,9 @@ end
 -- Whether the turrets of a block may wait, by block.
 local waiting: { [any]: boolean } = {}
 local rested = false
+-- Whether those of a block have every update, by block: neither a turret nor of a kind that waits while it is far. Groups.build goes on to
+-- the next one without asking for each of them, which was most of what the belts of a factory took here.
+local always: { [any]: boolean } = {}
 
 local function mayWait(build: any): boolean
 	local block = build.block
@@ -85,7 +88,11 @@ end
 
 -- Logic.updateBuildings: Groups.build:update(), but for the turrets of a client. waits: whether they wait for the next frame.
 -- None does twice in a row.
-function Turrets.update(waits: boolean?)
+--
+-- spares: the host has a client do less for all others too. What may wait while it is far (src/view/FarBuildings) waits for the frame that draws,
+-- wherever it stands: what an update of theirs does is seen in the next picture, too, and with the time of two frames it does as much. And those
+-- that never wait aren't asked for one by one.
+function Turrets.update(waits: boolean?, spares: boolean?)
 	local builds = Groups.build
 	if not Vars.net:client() then
 		rested = false
@@ -112,8 +119,17 @@ function Turrets.update(waits: boolean?)
 		Idle.release()
 	end
 	Time.delta = part
-	for _ = 2, count do
-		builds:update(carries)
+	local idle = builds.idle
+	if count > 1 then
+		if idle ~= nil then
+			idle.always = nil
+		end
+		for _ = 2, count do
+			builds:update(carries)
+		end
+	end
+	if idle ~= nil then
+		idle.always = if spares then always else nil
 	end
 	builds:update(function(build: any, roused: boolean?, owed: number?): (boolean, number?, any)
 		-- No building is half updated here.
@@ -128,7 +144,11 @@ function Turrets.update(waits: boolean?)
 			waiting[block] = may
 		end
 		if not may then
-			return FarBuildings.turn(build, roused, owed)
+			local has, pause, after = FarBuildings.turn(build, roused, owed, rests and spares)
+			if always[block] == nil then
+				always[block] = FarBuildings.never(block) and not Turret.instanceOf(block)
+			end
+			return has, pause, after
 		end
 		local pause: number? = nil
 		if not build:controlled() then
