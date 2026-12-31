@@ -159,6 +159,61 @@ return {
 		cleanup()
 	end,
 
+	["of a rough crowd's effects those that shrink take the parts of those that were as large"] = function()
+		-- A trail: in each picture its last spot goes and a new one comes, and each is a little smaller. They are never as
+		-- old as those of the last picture were. And a unit's own spot, which shrinks too.
+		local region = TextureRegion.new(Texture.new(8, 8, "circle"))
+		local function trail(rough: boolean): (number, any)
+			local list, sprites, backend, off = setup()
+			sprites.rough = rough
+			local wants
+			local function picture(n: number)
+				wants = {}
+				list:begin()
+				Draw.reset()
+				for spot = n, n + 19 do
+					local size = 8 * (1 - (spot - n + n * 0.618 % 1) / 20)
+					list:own({ effect = {}, x = spot * 5, y = 0 })
+					Draw.rect(region, spot * 5, 0, size, size)
+					list:own(nil)
+					wants[spot * 5] = size
+				end
+				list:own({ x = 0, y = 50, type = {} })
+				Draw.rect(region, 0, 50, 20 - n / 7, 20 - n / 7)
+				list:own(nil)
+				list:finish()
+				sprites:show(list, -1000, -1000, 1000, 1000)
+			end
+			for n = 1, 5 do
+				picture(n)
+			end
+			table.clear(off)
+			for n = 6, 25 do
+				picture(n)
+				local seen = 0
+				for _, one in backend.visible() do
+					if one.y > 25 then
+						assert.near(one.width, 20 - n / 7, 1e-5, "a unit's is as large as it is")
+					else
+						seen += 1
+						local want = wants[math.round(one.x)]
+						assert.near(one.width, want, if rough then want * 0.125 else 1e-5)
+						assert.equal(one.height, one.width)
+					end
+				end
+				assert.equal(seen, 20)
+			end
+			cleanup()
+			return #off, #backend.sprites
+		end
+		local told, parts = trail(false)
+		assert.equal({ told, parts }, { 21 * 20, 21 })
+		told, parts = trail(true)
+		-- The unit's own in each, and a few of the spots.
+		assert.equal(parts, 21)
+		assert.truthy(told < 21 * 20 / 3, told)
+	end,
+
 	["the picture is the one that is drawn anew"] = function()
 		local list, sprites, backend = setup()
 		local rand = Rand.new(11)

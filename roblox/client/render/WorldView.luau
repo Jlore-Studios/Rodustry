@@ -71,6 +71,8 @@ WorldView.bursts = nil :: number?
 -- Whether a sprite takes a part that has its size already, before one that must be told a new one (SpriteFrame's ofSize): read in every
 -- frame. False as to compare.
 WorldView.SIZES = true
+-- Whether effects have few sizes while a crowd is drawn roughly (Wholes.wanted): read in every frame, too.
+WorldView.ROUGH = true
 
 -- Whether the sheets of the types that come are painted before they are seen (src/view/Coming), with WorldView.jumps: read in every frame.
 WorldView.EARLY = true
@@ -454,6 +456,7 @@ function WorldView.show(self: WorldView, list: any, width: number, margin: numbe
 	local right, top = left + seen.width, bottom + seen.height
 	self.sprites.comes, self.sprites.bursts = WorldView.comes, WorldView.bursts
 	self.sprites.sized = WorldView.SIZES
+	self.sprites.rough = WorldView.ROUGH and Wholes.wanted()
 	self.sprites.parted = Core.camera.detail ~= nil
 	backend:watch(left, bottom, right, top)
 	local plates = self.plates

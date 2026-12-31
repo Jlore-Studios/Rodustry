@@ -135,6 +135,8 @@ export type PartBackend = typeof(setmetatable(
 local PLAIN, WEDGE, DECAL, TEXTURE, GUI = 1, 2, 3, 4, 5
 -- Up to this one, a sprite can be another of its form.
 local ALIKE = DECAL
+-- Parts of an image that differ by less of it are as large: a hundredth of a pixel of the largest.
+local ROUNDED = 1e-5
 -- What a part shows that waits and was nothing yet.
 local BLANK: Backend.Look = table.freeze({ kind = "image", u = 0, v = 0, u2 = 1, v2 = 1 }) :: any
 -- TopFace's turns, around +Y.
@@ -157,7 +159,11 @@ end
 -- Has a decal show a part of its image. Most that change keep one of the two: a sheet's cells are all as large.
 local function show(sprite: PartSprite, left: number, top: number, wide: number, tall: number)
 	local decal = sprite.decal :: Decal
-	if wide ~= sprite.wide or tall ~= sprite.tall then
+	-- Where a cell begins and ends are rounded, each by itself.
+	if
+		math.abs(wide - (sprite.wide or math.huge)) > ROUNDED
+		or math.abs(tall - (sprite.tall or math.huge)) > ROUNDED
+	then
 		sprite.wide, sprite.tall = wide, tall
 		decal.UVScale = Vector2.new(wide, tall)
 	end

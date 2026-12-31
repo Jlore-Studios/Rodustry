@@ -424,6 +424,10 @@ export type SpriteFrame = typeof(setmetatable(
 		-- Whether a sprite looks for one that has its size already (ofSize), and those that wait for what the others leave
 		-- (settle): their pools, and WAIT numbers of each.
 		sized: boolean,
+		-- Whether an effect's sprites have one of few sizes (rounded), so that most find one that has theirs, and what the owners of the list
+		-- are that is shown now.
+		rough: boolean,
+		drawn: { any },
 		-- near: Options', but not while those that waited are shown.
 		near: number?,
 		waits: number,
@@ -650,6 +654,8 @@ function SpriteFrame.new(backend: Backend.Backend, options: Options?): SpriteFra
 		printed = (setmetatable({}, { __mode = "k" }) :: any) :: { [any]: { [number]: Printed } },
 		rects = nil :: Pool?,
 		sized = false,
+		rough = false,
+		drawn = {},
 		near = given.near,
 		waits = 0,
 		waitPools = {},
@@ -1235,9 +1241,9 @@ end
 
 -- Has the slot at `used` be one that has a size already, if there is one. Roblox shows where a part is at once, and how large it is a
 -- picture later when much changes: one that was another triangle in the last picture is seen as that one, in the new one's place.
-local function ofSize(pool: Pool, used: number, width: number, height: number, still: number): boolean
+local function ofSize(pool: Pool, used: number, width: number, height: number, still: number, all: boolean?): boolean
 	local slots = pool.slots
-	if byIndex(pool.look) then
+	if all or byIndex(pool.look) then
 		local sizes, key = sizesOf(pool, used), sizeKey(width, height)
 		local slot = sizes[key]
 		while slot ~= nil do
@@ -1374,6 +1380,18 @@ local function nearest(
 	return true
 end
 
+-- An effect's sprites are rounded to one of so many sizes for each doubling, an eighth off at most, if they aren't smaller or larger than these, in
+-- the list's units.
+local SIZES, SMALLEST, LARGEST = 3, 0.25, 32
+
+local function rounded(size: number): number
+	local much = math.abs(size)
+	if much < SMALLEST or much > LARGEST then
+		return size
+	end
+	return math.sign(size) * 2 ^ (math.round(math.log(much, 2) * SIZES) / SIZES)
+end
+
 -- Has a sprite wait until all others of the frame have theirs (settle).
 local function putOff(
 	self: SpriteFrame,
@@ -1456,6 +1474,13 @@ local function show(
 		)
 		return
 	end
+	local loose = false
+	if self.rough and self.owner ~= 0 and pool.turns == nil then
+		local entity = self.drawn[self.owner]
+		if entity ~= nil and entity.effect ~= nil and entity.mounts == nil then
+			loose, width, height = true, rounded(width), rounded(height)
+		end
+	end
 	local used = pool.used + 1
 	pool.used = used
 	if used == 1 and pool.last == 0 and pool.turns ~= nil then
@@ -1476,6 +1501,18 @@ local function show(
 	elseif pool.turns ~= nil and slot.look ~= pool.look then
 		slot = relook(self, pool, slot)
 		pool.slots[used] = slot
+	elseif loose then
+		-- Any that is as large: to move it costs next to nothing, and another size much.
+		local still = self.still
+		if not slot.shown or math.abs(slot.width - width) > still or math.abs(slot.height - height) > still then
+			if ofSize(pool, used, width, height, still, true) then
+				slot = pool.slots[used]
+			elseif used <= pool.last and not self.cuts then
+				pool.used = used - 1
+				putOff(self, pool, x, y, level, rotation, width, height, flipX, flipY, color, alpha)
+				return
+			end
+		end
 	elseif self.near ~= nil and pool.turns == nil and not pool.look.cells and used <= pool.last then
 		local dx, dy = slot.x - x, slot.y - y
 		if
@@ -1795,8 +1832,8 @@ end
 -- Shows those that wait, each with the one that is nearest its size of those that the others left, and with near the nearest of a few that are.
 local function settle(self: SpriteFrame)
 	local numbers, cut = self.waitNumbers, self.cut
-	local sized, near = self.sized, self.near
-	self.sized, self.near, self.cuts = false, nil, false
+	local sized, near, rough = self.sized, self.near, self.rough
+	self.sized, self.near, self.rough, self.cuts = false, nil, false, false
 	cut[1], cut[2], cut[3], cut[4] = 0, 0, 0, 0
 	for n = 1, self.waits do
 		local pool, at = self.waitPools[n], (n - 1) * WAIT
@@ -1840,7 +1877,7 @@ local function settle(self: SpriteFrame)
 		)
 	end
 	table.clear(self.waitPools)
-	self.waits, self.sized, self.near, self.owner = 0, sized, near, 0
+	self.waits, self.sized, self.near, self.rough, self.owner = 0, sized, near, rough, 0
 end
 
 -- Whether a texture repeats, and is asked for with anything but all of it.
@@ -2681,6 +2718,7 @@ function SpriteFrame.show(
 		self.still = still / (pixels or 1)
 		self.stillTurn = math.deg(self.still) * 2
 	end
+	self.drawn = list.entities
 	self:draw(list, left, bottom, right, top, pixels or 1, 0, nil)
 	self.jumped = self.jumped and self.pending
 	take(self, list)
