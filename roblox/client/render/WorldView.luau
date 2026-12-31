@@ -47,6 +47,7 @@ local BlockGroup = require(core:WaitForChild("world"):WaitForChild("meta"):WaitF
 local Bolts = require(rodustry:WaitForChild("view"):WaitForChild("Bolts")) :: any
 local Bursts = require(rodustry:WaitForChild("view"):WaitForChild("Bursts")) :: any
 local Bodies = require(rodustry:WaitForChild("view"):WaitForChild("Bodies")) :: any
+local Rows = require(rodustry:WaitForChild("view"):WaitForChild("Rows")) :: any
 local Sheets = require(rodustry:WaitForChild("view"):WaitForChild("Sheets")) :: any
 local Spills = require(rodustry:WaitForChild("view"):WaitForChild("Spills")) :: any
 local Coming = require(rodustry:WaitForChild("view"):WaitForChild("Coming")) :: any
@@ -151,6 +152,8 @@ export type WorldView = typeof(setmetatable(
 		spills: any,
 		-- And for bullets (BasicBulletType.joined).
 		bolts: any,
+		-- And for items on belts (Conveyor.rows).
+		rows: any,
 		-- For what keeps units' pictures, which has their legs and a crowd's bodies by these (Pictures.strides, Pictures.bodies).
 		strides: any,
 		bodies: any,
@@ -269,6 +272,7 @@ function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ()
 		bursts = Bursts.new(Cells.make),
 		spills = Spills.new(Cells.make),
 		bolts = Bolts.new(Cells.reader(sources), Cells.make),
+		rows = Rows.new(Cells.reader(sources), Cells.make),
 		strides = Strides.new(sheets),
 		bodies = Bodies.new(sheets),
 		wholes = Wholes.new(sheets),
@@ -425,6 +429,7 @@ function WorldView.show(self: WorldView, list: any, width: number, margin: numbe
 		self.sprites:destroy()
 		self.sources:retry()
 		self.whites:retry()
+		self.rows:reset()
 		self.floors:forget()
 		if self.plates ~= nil then
 			self.plates:forget(0, 0)
@@ -453,6 +458,7 @@ function WorldView.show(self: WorldView, list: any, width: number, margin: numbe
 	self.sprites.sized = WorldView.SIZES
 	self.sprites.parted = Core.camera.detail ~= nil
 	backend:watch(left, bottom, right, top)
+	self.rows:next(width / seen.width, left, bottom, right, top)
 	local plates = self.plates
 	if WorldView.PLATES then
 		if plates == nil then
@@ -529,6 +535,7 @@ function WorldView.hide(self: WorldView, list: any)
 			self.plates:forget(0, 0)
 		end
 		self.backend:clear()
+		self.rows:reset()
 		-- The units that drew the last frame.
 		table.clear(list.entities)
 		self.floors:forget()

@@ -46,6 +46,14 @@ local Lasers = require(rodustry:WaitForChild("view"):WaitForChild("Lasers")) :: 
 local BasicBulletType = require(
 	rodustry:WaitForChild("core"):WaitForChild("entities"):WaitForChild("bullet"):WaitForChild("BasicBulletType")
 ) :: any
+local Conveyor = require(
+	rodustry
+		:WaitForChild("core")
+		:WaitForChild("world")
+		:WaitForChild("blocks")
+		:WaitForChild("distribution")
+		:WaitForChild("Conveyor")
+) :: any
 local FogRenderer = require(rodustry:WaitForChild("core"):WaitForChild("graphics"):WaitForChild("FogRenderer")) :: any
 local OverlayRenderer =
 	require(rodustry:WaitForChild("core"):WaitForChild("graphics"):WaitForChild("OverlayRenderer")) :: any
@@ -91,6 +99,8 @@ export type Stage = typeof(setmetatable(
 		fogs: (frameBuffer: any) -> boolean,
 		-- BasicBulletType.joined for the view.
 		bolts: (kind: any) -> any,
+		-- Conveyor.rows for the view.
+		rows: (build: any, layer: number) -> (number, number),
 		parent: Instance,
 		-- Pixels to a world unit: upstream's renderer scale.
 		scale: number,
@@ -179,6 +189,7 @@ function Stage.new(camera: Camera, parent: Instance): Stage
 		images = WorldView.pictures(assets),
 		fogs = nil :: any,
 		bolts = nil :: any,
+		rows = nil :: any,
 		parent = parent,
 		scale = 4,
 		heard = nil :: any,
@@ -226,6 +237,13 @@ function Stage.new(camera: Camera, parent: Instance): Stage
 	self.bolts = function(kind: any): any
 		local view = self.view
 		return if view ~= nil then view.bolts:of(kind) else nil
+	end
+	self.rows = function(build: any, layer: number): (number, number)
+		local view = self.view
+		if view == nil then
+			return 0, 0
+		end
+		return view.rows:of(build, layer)
 	end
 	return setmetatable(self, Stage) :: any
 end
@@ -479,7 +497,7 @@ local function draw(self: Stage, renderer: any)
 	self.list.bursts = if self.view ~= nil then self.view.bursts else nil
 	self.list.spills = if self.view ~= nil then self.view.spills else nil
 	FogRenderer.stands = self.fogs
-	BasicBulletType.joined = self.bolts
+	BasicBulletType.joined, Conveyor.rows = self.bolts, self.rows
 	self.list.lasers = self.list.lasers or Lasers.new()
 	self.list.filed = Stage.FILES
 	-- What changes as it is drawn changes by what went by since it was.
@@ -683,7 +701,7 @@ function Stage.game(self: Stage)
 		self.skips = false
 		self.x, self.y = camera.position.x, camera.position.y
 		list.board, list.pictures, list.bursts, list.lasers, list.filed = nil, nil, nil, nil, false
-		list.spills, BasicBulletType.joined = nil, nil
+		list.spills, BasicBulletType.joined, Conveyor.rows = nil, nil, nil
 		renderer:update()
 	else
 		function renderer.draw(own: any)
