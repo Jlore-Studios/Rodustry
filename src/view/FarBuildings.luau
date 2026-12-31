@@ -18,9 +18,6 @@
 --            server sends (turrets, crafters, generators, storage).
 --   BOOST    overdrive projectors, whose boosts last a tick longer than the 60 from one to the next.
 --
--- In view, on a client whose host says so (Turrets.update's `spares`), WORK, shields, phase conveyors, unloaders and landing pads wait for the
--- frame that draws, if two frames are less than they may wait, with the time of both. Liquids and BOOST have every update there.
---
 -- Always updated, and in a frame of more than 4 ticks in each part of that: what passes on one item in an update (conveyors, routers, junctions, bridge conveyors): with 4 ticks in each a full
 -- titanium conveyor passes a quarter fewer, and a line that leads out of the view would back up into it. So is an unloader or a
 -- landing pad that gives to one of them. And every other kind (cores, processors, mass drivers and more), what has an updateTile
@@ -48,7 +45,7 @@ local LITTLE = 0.01
 
 -- How long a building may wait at the pace that it has now, if its kind may for `span`.
 type Pace = (build: any, span: number) -> number
-type Kind = { span: number, pace: Pace?, passes: boolean?, far: boolean? }
+type Kind = { span: number, pace: Pace?, passes: boolean? }
 
 -- By block, the time in which one that isn't boosted needs its next items, or has made its next, or as much liquid as LIQUID.
 local times: { [any]: number } = {}
@@ -158,7 +155,7 @@ local function kinds(): { [any]: Kind }
 		[of("production/GenericCrafter", "GenericCrafterBuild")] = { span = WORK, pace = crafts },
 		[of("production/Drill", "DrillBuild")] = { span = WORK, pace = drills },
 		[of("defense/MendProjector", "MendBuild")] = { span = WORK },
-		[of("defense/OverdriveProjector", "OverdriveBuild")] = { span = BOOST, far = true },
+		[of("defense/OverdriveProjector", "OverdriveBuild")] = { span = BOOST },
 		[of("power/ConsumeGenerator", "ConsumeGeneratorBuild")] = { span = WORK, pace = works },
 		[of("power/ImpactReactor", "ImpactReactorBuild")] = { span = WORK, pace = works },
 		[of("units/UnitFactory", "UnitFactoryBuild")] = { span = WORK },
@@ -171,9 +168,6 @@ end
 -- How long a building of a block may wait, in ticks, or 0, by block.
 local spans: { [any]: number } = {}
 local paces: { [any]: Pace? } = {}
--- Those that wait only while they are far. The next boost of an overdrive projector would come after the last one is over. And levels of
--- liquids that are passed on every other frame aren't those that are passed on in each: it shows where the view's edge crosses a line of pipes.
-local onlyFar: { [any]: boolean } = {}
 -- Those that pass liquids on.
 local passing: { [any]: boolean } = {}
 local function learn(build: any)
@@ -208,7 +202,6 @@ local function learn(build: any)
 	end
 	times[block] = least
 	passing[block] = kind ~= nil and kind.passes == true and block.hasLiquids
-	onlyFar[block] = passing[block] or (kind ~= nil and kind.far == true)
 	spans[block], paces[block] = span, if kind ~= nil then kind.pace else nil
 end
 
@@ -287,13 +280,11 @@ local function afterFlow(build: any, pause: number): number
 end
 
 -- Whether a building has its update in this frame, with Time.delta what it is due: this frame, and what it is owed besides. And for how
--- many ticks from now on it has none, if it waits (EntityGroup's Filter). undrawn: the world isn't drawn in this frame, and is in the next. Then
--- one that is near waits for that, if its kind may for as long as both take.
+-- many ticks from now on it has none, if it waits (EntityGroup's Filter).
 function FarBuildings.turn(
 	build: any,
 	roused: boolean?,
-	owed: number?,
-	undrawn: boolean?
+	owed: number?
 ): (boolean, number?, ((build: any, pause: number) -> number)?)
 	local block = build.block
 	local span = spans[block]
@@ -302,8 +293,7 @@ function FarBuildings.turn(
 		span = spans[block]
 	end
 	local pause: number? = nil
-	local distant = span > passed and far(build, block.clipSize / 2)
-	if distant or (undrawn and not roused and span > 2 * passed and not onlyFar[block]) then
+	if span > passed and far(build, block.clipSize / 2) then
 		local pace = paces[block]
 		if pace ~= nil then
 			-- as it is when it begins to wait
@@ -314,11 +304,7 @@ function FarBuildings.turn(
 			end
 			span = holds
 		end
-		if not distant then
-			if span > 2 * passed then
-				return false
-			end
-		elseif span > passed then
+		if span > passed then
 			local has
 			has, pause = takes(build, span)
 			if not has and not roused then

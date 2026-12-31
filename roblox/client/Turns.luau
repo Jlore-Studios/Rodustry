@@ -66,7 +66,7 @@ function Turns.updateUnits()
 	had = had or not Turns.rests
 end
 
--- Whether crafters, drills, unloaders and the like have theirs then too, and belts none of the asking (src/view/Turrets). Off to compare.
+-- Whether belts and all others that never wait have their updates without being asked for (src/view/Turrets). Off to compare.
 Turns.spares = true
 
 -- Logic.updateBuildings. What a turret shows is seen when the world is drawn, so it is then that they have their turn.

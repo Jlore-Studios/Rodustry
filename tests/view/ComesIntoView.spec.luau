@@ -38,15 +38,8 @@ local ROUND: { [string]: { [string]: number } } = {
 }
 local LIQUIDS = { ["liquid-router"] = true, ["liquid-tank"] = true, ["bridge-conduit"] = true, ["rotary-pump"] = true }
 
--- What waits for the frame that draws while it is in view, and what doesn't, besides LIQUIDS.
-local WAITS = {
-	["silicon-smelter"] = true,
-	["mechanical-drill"] = true,
-	["combustion-generator"] = true,
-	mender = true,
-	["water-extractor"] = true,
-}
-local STEADY = { ["titanium-conveyor"] = true, ["overdrive-projector"] = true, ["core-shard"] = true }
+-- Those have their turn in the frame that draws while they have a target.
+local TURRETS = { duo = true, hail = true }
 
 -- Plays on a client with a base around the tile 43, 25, and belts that run along y = 50.
 local function based(play: (view: any) -> ())
@@ -274,8 +267,10 @@ return keep({ Core, Vars, Time, Idle, Horizon }, {
 					local which = `{name} at {speed} a tick{if resting then ", resting" else ""}`
 					assert.equal(seen.tick, shown.tick, which)
 					waited = math.max(waited, seen.waited)
-					-- each waits for the frame that draws
-					assert.truthy(resting or seen.behind <= 1, `{which}: {seen.behind} ticks behind`)
+					assert.truthy(
+						resting or seen.behind <= (if TURRETS[name] then 1 else 0),
+						`{which}: {seen.behind} ticks behind`
+					)
 					compared += same(name, seen.fields, shown.fields, which)
 					-- a jump shows it as it is between two of its turns
 					if shown.liquid ~= nil and speed > 0 then
@@ -290,7 +285,7 @@ return keep({ Core, Vars, Time, Idle, Horizon }, {
 		end
 	end,
 
-	["what is in view has its update in the frames that draw, and does as much"] = function()
+	["what isn't asked for has as many updates, and does as much"] = function()
 		Horizon.on = false
 		type Seen = { updates: number, ticks: number, fields: { [string]: number }, held: number }
 		local function stands(spares: boolean, delta: number): { [string]: Seen }
@@ -310,7 +305,6 @@ return keep({ Core, Vars, Time, Idle, Horizon }, {
 						seen.updates += 1
 						seen.ticks += Time.delta
 						update(self)
-						-- the frame that draws is the odd one
 						seen.fields = fieldsOf(self)
 						local items, liquids = self.items, self.liquids
 						seen.held = (if items ~= nil then items:total() else 0)
@@ -328,14 +322,11 @@ return keep({ Core, Vars, Time, Idle, Horizon }, {
 			local want, got = stands(false, delta), stands(true, delta)
 			for name, all in want do
 				local seen, which = got[name], `{name} at {delta}`
-				assert.near(seen.ticks, all.ticks, 1e-3, which)
-				same(name, seen.fields, all.fields, which)
-				assert.near(seen.held, all.held, math.max(2, all.held * 0.03), which)
-				-- (200 of 801 ticks have them all)
-				if WAITS[name] then
-					assert.truthy(seen.updates < all.updates * 0.64, `{which}: {seen.updates} updates of {all.updates}`)
-				elseif LIQUIDS[name] or STEADY[name] then
-					assert.equal(seen.updates, all.updates, which)
+				assert.equal(seen.updates, all.updates, which)
+				assert.near(seen.ticks, all.ticks, 1e-6, which)
+				assert.near(seen.held, all.held, 1e-6, which)
+				for field, value in all.fields do
+					assert.near(seen.fields[field], value, 1e-6, `{which}: {field}`)
 				end
 			end
 			assert.equal(want["silicon-smelter"].updates, AWAY + 601)
