@@ -1133,7 +1133,7 @@ end
 -- When the items on belts become rows (src/view/Rows), hundreds of one look's go as hundreds of others come, and later the other way round.
 local function lent(self: SpriteFrame, pool: Pool): Slot?
 	local backend = self.backend
-	if backend.setLook == nil or not lends(pool) or backend.waits ~= nil and backend:waits() then
+	if backend.setLook == nil or not lends(pool) or backend.waits ~= nil and (backend.waits :: any)(backend) then
 		return nil
 	end
 	local lenders = self.lenders
