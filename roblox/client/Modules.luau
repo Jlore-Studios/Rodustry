@@ -270,6 +270,7 @@ src/core/entities/EntityIO
 src/core/entities/EntityProcess
 src/core/arc/struct/IntIntMap
 src/core/arc/struct/Queue
+src/core/game/Plans
 src/core/game/Teams
 src/core/core/GameState
 src/core/arc/assets/AssetDescriptor
