@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/fragments/LoadingFragment.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the overloads are told apart by what they're given.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the overloads are told apart by what they're given. How long it takes to fade out is a field (fades), for a host that wants it shorter.
 
 local Actions = require("../../arc/scene/actions/Actions")
 local Bar = require("../Bar")
@@ -13,6 +13,8 @@ local Pal = require("../../graphics/Pal")
 local Styles = require("../Styles") :: any
 local Touchable = require("../../arc/scene/event/Touchable")
 local WarningBar = require("../WarningBar")
+
+local f32 = Num.f32
 
 local LoadingFragment: any = {}
 LoadingFragment.__index = LoadingFragment
@@ -28,6 +30,8 @@ function LoadingFragment.new(): LoadingFragment
 		nameLabel = nil,
 		cancelListener = nil,
 		progValue = 0,
+		-- In seconds.
+		fades = 0.5,
 	}, LoadingFragment)
 end
 
@@ -143,7 +147,7 @@ function LoadingFragment.hide(self: LoadingFragment)
 	self.table:toFront()
 	self.button.visibleField = false
 	self.table.touchableField = Touchable.disabled
-	self.table:actions({ Actions.fadeOut(0.5), Actions.visible(false) })
+	self.table:actions({ Actions.fadeOut(f32(self.fades)), Actions.visible(false) })
 
 	if Core.scene:getKeyboardFocus() == self.button then
 		Core.scene:setKeyboardFocus(nil)
