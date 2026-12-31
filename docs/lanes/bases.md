@@ -218,6 +218,10 @@ What is left on the screen, the largest first:
 3. Buildings that are drawn anew in each frame though they look the same: the bases of drills, crafters and turrets, bridges' ends. About 480 on layer 30 in sector 27
    and 280 in the factory, and 350 of turrets at rest. An image of those needs the renderer to know that they are still.
 
+**`lane/fast-bases-11-sight`** (`TileTree.gather`, `codeOf` and `partOf` in `BlockRenderer`): what the renderer asks as the view moves. `processBlocks` makes its lists of what is in sight anew each time the camera comes to another tile or sees further, and asked every block in sight for it. What it asks changes only
+with the block, but for its team and what its power is linked to, so the trees of blocks and of their lights keep the answers in their nodes until something in them comes or goes. The lists and their order are the same. The trees of floors' lights keep nothing: a tile is still in them once its floor is
+another one, and its light then reaches elsewhere.
+
 ## Buildings that rest
 
 `src/core/entities/Idle.luau`, whose head says how it works. `Groups.build` passes over a building whose next update would change nothing, until
