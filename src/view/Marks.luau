@@ -16,8 +16,10 @@ local bits = buffer.create(4)
 local Marks = {}
 Marks.__index = Marks
 
--- Two in the same square, of so many pixels, can't be told apart: a side is one pixel, and the whole of it five.
+-- Two in the same square, of so many pixels, can't be told apart: the whole of a mark is two to five.
 Marks.SIDE = 2
+-- From so many on it is a square of that many pixels. A large fight has 400 of them within a third of the map, one beside the other.
+Marks.CROWDS = { { from = 200, side = 4 }, { from = 60, side = 3 } }
 
 -- A key is a square's row and its column. A mark is at a building, in the world.
 local COLUMNS = 65536
@@ -52,6 +54,16 @@ function Marks.new(): Marks
 		cell = nil :: number?,
 		of = {},
 	}, Marks)
+end
+
+-- How large the squares are for so many marks.
+function Marks.sideFor(count: number): number
+	for _, crowd in Marks.CROWDS do
+		if count >= crowd.from then
+			return crowd.side
+		end
+	end
+	return Marks.SIDE
 end
 
 function Marks.begin(self: Marks, reach: number, stroke: number, cell: number?)
