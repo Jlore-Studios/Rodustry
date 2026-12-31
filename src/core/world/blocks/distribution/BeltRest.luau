@@ -91,7 +91,7 @@ local function free(self: any, len: number): number
 		return ticks
 	end
 	local clear = (CLEAR - first) / speed
-	if next.held or next.timeScale < 1 or next.efficiency ~= 1 or next.block.hasConsumers then
+	if next.held or Idle.stands(next) or next.timeScale < 1 or next.efficiency ~= 1 or next.block.hasConsumers then
 		return clear
 	end
 	local pace = next.block.speed

@@ -805,6 +805,10 @@ function Idle.lower(idle: Idle, build: any)
 	end
 	live[place] = nil :: any
 	table.remove(only, among(only, place))
+	if build.flowSlot ~= nil then
+		-- the conveyor behind it may have relied on its going on
+		beltFlow.stood(build)
+	end
 end
 
 -- One has come, in the last place. It is live until somebody says otherwise.
