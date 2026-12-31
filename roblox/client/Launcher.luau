@@ -27,6 +27,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Backdrop = require("./Backdrop")
 local Band = require("./Band")
 local Breaks = require("./Breaks")
+local First = require("./audio/First")
 local Fitting = require("./Fitting")
 local Foot = require("./Foot")
 local HostNet = require("./host/HostNet")
@@ -143,6 +144,12 @@ function Launcher.new(
 	self.backdrop = backdrop
 	-- Behind a menu of the place's own there is no loading screen.
 	self.opening = if backdrop == nil then Opening.new() else nil
+	if self.opening ~= nil then
+		-- By then there are the modules (setup).
+		self.opening.heard = function(): boolean
+			return Vars.control.sound:beginAhead()
+		end
+	end
 	self.finished, self.written = false, false
 	-- Whether all of the content is there: its init() makes the last of it.
 	self.content = false
@@ -484,6 +491,8 @@ local function start(self: Launcher)
 	if self.opening ~= nil then
 		self.opening:into(Vars.control.sound)
 		self.opening = nil
+	else
+		First.over()
 	end
 	Log.info("Total time to load: @ms", { Time.timeSinceMillis(self.beginTime) })
 	Vars.clientLoaded = true
@@ -578,6 +587,9 @@ function Launcher.update(self: Launcher)
 		Vars.asyncCore:begin()
 		ApplicationCore.update(self)
 		Vars.asyncCore:end_()
+		if self.backdrop == nil then
+			First.remember(Core.settings:getInt("musicvol") / 100)
+		end
 		if self.comes > 0 then
 			self.appears -= 1
 			if self.appears <= 0 or not Vars.player:dead() then

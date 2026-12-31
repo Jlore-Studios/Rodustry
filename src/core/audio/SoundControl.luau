@@ -15,8 +15,8 @@
 --     loops it nor those that hum with it add up their volumes. One that gets a file later begins from silence, as when
 --     somebody comes near.
 --   - findMusic does without Vars.mods, where Java's fails.
---   - SoundControl.always, which a host sets, has a world never be long without music (goOn). Upstream's own way to it, the setting
---     alwaysmusic, a rule and a planet's field, goes before it, and nothing here changes without it.
+--   - SoundControl.always, which a host sets, has music all the time: what plays goes on until what comes after it has loaded (goOn in a world, and
+--     play in the menu). Nothing here changes without it.
 --   - goesOnWith takes over a track that a host has begun before there was a game to play it.
 local AudioBus = require("../arc/audio/AudioBus")
 local Core = require("../arc/Core")
@@ -52,10 +52,17 @@ SoundControl.__index = SoundControl
 
 export type SoundControl = any
 
--- What a host sets for a world that is to have music all the time: how many ticks after its beginning the first track comes, or after the
--- one before it has faded out, how many are between two, and after how many one that still isn't heard makes way for another. level: how loud
--- they are, from 0 to 1. Upstream's tracks are some ten decibels louder than a shot, which matters little while there is hardly ever one.
-export type Always = { begins: number, pause: number, patience: number, level: number }
+-- What a host sets for a game that is to have music all the time. prepare: has a track load, and says whether it is "here", "comes" or is "never"
+-- to come. ahead: how many seconds before the end of a track the next is chosen. After patience ticks one that still comes makes way for another,
+-- and if there was none at all they are tried again after `again`. level: how loud a world's are, from 0 to 1. Upstream's tracks are some ten
+-- decibels louder than a shot, which matters little while there is hardly ever one.
+export type Always = {
+	prepare: (music: any) -> string,
+	ahead: number,
+	patience: number,
+	again: number,
+	level: number,
+}
 SoundControl.always = nil :: Always?
 
 local SoundData = {}
@@ -244,16 +251,20 @@ function SoundControl.new(): SoundControl
 
 		sounds = ObjectMap.new(),
 
-		-- With always: the ticks without music, and how many there are to be. Those for which the track has been awaited, and whether it has been
-		-- heard. The tracks that never were. The boss's that comes once the one that plays has faded out, and whether a processor asked for that one.
-		quiet = 0,
-		waits = 0,
+		-- With always: for how many ticks the track has been awaited, and whether it has been heard. The tracks that never were, and the last one that
+		-- was. The one that comes next, for how long it has been awaited, and how many ticks there are until one is chosen again. The boss's that comes
+		-- once the one that plays has faded out, and whether a processor asked for that one. And what a world begins with, unless it is in trouble.
 		awaited = 0,
 		heard = false,
 		unheard = {} :: { [any]: boolean },
+		last = nil,
+		following = nil,
+		followingAwaited = 0,
+		waits = 0,
 		level = 1,
 		boss = nil,
 		asked = false,
+		first = nil,
 	}, SoundControl)
 
 	Events.on(EventType.ClientLoadEvent, function()
@@ -272,14 +283,13 @@ function SoundControl.new(): SoundControl
 				return group:getSpawned(state.wave - 2) > 0 and group.effect == (StatusEffects :: any).boss
 			end)
 
-			if boss then
-				local music = self:choose(self:getBossMusic())
-				if SoundControl.always ~= nil and self.current ~= nil then
-					-- Or a world with music all the time would never have it.
-					self.boss = if self.asked or self:getBossMusic():contains(self.current) then nil else music
-				else
-					self:playOnce(music)
+			if SoundControl.always ~= nil then
+				-- Something plays already, and makes way for a boss's.
+				if boss and not self.asked and not self:getBossMusic():contains(self.current) then
+					self.boss = self:choose(self:getBossMusic())
 				end
+			elseif boss then
+				self:playOnce(self:choose(self:getBossMusic()))
 			elseif Mathf.chance(self.musicWaveChance) then
 				self:playRandom()
 			end
@@ -290,7 +300,12 @@ function SoundControl.new(): SoundControl
 
 	Events.on(EventType.ResetEvent, function()
 		self.lastPlayed = Time.millis()
-		self.quiet, self.waits, self.boss = 0, if SoundControl.always ~= nil then SoundControl.always.begins else 0, nil
+		self.following, self.waits, self.boss = nil, 0, nil
+		if SoundControl.always ~= nil and self.current ~= nil then
+			-- Until the next world's first track is there.
+			self.silenced = false
+			self.current:setLooping(true)
+		end
 
 		--stop all in-game voices
 		Core.audio.soundBus:stop()
@@ -387,33 +402,29 @@ function SoundControl.update(self: SoundControl)
 	elseif state:isMenu() then
 		self.silenced = false
 		if ui.planet:isShown() then
-			self:play(ui.planet.state.planet.launchMusic)
+			self:play(self:stands(ui.planet.state.planet.launchMusic))
 		elseif ui.editor:isShown() then
 			self:play(Musics.editor)
-		elseif SoundControl.always ~= nil and Vars.net:active() and self.current ~= Musics.menu then
+		elseif SoundControl.always ~= nil and Vars.net:active() and self.current ~= nil then
 			-- on the way from one of a server's worlds to its next, which has its own in a moment
-			self:silence()
+			self:play(self.current)
 		else
-			self:play(Musics.menu)
+			self:play(self:stands(Musics.menu))
 		end
 	elseif state.rules.editor then
 		self.silenced = false
 		self:play(Musics.editor)
+	elseif SoundControl.always ~= nil and not state.rules.disableMusic then
+		self:goOn(SoundControl.always)
 	else
 		--this just fades out the last track to make way for ingame music
 		self:silence()
 
 		if not state.rules.disableMusic then
-			if SoundControl.always ~= nil and self.current == nil then
-				-- nothing is left to fade out, and what comes isn't to be
-				self.silenced = true
-			end
 			if self:alwaysPlayMusic() then
 				if self.current == nil then
 					self:playRandom()
 				end
-			elseif SoundControl.always ~= nil then
-				self:goOn(SoundControl.always)
 			elseif Time.timeSinceMillis(self.lastPlayed) > f32(f32(1000 * self.musicInterval) / 60) then
 				--chance to play it per interval
 				if Mathf.chance(self.musicChance) then
@@ -429,53 +440,119 @@ end
 
 -- The track is over, or never began. One that nobody has, or that the host can't get, is passed over from here on.
 function SoundControl.ended(self: SoundControl)
-	if SoundControl.always ~= nil and not self.heard and Vars.state:isGame() then
+	if self.heard then
+		self.last = self.current
+	elseif SoundControl.always ~= nil and Vars.state:isGame() then
 		self.unheard[self.current] = true
-		self.waits = 0
 	end
 	self.heard, self.awaited, self.asked = false, 0, false
 end
 
--- A frame of a world that has music all the time.
+-- With always: has a world's first track on its way while the game still loads. A host calls it once what plays meanwhile is there, until it
+-- returns true: the tracks' files are read one after another.
+function SoundControl.beginAhead(self: SoundControl): boolean
+	local always = SoundControl.always
+	if always == nil or Core.settings:getInt("musicvol", 100) == 0 then
+		return true
+	end
+	local calm = Seq.with(Musics.game1, Musics.game3, Musics.game6, Musics.game8, Musics.game9, Musics.fine)
+	self.first = calm:random()
+	return always.prepare(self.first) ~= "never"
+end
+
+-- The world's next track, once it has loaded, or nil.
+function SoundControl.follows(self: SoundControl, always: Always): any?
+	if self.following == nil then
+		if self.waits > 0 then
+			self.waits -= Time.delta
+			return nil
+		end
+		self.following, self.followingAwaited = self:pick(), 0
+		if self.following == nil then
+			return nil
+		end
+	end
+	local how = always.prepare(self.following)
+	if how == "here" then
+		return self.following
+	end
+	self.followingAwaited += Time.delta
+	if how == "never" or self.followingAwaited > always.patience then
+		self.unheard[self.following] = true
+		self.following = nil
+	end
+	return nil
+end
+
+-- A frame of a world that has music all the time. What plays, be it the menu's or the last world's, goes on until its own is there, and is
+-- followed at once.
 function SoundControl.goOn(self: SoundControl, always: Always)
-	if self.current == nil then
-		self.heard, self.awaited, self.asked = false, 0, false
-		if self.boss ~= nil then
-			self:playOnce(self.boss)
-			self.boss = nil
-		elseif self.quiet >= self.waits then
-			self:playRandom()
-		else
-			self.quiet += Time.delta
+	local current = self.current
+	if not self:shouldPlay() then
+		if current ~= nil then
+			current:setVolume(0)
 		end
-		return
-	elseif not self.silenced then
-		-- what was there before the world fades out (silence)
-		self.quiet, self.waits = 0, always.begins
+		self.fade = 0
 		return
 	end
 
-	self.quiet, self.waits = 0, always.pause
-	if not self.heard and self:shouldPlay() then
-		self.awaited += Time.delta
-		if self.awaited > always.patience then
-			self.current:stop()
-			self:ended()
-			self.current = nil
-			return
-		end
-	end
-
+	local comes: any? = nil
 	if self.boss ~= nil then
-		self.fade = Mathf.clamp(f32(self.fade - f32(Time.delta / self.foutTime)))
-		if self.fade <= f32(0.01) then
-			self.current:stop()
-			self.current = nil
+		local how = always.prepare(self.boss)
+		if how == "here" then
+			comes = self.boss
+		elseif how == "never" then
+			self.boss = nil
 		end
-	elseif self.fade < 1 and self:shouldPlay() then
-		-- the player had turned the music off (play)
-		self.fade = Mathf.clamp(f32(self.fade + f32(Time.delta / self.finTime)))
 	end
+	if comes == nil then
+		if current == nil or not self.silenced or current:getLength() - current:getPosition() < always.ahead then
+			comes = self:follows(always)
+		end
+		if current == nil and comes == nil and self.last ~= nil and always.prepare(self.last) == "here" then
+			-- Rather the same again than none.
+			comes = self.last
+		end
+	end
+
+	if current ~= nil then
+		local leaves = comes ~= nil and (not self.silenced or comes == self.boss)
+		self.fade = Mathf.clamp(
+			f32(self.fade + (if leaves then -f32(Time.delta / self.foutTime) else f32(Time.delta / self.finTime)))
+		)
+		if not leaves or self.fade > f32(0.01) then
+			current:setVolume(f32(f32(self.fade * self:volumeMultiplier()) * self.level))
+			if self.heard then
+				return
+			end
+			self.awaited += Time.delta
+			if self.awaited <= always.patience then
+				return
+			end
+		end
+		current:stop()
+		self:ended()
+		self.current = nil
+	end
+	if comes ~= nil then
+		self.heard, self.awaited, self.asked, self.silenced = false, 0, false, true
+		self.following, self.boss = nil, if comes == self.boss then nil else self.boss
+		self:playOnce(comes)
+	end
+end
+
+-- The track for a menu, or another if the host never gets that one.
+function SoundControl.stands(self: SoundControl, music: any?): any?
+	local always = SoundControl.always
+	if always == nil or music == nil or music == self.current or always.prepare(music) ~= "never" then
+		return music
+	end
+	for _, other in { Musics.menu, Musics.launch } do
+		if other == self.current or always.prepare(other) ~= "never" then
+			return other
+		end
+	end
+	return music
 end
 
 -- Goes on with a track that a host has begun, as loud as it is.
@@ -496,6 +573,7 @@ function SoundControl.playMusic(self: SoundControl, music: any?, interrupt: bool
 	if self.current == music then
 		self.silenced = true --music played successfully, don't fade it out
 		self.asked, self.boss = music ~= nil, nil
+		self.heard, self.awaited = false, 0
 	end
 end
 
@@ -512,6 +590,11 @@ end
 function SoundControl.choose(self: SoundControl, list: any): any?
 	if SoundControl.always == nil then
 		return list:randomExclude(self.lastRandomPlayed)
+	end
+	local first = self.first
+	if first ~= nil and list:contains(first) then
+		self.first = nil
+		return first
 	end
 	for _, from in { list, self:getAmbientMusic() } do
 		local left = Seq.new()
@@ -530,18 +613,23 @@ function SoundControl.choose(self: SoundControl, list: any): any?
 	end
 	-- There is none. Some may only have come too late, so all have another chance, though not at once.
 	table.clear(self.unheard)
-	self.quiet, self.waits = 0, SoundControl.always.pause
+	self.waits = SoundControl.always.again
 	return nil
 end
 
 -- Plays a random track.
 function SoundControl.playRandom(self: SoundControl)
+	self:playOnce(self:pick())
+end
+
+-- One for how the world is now.
+function SoundControl.pick(self: SoundControl): any?
 	if Vars.state:boss() ~= nil then
-		self:playOnce(self:choose(self:getBossMusic()))
+		return self:choose(self:getBossMusic())
 	elseif self:isDark() then
-		self:playOnce(self:choose(self:getDarkMusic()))
+		return self:choose(self:getDarkMusic())
 	else
-		self:playOnce(self:choose(self:getAmbientMusic()))
+		return self:choose(self:getAmbientMusic())
 	end
 end
 
@@ -622,6 +710,13 @@ function SoundControl.play(self: SoundControl, music: any?)
 
 		self.fade = 0
 		return
+	end
+
+	if SoundControl.always ~= nil and music ~= nil and self.current ~= nil and music ~= self.current then
+		-- What plays goes on until the other is there.
+		if SoundControl.always.prepare(music) ~= "here" then
+			music = self.current
+		end
 	end
 
 	--update volume of current track

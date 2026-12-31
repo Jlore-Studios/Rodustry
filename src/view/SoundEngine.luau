@@ -20,7 +20,7 @@
 --   - When all voices are taken, one more takes the oldest of the lowest priority, if that isn't above its own. A protected
 --     one (music) is never taken.
 -- A voice whose sound is still on its way to the host hasn't begun. One whose sound the host is refused is over, and for a minute that sound is
--- one that nobody has.
+-- one that nobody has. Music that the host has stopped, as a phone does for a call, is over too, before its time.
 -- A filter is known by its kind and parameters, and the speakers make of it what they can.
 local Soloud = require("../core/arc/audio/Soloud")
 
@@ -36,6 +36,8 @@ local LATE = 3
 local WAIT, LONG_WAIT = 3, 60
 -- After how many seconds a sound that the host was refused is asked for again.
 local AGAIN = 60
+-- For how many seconds the speakers may not be at a protected voice that has begun.
+local HUSHED = 0.5
 
 -- A filter as the speakers get it. wet, from 0 to 1, is how much of it is heard.
 export type Filter = { kind: string, params: { number } }
@@ -64,6 +66,8 @@ export type Speakers = {
 	ready: (self: any, channel: Channel) -> boolean,
 	-- Whether a channel's sound won't arrive. Speakers that can't tell have no such function.
 	refused: ((self: any, channel: Channel) -> boolean)?,
+	-- Has a sound on its way that will be started later. Whether it has arrived, or nil if it won't. Speakers that need none have no such function.
+	prepare: ((self: any, sound: string) -> boolean?)?,
 	-- Whether a channel that plays once is still heard.
 	sounding: (self: any, channel: Channel) -> boolean,
 	-- The channel is free from here on.
@@ -104,6 +108,8 @@ type Voice = {
 	position: number,
 	-- Whether its sound had arrived when it was last asked.
 	begun: boolean,
+	-- For how many seconds a protected one hasn't been heard.
+	hushed: number,
 	-- A bus's filters: how much of each is heard, and the fade it is in.
 	wet: { [number]: number },
 	fades: { [number]: { from: number, to: number, seconds: number, passed: number } },
@@ -310,6 +316,7 @@ local function play(
 		age = 0,
 		position = 0,
 		begun = source.bus,
+		hushed = 0,
 		wet = {},
 		fades = {},
 	}
@@ -384,6 +391,9 @@ function SoundEngine.update(self: SoundEngine, seconds: number)
 				continue
 			end
 		end
+		if voice.protected then
+			voice.hushed = if self.speakers:sounding(voice.channel) then 0 else voice.hushed + seconds
+		end
 		local length = voice.source.length
 		voice.position += seconds * voice.pitch
 		if voice.position >= length then
@@ -392,8 +402,31 @@ function SoundEngine.update(self: SoundEngine, seconds: number)
 			elseif voice.position >= length + LATE or not self.speakers:sounding(voice.channel) then
 				end_(self, voice)
 			end
+		elseif voice.hushed >= HUSHED then
+			end_(self, voice)
 		end
 	end
+end
+
+-- Has a source's sound on its way before it is played, and says whether it is "here", "comes" or is "never" to come. It may be asked each frame.
+function SoundEngine.prepare(self: SoundEngine, handle: number): string
+	local source = self.sources[handle]
+	local sound = if source ~= nil then source.sound else nil
+	if sound == nil then
+		return "never"
+	end
+	local since, prepare = self.refused[sound], self.speakers.prepare
+	if since ~= nil and self.clock - since < AGAIN then
+		return "never"
+	elseif prepare == nil then
+		return "here"
+	end
+	local here = prepare(self.speakers, sound)
+	if here == nil then
+		self.refused[sound] = self.clock
+		return "never"
+	end
+	return if here then "here" else "comes"
 end
 
 -- Sets the functions of arc/audio/Soloud.

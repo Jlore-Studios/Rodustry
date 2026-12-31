@@ -12,6 +12,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Breaks = require("./Breaks")
 local Files = require("./Files")
+local First = require("./audio/First")
 local Kept = require("./Kept")
 
 local shared_ = ReplicatedStorage:WaitForChild("RodustryShared")
@@ -75,7 +76,9 @@ function Asking.begin(): Asking
 		local made = Files.new()
 		made.ahead(first())
 		hasFiles(made)
-		hasKept(Kept.get())
+		local kept = table.pack(Kept.get())
+		First.told(kept[1])
+		hasKept(table.unpack(kept, 1, kept.n))
 	end)
 	return { files = files, kept = kept }
 end
