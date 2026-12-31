@@ -440,7 +440,8 @@ local function build(self: Surface, it: Pool, reach: number)
 					colorIds[tint + it.colorOf[c + 1]],
 				})
 			end
-			rest(it.corners)
+			-- A filled sector's places are worked out for it, which takes as long as its corners.
+			rest(if it == self.dark and key ~= nil then it.corners * 2 else it.corners)
 		end
 		local solid = Solid.make(mesh, reach, function(): boolean
 			return self.gone[it] == true

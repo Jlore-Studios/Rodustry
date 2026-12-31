@@ -93,8 +93,8 @@ The key M (`MinimapFragment`), in a world of 500x500 with 300 units. `lune run t
 | Map with fog dragged | 42,900 to 31,689 | 340 to 97 | 65 to 23 | 187 to 50 |
 | Map with fog zoomed | 45,431 to 32,594 | 262 to 62 | 90 to 49 | 182 to 39 |
 
-- **The world waits behind it** (`Behind.MAPPED`): it is drawn once in two seconds, as nothing of it is seen, and is there in the frame in which the
-  map closes. Behind a dialog, which lets some of it through, it is still drawn twice a second.
+- **The world isn't there behind it** (`Behind.hides`), as behind the planets' map: nothing of it is seen, so its parts are away, it isn't drawn, and it is
+  back in the frame in which the map closes. Behind a dialog, which lets some of it through, it is still drawn twice a second.
 - **Fog is drawn without the world** every 15 ticks then (`Behind.FOG`), since the map shows it. That draws upstream's circles on the CPU, and is what the
   longest of its frames are.
 - **Its units are labels in one frame** (`Dots.whole`), as on the small map. A drag moves that frame, and of them only the units that walk.
@@ -102,6 +102,23 @@ The key M (`MinimapFragment`), in a world of 500x500 with 300 units. `lune run t
 - Not done: what is left of its calls is the client's game, which goes on.
 
 `tests/roblox/FullMap.spec.luau` holds these.
+
+## Opening and closing the planets' map over a busy base
+
+`sh tools/frame/spikes.sh planets` opens and closes it twice, and prints each long piece and what it told Roblox. `lune run tools/states opened` counts the same
+over a base of 2,000 buildings. What the long frames were, and what was done:
+
+- **A globe that was ready got the light of all its pieces and came onto the screen in one frame** (around the 50th): 7,292 colors, and all of its large meshes, which
+  Roblox takes in whole when it shows them first. Each piece is now put there as soon as it is made, nearly clear (`Scene.COMES`), and gets its light in a
+  frame of its own. A planet is there about ten frames later for it.
+- **All 272 sectors were looked at in every 15th frame.** A part of them is now, in turns, and all only if one is found to be another way
+  (`PlanetDialog.holds`).
+- **The first frames make the marks' shapes.** A corner was worked out three times (`Planet.fill`), and the atmosphere's picture now waits for them.
+- **As it closed, the world was drawn in every second frame while the dialog faded over it.** It is drawn in the first one, stands, and is drawn again when the
+  dialog has gone (`Behind.leaves`). A press draws it at once, and so does a camera that sees something else.
+- **All that lies behind the dialog acted and was drawn in that first frame.** It comes back three panes a frame, from the front (`Panes.BACK`). A press has all of
+  it at once. These two hold for every dialog that covers what is behind it.
+- Not done: the frame of the call that opens it, which builds the dialog.
 
 ## How it looks
 
