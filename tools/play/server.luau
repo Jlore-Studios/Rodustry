@@ -174,12 +174,15 @@ local function tick()
 		return
 	end
 	it.now += 1 / 60
-	if scene ~= nil then
-		ticks += 1
-		scene.act(nil, ticks)
-	end
-	heartbeat:fire(1 / 60)
-	local problem = started.runner.failure
+	-- Whoever asked hears of what went wrong here, or would wait for ever.
+	local ok, fault = pcall(function()
+		if scene ~= nil then
+			ticks += 1
+			scene.act(nil, ticks)
+		end
+		heartbeat:fire(1 / 60)
+	end)
+	local problem = if ok then started.runner.failure else tostring(fault)
 	for name, thread in asked do
 		seats[name].waiting = nil
 		task.spawn(thread, problem)

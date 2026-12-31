@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/core/Logic.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-10. Changes: timings are left out; a new Logic stops the last one's listeners.
+-- Translated to Luau by Jlore Studios, 2026-12-10. Changes: timings are left out; a new Logic stops the last one's listeners; a base may fall over some updates (Teams.fall).
 
 -- Logic module. Handles all logic for entities and waves. Handles game state events. Does not store any game state
 -- itself.
@@ -803,6 +803,8 @@ function Logic.update(self: Logic)
 			if not net:client() and not state:isEditor() then
 				self:updateWeather()
 
+				-- Not upstream's: what is left of a base that falls over some updates (Teams.FALLS).
+				state.teams:fall()
 				updateTeams(state)
 			end
 
