@@ -37,12 +37,13 @@ Part 1 is complete:
   - A dialog shows in the frame that opens it, and a press goes first in a fight (#851). A list that is scrolled is one frame that moves, what hums is asked by turns, and
     sets that were large once are let go (#854). What is in sight is asked once (#858). The small map's marks of places under attack are told of what changed alone (#868).
   - A server's save is written beside its game, of one tick, for the game's own and for a host's (#853, `writeSave` and `writeCampaign`).
-  - @@TRAIN12@@
+  - A client's belts are worked out and drawn from lists as a server's are, a base that falls turns derelict a hundred buildings a tick, the licenses come some paragraphs a frame,
+    a mark on the small map is one object, and a start can say where its seconds go (#877, attribute `RodustryMarks`).
   - What Roblox charges for, measured in an empty place: a decal whose Transparency, Texture or ZIndex changes 7 to 11 µs, one whose UVOffset does 7 to 23, a part that is
     moved 1; 3,000 hidden parts that lie in a cell in sight 1.1 ms a frame, far away nothing. An object that moves in a ScreenGui has all of it laid out anew.
   - Measure with the graphics card awake: under Studio's small load a laptop's may stay at a tenth of its clock, and each picture waits for it. And with an empty log: warnings
     of a tool's own cost Studio 5 to 9 ms a frame.
-  - Tried, and left out for no gain in Studio: #837, #845, #859, #862, #869. Their branches stay.
+  - Tried, and left out for no gain in Studio: #837, #845, #859, #862, #869, #874. #867 waits for a measurement. Their branches stay.
 - **Music in every minute** (#839): `music = "always"` has no pause, the opening's track goes from the first frames, and the next one is loaded 30 s ahead.
 - **Who keeps losing a sector** is offered an easier one, and Frozen Forest is lost as in Mindustry (#786). The music's specs are lighter (#787).
 - **The first minutes of a player** (2026-12-30, in v0.1.9), after somebody played v0.1.8 and said what was wrong:
