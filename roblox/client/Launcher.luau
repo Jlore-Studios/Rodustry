@@ -151,6 +151,8 @@ function Launcher.new(
 	-- Whether the server was asked for the world before the game was up.
 	self.asked = false
 	self.loader = nil
+	-- The listener that is the interface, where there is one that a player sees.
+	self.interface = nil
 	-- For how many frames yet a world that came counts as one that loads (Breaks.loads).
 	self.comes, self.appears = 0, 0
 	self.beginTime = 0
@@ -373,7 +375,11 @@ function Launcher.setup(self: Launcher)
 	local stage: Stage.Stage, screen: Screen.Screen = self.stage, self.screen
 	local function add(name: string, module: any, around: ((run: () -> ()) -> ())?, update: (() -> ())?)
 		Vars[name] = module
-		self:add(listener(module, around, update))
+		local made = listener(module, around, update)
+		self:add(made)
+		if name == "ui" and self.backdrop == nil then
+			self.interface = made
+		end
 		-- Autoloads modules when necessary.
 		if module.loadAsync ~= nil then
 			assets:load(module)
@@ -535,6 +541,19 @@ local function unseen(self: Launcher, backdrop: Backdrop.Backdrop)
 	Vars.netClient:update()
 end
 
+-- A frame in which the player pressed something: the interface goes first, before the game's own part of it, and shows the press as soon as
+-- it is heard. In a fight the rest of a frame takes several of Roblox's (Pace). It is the interface's one turn in the frame, and to the game the
+-- same as if the last frame had ended with it.
+local function answers(self: Launcher)
+	local interface = self.interface
+	interface:update()
+	for _, module in self.modules do
+		if module ~= interface then
+			module:update()
+		end
+	end
+end
+
 function Launcher.update(self: Launcher)
 	PerfCounter.update:begin()
 
@@ -580,7 +599,11 @@ function Launcher.update(self: Launcher)
 		unseen(self, self.backdrop)
 	else
 		Vars.asyncCore:begin()
-		ApplicationCore.update(self)
+		if Core.input.pointed and self.interface ~= nil then
+			answers(self)
+		else
+			ApplicationCore.update(self)
+		end
 		Vars.asyncCore:end_()
 		if self.comes > 0 then
 			self.appears -= 1

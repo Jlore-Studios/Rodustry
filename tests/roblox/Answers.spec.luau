@@ -120,6 +120,40 @@ return keep({ Core, FileSystem, Renderer, Time, UI, Vars }, {
 		end
 	),
 
+	["the interface hears a press before the rest of its frame, and has one turn in each"] = clients.playing(
+		false,
+		function(shown: clients.Shown)
+			shown.load()
+			shown.frame(30)
+			local said: { string } = {}
+			for _, name in { "logic", "control", "ui" } do
+				local module = Vars[name]
+				local update = module.update
+				module.update = function(self: any)
+					table.insert(said, name)
+					update(self)
+				end
+			end
+			local uis = shown.player.uis
+			local function order(): string
+				table.clear(said)
+				shown.frame(1)
+				return table.concat(said, " ")
+			end
+			assert.equal(order(), "logic control ui")
+			uis.InputBegan:fire(players.event("MouseButton1"), false)
+			assert.equal(order(), "ui logic control")
+			assert.equal(order(), "logic control ui")
+			uis.InputEnded:fire(players.event("MouseButton1"), false)
+			assert.equal(order(), "ui logic control")
+			-- What a key does is the game's as often as the interface's, so it changes nothing.
+			uis.InputBegan:fire(players.event("Keyboard", "Semicolon"), false)
+			assert.equal(order(), "logic control ui")
+			uis.InputEnded:fire(players.event("Keyboard", "Semicolon"), false)
+			assert.equal(order(), "logic control ui")
+		end
+	),
+
 	["the loading screen is on in one frame, and gone soon after what it waits for"] = clients.playing(
 		false,
 		function(shown: clients.Shown)
