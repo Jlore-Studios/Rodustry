@@ -129,7 +129,7 @@ return keep({ Core, Vars }, {
 			return made
 		end
 		local over = starting(it, bad)
-		local ana = it.enter("ana")
+		it.enter("ana")
 		local _, problem = finish(it, over)
 		assert.truthy(string.find(tostring(problem), "no such", 1, true), problem)
 		assert.equal(it.place.remotes.About:GetAttribute("Making"), true)
