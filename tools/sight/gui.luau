@@ -5,9 +5,10 @@
 --     is the one that is older, so that it is seen when it matters.
 --   - An object turns around its middle, with all that is in it. ClipsDescendants cuts nothing that is turned, or in something turned.
 --   - Roblox's letters are others than the game's, so a letter is a pattern of its own in the box of its line, as in listed.luau. Its shadow and
---     its border aren't there, nor an icon's: they are checked by Letters' own specs.
+--     its border aren't there, nor an icon's: they are checked by Letters' own specs. A label with several has each where Roblox sets it, one after
+--     the other, in the middle of the label.
 --
---   gui.items(screenGui, width, height, find)     find gives an ImageLabel's pixels
+--   gui.items(screenGui, width, height, find)     find gives an ImageLabel's pixels, a letter's, and how wide Roblox sets a label's text
 local items = require("./items")
 local paint = require("./paint")
 
@@ -16,6 +17,7 @@ local gui = {}
 export type Find = {
 	image: (object: any) -> paint.Pixels?,
 	letter: (text: string) -> paint.Pixels?,
+	wide: (label: any, text: string) -> number,
 }
 
 -- Lune has no value for a property that wasn't set.
@@ -154,6 +156,27 @@ local function slices(out: { items.Item }, object: any, whole: items.Item, box: 
 	end
 end
 
+-- A label with several letters is as many things, and a space is none.
+local function letters(out: { items.Item }, object: any, whole: items.Item, box: Box, find: Find)
+	assert(box.turn == 0, "gui: a turned text")
+	local text: string = object.Text
+	local left = whole.x + (box.wide - find.wide(object, text)) / 2
+	for first, code in utf8.codes(text) do
+		local letter = utf8.char(code)
+		local pixels = find.letter(letter)
+		if pixels ~= nil then
+			local item = table.clone(whole)
+			local from, to =
+				find.wide(object, string.sub(text, 1, first - 1)),
+				find.wide(object, string.sub(text, 1, first + #letter - 1))
+			item.name = `"{letter}" of {whole.name}`
+			item.x, item.sx = left + from, to - from
+			item.pixels, item.us, item.vt = pixels, pixels.width, pixels.height
+			table.insert(out, item)
+		end
+	end
+end
+
 local function has(object: any, class: string): any
 	return object:FindFirstChildOfClass(class)
 end
@@ -199,6 +222,8 @@ local function walk(out: { items.Item }, object: any, box: Box, clip: { number }
 			local mode = if item ~= nil and child.ClassName == "ImageLabel" then read(child, "ScaleType", nil) else nil
 			if item ~= nil and mode ~= nil and mode.Name == "Slice" and item.pixels ~= nil then
 				slices(out, child, item, own)
+			elseif item ~= nil and child.ClassName == "TextLabel" and utf8.len(child.Text) ~= 1 then
+				letters(out, child, item, own, find)
 			elseif item ~= nil then
 				table.insert(out, item)
 			end
