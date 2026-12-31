@@ -423,12 +423,12 @@ local function build(self: Scene, body: Body, globe: Globe.Globe, finish: () -> 
 		return out
 	end
 	for _, piece in body.pieces do
-		local tiles = late(piece)
-		for _, tile in tiles do
+		local missed = late(piece)
+		for _, tile in missed do
 			first[tile + 1] = globe.told[tile + 1]
 			piece.mesh:SetColor(piece.colors[tile], colorOf(first[tile + 1]))
 		end
-		if #tiles > 0 then
+		if #missed > 0 then
 			self.pause()
 			if body.gone then
 				return
