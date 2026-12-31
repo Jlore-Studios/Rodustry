@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/io/JsonIO.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: read(T, String) is readBase, and class tags are added on first use.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: read(T, String) is readBase, class tags are added on first use, and write takes what was written before.
 
 -- The game's JSON: Arc's Json, writing content by its name and reading it back.
 --
@@ -96,8 +96,13 @@ local function writeBoxed(self: any, value: any, ...: any)
 	self:writeObjectEnd()
 end
 
+-- What JsonIO.write was given of the values that were written before, while it runs.
+local given: { [any]: string }? = nil
+
 function GameJson.writeValue(self: any, value: any, ...: any)
-	if instanceOf(value, MappableContent) then
+	if given ~= nil and type(value) == "table" and given[value] ~= nil then
+		self:getWriter():raw(given[value])
+	elseif instanceOf(value, MappableContent) then
 		self:getWriter():value(value.name)
 	elseif type(value) == "table" and JavaNumber.instanceOf(value) then
 		writeBoxed(self, value, ...)
@@ -160,8 +165,18 @@ function JsonIO.readBytes(type: any, elementType: any, input: any): any
 end
 
 -- An array's class is given (java/Class): Luau can't tell a String[] from an Object[].
-function JsonIO.write(object: any, class: any?): string
-	return json:toJson(object, class or Class.of(object))
+-- before: not upstream's. The JSON of objects in it that whoever calls this knows, each as write(object) gives it.
+function JsonIO.write(object: any, class: any?, before: { [any]: string }?): string
+	if before == nil then
+		return json:toJson(object, class or Class.of(object))
+	end
+	given = before
+	local ok, text = pcall(json.toJson, json, object, class or Class.of(object))
+	given = nil
+	if not ok then
+		error(text, 0)
+	end
+	return text
 end
 
 -- Copies onto dest, or into a new object by writing and reading it.

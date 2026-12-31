@@ -9,7 +9,9 @@ local Core = require("../../src/core/arc/Core") :: any
 local FileSystem = require("../../src/core/java/FileSystem") :: any
 local Host = require("../../src/api/Host")
 local hosted = require("./hosted")
+local JsonIO = require("../../src/core/io/JsonIO") :: any
 local keep = require("../keep")
+local SaveIO = require("../../src/core/io/SaveIO") :: any
 local Vars = require("../../src/core/Vars") :: any
 
 local setup, campaign, capture = campaigns.setup, campaigns.campaign, campaigns.capture
@@ -48,7 +50,7 @@ return keep({ Core, Vars, FileSystem }, {
 			it.beat(1)
 			assert.equal(kept(it).state.number, 1)
 			-- So much goes by each time that somebody looks at the clock.
-			it.look = 0.005
+			it.look = 0.002
 			local game = it.server.game
 			local function due()
 				it.place.now += 130
@@ -61,24 +63,68 @@ return keep({ Core, Vars, FileSystem }, {
 			end
 			due()
 			local beats, tick = 0, it.server:status().tick
+			-- It is written in some ticks, too. Of the rules each team's are written before the save, and the save itself has a tick of its own. The rules
+			-- as they are then are written in that one, or they would be older than the rest.
+			local captures, rules = SaveIO.capture, JsonIO.write
+			local captured, ruled, parted = {} :: { number }, {} :: { number }, {} :: { number }
+			SaveIO.capture = function(options: any)
+				assert.truthy(options.ahead ~= nil, "written ahead")
+				table.insert(captured, beats)
+				return captures(options)
+			end
+			JsonIO.write = function(value: any, ...: any)
+				if value == Vars.state.rules then
+					table.insert(ruled, beats)
+				elseif table.find(Vars.state.rules.teams.values, value) ~= nil then
+					table.insert(parted, beats)
+				end
+				return rules(value, ...)
+			end
 			while #game.works > 0 do
 				assert.equal(kept(it).state.number, 1)
 				it.beat(1)
 				beats += 1
 			end
+			SaveIO.capture, JsonIO.write = captures, rules
+			assert.truthy(#ruled == 1 and #captured == 1)
+			assert.truthy(captured[1] > 5, `{captured[1]}`)
+			assert.equal(ruled[1], captured[1])
+			assert.truthy(#parted > 200, `{#parted}`)
+			assert.truthy(parted[#parted] < captured[1], `{parted[#parted]}`)
 			assert.truthy(beats > 5, `{beats}`)
 			assert.truthy(it.server:status().tick >= tick + beats, `{tick}`)
 			assert.equal(kept(it).state.number, 2)
-			-- Something newer is there before the next one is through, as when its sector is left.
+			-- Something newer is there before the next one is through, as when its sector is left: the world was taken for that one before.
 			due()
 			capture()
-			it.look = 0
 			local campaignNow = it.server.campaign
+			local writing = campaignNow.writing
+			while not writing.taken do
+				it.beat(1)
+			end
+			assert.equal(writing.done, false)
+			it.beat(1)
+			it.look = 0
 			campaignNow:take(game.world)
-			local newest = campaignNow.made.campaign.state
-			pass(it, 5)
-			assert.equal(#game.works, 0)
+			local newest, taken = campaignNow.made.campaign.state, campaignNow.tick
+			it.beat(5)
+			assert.equal({ #game.works, writing.done }, { 0, true } :: any)
 			assert.equal(rawequal(campaignNow.made.campaign.state, newest), true)
+			assert.equal(campaignNow.tick, taken)
+			-- If the world is yet to be taken for it, it is the newer one.
+			pass(it, 5)
+			it.look = 0.002
+			due()
+			writing = campaignNow.writing
+			assert.equal(writing.taken, false)
+			campaignNow:take(game.world)
+			newest, taken = campaignNow.made.campaign.state, campaignNow.tick
+			while #game.works > 0 do
+				it.beat(1)
+			end
+			it.look = 0
+			assert.equal(rawequal(campaignNow.made.campaign.state, newest), false)
+			assert.truthy(campaignNow.tick > taken, `{campaignNow.tick} after {taken}`)
 		end
 	),
 

@@ -101,6 +101,8 @@ Launcher.__index = Launcher
 local LOADING_FPS = 10
 -- How many times as long as its picture took the loading goes on until the next: on a slow computer a picture takes 0.2 s.
 local LOADS = 4
+-- How long the loading screen takes to fade out, in seconds. Upstream's 0.5 hide nothing here: the world has come, and the player can play in it.
+local CLEARS = 0.15
 -- After how many frames with their unit in a world that has come it is on the screen: its first pictures are the longest there are. And how many
 -- frames that is waited for at most: who watches has none.
 local SHOWN, APPEARS = 60, 180
@@ -157,6 +159,8 @@ function Launcher.new(
 	-- Whether the server was asked for the world before the game was up.
 	self.asked = false
 	self.loader = nil
+	-- The listener that is the interface, where there is one that a player sees.
+	self.interface = nil
 	-- For how many frames yet a world that came counts as one that loads (Breaks.loads).
 	self.comes, self.appears = 0, 0
 	self.beginTime = 0
@@ -379,7 +383,11 @@ function Launcher.setup(self: Launcher)
 	local stage: Stage.Stage, screen: Screen.Screen = self.stage, self.screen
 	local function add(name: string, module: any, around: ((run: () -> ()) -> ())?, update: (() -> ())?)
 		Vars[name] = module
-		self:add(listener(module, around, update))
+		local made = listener(module, around, update)
+		self:add(made)
+		if name == "ui" and self.backdrop == nil then
+			self.interface = made
+		end
 		-- Autoloads modules when necessary.
 		if module.loadAsync ~= nil then
 			assets:load(module)
@@ -395,6 +403,7 @@ function Launcher.setup(self: Launcher)
 		stage:game()
 	end)
 	local ui = UI.new()
+	ui.quick = true
 	-- Upstream queues this before the interface's fonts. HostFonts puts the icons on a font's page, so they come first.
 	assets:loadRun("mergeUI", PixmapPacker, function() end, function()
 		Fonts.mergeFontAtlas(Core.atlas)
@@ -460,6 +469,7 @@ local function start(self: Launcher)
 		module:init()
 	end
 	Core.scene:find("discord"):remove()
+	Vars.ui.loadfrag.fades = CLEARS
 	Vars.ui.host.show = Notices.cantHost
 	Vars.ui.mods.show = Notices.noMods
 	Vars.mods.getScripts = Notices.scripts
@@ -543,6 +553,19 @@ local function unseen(self: Launcher, backdrop: Backdrop.Backdrop)
 	Vars.netClient:update()
 end
 
+-- A frame in which the player pressed something: the interface goes first, before the game's own part of it, and shows the press as soon as
+-- it is heard. In a fight the rest of a frame takes several of Roblox's (Pace). It is the interface's one turn in the frame, and to the game the
+-- same as if the last frame had ended with it.
+local function answers(self: Launcher)
+	local interface = self.interface
+	interface:update()
+	for _, module in self.modules do
+		if module ~= interface then
+			module:update()
+		end
+	end
+end
+
 function Launcher.update(self: Launcher)
 	PerfCounter.update:begin()
 
@@ -588,7 +611,11 @@ function Launcher.update(self: Launcher)
 		unseen(self, self.backdrop)
 	else
 		Vars.asyncCore:begin()
-		ApplicationCore.update(self)
+		if Core.input.pointed and self.interface ~= nil then
+			answers(self)
+		else
+			ApplicationCore.update(self)
+		end
 		Vars.asyncCore:end_()
 		if self.backdrop == nil then
 			First.remember(Core.settings:getInt("musicvol") / 100)

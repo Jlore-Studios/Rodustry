@@ -19,6 +19,7 @@ local rodustry = ReplicatedStorage:WaitForChild("Rodustry")
 local core = rodustry:WaitForChild("core")
 local Api = require(rodustry:WaitForChild("api")) :: any
 local Version = require(core:WaitForChild("core"):WaitForChild("Version")) :: any
+local Vars = require(core:WaitForChild("Vars")) :: any
 local Time = require(core:WaitForChild("arc"):WaitForChild("util"):WaitForChild("Time")) :: any
 local Admins = require("@self/Admins")
 local Campaign = require("@self/Campaign")
@@ -46,6 +47,7 @@ local Texts = require("@self/Texts")
 local Entries = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitForChild("Entries")) :: any
 local Views = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitForChild("Views")) :: any
 local Voice = require("@self/Voice")
+local Writing = require("@self/Writing")
 
 -- How often what players changed is looked at. Kept says how often it is saved.
 local KEEP_SECONDS = 5
@@ -91,6 +93,8 @@ export type Options = {
 	backdrop: boolean?,
 	-- Whether players go straight into the world, without the main menu: they don't, if nil.
 	straight: boolean?,
+	-- Whether the players' games load while the first world is made (docs/API.md, "A server that is found early"): they wait for it, if nil.
+	early: boolean?,
 	-- Which entries the main menu has, by name (Server.MENU), and the menu in the world (Server.PAUSED): all, if nil. The second may
 	-- have some of the place's own among them (roblox/shared/Entries): onEvent hears "pressed" when a player presses one.
 	menu: { string }?,
@@ -142,6 +146,7 @@ local OPTIONS: { [string]: string } = {
 	packs = "table",
 	backdrop = "boolean",
 	straight = "boolean",
+	early = "boolean",
 	menu = "table",
 	paused = "table",
 	source = "string",
@@ -190,6 +195,8 @@ export type Server = typeof(setmetatable(
 		-- Where each player looks at it, and the same as a list, or nil while that is nobody.
 		looks: { [Player]: any },
 		sees: { any }?,
+		-- What was written last for who asked, by the world's function for it.
+		writings: { [string]: Writing.Writing },
 		-- The view that they saw last: a client has that one ready.
 		saw: { [Player]: string },
 		-- Where each may look next (prepare), and what the place asked for them, as asksOf has it.
@@ -251,6 +258,10 @@ local function check(options: Options)
 		Campaign.check(options.campaign)
 	elseif options.rounds == nil and options.save == nil and options.backdrop ~= true then
 		error("Rodustry: start needs rounds, or a save to go on with, or a campaign", 0)
+	end
+	if options.early and options.backdrop then
+		-- Its clients need to know where they may look, which the world says.
+		error(`Rodustry: the option "early" is not for a backdrop`, 0)
 	end
 	if options.most ~= nil and not (options.most >= 1 and options.most % 1 == 0) then
 		error(`Rodustry: the option "most" is a whole number from 1`, 0)
@@ -420,6 +431,181 @@ local function looks(mayEnter: ((player: Player) -> (boolean, any))?): (player: 
 	end
 end
 
+-- What a client finds of this server: its remotes, and what answers them. The world is asked for in `current`, and has what came before it.
+type Front = {
+	-- Those of the start that has it now.
+	options: Options,
+	current: Game.Game?,
+	link: Link.Link,
+	texts: any,
+	kept: Kept.Kept,
+	-- The players who have left the place. What of theirs is still on its way is for nobody, and would seat them for good.
+	gone: { [Player]: boolean },
+	leaving: RBXScriptConnection,
+	-- What the clients sent before there was a world, in its order.
+	waiting: { { player: Player, intent: buffer } },
+}
+
+-- Makes them. views: where one may look, of a world behind a menu.
+local function serve(options: Options, views: any): Front
+	local self: any = {
+		options = options,
+		current = nil,
+		gone = setmetatable({}, { __mode = "k" }),
+		waiting = {},
+	}
+	local gone: { [Player]: boolean } = self.gone
+	-- Has the place hear an event of the world, or of a player before there is one: then without a tick.
+	function self.tell(_self: any, event: any)
+		local current: Game.Game? = self.current
+		if current ~= nil then
+			event.tick = if current.world:isClosed() then nil else current.world:status().tick
+			current:tell(event)
+		end
+	end
+	if options.frameReport ~= nil then
+		-- Before the remotes, which a client waits for: it looks for this one once.
+		FrameReport.new(options.frameReport, {
+			tell = function(player: Player, report: any)
+				self:tell({
+					type = "frameReport",
+					player = tostring(player.UserId),
+					input = report.input,
+					display = report.display,
+					screen = report.screen,
+					quality = report.quality,
+					memory = report.memory,
+					seconds = report.seconds,
+					states = report.states,
+				})
+			end,
+			clock = os.clock,
+		}):serve()
+	end
+
+	Files.serve(os.clock)
+	local texts = Texts.new(
+		TextFilter.new(),
+		os.clock,
+		function(player: Player, why: Texts.Refusal, intent: any, waited: boolean)
+			if self.current ~= nil then
+				self.current:refuse(player, why, intent, waited)
+			end
+		end,
+		function()
+			if self.current ~= nil then
+				self.current:settle()
+			end
+		end
+	)
+	texts:serve()
+	local link = Link.new(
+		function(player: Player, intent: buffer)
+			if gone[player] then
+				return
+			elseif self.current ~= nil then
+				self.current:take(player, intent)
+			else
+				table.insert(self.waiting, { player = player, intent = intent })
+			end
+		end,
+		os.clock,
+		{
+			straight = options.straight == true,
+			leaves = options.onLeave ~= nil,
+			menu = options.menu,
+			paused = options.paused,
+			source = options.source,
+			nameStyles = if options.nameStyles ~= nil
+				then NameStyles.write(NameStyles.check(options.nameStyles))
+				else nil,
+			skins = if options.skins ~= nil then Skins.write(Skins.check(options.skins)) else nil,
+			robloxList = options.robloxList,
+			leastLight = options.leastLight,
+			bannedBlocks = options.bannedBlocks,
+			views = if views ~= nil then Views.write(views) else nil,
+			music = options.music,
+		}
+	)
+	-- The world, for a client that asks what is in it.
+	local function world(): Game.Game
+		while self.current == nil do
+			task.wait()
+		end
+		return self.current
+	end
+	Packs.new(
+		options.packs or {},
+		function(_player: Player): { string }?
+			return world():planets()
+		end,
+		os.clock,
+		function(): any
+			local playing = world()
+			playing:settle()
+			return { key = tostring(playing.round), packs = playing.world:packs(), own = playing:hasOwnContent() }
+		end
+	):serve()
+	Invites.new({
+		launchData = if options.launchData ~= nil
+			then function(player: Player, friend: number?): string?
+				local ask = self.options.launchData
+				return if ask ~= nil then ask(player, friend) else nil
+			end
+			else nil,
+		closed = function(player: Player)
+			self:tell({ type = "inviteClosed", player = tostring(player.UserId) })
+		end,
+		clock = os.clock,
+		wait = task.wait,
+		spawn = task.spawn,
+	}):serve()
+	local kept = Kept.new({
+		store = options.store,
+		clock = os.clock,
+		wait = task.wait,
+		spawn = task.spawn,
+		refused = function(player: Player, name: string?, most: number?)
+			link:event(player, "notKept", if most == nil then name else { name = name, most = most })
+		end,
+		mostSchematics = if options.mostSchematics ~= nil
+			then function(player: Player): number?
+				local ask = self.options.mostSchematics
+				return if ask ~= nil then ask(player) else nil
+			end
+			else nil,
+		may = function(player: Player, most: number | false | nil)
+			link:event(player, "mostSchematics", most)
+		end,
+		full = function(player: Player, count: number, most: number)
+			self:tell({ type = "schematicsFull", player = tostring(player.UserId), count = count, most = most })
+		end,
+		schematics = if options.schematics == nil
+			then nil
+			else SchematicStore.new(options.schematics, {
+				clock = os.clock,
+				wait = task.wait,
+				newId = function(): string
+					return game:GetService("HttpService"):GenerateGUID(false)
+				end,
+			}),
+		back = function(player: Player, files: { any }, why: string?, most: number?)
+			link:event(player, "schematicsBack", { files = files, why = why, most = most })
+		end,
+	})
+	-- Last: whoever finds this one finds all of them.
+	kept:serve()
+	self.link, self.texts, self.kept = link, texts, kept
+	self.leaving = Players.PlayerRemoving:Connect(function(player: Player)
+		gone[player] = true
+		kept:leave(player)
+	end)
+	return self
+end
+
+-- The one of a start that was `early` and whose world couldn't be. Its clients wait for the next start.
+local front: Front? = nil
+
 local function start(given: Options): Server
 	local options = given
 	if given.backdrop then
@@ -438,7 +624,6 @@ local function start(given: Options): Server
 	Files.use()
 	Api.banBlocks(options.bannedBlocks or {})
 
-	local current: Game.Game? = nil
 	local campaign: Campaign.Campaign? = nil
 	if options.campaign ~= nil then
 		campaign = Campaign.new(options.campaign, {
@@ -447,6 +632,7 @@ local function start(given: Options): Server
 			spawn = task.spawn,
 			notKept = function(problem: string, over: boolean)
 				warn(`Rodustry: the campaign wasn't saved: {problem}`)
+				local current = if front ~= nil then front.current else nil
 				if current == nil then
 					return
 				end
@@ -480,13 +666,31 @@ local function start(given: Options): Server
 		if running ~= nil then
 			running.closing = true
 			keep(running)
-		elseif campaign ~= nil then
+			return
+		end
+		local kept = front == nil
+		if front ~= nil then
+			task.spawn(function()
+				(front :: Front).kept:close()
+				kept = true
+			end)
+		end
+		if campaign ~= nil then
 			campaign:close()
 		end
+		while not kept do
+			task.wait()
+		end
 	end
-	if campaign ~= nil then
-		-- Already now: a server can close while its first world is still being made, and has the campaign by then.
+	if campaign ~= nil or options.early then
+		-- Already now: a server can close while its first world is still being made, and has the campaign by then, or players' files.
 		game:BindToClose(closing)
+	end
+	if options.early and front == nil then
+		local made = serve(options, nil)
+		front = made
+		-- Whoever is done loading before the world is hears that it is on its way.
+		made.link:making(true)
 	end
 	-- Before anything that a client can find: if this can't be, the place may start with something else.
 	local pause = if options.backdrop then Pauses.BESIDE else Pauses.SECONDS
@@ -495,70 +699,10 @@ local function start(given: Options): Server
 
 	local views = if options.backdrop then first.world:views() else nil
 	local self: any = nil
-	if options.frameReport ~= nil then
-		-- Before the remotes, which a client waits for: it looks for this one once.
-		FrameReport.new(options.frameReport, {
-			tell = function(player: Player, report: any)
-				if current ~= nil then
-					current:tell({
-						type = "frameReport",
-						tick = if current.world:isClosed() then nil else current.world:status().tick,
-						player = tostring(player.UserId),
-						input = report.input,
-						display = report.display,
-						screen = report.screen,
-						quality = report.quality,
-						memory = report.memory,
-						seconds = report.seconds,
-						states = report.states,
-					})
-				end
-			end,
-			clock = os.clock,
-		}):serve()
-	end
-
-	Files.serve(os.clock)
-	local texts = Texts.new(
-		TextFilter.new(),
-		os.clock,
-		function(player: Player, why: Texts.Refusal, intent: any, waited: boolean)
-			if current ~= nil then
-				current:refuse(player, why, intent, waited)
-			end
-		end,
-		function()
-			if current ~= nil then
-				current:settle()
-			end
-		end
-	)
-	texts:serve()
-	-- The players who have left the place. What of theirs is still on its way is for nobody, and would seat them for good.
-	local gone: { [Player]: boolean } = setmetatable({}, { __mode = "k" }) :: any
-	local styles = if options.nameStyles ~= nil then NameStyles.check(options.nameStyles) else nil
-	local link = Link.new(
-		function(player: Player, intent: buffer)
-			if current ~= nil and not gone[player] then
-				current:take(player, intent)
-			end
-		end,
-		os.clock,
-		{
-			straight = options.straight == true,
-			leaves = options.onLeave ~= nil,
-			menu = options.menu,
-			paused = options.paused,
-			source = options.source,
-			nameStyles = if styles ~= nil then NameStyles.write(styles) else nil,
-			skins = if options.skins ~= nil then Skins.write(Skins.check(options.skins)) else nil,
-			robloxList = options.robloxList,
-			leastLight = options.leastLight,
-			bannedBlocks = options.bannedBlocks,
-			views = if views ~= nil then Views.write(views) else nil,
-			music = options.music,
-		}
-	)
+	local early = front ~= nil
+	local served = front or serve(options, views)
+	served.options, front = options, served
+	local link, texts, kept = served.link, served.texts, served.kept
 	local playing = Game.new({
 		link = link,
 		texts = texts,
@@ -588,7 +732,7 @@ local function start(given: Options): Server
 		isAdmin = options.isAdmin,
 		mayEnter = options.mayEnter,
 		onLeave = options.onLeave,
-		nameStyles = styles,
+		nameStyles = if options.nameStyles ~= nil then NameStyles.check(options.nameStyles) else nil,
 		isOwner = if options.campaign ~= nil then options.campaign.isOwner else nil,
 		campaign = campaign,
 		onEvent = if campaign == nil
@@ -603,70 +747,21 @@ local function start(given: Options): Server
 			return Pauses.new(pause, waits)
 		end,
 	})
-	current = playing
 	-- With as many units, clients aren't told in each snapshot of one that goes on as it went. math.huge turns it off, while the game runs too.
 	Steady.FROM = 60
 	-- With a world the content is there, and from here on nothing changes a class.
 	Api.settleClasses()
-	Packs.new(
-		options.packs or {},
-		function(_player: Player): { string }?
-			return playing:planets()
-		end,
-		os.clock,
-		function(): any
-			playing:settle()
-			return { key = tostring(playing.round), packs = playing.world:packs(), own = playing:hasOwnContent() }
+	if early then
+		link:making(false)
+	end
+	served.current = playing
+	for _, sent in served.waiting do
+		if not served.gone[sent.player] then
+			-- Each as the event it came with: what goes wrong with one is no fault of this start.
+			task.spawn(playing.take, playing, sent.player, sent.intent)
 		end
-	):serve()
-	local kept = Kept.new({
-		store = options.store,
-		clock = os.clock,
-		wait = task.wait,
-		spawn = task.spawn,
-		refused = function(player: Player, name: string?, most: number?)
-			link:event(player, "notKept", if most == nil then name else { name = name, most = most })
-		end,
-		mostSchematics = options.mostSchematics,
-		may = function(player: Player, most: number | false | nil)
-			link:event(player, "mostSchematics", most)
-		end,
-		full = function(player: Player, count: number, most: number)
-			playing:tell({
-				type = "schematicsFull",
-				tick = if playing.world:isClosed() then nil else playing.world:status().tick,
-				player = tostring(player.UserId),
-				count = count,
-				most = most,
-			})
-		end,
-		schematics = if options.schematics == nil
-			then nil
-			else SchematicStore.new(options.schematics, {
-				clock = os.clock,
-				wait = task.wait,
-				newId = function(): string
-					return game:GetService("HttpService"):GenerateGUID(false)
-				end,
-			}),
-		back = function(player: Player, files: { any }, why: string?, most: number?)
-			link:event(player, "schematicsBack", { files = files, why = why, most = most })
-		end,
-	})
-	kept:serve()
-	Invites.new({
-		launchData = options.launchData,
-		closed = function(player: Player)
-			playing:tell({
-				type = "inviteClosed",
-				tick = if playing.world:isClosed() then nil else playing.world:status().tick,
-				player = tostring(player.UserId),
-			})
-		end,
-		clock = os.clock,
-		wait = task.wait,
-		spawn = task.spawn,
-	}):serve()
+	end
+	table.clear(served.waiting)
 
 	local runner = Runner.new(function(ticks: number): number
 		return playing:tick(ticks)
@@ -679,7 +774,7 @@ local function start(given: Options): Server
 		kept = kept,
 		campaign = campaign,
 		runner = runner,
-		connections = {} :: { RBXScriptConnection },
+		connections = { served.leaving },
 		stopped = false,
 		closing = false,
 		views = views,
@@ -687,20 +782,19 @@ local function start(given: Options): Server
 		nexts = {},
 		asks = {},
 		sees = nil :: { any }?,
+		writings = {},
 		saw = {},
 	}, Running)
 	table.insert(
 		self.connections,
 		Players.PlayerRemoving:Connect(function(player: Player)
-			gone[player] = true
 			playing:remove(player)
-			kept:leave(player)
 			looksAt(self, player, nil, nil)
 			self.saw[player], self.asks[player] = nil, nil
 		end)
 	)
 	running = self
-	if campaign == nil then
+	if campaign == nil and not options.early then
 		game:BindToClose(closing)
 	end
 	runner:start()
@@ -752,6 +846,18 @@ end
 local function there(self: Server): boolean
 	self.game:settle()
 	return not self.stopped and not self.game.world:isClosed()
+end
+
+-- The world that is played, or nil: it failed, or the server has stopped. Not while one is made.
+local function worldOf(self: Server): any
+	local playing = self.game
+	return if self.stopped
+			or playing.closed
+			or playing.broken
+			or self.runner.failure ~= nil
+			or playing.world:isClosed()
+		then nil
+		else playing.world
 end
 
 -- How the world stands (docs/API.md, "A world"), and besides: `number`, the round's, from 1, `map`, its map's name, and
@@ -820,6 +926,74 @@ function Running.saveCampaign(self: Server): buffer?
 		return campaign.made.campaign.state
 	end
 	return nil
+end
+
+-- Waits for what is written of this world, and gives it. Nil if there is another world before that, a campaign's next sector too, or none. Errors if
+-- it can't be written.
+local function written(self: Server, writing: Writing.Writing): buffer?
+	local state = Vars.state
+	local function same(): boolean
+		-- Each world has a state of its own.
+		return worldOf(self) == writing.world and rawequal(Vars.state, state)
+	end
+	writing.waiting += 1
+	while same() and not writing:isOver() do
+		task.wait()
+	end
+	writing.waiting -= 1
+	if not same() then
+		return nil
+	elseif writing.problem ~= nil then
+		error(`Rodustry: the world can't be written: {writing.problem}`, 0)
+	end
+	return writing.state
+end
+
+-- What one of the two below waits for, if the server's campaign doesn't see to it: what is under way, or else a new one.
+local function writes(self: Server, what: "capture" | "captureCampaign", world: any): Writing.Writing
+	local last: any = self.writings[what]
+	if last ~= nil and last:isOpen(world) then
+		return last
+	end
+	-- After one that failed all in one tick, as this one might fail the same way.
+	local ahead = last == nil or last.problem == nil
+	local writing = Writing.new(world, os.clock())
+	self.writings[what] = writing
+	self.game:later(function()
+		writing:run(function(): () -> buffer
+			return world[what](world, ahead)
+		end)
+	end)
+	return writing
+end
+
+-- save() for one who can wait: the world is written beside the game, some ms after each tick, and this yields until it is. What it gives is never older
+-- than the call, and who asks before the world is taken gets the same. Nil when save() would be, and if the world ends meanwhile or is another.
+function Running.writeSave(self: Server): buffer?
+	self.game:settle()
+	local world = worldOf(self)
+	if world == nil or world:status().round ~= nil then
+		return nil
+	end
+	return written(self, writes(self, "capture", world))
+end
+
+-- saveCampaign() for one who can wait, the same way. It shares the work with the server's own saves.
+function Running.writeCampaign(self: Server): buffer?
+	self.game:settle()
+	local world, campaign = worldOf(self), self.campaign
+	if world == nil or not self.game.campaign then
+		return nil
+	elseif campaign == nil then
+		-- One that nextRound brought.
+		return written(self, writes(self, "captureCampaign", world))
+	end
+	return written(
+		self,
+		campaign:write(world, function(run: () -> ())
+			self.game:later(run)
+		end)
+	)
 end
 
 -- Has a player, a unit or a building ({ player = Player }, { unit = id }, { building = { x, y } }) shown with a skin and a name

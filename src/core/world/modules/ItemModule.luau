@@ -1,7 +1,7 @@
 --!strict
 --!native
 -- Rodustry: derived from Mindustry core/src/mindustry/world/modules/ItemModule.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: data and storage.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: data and storage; writeTo and writeItems are the port's own.
 
 -- A building's item storage: the counts, the flow rates, and the read/write pair saves use.
 --
@@ -492,7 +492,11 @@ end
 
 -- Not upstream's: what write writes, straight into a ByteArrayOutputStream (BuildingComp.writeAllTo).
 function ItemModule.writeTo(self: ItemModule, out: any)
-	local items = self.items
+	ItemModule.writeItems(self.items, out)
+end
+
+-- The same of amounts by item, for whoever keeps a module's elsewhere (BeltFlow.luau).
+function ItemModule.writeItems(items: { number }, out: any)
 	local start = room(out, 2 + 6 * #items)
 	local buf, at = out.buf, start + 2
 	for i, amount in items do

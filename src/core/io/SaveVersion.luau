@@ -46,6 +46,7 @@ local Point2 = require("../arc/math/geom/Point2")
 local Reads = require("../arc/util/io/Reads")
 local ReusableByteOutStream = require("../arc/util/io/ReusableByteOutStream")
 local Rules = require("../game/Rules")
+local SaveAhead = require("./SaveAhead")
 local SaveFileReader = require("./SaveFileReader")
 local SaveMeta = require("./SaveMeta")
 local Seq = require("../arc/struct/Seq")
@@ -99,9 +100,13 @@ function SaveVersion.construct(self: SaveVersion, version: number)
 	self.version = version
 end
 
-function SaveVersion.getMeta(self: SaveVersion, stream: any): any
+-- later: whether its rules are read once somebody asks for them (SaveMeta).
+function SaveVersion.getMeta(self: SaveVersion, stream: any, later: boolean?): any
 	stream:readInt() -- length of data, doesn't matter here
 	local map = self:readStringMap(stream)
+	local function rules(): any
+		return JsonIO.read(Rules, map:get("rules", "{}"))
+	end
 	return SaveMeta.new(
 		map:getInt("version"),
 		Long.toNumber(map:getLong("saved")),
@@ -109,7 +114,7 @@ function SaveVersion.getMeta(self: SaveVersion, stream: any): any
 		map:getInt("build"),
 		map:get("mapname"),
 		map:getInt("wave"),
-		JsonIO.read(Rules, map:get("rules", "{}")),
+		if later then rules else rules(),
 		map
 	)
 end
@@ -149,7 +154,7 @@ end
 
 function SaveVersion.write(self: SaveVersion, stream: any, options: any)
 	self:writeRegion("meta", stream, function(out: any)
-		self:writeMeta(out, options.extraTags)
+		self:writeMeta(out, options.extraTags, options.ahead)
 	end)
 	self:writeRegion("patches", stream, function(out: any)
 		self:writeDataPatches(out, options.embedAssets)
@@ -158,7 +163,7 @@ function SaveVersion.write(self: SaveVersion, stream: any, options: any)
 		self:writeContentHeader(out)
 	end)
 	self:writeRegion("map", stream, function(out: any)
-		self:writeMap(out, options.rests)
+		self:writeMap(out, options.rests, if options.ahead == nil then nil else options.ahead.map)
 	end)
 	self:writeRegion("entities", stream, function(out: any)
 		self:writeEntities(out)
@@ -202,7 +207,8 @@ function SaveVersion.readCustomChunks(self: SaveVersion, stream: any)
 	end
 end
 
-function SaveVersion.writeMeta(self: SaveVersion, stream: any, tags: any?)
+-- ahead: what was written ahead (SaveAhead), if anything was.
+function SaveVersion.writeMeta(self: SaveVersion, stream: any, tags: any?, ahead: any?)
 	local state, world, control, player = Vars.state, Vars.world, Vars.control, Vars.player
 	local headless = Vars.headless
 
@@ -247,7 +253,7 @@ function SaveVersion.writeMeta(self: SaveVersion, stream: any, tags: any?)
 			"stats",
 			JsonIO.write(state.stats),
 			"rules",
-			JsonIO.write(state.rules),
+			SaveAhead.rulesOf(ahead),
 			"sectorPreset",
 			-- empty string is a placeholder for null (null is possible but may be finicky)
 			if sector ~= nil and sector.preset ~= nil then sector.preset.name else "",
@@ -350,8 +356,8 @@ local PIECE = 65536
 -- A host may rest after each so many of a map's runs of tiles or its buildings.
 local RUNS = 32
 
--- rests: whether a host may rest meanwhile (SaveOptions).
-function SaveVersion.writeMap(_self: SaveVersion, stream: any, rests: boolean?)
+-- rests: whether a host may rest meanwhile (SaveOptions). ahead: what was written ahead, for a map that is kept (MapBytes).
+function SaveVersion.writeMap(_self: SaveVersion, stream: any, rests: boolean?, ahead: any?)
 	local world = Vars.world
 	local width, height = world:width(), world:height()
 	-- Java's geti(i) is array[i + 1]. Both loops look at each tile, so they read the ids where tile:floorID() does.
@@ -366,7 +372,7 @@ function SaveVersion.writeMap(_self: SaveVersion, stream: any, rests: boolean?)
 	-- The same, for a world whose map is kept.
 	local kept = world.tiles.kept
 	if kept ~= nil then
-		kept:write(stream, rests)
+		kept:write(stream, rests, ahead)
 		return
 	end
 
