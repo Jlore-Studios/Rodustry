@@ -4445,8 +4445,9 @@ local function linePool(self: SpriteFrame, page: any, line: Line, text: string):
 			end
 			pool = free
 		else
-			pool = poolOf(self, key, "glyph", nil, 0, 0, 1, 1)
-			pool.look.text, pool.look.font, pool.look.page = text, page.font, page
+			local made = poolOf(self, key, "glyph", nil, 0, 0, 1, 1)
+			made.look.text, made.look.font, made.look.page = text, page.font, page
+			pool = made
 		end
 	end
 	line.pool = pool
