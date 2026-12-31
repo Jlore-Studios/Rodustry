@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Arc arc-core/src/arc/scene/ui/ScrollPane.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: translated to Luau.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a host may move what is in it as a whole.
 
 -- A group that scrolls a child widget using scrollbars and/or mouse or touch dragging.
 --
@@ -734,6 +734,49 @@ local function drawAt(drawable: any, bounds: any)
 	end
 end
 
+-- The port's: a host's list may take what is in it as one thing, which the host shows in one frame and moves (src/view/Slide). It is drawn as if it
+-- weren't scrolled then. Where its elements are, for the pointer and all else, stays as it is.
+local function slid(self: ScrollPane): boolean
+	local batch: any, widget = Core.batch, self.widget
+	if
+		batch.slide == nil
+		or not (self.scrollXField or self.scrollYField)
+		or not ScissorStack.isEmpty()
+		or not Cullable.instanceOf(widget)
+	then
+		return false
+	end
+	local bounds, area, cull = self.scissorBounds, self.widgetAreaBounds, self.widgetCullingArea
+	-- Whole pixels, and nothing if none is seen.
+	if not ScissorStack.push(bounds) then
+		return true
+	end
+	ScissorStack.pop()
+	local x, y, alpha = widget.x, widget.y, self.parentAlpha
+	local startX = if self.scrollXField then f32(x + f32(toInt(self.visualAmountX))) else x
+	local startY = if self.scrollYField
+		then f32(y + f32(f32(toInt(f32(self.maxY - self.visualAmountY))) - f32(toInt(self.maxY))))
+		else y
+	local window = { x = bounds.x, y = bounds.y, width = bounds.width, height = bounds.height }
+	local took = batch:slide(
+		self,
+		x - startX,
+		y - startY,
+		function(left: number, bottom: number, right: number, top: number)
+			widget.x, widget.y = startX, startY
+			cull.x, cull.y = f32(left - startX), f32(bottom - startY)
+			cull.width, cull.height = f32(right - left), f32(top - bottom)
+			self:drawChildren()
+			self.parentAlpha = alpha
+			widget.x, widget.y = x, y
+		end,
+		window
+	)
+	cull.x, cull.y = f32(-x + area.x), f32(-y + area.y)
+	cull.width, cull.height = area.width, area.height
+	return took
+end
+
 function ScrollPane.draw(self: ScrollPane)
 	local widget = self.widget
 	if widget == nil then
@@ -818,7 +861,7 @@ function ScrollPane.draw(self: ScrollPane)
 
 	if self.clip then
 		-- Enable scissors for widget area and draw the widget.
-		if ScissorStack.push(self.scissorBounds) then
+		if not slid(self) and ScissorStack.push(self.scissorBounds) then
 			self:drawChildren()
 			ScissorStack.pop()
 		end
