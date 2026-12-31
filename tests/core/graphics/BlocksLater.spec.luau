@@ -107,16 +107,16 @@ end
 local function asked(blocks: any): { { any } }
 	local bounds = Core.camera:bounds(Rect.new()):grow(16)
 	local tiles, lights, extras, consumers, chunks = {}, {}, {}, {}, {}
-	local links, lit, known = {}, {}, {}
+	local links, shone, known = {}, {}, {}
 	local function light(tile: any)
 		table.insert(lights, tile)
 	end
 	blocks.floorTree:intersect(bounds, light)
 	blocks.overlayTree:intersect(bounds, light)
 	blocks.blockLightTree:intersect(bounds, function(tile: any)
-		if tile:block().emitLight and (tile.build == nil or not lit[tile.build]) then
+		if tile:block().emitLight and (tile.build == nil or not shone[tile.build]) then
 			if tile.build ~= nil then
-				lit[tile.build] = true
+				shone[tile.build] = true
 			end
 			light(tile)
 		end
