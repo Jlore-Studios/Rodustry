@@ -384,14 +384,15 @@ local tests: { [string]: () -> () } = {
 		end
 		assert.equal(count, 2)
 
-		-- One goes and another comes in its place. What the first had, one part for each of the two pictures, waits for the next.
+		-- One goes and another comes in its place. That has a new part in the picture that shows, the other picture takes what the first had there, and
+		-- so one part is over.
 		owners[5] = {}
 		run(4)
-		assert.equal(lying(), 62)
+		assert.equal(lying(), 61)
 
 		rig.boards.late = false
 		run(rig.stays - 1)
-		assert.equal(lying(), 62, "it holds a while")
+		assert.equal(lying(), 61, "it holds a while")
 		run(1)
 		local first = lying()
 		assert.truthy(first < 180, `they come back a few in a frame, not all at once: {first}`)
@@ -437,12 +438,13 @@ local tests: { [string]: () -> () } = {
 			assert.truthy((now - last) % 4 < 3, `from picture {last} to {now} at {clock}`)
 			last = now
 		end
-		local function parts(): { [any]: boolean }
-			local all = {}
+		-- How many parts are in the world, and how many were ever made.
+		local function parts(): { number }
+			local there = 0
 			for _, part in rig.folder:FindFirstChild("Sprites"):GetChildren() do
-				all[part] = part.CFrame.Y > -1000
+				there += if part.CFrame.Y > -1000 then 1 else 0
 			end
-			return all
+			return { there, rig.sprites.backend.fresh }
 		end
 		-- Late in every other frame, and from each of the four pictures.
 		for from = 1, 4 do
@@ -451,11 +453,12 @@ local tests: { [string]: () -> () } = {
 				step()
 			end
 			local before = parts()
+			assert.equal(before[1], 80)
 			for n = 1, 60 do
 				rig.boards.late = n % 7 == 0
 				step()
+				assert.equal(parts(), before, "none is made, and none goes or comes")
 			end
-			assert.equal(parts(), before, "none is made, and none goes or comes")
 			rig.boards.late = false
 			for _ = 1, rig.stays + 20 + from do
 				step()
