@@ -30,6 +30,9 @@ type Scene = {
 	sweeps: () -> boolean,
 	rand: any,
 	tell: (tile: any) -> (),
+	-- What a tick has the renderers do with those told of, and the set of them that the second has.
+	check: () -> (),
+	told: any,
 }
 
 local function scene(run: (it: Scene) -> ())
@@ -141,6 +144,11 @@ local function scene(run: (it: Scene) -> ())
 				later.darkEvents:add(tile:pos())
 				whole.darkEvents:add(tile:pos())
 			end,
+			check = function()
+				later:checkChanges()
+				whole:checkChanges()
+			end,
+			told = whole.darkEvents,
 		})
 	end, debug.traceback)
 	Spread.run = nil
@@ -259,6 +267,85 @@ return keep({ Core, Vars }, {
 			it.frame(1)
 			it.same("after it")
 			assert.truthy((it.light(80, 60)) < 255 and (it.light(80, 60)) == (it.light(20, 20)), "both are dark")
+		end)
+	end,
+
+	["after thousands of tiles changed at once, the frames without a change go through no table, and the darkness stays right"] = function()
+		scene(function(it)
+			local tiles, told = Vars.world.tiles, it.told
+			local wall, air = Vars.content:block("stone-wall"), Vars.content:block("air")
+			local walks, slots = 0, 0
+			local iterator = told.iterator
+			told.iterator = function(self: any): any
+				walks += 1
+				slots += self.mask + 1
+				return iterator(self)
+			end
+			local function lights(): string
+				local out = {}
+				for y = 0, HEIGHT - 1 do
+					for x = 0, WIDTH - 1 do
+						local later, whole = it.light(x, y)
+						assert.equal(later, whole)
+						table.insert(out, whole)
+					end
+				end
+				return table.concat(out, " ")
+			end
+			-- As it is when all of the darkness is drawn anew.
+			local function anew(): string
+				local are = lights()
+				it.area()
+				finish(it, "anew")
+				local wants = lights()
+				assert.equal(told.size, 0)
+				return if are == wants then "the same" else "another"
+			end
+			it.area()
+			finish(it, "no area")
+			for round = 1, 3 do
+				local before = lights()
+				for y = 0, HEIGHT - 1 do
+					for x = 0, WIDTH - 1 do
+						tiles:get(x, y):setBlock(if (x // 14 + y // 14 + round) % 2 == 0 then wall else air)
+					end
+				end
+				for _, tile in tiles do
+					it.tell(tile)
+				end
+				assert.truthy(told.size > 6000, `{told.size} tiles`)
+				walks = 0
+				it.check()
+				it.frame(1)
+				assert.equal({ walks, told.size }, { 2, 0 })
+				local many = lights()
+				assert.equal(many == before, false)
+
+				-- A second of nothing.
+				for _ = 1, 60 do
+					it.check()
+					it.frame(1)
+				end
+				assert.equal(walks, 2)
+				assert.equal(lights() == many, true, "nothing changed")
+				assert.equal(anew(), "the same", "thousands")
+
+				-- One wall less and what is around it: as many slots as if there had never been more.
+				slots = 0
+				local cx, cy = 21 + round % 2 * 14, 21
+				tiles:get(cx, cy):setBlock(if tiles:get(cx, cy):block() == wall then air else wall)
+				for x = cx - Vars.darkRadius, cx + Vars.darkRadius do
+					for y = cy - Vars.darkRadius, cy + Vars.darkRadius do
+						it.tell(tiles:get(x, y))
+					end
+				end
+				it.check()
+				it.frame(1)
+				assert.equal({ walks, told.size }, { 4, 0 })
+				assert.truthy(slots <= 512, `{slots} slots twice for 81 tiles`)
+				assert.equal(lights() == many, false)
+				assert.equal(anew(), "the same", "a few")
+			end
 		end)
 	end,
 
