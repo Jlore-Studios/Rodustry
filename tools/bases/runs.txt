@@ -1,0 +1,66 @@
+-- For tools/play, unfinished: how many items on belts lie one behind the other, an item's space apart but for TOL tiles, and which rows there are (src/view/Rows):
+--   TOL=0.05 FRAME=1 MODE=factory WHAT=factory WINDOW=1920x1080 sh tools/play/run.sh tools/bases/runs.txt
+local BR = load("src/core/world/blocks/distribution/BeltRest")
+local function require_settle(b) BR.settle(b) end
+pass(200)
+look(100, 95, 0.375)
+play(300)
+local function near(a, b) return math.abs(a - b) < tonumber(env.TOL) end
+local function count()
+	local items, straight, standing, belts, perBelt, words, nwords = 0, 0, 0, 0, 0, {}, 0
+	local sizes = { 0, 0, 0, 0 }
+	local gaps = {}
+	local standChunks = {}
+	Groups.build:each(function(b)
+		if b.ys == nil or b.ids == nil or b.len == nil or b.xs == nil then return end
+		if math.abs(b.x / 8 - 100) > 80 or math.abs(b.y / 8 - 95) > 45 then return end
+		if b.block.name == "plastanium-conveyor" then return end
+		require_settle(b)
+		belts += 1
+		local n = b.len
+		items += n
+		local i = 1
+		while i <= n do
+			local j = i
+			while j < n and near(b.ys[j + 1] - b.ys[j], 0.4) and math.abs(b.xs[j]) < 0.02 and math.abs(b.xs[j + 1]) < 0.02 do j += 1 end
+			local size = j - i + 1
+			sizes[size] = (sizes[size] or 0) + 1
+			perBelt += 1
+			if size > 1 then
+				local names = {}
+				for k = i, j do table.insert(names, b.ids[k].name) end
+				if b.rotation >= 2 then
+					local r = {}
+					for k = #names, 1, -1 do table.insert(r, names[k]) end
+					names = r
+				end
+				local w = (b.rotation % 2) .. " " .. table.concat(names, ",")
+				if not words[w] then words[w] = 0 nwords += 1 end
+				words[w] += 1
+			end
+			i = j + 1
+		end
+		for k = 1, n - 1 do
+			local g = math.round((b.ys[k] - b.ys[k + 1]) * 100) / 100
+			gaps[g] = (gaps[g] or 0) + 1
+		end
+		for k = 1, n do if math.abs(b.xs[k]) >= 0.02 then straight += 1 end end
+	end)
+	return items, belts, perBelt, sizes, nwords, words, gaps, straight
+end
+
+for round = 1, 2 do
+	play(7)
+	local items, belts, per, sizes, nw, words, gaps, off = count()
+	print("R", items, "items", belts, "belts", per, "groups; of 1,2,3,4:", sizes[1], sizes[2], sizes[3], sizes[4], "words", nw, "off the middle", off)
+	if round == 2 then
+		local k = {}
+		for w in words do table.insert(k, w) end
+		table.sort(k, function(a, b) return words[a] > words[b] end)
+		for i = 1, math.min(#k, 24) do print("R word", words[k[i]], k[i]) end
+		local g = {}
+		for x in gaps do table.insert(g, x) end
+		table.sort(g, function(a, b) return gaps[a] > gaps[b] end)
+		for i = 1, math.min(#g, 14) do print("R gap", g[i], gaps[g[i]]) end
+	end
+end

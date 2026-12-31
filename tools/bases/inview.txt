@@ -1,0 +1,54 @@
+-- For tools/play, unfinished: what the parts in view of a factory are, by what they show, and how many of each move in a picture:
+--   CENSUS=1 FRAME=1 MODE=factory WHAT=factory WINDOW=1920x1080 sh tools/play/run.sh tools/bases/inview.txt
+local PB = load("roblox/client/render/PartBackend")
+local SF = load("roblox/client/render/SpriteFrame")
+local kind, at, moved = {}, {}, {}
+local on = false
+local mv, sd, hd = PB.move, PB.send, PB.hide
+local function name(s: any)
+	local l = s.look
+	return if l.object then "made here" elseif l.image then tostring(l.image) else l.kind
+end
+PB.move = function(self: any, sprites, ...)
+	mv(self, sprites, ...)
+	for _, s in sprites do kind[s.part] = name(s) end
+	for i = 1, self.count do
+		local p = self.parts[i]
+		at[p] = self.frames[i]
+		if on then local k = kind[p] or "?" moved[k] = (moved[k] or 0) + 1 end
+	end
+end
+PB.send = function(self: any, parts, frames)
+	for i, p in parts do kind[p] = "belts" at[p] = frames[i] if on then moved.belts = (moved.belts or 0) + 1 end end
+	return sd(self, parts, frames)
+end
+PB.hide = function(self: any, s) hd(self, s) at[s.part] = s.part.CFrame end
+local box, pics = {}, 0
+local sh = SF.show
+SF.show = function(self: any, list, l, b, r, t, ...)
+	local out = sh(self, list, l, b, r, t, ...)
+	if self.options.lights then box = { l * 0.05, -t * 0.05, r * 0.05, -b * 0.05 } if on then pics += 1 end end
+	return out
+end
+pass(200)
+look(100, 95, 0.375)
+play(360)
+on = true
+play(200)
+on = false
+local seen, all = {}, 0
+for p, f in at do
+	if f.Y > -5000 and not f.over and f.X > box[1] and f.X < box[3] and f.Z > box[2] and f.Z < box[4] then
+		local k = kind[p] or "?"
+		seen[k] = (seen[k] or 0) + 1
+		all += 1
+	end
+end
+local keys = {}
+for k in seen do table.insert(keys, k) end
+table.sort(keys, function(a, b) return seen[a] > seen[b] end)
+print("V all", all, "pictures", pics)
+local items, itemMoves = 0, 0
+for k in seen do if string.find(k, "^item%-") then items += seen[k] itemMoves += (moved[k] or 0) / pics end end
+print("V items", items, "moved a picture", itemMoves)
+for i = 1, math.min(26, #keys) do print("V", keys[i], seen[keys[i]], (moved[keys[i]] or 0) / pics) end
