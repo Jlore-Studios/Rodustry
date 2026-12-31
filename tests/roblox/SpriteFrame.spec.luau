@@ -862,6 +862,30 @@ return {
 		end
 	end,
 
+	["while parts wait that nobody wants back, an image keeps those it doesn't show"] = function()
+		local list, sprites, backend = setup()
+		local waiting = true
+		function backend.waits(_self: any): boolean
+			return waiting
+		end
+		local function show(name: string, count: number)
+			frame(list, sprites, function()
+				for i = 1, count do
+					Draw.rect(Core.atlas:find(name), i * 8 - 500, 40, 10, 10)
+				end
+			end)
+		end
+		show("plain", 100)
+		show("wide", 0)
+		show("wide", 40)
+		assert.equal(#backend.sprites, 140)
+		waiting = false
+		show("half", 40)
+		assert.equal(#backend.sprites, 140)
+		assert.equal(#backend.visible(), 40)
+		cleanup()
+	end,
+
 	["a sprite of nearly the mix color, as a mech's leg that steps, needs no second one"] = function()
 		local list = drawn.setup()
 		-- A leg's two grays: Pal.darkMetal, which it turns toward, and a darker one. And one that is a little too far from it.

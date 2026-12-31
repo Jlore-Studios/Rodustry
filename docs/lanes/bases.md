@@ -199,7 +199,8 @@ What still goes away are rectangles, wedges and what has a gui: they are seen fr
 
 **`lane/fast-bases-08-items`** (`src/view/Rows.luau`, by `Conveyor.rows`): from far above, at less than 2.2 pixels to a unit, two or three items that lie an item's space apart on a belt are one sprite, of an image with those items in a row as upstream
 draws them. Nearer, each is drawn as ever. Nothing is late: an image is made beside the frames, before a player zooms out, and until it is there the items are drawn one by one. Belts that were in view become rows over a second, and what comes into view is a row at once.
-The parts that this frees take the look of the others (`lent` in `SpriteFrame`), so none is made for it. `KINDS=1` has `tools/bases/cells.txt` say what each image has in view:
+The parts that this frees take the look of the others (`lent` in `SpriteFrame`), so none is made for it: without that, 591 were made after the first zoom out, and with it 3. That is only done while no more parts
+wait than the backend always keeps (`PartBackend.waits`). Else images took each other's while the camera flew, and a frame there told 5 images more, for nothing. From afar it tells 5.6 more than before, as belts become rows. `KINDS=1` has `tools/bases/cells.txt` say what each image has in view:
 
 | factory, 1920x1080, as far out as it goes | before | now |
 |---|---|---|

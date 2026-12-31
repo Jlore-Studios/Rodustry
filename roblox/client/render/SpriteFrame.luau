@@ -1129,10 +1129,11 @@ local function lends(pool: Pool): boolean
 end
 
 -- One that lies hidden in another image's pool, where there are more than that will need soon: to show another image costs less than to make a part.
+-- Those of the backend that wait go first, as nobody will want them back.
 -- When the items on belts become rows (src/view/Rows), hundreds of one look's go as hundreds of others come, and later the other way round.
 local function lent(self: SpriteFrame, pool: Pool): Slot?
 	local backend = self.backend
-	if backend.setLook == nil or not lends(pool) then
+	if backend.setLook == nil or not lends(pool) or backend.waits ~= nil and backend:waits() then
 		return nil
 	end
 	local lenders = self.lenders
