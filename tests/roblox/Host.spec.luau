@@ -1241,7 +1241,8 @@ local tests = {
 						lines[y] = {}
 						table.insert(places, y)
 					end
-					table.insert(lines[y], { x = x, text = object.Text })
+					-- The spaces in a text that is one object are no letters.
+					table.insert(lines[y], { x = x, text = (string.gsub(object.Text, " ", "")) })
 				end
 				for _, object in screen.backend.gui:GetChildren() do
 					if object.Visible and object.ClassName == "TextLabel" then

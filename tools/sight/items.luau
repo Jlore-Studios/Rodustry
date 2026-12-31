@@ -43,6 +43,8 @@ export type Item = {
 	adds: boolean,
 	-- What it is cut to: left, top, right, bottom.
 	clip: { number }?,
+	-- Of a letter in a label of several (gui.luau): where its box begins, before it was put on a whole pixel.
+	exact: number?,
 }
 
 export type Patch = {
