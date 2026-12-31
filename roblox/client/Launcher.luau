@@ -607,6 +607,8 @@ function Launcher.update(self: Launcher)
 				self.loader:draw()
 			end, true)
 			Marks.back()
+			-- It is there to be seen from now on.
+			Breaks.loads(true)
 			Breaks.rest(true)
 		end
 		if self.opening ~= nil then

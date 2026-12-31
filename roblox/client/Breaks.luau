@@ -8,6 +8,8 @@
 --                    while something loads
 --   Breaks.rest(true)   the same before something long that has no place to rest: once a quarter of that time is over, while something loads
 --   Breaks.loads(is) whether something loads: the game itself, or a world. Nobody plays then, and what is on the screen still moves
+--   Breaks.loads(true, true)   the same before there is any screen of the game's: a frame has as much as Roblox itself took of the last ones, up to
+--                    HIDDEN
 --   Breaks.isLoading()   whether it does
 --   Breaks.beside(f) work the game doesn't wait for: runs beside its frames, SHARE seconds of it in each of Roblox's, or as
 --                    many as it is given besides f, or PART of a frame's time, whichever is more: where frames are long there are few of
@@ -33,6 +35,11 @@ local Breaks = {}
 Breaks.LONGEST = 0.05
 -- While something loads each frame has less, so that with the longest piece between two places to rest none takes over 25 ms.
 Breaks.LOADING = 0.018
+
+-- The most before the loading screen is there, when nothing of ours moves. While Roblox itself starts its frames are long, a fifth of a second on a busy
+-- computer, and with 18 ms of each the modules took 11 to 29 s for some 2 s of work. Not more, so that Roblox goes on with what it loads. 0: LOADING
+-- there too, to compare.
+Breaks.HIDDEN = 0.1
 
 -- Little enough that a frame with it is still a short one.
 Breaks.SHARE = 0.004
@@ -61,8 +68,18 @@ function Breaks.begin()
 	since = os.clock()
 end
 
-function Breaks.loads(is: boolean)
-	loading = is
+-- Whether there is no screen of the game's yet.
+local hidden = false
+-- How long Roblox had the last frame for itself, and the longer of the last two: a long one and a short one can come by turns.
+local gone, longer = 0, 0
+
+function Breaks.loads(is: boolean, unseen: boolean?)
+	loading, hidden = is, is and unseen == true
+end
+
+-- How much a frame does before it rests while something loads.
+local function holds(): number
+	return if hidden then math.max(Breaks.LOADING, math.min(longer, Breaks.HIDDEN)) else Breaks.LOADING
 end
 
 function Breaks.isLoading(): boolean
@@ -191,12 +208,17 @@ function Breaks.rest(alone: boolean?)
 		end
 		return
 	end
-	local most = if not loading then Breaks.LONGEST elseif alone == true then Breaks.LOADING / 4 else Breaks.LOADING
-	if os.clock() - since > most and coroutine.isyieldable() then
+	local ends = if loading then holds() else Breaks.LONGEST
+	if loading and alone == true then
+		ends /= 4
+	end
+	local now = os.clock()
+	if now - since > ends and coroutine.isyieldable() then
 		Marks.away("frames")
 		task.wait()
 		Marks.back()
 		since = os.clock()
+		longer, gone = math.max(gone, since - now), since - now
 	end
 end
 
