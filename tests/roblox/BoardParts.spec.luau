@@ -263,7 +263,7 @@ local tests: { [string]: () -> () } = {
 		assert.equal(rig.list.count, 1, "one step for all")
 	end,
 
-	["a picture that isn't shown lies in its place with its picture down, and goes away with the last who had it"] = function()
+	["a picture that isn't shown lies in its place with its picture down, and so does what nobody has any more"] = function()
 		local rig = setup(true)
 		local belts = beltsOf()
 		local owners: { any } = {}
@@ -306,10 +306,10 @@ local tests: { [string]: () -> () } = {
 		for clock = 13, 20 do
 			frame(clock)
 		end
-		assert.equal({ down, away }, { 39 * 3, 4 })
+		assert.equal({ down, away }, { 39 * 3 + 4, 0 })
 		table.clear(owners)
 		frame(21)
-		assert.equal(down, 0)
+		assert.equal({ down, away }, { 160, 0 })
 	end,
 
 	["those that come have a part for the picture that is shown, and for the others later"] = function()
@@ -348,6 +348,55 @@ local tests: { [string]: () -> () } = {
 			frame(5)
 		end
 		assert.equal(parts(), 201 * 4)
+	end,
+
+	["one more layer under them lifts the parts, and none is another's"] = function()
+		local rig = setup(true)
+		local belts = beltsOf()
+		local owners: { any } = {}
+		for i = 1, 30 do
+			owners[i] = {}
+		end
+		local function frame(clock: number, layers: number): { [any]: any }
+			frameOf(rig, function()
+				for n = 1, layers do
+					Draw.z(10 + n)
+					Draw.rect(Core.atlas:find("half"), 0, 0, 5, 5)
+				end
+				Draw.z(29.8)
+				for i, owner in owners do
+					Draw.stand(owner, belts[1], 1, clock % 4, i * 8 - 120, 0, 8, 8, 0)
+				end
+			end)
+			show(rig)
+			local at = {}
+			for _, part in rig.folder:FindFirstChild("Sprites"):GetChildren() do
+				if up(part) and part.Size.X * 20 > 6 then
+					at[part] = part.CFrame
+				end
+			end
+			return at
+		end
+		for clock = 0, 8 do
+			frame(clock, 1)
+		end
+		local before, after = frame(8, 1), frame(8, 4)
+		local count = 0
+		for part, at in after do
+			local was = before[part]
+			assert.truthy(was ~= nil, "it is another part")
+			assert.equal({ at.X, at.Z }, { was.X, was.Z })
+			assert.truthy(at.Y > was.Y)
+			count += 1
+		end
+		assert.equal(count, 30)
+		-- The next picture is as high.
+		local high = (select(2, next(after)) :: any).Y
+		for _, at in frame(9, 4) do
+			assert.near(at.Y, high, 1e-6)
+			count += 1
+		end
+		assert.equal(count, 60)
 	end,
 
 	["one that is drawn twice in a frame stands where it was drawn last"] = function()
