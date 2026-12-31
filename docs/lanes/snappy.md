@@ -26,6 +26,8 @@ In frames of 1/60 s after the one that heard it.
 - **The empty first frame** (`ui.quick`, a host's switch): upstream's action for a dialog is "clear, then fade in", one after the other, and an action that
   ends takes the rest of its frame. So the first frame of each dialog had nothing in it. Now both begin at once. The fade is upstream's 0.1 s as before, and
   without the switch all of it is.
+  What it costs: the first frame has the dialog laid out and drawn, which were two. The longest frame of an opening, ms in Lune, the least of 7 openings, three rounds in turns, before and now:
+  settings 9.1 9.1 9.3 and 10.7 9.7 11.7, database 23.3 21.2 25.1 and 24.9 25.6 26.4, about 38.3 36.4 51.4 and 36.5 40.1 50.4. Objects changed in it: 143 and 161, 312 and 289, 691 and 689.
 - **The loading screen** (`LoadingFragment.fades`): upstream's 0.5 s are over a world in which the player already is and which already runs. The demo's
   client has 0.15 (`Launcher`'s `CLEARS`).
 - In a crowded fight one of the game's frames takes up to three of Roblox's (`Pace`), and a press waits for the one that is under way. So a button there looks pressed after up to
