@@ -25,5 +25,6 @@ until grep -qx ready "$work/server.txt"; do
 	sleep 0.2
 done
 [ -n "${STRAIGHT:-}" ] || export MENU=1
+[ -z "${MARKS:-}" ] || grep "^\[start\]" "$work/server.txt" || true
 export WINDOW="${WINDOW:-911x416}"
 lune run tools/arrive/client "$port" "${1:-tools/arrive/join.txt}"

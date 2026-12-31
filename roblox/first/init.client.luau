@@ -17,6 +17,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TeleportService = game:GetService("TeleportService")
 
 local ATTRIBUTE = "RodustryArriving"
+-- When this began, for roblox/shared/Marks.
+local BEGAN = "RodustryBegan"
+local began = os.clock()
 -- If the client can't: after how many seconds nothing is to hide what else there is to see.
 local PATIENCE = 90
 -- The attribute, the Sound and the teleport setting are called this. The others are the Sound's attributes.
@@ -45,6 +48,7 @@ end)
 local gui = if ok and typeof(arrived) == "Instance" and arrived:IsA("ScreenGui") then arrived else plain()
 gui.ResetOnSpawn = false
 gui:SetAttribute(ATTRIBUTE, true)
+gui:SetAttribute(BEGAN, began)
 gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 ReplicatedFirst:RemoveDefaultLoadingScreen()
 task.delay(PATIENCE, function()

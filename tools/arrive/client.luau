@@ -10,6 +10,11 @@
 -- What Roblox does itself, decoding images above all, is not in it.
 --
 -- EACH=5 has each module and each function that took so many ms, in the order that they began, and where one of Roblox's frames ended.
+-- MARKS=1 has the steps that the client itself says (roblox/shared/Marks), and those of its server.
+--
+-- RATE=60 counts the time on the screen as a screen has it that shows so many pictures a second: each frame lasts a whole number of them. RATE=15 is
+-- about what Roblox gives a window that isn't in front. The client's own clock goes on then while a frame of its waits for the screen, as a real one's does.
+-- Without RATE a frame lasts as long as it takes, and the client sees nothing of a wait.
 -- SPEED=0.5 is a computer half as fast as this one: a frame's work goes by the clock (Launcher), so it has more frames then.
 local fs = require("@lune/fs") :: any
 local luau = require("@lune/luau") :: any
@@ -30,6 +35,7 @@ local SPEED = tonumber(process.env.SPEED) or 1
 local ROWS = tonumber(process.env.ROWS) or 30
 -- What Roblox itself takes of a frame, and what one lasts at least, in seconds.
 local ROBLOX, SCREEN = 0.008, 1 / 60
+local RATE = tonumber(process.env.RATE)
 
 -- What the steps are made of, in the order that they are printed.
 local STAGES = {
@@ -108,7 +114,15 @@ function frameClock.outside(run: (...any) -> ...any, ...: any): ...any
 	return table.unpack(answers, 1, answers.n)
 end
 
-local own = setmetatable({ clock = now }, { __index = os })
+-- How long the screen was waited for (RATE).
+local rested = 0
+local function seen(): number
+	return now() + rested
+end
+local own = setmetatable({ clock = seen }, { __index = os })
+local function screened(took: number): number
+	return if RATE ~= nil then math.ceil((took + ROBLOX) * RATE - 1e-6) / RATE else math.max(SCREEN, took + ROBLOX)
+end
 local modules, unpacking = 0, 0
 -- What the modules took that the one which runs has required.
 local nested = 0
@@ -220,7 +234,7 @@ local function finish()
 	local sum, screen, longest = 0, 0, table.clone(one.frames)
 	for _, took in one.frames do
 		sum += took
-		screen += math.max(SCREEN, took + ROBLOX)
+		screen += screened(took)
 	end
 	total += sum
 	shown += screen
@@ -304,9 +318,13 @@ function meter.frame()
 			table.insert(pieces, { name = "---- a frame ends", began = at, ended = at, took = at - since })
 		end
 	end
+	if RATE ~= nil and not waiting then
+		rested += screened(at - since) - (at - since)
+	end
 	since = at
 end
 
+local marks: any = nil
 local clients = client.load("tests/roblox/clients")
 local entry = clients.entry
 function clients.entry(player: any): (any, any)
@@ -327,6 +345,10 @@ function clients.entry(player: any): (any, any)
 			print("   asks for", path)
 		end
 		return answer
+	end
+	if RATE ~= nil then
+		-- tools/play has loaded some of the client before, with this table.
+		player.world.os.clock = seen
 	end
 	meter.step("the scripts begin")
 	since = now()
@@ -372,6 +394,7 @@ function clients.entry(player: any): (any, any)
 		end
 	end
 	local Vars, up = player.world.load("src/core/Vars"), false
+	marks = player.world.load("roblox/shared/Marks")
 	return {
 		fire = function(seconds: number)
 			without += clock() - stood
@@ -394,3 +417,8 @@ function clients.entry(player: any): (any, any)
 		hidden
 end
 client.start()
+if process.env.MARKS ~= nil and marks ~= nil then
+	for _, line in marks.lines() do
+		print(line)
+	end
+end

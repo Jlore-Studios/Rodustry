@@ -27,6 +27,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local rodustry = ReplicatedStorage:WaitForChild("Rodustry")
 local shared = ReplicatedStorage:WaitForChild("RodustryShared")
 local Views = require(shared:WaitForChild("Views"))
+local Marks = require(shared:WaitForChild("Marks")) :: any
 local Api = require(rodustry:WaitForChild("api")) :: any
 local core = rodustry:WaitForChild("core")
 local Config = (require(core:WaitForChild("net"):WaitForChild("Administration")) :: any).Config
@@ -449,6 +450,7 @@ end
 
 -- Lets a player into the world, whose client waits for it.
 local function join(self: Game, seat: Seat)
+	Marks.say("the place lets a player in")
 	local player = seat.player
 	local function try(name: string): (boolean, string?)
 		return self.world:join({
@@ -480,6 +482,7 @@ local function join(self: Game, seat: Seat)
 	end
 	-- The world, or why not.
 	flush(self, seat, packing(self, 0))
+	Marks.say("the world is written for them")
 end
 
 -- Has the place hear an event, once the game is between two things that it does.
