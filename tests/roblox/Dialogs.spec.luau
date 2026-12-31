@@ -97,7 +97,7 @@ return keep({ Core, FarUnits, FileSystem, Renderer, Time, UI, Vars }, {
 			dark:hide()
 			assert.equal(draws(1), 1, "dark goes")
 			-- Every ten seconds the floor is looked through again, for which the world is drawn in four frames in a row. That is over by then.
-			shown.frame(80)
+			shown.frame(80 + 21)
 			assert.equal(draws(64), 32)
 		end
 	),
