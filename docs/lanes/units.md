@@ -309,6 +309,16 @@ for 391 on a client that keeps up, and 157 for 159 on a late one, though half as
 an effect is another picture in each frame, whoever has it. A way within a cell of 128 studs costs next to nothing, and the crossings of cells stayed at 7.6. To match a sheet's
 sprites by the cell that they show saved 4 to 6 in a hundred of the world's, for one more look at each sprite: not worth it.
 
+## Who is near, asked less often
+
+Where a late client's Luau goes in a fight of 300 is flat: of 19 ms a frame headless, with a clock around each function, none has more than 1 for itself. Two of the larger ones went
+through all units in each frame for something that few ask:
+
+- **A crowd's bullets note where the units are once in 4 ticks** (`CrowdShots.HOLD`), and not in each frame in which one of them is planned. Whom a bullet meets is still asked with where
+  that one is as it gets there. What can be seen: a bullet may pass one that has just come.
+- **Who could touch the player's unit is noted once in 4 ticks in a crowd** (`PhysicsProcess`), and only they are asked in between. If one does, all goes on as ever, so the unit is pushed
+  as before, to the bit, by all that go no faster than a unit can. One that is put on it from afar pushes it up to 4 ticks later.
+
 ## Next
 
 The lane's row in LANES.md and the seven fragments of `mindustry/ui/fragments` are ported, and nothing of the lane's is
