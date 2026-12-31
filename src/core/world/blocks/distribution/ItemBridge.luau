@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/distribution/ItemBridge.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: none.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: a building's write writes its bytes at once.
 
 -- A powered bridge: items cross a gap of up to range tiles to a linked bridge, one
 -- every transportTime ticks.

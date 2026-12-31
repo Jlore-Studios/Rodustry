@@ -1,7 +1,7 @@
 --!strict
 --!native
 -- Rodustry: derived from Mindustry core/src/mindustry/world/modules/ItemModule.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: data and storage.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: data and storage; writeTo and writeItems are the port's own.
 
 -- A building's item storage: the counts, the flow rates, and the read/write pair saves use.
 --

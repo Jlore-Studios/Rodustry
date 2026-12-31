@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/DirectionalItemBuffer.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: each packed long is two 32-bit halves in flat buffer arrays.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: each packed long is two 32-bit halves in flat buffer arrays; write writes its bytes at once.
 
 -- ItemBuffer in four directions: one timed item queue per side, as junctions buffering per
 -- direction use. Each entry is the @Struct long upstream's BufferItem packs (the item id in
