@@ -157,6 +157,19 @@ done went by `os.clock`: the client gives such work a share of each frame. On a 
 counted. A clock four times as fast had it nine times in 900 frames, and one ten times slower once. The client's clock in these tests goes by the test's
 frames now (`tests/roblox/ingame.luau`). The numbers they expect are as they were.
 
+## 8. The licenses, and two flaws at a phone's size
+
+**About's page with the licenses** laid out all of two texts, 47,000 letters, as it opened: one frame of 465 ms in Studio. It opens with what is seen of them now, and
+the rest comes 700 letters a frame (`Notices.license`), in a little over a second. The room for it is there from the start, by what the first ones took, so the scroll
+bar has its length and nothing that is there is moved. Calls in the longest frame of `tools/states license`, a new scene: 2,393,489, now 144,424.
+
+**Words in two halves** ("follo wing"). The game rounds how wide each letter is, so a long word is a few pixels off from where Roblox sets it. One that was off by more
+than a pixel was cut in two, each half where the game has it. Now a word is one label if it is off by no more than that rounding and evenly so
+(`SpriteFrame`'s `even`). That is one object less for each, not more.
+
+**A word that is too wide for its button** lost its last letter to the next line, as the Command button's in Russian. `TextButton.layout` has the text smaller then,
+down to 0.6, if the host asks for it (`Scene.wholeWords`). Two words still go on two lines, and Chinese, Japanese and Thai break as before.
+
 ## Left
 
 - A list that is scrolled is still drawn in each frame, though only its place is new. Knowing that nothing in it changed would save that.
