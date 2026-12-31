@@ -319,8 +319,8 @@ routers that the view had left behind.
   is late now and then keeps the two: it goes back to four after 300 drawn pictures without a late one, a few parts a frame, and shows a picture only once all of its parts are there.
 - **A hidden image waits in its cell for 40 pictures and not 300** before it goes far away (`WorldView.LIES`), where it costs nothing.
 
-Hidden parts in the cells, 300 units over the factory, counted headless: 3,193 to 2,016 on a late client, 3,388 to 1,033 on one that keeps up. What is shown and what is told is the
-same. To compare in a running place: `WorldView.BELTS = math.huge` and `WorldView.LIES = 300`.
+Hidden parts in the cells, 300 units over the factory, counted headless: 3,193 to 943 on a late client, whose hidden images wait for 10 pictures only, and 3,388 to 1,033 on one that keeps
+up (1,987 with the parts of the next section). What is shown is the same. In Studio the first half of this was worth some 0.35 ms a frame, no more than its captures differ by themselves. To compare in a running place: `WorldView.BELTS = math.huge` and `WorldView.LIES = 300`.
 
 ## A next step is another part
 
@@ -330,6 +330,9 @@ units go through the cells of their sheets, so a client that keeps up told some 
 - **A sheet's sprite takes a part that shows its cell already** (`SpriteFrame`'s ofCell, `WorldView.CELLS`), and its pool may have up to twice as many parts as show, and 64 more, so that one is there.
 - **So does a crowd's unit** (`Herd.SWAPS`): the sprites change places, the level stays with the unit.
 - **A late client makes no such parts** and lets go of hidden ones after 10 drawn pictures: it draws the world in one frame of eight, so there a part that lies in a cell costs more than it saves.
+
+Decals told something dear in a frame of 300 units over the factory on a client that keeps up: 182 to 100 in the first seconds, while the pools fill, and 70 later. In the open, told another
+`UVOffset`: 187 to 90, and 75 later.
 
 ## Next
 
