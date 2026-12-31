@@ -221,11 +221,10 @@ it was looked for among those that show, and then waited until all others had th
 | belt lines told another part of their image, at 2 to 3 pixels to a unit | 40.3 | 6.7 |
 | the same in the worst frame | 152 | 16 |
 | sprites that wait for the others, in 16 pictures | 1,484 | 457 |
-| belts, of our script, four runs in turns | 1.8 to 2.6 ms | 0.6 to 0.9 ms |
-| a picture while zooming, for one that stands still in the same run | 1.09 to 1.43 | 0.96 to 1.01 |
+| belts, of our script, five runs or more in turns | 1.8 to 2.6 ms | 0.6 to 0.9 ms |
 | parts moved, at 2 to 3 and at 4 to 5 pixels to a unit | 2,324 and 737 | 2,240 and 1,328 |
 
-The last line is the price: belts out of sight are moved as they turn, some 600 parts more a frame near the ground, where frames are short. What a whole picture takes swung by more between runs (10.0 to 15.8 ms and 8.8 to 14.1) than it gained, so it is given for one that stands still. Tried and left out: having the lines
+The last line is the price: belts out of sight are moved as they turn, some 600 parts more a frame near the ground, where frames are short. What a whole picture takes swung by more between runs (9.5 to 15.8 ms, and now 8.8 to 14.1) than it gained, so no gain shows there. Tried and left out: having the lines
 keep sharp images for a while as a camera zooms out. It changed no count in this scene, which never gets under the 2 pixels to a unit where they change.
 
 What is left of the zoom's longest frames: `WorldView.show` puts all that is in view on the screen in one go, and that takes as long zooming as standing. Only fewer sprites, or a picture that is spread over two frames, would make it shorter.
