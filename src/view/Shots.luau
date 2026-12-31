@@ -17,10 +17,14 @@
 --   - one that goes on through walls, which set it back to where they are;
 --   - all bullets of a server, or of a world of one's own.
 --
+-- With a crowd in view most bullets go another way, roughly (src/view/CrowdShots).
+--
 -- An effect has nothing but its age, and its place if it goes with something. So it ages when the world is drawn, for both frames.
 -- Fires and puddles do the same.
 local ChildComp = require("../core/entities/comp/ChildComp") :: any
 local Core = require("../core/arc/Core") :: any
+local CrowdShots = require("./CrowdShots")
+local CrowdUnits = require("./CrowdUnits")
 local Fire = require("../core/entities/Fire") :: any
 local Groups = require("../core/gen/Groups") :: any
 local Puddle = require("../core/entities/Puddle") :: any
@@ -35,6 +39,8 @@ local Shots = {}
 Shots.SPAN = 12
 -- How far outside the view a bullet is still near, in world units: a fast one takes some ten ticks for it.
 Shots.MARGIN = 80
+-- For how many ticks a puddle goes without in a crowd.
+Shots.PUDDLE = 12
 -- Whether only the units where the bullets are get looked at, and tell whom one meets (UnitSquares.begin). It can change while the game runs.
 Shots.boxed = true
 
@@ -62,6 +68,30 @@ local hitting = {
 	end,
 }
 
+-- In a crowd, those that had their update in this frame, and may fly roughly after it. None stays here either.
+local checked: { any } = {}
+
+local function meetings()
+	local group = Groups.unit
+	local own = if Vars.player ~= nil then Vars.player.unit else nil
+	-- What a hit makes is new, and comes in the next frame.
+	for i = 1, #checked do
+		local bullet = checked[i]
+		local whom, again = bullet.meets, false
+		if whom ~= nil then
+			bullet.meets, again = nil, true
+			if bullet:isAdded() and whom:isAdded() then
+				Vars.collisions:meet(bullet, whom)
+			end
+		end
+		if bullet:isAdded() then
+			CrowdShots.plan(bullet, group, own, again)
+		end
+	end
+	CrowdShots.finish()
+	table.clear(checked)
+end
+
 -- Logic.updateBullets: Groups.bullet:update() and collide(). waits: whether this frame doesn't draw the world. No bullet in view
 -- waits twice in a row.
 function Shots.updateBullets(waits: boolean?)
@@ -80,9 +110,39 @@ function Shots.updateBullets(waits: boolean?)
 	local right, top = view.x + view.width + MARGIN, view.y + view.height + MARGIN
 	local delta = Time.delta
 	table.clear(updated)
+	local crowd = CrowdShots.on and CrowdUnits.much() ~= nil
+	if crowd then
+		CrowdShots.begin(delta)
+		table.clear(checked)
+	end
 	bullets:update(function(bullet: any): boolean
+		if bullet.planned == bullet.id then
+			if crowd and CrowdShots.fly(bullet, delta) then
+				return false
+			end
+			-- Its age goes on with its update.
+			bullet.time -= bullet.owes
+			bullet.planned = nil
+			if crowd then
+				local vel, slows, all = bullet.vel, bullet.slows, bullet.owes + delta
+				bullet.x, bullet.y = f32(bullet.x + vel.x * delta), f32(bullet.y + vel.y * delta)
+				if slows ~= 0 then
+					vel:scl(math.max(1 - slows * delta, 0))
+				end
+				bullet.lastX, bullet.lastY = bullet.fromX, bullet.fromY
+				bullet.justSpawned, bullet.owes = true, 0
+				Time.delta = all
+				table.insert(checked, bullet)
+				return true
+			end
+		end
 		Time.delta = delta
 		local kind = bullet.type
+		if crowd and bullet.justSpawned then
+			bullet.owes, bullet.meets = 0, nil
+			table.insert(checked, bullet)
+			return true
+		end
 		if
 			-- From the pool it may still owe what its last life did.
 			bullet.justSpawned
@@ -136,6 +196,9 @@ function Shots.updateBullets(waits: boolean?)
 		return true
 	end)
 	Time.delta = delta
+	if crowd then
+		meetings()
+	end
 	if not Shots.boxed then
 		Vars.collisions:collideEntityGroup(hitting, true)
 	elseif #updated > 0 then
@@ -232,7 +295,26 @@ function Shots.updateAll(waits: boolean?)
 		end)
 		return
 	end
+	local crowd = CrowdShots.on and CrowdUnits.much() ~= nil
 	group:update(function(entity: any): boolean
+		if crowd and entity.update == puddle then
+			-- It dries and spreads in longer steps, and who stands in it is a snapshot's to say (a status), so it
+			-- looks for them only near the player's own unit.
+			local all = (if entity.rested == entity.id then entity.owes else 0)
+				+ (if entity.waited == entity.id then both else delta)
+			entity.waited, entity.rested, entity.owes = nil, entity.id, all
+			if all < Shots.PUDDLE then
+				return false
+			end
+			entity.owes = 0
+			if not CrowdUnits.passes(entity.x, entity.y, 0, 0, 0) then
+				entity.updateTime = math.max(entity.updateTime, all)
+			end
+			Time.delta = all
+			entity:update()
+			Time.delta = delta
+			return false
+		end
 		if entity.waited ~= entity.id then
 			return true
 		end

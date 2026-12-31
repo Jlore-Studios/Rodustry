@@ -181,6 +181,16 @@ type Version = { sync: number, class: number, bytes: buffer, form: number }
 -- What a client has of an entity: false for nothing, SKIP if this snapshot isn't to have it for this client.
 type Known = Version | false
 local SKIP: Version = table.freeze({ sync = 0, class = 0, bytes = buffer.create(0), form = 0 })
+-- An entity as a snapshot has it, and what it is against older versions, once that was asked for: `delta` against `before`, which nearly every
+-- client has, and `others`. false if it is no shorter than the whole. `unit` says that it is UnitDelta's.
+type Difference = { delta: buffer | false, unit: boolean }
+export type Entry = {
+	now: Version,
+	before: Version?,
+	delta: buffer | false,
+	unit: boolean,
+	others: { [Version]: Difference }?,
+}
 -- A packet of a source's entities, from the first of them to the last, but for those in `left`.
 type Made = { from: number, to: number, left: { [number]: boolean }?, data: buffer }
 
@@ -191,10 +201,8 @@ export type Source = {
 	sync: number,
 	ids: { number },
 	versions: { Version },
-	-- each entity against an older version of it, once that was asked for: false if it is no shorter
-	deltas: { { [Version]: buffer | false } },
-	-- of those, which are UnitDelta's
-	units: { [buffer]: boolean },
+	-- the same, with what each is against older ones. Sources of one snapshot can share them (put)
+	entries: { Entry },
 	-- where each unit is and its range, three numbers for each entity. NaN for what isn't a unit, and nil if nothing is
 	places: { number }?,
 	-- of a server that passes units over, the milliseconds between two of its snapshots
@@ -206,6 +214,31 @@ export type Source = {
 -- What a client sees, as NetConnection has it: the middle of its view and its size, which is 0 until it says one.
 export type View = { viewX: number, viewY: number, viewWidth: number, viewHeight: number }
 
+local function entry(now: Version): Entry
+	return { now = now, before = nil, delta = false, unit = false, others = nil }
+end
+
+-- A source without entities, for who puts them in one by one.
+function EntityDeltas.open(sync: number): Source
+	return { kind = PACKET, sync = sync, ids = {}, versions = {}, entries = {}, places = {}, made = {} }
+end
+
+-- An entity's bytes in this snapshot: size of them, from `at` of data. form is what they are written as.
+function EntityDeltas.entry(sync: number, class: number, data: buffer, at: number, size: number, form: number): Entry
+	local bytes = buffer.create(size)
+	buffer.copy(bytes, 0, data, at, size)
+	return entry({ sync = sync, class = class, bytes = bytes, form = form })
+end
+
+-- One more entity, before any packet is made. x, y and range are as places has them. The same entry may be in several sources of
+-- one snapshot, as where each team is told of what it sees: what it is against an older one is then worked out once.
+function EntityDeltas.put(source: Source, id: number, one: Entry, x: number, y: number, range: number)
+	local count = #source.ids + 1
+	source.ids[count], source.versions[count], source.entries[count] = id, one.now, one
+	local places = source.places :: { number }
+	places[count * 3 - 2], places[count * 3 - 1], places[count * 3] = x, y, range
+end
+
 -- data is entitySnapshot's, and starts says where in it each entity begins. forms has what each is written as, or is nil: all are OTHER.
 function EntityDeltas.source(
 	sync: number,
@@ -214,7 +247,7 @@ function EntityDeltas.source(
 	places: { number }?,
 	forms: { number }?
 ): Source
-	local source: Source = { kind = PACKET, sync = sync, ids = {}, versions = {}, deltas = {}, units = {}, made = {} }
+	local source = EntityDeltas.open(sync)
 	EntityDeltas.add(source, data, starts, places, forms)
 	return source
 end
@@ -224,33 +257,27 @@ function EntityDeltas.add(source: Source, data: buffer, starts: { number }, plac
 	local count = #source.ids
 	for i, from in starts do
 		local to = starts[i + 1] or buffer.len(data)
-		local bytes = buffer.create(to - from - 5)
-		buffer.copy(bytes, 0, data, from + 5, to - from - 5)
+		local class, form = buffer.readu8(data, from + 4), if forms ~= nil then forms[i] else 0
+		local one = EntityDeltas.entry(source.sync, class, data, from + 5, to - from - 5, form)
 		source.ids[count + i] = bit32.byteswap(buffer.readu32(data, from))
-		source.versions[count + i] = {
-			sync = source.sync,
-			class = buffer.readu8(data, from + 4),
-			bytes = bytes,
-			form = if forms ~= nil then forms[i] else 0,
-		}
-		source.deltas[count + i] = {}
+		source.versions[count + i], source.entries[count + i] = one.now, one
 	end
 	if places ~= nil then
 		source.places = table.move(places, 1, #starts * 3, count * 3 + 1, source.places or {})
+	else
+		source.places = nil
 	end
 end
 
 -- Buildings, which data has as blockSnapshot does: each its position, its block and its bytes, from where starts says.
 function EntityDeltas.blocks(sync: number, data: buffer, starts: { number }): Source
-	local source: Source = { kind = BLOCKS, sync = sync, ids = {}, versions = {}, deltas = {}, units = {}, made = {} }
+	local source: Source = { kind = BLOCKS, sync = sync, ids = {}, versions = {}, entries = {}, made = {} }
 	for i, from in starts do
 		local to = starts[i + 1] or buffer.len(data)
-		local bytes = buffer.create(to - from - 4)
-		buffer.copy(bytes, 0, data, from + 4, to - from - 4)
 		source.ids[i] = bit32.byteswap(buffer.readu16(data, from + 2)) // 65536 * ROW
 			+ bit32.byteswap(buffer.readu16(data, from)) // 65536
-		source.versions[i] = { sync = sync, class = 0, bytes = bytes, form = 0 }
-		source.deltas[i] = {}
+		local one = EntityDeltas.entry(sync, 0, data, from + 4, to - from - 4, 0)
+		source.versions[i], source.entries[i] = one.now, one
 	end
 	return source
 end
@@ -258,7 +285,7 @@ end
 -- The packet stateSnapshot, as its bytes.
 function EntityDeltas.state(sync: number, data: buffer): Source
 	local version: Version = { sync = sync, class = 0, bytes = data, form = 0 }
-	return { kind = STATE, sync = sync, ids = { 0 }, versions = { version }, deltas = { {} }, units = {}, made = {} }
+	return { kind = STATE, sync = sync, ids = { 0 }, versions = { version }, entries = { entry(version) }, made = {} }
 end
 
 local Writer = {}
@@ -319,12 +346,13 @@ local function sweep(self: Writer, sync: number)
 	end
 end
 
--- Whether the snapshot's i-th entity is a unit that is farther than its range and the margin from the view. All comparisons with NaN are false: what has no place isn't.
-local function isFar(places: { number }, i: number, view: View, margin: number): boolean
-	local reach = places[i * 3] + margin
-	return math.abs(places[i * 3 - 2] - view.viewX) > view.viewWidth / 2 + reach
-		or math.abs(places[i * 3 - 1] - view.viewY) > view.viewHeight / 2 + reach
+-- Whether a unit at x, y is farther than its range and the margin from the view. All comparisons with NaN are false: what has no place isn't.
+local function isFar(x: number, y: number, range: number, view: View, margin: number): boolean
+	local reach = range + margin
+	return math.abs(x - view.viewX) > view.viewWidth / 2 + reach
+		or math.abs(y - view.viewY) > view.viewHeight / 2 + reach
 end
+EntityDeltas.isFar = isFar
 
 -- What the client has of the snapshot's entities that they can be written against, into `known`.
 local function versionsOf(self: Writer, source: Source, known: { Known }, view: View?, own: number?)
@@ -351,11 +379,40 @@ local function versionsOf(self: Writer, source: Source, known: { Known }, view: 
 			and id ~= own
 			-- By its id, so that each snapshot has some of them.
 			and (id + source.sync) % EntityDeltas.FAR ~= 0
-			and isFar(places, i, view, margin)
+			and isFar(places[i * 3 - 2], places[i * 3 - 1], places[i * 3], view, margin)
 		then
 			known[i] = SKIP
 		end
 	end
+end
+
+-- An entity against an older version of it, or false, and whether that is UnitDelta's.
+local function against(one: Entry, version: Version): (buffer | false, boolean)
+	if one.before == version then
+		return one.delta, one.unit
+	end
+	local others = one.others
+	local known = if others ~= nil then others[version] else nil
+	if known ~= nil then
+		return known.delta, known.unit
+	end
+	local now = one.now
+	local delta: buffer?, unit = nil, false
+	if now.form ~= 0 and version.form == now.form then
+		delta = UnitDelta.write(version.bytes, now.bytes, now.form == MECH)
+		unit = delta ~= nil
+	end
+	local found: buffer | false = delta or difference(version.bytes, now.bytes) or false
+	if one.before == nil then
+		one.before, one.delta, one.unit = version, found, unit
+	else
+		if others == nil then
+			others = {}
+			one.others = others
+		end
+		(others :: any)[version] = { delta = found, unit = unit }
+	end
+	return found, unit
 end
 
 local function make(source: Source, known: { Known }): { Made }
@@ -383,19 +440,9 @@ local function make(source: Source, known: { Known }): { Made }
 				i += 1
 				continue
 			end
-			local delta: any = false
+			local delta: any, unit = false, false
 			if version ~= nil then
-				delta = source.deltas[i][version]
-				if delta == nil then
-					if now.form ~= 0 and version.form == now.form then
-						delta = UnitDelta.write(version.bytes, now.bytes, now.form == MECH)
-						if delta ~= nil then
-							source.units[delta] = true
-						end
-					end
-					delta = delta or difference(version.bytes, now.bytes) or false
-					source.deltas[i][version] = delta
-				end
+				delta, unit = against(source.entries[i], version)
 			end
 			local body: buffer = delta or now.bytes
 			if source.kind == BLOCKS and version == nil then
@@ -419,7 +466,6 @@ local function make(source: Source, known: { Known }): { Made }
 			at = writeVarint(out, at, if step >= 0 then step * 2 else -step * 2 - 1)
 			local size = buffer.len(now.bytes)
 			if version ~= nil and delta then
-				local unit = source.units[delta] == true
 				local changed = not unit and buffer.len(version.bytes) ~= size
 				local how = if unit then UNITS + (if now.form == MECH then 1 else 0) elseif changed then 1 else 0
 				at = writeVarint(out, at, (source.sync - version.sync) * 2 + how)

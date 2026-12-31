@@ -15,8 +15,8 @@
 --   - What the methods below need of the world (UnitPayload, Call, the groups) is required on first use: it reads Vars.
 --   - A lambda Java compares by identity isn't one here: build::kill is a closure over the building.
 --   - buildAi and rtsAi are nil until Logic makes them, as Java's are.
---   - updateTeamStats goes over all 256 teams twice a tick, and nearly all have nothing, so it reads each team's data
---     once and clears only what isn't clear. (bench/)
+--   - updateTeamStats goes over all 256 teams twice a tick, and nearly all have nothing, so it leaves out those whose data nobody ever
+--     asked for, where upstream makes it, and of the others clears only what isn't clear. (bench/)
 --   - In a server's game a client counts when a unit came, went or changed its team, and else every COUNT ticks; and it fills a team's tree of units once
 --     somebody asks for it, which mostly nobody does (TeamData.treeWaits).
 --   - With many teams (MANY) a server fills a team's tree when somebody asks for it too, with the units in the order and at the places in which Java puts them there
@@ -285,8 +285,12 @@ local function isActive(data: any, rules: any): boolean
 		or (data.team == Team.neoplastic and data.units.size > 0)
 end
 
--- Each team's data, by its id + 1, as updateTeamStats goes over them.
-local datas: { any } = table.create(256)
+-- The data of the teams that have any, by their id, as updateTeamStats goes over them.
+local datas: { any } = {}
+
+local function byId(a: any, b: any): boolean
+	return a.team.id < b.team.id
+end
 
 -- How often, in ticks, a client counts though the same units are in the same teams: until then a new boss, a payload, or the first building of
 -- a team isn't in the statistics.
@@ -353,12 +357,17 @@ local function count(self: Teams, trees: boolean)
 	local teams = state.teams
 
 	local map = teams.map
-	for i, team in Team.all do
+	if state.rules.waves then
+		-- the one that is active with nothing at all
+		teams:get(state.rules.waveTeam)
+	end
+	for i = 1, #Team.all do
 		local data = map[i]
 		if data == nil then
-			data = teams:get(team)
+			-- Nobody ever asked for it, so there is nothing to clear and nothing to count.
+			continue
 		end
-		datas[i] = data
+		table.insert(datas, data)
 
 		data.presentFlag = data.buildings.size > 0
 		data.unitCount = 0
@@ -410,7 +419,13 @@ local function count(self: Teams, trees: boolean)
 		if type_ == nil then
 			continue
 		end
-		local data = datas[unit.team.id + 1]
+		local data = map[unit.team.id + 1]
+		if data == nil then
+			-- the first sign of its team
+			data = teams:get(unit.team)
+			table.insert(datas, data)
+			table.sort(datas, byId)
+		end
 		local mine = data.units
 		local size = mine.size
 		if size < mine.capacity then

@@ -1,7 +1,7 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- The client's modules load one after another with a frame between (roblox/client/Ahead), in the order in which their requires would have
--- them (Modules), and the interface rests between its dialogs.
+-- them (Modules), and the interface rests between its dialogs. A server's that begins while others play do so too (roblox/server/Ahead).
 local fs = require("@lune/fs")
 
 local assert = require("../assert")
@@ -9,11 +9,15 @@ local clients = require("./clients")
 local Core = require("../../src/core/arc/Core") :: any
 local FileSystem = require("../../src/core/java/FileSystem") :: any
 local host = require("./host")
+local hosted = require("./hosted")
 local keep = require("../keep")
+local messaging = require("./messaging")
 local UI = require("../../src/core/core/UI") :: any
 local Vars = require("../../src/core/Vars") :: any
 
-local ENTRY = "roblox/client/init.client.luau"
+local ROUNDS = { mode = "survival", maps = "ridges", seed = 3 }
+-- By side, the file whose requires begin it.
+local ENTRY = { client = "roblox/client/init.client.luau", server = "roblox/server/init.luau" }
 
 local function fileOf(name: string): string?
 	for _, file in { `{name}.luau`, `{name}/init.luau` } do
@@ -51,9 +55,9 @@ local function needs(file: string): { string }
 	return out
 end
 
-local function listed(): { string }
+local function listed(side: string): { string }
 	local out = {}
-	for name in string.gmatch(host.new().load("roblox/client/Modules"), "%S+") do
+	for name in string.gmatch(host.new().load(`roblox/{side}/Modules`), "%S+") do
 		table.insert(out, name)
 	end
 	return out
@@ -61,35 +65,37 @@ end
 
 return keep({ Core, Vars, FileSystem }, {
 	["each module on the list is there once, and comes after what it needs"] = function()
-		local list = listed()
-		local at: { [string]: number } = {}
-		for i, name in list do
-			assert.equal(at[name], nil, `{name} is there twice`)
-			at[name] = i
-		end
-		-- An old list only makes frames longer, so a few new modules don't matter. For more: lune run tools/arrive/modules.
-		local wrong, gone = {}, {}
-		for i, name in list do
-			local file = fileOf(name)
-			if file == nil then
-				table.insert(gone, name)
-				continue
+		for side, entry in ENTRY do
+			local list = listed(side)
+			local at: { [string]: number } = {}
+			for i, name in list do
+				assert.equal(at[name], nil, `{name} is there twice`)
+				at[name] = i
 			end
-			for _, needed in needs(file) do
-				if (at[needed] or math.huge) > i then
-					table.insert(wrong, `{name} needs {needed}`)
+			-- An old list only makes frames longer, so a few new modules don't matter. For more: lune run tools/arrive/modules, with `server` for the server's.
+			local wrong, gone = {}, {}
+			for i, name in list do
+				local file = fileOf(name)
+				if file == nil then
+					table.insert(gone, name)
+					continue
+				end
+				for _, needed in needs(file) do
+					if (at[needed] or math.huge) > i then
+						table.insert(wrong, `{name} needs {needed}`)
+					end
 				end
 			end
+			local few = #list // 50
+			assert.truthy(#gone <= few, `{#gone} of the list are gone: {table.concat(gone, ", ")}`)
+			assert.truthy(#wrong <= few, `{#wrong} load more than themselves: {table.concat(wrong, ", ")}`)
+			local missing = 0
+			for _, needed in needs(entry) do
+				missing += if at[needed] == nil then 1 else 0
+			end
+			-- Ahead and the list itself, and what comes before them.
+			assert.truthy(missing <= 6, `{missing} of what the entry script needs aren't on the list`)
 		end
-		local few = #list // 50
-		assert.truthy(#gone <= few, `{#gone} of the list are gone: {table.concat(gone, ", ")}`)
-		assert.truthy(#wrong <= few, `{#wrong} load more than themselves: {table.concat(wrong, ", ")}`)
-		local missing = 0
-		for _, needed in needs(ENTRY) do
-			missing += if at[needed] == nil then 1 else 0
-		end
-		-- Ahead and the list itself, and what comes before them.
-		assert.truthy(missing <= 6, `{missing} of what the entry script needs aren't on the list`)
 	end,
 
 	["there is a rest after each module, and one that is gone is left out"] = function()
@@ -111,6 +117,76 @@ return keep({ Core, Vars, FileSystem }, {
 		assert.equal(said, { "roblox/client/Backdrop", "rest", "roblox/client/Band", "rest" })
 	end,
 
+	["a server's modules can be loaded in pieces, before what needs them"] = function()
+		hosted.setup(function(it)
+			local waits = 0
+			local world = it.place.server
+			world.task.wait = function()
+				waits += 1
+			end
+			-- Each look at the clock takes a tenth of what a piece may.
+			it.look = 0.0015
+			world.load("roblox/server/Ahead").load()
+			local count = #listed("server")
+			assert.truthy(waits >= count // 11 and waits <= count // 9 + 1, `{waits} waits for {count} modules`)
+		end)
+	end,
+
+	["a program that loads the game for a menu's backdrop does it in pieces, and for another at once"] = function()
+		for _, backdrop in { true, false } do
+			hosted.setup(function(it)
+				local world = it.place.server
+				local said = {}
+				world.modules["roblox/server/Ahead"] = {
+					load = function()
+						table.insert(said, "ahead")
+					end,
+				}
+				local server = world.load("roblox/server")
+				world.modules["roblox/server"] = setmetatable({
+					start = function(options: any): any
+						table.insert(said, "start")
+						return server.start(options)
+					end,
+				}, { __index = server })
+				world.script("roblox/messages/server.server"):SetAttribute("RodustryLater", true)
+				local self = messaging.begin(it)
+				self.ask("start", { backdrop = backdrop or nil, playlist = if backdrop then nil else ROUNDS })
+				assert.equal(said, if backdrop then { "ahead", "start" } else { "start" })
+			end)
+		end
+	end,
+
+	["a world behind a menu is made in pieces of some 15 ms, and one that is played in of 100"] = function()
+		local waits: { [string]: number } = {}
+		for name, backdrop in { menu = true, rounds = false } do
+			hosted.setup(function(it)
+				waits[name] = 0
+				local world, starts = it.place.server, coroutine.running()
+				local others = world.task.wait
+				world.task.wait = function(seconds: number?)
+					if coroutine.running() == starts then
+						waits[name] += 1
+					else
+						-- One of the server's own, that goes on by the heartbeats.
+						others(seconds)
+					end
+				end
+				it.look = 0.001
+				it.start(if backdrop
+					then { backdrop = true }
+					else {
+						rounds = function()
+							return { mode = "show" }
+						end,
+					})
+			end)
+		end
+		-- The same world, by the same clock.
+		assert.truthy(waits.menu > 4 * waits.rounds, `{waits.menu} and {waits.rounds} waits`)
+		assert.truthy(waits.rounds > 0, "a world that is played in rests too")
+	end,
+
 	["the client loads its modules before all else, and rests between the parts of its interface"] = function()
 		local rests, first, parts = 0, 0, 0
 		local ok, why = pcall(clients.playing(false, function(shown)
@@ -130,7 +206,7 @@ return keep({ Core, Vars, FileSystem }, {
 			end
 		end))
 		assert.truthy(ok, why)
-		assert.truthy(first > #listed(), `{first} rests`)
+		assert.truthy(first > #listed("client"), `{first} rests`)
 		assert.truthy(parts >= 40, `{parts} rests`)
 	end,
 })

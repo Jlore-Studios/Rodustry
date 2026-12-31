@@ -80,6 +80,8 @@ local function idle(type_: any): boolean
 		and type_.intervalBullet == nil
 end
 
+Flight.idle = idle
+
 local function look(type_: any): number
 	if not (type_.collidesTiles and type_.collides and type_.collidesGround) then
 		return NOTHING

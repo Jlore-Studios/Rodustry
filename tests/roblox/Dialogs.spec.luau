@@ -88,12 +88,13 @@ return keep({ Core, FarUnits, FileSystem, Renderer, Time, UI, Vars }, {
 			assert.equal(math.max(table.unpack(waits)), 1)
 			Vars.ui.paused:hide()
 			shown.frame(30)
-			-- Nothing of the world is seen through this one.
+			-- Nothing of the world is seen through this one, so there is no picture of it.
 			local dark = BaseDialog.new("dark", Styles.fullDialog)
 			dark:show()
 			shown.frame(30)
-			assert.equal(draws(60), 2)
+			assert.equal(draws(60), 0)
 			dark:hide()
+			assert.equal(draws(1), 1, "dark goes")
 			-- Every ten seconds the floor is looked through again, for which the world is drawn in four frames in a row. That is over by then.
 			shown.frame(80)
 			assert.equal(draws(64), 32)
@@ -149,6 +150,77 @@ return keep({ Core, FarUnits, FileSystem, Renderer, Time, UI, Vars }, {
 			shown.frame(1)
 			assert.truthy(effects > 0 and looks == 1, `{effects} {looks}`)
 			Fx.coreBurn.render, rig.look = render, look
+		end
+	),
+
+	["under a dialog of full black no sprite is in the camera's view, the game goes on, and all is back in one frame"] = ingame(
+		function(shown: clients.Shown)
+			local world = shown.player.world
+			local camera = shown.player.camera
+			local seen: { any } = {}
+			local WorldView = world.load("roblox/client/render/WorldView")
+			local show = WorldView.show
+			local pictures_ = 0
+			WorldView.show = function(self: any, ...: any): any
+				pictures_ += 1
+				seen[1] = self
+				return show(self, ...)
+			end
+			shown.frame(4)
+			local backend = seen[1].backend
+			-- How many parts the camera has in its view, which looks straight down.
+			local function inView(): number
+				local count = 0
+				local at = camera.CFrame.Position
+				local tall = math.tan(math.rad(camera.FieldOfView) / 2)
+				local wide = tall * camera.ViewportSize.X / camera.ViewportSize.Y
+				for _, part in backend.folder:GetChildren() do
+					local x, y, z = part.CFrame.X, part.CFrame.Y, part.CFrame.Z
+					local down = at.Y - y
+					if down > 0 and math.abs(x - at.X) <= wide * down and math.abs(z - at.Z) <= tall * down then
+						count += 1
+					end
+				end
+				return count
+			end
+			-- What waits to be another sprite isn't.
+			local all, stands = #backend.folder:GetChildren(), inView()
+			assert.truthy(stands > 0 and all - stands >= 50, `{stands} of {all}`)
+
+			local dark, over = BaseDialog.new("dark", Styles.fullDialog), BaseDialog.new("over")
+			local before = camera.CFrame
+			dark:show()
+			shown.frame(30)
+			assert.equal({ inView(), backend.seen } :: any, { 0, false } :: any)
+			-- Another one lies over it, and the game goes on, with a picture's turn twice a second for what waits for one.
+			over:show()
+			local tick, clock, sounds = Vars.state.tick, Time.time, 0
+			local update = Vars.control.sound.update
+			Vars.control.sound.update = function(self: any)
+				sounds += 1
+				update(self)
+			end
+			pictures_ = 0
+			local near, turns = FarUnits.update, 0
+			FarUnits.update = function(draws: boolean, rests: boolean?, drawsNext: boolean?)
+				turns += if drawsNext then 1 else 0
+				near(draws, rests, drawsNext)
+			end
+			shown.frame(60)
+			assert.equal({ pictures_, inView(), sounds, turns }, { 0, 0, 60, 2 })
+			assert.near(Vars.state.tick - tick, 60, 0.1)
+			assert.near(Time.time - clock, 60, 0.1)
+			over:hide()
+			shown.frame(20)
+			assert.equal({ pictures_, inView() }, { 0, 0 })
+			dark:hide()
+			shown.frame(1)
+			assert.equal({ pictures_, backend.seen } :: any, { 1, true } :: any)
+			assert.truthy(inView() >= stands * 0.9, `{inView()} of {stands}`)
+			assert.near(camera.CFrame.Position.Y, before.Position.Y, 1e-3)
+			-- The black under all is under all again.
+			assert.truthy(before.Position.Y > 0)
+			Vars.control.sound.update, FarUnits.update, WorldView.show = update, near, show
 		end
 	),
 

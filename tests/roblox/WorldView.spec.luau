@@ -57,6 +57,11 @@ type Shown = {
 	close: () -> (),
 }
 
+-- Whether a part is seen from above: one that waits is far below, or lies there with its picture down (PartBackend.backOf).
+local function up(part: any): boolean
+	return part.CFrame.Y > 0 and part.CFrame.UpVector.Y > -0.5
+end
+
 -- Every sprite has an image, if images is true.
 local function setup(images: boolean, rules: { [string]: any }?): Shown
 	local world = host.new()
@@ -97,7 +102,7 @@ local function setup(images: boolean, rules: { [string]: any }?): Shown
 		local content = world.contents[image]
 		for _, part in self.folder:GetDescendants() do
 			local decal = if part:IsA("BasePart") then part:FindFirstChildOfClass("Decal") else nil
-			if decal ~= nil and content ~= nil and decal.TextureContent == content and part.CFrame.Y > 0 then
+			if decal ~= nil and content ~= nil and decal.TextureContent == content and up(part) then
 				table.insert(out, part)
 			end
 		end
@@ -171,7 +176,7 @@ local tests = {
 			assert.equal(#shown.parts(), #parts)
 			-- No sprite of the floor is left: each lies in a chunk's image, where the world has it.
 			for _, part in parts do
-				if part.CFrame.Y > 0 then
+				if up(part) then
 					assert.equal(string.find(textureOf(part), "grass", 1, true), nil)
 				end
 			end
@@ -355,7 +360,7 @@ local tests = {
 				return out
 			end
 			local part = behind()
-			assert.truthy(part ~= nil and part.CFrame.Y > 0)
+			assert.truthy(part ~= nil and up(part))
 			-- As wide as the camera sees, and square.
 			assert.near(part.Size.X, WIDTH * Space.STUDS_PER_UNIT, 0.01)
 			assert.near(part.Size.Z, WIDTH * Space.STUDS_PER_UNIT, 0.01)
@@ -393,7 +398,7 @@ local tests = {
 				local x, y = Space.toWorld(part.CFrame.X, part.CFrame.Z)
 				local far = math.sqrt((x - projector.x) ^ 2 + (y - projector.y) ^ 2)
 				-- Two of the screen's pixels wide, and as solid as a border is.
-				if part.CFrame.Y > 0 and part.Transparency < 0.01 and far > radius * 0.8 then
+				if up(part) and part.Transparency < 0.01 and far > radius * 0.8 then
 					local wide = math.min(part.Size.X, part.Size.Z) / Space.STUDS_PER_UNIT
 					if math.abs(wide - 0.5) < 1e-3 then
 						around += math.max(part.Size.X, part.Size.Z) / Space.STUDS_PER_UNIT
@@ -577,7 +582,7 @@ local tests = {
 			local dark = 0
 			for _, part in shown.parts() do
 				local decal = part:FindFirstChildOfClass("Decal")
-				if part.CFrame.Y > 0 and math.abs(part.Size.X - 320 * Space.STUDS_PER_UNIT) < 1e-3 then
+				if up(part) and math.abs(part.Size.X - 320 * Space.STUDS_PER_UNIT) < 1e-3 then
 					assert.near(if decal ~= nil then decal.Transparency else part.Transparency, 0.2, 0.01)
 					dark += 1
 				end
@@ -597,7 +602,7 @@ local tests = {
 					local decal = part:FindFirstChildOfClass("Decal")
 					local alpha = 1 - (if decal ~= nil then decal.Transparency else part.Transparency)
 					local x, y = Space.toWorld(part.CFrame.X, part.CFrame.Z)
-					if part.CFrame.Y > 0 and math.abs(alpha - 0.8) < 0.01 then
+					if up(part) and math.abs(alpha - 0.8) < 0.01 then
 						table.insert(spans, {
 							x - part.Size.X / Space.STUDS_PER_UNIT / 2,
 							x + part.Size.X / Space.STUDS_PER_UNIT / 2,
@@ -1265,7 +1270,7 @@ local tests = {
 				local function sorted(all: { [any]: any }): { string }
 					local out = {}
 					for _, at in all do
-						if at.Y > 0 then
+						if at.Y > 0 and at.UpVector.Y > -0.5 then
 							table.insert(out, string.format("%.1f %.1f", at.X, at.Z))
 						end
 					end
@@ -1316,7 +1321,7 @@ local tests = {
 			local function covers(): number
 				local most = 0
 				for _, part in folder:FindFirstChild("Sprites"):GetChildren() do
-					if part:FindFirstChildOfClass("Texture") ~= nil and part.CFrame.Y > 0 then
+					if part:FindFirstChildOfClass("Texture") ~= nil and up(part) then
 						most = math.max(most, part.Size.Z / Space.STUDS_PER_UNIT)
 					end
 				end
@@ -1430,7 +1435,7 @@ local tests = {
 					local gui = part:FindFirstChildOfClass("SurfaceGui")
 					local label = if gui ~= nil then gui:FindFirstChildOfClass("ImageLabel") else nil
 					local shows = if decal ~= nil then decal.Texture elseif label ~= nil then label.Image else ""
-					if shows ~= "" and part.CFrame.Y > 0 then
+					if shows ~= "" and up(part) then
 						out[shows] = (out[shows] or 0) + 1
 					end
 				end
@@ -1668,6 +1673,42 @@ local tests = {
 		end)
 	end,
 
+	["the parts that a zoom out takes are made before a world is shown, by the most buildings that a screen shows"] = function()
+		with(true, nil, function(shown)
+			local view = shown.view
+			local backend = view.backend
+			local most, waits = 0, 0
+			function backend.fill(own: any, stock: number, wait: (() -> ())?)
+				most = stock
+				return getmetatable(own).fill(own, stock, wait)
+			end
+			shown.wait = function()
+				waits += 1
+			end
+			-- busyworld's renderer has no camera of a player's.
+			local renderer, scale = Vars.renderer, 1e-3
+			Vars.renderer = setmetatable({
+				minScale = function(): number
+					return scale
+				end,
+			}, { __index = renderer })
+			shown.frame(240, 200)
+			local all, count = most, Groups.build:size()
+			assert.truthy(all >= count * 3 and all <= count * 5, `{all} for {count}`)
+			assert.truthy(backend.images >= all and waits >= all // 50, tostring(waits))
+			most = 0
+			shown.frame(240, 200)
+			assert.equal(most, 0, "once for a world")
+			-- A screen that shows less of them needs fewer.
+			view:hide(shown.busy.list)
+			assert.equal({ backend.images, backend.stock }, { 0, 0 })
+			scale = 20
+			shown.frame(240, 200)
+			assert.truthy(most > 0 and most < all, `{most} of {all}`)
+			Vars.renderer = renderer
+		end)
+	end,
+
 	["walls that stand for some seconds are an image where a host says so, and one that breaks is seen to in that frame"] = function()
 		with(true, nil, function(shown)
 			local WorldView = shown.host.load("roblox/client/render/WorldView")
@@ -1680,9 +1721,7 @@ local tests = {
 				local count = 0
 				for _, part in shown.parts() do
 					local _, y = Space.toWorld(part.CFrame.X, part.CFrame.Z)
-					local seen = part.CFrame.Y > -5000
-						and y < 236
-						and string.find(textureOf(part), "-wall", 1, true) ~= nil
+					local seen = up(part) and y < 236 and string.find(textureOf(part), "-wall", 1, true) ~= nil
 					count += if seen then 1 else 0
 				end
 				return count
@@ -1737,7 +1776,7 @@ local tests = {
 				local tiles, count = {}, 0
 				for _, part in shown.parts() do
 					local x, y = Space.toWorld(part.CFrame.X, part.CFrame.Z)
-					if part.CFrame.Y < -5000 or math.abs(x - 128) > 1 then
+					if not up(part) or math.abs(x - 128) > 1 then
 						continue
 					end
 					local long = part.Size.X / Space.STUDS_PER_UNIT / 8
@@ -1790,7 +1829,7 @@ local tests = {
 			shown.frame(240, 200)
 			local again = 0
 			for _, part in shown.parts() do
-				again += if there[part] and part.CFrame.Y > -5000 then 1 else 0
+				again += if there[part] and up(part) then 1 else 0
 			end
 			assert.truthy(again > 20, tostring(again))
 

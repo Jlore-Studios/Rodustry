@@ -38,11 +38,14 @@ local core = rodustry:WaitForChild("core")
 local CacheLayer = require(core:WaitForChild("graphics"):WaitForChild("CacheLayer")) :: any
 local Layer = require(core:WaitForChild("graphics"):WaitForChild("Layer")) :: any
 local Core = require(core:WaitForChild("arc"):WaitForChild("Core")) :: any
+local Groups = require(core:WaitForChild("gen"):WaitForChild("Groups")) :: any
 local HostFonts = require(rodustry:WaitForChild("view"):WaitForChild("HostFonts")) :: any
 local Shaders = require(core:WaitForChild("graphics"):WaitForChild("Shaders")) :: any
 local Texture = require(core:WaitForChild("arc"):WaitForChild("graphics"):WaitForChild("Texture")) :: any
 local Vars = require(core:WaitForChild("Vars")) :: any
+local BlockGroup = require(core:WaitForChild("world"):WaitForChild("meta"):WaitForChild("BlockGroup")) :: any
 local Bolts = require(rodustry:WaitForChild("view"):WaitForChild("Bolts")) :: any
+local CrowdUnits = require(rodustry:WaitForChild("view"):WaitForChild("CrowdUnits")) :: any
 local Bursts = require(rodustry:WaitForChild("view"):WaitForChild("Bursts")) :: any
 local Bodies = require(rodustry:WaitForChild("view"):WaitForChild("Bodies")) :: any
 local Sheets = require(rodustry:WaitForChild("view"):WaitForChild("Sheets")) :: any
@@ -58,6 +61,8 @@ WorldView.__index = WorldView
 -- Whether the camera may be put elsewhere in the world, as a player's is: then what it sees there comes at once, and what it could
 -- see is got ahead (Foresight). A host sets it before there is a view.
 WorldView.jumps = false
+-- With a crowd of at least CROWD (CrowdUnits.much, of 0 to 1) each unit of it goes on in one of TURNS frames between two pictures. 1: in each, to compare.
+WorldView.TURNS, WorldView.CROWD = 2, 0.25
 -- How many sprites that aren't there yet come at most in each frame after a jump, the lowest first: read in every frame. All at once without it.
 WorldView.comes = nil :: number?
 -- How many of those that are drawn anew in each frame come at most in one where the camera didn't jump, the lowest first: read in every
@@ -104,8 +109,14 @@ local WAITING = 1024
 -- How many sprites of the blocks that aren't seen yet are put in their places in a frame: in Studio, on 2026-12-24, the longest frames of a flight over
 -- a base were those that made 300 parts and moved 2,000.
 local AHEAD = 30
+-- From how many units away a sprite may come to be the one that is drawn now: a tile, or 0.4 studs. An item goes most of that between two pictures.
+local NEAR = 8
 -- How many parts wait for what comes into view (PartBackend.ready).
 local READY = 96
+
+-- How many parts of images are made before a world is shown, for each building that a zoom out as far as it goes shows, for one that moves items, and
+-- how many at most (tools/bases/makes.txt). To make them during the zoom costs far more than to move them.
+local EACH, CARRIES, STOCK = 3, 5, 10000
 
 -- The box a frame sees, in world units.
 export type Box = { x: number, y: number, width: number, height: number }
@@ -149,6 +160,8 @@ export type WorldView = typeof(setmetatable(
 		wholes: any,
 		-- Which of those are made before they are seen.
 		coming: any,
+		-- Whether the parts that a zoom out takes were made for this world.
+		filled: boolean,
 	},
 	WorldView
 ))
@@ -251,6 +264,7 @@ function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ()
 		backend = PartBackend.new(assets, parent),
 		sources = sources,
 		hidden = false,
+		filled = false,
 		settled = false,
 		fades = {},
 		edges = {},
@@ -313,6 +327,7 @@ function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ()
 		still = STILL,
 		waiting = WAITING,
 		ahead = AHEAD,
+		near = NEAR,
 		together = true,
 	})
 	return setmetatable(self, WorldView) :: any
@@ -348,10 +363,33 @@ local function seenBy(list: any): Box?
 	return { x = -val[7] * width / 2, y = -val[8] * height / 2, width = width, height = height }
 end
 
--- Works out what show will need of a finished list, as far as that can be done before anything of it is shown: its lights. margin
--- is show's, and wait is called wherever it can wait.
+-- How many parts of images a zoom out may take where the most buildings are: a player who isn't there yet soon may be.
+local function stockOf(): number
+	local scale = Vars.renderer:minScale()
+	-- By halves of a screen at the farthest zoom, of which any two by two are one.
+	local width, height = Core.graphics:getWidth() / scale / 2, Core.graphics:getHeight() / scale / 2
+	local counts: { [number]: number } = {}
+	local most = 0
+	Groups.build:each(function(build: any)
+		local its = if build.block.group == BlockGroup.transportation then CARRIES else EACH
+		local at = build.x // width * 2 ^ 16 + build.y // height
+		for _, over in { at, at - 1, at - 2 ^ 16, at - 2 ^ 16 - 1 } do
+			local count = (counts[over] or 0) + its
+			counts[over] = count
+			most = math.max(most, count)
+		end
+	end)
+	return math.min(most, STOCK)
+end
+
+-- Works out what show will need of a finished list, as far as that can be done before anything of it is shown: its lights, and for a world that wasn't
+-- shown yet the parts that a zoom out will take. margin is show's, and wait is called wherever it can wait.
 function WorldView.ready(self: WorldView, list: any, margin: number?, wait: (() -> ())?)
 	local seen = seenBy(list)
+	if seen ~= nil and not self.filled then
+		self.filled = true
+		self.backend:fill(stockOf(), wait)
+	end
 	if seen ~= nil then
 		local left, bottom = seen.x - seen.width / 2, seen.y - seen.height / 2
 		self.sprites:light(list, left, bottom, left + seen.width, bottom + seen.height, margin or 0, wait)
@@ -403,6 +441,9 @@ function WorldView.show(self: WorldView, list: any, width: number, margin: numbe
 		self.edges[Shaders.shield] = SHIELD_EDGE
 	end
 	self.hidden, self.settled = false, false
+	-- What was in use at once is kept for the next time, as a zoom back needs it.
+	local backend = self.backend
+	backend.stock = math.max(backend.stock, math.min(backend:used(), STOCK))
 	self.images:next()
 	self.lights.every = if self.slow then 1 else LIGHTS_EVERY
 	local seen = seenBy(list)
@@ -414,6 +455,7 @@ function WorldView.show(self: WorldView, list: any, width: number, margin: numbe
 	self.sprites.comes, self.sprites.bursts = WorldView.comes, WorldView.bursts
 	self.sprites.sized = WorldView.SIZES
 	self.sprites.parted = Core.camera.detail ~= nil
+	backend:watch(left, bottom, right, top)
 	local plates = self.plates
 	if WorldView.PLATES then
 		if plates == nil then
@@ -468,18 +510,26 @@ function WorldView.show(self: WorldView, list: any, width: number, margin: numbe
 end
 
 -- For a frame without a list: what entities drew in the last one goes where they went since, or to where xs and ys have them.
+-- In a crowd its units go by turns (TURNS), but for the player's own.
 function WorldView.glide(self: WorldView, xs: { number }?, ys: { number }?)
-	self.sprites:glide(xs, ys)
+	local much = CrowdUnits.much()
+	self.sprites.turns = if much ~= nil and much >= WorldView.CROWD then WorldView.TURNS else 1
+	self.sprites:glide(xs, ys, if Vars.player ~= nil then Vars.player.unit else nil)
 end
 
 -- Shows nothing until the next frame: a menu is up. What a list of it draws into buffers is drawn all the same: the
 -- interface shows the menu's own picture, which was drawn when that was made, between two frames.
-function WorldView.hide(self: WorldView, list: any)
+-- Draws what a list draws into buffers, and nothing else: what is seen of the world stays.
+function WorldView.buffers(self: WorldView, list: any)
 	self.images:next()
 	self.sprites:buffers(list)
+end
+
+function WorldView.hide(self: WorldView, list: any)
+	self:buffers(list)
 	self.background:next()
 	if not self.hidden then
-		self.hidden = true
+		self.hidden, self.filled = true, false
 		self.sprites:destroy()
 		if self.plates ~= nil then
 			self.plates:forget(0, 0)

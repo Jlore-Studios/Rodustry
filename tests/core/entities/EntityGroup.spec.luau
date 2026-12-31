@@ -10,6 +10,8 @@ local EffectState = require("../../../src/core/entities/EffectState")
 local EntityGroup = require("../../../src/core/entities/EntityGroup")
 local EntityProcess = require("../../../src/core/entities/EntityProcess")
 local HitboxComp = require("../../../src/core/entities/comp/HitboxComp")
+local Intersector: any = require("../../../src/core/arc/math/geom/Intersector")
+local LateTree: any = require("../../../src/core/entities/LateTree")
 local QuadTree = require("../../../src/core/arc/math/geom/QuadTree")
 local Rand = require("../../../src/core/arc/math/Rand")
 local Rect = require("../../../src/core/arc/math/geom/Rect")
@@ -129,6 +131,7 @@ return {
 	end,
 
 	["a tree that is asked late is the one that updatePhysics would have filled"] = function()
+		LateTree.live = false
 		local rand = Rand.new(7)
 		local group = EntityGroup.new(true, false)
 		group:resize(0, 0, 400, 400)
@@ -180,6 +183,61 @@ return {
 		group:updatePhysics()
 		group:resize(0, 0, 400, 400)
 		assert.equal(group:tree().totalObjects, 0, "resized")
+	end,
+
+	["a live tree has what is in the group as it is asked, where that is by then, and nobody is noted before"] = function()
+		local rand = Rand.new(9)
+		local group = EntityGroup.new(true, false)
+		group:resize(0, 0, 400, 400)
+		local made = {}
+		for i = 1, 60 do
+			local box = Box.create()
+			box.id, box.x, box.y, box.hitSize = i, rand:random(400), rand:random(400), rand:random(30)
+			box.team, (box :: any).type = i % 2, { absorbable = true }
+			made[i] = box
+			group:addIndex(box)
+		end
+		LateTree.live = true
+		local ok, why = pcall(function()
+			for round = 1, 6 do
+				group:updatePhysics()
+				assert.equal(group.late.entities.size, 0)
+				for i = round, 60, 3 do
+					made[i].x, made[i].y = rand:random(400), rand:random(400)
+				end
+				group:removeIndex(made[round * 7], group:rawSeq():indexOf(made[round * 7]))
+				-- Those that a force field takes, as many as are in it, though each goes as it is taken.
+				local want, taken = {}, {}
+				for i = 0, group:size() - 1 do
+					local box = group:index(i)
+					if box.team ~= 1 and Intersector.isInRegularPolygon(6, 200, 200, 90, 15, box.x, box.y) then
+						table.insert(want, box.id)
+					end
+				end
+				LateTree.shield(group.late, group, 1, 6, 200, 200, 90, 15, function(box: any)
+					table.insert(taken, box.id)
+					if #taken % 2 == 0 then
+						group:removeIndex(box, group:rawSeq():indexOf(box))
+					end
+				end)
+				table.sort(want)
+				table.sort(taken)
+				assert.truthy(#want > 2 or round > 2, `{#want} in the field`)
+				assert.equal(taken, want, `round {round}`)
+				local now = QuadTree.new(Rect.new(0, 0, 400, 400))
+				now:fill(group:rawSeq())
+				local expected, found = {}, {}
+				now:intersect(50, 50, 200, 200, function(box: any)
+					table.insert(expected, box.id)
+				end)
+				group:intersect(50, 50, 200, 200, function(box: any)
+					table.insert(found, box.id)
+				end)
+				assert.equal(found, expected, `round {round}`)
+			end
+		end)
+		LateTree.live = false
+		assert.truthy(ok, tostring(why))
 	end,
 
 	["update visits everything once, or what a filter lets through"] = function()

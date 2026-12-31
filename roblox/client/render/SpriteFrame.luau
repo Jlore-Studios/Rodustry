@@ -70,6 +70,10 @@ type Slot = {
 	-- Its place in its pool, and the next one of its size, both as sizesOf last wrote them down.
 	at: number?,
 	same: Slot?,
+	-- The cell of the world it is filed under in its pool's places, those, and the next one there.
+	square: number?,
+	places: { [number]: Slot }?,
+	beside: Slot?,
 }
 
 -- What a quad on a font's page shows, as HostFonts.find says it: a character's code, or the region of an image.
@@ -131,6 +135,11 @@ export type Options = {
 	-- What shows the lists that stand there, and have stood for a while, as an image each (Plates). It can be put there and taken away while the
 	-- game runs, by the field plates.
 	plates: Plates?,
+	-- Has each sprite of an image be the one that was nearest to its place in the last frame, up to so many units away (nearest), and not the one that
+	-- was as far down the list: the items on belts are drawn by where they are, so with each step of one the others change places. A
+	-- part that goes far costs Roblox several times what one does that goes a little way. The cells of a sheet stay as they are in the list: their units
+	-- are in one order from frame to frame, and nearly all go a little way anyway.
+	near: number?,
 	-- Whether plain shapes that are drawn one after another and are near each other, as the sides of a box, lie on one level, or on as few as their
 	-- colors need (piece). For a camera that sees what lies higher further out: else a box is open at its corners.
 	together: boolean?,
@@ -334,6 +343,10 @@ type Pool = {
 	-- Of a sheet: the first slot of each size (sizesOf), and whether this frame has written them down.
 	sizes: { [number]: Slot }?,
 	sorted: boolean,
+	-- The first slot in each cell of the world, once one was looked for by its place (nearest): of those that show, and maybe of some that don't.
+	places: { [number]: Slot }?,
+	-- In how many frames since then none was.
+	unasked: number,
 }
 
 -- What a picture has at one place in its order: as show was asked for it, with x and y from the picture's place.
@@ -411,10 +424,15 @@ export type SpriteFrame = typeof(setmetatable(
 		-- Whether a sprite looks for one that has its size already (ofSize), and those that wait for what the others leave
 		-- (settle): their pools, and WAIT numbers of each.
 		sized: boolean,
+		-- near: Options', but not while those that waited are shown.
+		near: number?,
 		waits: number,
 		waitPools: { Pool },
 		waitNumbers: { number },
 		entityCount: number,
+		-- One in how many units glides in a frame (glide), and which were on turn in the last.
+		turns: number,
+		turn: number,
 		entities: { any },
 		entityX: { number },
 		entityY: { number },
@@ -603,6 +621,8 @@ function SpriteFrame.new(backend: Backend.Backend, options: Options?): SpriteFra
 		ownedSlots = {},
 		ownedBy = {},
 		entityCount = 0,
+		turns = 1,
+		turn = 0,
 		entities = {},
 		entityX = {},
 		entityY = {},
@@ -630,6 +650,7 @@ function SpriteFrame.new(backend: Backend.Backend, options: Options?): SpriteFra
 		printed = (setmetatable({}, { __mode = "k" }) :: any) :: { [any]: { [number]: Printed } },
 		rects = nil :: Pool?,
 		sized = false,
+		near = given.near,
 		waits = 0,
 		waitPools = {},
 		waitNumbers = {},
@@ -709,6 +730,8 @@ local function poolOf(
 			turn = 0,
 			sizes = nil,
 			sorted = false,
+			places = nil,
+			unasked = 0,
 		}
 		self.pools[key] = pool
 		table.insert(self.order, pool)
@@ -1079,6 +1102,45 @@ local function colorSlot(self: SpriteFrame, slot: Slot, color: number, alpha: nu
 	)
 end
 
+-- How wide the cells are in which a sprite looks for the one that was nearest (nearest), and how many there may be from the bottom to the top. A cell
+-- is a tile, so that what goes along a belt is in the middle of them and seldom has to look in others too: a tile's middle is a multiple of 8.
+local NEAR_CELL, NEAR_SHIFT, NEAR_ACROSS = 8, 4, 65536
+
+-- Takes a slot out of its pool's places.
+local function unfile(slot: Slot)
+	local key, places = slot.square, slot.places
+	if key == nil or places == nil then
+		return
+	end
+	local other: Slot? = places[key]
+	if other == slot then
+		places[key] = slot.beside :: any
+	else
+		while other ~= nil do
+			local following = other.beside
+			if following == slot then
+				other.beside = slot.beside
+				break
+			end
+			other = following
+		end
+	end
+	slot.square, slot.places, slot.beside = nil, nil, nil
+end
+
+-- Files a slot under the cell of the world that it is in now. Most stay in theirs from one picture to the next.
+local function fileAt(slot: Slot, places: { [number]: Slot })
+	local key = (slot.x + NEAR_SHIFT) // NEAR_CELL * NEAR_ACROSS + (slot.y + NEAR_SHIFT) // NEAR_CELL
+	if key ~= slot.square then
+		unfile(slot)
+		-- One that is nowhere is in no cell.
+		if key == key then
+			slot.square, slot.places, slot.beside = key, places, places[key]
+			places[key] = slot
+		end
+	end
+end
+
 -- Gives a picture's sprite back to its pool.
 local function giveBack(self: SpriteFrame, pool: Pool, slot: Slot)
 	pool.out -= 1
@@ -1098,6 +1160,7 @@ local function takeOut(self: SpriteFrame, pool: Pool): Slot
 		local slot = slots[last]
 		slots[last] = nil
 		pool.last = math.min(pool.last, last - 1)
+		unfile(slot)
 		return if slot.look ~= pool.look then relook(self, pool, slot) else slot
 	end
 	self.left -= 1
@@ -1116,13 +1179,24 @@ local GRAIN = 32
 local WAITING = 48
 -- How many numbers show writes down of one that waits.
 local WAIT = 15
+-- By how much one may be off that is the one that was there, without a look (nearest).
+local SAME = 0.5
+-- One less than this away, squared, is the one: half the way from an item of a full belt to the next.
+local NEAR_SURE = 2.56
+-- What a unit that one is larger or smaller counts, in units that it is away: more than any way there is on the screen.
+local MUCH = 1e5
+-- How many frames a pool's places are kept up without one that asks for them.
+local ASKED = 30
+-- How much more the difference in size counts than the way, squared, for what nearest finds of a look whose sprites have to have theirs (byIndex).
+local SIZED = 256
 
 -- Has slot n of a pool be the one at `used`, and the one that was there be at n.
 local function swap(pool: Pool, used: number, n: number)
 	local slots = pool.slots
 	local other = slots[used]
-	slots[used], slots[n] = slots[n], other
-	other.at = n
+	local slot = slots[n]
+	slots[used], slots[n] = slot, other
+	slot.at, other.at = used, n
 	if n > pool.last and other.shown then
 		-- It is still to be hidden, if nobody takes it.
 		pool.last = n
@@ -1190,6 +1264,139 @@ local function ofSize(pool: Pool, used: number, width: number, height: number, s
 		end
 	end
 	return false
+end
+
+-- The first time: all that the last frame showed and nobody has yet, and from then on each that is shown.
+local function placesOf(pool: Pool): { [number]: Slot }
+	local places = {}
+	pool.places = places
+	for n = math.min(#pool.slots, pool.last), 1, -1 do
+		local slot = pool.slots[n]
+		slot.at = n
+		if slot.shown then
+			fileAt(slot, places)
+		end
+	end
+	return places
+end
+
+local function forgetPlaces(pool: Pool)
+	pool.places = nil
+	for _, slot in pool.slots do
+		slot.square, slot.places, slot.beside = nil, nil, nil
+	end
+end
+
+-- Has the slot at `used` be the one that was nearest to a place in the last frame, of those that nobody has yet, if one was near and about as large.
+local function nearest(
+	pool: Pool,
+	used: number,
+	x: number,
+	y: number,
+	width: number,
+	height: number,
+	near: number
+): boolean
+	local places = pool.places or placesOf(pool)
+	pool.unasked = 0
+	local column, row = (x + NEAR_SHIFT) // NEAR_CELL, (y + NEAR_SHIFT) // NEAR_CELL
+	local own = column * NEAR_ACROSS + row
+	local key, across, up = own, 0, 0
+	local best: Slot?, least = nil, near * near
+	for n = 1, 4 do
+		local before: Slot? = nil
+		local slot: Slot? = places[key]
+		while slot ~= nil do
+			local following = slot.beside
+			if not slot.shown then
+				-- It went, or a picture has it.
+				if before == nil then
+					places[key] = following :: any
+				else
+					before.beside = following
+				end
+				slot.square, slot.places, slot.beside = nil, nil, nil
+				slot = following
+				continue
+			end
+			if (slot.at :: number) >= used then
+				local dx, dy = slot.x - x, slot.y - y
+				local far = dx * dx + dy * dy
+				if far < least then
+					local dw, dh = slot.width - width, slot.height - height
+					if dw ~= 0 or dh ~= 0 then
+						far = if math.abs(dw) > math.max(TINY, math.abs(width) * NEARLY)
+								or math.abs(dh) > math.max(TINY, math.abs(height) * NEARLY)
+							then math.huge
+							else far + (dw * dw + dh * dh) * if byIndex(pool.look) then SIZED else 1
+					end
+					if far < least then
+						best, least = slot, far
+						if far < NEAR_SURE then
+							break
+						end
+					end
+				end
+			end
+			before = slot
+			slot = following
+		end
+		if least < NEAR_SURE then
+			break
+		elseif n == 1 then
+			-- Then the cells on the sides that it is nearer to, where a nearer one may be.
+			local overX = x + NEAR_SHIFT - column * NEAR_CELL
+			local overY = y + NEAR_SHIFT - row * NEAR_CELL
+			across, up = -NEAR_ACROSS, -1
+			if overX > NEAR_CELL / 2 then
+				overX, across = NEAR_CELL - overX, NEAR_ACROSS
+			end
+			if overY > NEAR_CELL / 2 then
+				overY, up = NEAR_CELL - overY, 1
+			end
+			if least <= overX * overX and least <= overY * overY then
+				break
+			end
+			key = own + across
+		elseif n == 2 then
+			key = own + up
+		else
+			key = own + across + up
+		end
+	end
+	if best == nil then
+		return false
+	end
+	local at = (best :: Slot).at :: number
+	if at ~= used then
+		swap(pool, used, at)
+	end
+	return true
+end
+
+-- Has a sprite wait until all others of the frame have theirs (settle).
+local function putOff(
+	self: SpriteFrame,
+	pool: Pool,
+	x: number,
+	y: number,
+	level: number,
+	rotation: number,
+	width: number,
+	height: number,
+	flipX: boolean,
+	flipY: boolean,
+	color: number,
+	alpha: number
+)
+	local waits, numbers = self.waits, self.waitNumbers
+	local at = waits * WAIT
+	self.waits, self.waitPools[waits + 1] = waits + 1, pool
+	numbers[at + 1], numbers[at + 2], numbers[at + 3], numbers[at + 4] = x, y, level, rotation
+	numbers[at + 5], numbers[at + 6], numbers[at + 7], numbers[at + 8] = width, height, color, alpha
+	numbers[at + 9], numbers[at + 10] = if flipX then 1 else 0, if flipY then 1 else 0
+	numbers[at + 11] = self.owner
+	table.move(self.part, 1, 4, at + 12, numbers)
 end
 
 -- Puts a sprite of a look on the screen, reusing the one that was as far down the pool in the last frame.
@@ -1269,6 +1476,26 @@ local function show(
 	elseif pool.turns ~= nil and slot.look ~= pool.look then
 		slot = relook(self, pool, slot)
 		pool.slots[used] = slot
+	elseif self.near ~= nil and pool.turns == nil and not pool.look.cells and used <= pool.last then
+		local dx, dy = slot.x - x, slot.y - y
+		if
+			dx > SAME
+			or dx < -SAME
+			or dy > SAME
+			or dy < -SAME
+			or not slot.shown
+			or math.abs(slot.width - width) > self.still
+			or math.abs(slot.height - height) > self.still
+		then
+			if nearest(pool, used, x, y, width, height, self.near) then
+				slot = pool.slots[used]
+			elseif not self.cuts then
+				-- One that comes later may be the one that was there.
+				pool.used = used - 1
+				putOff(self, pool, x, y, level, rotation, width, height, flipX, flipY, color, alpha)
+				return
+			end
+		end
 	elseif self.sized and pool.turns == nil then
 		local dw, dh = math.abs(slot.width - width), math.abs(slot.height - height)
 		local far = dw > TINY and dw > math.abs(width) * NEARLY or dh > TINY and dh > math.abs(height) * NEARLY
@@ -1278,14 +1505,7 @@ local function show(
 			elseif far and not self.cuts then
 				-- One that comes later may want that one.
 				pool.used = used - 1
-				local waits, numbers = self.waits, self.waitNumbers
-				local at = waits * WAIT
-				self.waits, self.waitPools[waits + 1] = waits + 1, pool
-				numbers[at + 1], numbers[at + 2], numbers[at + 3], numbers[at + 4] = x, y, level, rotation
-				numbers[at + 5], numbers[at + 6], numbers[at + 7], numbers[at + 8] = width, height, color, alpha
-				numbers[at + 9], numbers[at + 10] = if flipX then 1 else 0, if flipY then 1 else 0
-				numbers[at + 11] = self.owner
-				table.move(self.part, 1, 4, at + 12, numbers)
+				putOff(self, pool, x, y, level, rotation, width, height, flipX, flipY, color, alpha)
 				return
 			end
 		end
@@ -1344,6 +1564,10 @@ local function show(
 	then
 		slot.shown = true
 		slot.x, slot.y, slot.level, slot.rotation = x, y, level, rotation
+		if pool.places ~= nil then
+			slot.at = used
+			fileAt(slot, pool.places)
+		end
 		local moves = self.moves
 		self.moved[moves + 1] = slot.sprite
 		local at = moves * 4
@@ -1568,25 +1792,35 @@ local function plainRect(
 	show(self, rectPool(self), x, y, level, rotation, width, height, false, false, color, alpha)
 end
 
--- Shows those that wait, each with the one that is nearest its size of those that the others left.
+-- Shows those that wait, each with the one that is nearest its size of those that the others left, and with near the nearest of a few that are.
 local function settle(self: SpriteFrame)
 	local numbers, cut = self.waitNumbers, self.cut
-	self.sized, self.cuts = false, false
+	local sized, near = self.sized, self.near
+	self.sized, self.near, self.cuts = false, nil, false
 	cut[1], cut[2], cut[3], cut[4] = 0, 0, 0, 0
 	for n = 1, self.waits do
 		local pool, at = self.waitPools[n], (n - 1) * WAIT
 		local slots, used = pool.slots, pool.used + 1
 		local width, height = numbers[at + 5], numbers[at + 6]
-		local best, least = used, math.huge
-		for i = used, math.min(#slots, used + LOOKS) do
-			local slot = slots[i]
-			local off = math.abs(slot.width - width) + math.abs(slot.height - height)
-			if off < least then
-				best, least = i, off
+		if near == nil or not byIndex(pool.look) or not ofSize(pool, used, width, height, self.still) then
+			local best, least = used, math.huge
+			for i = used, math.min(#slots, used + LOOKS) do
+				local slot = slots[i]
+				local off = math.abs(slot.width - width) + math.abs(slot.height - height)
+				if near ~= nil then
+					-- Of those as large, the nearest that shows: then nobody has to go and another come.
+					off = off * MUCH
+						+ if slot.shown
+							then math.abs(slot.x - numbers[at + 1]) + math.abs(slot.y - numbers[at + 2])
+							else MUCH
+				end
+				if off < least then
+					best, least = i, off
+				end
 			end
-		end
-		if best ~= used then
-			swap(pool, used, best)
+			if best ~= used then
+				swap(pool, used, best)
+			end
 		end
 		self.owner = numbers[at + 11]
 		table.move(numbers, at + 12, at + 15, 1, self.part)
@@ -1606,7 +1840,7 @@ local function settle(self: SpriteFrame)
 		)
 	end
 	table.clear(self.waitPools)
-	self.waits, self.sized, self.owner = 0, true, 0
+	self.waits, self.sized, self.near, self.owner = 0, sized, near, 0
 end
 
 -- Whether a texture repeats, and is asked for with anything but all of it.
@@ -2532,8 +2766,9 @@ end
 
 -- For a frame that draws nothing: each sprite of the last one's that an entity owns goes as far as the entity went since it
 -- drew it. It keeps its level, its turn and its look. xs and ys: where the entities are to be shown, by their numbers in the
--- list, if that isn't where they are (Glides).
-function SpriteFrame.glide(self: SpriteFrame, xs: { number }?, ys: { number }?)
+-- list, if that isn't where they are (Glides). With `turns`, in a crowd, a unit goes in one of so many frames, as far as it went in all of them, and what
+-- else there is, as a bullet, in each. keeps: the player's own, which goes in each too.
+function SpriteFrame.glide(self: SpriteFrame, xs: { number }?, ys: { number }?, keeps: any)
 	local entities, fromX, fromY, still = self.entities, self.entityX, self.entityY, self.still
 	local ways, ups = self.wentX, self.wentY
 	local went = false
@@ -2542,8 +2777,18 @@ function SpriteFrame.glide(self: SpriteFrame, xs: { number }?, ys: { number }?)
 	local herdStill = if herd ~= nil then herd.still else 0
 	local moved, placements = self.moved, self.placements
 	local moves, at = 0, 0
+	local turns = self.turns
+	local turn = (self.turn + 1) % turns
+	self.turn = turn
 	for n = 1, self.entityCount do
 		local x, y
+		if turns > 1 and n % turns ~= turn then
+			local entity = entities[n]
+			if entity.mounts ~= nil and entity ~= keeps then
+				ways[n], ups[n] = 0, 0
+				continue
+			end
+		end
 		if xs ~= nil and ys ~= nil then
 			x, y = xs[n], ys[n]
 		else
@@ -2577,7 +2822,7 @@ function SpriteFrame.glide(self: SpriteFrame, xs: { number }?, ys: { number }?)
 			ways[n], ups[n] = 0, 0
 		end
 	end
-	if herd ~= nil and herd.casts > 0 then
+	if herd ~= nil and herd.casts > 0 and turn == 0 then
 		local before = moves
 		moves = herd:glide(entities, xs, ys, moved, placements, moves)
 		at, went = moves * 4, went or moves > before
@@ -2609,6 +2854,9 @@ function SpriteFrame.glide(self: SpriteFrame, xs: { number }?, ys: { number }?)
 			local slot = slots[n]
 			local x, y = slot.x + dx, slot.y + dy
 			slot.x, slot.y = x, y
+			if slot.places ~= nil then
+				fileAt(slot, slot.places)
+			end
 			moves += 1
 			moved[moves] = slot.sprite
 			placements[at + 1], placements[at + 2], placements[at + 3], placements[at + 4] =
@@ -3853,8 +4101,14 @@ function SpriteFrame.draw(
 		pool.last = pool.used
 		pool.used = 0
 		pool.sorted = false
+		if pool.places ~= nil then
+			pool.unasked += 1
+			if pool.unasked > ASKED then
+				forgetPlaces(pool)
+			end
+		end
 	end
-	self.waits = 0
+	self.waits, self.near = 0, self.options.near
 	self.pieces, self.runCount = 0, 0
 	self.ground = self.options.ground
 	run(self, list, left - beside, bottom - beside, right + beside, top + beside, pixels)
@@ -3875,6 +4129,7 @@ function SpriteFrame.draw(
 				-- They may be among them.
 				hideFound(backend)
 				for n = #pool.slots, pool.used + 1, -1 do
+					unfile(pool.slots[n])
 					spare(backend, pool.slots[n].sprite)
 					pool.slots[n] = nil
 					self.made -= 1

@@ -71,6 +71,9 @@ local DIM = 2
 -- An atmosphere's image: its sides at least and at most, how many of the screen's pixels go to one of its own, and how
 -- many of its own are drawn a frame.
 local SMALL, LARGE, COARSE, AIR_AT_ONCE = 16, 128, 4, 640
+-- From how many of the screen's pixels to one of a large image's on it gets one twice as fine, once the camera has stood for the first: on a
+-- screen of 2560 x 1440 the planet's edge would be seven pixels wide in it.
+local FINER = 6
 -- How many of them while the camera moves, and how many on a side are one in the first picture there is.
 local AIR_MOVED, ROUGH = 128, 4
 -- By how much what lights a body changes before its tiles are lit anew: the ways to the light and of the body's axes are 1 long, and
@@ -155,6 +158,9 @@ type Picture = {
 	spare: buffer?,
 	box: Air.Box,
 	seen: number,
+	-- Whether the camera moved since the last one was begun, and whether a finer one is to come.
+	went: boolean,
+	finer: boolean,
 }
 
 export type Shown = {
@@ -631,7 +637,7 @@ local function showSky(self: Scene, middle: Vector3, moved: boolean, folder: str
 end
 
 -- Draws some of an atmosphere's image. Returns how many pixels of it, and the image with what it covers.
-local function drawAir(self: Scene, step: any, view: Flat.View, budget: number): (number, Picture?)
+local function drawAir(self: Scene, step: any, view: Flat.View, budget: number, moves: boolean): (number, Picture?)
 	local uniforms, eye = step.shader.uniforms, view.eye
 	local model = uniforms.u_model
 	local box = Air.box(eye, model[13], model[14], model[15], uniforms.u_outerRadius)
@@ -658,6 +664,8 @@ local function drawAir(self: Scene, step: any, view: Flat.View, budget: number):
 			spare = nil,
 			box = box,
 			seen = 0,
+			went = true,
+			finer = false,
 		}
 		self.pictures[self.airs], rough = picture, true
 		if picture.image ~= nil then
@@ -671,7 +679,17 @@ local function drawAir(self: Scene, step: any, view: Flat.View, budget: number):
 	if rough or picture.image == nil then
 		return (size // ROUGH) ^ 2, picture
 	end
+	picture.went = picture.went or moves
+	local fine = wide > LARGE * FINER
+	picture.finer = fine and picture.size <= LARGE
+	if fine and not picture.went then
+		size = LARGE * 2
+	end
 	local new = picture.next
+	if new ~= nil and moves and new.size > LARGE then
+		-- It would take too long now.
+		picture.next, new = nil, nil
+	end
 	if new == nil then
 		local same = near(
 			picture.by,
@@ -688,9 +706,11 @@ local function drawAir(self: Scene, step: any, view: Flat.View, budget: number):
 			uniforms.u_innerRadius,
 			uniforms.u_outerRadius
 		)
-		if same and not picture.rough and picture.size == size then
+		if same and not picture.rough and (picture.size == size or (fine and picture.size > size)) then
+			picture.went = moves
 			return 0, picture
 		end
+		picture.went = moves
 		local bytes, pixels = size * size * 4, picture.spare
 		if pixels == nil or buffer.len(pixels) ~= bytes then
 			pixels = buffer.create(bytes)
@@ -833,10 +853,14 @@ local function finish(self: Scene, view: Flat.View): Shown
 				body.alpha, body.shown = alpha, true
 			end
 		elseif shader.name == "atmosphere" then
-			local drawn, picture = drawAir(self, step, view, airBudget)
+			local drawn, picture = drawAir(self, step, view, airBudget, moves)
 			airBudget -= drawn
 			self.whole = self.whole
-				and (picture == nil or picture.image == nil or (picture.next == nil and not picture.rough))
+				and (
+					picture == nil
+					or picture.image == nil
+					or (picture.next == nil and not picture.rough and not picture.finer)
+				)
 			if picture ~= nil and picture.image ~= nil then
 				local box = picture.box
 				table.insert(airs, {

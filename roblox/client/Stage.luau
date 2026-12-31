@@ -148,6 +148,12 @@ export type Stage = typeof(setmetatable(
 		-- stands still.
 		behind: number,
 		stands: boolean,
+		-- For how many ticks the fog's pictures have been as they are behind the map over the whole screen (Behind.fog).
+		fogged: number,
+		-- Whether the camera is turned away, since nobody sees the world (turnAway).
+		away: boolean,
+		-- Whether this frame would have drawn it but for that.
+		skips: boolean,
 		-- Whether the camera has to stay where the world was drawn (edged).
 		bound: boolean,
 		-- For as long as a core lands or starts: the map from far up.
@@ -201,6 +207,9 @@ function Stage.new(camera: Camera, parent: Instance): Stage
 		showing = false,
 		behind = 0,
 		stands = false,
+		fogged = 0,
+		away = false,
+		skips = false,
 		bound = false,
 		overview = nil :: any,
 	}
@@ -260,6 +269,27 @@ function Stage.recover(self: Stage)
 	clean(self.list)
 end
 
+-- Has the camera see nothing of the world, whose sprites all stay as they are, or, in the same frame, what it saw last. For Roblox a sprite out of
+-- its sight costs nothing, and none has to be moved for it.
+function Stage.turnAway(self: Stage, away: boolean)
+	local view, eye = self.view, self.glides.eye
+	if self.away == away or view == nil then
+		return
+	end
+	self.away, view.backend.seen = away, not away
+	if away then
+		self.rig:away()
+	elseif eye.height ~= 0 then
+		self.rig:look(eye.x + self.shakeX, eye.y + self.shakeY, eye.height)
+	end
+end
+
+-- Whether the world was drawn as a whole for what the camera sees.
+function Stage.whole(self: Stage): boolean
+	local view, last = self.view, self.last
+	return view ~= nil and view.settled and last.renderer ~= nil and last.world == Vars.world.tiles
+end
+
 -- Whether there is something behind the world that goes with the camera, or slower than the world does, or a core lands or starts,
 -- whose size and clouds are the camera's. It is right only where it was drawn.
 local function edged(): boolean
@@ -268,6 +298,19 @@ local function edged(): boolean
 		or rules.planetBackground ~= nil
 		or rules.customBackgroundCallback ~= nil
 		or Vars.renderer.landTime > 0
+end
+
+-- Whether a dialog is over the world that lets nothing through, and nothing was drawn into the list that has to go somewhere.
+local function hidden(self: Stage, renderer: any): boolean
+	local list, last = self.list, self.last
+	return Stage.RESTS
+		and self.view ~= nil
+		and last.renderer == renderer
+		and last.world == Vars.world.tiles
+		and list.records == 0
+		and list.numRequests == 0
+		and renderer.landTime <= 0
+		and Behind.hides()
 end
 
 -- Whether a dialog is over the world that this frame doesn't have to draw it behind. Wherever the camera goes meanwhile, what is shown stays.
@@ -311,6 +354,35 @@ local function canRest(self: Stage, renderer: any): boolean
 		and (opens > 0 or not Turns.pressed())
 end
 
+-- Draws the fog's pictures (FogRenderer) by themselves, for a map that shows them while the world stands.
+local function drawFog(self: Stage, renderer: any)
+	local view, list = self.view, self.list
+	local waits = Behind.fog()
+	if waits == nil or view == nil or view.hidden then
+		return
+	end
+	self.fogged += Time.delta
+	if self.fogged < waits then
+		return
+	end
+	self.fogged = 0
+	self.images:anew()
+	FogRenderer.stands = nil
+	Draw.reset()
+	Draw.proj(Core.camera)
+	local ok, fault = xpcall(renderer.fog.drawFog, debug.traceback, renderer.fog)
+	Draw.reset()
+	FogRenderer.stands = self.fogs
+	list:finish()
+	if ok then
+		view:buffers(list)
+	end
+	list:begin()
+	if not ok then
+		error(fault, 0)
+	end
+end
+
 -- What renderer.draw is in Stage.game: it draws the world, or has it rest.
 local function draw(self: Stage, renderer: any)
 	local camera, last = Core.camera, self.last
@@ -337,12 +409,21 @@ local function draw(self: Stage, renderer: any)
 	local x, y = camera.position.x, camera.position.y
 	self.ticks += Time.delta
 	self.behind = Behind.waits()
-	if stands(self, renderer) then
+	local hides = hidden(self, renderer)
+	self:turnAway(hides)
+	-- What waits for a picture (Turns) has its turn as often as if there was one.
+	self.skips = hides and self.ticks >= self.behind
+	if self.skips then
+		self.ticks = 0
+	end
+	if hides or stands(self, renderer) then
 		self.rests = true
 		self.x, self.y, self.width = x, y, camera.width
 		camera:update()
+		drawFog(self, renderer)
 		return
 	end
+	self.fogged = 0
 	if canRest(self, renderer) then
 		self.rests = true
 		self.x, self.y, self.width = x, y, camera.width
@@ -350,7 +431,8 @@ local function draw(self: Stage, renderer: any)
 		return
 	end
 	self.rests, self.stands = false, self.behind > 0
-	Reach.plain = self.stands
+	-- Of a world that a page of the place's own dims, which has no dialog, all is drawn.
+	Reach.plain = self.stands and Behind.cover() ~= nil
 	-- It may have come unexpected.
 	FarUnits.settle()
 	Slow.pictured()
@@ -488,7 +570,7 @@ function Stage.between(self: Stage, seconds: number, at: number)
 		end
 	end
 	local view, glides = self.view, self.glides
-	if view == nil or view.hidden or self.showing or glides.eye.height == 0 then
+	if view == nil or view.hidden or self.showing or self.away or glides.eye.height == 0 then
 		return
 	elseif self.stands and self.shown ~= at then
 		-- Behind a dialog it goes on when it is drawn.
@@ -597,6 +679,8 @@ function Stage.game(self: Stage)
 		end
 		self.rests, self.ticks, self.last.renderer = false, 0, nil
 		self.stands, self.behind = false, 0
+		self:turnAway(false)
+		self.skips = false
 		self.x, self.y = camera.position.x, camera.position.y
 		list.board, list.pictures, list.bursts, list.lasers, list.filed = nil, nil, nil, nil, false
 		list.spills, BasicBulletType.joined = nil, nil
@@ -615,7 +699,7 @@ function Stage.game(self: Stage)
 	-- A slow client's world waits for a known time (Slow): the frame that draws it is one of those too.
 	local waits = Slow.waits()
 	Turns.draws = self.rests and (not Turns.draws or (waits > 0 and self.ticks + Time.delta >= waits))
-	Turns.next(self.rests, self.ticks, Time.delta, math.max(self.behind, waits))
+	Turns.next(self.rests and not self.skips, self.ticks, Time.delta, math.max(self.behind, waits))
 	if not Vars.state:isMenu() then
 		-- The renderer has changed how much is seen, may have moved the camera, and has shaken what draws.
 		glides:look(camera.position.x, camera.position.y, camera.height)

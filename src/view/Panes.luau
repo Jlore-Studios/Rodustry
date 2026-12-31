@@ -692,7 +692,8 @@ function Panes.act(self: Panes, root: any, delta: number)
 	end
 	local writes = if focus ~= nil and not Obj.instanceOf(focus, Dialog) then self:find(focus) else nil
 	for _, pane in { self.written or false, writes or false } :: { any } do
-		if pane then
+		-- The map over the whole screen has the keyboard too, and is one that a host slows down.
+		if pane and pane.least <= SHORT then
 			pane.now = true
 		end
 	end

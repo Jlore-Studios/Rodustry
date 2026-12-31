@@ -1,7 +1,7 @@
 --!strict
 --!native
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/EntityCollisions.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: floats rounded per step; collide(EntityGroup) is collideEntityGroup, and a client may give its edges.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: floats rounded per step; collide(EntityGroup) is collideEntityGroup, a client may give its edges, and has one pair meet (meet).
 
 -- Moves entities against solid tiles, and finds the entities that hit each other.
 --
@@ -394,6 +394,9 @@ local function checkCollide(self: EntityCollisions, a: any, b: any)
 		end
 	end
 end
+
+-- For a client, which knows whom a bullet may meet (src/view/CrowdShots).
+EntityCollisions.meet = checkCollide
 
 -- Whether two moving boxes touch within a frame, and where the first one's center is when they do.
 function EntityCollisions.collide(

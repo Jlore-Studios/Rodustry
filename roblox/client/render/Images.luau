@@ -157,6 +157,14 @@ function Images.stands(self: Images, frameBuffer: any): boolean
 	return target ~= nil and target.mask ~= nil and self.frame + 1 - target.drawn < target.mask.every
 end
 
+-- Has each mask drawn anew by the next that draws into it, however late the last was.
+function Images.anew(self: Images)
+	for _, target in self.targets do
+		-- In no order: all of them are told the same.
+		target.drawn = -math.huge
+	end
+end
+
 function Images.begin(self: Images, frameBuffer: any, color: any?, projection: { number }?): "draw" | "screen" | "skip"
 	local width, height = frameBuffer:getWidth(), frameBuffer:getHeight()
 	local screenWidth, screenHeight = self.screen()
