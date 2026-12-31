@@ -576,6 +576,10 @@ local function leave(self: PartBackend)
 		local sprite = lying[self.first]
 		lying[self.first], since[self.first] = nil, nil
 		self.first += 1
+		if sprite.hid == nil then
+			-- It is gone by now.
+			continue
+		end
 		-- Whoever shows one doesn't say so.
 		if sprite.part.CFrame.UpVector.Y > 0 then
 			sprite.hid = nil
@@ -689,6 +693,8 @@ function PartBackend.destroy(self: PartBackend, sprite: PartSprite)
 		-- It isn't the part's own.
 		scene.Parent = nil
 	end
+	-- It may still be among those that lie in their cells.
+	sprite.hid = nil
 	sprite.part:Destroy()
 end
 

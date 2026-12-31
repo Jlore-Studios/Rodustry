@@ -808,6 +808,17 @@ return {
 		backend.lies = 41
 		assert.equal(gone(1), 40)
 		assert.equal(gone(1), 60)
+
+		-- One that is destroyed as it lies there is asked nothing any more.
+		backend.lies = 5
+		local two = { backend:create(look("image", "ray")), backend:create(look("image", "ray")) }
+		backend:move(two, { 8, 0, 3, 0, 16, 0, 3, 0 }, 2)
+		backend:hideAll(two, 2)
+		backend:destroy(two[1])
+		for _ = 1, 10 do
+			backend:finish()
+		end
+		assert.near(two[2].part.CFrame.Y, -10000, 1e-3)
 	end,
 
 	["the camera looks down with north up and sees the view's height"] = function()
