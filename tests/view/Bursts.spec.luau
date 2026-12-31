@@ -224,6 +224,27 @@ return keep({ Core, Vars }, {
 		end
 	end,
 
+	["most pictures of a burst are as large as the one before"] = function()
+		local list, bursts = setup()
+		local others, all = 0, 0
+		for _, name in
+			{ "hitBulletSmall", "shootSmallSmoke", "hitLiquid", "blastExplosion", "burning", "shootSmallFlame" }
+		do
+			local entity = entityOf(name, 0, 0)
+			assert.truthy(warm(list, entity), name)
+			local sheet = bursts.sheets[Fx[name]][0]
+			for age = 2, sheet.ages do
+				if sheet.regions[age] and sheet.regions[age - 1] then
+					all += 1
+					if sheet.widths[age] ~= sheet.widths[age - 1] or sheet.heights[age] ~= sheet.heights[age - 1] then
+						others += 1
+					end
+				end
+			end
+		end
+		assert.truthy(all > 60 and others * 2 < all, `{others} of {all} are another size`)
+	end,
+
 	["an effect has its cell at its place, turned and in its color, and owns it"] = function()
 		local list, bursts = setup()
 		local entity = entityOf("shootSmall", 5, 2)

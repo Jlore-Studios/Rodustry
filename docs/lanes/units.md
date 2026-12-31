@@ -309,6 +309,30 @@ for 391 on a client that keeps up, and 157 for 159 on a late one, though half as
 an effect is another picture in each frame, whoever has it. A way within a cell of 128 studs costs next to nothing, and the crossings of cells stayed at 7.6. To match a sheet's
 sprites by the cell that they show saved 4 to 6 in a hundred of the world's, for one more look at each sprite: not worth it.
 
+## Effects have few sizes
+
+A spot of a trail is smaller in each picture, and so was told a new size in each. Two changes, `Part.Size` and `Decal.UVScale` are what they save:
+
+- **A sheet's cells are of few sizes** (`Bursts`, `roomy`): as wide and as high as the next half step of a doubling, with the burst in the middle. The picture is the same. It takes two
+  fifths more of the image, so it ends once the sheets have three eighths of the room that they may take. A fight's twelve sheets have 2.3 of 8 million pixels. If every kind of
+  effect were seen, 38 of them would have a sheet, where 43 had.
+- **While a crowd is drawn roughly** (`Wholes.wanted`) an effect's sprites are rounded to three sizes for each doubling, an eighth off at most, and each takes a part that is as large
+  already, wherever that was. Units, bullets, blocks and what is over 32 units large have their own size as ever. `WorldView.ROUGH = false` to compare.
+
+Told in a frame, before and after:
+
+| | 100 units, late client | 300 units, late client | 300 units, one that keeps up |
+|---|---|---|---|
+| All of the world's sprites | 56.8 to 43.3 | 71.9 to 56.6 | 381.6 to 319.1 |
+| `Part.Size` | 22.6 to 13.0 | 27.6 to 15.6 | 123.1 to 95.2 |
+| `Decal.UVScale` | 8.0 to 2.6 | 10.3 to 3.4 | 60.2 to 13.3 |
+| `Decal.UVOffset` | 8.7 to 9.3 | 13.3 to 15.0 | 107.0 to 114.3 |
+
+The crossings of cells are 4.8 for 4.5 a frame with 100 units and 6.1 for 6.0 with 300.
+
+**What is left:** the rings of `ripple`, each of many short lines, and bullets' and herds' cells. Of texts, "Core is under attack!" is another color in every second frame because upstream's
+pulse takes 12.6 ticks: a late client has six frames of it, and to leave some out would make it blink.
+
 ## Next
 
 The lane's row in LANES.md and the seven fragments of `mindustry/ui/fragments` are ported, and nothing of the lane's is

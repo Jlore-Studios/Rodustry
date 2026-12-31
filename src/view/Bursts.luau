@@ -138,6 +138,8 @@ local SHARP, ROOM = 4, 400000
 local SIDE = 1024
 -- What all sheets have together, at most: 32 MB, as Roblox holds them.
 local ALL = 8000000
+-- As long as they have less than this together a sheet's cells are of few sizes (roomy), which takes two fifths more: a fight's twelve take a third of it all.
+local EASY = ALL * 3 / 8
 -- How often a kind is drawn before it has a sheet, and how many strengths of one have their own.
 local WORTH, STRENGTHS = 60, 8
 -- How many colors of a kind are known at once.
@@ -577,6 +579,13 @@ local function cellsOf(self: Bursts, sheet: Sheet): { Cell }?
 	return cells
 end
 
+-- How wide or high a cell is that takes so many pixels: one of few sizes, so that most of a burst's pictures are as large as the one
+-- before, and a host has only another part of the sheet to show.
+local function roomy(pixels: number): number
+	local step = 2 ^ max(2, floor(math.log(pixels, 2)) - 1)
+	return ceil(pixels / step) * step
+end
+
 -- Puts boxes, by their widths and heights, on rows of an image so wide, the tallest first. Returns how high it is.
 local function pack(
 	order: { number },
@@ -612,6 +621,9 @@ local function bake(self: Bursts, sheet: Sheet)
 	end
 	local sharp = min(SHARP, sqrt(ROOM / max(1, area)))
 	local widths, heights, xs, ys, order = {}, {}, {}, {}, {}
+	-- How much of a cell is left of its burst and over it, which is in its middle.
+	local besides, overs = {}, {}
+	local easy = self.pixels < EASY
 	local wide, high = 0, math.huge
 	while true do
 		local all, widest = 0, 0
@@ -620,8 +632,11 @@ local function bake(self: Bursts, sheet: Sheet)
 			widths[n], heights[n] = 0, 0
 			if #cell.shapes > 0 then
 				-- A clear pixel around it, for its edge to be mixed with.
-				widths[n] = ceil((cell.right - cell.left) * sharp) + 2
-				heights[n] = ceil((cell.top - cell.bottom) * sharp) + 2
+				local across = ceil((cell.right - cell.left) * sharp) + 2
+				local down = ceil((cell.top - cell.bottom) * sharp) + 2
+				widths[n] = if easy then roomy(across) else across
+				heights[n] = if easy then roomy(down) else down
+				besides[n], overs[n] = (widths[n] - across) // 2, (heights[n] - down) // 2
 				all += widths[n] * heights[n]
 				widest = max(widest, widths[n])
 				table.insert(order, n)
@@ -648,7 +663,8 @@ local function bake(self: Bursts, sheet: Sheet)
 		sheet.regions[n], sheet.lights[n] = false, cell.lights
 		if #cell.shapes > 0 then
 			local x, y, width, height = xs[n], ys[n], widths[n], heights[n]
-			paint(pixels, stride, cell, x, y, x + width, y + height, sharp, sheet.white)
+			local beside, over = besides[n], overs[n]
+			paint(pixels, stride, cell, x + beside, y + over, x + width - beside, y + height - over, sharp, sheet.white)
 			sheet.regions[n] = {
 				texture = texture,
 				u = Num.f32(x / wide),
@@ -656,9 +672,9 @@ local function bake(self: Bursts, sheet: Sheet)
 				u2 = Num.f32((x + width) / wide),
 				v2 = Num.f32((y + height) / high),
 			}
-			sheet.lefts[n] = cell.left - 1 / sharp
+			sheet.lefts[n] = cell.left - (1 + beside) / sharp
 			sheet.widths[n], sheet.heights[n] = width / sharp, height / sharp
-			sheet.bottoms[n] = cell.top + 1 / sharp - height / sharp
+			sheet.bottoms[n] = cell.top + (1 + over) / sharp - height / sharp
 			sheet.z = cell.z
 			Threads.rest()
 		end
