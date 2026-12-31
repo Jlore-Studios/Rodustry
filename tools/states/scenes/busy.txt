@@ -1,0 +1,8 @@
+-- For lune run tools/states, with MODE=factory: 300 units who fight over a base of thousands of buildings that all work, for a player who stands in it.
+-- Nobody dies, and no dialog is open: what is told of the interface is the game's own.
+local counter = load("tools/states/counter")
+counter.settle()
+play(60)
+print("the server's units: " .. server(load("tools/states/beside").scene("fight")))
+play(tonumber(env.DRAWN or "300"))
+counter.state(play, "300 units fight over a base", 120)
