@@ -106,11 +106,11 @@ Counts of `tools/states`, before and after. Interface: objects that show. Told: 
 | Schematics stand | 202, 137 | | 5.0, 1.4 | 3,168, 3,168 |
 | Database stands | 334, 244 | | | 3,541, 3,543 |
 | Database scrolled | 336, 245 | 505, 162 | 353, 177 | 13,314, 12,959 |
-| Custom rules scrolled | 608, 196 | 2,137, 144 | 1,118, 210 | 14,315, 11,202 |
+| Custom rules scrolled | 608, 196 | 2,137, 141 | 1,118, 206 | 14,315, 11,200 |
 | A block's page scrolled | 433, 187 | 1,008, 87 | 874, 216 | 7,313, 5,593 |
 
-In these tools every letter is half as wide as it is high. With the widths and the kerning of the real font in their place, no state of the `dialogs` and
-`planets` scenes has more than six objects more (the custom rules: 185 for 179).
+In these tools every letter is half as wide as it is high. With the widths and the kerning of the real font in their place, the custom
+rules have 14 objects more (193 for 179), and no other state of the `dialogs` and `planets` scenes more than 7.
 
 **The database** seemed to have got slower in Studio over the parts before this one (14.7 to 16.6 ms, then 17.1; scrolled 14.9 to 15.8, then 19.1). By
 `tools/states/kept.json` it didn't: from its first version on, its calls and what is told are the same, standing and scrolled, and the objects laid out
