@@ -128,6 +128,20 @@ public class VectorsPathfinding{
         return m.invoke(owner, args);
     }
 
+    /**
+     * Stops upstream's own threads, and waits for their end. They hear of it only as they sleep: one that is in the middle of a pass, or that starts late,
+     * would go on beside pass(), in the same fields.
+     */
+    static void stopThreads() throws Exception{
+        for(Object finder : new Object[]{Vars.pathfinder, Vars.controlPath}){
+            Thread thread = (Thread)get(finder, "thread");
+            call(finder, "stop", new Class<?>[0]);
+            if(thread == null) continue;
+            thread.join(60000);
+            if(thread.isAlive()) throw new IllegalStateException(thread.getName() + " didn't stop");
+        }
+    }
+
     /** The tasks upstream posted to the main thread. */
     static void runPosted() throws Exception{
         ((TaskQueue)get(Core.app, "runnables")).run();
@@ -321,8 +335,7 @@ public class VectorsPathfinding{
             for(int[] s : spawns) tiles.getn(s[0], s[1]).setOverlay(Blocks.spawn);
             for(Object[] b : builds) put(b);
             world.endMapLoad();
-            call(Vars.pathfinder, "stop", new Class<?>[0]);
-            call(Vars.controlPath, "stop", new Class<?>[0]);
+            stopThreads();
             runPosted();
         }
 
@@ -826,8 +839,7 @@ public class VectorsPathfinding{
                 for(String name : planned) state.teams.get(team).plans.add(new BlockPlan(at++, 3, (short)0, content.block(name), null));
             }
             Events.fire(new WorldLoadEvent());
-            call(Vars.pathfinder, "stop", new Class<?>[0]);
-            call(Vars.controlPath, "stop", new Class<?>[0]);
+            stopThreads();
             runPosted();
             StringJoiner plans = new StringJoiner(",", "[", "]");
             for(Team team : new Team[]{Team.sharded, Team.crux, Team.green}){
