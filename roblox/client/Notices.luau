@@ -328,8 +328,9 @@ function Notices.license()
 			rest += #paragraph
 		end
 	end
-	local made, shown, high = 0, 0, 0
-	-- Adds what comes next, and leaves as much room below as the rest will take by what there is, so that the scroll bar is as long as it will be.
+	local made, shown, high, whole = 0, 0, 0, 0
+	-- Adds what comes next, and leaves as much room below as the rest will take by what came first, so that the scroll bar is as long as it will be. That
+	-- stays as it is till the end: with another height all that is there would be moved.
 	local function more(letters: number)
 		local till = shown + letters
 		while shown < till and made < #all do
@@ -345,12 +346,14 @@ function Notices.license()
 			label:validate()
 			high += label:getHeight() / Scl.scl() + 12
 		end
-		text:marginBottom(high / shown * rest)
+		text:marginBottom(if made < #all then math.max(whole - high, 0) else 0)
 	end
 	-- What is seen of it at first.
 	repeat
 		more(LETTERS)
 	until made == #all or high > Core.graphics:getHeight() / Scl.scl()
+	whole = high / shown * (shown + rest)
+	more(0)
 	dialog.cont:pane(text)
 	dialog:show()
 	-- The rest, a frame after another: a dialog itself has fewer frames while nothing on it changes.
