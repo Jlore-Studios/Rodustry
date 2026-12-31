@@ -148,6 +148,8 @@ export type Stage = typeof(setmetatable(
 		-- stands still.
 		behind: number,
 		stands: boolean,
+		-- For how many ticks the fog's pictures have been as they are behind the map over the whole screen (Behind.fog).
+		fogged: number,
 		-- Whether the camera is turned away, since nobody sees the world (turnAway).
 		away: boolean,
 		-- Whether this frame would have drawn it but for that.
@@ -205,6 +207,7 @@ function Stage.new(camera: Camera, parent: Instance): Stage
 		showing = false,
 		behind = 0,
 		stands = false,
+		fogged = 0,
 		away = false,
 		skips = false,
 		bound = false,
@@ -351,6 +354,35 @@ local function canRest(self: Stage, renderer: any): boolean
 		and (opens > 0 or not Turns.pressed())
 end
 
+-- Draws the fog's pictures (FogRenderer) by themselves, for a map that shows them while the world stands.
+local function drawFog(self: Stage, renderer: any)
+	local view, list = self.view, self.list
+	local waits = Behind.fog()
+	if waits == nil or view == nil or view.hidden then
+		return
+	end
+	self.fogged += Time.delta
+	if self.fogged < waits then
+		return
+	end
+	self.fogged = 0
+	self.images:anew()
+	FogRenderer.stands = nil
+	Draw.reset()
+	Draw.proj(Core.camera)
+	local ok, fault = xpcall(renderer.fog.drawFog, debug.traceback, renderer.fog)
+	Draw.reset()
+	FogRenderer.stands = self.fogs
+	list:finish()
+	if ok then
+		view:buffers(list)
+	end
+	list:begin()
+	if not ok then
+		error(fault, 0)
+	end
+end
+
 -- What renderer.draw is in Stage.game: it draws the world, or has it rest.
 local function draw(self: Stage, renderer: any)
 	local camera, last = Core.camera, self.last
@@ -388,8 +420,10 @@ local function draw(self: Stage, renderer: any)
 		self.rests = true
 		self.x, self.y, self.width = x, y, camera.width
 		camera:update()
+		drawFog(self, renderer)
 		return
 	end
+	self.fogged = 0
 	if canRest(self, renderer) then
 		self.rests = true
 		self.x, self.y, self.width = x, y, camera.width

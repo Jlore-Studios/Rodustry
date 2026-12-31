@@ -316,6 +316,11 @@ local function follow(self: any)
 			break
 		end
 	end
+	-- On the map over the whole screen a unit moves by a pixel in that time. As a player drags or zooms it, it is drawn at once.
+	local map = Vars.ui.minimapfrag
+	if map ~= nil and map.shownField then
+		self.panes:slow(map.elem, mapMoves)
+	end
 	self.cameraX, self.cameraY = at.x, at.y
 	-- The options of a building, what is in it and a plan's options: they say when they are done with, which decides what a tap in
 	-- the world does, and how long an item is held.

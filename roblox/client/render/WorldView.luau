@@ -513,9 +513,14 @@ end
 
 -- Shows nothing until the next frame: a menu is up. What a list of it draws into buffers is drawn all the same: the
 -- interface shows the menu's own picture, which was drawn when that was made, between two frames.
-function WorldView.hide(self: WorldView, list: any)
+-- Draws what a list draws into buffers, and nothing else: what is seen of the world stays.
+function WorldView.buffers(self: WorldView, list: any)
 	self.images:next()
 	self.sprites:buffers(list)
+end
+
+function WorldView.hide(self: WorldView, list: any)
+	self:buffers(list)
 	self.background:next()
 	if not self.hidden then
 		self.hidden, self.filled = true, false
