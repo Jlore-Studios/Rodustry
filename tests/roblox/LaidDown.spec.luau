@@ -54,8 +54,8 @@ local function world(): any
 	return backend
 end
 
--- All that is seen, in no order.
-local function seen(backend: any): { string }
+-- All that is seen, in no order. any_: without the levels of a large crowd's units, which are by the number of the sprite that each has, and that is any.
+local function seen(backend: any, any_: boolean?): { string }
 	local out = {}
 	for _, s in backend.visible() do
 		local look = s.look
@@ -67,7 +67,7 @@ local function seen(backend: any): { string }
 				if look.object ~= nil then look.object.name else "",
 				s.x,
 				s.y,
-				s.level,
+				if any_ and look.object ~= nil and look.object.name == "crowd" then 0 else s.level,
 				s.rotation,
 				s.width,
 				s.height,
@@ -388,7 +388,7 @@ return {
 				end
 				if n > PICTURE then
 					looks[n] = looks[n] or {}
-					table.insert(looks[n], seen(backend))
+					table.insert(looks[n], seen(backend, true))
 				end
 			end
 			cleanup()
