@@ -23,6 +23,12 @@ local MISSING = Color3.new(1, 0, 1)
 type Member = {
 	label: ImageLabel,
 	look: Backend.Look?,
+	-- Its image, or what one made as the game runs is, and which part of it, in pixels.
+	image: any,
+	left: number?,
+	top: number?,
+	wide: number?,
+	tall: number?,
 	-- Whether it is one color: its own background.
 	plain: boolean,
 	missing: boolean,
@@ -127,6 +133,11 @@ local function newMember(group: Group, n: number): Member
 	local member: Member = {
 		label = label,
 		look = nil,
+		image = nil,
+		left = nil,
+		top = nil,
+		wide = nil,
+		tall = nil,
 		plain = false,
 		missing = false,
 		flipX = false,
@@ -154,20 +165,34 @@ local function dress(self: Groups, member: Member, look: Backend.Look, flipX: bo
 	local label = member.label
 	local object, asset = look.object, if look.image ~= nil then self.assets:get(look.image) else nil
 	member.look, member.flipX, member.flipY = look, flipX, flipY
-	member.plain, member.missing = object == nil and asset == nil, look.image ~= nil and asset == nil
-	member.color = -1
-	if member.plain then
-		label.ImageTransparency = 1
+	local plain, missing = object == nil and asset == nil, look.image ~= nil and asset == nil
+	if member.plain ~= plain or member.missing ~= missing then
+		-- Another of its properties has the color.
+		member.plain, member.missing, member.color, member.alpha = plain, missing, -1, -1
+		if plain then
+			label.ImageTransparency = 1
+		else
+			label.BackgroundTransparency = 1
+		end
+	end
+	if plain then
 		return
 	end
-	label.BackgroundTransparency = 1
 	local left, top, wide, high = 0, 0, 0, 0
 	if object ~= nil then
-		label.ImageContent = Groups.contentOf(object)
+		-- Cells makes another content of it once it is whole.
+		local own = if type(object) == "table" and object.content ~= nil then object.content else object
+		if member.image ~= own then
+			member.image = own
+			label.ImageContent = Groups.contentOf(object)
+		end
 		wide, high = object.Size.X, object.Size.Y
 	else
 		local its = asset :: Assets.Asset
-		label.Image = its.image
+		if member.image ~= its.image then
+			member.image = its.image
+			label.Image = its.image
+		end
 		left, top, wide, high = its.left or 0, its.top or 0, its.width, its.height
 	end
 	local x, y = left + look.u * wide, top + look.v * high
@@ -178,7 +203,14 @@ local function dress(self: Groups, member: Member, look: Backend.Look, flipX: bo
 	if flipY then
 		y, height = y + height, -height
 	end
-	label.ImageRectOffset, label.ImageRectSize = Vector2.new(x, y), Vector2.new(width, height)
+	if member.left ~= x or member.top ~= y then
+		member.left, member.top = x, y
+		label.ImageRectOffset = Vector2.new(x, y)
+	end
+	if member.wide ~= width or member.tall ~= height then
+		member.wide, member.tall = width, height
+		label.ImageRectSize = Vector2.new(width, height)
+	end
 end
 
 function Groups.set(
@@ -213,22 +245,27 @@ end
 
 function Groups.color(_self: Groups, group: Group, n: number, color: number, alpha: number)
 	local member = group.members[n]
-	if member.color == color and member.alpha == alpha then
-		return
-	end
-	member.color, member.alpha = color, alpha
 	local label = member.label
-	local seen = Color3.new(
-		bit32.extract(color, 0, 8) / 255,
-		bit32.extract(color, 8, 8) / 255,
-		bit32.extract(color, 16, 8) / 255
-	)
-	if member.plain then
-		label.BackgroundColor3 = if member.missing then MISSING else seen
-		label.BackgroundTransparency = 1 - alpha
-	else
-		label.ImageColor3 = seen
-		label.ImageTransparency = 1 - alpha
+	if member.color ~= color then
+		member.color = color
+		local seen = Color3.new(
+			bit32.extract(color, 0, 8) / 255,
+			bit32.extract(color, 8, 8) / 255,
+			bit32.extract(color, 16, 8) / 255
+		)
+		if member.plain then
+			label.BackgroundColor3 = if member.missing then MISSING else seen
+		else
+			label.ImageColor3 = seen
+		end
+	end
+	if member.alpha ~= alpha then
+		member.alpha = alpha
+		if member.plain then
+			label.BackgroundTransparency = 1 - alpha
+		else
+			label.ImageTransparency = 1 - alpha
+		end
 	end
 end
 
@@ -243,7 +280,7 @@ function Groups.drop(self: Groups, group: Group)
 		-- An image made as the game runs isn't held on to.
 		if member.look ~= nil and member.look.object ~= nil then
 			member.label.ImageContent = Content.none
-			member.look = nil
+			member.look, member.image = nil, nil
 		end
 	end
 	table.insert(self.waiting, group)

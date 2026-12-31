@@ -288,6 +288,27 @@ took a certain moment of the clock, so the spec that met it had passed until the
 **What is left of a frame at 300:** the picture itself, about every fifth frame, which is what the longest frames are; and parts that go from one end of the view to the
 other, since a sprite is given to whatever is as far down the list.
 
+**The hidden sprites shown again** are labels of units that are kept as one part (`Groups`): with the fewer steps 51 units a picture stay so and not 20, and one that is hit gains and
+loses a label for its flash. For each such unit it is less than before, 0.11 for 0.16.
+
+## Only what changed is told
+
+`Letters`, `ScreenBackend`, `PartBackend` and `Groups` told Roblox the color and the transparency of a sprite each time one of the two was another, and a group's label all of its look.
+Now each property is told only when it is another (`tests/roblox/Told.spec.luau`). Of a fight of 100 units most of it was text: "Use [WASD] to move." fades in, a new
+transparency in each frame, and "Core is under attack!" flashes, a new color in every second.
+
+Properties set in a frame of Studio's fight on a late client, without the parts that move, before and after:
+
+| | 100 units | 300 units |
+|---|---|---|
+| The 22 properties told most, together | 179.9 to 129.0 | 194.0 to 144.5 |
+| Of texts | 63.6 to 32.1 | 64.3 to 32.1 |
+
+**Tried, and left out:** to have each part stay with the unit or bullet that had it (match by owner, then by nearest). In a crowd of 300 it set more properties, not fewer: 427 a frame
+for 391 on a client that keeps up, and 157 for 159 on a late one, though half as many parts went far. The next sprite in the list is mostly of the same look anyway, and
+an effect is another picture in each frame, whoever has it. A way within a cell of 128 studs costs next to nothing, and the crossings of cells stayed at 7.6. To match a sheet's
+sprites by the cell that they show saved 4 to 6 in a hundred of the world's, for one more look at each sprite: not worth it.
+
 ## Next
 
 The lane's row in LANES.md and the seven fragments of `mindustry/ui/fragments` are ported, and nothing of the lane's is
