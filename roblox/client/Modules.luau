@@ -927,6 +927,7 @@ roblox/client/render/ScreenBackend
 src/view/Dots
 src/view/Specks
 roblox/client/render/ScreenDots
+roblox/client/render/ScreenMarks
 roblox/client/render/ScreenSlide
 roblox/client/render/Sheets
 src/view/LongFrames
@@ -944,6 +945,7 @@ src/view/Horizon
 src/view/Turrets
 roblox/client/Turns
 roblox/client/clean
+src/view/Marks
 src/view/Slide
 src/view/Panes
 roblox/client/Screen
