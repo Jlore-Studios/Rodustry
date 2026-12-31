@@ -607,7 +607,11 @@ local function bodyOf(self: Scene, step: any): Body
 			-- The frames light it as it is made (finish), and what they haven't got to by then is done here, so that it never shows without
 			-- its colors.
 			build(self, new, globe, function()
-				while light(new, step.shader, LIT_AT_ONCE, false) >= LIT_AT_ONCE do
+				-- Once round: while the camera goes on there are always some to light anew.
+				for _ = 0, globe.count // LIT_AT_ONCE do
+					if light(new, step.shader, LIT_AT_ONCE, false) < LIT_AT_ONCE then
+						break
+					end
 					self.pause()
 					if new.gone then
 						return
@@ -830,7 +834,7 @@ local function finish(self: Scene, view: Flat.View): Shown
 	end
 
 	local airs = {}
-	local budget, airBudget = LIT_AT_ONCE, if moves then AIR_MOVED else AIR_AT_ONCE
+	local budget, airBudget = LIT_AT_ONCE, if moves or self.surface.makes > 0 then AIR_MOVED else AIR_AT_ONCE
 	for _, step in steps do
 		local shader = step.shader
 		local uniforms = shader.uniforms

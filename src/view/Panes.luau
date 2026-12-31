@@ -134,8 +134,9 @@ export type Pane = {
 	-- Whether it is behind the dialog that covers all, and whether it has one more turn there.
 	under: boolean,
 	again: boolean,
-	-- In how many frames it is due after the dialog began to go, or 0.
+	-- In how many frames it is due after the dialog began to go, or 0. And whether it is a dialog that goes, whose first frame was left out.
 	back: number,
+	late: boolean,
 	-- What a host shows it with. One that is gone has nil once the host has taken it off the screen.
 	view: any,
 }
@@ -450,6 +451,7 @@ local function collect(self: Panes, root: any)
 					under = false,
 					again = false,
 					back = 0,
+					late = false,
 					view = nil,
 				}
 			else
@@ -726,7 +728,7 @@ function Panes.act(self: Panes, root: any, delta: number)
 			continue
 		end
 		pane.under, pane.back = under, 0
-		if fades and pane.seen and pane.element ~= covered then
+		if fades and pane.seen and pane.element ~= covered and not acting(pane.element) then
 			turns += 1
 			pane.back = math.ceil(turns / BACK) + 1
 		else
@@ -793,8 +795,11 @@ function Panes.act(self: Panes, root: any, delta: number)
 		end
 		first.now = true
 	end
-	if going ~= nil then
-		going.now = false
+	if going ~= nil and going.now then
+		going.now, going.late = false, true
+		if going.fresh then
+			going.fresh, going.acted, going.actedTicks = false, clock - seconds, tickClock - ticks
+		end
 	end
 
 	for _, pane in self.panes do
@@ -823,8 +828,9 @@ function Panes.act(self: Panes, root: any, delta: number)
 		-- An action doesn't have the time from before it was there.
 		graphics.deltaTime = if pane.fresh then seconds else clock - pane.acted
 		if pane.dialog and element.actionsField.size > 0 then
-			graphics.deltaTime = math.min(graphics.deltaTime, Panes.FADES)
+			graphics.deltaTime = math.min(graphics.deltaTime, if pane.late then Panes.FADES * 2 else Panes.FADES)
 		end
+		pane.late = false
 		Time.delta = tickClock - pane.actedTicks
 		pane.fresh = false
 		pane.acted, pane.actedTicks = clock, tickClock

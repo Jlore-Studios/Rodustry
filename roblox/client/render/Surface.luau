@@ -193,6 +193,8 @@ export type Surface = typeof(setmetatable(
 		mesh: Grid?,
 		orbits: { [any]: Orbit },
 		count: number,
+		-- How many meshes are being made or wait for it.
+		makes: number,
 		-- How many corners were made since a frame went by, of whatever meshes.
 		since: number,
 		whole: boolean,
@@ -352,6 +354,7 @@ function Surface.new(pause: () -> (), later: (run: () -> ()) -> ()): Surface
 		mesh = nil :: Grid?,
 		orbits = {},
 		count = 0,
+		makes = 0,
 		since = 0,
 		whole = true,
 	}, Surface)
@@ -372,8 +375,10 @@ end
 -- Runs what makes a mesh beside the frames. holder is what gets it: a pool, the lines or an orbit.
 local function making(self: Surface, holder: any, make: (rest: (corners: number) -> ()) -> ())
 	holder.making = true
+	self.makes += 1
 	self.later(function()
 		if self.gone[holder] then
+			self.makes -= 1
 			return
 		end
 		local ok, err = pcall(function()
@@ -386,6 +391,7 @@ local function making(self: Surface, holder: any, make: (rest: (corners: number)
 			end)
 		end)
 		holder.making = false
+		self.makes -= 1
 		if not ok and not self.gone[holder] then
 			holder.failed = true
 			warn(`Rodustry: what lies on a planet has no mesh: {err}`)
