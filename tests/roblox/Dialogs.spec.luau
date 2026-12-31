@@ -51,7 +51,8 @@ return keep({ Core, FarUnits, FileSystem, Renderer, Time, UI, Vars }, {
 				shown.frame(frames)
 				return drawn
 			end
-			shown.frame(60)
+			-- The loading screen goes 21 frames sooner than upstream's (Answers), and with that all that the world does by the time.
+			shown.frame(60 - 21)
 			assert.equal(draws(64), 32)
 			for _, name in { "paused", "settings", "database" } do
 				Vars.ui[name]:show()
@@ -96,7 +97,7 @@ return keep({ Core, FarUnits, FileSystem, Renderer, Time, UI, Vars }, {
 			dark:hide()
 			assert.equal(draws(1), 1, "dark goes")
 			-- Every ten seconds the floor is looked through again, for which the world is drawn in four frames in a row. That is over by then.
-			shown.frame(110)
+			shown.frame(110 + 21)
 			assert.equal(draws(64), 32)
 		end
 	),
@@ -329,6 +330,8 @@ return keep({ Core, FarUnits, FileSystem, Renderer, Time, UI, Vars }, {
 	["a loading screen under a notice goes in the half second that it takes without one"] = ingame(
 		function(shown: clients.Shown)
 			local ui = Vars.ui
+			-- As long as upstream's. This host's is shorter (Answers).
+			ui.loadfrag.fades = 0.5
 			-- How many frames it takes to be gone.
 			local function goes(notice: boolean): number
 				ui.loadfrag:show()
@@ -562,7 +565,8 @@ return keep({ Core, FarUnits, FileSystem, Renderer, Time, UI, Vars }, {
 	["the database shows the same with all of its icons acted and drawn"] = ingame(function(shown: clients.Shown)
 		local database = Vars.ui.database
 		database:show()
-		shown.frame(30)
+		-- It stands still in two frames of three from when it is whole, and what is counted below begins with one of those.
+		shown.frame(29)
 		local pane: any = nil
 		each(database, function(element)
 			if Obj.instanceOf(element, ScrollPane) then
@@ -633,7 +637,7 @@ return keep({ Core, FarUnits, FileSystem, Renderer, Time, UI, Vars }, {
 		database:show()
 		shown.frame(1)
 		local first, few = places()
-		shown.frame(5)
+		shown.frame(4)
 		assert.truthy(database.color.a < 1)
 		local _, most = places()
 		shown.frame(24)
