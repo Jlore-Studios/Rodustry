@@ -168,7 +168,8 @@ place, size, color and `ZIndex`. And all of them grow and get thinner together, 
 
 - The marks are one step of the map's list (`src/view/Marks`), and `ScreenMarks` keeps a mark's four sides by its place. All sides are on one level, for which of
   two orange lines is over the other nobody sees. So nothing changes its order as others come and go.
-- Two in the same two pixels of the small map are one mark.
+- Two in the same three pixels of the small map are one mark, and one of up to four pixels is filled: one object and not four. A fight with 400 marks had 4,003
+  objects in the map's layer.
 - On the small map a mark is on whole pixels, and those of each width have a frame of their own: as they grow, one frame goes off and the next one comes on. An
   edge may be a pixel off. Its color goes from orange to scarlet in four steps.
 - The map over the whole screen has each to the pixel as before, and in its own color.
