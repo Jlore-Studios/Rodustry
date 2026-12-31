@@ -1119,6 +1119,9 @@ local function suits(build: any): number
 		or block.hasConsumers
 		or f32(block.speed) ~= block.speed
 		or classes[getmetatable(build)] == nil
+		-- a method of this one alone, which is to be asked
+		or rawget(build, "handleItem") ~= nil
+		or rawget(build, "acceptItem") ~= nil
 	then
 		return NO
 	end
