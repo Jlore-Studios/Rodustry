@@ -247,6 +247,47 @@ Rain, a sandstorm and the night cost little on top. In rain it is `Fx.wet`, 70 s
 **What is left at 300 units**, late, of 1,052 sprites: units 338 (some 60 of them hit flashes and engines' glows), effects 289 (`melting`, `burning` and
 `ripple` are nearly half of them), buildings 184, puddles 62, bullets 56, marks 57, scorches and wrecks 50.
 
+### A fight in which everybody shoots
+
+`lane/fast-units-04-crowd`. With 300 units in sight most of a frame was the game's own update on a client. The server says who is hurt and where everybody is, so
+what a client works out for others' units and bullets is for the eye only, and may be rough. It is so once `CrowdUnits.FROM` units are in view (the
+client's host: 40), and rougher up to four times as many. The player's own unit, its shots, and whom it aims at are as ever.
+
+- **Units that shoot have fewer steps** (`CrowdUnits.GAP`, 0 without a host, 20 ticks in ours): at the most one shot of each weapon in a step. One that aims at
+  the player's unit has at least 3 ticks between two (`AIMS`) and fires 19 of 20 shots. Of the others, in the largest crowd, a dagger and a nova fire half of
+  their shots, a zenith seven in nine and a fortress five in six.
+  One out of view has a step every 48 ticks. Fliers are part of a crowd now too.
+- **A bullet flies without an update of its own** (`src/view/CrowdShots.luau`). As it is shot, its line is held once against the units near it and the buildings on it, and until
+  it is there a frame only adds its speed. No tree or square is filled for it. One that seeks or weaves is asked every 8 ticks, one near the player's
+  unit every 4. Beams, flak, bullets with a trail and those that stick or turn are as before.
+- **Trees are filled when they are asked, with where everybody is by then** (`LateTree.live`), so nobody is noted before.
+- **Only the bodies in the layer of the player's unit** are kept up for pushing (`PhysicsProcess`). It is pushed as ever, to the bit.
+- **Puddles** have an update every 12 ticks (`Shots.PUDDLE`), and dry as fast.
+- **Between two pictures half of the units glide in each frame,** by turns (`WorldView.TURNS`), from a crowd of 70 in view on. Bullets, effects and the player's unit do in each.
+
+Counts of a frame, `lune run tools/states crowd300` and `crowd600`, before and after:
+
+| | 300 units | 600 units |
+|---|---|---|
+| Calls of our functions | 50,727 to 29,109 | 89,972 to 42,846 |
+| The same, in the longest frame | 89,003 to 55,886 | 138,822 to 84,622 |
+| Parts moved | 792 to 535 | 1,139 to 717 |
+| Sprites that stand | 988 to 662 | 1,361 to 870 |
+| Another size | 164 to 132 | 223 to 162 |
+| Another color | 311 to 211 | 409 to 247 |
+| Hidden sprites shown again | 3.5 to 5.4 | 2.9 to 5.6 |
+
+The sprites are fewer because there are fewer shots, and so fewer bullets, flashes and hits. `tools/crowds/battle.txt` plays Studio's scene (its first lines say how). With 300 units,
+two runs each: `Logic.update` 10.2 and 10.2 ms before, 5.3 and 5.5 after; its units 4.5 to 2.2, its bullets 3.5 to 1.7.
+
+To compare in a running place: `CrowdUnits.GAP = 0`, `CrowdShots.on = false`, `WorldView.TURNS = 1`, each by itself.
+
+**A bug found on the way:** a far unit with an ability other than to repair, a force field for one, could stop a frame with an error as it came into view (`UnitSteps.wake`). It
+took a certain moment of the clock, so the spec that met it had passed until then. It tries eight of them now.
+
+**What is left of a frame at 300:** the picture itself, about every fifth frame, which is what the longest frames are; and parts that go from one end of the view to the
+other, since a sprite is given to whatever is as far down the list.
+
 ## Next
 
 The lane's row in LANES.md and the seven fragments of `mindustry/ui/fragments` are ported, and nothing of the lane's is
