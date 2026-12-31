@@ -3,6 +3,8 @@
 -- The client of a place that has its own way into the world and out of it (roblox/client/Place), as Server.start's straight,
 -- menu, paused and onLeave have it.
 
+local fs = require("@lune/fs")
+
 local assert = require("../assert")
 local clients = require("./clients")
 local Core = require("../../src/core/arc/Core") :: any
@@ -330,7 +332,18 @@ for _, mobile in { false, true } do
 			assert.equal(all[2], "GNU GENERAL PUBLIC LICENSE Version 3, 29 June 2007")
 			assert.truthy(table.find(all, "END OF TERMS AND CONDITIONS") ~= nil)
 			assert.truthy(
-				string.find(all[#all], "instead of this License. But first, please read (web address).", 1, true)
+				table.find(all, "The parts of Arc are under this license:") :: number
+					> table.find(all, "END OF TERMS AND CONDITIONS") :: number
+			)
+			-- Word for word, but for the addresses.
+			local function words(path: string): string
+				local whole = string.gsub(fs.readFile(path), "<https?://[^>]+>", "(web address)")
+				whole = string.gsub(string.gsub(whole, "https?://%S+", "(web address)"), "%s+", " ")
+				return (string.gsub(string.gsub(whole, "^ ", ""), " $", ""))
+			end
+			assert.truthy(
+				string.gsub(table.concat(all, " ", 2), "%[%[", "[")
+					== `{words("LICENSE")} The parts of Arc are under this license: {words("licenses/Apache-2.0.txt")}`
 			)
 			-- Roblox allows no other site's address in a game.
 			for _, paragraph in all do

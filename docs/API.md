@@ -1128,8 +1128,8 @@ is a lawyer, but this much the license plainly asks:
   If you changed anything, publish yours under the same license, and name that.
 - **Say it on your place's page too**, in the description: what it is derived from, under which license, and where the source is.
 - **Roblox allows no address of another site**, in the place or on its page, nor other efforts to send players to one (its Community
-  Standards, "Directing Users Off-Platform"). So name the project and the release instead of linking to them. The License screen
-  leaves out the four addresses in the license's text, and says so.
+  Standards, "Directing Users Off-Platform"). So name the project and the release instead of linking to them. The License screen, which
+  has the GPL and below it Arc's Apache License 2.0, leaves out the addresses in their texts, and says so.
 - **It isn't Mindustry.** The license covers the code and the art, not the name or the logo. Don't call your place by that name or
   show the logo, and say that it is unofficial.
 - Sounds and music aren't in this repository. Of Mindustry's you may use 15 tracks, by Anuke under the GPL-3.0, and one sound, by Iwan

@@ -1,18 +1,20 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- The licenses are whole, and players can read the GPL in the game.
+-- The licenses are whole, and players can read them in the game (Place.spec has the screen).
 
 local fs = require("@lune/fs")
 local assert = require("../assert")
 local License = require("../../roblox/client/License")
+local LicenseApache = require("../../roblox/client/LicenseApache")
 
 local function read(path: string): string
 	return (string.gsub(fs.readFile(path), "\r\n", "\n"))
 end
 
 return {
-	["the license that players read is LICENSE to the letter"] = function()
+	["the licenses that players read are LICENSE and Arc's to the letter"] = function()
 		assert.truthy(License == read("LICENSE"))
+		assert.truthy(LicenseApache == read("licenses/Apache-2.0.txt"))
 	end,
 
 	["LICENSE is the whole GPL 3, and Arc's Apache 2 is there too"] = function()
