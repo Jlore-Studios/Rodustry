@@ -131,7 +131,7 @@ local function asRoblox(path: string, source: string, environment: { [string]: a
 	if string.find(path, "render/Groups", 1, true) ~= nil then
 		local count
 		source, count =
-			string.gsub(source, "\n\t\tlabel%.Image = ", "\n\t\tlabel.ImageContent = Content.none label.Image = ")
+			string.gsub(source, "\n(\t+)label%.Image = ", "\n%1label.ImageContent = Content.none label.Image = ")
 		assert(count == 1, "sight: Groups sets its images otherwise")
 	end
 	return run(path, source, environment)
