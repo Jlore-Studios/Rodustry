@@ -8,7 +8,8 @@
 -- The translation: find(Boolf) is findBoolf, and registerStyles(Class) and registerStyles(Object) are one. A style is
 -- kept by its class table: scene:getStyle(Label.LabelStyle).
 --
--- A host may set `panes` (src/view/Panes): then those act and draw what is in the root, each when it is due.
+-- A host may set `panes` (src/view/Panes): then those act and draw what is in the root, each when it is due. And `wholeWords`: a word that is too
+-- wide for its button is shown smaller then, and not broken (ui/TextButton).
 local Class = require("../../java/Class")
 local Core = require("../Core")
 local Draw = require("../graphics/g2d/Draw")
@@ -94,6 +95,7 @@ function Scene.new(viewport: any?): Scene
 	self.scrollFocus = nil
 	self.actionsRequestRendering = true
 	self.panes = nil
+	self.wholeWords = false
 	-- Whether an element with an action was acted.
 	self.acted = false
 

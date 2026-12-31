@@ -524,6 +524,8 @@ function Screen.turn(self: Screen, draw: () -> (), rests: boolean?)
 	self.seconds, self.ticks = 0, 0
 	if scene ~= nil then
 		scene.panes = panes
+		-- A word that is a little too wide for its button gets smaller, and isn't broken (TextButton).
+		scene.wholeWords = true
 		panes.pressed, panes.lively = Turns.pressed(), moved
 		panes:next(graphics.deltaTime, Time.delta)
 		local playing = not Vars.state:isMenu()
