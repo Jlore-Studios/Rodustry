@@ -10,6 +10,10 @@
 --
 -- A member that comes is there at once in the picture that is shown. Its parts for the others, which nobody sees yet, are made in the frames after,
 -- SOON of them in each, and at the latest when the group turns to that picture: as the camera zooms out, hundreds come in a frame.
+--
+-- A client that is late (`late`) shows every other picture of a group, and turns it in one of HOLDS frames that draw the world. So half as many parts
+-- move, and those of the other pictures don't lie among the ones that do: they go, SOON in a frame. Once it isn't late any more they are made
+-- again, as few at a time, and only when all are there does the group show all of its pictures.
 local Backend = require("./Backend")
 local BoardLines = require("./BoardLines")
 
@@ -51,6 +55,9 @@ type Shown = {
 	frame: number,
 	pictures: { [number]: Picture },
 	seen: number,
+	-- The turn in which it came to that picture, and whether it shows every other one.
+	turned: number,
+	halved: boolean,
 }
 
 -- What a region looks like on the screen: the backend's look, its middle, its size, its turn and whether it is mirrored.
@@ -83,6 +90,9 @@ export type BoardParts = typeof(setmetatable(
 		come: { Piece },
 		comeParts: { any },
 		comeTo: { any },
+		-- Whether this client is late, which the host says, and the pieces of the pictures that it doesn't show then, which still have to go.
+		late: boolean,
+		going: { Piece },
 		-- How many ops of pictures that aren't shown this frame still does.
 		soon: number,
 		-- How many parts were made for it so far.
@@ -95,6 +105,9 @@ export type BoardParts = typeof(setmetatable(
 local KEEP = 600
 -- How many ops of pictures that aren't shown a frame does, and as how many of them one counts for which no part has to be made.
 local SOON, READY = 40, 1 / 8
+-- In one of how many frames that draw the world a late client's groups turn.
+local HOLDS = 2
+BoardParts.HOLDS = HOLDS
 
 function BoardParts.new(backend: any, resolve: Resolve, lines: BoardLines.BoardLines?): BoardParts
 	return setmetatable({
@@ -111,6 +124,8 @@ function BoardParts.new(backend: any, resolve: Resolve, lines: BoardLines.BoardL
 		come = {},
 		comeParts = {},
 		comeTo = {},
+		late = false,
+		going = {},
 		soon = SOON,
 		made = 0,
 	}, BoardParts)
@@ -158,6 +173,11 @@ local function take(self: BoardParts, look: Backend.Look): Piece
 	}
 end
 
+-- Where a piece waits while another picture shows, and one that nobody has. Every piece that is hidden goes where this says.
+local function waitsAt(self: BoardParts, piece: Piece, frame: any): any
+	return self.backend:backOf(piece.sprite, frame)
+end
+
 -- Nobody has it any more. It lies down if it was there.
 local function release(self: BoardParts, piece: Piece)
 	if piece.comes then
@@ -169,7 +189,7 @@ local function release(self: BoardParts, piece: Piece)
 		piece.comes = false
 	elseif piece.lies then
 		table.insert(self.gone, piece.sprite.part)
-		table.insert(self.goneTo, self.backend:backOf(piece.sprite, piece.place))
+		table.insert(self.goneTo, waitsAt(self, piece, piece.place))
 	end
 	piece.lies = false
 	local pieces = self.spare[piece.look]
@@ -195,7 +215,7 @@ local function put(
 	table.insert(picture.pieces, piece)
 	table.insert(picture.parts, sprite.part)
 	table.insert(picture.frames, frame)
-	table.insert(picture.backs, backend:backOf(sprite, frame))
+	table.insert(picture.backs, waitsAt(self, piece, frame))
 	piece.lies, piece.place = true, frame
 end
 
@@ -329,6 +349,47 @@ local function follow(self: BoardParts, shown: Shown, group: any)
 	end
 end
 
+-- Whether a group shows only every other of its pictures: once a client is late, and until all of them are there again.
+local function halve(self: BoardParts, shown: Shown, group: any): boolean
+	local count = #group.regions
+	if not shown.halved then
+		-- With two there would be nothing left that turns.
+		shown.halved = self.late and count > 2 and count % 2 == 0
+	elseif not self.late then
+		local whole = true
+		for n = 2, count, 2 do
+			local picture = shown.pictures[n]
+			if picture == nil then
+				-- It hears of all that is there as of what comes (catchUp).
+				picture = {
+					pieces = {},
+					parts = {},
+					frames = {},
+					backs = {},
+					boxes = self.backend.boxes,
+					late = table.clone(group.members),
+					had = 0,
+				}
+				shown.pictures[n] = picture
+			end
+			whole = whole and #picture.late == 0
+		end
+		shown.halved = not whole
+	end
+	return shown.halved
+end
+
+-- Lets go of the pictures that a late client doesn't show.
+local function drop(self: BoardParts, shown: Shown, count: number)
+	for n = 2, count, 2 do
+		local picture = shown.pictures[n]
+		if picture ~= nil and n ~= shown.frame + 1 then
+			shown.pictures[n] = nil
+			table.move(picture.pieces, 1, #picture.pieces, #self.going + 1, self.going)
+		end
+	end
+end
+
 -- Sends what goes away, and after it what comes in the place of it.
 local function flush(self: BoardParts)
 	local gone, come = self.gone, self.come
@@ -367,7 +428,7 @@ function BoardParts.see(
 		end
 		local shown = self.shown[group]
 		if shown == nil then
-			shown = { total = -1, level = level, frame = -1, pictures = {}, seen = 0 }
+			shown = { total = -1, level = level, frame = -1, pictures = {}, seen = 0, turned = 0, halved = false }
 			self.shown[group] = shown
 			table.insert(self.order, group)
 		end
@@ -384,23 +445,34 @@ function BoardParts.see(
 			shown.total = group.total
 		end
 		flush(self)
-		if shown.frame ~= group.frame and #group.members > 0 then
+		local frame, halved = group.frame, halve(self, shown, group)
+		if halved then
+			frame = if shown.frame >= 0
+					and shown.frame % 2 == 0
+					and self.turn - shown.turned < HOLDS
+				then shown.frame
+				else frame - frame % 2
+		end
+		if shown.frame ~= frame and #group.members > 0 then
 			local before = shown.pictures[shown.frame + 1]
-			local picture = pictureOf(self, shown, group, group.frame + 1)
-			catchUp(self, shown, group, group.frame + 1, picture)
+			local picture = pictureOf(self, shown, group, frame + 1)
+			catchUp(self, shown, group, frame + 1, picture)
 			-- One that left may be another's now.
 			flush(self)
 			if before ~= nil then
 				if before.boxes ~= backend.boxes then
 					before.boxes = backend.boxes
 					for i, piece in before.pieces do
-						before.backs[i] = backend:backOf(piece.sprite, before.frames[i])
+						before.backs[i] = waitsAt(self, piece, before.frames[i])
 					end
 				end
 				backend:send(before.parts, before.backs)
 			end
 			backend:send(picture.parts, picture.frames)
-			shown.frame = group.frame
+			shown.frame, shown.turned = frame, self.turn
+		end
+		if halved and self.late then
+			drop(self, shown, #group.regions)
 		end
 		-- The one that comes next first.
 		for ahead = 1, #group.regions - 1 do
@@ -425,6 +497,10 @@ function BoardParts.finish(self: BoardParts)
 		end
 	end
 	flush(self)
+	local going = self.going
+	for _ = 1, math.min(#going, SOON) do
+		self.backend:spare((table.remove(going) :: Piece).sprite)
+	end
 	if self.lines ~= nil then
 		self.lines:finish()
 	end
@@ -458,6 +534,10 @@ function BoardParts.destroy(self: BoardParts)
 		end
 		table.clear(all)
 	end
+	for _, piece in self.going do
+		self.backend:destroy(piece.sprite)
+	end
+	table.clear(self.going)
 end
 
 return BoardParts
