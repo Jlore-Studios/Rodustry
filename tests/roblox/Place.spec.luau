@@ -300,13 +300,13 @@ for _, mobile in { false, true } do
 			for _, part in
 				{
 					"unofficial port of Mindustry",
-					"aren't affiliated with Rodustry",
+					"An unofficial port of Mindustry by Anuke and contributors, who aren't affiliated with it and don't endorse it.",
 					"Copyright (C) Anuke and contributors",
 					"Copyright (C) 2026 Jlore Studios",
 					"GNU General Public License, version 3",
 					"with no warranty",
 					"you may copy, change and share it",
-					"Apache License 2.0",
+					"parts of Arc (Apache License 2.0)",
 					"Source code: on GitHub, Somebody/TheirPlace, release 5.",
 				}
 			do
