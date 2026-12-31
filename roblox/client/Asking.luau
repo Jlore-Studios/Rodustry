@@ -17,6 +17,7 @@ local Kept = require("./Kept")
 
 local shared_ = ReplicatedStorage:WaitForChild("RodustryShared")
 local GameFiles = require(shared_:WaitForChild("GameFiles")) :: any
+local Marks = require(shared_:WaitForChild("Marks")) :: any
 local KeptFiles = require(shared_:WaitForChild("KeptFiles")) :: any
 
 local Asking = {}
@@ -57,7 +58,9 @@ local function promised(): ((...any) -> (), () -> ...any)
 	end, function(): ...any
 		if value == nil then
 			table.insert(waiting, coroutine.running())
+			Marks.away("server")
 			coroutine.yield()
+			Marks.back()
 			-- A frame has begun since.
 			Breaks.begin()
 		end

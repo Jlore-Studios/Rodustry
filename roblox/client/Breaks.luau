@@ -23,6 +23,10 @@
 --
 -- What the game shows stays as it is meanwhile, and HostApplication begins no other frame. The core's own long work calls
 -- Threads.rest, which HostApplication makes this one. Threads.beside is the other.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Marks = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitForChild("Marks")) :: any
+
 local Breaks = {}
 
 -- Long enough that no frame of a game being played has a break.
@@ -189,7 +193,9 @@ function Breaks.rest(alone: boolean?)
 	end
 	local most = if not loading then Breaks.LONGEST elseif alone == true then Breaks.LOADING / 4 else Breaks.LOADING
 	if os.clock() - since > most and coroutine.isyieldable() then
+		Marks.away("frames")
 		task.wait()
+		Marks.back()
 		since = os.clock()
 	end
 end

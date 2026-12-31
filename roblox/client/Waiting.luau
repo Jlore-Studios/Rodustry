@@ -9,6 +9,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local KeptFiles = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitForChild("KeptFiles")) :: any
+local Marks = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitForChild("Marks")) :: any
 
 local Arriving = require("./Arriving")
 local Breaks = require("./Breaks")
@@ -84,7 +85,9 @@ function Waiting.forServer(playerGui: Instance)
 			(text :: TextLabel).Text = Waiting.FAILED
 			offer(gui)
 		end
+		Marks.away("server")
 		task.wait()
+		Marks.back()
 		Breaks.begin()
 	end
 	if gui ~= nil then
@@ -94,7 +97,9 @@ end
 
 function Waiting.quietly()
 	while ReplicatedStorage:FindFirstChild(LAST) == nil do
+		Marks.away("server")
 		task.wait()
+		Marks.back()
 		Breaks.begin()
 	end
 end

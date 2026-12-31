@@ -136,6 +136,11 @@ function host.new(): World
 		Lighting = roblox.Instance.new("Lighting"),
 		GuiService = host.preferring(nil, {}),
 		ReplicatedStorage = {
+			-- Nobody asks what a start takes (roblox/shared/Marks).
+			GetAttribute = function() end,
+			GetAttributeChangedSignal = function(): any
+				return host.signal()
+			end,
 			WaitForChild = function(_self: any, name: string): any
 				if world.replicated[name] ~= nil then
 					return world.replicated[name]
@@ -185,7 +190,7 @@ function host.new(): World
 			os = world.os,
 			-- Luau's own, unless a test has one that doesn't catch all.
 			xpcall = world.xpcall or xpcall,
-			print = function() end,
+			print = world.print or function() end,
 			warn = function(...: any)
 				table.insert(world.warnings, table.concat({ ... } :: { any }, " "))
 			end,

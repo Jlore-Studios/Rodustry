@@ -74,6 +74,11 @@ server.services.RunService = { Heartbeat = heartbeat }
 server.services.ServerStorage = roblox.Instance.new("Folder")
 -- Asked for as the server loads, and used by nothing: the place keeps no files.
 server.services.DataStoreService = {}
+if process.env.MARKS ~= nil then
+	-- What its start takes, by the real clock.
+	server.os = os
+	server.load("roblox/shared/Marks")
+end
 server.os = setmetatable({ clock = it.clock }, { __index = os })
 server.date = (tonumber(process.env.DATE) or os.time()) * 1000
 -- What waits is the loop that saves the players' files, which has none here.
@@ -124,6 +129,11 @@ local started = Server.start({
 		return table.find(admins, player.DisplayName) ~= nil
 	end,
 })
+if process.env.MARKS ~= nil then
+	for _, line in server.load("roblox/shared/Marks").lines() do
+		print(line)
+	end
+end
 local game_ = started.game
 if scene ~= nil then
 	scene.fill(scene.seed)
