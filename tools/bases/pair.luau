@@ -2,7 +2,7 @@
 -- Rodustry: original file (GPL-3.0).
 -- What a change saves a server with a large base: this checkout and another one, in one process, tick by tick in turn.
 --
---   lune run tools/bases/pair build/before [--length 4] [--settle 70] [--pairs 40] [--swap 1] [--client 1] [--fight 100] [--factory 14] [--x 520 --y 54] [--from build/late.campaign]
+--   lune run tools/bases/pair build/before [--length 4] [--settle 70] [--pairs 40] [--swap 1] [--client 1] [--fight 100] [--factory 14] [--uneven 0.1] [--x 520 --y 54] [--from build/late.campaign]
 --
 -- `build/before` is another checkout, inside of this one: `git archive <commit> src tests tools bench data | tar x -C build/before`,
 -- with a link to upstream/. Both land in sector 27 (tools/bases), take the same ticks, and have to have the same hash after them. After
@@ -19,7 +19,8 @@
 -- With `--fight 100` so many units fight in it (scene.luau) from the end of `settle` on, and the first second of that isn't timed. Turrets
 -- that were placed together look for a target in the same update, so look at the long ones too, which are printed.
 --
--- With `--factory 14` both land in Ground Zero, with a player's base of so many rows (factory.luau).
+-- With `--factory 14` both land in Ground Zero, with a player's base of so many rows (factory.luau). With `--uneven 0.1` a client's frames are up to a
+-- tenth longer or shorter, as those of a screen are.
 local factory = require("./factory")
 local fs = require("@lune/fs")
 local process = require("@lune/process")
@@ -31,7 +32,7 @@ local stats = require("../../bench/stats")
 local folder: string? = nil
 local from: string? = nil
 local options: { [string]: number } =
-	{ length = 4, settle = 70, pairs = 40, swap = 0, client = 0, fight = 0, factory = 0, x = 0, y = 0 }
+	{ length = 4, settle = 70, pairs = 40, swap = 0, client = 0, fight = 0, factory = 0, uneven = 0, x = 0, y = 0 }
 do
 	local i = 1
 	while i <= #process.args do
@@ -91,7 +92,7 @@ local function land(name: string, at: string, play: (Side) -> ())
 		local Turrets = own("src/view/Turrets")
 		-- one from before they took turns has none
 		local graphs = if fs.isFile(`{at}src/view/PowerGraphs.luau`) then own("src/view/PowerGraphs") else nil
-		local camera, net, drawn = Core.camera, Vars.net, false
+		local camera, net, drawn, frames = Core.camera, Vars.net, false, 0
 		-- What a client's frame does with the buildings. Every other one draws the world.
 		local function frame()
 			if Core.camera == camera then
@@ -109,7 +110,8 @@ local function land(name: string, at: string, play: (Side) -> ())
 				own("src/core/entities/Idle").wakeAll()
 			end
 			drawn = not drawn
-			Time.delta = options.length
+			frames += 1
+			Time.delta = options.length * (1 + options.uneven * math.sin(frames * 2.4))
 			Time.update()
 			Vars.state.updateId += 1
 			if graphs ~= nil then

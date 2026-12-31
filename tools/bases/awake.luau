@@ -3,13 +3,14 @@
 -- What is awake on a client in a sector with a large base, by kind and by how far it is from the view (docs/lanes/horizon.md):
 --
 --   lune run tools/bases/awake [--sector serpulo-27] [--frames 120] [--length 1] [--rows 24] [--factory 14] [--fight 100]
+--       [--uneven 0.1]
 --
 -- One world, whose buildings and power graphs are updated as a client's are, interpreted, from three views one after another: at the
 -- core and over the most crowded place, both as wide as a small window shows, and there again as wide as a large one does with the view
 -- drawn out. It prints how many of them have an update in a frame and what those take, by distance in tiles from the view's edge, how many
 -- stand there, and how many of those are live (src/view/Horizon.luau). And how many are walked past in a frame, and how many are asked whether they
 -- have an update. With --factory a player's base of so many rows stands at the core (factory.luau), and with --fight so many units fight (scene.luau).
--- Then that is the only view.
+-- Then that is the only view. With --uneven 0.1 the frames are up to a tenth longer or shorter, as those of a screen are.
 -- It hears nothing of a server. The counts are the same in every run, the times are not.
 local process = require("@lune/process")
 local factory = require("./factory")
@@ -18,7 +19,7 @@ local loader = require("../../bench/loader")
 local scene = require("./scene")
 
 local options: { [string]: string } =
-	{ sector = "serpulo-27", frames = "120", length = "1", rows = "24", factory = "0", fight = "0" }
+	{ sector = "serpulo-27", frames = "120", length = "1", rows = "24", factory = "0", fight = "0", uneven = "0" }
 do
 	local i = 1
 	while i <= #process.args do
@@ -74,10 +75,11 @@ host.closing(function()
 	Idle.wakeAll()
 
 	local drawn = false
-	local graphs = 0
+	local graphs, frameId = 0, 0
 	local function frame()
 		drawn = not drawn
-		Time.delta = length
+		frameId += 1
+		Time.delta = length * (1 + number("uneven") * math.sin(frameId * 2.4))
 		Time.update()
 		Vars.state.updateId += 1
 		local began = os.clock()
