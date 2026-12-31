@@ -593,9 +593,23 @@ local function count(flow: Flow, slot: number, held: { number }, amount: number)
 	return len
 end
 
+-- What the renderer asks of each building in sight, in every frame. Who is here has no fields under its class's name but asks a function, so on a
+-- client it has these itself meanwhile.
+local ASKED = { "draw", "inFogTo", "damaged", "visibleFlagsHi" }
+local answersOf: { [any]: { [string]: any } } = {}
+
 -- Has the building's fields be what they are here.
 local function show(flow: Flow, slot: number, build: any)
 	local ids, xs, ys = build.idsAway, build.xsAway, build.ysAway
+	local answers = rawget(build, "flowAnswers")
+	if answers then
+		for key, answer in answers do
+			if rawget(build, key) == answer then
+				build[key] = nil
+			end
+		end
+		build.flowAnswers = false
+	end
 	setmetatable(build, build.flowClass)
 	if not flow.counted[slot] then
 		local module = build.itemsAway
@@ -649,7 +663,24 @@ local function hide(flow: Flow, slot: number, build: any)
 	if not build.followers then
 		build.followers = nil
 	end
-	setmetatable(build, classes[build.flowClass])
+	local class = classes[build.flowClass]
+	if not Vars.headless then
+		local answers = answersOf[class]
+		if answers == nil then
+			answers = {}
+			for _, key in ASKED do
+				answers[key] = class.__index(build, key)
+			end
+			answersOf[class] = answers
+		end
+		for key, answer in answers do
+			if rawget(build, key) == nil then
+				build[key] = answer
+			end
+		end
+		build.flowAnswers = answers
+	end
+	setmetatable(build, class)
 end
 
 -- Whether it is here.
@@ -1309,7 +1340,9 @@ local held: Held = { len = 0, ids = {}, xs = {}, ys = {} }
 local function look(flow: Flow, slot: number)
 	local to = upTo(flow.idle, flow.places[slot])
 	catch(flow, slot, to)
-	age(flow, slot, to)
+	if flow.builds[slot].timeScale ~= 1 then
+		age(flow, slot, to)
+	end
 	local len = flow.lens[slot]
 	held.len = len
 	if len > 0 then

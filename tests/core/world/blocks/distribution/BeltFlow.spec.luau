@@ -328,6 +328,45 @@ local tests: { [string]: () -> () } = {
 		end
 	end,
 
+	["what is asked of each in every frame a client's have themselves while they are there, and not after"] = function()
+		keep({ Vars }, {
+			play = function()
+				local world = open()
+				Vars.headless = false
+				world:step(WARM)
+				local team = Team.sharded
+				local asked, meta, here = 0, nil :: any, nil :: any
+				for _, build in belts() do
+					if BeltFlow.within(build) and build.block.name == "conveyor" then
+						here = build
+						meta = getmetatable(build)
+					end
+				end
+				assert.truthy(here, "one is there")
+				local index = meta.__index
+				meta.__index = function(self: any, key: any): any
+					asked += 1
+					return index(self, key)
+				end
+				local ok, err = pcall(function()
+					local flags = here.visibleFlagsHi
+					assert.truthy(not (here:inFogTo(team) or here:damaged()) and flags == 0)
+					assert.truthy(rawget(here, "draw"))
+				end)
+				meta.__index = index
+				assert.truthy(ok, err)
+				assert.equal(asked, 0, "questions that its class was asked")
+				-- it leaves
+				local _ = here.len
+				assert.truthy(not BeltFlow.within(here), "it left")
+				for _, key in { "draw", "inFogTo", "damaged", "visibleFlagsHi" } do
+					assert.equal(rawget(here, key), nil, key)
+				end
+				world:close()
+			end,
+		}).play()
+	end,
+
 	["those that a client lets stand hold what they held, however long, and go on after that"] = function()
 		local world = open()
 		world:step(WARM)
