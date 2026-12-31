@@ -175,9 +175,31 @@ would need neither.
 belts' parts a picture that go away or come from there: 720, now 25, and while flying 837, now 110. 709 turn over instead. What is let go of still goes away. A part of one color, a wedge and one with a gui are seen from other
 sides too, so they go away as before.
 
+**`lane/fast-bases-06-spares`** (`PartBackend.fill`, `WorldView.ready`): the parts that a zoom out takes are made before a world is shown, by the most buildings that one screen shows at the farthest zoom, 5 for one that moves items and 3 for others, up to 10,000. None goes
+until the world does. By `tools/bases/makes.txt`, which zooms out as far as a player can and back, three times:
+
+| | factory | now | sector 27 | now |
+|---|---|---|---|---|
+| parts made in the first zoom out, and after it | 5,643, 2,051 | 11, 40 | 3,187, 177 | 366, 81 |
+| parts that come from where they wait in the worst frame | 3,789 | 1,444 | 1,140 | 1,140 |
+
+Three things of the belts are in that too. Those that come side by side in one frame are a line at once, if its image is loaded and as sharp as the screen needs. A line takes a part that a belt by itself left. And one more layer under the belts
+lifts their parts: before, all were let go of, and taken anew in each of the four pictures. What is still made in a sector are the plain shapes of lights and lasers.
+
+**`lane/fast-bases-07-lying`** (`PartBackend.watch`, `backOf`, `rest`): what a move costs goes by whether the part gets into another cell of Roblox's, some 128 studs wide, and one that is in the camera's view costs some 3 us in each frame, whether it shows something or not. So an image that is hidden
+goes to the nearest place in its cell that the camera doesn't see, with its picture down, and after 300 frames away, 40 a frame. The belts' pictures that aren't shown lie there too, not in view as in 05. By `tools/bases/cells.txt`, a picture:
+
+| | parts moved | to another cell | in view with nothing to show |
+|---|---|---|---|
+| factory, 1920 by 1080, as far out as it goes | 2,661 | 57.5, now 1.1 | 1,617, now 0 |
+| `tools/play/throng.txt`, 400 units | 1,832 | 38.8, now 6.2 | 0 |
+| `tools/play/fight.txt` | 299 | 17.0, now 1.9 | 0 |
+
+What still goes away are rectangles, wedges and what has a gui: they are seen from below too.
+
 What is left on the screen, the largest first:
 
-1. Items on belts: some 2,900 of a factory's sprites. Most of them move, a little way each.
+1. Items on belts: some 2,500 of the 4,550 parts in a factory's view. Two in three of them move in a picture, a little way each.
 2. Power lines: 3 sprites each, two of them the ends, which hardly show from far above.
 3. Buildings that are drawn anew in each frame though they look the same: the bases of drills, crafters and turrets, bridges' ends. About 480 on layer 30 in sector 27
    and 280 in the factory, and 350 of turrets at rest. An image of those needs the renderer to know that they are still.

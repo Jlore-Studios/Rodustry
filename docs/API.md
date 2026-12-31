@@ -338,7 +338,7 @@ map's name) is UTF-8 and has 10,000 bytes at most. A `player` is a `Player`. Any
 
 | Function | What it does |
 |---|---|
-| `server:status()` | The [world's `status()`](#a-world), and `number` (the round's, which `round.number` is too in Hex PvP and Tower Defense), `map` (its map's name) and `left`, the ticks until the next round once this one is over. Nil after `stop`, and once no world can be made any more (`failed`). |
+| `server:status()` | The [world's `status()`](#a-world), and `number` (the round's, which `round.number` is too in Hex PvP and Tower Defense), `map` (its map's name), `left`, the ticks until the next round once this one is over, and `length`, how many ticks each update of the world has now: 1 while the server keeps up, and 2 or 3 while it doesn't ([Steps](#steps)). Nil after `stop`, and once no world can be made any more (`failed`). |
 | `server:players()` | Those in the world, as the world's `players()` has them ([Players](#players)), each with `player`, the Roblox `Player`. After them come those who only watch, with `watcher = true` ([Who watches](#who-watches)). |
 | `server:save()` | The game as it is now, a buffer. Nil after `stop`, when a world has failed, and as long as one is being made. It doesn't wait for that, so whatever it returns is whole and may take the place of the save you have. Always nil in `"hexPvp"` and `"towerDefense"`: no save holds their rounds, and the next server begins with a new one. |
 | `server:campaignStatus()` | How the campaign stands, as the world's `campaign()` has it ([The campaign](#the-campaign)). Nil if none is played. |
@@ -1283,6 +1283,10 @@ than one of a tick, so it is how a server that is too slow keeps up:
 local due = math.min(ticksDue, 4)
 world:step(due, due)
 ```
+
+`Server.start` does more. If the server can't keep up for a second, each update has 2 ticks, or 3 if that isn't enough, and they come evenly:
+30 or 20 a second, with as many ticks a second as ever. Once shorter ones would fit again for some seconds, it goes back. It goes by what the
+updates took, so a server that keeps up always has updates of one tick. `server:status().length` says how long they are now.
 
 - Everything the API tells counts ticks, however long the updates are: `tick`, `waveCountdown`, a round's `elapsed` and `left`.
   What comes within an update has the tick it ends on, so a wave can come up to 3 ticks late.

@@ -12,6 +12,7 @@ local Num = require("../../../src/core/java/Num")
 local PhysicsComp = require("../../../src/core/entities/comp/PhysicsComp")
 local PhysicsProcess = require("../../../src/core/async/PhysicsProcess")
 local Rect = require("../../../src/core/arc/math/geom/Rect")
+local UnitComp: any = require("../../../src/core/entities/comp/UnitComp")
 local Vars: any = require("../../../src/core/Vars")
 
 local vectors = entities.vectors("async")
@@ -257,6 +258,73 @@ return keep({ Vars }, {
 				assert.truthy(unit.x < 40 * who - 0.1, `{who} is at {unit.x}`)
 			end
 		end)
+	end,
+
+	["on a client only the bodies of its own unit's layer go where their units are, and it is pushed as if all did"] = function()
+		-- plain: whether the units say their layer as UnitComp does, by which the process tells it without a call.
+		local function run(plain: boolean): ({ number }, { any }, { any })
+			local out, walkers, refs = {}, {}, {}
+			entities.withWorld(60, 60, {}, function()
+				Vars.net = {
+					client = function(): boolean
+						return true
+					end,
+				}
+				local physics = PhysicsProcess.new()
+				for i = 0, 24 do
+					local w = walker(6 + i % 5 * 4, 10 + i * 12, 100 + i % 3 * 6, 0)
+					w.type = { physics = true, allowLegStep = i % 4 == 3, legPhysicsLayer = true }
+					w.elevation = if i % 4 == 2 then 1 else 0
+					local layer = UnitComp.collisionLayer
+					function w.isGrounded(self: any): boolean
+						return self.elevation < 0.001
+					end
+					w.collisionLayer = if plain
+						then layer
+						else function(self: any): number
+							return layer(self)
+						end
+					walkers[i + 1] = w
+					physics:add(w)
+				end
+				local own = walkers[1]
+				function own.isLocal(): boolean
+					return true
+				end
+				for frame = 1, 400 do
+					own.x = Num.f32(own.x + 0.7)
+					own.y = Num.f32(own.y + (100 - own.y) * 0.02)
+					own.elevation = if frame > 200 and frame < 260 then 1 else 0
+					for i = 2, 25 do
+						walkers[i].y = Num.f32(walkers[i].y + (if frame // 50 % 2 == 0 then -0.4 else 0.4))
+					end
+					physics:begin()
+					table.insert(out, own.x)
+					table.insert(out, own.y)
+				end
+				for i = 1, 25 do
+					refs[i] = (physics.refs :: any):get(i - 1)
+				end
+			end)
+			return out, walkers, refs
+		end
+		local want = run(false)
+		local got, walkers, refs = run(true)
+		assert.equal(got, want)
+		local pushed, there, left = 0, 0, 0
+		for frame = 2, 400 do
+			pushed += if math.abs(want[frame * 2 - 1] - want[frame * 2 - 3] - 0.7) > 0.01 then 1 else 0
+		end
+		for i, w in walkers do
+			local body = refs[i].body
+			if i > 1 and w.elevation == 0 and not w.type.allowLegStep then
+				there += if body.x == w.x and body.y == w.y then 1 else 0
+			elseif i > 1 then
+				left += if body.y ~= w.y then 1 else 0
+			end
+		end
+		assert.truthy(pushed > 30, `pushed in {pushed}`)
+		assert.equal({ there, left }, { 12, 12 })
 	end,
 
 	["one that nobody pushes has a float for a place after a step, as when Java's move adds 0 to it"] = function()

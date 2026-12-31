@@ -7,6 +7,7 @@ local ArmorPlateAbility: any = require("../../src/core/entities/abilities/ArmorP
 local Blocks: any = require("../../src/core/content/Blocks")
 local Core: any = require("../../src/core/arc/Core")
 local CrowdUnits = require("../../src/view/CrowdUnits")
+local LateTree: any = require("../../src/core/entities/LateTree")
 local EntityGroup: any = require("../../src/core/entities/EntityGroup")
 local EntityIO: any = require("../../src/core/entities/EntityIO")
 local Env: any = require("../../src/core/world/meta/Env")
@@ -174,6 +175,8 @@ type Play = {
 	sheeted: boolean?,
 	-- From which frame on the server says nothing more.
 	silent: number?,
+	-- Whether all units are in view.
+	wide: boolean?,
 	-- What else happens before a frame's update.
 	before: ((frame: number, units: { any }) -> ())?,
 }
@@ -197,6 +200,9 @@ local function played(run: (frame: number) -> (), how: Play): Played
 	local frames = how.frames or FRAMES
 	local ok, why = pcall(function()
 		busyworld.look(how.x or 360, 260, 1)
+		if how.wide then
+			Core.camera:resize(4000, 4000)
+		end
 		if how.dry then
 			local tiles = Vars.world.tiles
 			for i = 0, tiles.width * tiles.height - 1 do
@@ -231,14 +237,14 @@ local function played(run: (frame: number) -> (), how: Play): Played
 			return true
 		end
 		local at = 0
-		function UnitSteps.step(unit: any, kind: any, there: boolean?)
+		function UnitSteps.step(unit: any, kind: any, there: boolean?, silent: boolean?)
 			out.short[unit.type.name] = (out.short[unit.type.name] or 0) + 1
 			out.steps[number[unit]][at] = true
 			if how.whole then
 				unit:update()
 				return
 			end
-			step(unit, kind, there)
+			step(unit, kind, there, silent)
 		end
 		function Weapon.release(self: any, unit: any, mount: any)
 			if number[unit] ~= nil then
@@ -366,13 +372,13 @@ local function plain(run: (frame: number) -> ()): (frame: number) -> ()
 	end
 end
 
--- With so many units in view being a crowd: with 1, all go as roughly as any do.
-local function rough(run: (frame: number) -> (), from: number?): (frame: number) -> ()
+-- With so many units in view being a crowd: with 1, all go as roughly as any do. gap: CrowdUnits.GAP. A client that another spec started may have left its own.
+local function rough(run: (frame: number) -> (), from: number?, gap: number?): (frame: number) -> ()
 	return function(frame: number)
-		local before = CrowdUnits.FROM
-		CrowdUnits.FROM = from or 1
+		local before, gapBefore = CrowdUnits.FROM, CrowdUnits.GAP
+		CrowdUnits.FROM, CrowdUnits.GAP = from or 1, gap or 0
 		local ok, why = pcall(run, frame)
-		CrowdUnits.FROM = before
+		CrowdUnits.FROM, CrowdUnits.GAP = before, gapBefore
 		if not ok then
 			error(why, 0)
 		end
@@ -984,6 +990,7 @@ local tests = {
 			quiet = true,
 			dry = true,
 			sheeted = true,
+			wide = true,
 			before = function(frame, units)
 				for _, unit in units do
 					if frame >= 61 and frame <= 201 then
@@ -999,8 +1006,15 @@ local tests = {
 			FarUnits.update(frame % 2 == 1)
 		end
 		local want, got = play(plain(run), how), play(rough(run), how)
+		-- With a gap one whose weapon is ready and still turns, or lets its pair go first, isn't left until the crowd's next period.
+		local gapped = play(rough(run, 1, 20), how)
 		for i, name in got.names do
 			if table.find(CROWD, name) then
+				assert.truthy(
+					gapped.fired[i] >= want.fired[i] * 0.45,
+					`{name} fired {gapped.fired[i]} for {want.fired[i]}`
+				)
+				assert.truthy(gapped.shots[i][2] <= 80, `{name} was left until {gapped.shots[i][2]}`)
 				assert.truthy(want.fired[i] >= 3, `{name} fired {want.fired[i]}`)
 				assert.truthy(
 					got.fired[i] >= want.fired[i] * 0.7 and got.fired[i] <= want.fired[i],
@@ -1014,6 +1028,83 @@ local tests = {
 				)
 				-- And it stops.
 				assert.truthy(got.steps[i][201], name)
+			end
+		end
+	end,
+
+	["with a GAP the shooting ones of a large crowd have few steps, fliers too, but for those that the player's unit aims at, or that aim at it"] = function()
+		local kinds = { "dagger", "fortress", "flare", "zenith" }
+		-- What a player's unit is to CrowdUnits. By the case, how it stands to the units.
+		local own = { x = -2000, y = -2000, aimX = -2000, aimY = -2000 }
+		local function go(gap: number, seen: ((unit: any) -> ())?): Played
+			local watch = CrowdUnits.watch
+			function CrowdUnits.watch(_: any, ...: number)
+				watch(own, ...)
+			end
+			own.x, own.y, own.aimX, own.aimY = -2000, -2000, -2000, -2000
+			local got
+			local ok, why = pcall(function()
+				got = play(
+					rough(function(frame: number)
+						FarUnits.update(frame % 2 == 1)
+					end, 1, gap),
+					{
+						frames = 300,
+						wide = true,
+						peace = true,
+						quiet = true,
+						dry = true,
+						sheeted = true,
+						before = function(_, units)
+							for _, unit in units do
+								local way = math.rad(unit.rotation)
+								unit:aim(unit.x + math.cos(way) * 40, unit.y + math.sin(way) * 40)
+								unit:controlWeapons(true, true)
+								if seen ~= nil and unit.type.name == "dagger" then
+									seen(unit)
+								end
+							end
+						end,
+					}
+				)
+			end)
+			CrowdUnits.watch = watch
+			if not ok then
+				error(why, 0)
+			end
+			return got
+		end
+		local function steps(got: Played, i: number): number
+			local count = 0
+			for _ in got.steps[i] do
+				count += 1
+			end
+			return count
+		end
+		local ever, few = go(0), go(20)
+		local aimed = go(20, function(unit)
+			own.aimX, own.aimY = unit.x, unit.y
+		end)
+		local aims = go(20, function(unit)
+			own.x, own.y = unit.aimX, unit.aimY
+		end)
+		for i, name in few.names do
+			if table.find(kinds, name) == nil then
+				continue
+			end
+			local every, some = steps(ever, i), steps(few, i)
+			assert.truthy(some <= every * 0.4, `{name} had {some} steps, and {every} without a gap`)
+			-- It shoots all the while, only less often.
+			assert.truthy(few.fired[i] >= ever.fired[i] * 0.45, `{name} fired {few.fired[i]} for {ever.fired[i]}`)
+			if name == "dagger" then
+				-- Those that the player looks at or is shot by.
+				for what, got in { ["that is aimed at"] = aimed, ["that aims"] = aims } do
+					assert.truthy(steps(got, i) >= every * 0.85, `one {what} had {steps(got, i)} steps of {every}`)
+					assert.truthy(
+						got.fired[i] >= ever.fired[i] * 0.9,
+						`one {what} fired {got.fired[i]} for {ever.fired[i]}`
+					)
+				end
 			end
 		end
 	end,
@@ -1196,9 +1287,14 @@ local tests = {
 
 	["a far one that strolls and has any ability may come into view"] = function()
 		-- Those that come have a step at once, or in the frame after if they are only carried on in the first.
-		for _, comes in { 41, 42 } do
+		-- As much later as it takes for each to have had its last step far away in any kind of frame.
+		for case = 0, 7 do
+			local comes = 41 + case % 2
 			local able = 0
 			local got = play(function(frame: number)
+				if frame == 1 then
+					Time.delta += case * 3
+				end
 				FarUnits.update(frame % 2 == 1)
 			end, {
 				frames = 60,
@@ -1325,4 +1421,4 @@ local tests = {
 	end,
 }
 
-return keep({ Core, Vars, UnitSteps, EntityIO }, tests)
+return keep({ Core, Vars, UnitSteps, EntityIO, LateTree }, tests)

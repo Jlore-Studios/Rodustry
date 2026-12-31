@@ -30,7 +30,7 @@ local PIECE = 150000
 local Frame: any = {}
 Frame.__index = Frame
 local function frame(x: number, y: number, z: number, m: { number }): any
-	return setmetatable({ X = x, Y = y, Z = z, m = m }, Frame)
+	return setmetatable({ X = x, Y = y, Z = z, m = m, UpVector = { X = m[2], Y = m[5], Z = m[8] } }, Frame)
 end
 local STRAIGHT = { 1, 0, 0, 0, 1, 0, 0, 0, 1 }
 -- By rows, as CFrame.new takes them.
@@ -49,6 +49,10 @@ function Frame.__mul(a: any, b: any): any
 		a.Z + m[7] * b.X + m[8] * b.Y + m[9] * b.Z,
 		out
 	)
+end
+-- And a Vector3 further on.
+function Frame.__add(a: any, b: any): any
+	return frame(a.X + b.X, a.Y + b.Y, a.Z + b.Z, a.m)
 end
 function Frame.Inverse(a: any): any
 	local m = a.m
@@ -365,6 +369,10 @@ local function scene()
 			continue
 		end
 		local m = where.m
+		if of.class == "Part" and m[5] < -0.5 then
+			-- It lies there with its picture down.
+			continue
+		end
 		local row: Shown = {
 			id = of.order,
 			class = of.class,
