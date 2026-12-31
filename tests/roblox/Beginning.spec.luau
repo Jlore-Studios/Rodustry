@@ -21,7 +21,11 @@ local owning = require("./owning")
 local PropertiesUtils = require("../../src/core/arc/util/io/PropertiesUtils") :: any
 local screens = require("./screens")
 local Scl = require("../../src/core/arc/scene/ui/layout/Scl") :: any
+local Signs = require("../../src/view/Signs") :: any
 local StringReader = require("../../src/core/java/StringReader") :: any
+local Styles = require("../../src/core/ui/Styles") :: any
+local Table = require("../../src/core/arc/scene/ui/layout/Table") :: any
+local Touchable = require("../../src/core/arc/scene/event/Touchable")
 local UI = require("../../src/core/core/UI") :: any
 local Vars = require("../../src/core/Vars") :: any
 local WorldLabelComp = require("../../src/core/entities/comp/WorldLabelComp") :: any
@@ -291,6 +295,54 @@ local function both(shown: clients.Shown)
 	assert.equal(over(texts[1].box, texts[2].box), false)
 end
 
+-- What is under the pointer has a box in the corner for as long as that, often two frames. A text gives way to it, and is broken into lines once for
+-- each place that it finds, not at each box that comes and goes.
+local function passing(shown: clients.Shown)
+	shown.frame(60)
+	local text = string.rep("one of its many words ", 10)
+	Vars.state.rules.objectives:eachRunning(function(objective: any)
+		objective.markers = { MapObjectives.TextMarker.new(text, Core.camera.position.x, Core.camera.position.y) }
+	end)
+	local hud = Vars.ui.hudGroup
+	local breaks, wrap = 0, Signs.wrap
+	Signs.wrap = function(...: any): string
+		breaks += 1
+		return wrap(...)
+	end
+	local ok, err = pcall(function()
+		local box = Table.new(Styles.black5)
+		box.touchableField = Touchable.disabled
+		-- The interface is looked at every ten frames.
+		local function with(width: number, height: number): (Drawn, number)
+			box:setBounds((hud:getWidth() - width) / 2, (hud:getHeight() - height) / 2, width, height)
+			hud:addChild(box)
+			breaks = 0
+			shown.frame(40)
+			local there = drawnNext(shown)[1]
+			assert.equal(over(there.box, screens.boxOf(box)), false)
+			box:remove()
+			shown.frame(40)
+			return there, breaks
+		end
+		shown.frame(40)
+		local before = drawnNext(shown)[1]
+		for i = 1, 3 do
+			local there, times = with(60, 40)
+			assert.equal({ there.text, times } :: { any }, { before.text, 0 }, `a small one, {i}`)
+		end
+		-- One that leaves room for shorter lines alone.
+		local tall, times = with(hud:getWidth() * 0.3, hud:getHeight())
+		assert.truthy(tall.text ~= before.text and times > 0, "the lines are as long")
+		local again, more = with(hud:getWidth() * 0.3, hud:getHeight())
+		assert.equal({ again.text, more } :: { any }, { tall.text, 0 })
+		assert.equal(drawnNext(shown)[1].text, before.text)
+	end)
+	Signs.wrap = wrap
+	if not ok then
+		error(err, 0)
+	end
+end
+
 -- Frozen Forest's texts are 15 tiles beside the core and 12 below it, which isn't on every screen, and Ground Zero's turrets are 126 tiles
 -- up. The nearest marker's text stays on the screen, in the usual letters and over the dark, for as long as none is there itself.
 local function away(shown: clients.Shown)
@@ -361,6 +413,7 @@ return keep({ Core, Vars, FileSystem, OwnedCampaign, WorldLabelComp, MapObjectiv
 	["the text of a marker that isn't on the screen is, in a small window"] = owner(WINDOW, away),
 	["the text of a marker that isn't on the screen is, on a phone"] = owner(SMALL, away),
 	["the texts of two markers don't lie on each other"] = owner(SMALL, both),
+	["a text goes beside a box that comes and goes, and isn't broken anew for it"] = owner(WIDE, passing),
 	["the map of the planets asks an owner on a server for no planet"] = owner(WINDOW, lost),
 	["what the first sectors' markers say can be read in a small window"] = owner(WINDOW, readable),
 	["what the first sectors' markers say can be read on a phone"] = owner(SMALL, readable),

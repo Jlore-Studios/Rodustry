@@ -118,6 +118,9 @@ over a base of 2,000 buildings. What the long frames were, and what was done:
   dialog has gone (`Behind.leaves`). A press draws it at once, and so does a camera that sees something else.
 - **All that lies behind the dialog acted and was drawn in that first frame.** It comes back three panes a frame, from the front (`Panes.BACK`). A press has all of
   it at once. These two hold for every dialog that covers what is behind it.
+- **A sector's text was broken into lines anew for each box that came or went** (`src/view/Signs`), 3,500 calls each time: what the pointer passes over has one for two
+  frames. Whether a frame saw it went by chance, and so did the longest frame of any dialog here. What was tried once is kept now (`broken`): a box only says which of
+  those it is. "The pointer over chat" had 6,351 calls in its longest frame on main, 9,134 with the change above and has 6,096 now; "schematics closes" 10,608 and 6,947.
 - Not done: the frame of the call that opens it, which builds the dialog.
 
 ## How it looks
