@@ -6,13 +6,15 @@
 --
 --   rows:of(build, layer)                      what Conveyor.rows answers: the first and the last of its items that were drawn as one, or 0, 0
 --   rows:next(pixels, left, bottom, right, top)    begins a picture, in which a unit has so many of the screen's pixels and this box is seen
+--   rows:asks()                                whether it has to be asked in this picture at all
 --
 -- Only from far above, where nobody can tell: an item may be OFF from where a row has it, half that at most by its middle, and a row's image has 16
 -- pixels to an item. Nearer, each is drawn as ever.
 --
 -- Nothing is late: a row that has no image yet, or one that Roblox may still have to load, is drawn item by item. And not all come at once: belts that
 -- were in view as the camera went far up become rows over SPREAD pictures, and are items again over BACK. One that comes into view is a row at once,
--- which is fewer parts to find for a zoom out.
+-- which is fewer parts to find for a zoom out. For that the images are there before: near, each picture in LOOK looks at which rows there would be, and
+-- that is all it costs.
 local Draw = require("../core/arc/graphics/g2d/Draw") :: any
 local Threads = require("../core/arc/util/Threads") :: any
 local Vars = require("../core/Vars") :: any
@@ -355,13 +357,14 @@ function Rows.next(self: Rows, pixels: number, left: number, bottom: number, rig
 	end
 end
 
+function Rows.asks(self: Rows): boolean
+	return self.far or self.turn - self.since < BACK or Rows.on and self.turn % LOOK == 0
+end
+
 function Rows.of(self: Rows, build: any, layer: number): (number, number)
 	local turn = self.turn
 	local passed = turn - self.since
 	local far = self.far
-	if not far and passed >= BACK and turn % LOOK ~= 0 then
-		return 0, 0
-	end
 	local xs, ys, len = build.xs, build.ys, build.len
 	-- A belt has three at most, so one row.
 	local first, last = 0, 0

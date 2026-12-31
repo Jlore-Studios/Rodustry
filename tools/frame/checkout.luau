@@ -9,6 +9,10 @@ return function(folder: string, args: { string }): { [string]: any }
 	local files = table.clone(fs)
 	for _, does in { "readFile", "isFile", "isDir", "readDir", "metadata" } do
 		files[does] = function(path: string): any
+			-- Windows takes a drive's letter in the middle of a path for a fault.
+			if string.find(path, "^%a:") ~= nil then
+				return fs[does](path)
+			end
 			return fs[does](if fs.isFile(folder .. path) or fs.isDir(folder .. path) then folder .. path else path)
 		end
 	end

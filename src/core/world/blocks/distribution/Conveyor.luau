@@ -1,7 +1,7 @@
 --!strict
 --!native
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/distribution/Conveyor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: updateTile written out, for speed; conveyors rest (BeltRest.luau).
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: updateTile written out, for speed; conveyors rest (BeltRest.luau); a host may draw several items as one (rows).
 
 -- The belt everything rides: items move along it to the block it faces, at most
 -- capacity of them held itemSpace apart.

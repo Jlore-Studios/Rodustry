@@ -497,7 +497,8 @@ local function draw(self: Stage, renderer: any)
 	self.list.bursts = if self.view ~= nil then self.view.bursts else nil
 	self.list.spills = if self.view ~= nil then self.view.spills else nil
 	FogRenderer.stands = self.fogs
-	BasicBulletType.joined, Conveyor.rows = self.bolts, self.rows
+	BasicBulletType.joined = self.bolts
+	Conveyor.rows = if self.view ~= nil and self.view.rows:asks() then self.rows else nil
 	self.list.lasers = self.list.lasers or Lasers.new()
 	self.list.filed = Stage.FILES
 	-- What changes as it is drawn changes by what went by since it was.

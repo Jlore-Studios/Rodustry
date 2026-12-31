@@ -197,9 +197,22 @@ goes to the nearest place in its cell that the camera doesn't see, with its pict
 
 What still goes away are rectangles, wedges and what has a gui: they are seen from below too.
 
+**`lane/fast-bases-08-items`** (`src/view/Rows.luau`, by `Conveyor.rows`): from far above, at less than 2.2 pixels to a unit, two or three items that lie an item's space apart on a belt are one sprite, of an image with those items in a row as upstream
+draws them. Nearer, each is drawn as ever. Nothing is late: an image is made beside the frames, before a player zooms out, and until it is there the items are drawn one by one. Belts that were in view become rows over a second, and what comes into view is a row at once.
+The parts that this frees take the look of the others (`lent` in `SpriteFrame`), so none is made for it. `KINDS=1` has `tools/bases/cells.txt` say what each image has in view:
+
+| factory, 1920x1080, as far out as it goes | before | now |
+|---|---|---|
+| parts in view | 4,554 | 3,579 |
+| parts moved a picture | 2,748 | 2,333 |
+| sprites on the screen (`tools/states`, `a base of 3,000 from afar`) | 1,821 | 1,268 |
+| a frame of our script, four runs in turns, in yardsticks | 12.4 to 12.6 | 11.1 to 12.5 |
+
+The script's time is within its spread, so all that is said of it is that it isn't more.
+
 What is left on the screen, the largest first:
 
-1. Items on belts: some 2,500 of the 4,550 parts in a factory's view. Two in three of them move in a picture, a little way each.
+1. Items on belts, some 850 that lie by themselves in a factory's view, and some 600 rows of them.
 2. Power lines: 3 sprites each, two of them the ends, which hardly show from far above.
 3. Buildings that are drawn anew in each frame though they look the same: the bases of drills, crafters and turrets, bridges' ends. About 480 on layer 30 in sector 27
    and 280 in the factory, and 350 of turrets at rest. An image of those needs the renderer to know that they are still.
