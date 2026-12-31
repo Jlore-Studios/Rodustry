@@ -17,9 +17,10 @@ local Vars: any = require("../../src/core/Vars")
 local assert = require("../assert")
 local keep = require("../keep")
 
--- What is drawn of a kind, and how far apart it may be: what grows by itself is worked out in one step in place of many.
+-- What is drawn of a kind, and how far apart it may be: what grows by itself is worked out in one step in place of many. Not the charge of a
+-- mender and an overdrive projector: it isn't drawn, and starts again at 0 whatever it was above its reload.
 local SHOWN: { [string]: { [string]: number } } = {
-	["silicon-smelter"] = { progress = 0.08, warmup = 0.02, totalProgress = 2.5 },
+	["silicon-smelter"] = { progress = 0.03, warmup = 0.02, totalProgress = 1.5 },
 	["mechanical-drill"] = { warmup = 0.02, timeDrilled = 1.5 },
 	["combustion-generator"] = { productionEfficiency = 0, totalTime = 1.5 },
 	mender = { heat = 0.02, phaseHeat = 0.02 },
@@ -65,7 +66,7 @@ local function based(play: (view: any) -> ())
 	place("hail", 57, 30)
 	-- so that none of the three is ever full
 	place("liquid-void", 54, 20)
-	place("item-void", 28, 20)
+	place("item-void", 29, 20)
 	place("item-void", 34, 22)
 	place("item-source", 20, 50)
 	for x = 21, 60 do
@@ -197,6 +198,13 @@ local function comes(speed: number, all: boolean): { [string]: Shown }
 		end
 		view:set(400, 200)
 		local waited: { [any]: number } = {}
+		local smelter, drill, extractor
+		for build in updated do
+			local name = build.block.name
+			smelter = if name == "silicon-smelter" then build else smelter
+			drill = if name == "mechanical-drill" then build else drill
+			extractor = if name == "water-extractor" then build else extractor
+		end
 		for tick = 1, 1200 do
 			now = tick
 			if tick == AWAY then
@@ -234,6 +242,10 @@ local function comes(speed: number, all: boolean): { [string]: Shown }
 				}
 			end
 		end
+		-- else two that stand still are compared
+		assert.truthy(smelter:shouldConsume(), "the smelter is full")
+		assert.truthy(drill:shouldConsume(), "the drill is full")
+		assert.truthy(extractor:shouldConsume(), "the extractor is full")
 	end)
 	return out
 end
@@ -258,10 +270,11 @@ return keep({ Core, Vars, Time, Idle, Horizon }, {
 					-- a jump shows it as it is between two of its turns
 					if shown.liquid ~= nil and speed > 0 then
 						compared += 1
-						assert.near(seen.liquid :: number, shown.liquid :: number, 0.06, which)
+						assert.near(seen.liquid :: number, shown.liquid :: number, 0.03, which)
 					end
 				end
-				assert.truthy(compared > 18, `{compared} compared`)
+				-- all of SHOWN, and the levels of LIQUIDS
+				assert.equal(compared, if speed > 0 then 25 else 21, `at {speed} a tick`)
 				assert.truthy(resting or speed > 0 or waited > 10, `none waited for more than {waited} ticks`)
 			end
 		end
