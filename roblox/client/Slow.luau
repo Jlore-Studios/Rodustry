@@ -33,6 +33,8 @@ local Slow = {}
 Slow.STEPS = { 9, 13 }
 -- And in a crowd at most. 0: as ever. It can change while the game runs. A late client's frames are so far apart that 6 would be every other one.
 Slow.CROWD, Slow.ACTIVE = 9, 6
+-- For how many ticks the world waits whatever the client has time for: a world that is only looked at (Backdrop). 0: as said above.
+Slow.least = 0
 -- By how many degrees the player's unit has turned since the last picture if it is turning.
 local TURNS = 3
 -- Every other of the game's frames draws the world at least so often, in ticks: a shorter wait is none.
@@ -171,7 +173,9 @@ function Slow.waits(): number
 	if Slow.handles() then
 		return 0
 	end
-	local waits, much = if step == 0 then 0 else Slow.STEPS[step], if Vars.net:client() then CrowdUnits.much() else nil
+	local waits, much =
+		math.max(if step == 0 then 0 else Slow.STEPS[step], Slow.least),
+		if Vars.net:client() then CrowdUnits.much() else nil
 	local load = Load.level
 	if much == nil or load == 0 or Slow.CROWD <= waits then
 		return waits

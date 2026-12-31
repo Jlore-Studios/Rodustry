@@ -26,6 +26,7 @@
 --     (drawFloor and reload with arguments) is there at once, as upstream's.
 --   - jumps is a host's to set too: where the camera was put to a place whose middle isn't there yet, cacheAhead has all of those in
 --     view in one frame.
+--   - stays is one more: the camera only ever goes to another place at once, so nothing outside of its view is made ahead.
 local Batch = require("../arc/graphics/g2d/Batch")
 local Blending = require("../arc/graphics/Blending")
 local CacheLayer = require("./CacheLayer")
@@ -71,6 +72,7 @@ FloorRenderer.__index = FloorRenderer
 -- if true, chunks are rendered on-demand; this causes small lag spikes and is generally not needed for most maps
 FloorRenderer.dynamic = false
 FloorRenderer.jumps = false
+FloorRenderer.stays = false
 
 FloorRenderer.growSprites = true
 
@@ -456,11 +458,11 @@ end
 
 -- Not upstream's: with dynamic, has the chunk that is needed next and isn't there yet. The nearest to the camera's middle comes
 -- first. One in view is there after the call, and one of those around it after some calls, so once a frame. onlySeen: only those in view, as
--- something that is seen waits for the frame's time.
-function FloorRenderer.cacheAhead(self: FloorRenderer, onlySeen: boolean?)
+-- something that is seen waits for the frame's time. Returns whether it made one of those.
+function FloorRenderer.cacheAhead(self: FloorRenderer, onlySeen: boolean?): boolean
 	local cache = self.cache
 	if not FloorRenderer.dynamic or cache == nil or Lod.disable then
-		return
+		return false
 	end
 	local minx, miny, maxx, maxy = seen(self)
 	local position = Core.camera.position
@@ -481,7 +483,7 @@ function FloorRenderer.cacheAhead(self: FloorRenderer, onlySeen: boolean?)
 	end
 	if cx < 0 then
 		self.ahead = nil
-		return
+		return false
 	elseif nearest < 1e6 then
 		self.dirty[cx + 1][cy + 1] = false
 		cacheChunk(self, cx, cy, false, pause)
@@ -499,9 +501,9 @@ function FloorRenderer.cacheAhead(self: FloorRenderer, onlySeen: boolean?)
 				end
 			end
 		end
-		return
-	elseif onlySeen then
-		return
+		return true
+	elseif onlySeen or FloorRenderer.stays then
+		return false
 	end
 
 	-- One that was begun is finished, if nobody made it meanwhile and it is still near.
@@ -548,6 +550,7 @@ function FloorRenderer.cacheAhead(self: FloorRenderer, onlySeen: boolean?)
 	elseif coroutine.status(begun.draws) == "dead" then
 		self.ahead = nil
 	end
+	return false
 end
 
 function FloorRenderer.drawFloor(self: FloorRenderer, processChanges: boolean?, cacheIgnoreWalls: boolean?)
