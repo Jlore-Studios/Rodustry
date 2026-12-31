@@ -10,6 +10,8 @@
 --   - Of the shaders for single sprites, only the ones for units and blocks being made show, as an average of what they
 --     do (shaded). They need the white images too.
 --   - The nine quads of a nine patch are one sprite where the backend has those (sliced).
+--   - The letters of a text are one sprite where the backend has those and sets them as wide as the game does (written). So
+--     a letter in it can be a pixel or so from its place.
 --   - Additive blending draws as normal blending.
 --   - A quad's four colors become their average, but quads that make a disc, one color in the middle and another at the
 --     edge (Fill.light), are one (discs), and on the screen a rectangle's color runs from one side to the other where

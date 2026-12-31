@@ -85,8 +85,41 @@ A dragged frame, 1366x768 (`ONLY="tree 1,tree 0.7,tree 0.45"`), told and laid ou
 **The frame stays in the dialog's gui.** One of its own would need three, since the buttons lie over the tree and the black behind it, and would save the
 dialog's own 31 objects.
 
+## 4. A text is one object
+
+Each letter was a `TextLabel`, and its shadow another. Letters in a row, of one font, color and height, are now one label with the whole text
+(`SpriteFrame`'s `written`), if the backend can show it (`Backend.setText`: the screen's does, the world's doesn't) and if Roblox sets the text as wide as
+the game does. `Faces`' `wide` asks Roblox that once for each text. Where the two differ by more than 2 pixels the text is halved at a space, and again, so
+no text begins or ends more than a pixel from where the game has it. Single letters stay: in a font with a border, turned ones, marks, scripts whose letters
+join, and icons.
+
+A text that changes keeps its label, so a clock makes no more of them. What only moves isn't told its size, its shadow or its part of an image again
+(`ScreenBackend`'s `fitted`): 195 icons a frame were, while the database was scrolled.
+
+Counts of `tools/states`, before and after. Interface: objects that show. Told: moved, resized, recolored and re-imaged together, a frame.
+
+| | interface | told | laid out | calls |
+|---|---|---|---|---|
+| Research stands | 226, 169 | | | 3,225, 3,225 |
+| Research dragged | 231, 174 | 6.8, 5.7 | 122, 66 | 6,855, 6,829 |
+| Settings stand | 237, 149 | | | 2,601, 2,603 |
+| Schematics stand | 202, 137 | | 5.0, 1.4 | 3,168, 3,168 |
+| Database stands | 334, 244 | | | 3,541, 3,543 |
+| Database scrolled | 336, 245 | 505, 162 | 353, 177 | 13,314, 12,959 |
+| Custom rules scrolled | 608, 196 | 2,137, 144 | 1,118, 210 | 14,315, 11,202 |
+| A block's page scrolled | 433, 187 | 1,008, 87 | 874, 216 | 7,313, 5,593 |
+
+In these tools every letter is half as wide as it is high, which suits long texts. With the widths and the kerning of the real font in their place, the
+`dialogs` scene has at most six objects more (the custom rules: 185 for 179).
+
+**The database** seemed to have got slower in Studio over the parts before this one (14.7 to 16.6 ms, then 17.1; scrolled 14.9 to 15.8, then 19.1). By
+`tools/states/kept.json` it didn't: from its first version on, its calls and what is told are the same, standing and scrolled, and the objects laid out fell from 526 to
+353. What came before that file wasn't counted.
+
+`SpriteFrame.LINES = false` draws each letter again, for a comparison.
+
 ## Left
 
-- A list that is scrolled tells each of its sprites its place, 870 to 2,400 a frame.
+- A list that is scrolled tells each of its sprites its place, 60 to 110 a frame. One frame that moves, as the research has, would do.
 - The first opening: what isn't at the top could come some frames later.
-- Texts are half of all objects: each letter is one, and its shadow another.
+- A text's shadow is still an object of its own.

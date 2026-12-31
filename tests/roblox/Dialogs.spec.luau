@@ -500,11 +500,11 @@ return keep({ Core, FarUnits, FileSystem, Renderer, Time, UI, Vars }, {
 			local over = 0
 			for _, object in moves.Parent:GetChildren() do
 				if object.ClassName == "TextLabel" and object.Visible then
-					over += 1
+					over += utf8.len(object.Text) or 0
 					assert.truthy(object.ZIndex > moves.ZIndex)
 				end
 			end
-			assert.truthy(over > 10, "the buttons' texts")
+			assert.truthy(over > 10, "the letters of the buttons' texts")
 			dialog:hide()
 			shown.frame(30)
 			-- Its layer may be another dialog's now.

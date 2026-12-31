@@ -119,6 +119,124 @@ local function faces(world: any): any
 	return world.load("roblox/client/Faces")
 end
 
+-- What a pane's text and an image beside it are on the screen, with letters that are one sprite where they can be (SpriteFrame.LINES) or without.
+local function inPane(lines: boolean, want: { string })
+	scenes.hosted(function()
+		local _, made = setup()
+		local world, screen = made.world, scenes.screen
+		world.load("roblox/client/render/SpriteFrame").LINES = lines
+		screen.width, screen.height = 200, 100
+		Core.atlas = TextureAtlas.blankAtlas()
+		local face = faces(world).text(roblox.Enum.Font.RobotoMono)
+		local letters = HostFonts.new("fonts/font.woff", face, {
+			size = 10,
+			characters = "\0",
+			borderWidth = 0,
+			shadowOffsetY = 0,
+			spaceX = 0,
+			fallback = {},
+		})
+		Core.scene = Scene.new()
+		local label = Label.new("ab c", Label.LabelStyle.new(letters, Color.white:cpy()))
+		local pane = ScrollPane.new(label, ScrollPane.ScrollPaneStyle.new())
+		pane:setBounds(20, 10, 10, 40)
+		Core.scene:add(pane)
+		local mark = Actor.new()
+		function mark.draw(_self: any)
+			local duo = TextureRegion.new(Texture.new("duo", 32, 64))
+			Draw.color(1, 0, 0)
+			Draw.rect(duo, 150, 50, 32, 64)
+		end
+		Core.scene:add(mark)
+
+		local shown = world.load("roblox/client/Screen").new(made.assets, made.parent)
+		local before = Core.batch
+		shown:frame(function()
+			Core.scene:act(0)
+			Core.scene:draw()
+		end)
+		assert.equal(Core.batch, before)
+
+		local gui = shown.backend.gui
+		local seen = {}
+		for _, object in gui:GetChildren() do
+			local what = if object.ClassName == "Frame"
+				then `cut {object:GetChildren()[1].Text}`
+				elseif object.ClassName == "TextLabel" then object.Text
+				else object.Image
+			table.insert(seen, `{what} {box(object)}`)
+		end
+		table.sort(seen)
+		assert.equal(table.concat(seen, "\n"), table.concat(want, "\n"))
+
+		-- What a frame can't draw is an error, and the batch is put back.
+		assert.errors(function()
+			shown:frame(function()
+				error("no")
+			end)
+		end, "no")
+		assert.equal(Core.batch, before)
+	end)
+end
+
+-- Has a label say one text after another, and gives its sprites from the left, "text left width". The letters of a font of 10 pixels are 6 wide here, and V
+-- is closer to an A before it. objects: how many labels there are.
+local function written(options: any, run: (say: (text: string) -> { string }, objects: () -> number) -> ())
+	scenes.hosted(function()
+		local _, made = setup()
+		local world, screen = made.world, scenes.screen
+		local plainly = textService()
+		world.services.TextService = {
+			GetTextSize = function(self: any, text: string, size: number, of: any, frame: any): any
+				local all = plainly.GetTextSize(self, text, size, of, frame)
+				local _, pairs_ = string.gsub(text, "AV", "")
+				return roblox.Vector2.new(all.X - pairs_ * size * 0.45, all.Y)
+			end,
+		}
+		world.load("roblox/client/render/SpriteFrame").LINES = options.off ~= true
+		screen.width, screen.height = 200, 100
+		Core.atlas = TextureAtlas.blankAtlas()
+		local letters = HostFonts.new("fonts/font.woff", faces(world).text(roblox.Enum.Font.RobotoMono), {
+			size = 10,
+			characters = "\0",
+			borderWidth = options.borderWidth or 0,
+			borderColor = options.borderColor,
+			shadowOffsetY = 0,
+			spaceX = 0,
+			fallback = {},
+		})
+		Core.scene = Scene.new()
+		local label = Label.new("", Label.LabelStyle.new(letters, Color.white:cpy()))
+		Core.scene:add(label)
+		local shown = world.load("roblox/client/Screen").new(made.assets, made.parent)
+		local gui = shown.backend.gui
+		run(function(text: string): { string }
+			label:setText(text)
+			label:setBounds(0, 10, 200, 40)
+			shown:frame(function()
+				Core.scene:act(0)
+				Core.scene:draw()
+			end)
+			local seen = {}
+			for _, object in gui:GetChildren() do
+				if object.ClassName == "TextLabel" and object.Visible then
+					table.insert(seen, object)
+				end
+			end
+			table.sort(seen, function(a, b): boolean
+				return a.Position.X.Offset < b.Position.X.Offset
+			end)
+			local out = {}
+			for i, object in seen do
+				out[i] = `{object.Text} {object.Position.X.Offset} {object.Size.X.Offset}`
+			end
+			return out
+		end, function(): number
+			return #gui:GetChildren()
+		end)
+	end)
+end
+
 local tests = {
 	["the gui covers the window and sorts by level"] = function()
 		local _, _, gui = setup()
@@ -757,63 +875,91 @@ local tests = {
 	end,
 
 	["a scene's text shows in its place, cut where its pane is"] = function()
-		scenes.hosted(function()
-			local _, made = setup()
-			local world, screen = made.world, scenes.screen
-			screen.width, screen.height = 200, 100
-			Core.atlas = TextureAtlas.blankAtlas()
-			local face = faces(world).text(roblox.Enum.Font.RobotoMono)
-			local letters = HostFonts.new("fonts/font.woff", face, {
-				size = 10,
-				characters = "\0",
-				borderWidth = 0,
-				shadowOffsetY = 0,
-				spaceX = 0,
-				fallback = {},
-			})
-			Core.scene = Scene.new()
-			local label = Label.new("ab c", Label.LabelStyle.new(letters, Color.white:cpy()))
-			local pane = ScrollPane.new(label, ScrollPane.ScrollPaneStyle.new())
-			pane:setBounds(20, 10, 10, 40)
-			Core.scene:add(pane)
-			local mark = Actor.new()
-			function mark.draw(_self: any)
-				local duo = TextureRegion.new(Texture.new("duo", 32, 64))
-				Draw.color(1, 0, 0)
-				Draw.rect(duo, 150, 50, 32, 64)
-			end
-			Core.scene:add(mark)
+		-- A character is 6 wide and 13 high: a whole, four pixels of b, and c outside of the pane.
+		inPane(false, { "a 20 24 6 13", "cut b 26 24 4 13", "rbxassetid://7 134 18 32 64" })
+	end,
 
-			local shown = world.load("roblox/client/Screen").new(made.assets, made.parent)
-			local before = Core.batch
-			shown:frame(function()
-				Core.scene:act(0)
-				Core.scene:draw()
-			end)
-			assert.equal(Core.batch, before)
+	["a scene's text that is one sprite is cut where its pane is"] = function()
+		inPane(true, { "cut ab c 20 24 10 13", "rbxassetid://7 134 18 32 64" })
+	end,
 
-			local gui = shown.backend.gui
-			local seen = {}
-			for _, object in gui:GetChildren() do
-				local what = if object.ClassName == "Frame"
-					then `cut {object:GetChildren()[1].Text}`
-					elseif object.ClassName == "TextLabel" then object.Text
-					else object.Image
-				table.insert(seen, `{what} {box(object)}`)
-			end
-			table.sort(seen)
-			-- A character is 6 wide and 13 high: a whole, four pixels of b, and c outside of the pane.
-			local want = { "a 20 24 6 13", "cut b 26 24 4 13", "rbxassetid://7 134 18 32 64" }
-			assert.equal(table.concat(seen, "\n"), table.concat(want, "\n"))
-
-			-- What a frame can't draw is an error, and the batch is put back.
-			assert.errors(function()
-				shown:frame(function()
-					error("no")
-				end)
-			end, "no")
-			assert.equal(Core.batch, before)
+	["a text is one sprite where the host sets it as wide as the game does, and as few as it can be elsewhere"] = function()
+		written({}, function(say)
+			assert.equal(say("ab c"), { "ab c 0 24" })
+			-- No sprite is as wide as the spaces around a text, and a single letter is as it was.
+			assert.equal(say(" a b "), { "a b 6 18" })
+			assert.equal(say("a"), { "a 0 6" })
+			-- A and V stand closer together than each is wide, by more than anybody would overlook.
+			assert.equal(say("abAVcd"), { "abA 0 18", "Vcd 18 18" })
+			-- At a space, if there is one.
+			assert.equal(say("ab AV cdefg"), { "ab 0 12", "A 18 6", "V 24 6", "cdefg 36 30" })
+			-- A mark stands on the letter before it.
+			assert.equal(say("ae\u{301}bc"), { "ae 0 12", "\u{301} 12 6", "bc 18 12" })
 		end)
+		-- What has a border is wider than its letters are.
+		written({ borderWidth = 1, borderColor = Color.black }, function(say)
+			assert.equal(#say("abc"), 3)
+		end)
+		written({ off = true }, function(say)
+			assert.equal(say("ab c"), { "a 0 6", "b 6 6", "c 18 6" })
+		end)
+	end,
+
+	["a text that changes keeps its sprite, and a clock makes no more of them"] = function()
+		written({}, function(say, objects)
+			say("0:00")
+			for second = 1, 50 do
+				local text = string.format("0:%02d", second)
+				assert.equal(say(text), { `{text} 0 24` })
+			end
+			assert.truthy(objects() <= 3, `{objects()} objects`)
+			-- One that comes back, and two of the same at once.
+			assert.equal(say("0:07\n0:07"), { "0:07 0 24", "0:07 0 24" })
+			assert.equal(say("0:07"), { "0:07 0 24" })
+			assert.equal(say(""), {})
+		end)
+	end,
+
+	["a character that only moves is told nothing but its place"] = function()
+		local backend, _, gui = setup()
+		local shaded = font({ shadowOffsetY = 1, shadowColor = Color.black }, function(code: number): string?
+			return if code == 0xE800 then "icon-font/ok" else nil
+		end)
+		for i, code in { 65, 0xE800 } do
+			local sprite = backend:create(glyph(code, shaded))
+			backend:setSize(sprite, 10, 15)
+			put(backend, sprite, 14, 25, 3)
+			local outer = gui:GetChildren()[i]
+			local inner = outer:GetChildren()[1]
+			-- Whoever tells it again would take these away.
+			local mark, place = roblox.Vector2.new(7, 7), inner.Position
+			inner.Position = roblox.UDim2.fromOffset(9, 9)
+			if code == 65 then
+				inner.TextSize = 99
+			else
+				outer.ImageRectOffset, inner.ImageRectSize = mark, mark
+			end
+			local before = box(outer)
+			put(backend, sprite, 14, 45, 3)
+			assert.truthy(box(outer) ~= before)
+			assert.equal(inner.Position, roblox.UDim2.fromOffset(9, 9))
+			if code == 65 then
+				assert.equal(inner.TextSize, 99)
+			else
+				assert.equal({ outer.ImageRectOffset, inner.ImageRectSize }, { mark, mark })
+			end
+			-- Another size is news.
+			backend:setSize(sprite, 20, 30)
+			backend:setCut(sprite, 0, 0.1, 0, 0)
+			backend:setCut(sprite, 0, 0, 0, 0)
+			backend:finish()
+			assert.equal(inner.Position, roblox.UDim2.fromOffset(0, place.Y.Offset * 2))
+			if code == 65 then
+				assert.truthy(inner.TextSize < 99)
+			else
+				assert.truthy(outer.ImageRectOffset ~= mark and inner.ImageRectSize ~= mark)
+			end
+		end
 	end,
 
 	["a shape of several triangles has no gaps, and shows no more than itself"] = function()

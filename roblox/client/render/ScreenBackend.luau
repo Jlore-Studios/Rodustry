@@ -77,6 +77,12 @@ type ScreenSprite = {
 	-- Whether it is to be placed again when the frame ends, and whether the part of its image may be another.
 	moved: boolean,
 	redrawn: boolean,
+	-- Of a character: how high it was when it was fitted into its box last, how far its shadow was below it, and what was cut off an icon's part then.
+	-- What is only moved, as in a list that is scrolled, isn't told all of that again.
+	fitted: number,
+	down: number,
+	partBottom: number,
+	partTop: number,
 	-- What Roblox was told of the object: whether it is seen, its ZIndex, its turn, and its place and its size in pixels.
 	seen: boolean,
 	level: number,
@@ -326,6 +332,10 @@ function ScreenBackend.create(self: ScreenBackend, look: Backend.Look): ScreenSp
 		cutTop = 0,
 		moved = false,
 		redrawn = true,
+		fitted = -1,
+		down = 0,
+		partBottom = 0,
+		partTop = 0,
 		seen = false,
 		level = -1,
 		turned = 0,
@@ -623,15 +633,21 @@ local function place(self: ScreenBackend, sprite: ScreenSprite)
 		run.gradient.Transparency = NumberSequence.new(run.clear, run.toClear)
 	end
 	if letter ~= nil then
-		down = Letters.fit(letter, sprite.look, height)
+		if sprite.fitted ~= height then
+			sprite.fitted, sprite.down = height, Letters.fit(letter, sprite.look, height)
+		end
+		down = sprite.down
 	elseif sprite.look.kind == "glyph" then
 		if sprite.shade ~= nil then
 			-- At the lower edge of a scissor it is behind the icon, or it would lie beyond.
 			down = if bottomCut > 0 then 0 else Letters.down(sprite.look, height)
-			local icon = sprite.image :: ImageLabel
-			icon.Position = UDim2.fromOffset(0, -down)
+			if sprite.down ~= down then
+				sprite.down = down;
+				(sprite.image :: ImageLabel).Position = UDim2.fromOffset(0, -down)
+			end
 		end
-		if sprite.rim ~= nil then
+		if sprite.rim ~= nil and (sprite.redrawn or sprite.fitted ~= height) then
+			sprite.fitted = height
 			-- A border isn't cut with its icon, so there is none where a scissor cuts.
 			local cut = sprite.cutLeft > 0 or bottomCut > 0 or sprite.cutRight > 0 or topCut > 0
 			local far = if cut then 0 else Letters.border(sprite.look, height)
@@ -648,8 +664,8 @@ local function place(self: ScreenBackend, sprite: ScreenSprite)
 		height = width
 	end
 	-- An icon's part goes by its size too.
-	if sprite.redrawn or sprite.look.kind == "glyph" then
-		sprite.redrawn = false
+	if sprite.redrawn or sprite.partBottom ~= bottomCut or sprite.partTop ~= topCut then
+		sprite.redrawn, sprite.partBottom, sprite.partTop = false, bottomCut, topCut
 		region(sprite, sprite.image, bottomCut, topCut)
 		region(sprite, sprite.shade, bottomCut, topCut)
 		for _, side in ipairs(sprite.rim or NONE) do
