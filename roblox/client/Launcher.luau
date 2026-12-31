@@ -654,8 +654,6 @@ function Launcher.update(self: Launcher)
 			Marks.say("the player's unit is there")
 		end
 		if self.comes > 0 then
-			-- The world is there to be seen.
-			Breaks.opens()
 			self.appears -= 1
 			if self.appears <= 0 or not Vars.player:dead() then
 				self.comes -= 1

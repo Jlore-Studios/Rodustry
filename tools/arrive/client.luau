@@ -15,7 +15,7 @@
 -- RATE=60 counts the time on the screen as a screen has it that shows so many pictures a second: each frame lasts a whole number of them. RATE=15 is
 -- about what Roblox gives a window that isn't in front. The client's own clock goes on then while a frame of its waits for the screen, as a real one's does.
 -- Without RATE a frame lasts as long as it takes, and the client sees nothing of a wait.
--- RESTS=before gives each frame of the start as much of it as before Breaks.COVERED, to compare.
+-- RESTS=before is without Breaks.HIDDEN, to compare.
 -- SPEED=0.5 is a computer half as fast as this one: a frame's work goes by the clock (Launcher), so it has more frames then.
 local fs = require("@lune/fs") :: any
 local luau = require("@lune/luau") :: any

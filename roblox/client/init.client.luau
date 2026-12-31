@@ -39,11 +39,11 @@ local Asking = require("@self/Asking")
 local Breaks = require("@self/Breaks")
 local Modules = require("@self/Modules")
 if behind then
-	Breaks.LOADING, Breaks.COVERED = 0.008, 0
+	Breaks.LOADING = 0.008
 end
 if ReplicatedStorage:GetAttribute("RodustryRests") == "before" then
-	-- To compare: each frame of the start has as much of it as before Breaks.COVERED.
-	Breaks.asBefore()
+	-- To compare: 18 ms of each frame before the loading screen too.
+	Breaks.HIDDEN = 0
 end
 Breaks.begin()
 -- Until the loading screen has its first picture (Launcher) there is nothing that moves.

@@ -7,11 +7,9 @@
 --   Breaks.rest()    where the frame can wait: does so for one of Roblox's frames if there was none for LONGEST seconds, or for LOADING
 --                    while something loads
 --   Breaks.rest(true)   the same before something long that has no place to rest: once a quarter of that time is over, while something loads
---   Breaks.loads(is) whether something loads: the game itself, or a world. Nobody plays then, and what is on the screen still moves. Its own screen
---                    covers all else, so a frame may be as long as COVERED: rest() then finds out how much work fits before Roblox's next
---   Breaks.loads(true, true)   the same before there is any screen of the game's: a frame has as much as Roblox itself took of the last, up to HIDDEN
---   Breaks.opens()   that screen goes, and something loads still: each frame has LOADING again
---   Breaks.asBefore()   none of the three: all have LOADING, to compare
+--   Breaks.loads(is) whether something loads: the game itself, or a world. Nobody plays then, and what is on the screen still moves
+--   Breaks.loads(true, true)   the same before there is any screen of the game's: a frame has as much as Roblox itself took of the last ones, up to
+--                    HIDDEN
 --   Breaks.isLoading()   whether it does
 --   Breaks.beside(f) work the game doesn't wait for: runs beside its frames, SHARE seconds of it in each of Roblox's, or as
 --                    many as it is given besides f, or PART of a frame's time, whichever is more: where frames are long there are few of
@@ -38,17 +36,10 @@ Breaks.LONGEST = 0.05
 -- While something loads each frame has less, so that with the longest piece between two places to rest none takes over 25 ms.
 Breaks.LOADING = 0.018
 
--- How long a frame of the screen may be while a loading screen covers all: enough for its bar, and to hear a press. 0: all have LOADING, as behind
--- a place's own menu. Roblox's part of a frame takes 5 to 10 ms, so 18 ms of work are out only at the second picture of a screen with 60 a second: nearly
--- half of the time was given away, and three quarters of it in a window that isn't in front, which has 15.
-Breaks.COVERED = 1 / 30
--- And the most work in one, where Roblox has so few that it takes nothing from anybody.
-Breaks.FILLS = 0.055
--- The most before there is such a screen. While Roblox itself loads the place its frames are long, a quarter of a second on a busy computer, and what
--- had 20 ms of each took half a minute for less than 3 s of work. Not more, so that Roblox goes on with what it loads and hears of its server.
+-- The most before the loading screen is there, when nothing of ours moves. While Roblox itself starts its frames are long, a fifth of a second on a busy
+-- computer, and with 18 ms of each the modules took 11 to 29 s for some 2 s of work. Not more, so that Roblox goes on with what it loads. 0: LOADING
+-- there too, to compare.
 Breaks.HIDDEN = 0.1
--- Where somebody uses a place's own menu meanwhile: this part of what Roblox took, up to so much.
-Breaks.BEHIND, Breaks.BEHIND_MOST = 0.15, 0.03
 
 -- Little enough that a frame with it is still a short one.
 Breaks.SHARE = 0.004
@@ -77,52 +68,18 @@ function Breaks.begin()
 	since = os.clock()
 end
 
--- While a loading screen covers all: how much a frame does before it rests, how much was too much, and how long the shortest one was.
-local covered, hidden = false, false
-local room, top, usual = Breaks.LOADING, math.huge, 0
--- How long Roblox had the last frame for itself, and the shorter of the last two: one long one says nothing.
-local gone, shorter = 0, 0
+-- Whether there is no screen of the game's yet.
+local hidden = false
+-- How long Roblox had the last frame for itself, and the longer of the last two: a long one and a short one can come by turns.
+local gone, longer = 0, 0
 
 function Breaks.loads(is: boolean, unseen: boolean?)
-	loading, covered, hidden = is, is and Breaks.COVERED > 0, is and unseen == true
-end
-
-function Breaks.opens()
-	covered, hidden = false, false
-end
-
-function Breaks.asBefore()
-	Breaks.COVERED, Breaks.HIDDEN, Breaks.BEHIND = 0, 0, 0
+	loading, hidden = is, is and unseen == true
 end
 
 -- How much a frame does before it rests while something loads.
 local function holds(): number
-	if hidden then
-		return math.max(if covered then room else Breaks.LOADING, math.min(shorter, Breaks.HIDDEN))
-	elseif covered then
-		return room
-	elseif Breaks.COVERED == 0 then
-		return math.max(Breaks.LOADING, math.min(shorter * Breaks.BEHIND, Breaks.BEHIND_MOST))
-	end
-	return Breaks.LOADING
-end
-
--- After so much work Roblox's next frame came so much later. While frames get no longer for it, the next has more to do.
-local function learns(worked: number, waited: number)
-	local whole = worked + waited
-	if worked > room * 1.25 then
-		-- It had no place to rest, and says nothing of the others.
-		return
-	end
-	usual = if room <= Breaks.LOADING then whole else math.min(usual, whole)
-	if whole > math.max(Breaks.COVERED, usual) * 1.15 then
-		top = math.min(top, worked)
-		room = math.max(Breaks.LOADING, top * 0.85)
-	elseif whole <= math.max(Breaks.COVERED, usual) * 1.05 then
-		-- What was too much once needn't be for ever.
-		top *= 1.005
-		room = math.max(Breaks.LOADING, math.min(room * 1.25, top * 0.85, Breaks.FILLS))
-	end
+	return if hidden then math.max(Breaks.LOADING, math.min(longer, Breaks.HIDDEN)) else Breaks.LOADING
 end
 
 function Breaks.isLoading(): boolean
@@ -257,15 +214,11 @@ function Breaks.rest(alone: boolean?)
 	end
 	local now = os.clock()
 	if now - since > ends and coroutine.isyieldable() then
-		local worked = now - since
 		Marks.away("frames")
 		task.wait()
 		Marks.back()
 		since = os.clock()
-		shorter, gone = math.min(gone, since - now), since - now
-		if covered and alone ~= true then
-			learns(worked, since - now)
-		end
+		longer, gone = math.max(gone, since - now), since - now
 	end
 end
 
