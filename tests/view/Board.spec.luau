@@ -13,16 +13,18 @@ local function setup(): any
 	for n = -20, 20 do
 		self.belts[n] = {}
 	end
-	-- A picture of those in a box so far to either side and, as in the game, a tile farther, without those in `gone`. Returns how many joined and left, and who is on it.
-	function self.draw(reach: number, gone: { [number]: boolean }?): (number, number)
+	-- A picture of those in a box so far to either side of `middle` and, as in the game, a tile farther, without those in `gone`. Returns how many joined
+	-- and left, and who is on it.
+	function self.draw(reach: number, gone: { [number]: boolean }?, middle: number?): (number, number)
+		local center = middle or 0
 		local board = self.board
 		self.clock += 1
 		if self.boxed ~= false then
-			board.box = { -reach, -10, reach, 10 }
+			board.box = { center - reach, -10, center + reach, 10 }
 		end
 		for n = -20, 20 do
 			local x = n * 8
-			if math.abs(x) - 12 >= reach or gone ~= nil and gone[n] then
+			if math.abs(x - center) - 12 >= reach or gone ~= nil and gone[n] then
 				continue
 			end
 			local member = self.belts[n].standing
@@ -63,6 +65,16 @@ return {
 		assert.equal({ set.draw(117, { [3] = true, [15] = true }) }, { 1, 39 })
 	end,
 
+	["what a camera flies away from leaves at once"] = function()
+		local set = setup()
+		set.draw(40, nil, -120)
+		for x = -119, 120 do
+			local _, count = set.draw(40, nil, x)
+			-- 80 units of belts, and a tile more to each side.
+			assert.truthy(count <= 13, `{count} at {x}`)
+		end
+	end,
+
 	["who stays out of sight leaves after a while"] = function()
 		local set = setup()
 		set.draw(160)
@@ -75,7 +87,7 @@ return {
 				assert.equal(count, 13)
 			end
 		end
-		assert.truthy(left ~= nil and left > 60 and left < 180, `after {left} pictures`)
+		assert.truthy(left ~= nil and left >= 60 and left <= 120, `after {left} pictures`)
 	end,
 
 	["without a box, who isn't drawn leaves"] = function()

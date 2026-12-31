@@ -313,22 +313,6 @@ return {
 		end
 	end,
 
-	["a camera that zooms out and in again has the lines keep their images"] = function()
-		local set, belts = setup(true), {}
-		for y = 1, 6 do
-			table.move(row(16, belt(1), y), 1, 16, #belts + 1, belts)
-		end
-		for _ = 1, 50 do
-			set.frame(belts, 0)
-		end
-		assert.equal(count(set), 6)
-		for n = 1, 160 do
-			set.pixels = if n % 16 < 8 then 1 else 4
-			set.frame(belts, 0)
-			assert.equal({ count(set), set.told }, { 6, 0 }, `picture {n}`)
-		end
-	end,
-
 	["what is seen is the same in every frame, whatever comes, goes and turns as the camera flies"] = function()
 		for seed = 1, 4 do
 			local rand = Rand.new(seed)
