@@ -448,10 +448,21 @@ return keep({ Core, Vars, FileSystem.current }, {
 			answers = asks()
 			it.beat(5)
 			assert.equal(answers, { false, false })
+			local landed = false
 			assert.truthy(coroutine.resume(coroutine.create(function()
 				machine.link:send(campaigns.LAUNCH)
+				landed = true
 			end)))
 			wait(answers)
+			-- They have their answer before the next sector is there, which needs no more looks at the clock than that.
+			it.look = 0
+			for _ = 1, 5000 do
+				if landed then
+					break
+				end
+				it.beat(1)
+			end
+			assert.truthy(landed, "the launch takes for ever")
 			assert.equal(self.ask("campaignStatus").sector.preset, "frozenForest")
 			for _, answer in answers do
 				assert.equal({ answer[1], answer[2] }, { true })
