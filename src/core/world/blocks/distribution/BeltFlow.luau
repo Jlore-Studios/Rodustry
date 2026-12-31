@@ -477,7 +477,8 @@ local function free(flow: Flow, slot: number, len: number): number
 	local last = math.min(there.x, if count > 1 then there.y else 1, if count > 2 then there.z else 1)
 	if last >= GAP then
 		return ticks
-	elseif flow.held[next] then
+	elseif flow.held[next] or (idle.live ~= nil and not idle.live[place]) then
+		-- its last item doesn't go on
 		return clear
 	end
 	-- a boost may end
@@ -1030,6 +1031,15 @@ function BeltFlow.lengthens(idle: Idle.Idle): number
 		end
 	end
 	return longest
+end
+
+-- A conveyor stands still from now on (Idle.lower), here or not: whoever relies on it to go on has its next step.
+function BeltFlow.stood(build: any)
+	if BeltFlow.within(build) then
+		rouseTail(build.flow, build.flowSlot)
+	else
+		BeltRest.wakeTail(build)
+	end
 end
 
 -- Has one that is here take its next step, as something changed that it waits for.
