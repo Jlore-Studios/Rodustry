@@ -308,6 +308,28 @@ return keep({ Core, Vars, FileSystem }, {
 		end
 	end,
 
+	["of a world that has just failed there is nothing to write, as there is nothing to save"] = setup(
+		function(it: any)
+			hosting(it)
+			local logic = Vars.logic
+			local update = logic.update
+			logic.update = function()
+				error("a fault of the game's", 0)
+			end
+			it.beat(1)
+			logic.update = update
+			assert.equal(it.server.game.broken, true)
+			local taken = watched(it, function()
+				for _, what in { "writeCampaign", "writeSave" } do
+					local one = ask(it, what)
+					assert.equal(one, { done = true, ok = true, state = nil } :: any, what)
+				end
+				assert.equal(it.server:save(), nil)
+			end)
+			assert.equal(#taken, 0)
+		end
+	),
+
 	["who waits as the place closes still gets it, and the store has the last word"] = function()
 		for _, begins in { true, false } do
 			local one: any, taken: { Count }, data: any, last: any = nil, {}, nil, nil

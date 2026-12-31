@@ -146,6 +146,18 @@ the server's own saves, and `World.capture` is `World.captureCampaign` for a wor
 - **A launch in the middle.** Whoever waits gets nil, as after any other change of the world: what was being written is another sector's than they asked for. The writing itself goes on, for the server's own
   save if that shares it, but nothing that was written ahead fits the new sector, so all of it is written in one go. It is a sector that was just landed on, with little in it, or one with a base as large as it was left:
   then that one save is as long as `saveCampaign()` was without the deflating. The next is written ahead again.
+The longest piece in sector 27 of `tools/bases`, for a host that has the world written, interpreted, in units of a fixed piece of work (`bench/pulse`) as the PC had other work. Two rounds of five, the middle one, least to most in the
+first:
+
+| | at once | written beside the game |
+|:--|--:|--:|
+| the campaign, units | 1,182 and 1,068 (1,045 to 1,234) | 67 and 63 (57 to 75) |
+| the same, ms | 3,630 and 5,859 | 203 and 346 |
+| the world as a file, units | 814 and 667 (467 to 1,612) | 67 and 58 (38 to 80) |
+| the same, ms | 2,666 and 3,902 | 232 and 322 |
+
+Most of what goes is the deflating, which `save()` and `saveCampaign()` have in the same tick.
+
 - `core/io/SaveMoment` holds `World.capture` to `save()`, to the byte. `roblox/ServerWrites` has the rest, and fails without each of the checks in `Writing`, `writeSave` and `writeCampaign`.
 
 ## Next

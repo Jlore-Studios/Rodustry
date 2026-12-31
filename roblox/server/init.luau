@@ -810,7 +810,7 @@ end
 -- Waits for what is written of this world, and gives it. Nil if there is another world before that, a campaign's next sector too, or none. Errors if
 -- it can't be written.
 local function written(self: Server, writing: Writing.Writing): buffer?
-	local playing, state = self.game, Vars.state
+	local state = Vars.state
 	local function same(): boolean
 		-- Each world has a state of its own.
 		return worldOf(self) == writing.world and rawequal(Vars.state, state)
@@ -820,7 +820,7 @@ local function written(self: Server, writing: Writing.Writing): buffer?
 		task.wait()
 	end
 	writing.waiting -= 1
-	if playing:isBusy() or not same() then
+	if not same() then
 		return nil
 	elseif writing.problem ~= nil then
 		error(`Rodustry: the world can't be written: {writing.problem}`, 0)
