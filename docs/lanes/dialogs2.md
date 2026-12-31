@@ -168,7 +168,8 @@ place, size, color and `ZIndex`. And all of them grow and get thinner together, 
 
 - The marks are one step of the map's list (`src/view/Marks`), and `ScreenMarks` keeps a mark's four sides by its place. All sides are on one level, for which of
   two orange lines is over the other nobody sees. So nothing changes its order as others come and go.
-- Two in the same two pixels of the small map are one mark.
+- Two in the same three pixels of the small map are one mark, and one of up to four pixels is filled: one object and not four. A fight with 400 marks had 4,003
+  objects in the map's layer.
 - On the small map a mark is on whole pixels, and those of each width have a frame of their own: as they grow, one frame goes off and the next one comes on. An
   edge may be a pixel off. Its color goes from orange to scarlet in four steps.
 - The map over the whole screen has each to the pixel as before, and in its own color.
@@ -184,6 +185,19 @@ Counts a frame, before and after, over 120 frames (told: how many properties of 
 What is left are the fading tip, the blinking bar of the unit's health, the warnings' colors, and the small map's units, all of which change.
 
 `Panes.MARKS = false` draws each side again, for a comparison.
+
+## 8. The licenses, and two flaws at a phone's size
+
+**About's page with the licenses** laid out all of two texts, 47,000 letters, as it opened: one frame of 465 ms in Studio. It opens with what is seen of them now, and
+the rest comes 700 letters a frame (`Notices.license`), in a little over a second. The room for it is there from the start, by what the first ones took, so the scroll
+bar has its length and nothing that is there is moved. Calls in the longest frame of `tools/states license`, a new scene: 2,393,489, now 144,424.
+
+**Words in two halves** ("follo wing"). The game rounds how wide each letter is, so a long word is a few pixels off from where Roblox sets it. One that was off by more
+than a pixel was cut in two, each half where the game has it. Now a word is one label if it is off by no more than that rounding and evenly so
+(`SpriteFrame`'s `even`). That is one object less for each, not more.
+
+**A word that is too wide for its button** lost its last letter to the next line, as the Command button's in Russian. `TextButton.layout` has the text smaller then,
+down to 0.6, if the host asks for it (`Scene.wholeWords`). Two words still go on two lines, and Chinese, Japanese and Thai break as before.
 
 ## Left
 

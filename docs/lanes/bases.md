@@ -231,6 +231,41 @@ another one, and its light then reaches elsewhere.
 
 These are frames in which it has work, on a PC that did other things meanwhile. The price: the first look at a place makes the answers, so the worst frame of a flight has 7 % more calls (`tools/states`, `flying over a base of 3,000`, 110,644 to 118,071; on average 19,525 and 19,236).
 
+## Belts that work, on a client
+
+**`lane/fast-bases-12-lists`** (`BeltFlow`, whose notes are in `belts.md`): a client's belts are in the server's lists too, and drawn from there.
+
+| 2,595 belts in a factory, and 2,893 that run full | before | now |
+|---|---|---|
+| updates of belts a frame, usual zoom | 117 to 138, and 1,165 | 3.2, and 0.5 |
+| from afar | 155 to 159, and 1,185 | 4.8, and 0.7 |
+| all buildings' updates, ms a frame, usual zoom | 4.6, and 14.6 | 3.4, and 7.7 |
+| from afar, two rounds | 5.1 and 5.1, and 20.0 and 21.2 | 4.2 and 4.1, and 9.7 and 9.9 |
+
+`drawBlocks` takes as long as before. **How to clock such a thing here:** by turns within one process, 40 frames each, the middle of 200. Two processes one after the other said that drawing had become a fifth dearer, twice, and it
+was only what else the PC did.
+
+**One that stands still isn't relied on** (`lane/fast-bases-14-stands`). A belt that rests relies on the one in front of it to go on. If the view leaves that one (`Idle.lower`), nobody told the belt behind, and its next rest relied on it
+again: its items ran on into those of the one that stood, it took one more in from behind, and they jumped back. Belts had this before the lists. Now `Idle.lower` tells (`BeltFlow.stood`), and `free` asks, in `BeltRest` as in `BeltFlow`.
+`tests/core/world/blocks/distribution/BeltSeen.spec` holds it: random worlds of belts, each picture against a third kind, belts woken before each tick, of which nothing is worked out ahead. **To hold the lists against belts that
+rest isn't enough:** both had the fault, at other times, and it looked like one of the lists.
+
+**What a client still does with one long piece:** `Horizon.MOST` has the nearest 1,500 belts and routers of a piece live. The farthest of the others stand, fill up, and all before them back up, so belts in sight stand still too. What is above is right
+by itself there, a belt behind one that stands and is full does stop: it doesn't mend that. For later.
+
+## A calm base, and flying over one: as far as it came
+
+Studio, with a clean clock, over 1,469 buildings in which hardly anything changes: a client's scripts take 220 ms a second, of which `show` 56, `updateBuildings` 41 and `drawBlocks` 36. In a fight over it (350 to 370) they are 57, 32
+and 14. Flying over the factory: 39 to 41 frames a second at the usual zoom, 29 to 31 at scale 2.
+
+Nothing is built, and what is told per picture hasn't been counted yet: the runs that count it never came to their turn. What reading the code says:
+
+- What the renderer keeps today is `drawCached`: walls, menders and their like, a list for each 30 by 30 tiles, drawn anew when `recacheBuilding` says so. The bases of belts are a `Board`, which turns by itself.
+- All else in sight goes through `BlockRenderer.drawBlocks` in each picture, and what it gives is compared command by command in `SpriteFrame`, whether it changed or not.
+- So the next step is a cell of 8 by 8 tiles that is asked again only when something in it changed or an animation is due (10 to 15 times a second, by turns). A building that is placed, hit, set alight, unpowered or changes hands has to
+  show at once. `WorldView.show` is cut into slices by the lane `units`: begin from that.
+- To count: `CHANGES=1` with `tools/frame` says how much of a picture is as in the last one, by layer. What is dear is a decal's Transparency, Texture or ZIndex, 7 to 11 µs, against 1 for a part that moves.
+
 ## Buildings that rest
 
 `src/core/entities/Idle.luau`, whose head says how it works. `Groups.build` passes over a building whose next update would change nothing, until

@@ -1,7 +1,7 @@
 --!strict
 --!native
 -- Rodustry: derived from Mindustry core/src/mindustry/game/Teams.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: what needs the world is required on first use, and a client may look through the units without a tree (look).
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: what needs the world is required on first use, a client may look through the units without a tree (look), and a base may fall over some updates (FALLS).
 
 -- Class for various team-based utilities: each team's cores, units, buildings and enemies.
 --
@@ -21,6 +21,7 @@
 --     somebody asks for it, which mostly nobody does (TeamData.treeWaits).
 --   - With many teams (MANY) a server fills a team's tree when somebody asks for it too, with the units in the order and at the places in which Java puts them there
 --     (TeamData.xs). Squares.luau knows which teams have units where, so few trees are asked.
+--   - With FALLS a base that falls turns derelict over some updates (Teams.fall). What isn't yet is so in a save (asFallen).
 --   - destroyPayload tells the clients that the unit died, as UnitComp.kill does. In Java they keep it until the next world.
 local ContentType = require("../ctype/ContentType")
 local EntityProcess = require("../entities/EntityProcess")
@@ -30,12 +31,13 @@ local IntSeq = require("../arc/struct/IntSeq")
 local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
 local ObjectMap = require("../arc/struct/ObjectMap")
+local Plans = require("./Plans")
 local QuadTree = require("../arc/math/geom/QuadTree")
-local Queue = require("../arc/struct/Queue")
 local Rect = require("../arc/math/geom/Rect")
 local Seq = require("../arc/struct/Seq")
 local Squares = require("../entities/Squares")
 local Team = require("./Team")
+local Threads = require("../arc/util/Threads")
 local Time = require("../arc/util/Time")
 
 -- Lazy: GameState requires Teams, and Vars requires GameState, so a
@@ -81,6 +83,8 @@ local function f32(x: number): number
 end
 
 local derelictBuffer = IntSeq.new()
+-- With FALLS, those that scheduleDerelict was told of instead.
+local fallen: { any } = {}
 local clusterChunkSize = 70
 
 local Teams = {}
@@ -110,6 +114,12 @@ function Teams.new(): Teams
 		bosses = Seq.new(),
 		-- Whose units Squares has.
 		number = Squares.owner(),
+		-- With FALLS: buildings that are still to turn derelict, in order, how many of them have, and of whom each that hasn't is.
+		falls = {},
+		fell = 0,
+		falling = {},
+		-- And which of them are to be destroyed as soon as they are derelict.
+		dying = {},
 	}, Teams)
 	self.active:add(self:get(Team.crux))
 	return self
@@ -303,6 +313,84 @@ Teams.LISTED = 64
 -- How many looks for a team's units a client in a server's game answers from their list after each updateTeamStats before it fills their tree
 -- (TeamData.look): the tree of 400 costs as much as some ten looks. A client may set it, also while the game runs.
 Teams.LOOKS = 0
+-- How many buildings of a base that falls turn derelict in one update, or 0 for all of them in the one that it falls in, as upstream has it: a base of
+-- 6,000 takes a server half a second. A host may set it before a world begins. It changes in which update a building falls, and so the game's state.
+Teams.FALLS = 0
+
+-- Which of a base's buildings fall first: what shoots, then what has no power, then the rest, so that few of its updates walk its power network.
+local function turn(build: any): number
+	return if build.block.attacks then 1 elseif build.power == nil then 2 else 3
+end
+
+-- With FALLS: these fall in the next updates, in that order, and else in the one that they are in.
+function Teams.queueFall(self: Teams, builds: { any })
+	local turns: { { any } } = { {}, {}, {} }
+	for _, build in builds do
+		table.insert(turns[turn(build)], build)
+	end
+	local falls = self.falls
+	for _, list in turns do
+		table.move(list, 1, #list, #falls + 1, falls)
+	end
+end
+
+-- Once an update of the server's: the next FALLS of them.
+function Teams.fall(self: Teams)
+	local falls, falling = self.falls, self.falling
+	if #falls == 0 then
+		return
+	end
+	local positions: { number } = {}
+	local doomed: { any } = {}
+	local dying = self.dying
+	local at, most = self.fell, if Teams.FALLS > 0 then Teams.FALLS else math.huge
+	while at < #falls and #positions < most do
+		at += 1
+		local build = falls[at]
+		-- It may be gone by now, or have been given to somebody.
+		if build.team == falling[build] and build.tile.build == build then
+			table.insert(positions, build:pos())
+			if dying[build] then
+				table.insert(doomed, build)
+			end
+		end
+		falling[build], dying[build] = nil, nil
+	end
+	self.fell = at
+	if at >= #falls then
+		self.falls, self.fell = {}, 0
+	end
+	if #positions > 0 then
+		call().setTeams(positions, Team.derelict)
+	end
+	for _, build in doomed do
+		build:kill()
+	end
+end
+
+-- Runs `write`, which writes a save, with those that are still to fall as derelict as the save's reader will find them: nobody is there to go on with it.
+function Teams.asFallen(self: Teams, write: () -> ())
+	if next(self.falling) == nil then
+		write()
+		return
+	end
+	local teams: { [any]: any } = table.clone(self.falling)
+	for build, team in teams do
+		if build.team == team then
+			build.team = Team.derelict
+		else
+			teams[build] = nil
+		end
+	end
+	-- in one go: the game may not go on with these teams
+	local ok, problem = pcall(Threads.restingBy :: any, nil, write)
+	for build, team in teams do
+		build.team = team
+	end
+	if not ok then
+		error(problem, 0)
+	end
+end
 
 -- A team's tree is made anew by the next that asks for it. That may be never, and so it doesn't hold its units until then.
 local function putAside(data: any)
@@ -596,7 +684,7 @@ function TeamData.new(team: any): any
 		-- Enemies with cores or spawn points.
 		coreEnemies = {},
 		-- Planned blocks for drones. This is usually only blocks that have been broken.
-		plans = Queue.new(16),
+		plans = Plans.new(16),
 
 		-- List of live cores of this team.
 		cores = Seq.new(),
@@ -740,9 +828,19 @@ function TeamData.timeDestroy(self: TeamData, x: number, y: number, range: numbe
 	end
 end
 
-function TeamData.scheduleDerelict(_self: TeamData, build: any)
-	-- queue block to be handled later, avoid packet spam
-	derelictBuffer:add(build:pos())
+function TeamData.scheduleDerelict(self: TeamData, build: any)
+	if Teams.FALLS > 0 then
+		-- One that already waits to fall is as good as derelict.
+		local falling = vars().state.teams.falling
+		if falling[build] then
+			return
+		end
+		falling[build] = self.team
+		table.insert(fallen, build)
+	else
+		-- queue block to be handled later, avoid packet spam
+		derelictBuffer:add(build:pos())
+	end
 
 	if unitPayload().instanceOf(build:getPayload()) then
 		call().destroyPayload(build)
@@ -750,7 +848,13 @@ function TeamData.scheduleDerelict(_self: TeamData, build: any)
 
 	if Mathf.chance(0.2) then
 		Time.run(Mathf.random(0, 60 * 6), function()
-			build:kill()
+			local teams = vars().state.teams
+			if teams.falling[build] then
+				-- with FALLS: not before it is derelict, as all that explode are upstream
+				teams.dying[build] = true
+			else
+				build:kill()
+			end
 		end)
 	end
 	-- don't bother checking previous for performance reasons
@@ -758,6 +862,11 @@ function TeamData.scheduleDerelict(_self: TeamData, build: any)
 end
 
 function TeamData.finishScheduleDerelict(_self: TeamData)
+	if #fallen > 0 then
+		vars().state.teams:queueFall(fallen)
+		fallen = {}
+		return
+	end
 	derelictBuffer:chunked(1000, function(values: { number })
 		call().setTeams(values, Team.derelict)
 	end)

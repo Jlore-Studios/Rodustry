@@ -25,6 +25,7 @@ local Breaks = require("../Breaks")
 local Outbox = require("./Outbox")
 
 local core = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core")
+local Marks = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitForChild("Marks")) :: any
 local Api = require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("api")) :: any
 local ByteBuffer = require(core:WaitForChild("java"):WaitForChild("ByteBuffer")) :: any
 local Core = require(core:WaitForChild("arc"):WaitForChild("Core")) :: any
@@ -195,6 +196,7 @@ function HostNet.connectClient(self: HostNet, ip: string, _port: number, success
 	self.number += 1
 	self.connected = true
 	Breaks.loads(true)
+	Marks.say("joins the server's world")
 	self.confirming = false
 	self.intake, self.coming, self.reading = Intake.new(os.clock), 0, false
 	if self.early == nil then
@@ -274,6 +276,7 @@ local function handle(self: HostNet, packet: any, hurried: boolean?)
 	if packet.call == "worldDataBegin" then
 		-- Another world is on its way. Until it has been on the screen for some frames nobody plays (Launcher).
 		Breaks.loads(true)
+		Marks.say("the world begins to come")
 	elseif packet.call == "infoMessage" then
 		local before = dialogs()
 		Vars.net:handleClientReceived(packet)

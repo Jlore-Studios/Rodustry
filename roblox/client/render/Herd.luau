@@ -102,6 +102,10 @@ function Herd.begin(self: Herd, frame: number, pixels: number)
 	self.moves, self.casts = 0, 0
 	self.still = Herd.STILL / pixels
 	table.clear(self.sole)
+	for _, pen in self.order do
+		-- One that failed before its end counted its own.
+		pen.seen = 0
+	end
 end
 
 local function penOf(self: Herd, texture: any, shades: boolean): Pen

@@ -321,7 +321,8 @@ for _, mobile in { false, true } do
 			end
 			-- All of the license, down to its end.
 			press(about.buttons, "License")
-			shown.frame(30)
+			-- A few paragraphs come in each frame (LicensePage.spec).
+			shown.frame(90)
 			local all = {}
 			for _, child in Core.scene.root:getChildren() do
 				if child.title ~= nil and tostring(child.title:getText()) == "GNU General Public License" then

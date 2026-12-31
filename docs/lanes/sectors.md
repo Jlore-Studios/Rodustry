@@ -81,7 +81,11 @@ Each of these was run, not read, unless it says so.
 ## Decisions
 
 - **An owner's hints begin eight seconds after they come to a sector**, by `state.tick`. Upstream's host has the time that the save was played, and a guest gets none.
-- **A capture isn't spread over ticks.** All of it happens in the tick that Java has it in, or the worlds would differ. The server rests within the tick instead: the players wait.
+- **A capture is spread over ticks only where a host says so** (`Teams.FALLS`, off without it). All of it happens in the tick that Java has it in, or the worlds would differ, and
+  the server can rest within it: the players wait. With `FALLS = 100`, as Roblox's server has it, 100 buildings turn derelict in a tick, those that shoot first and the power network
+  last. One that is to explode does once it is derelict, and a save written meanwhile has all of them derelict (`Teams.asFallen`). Upstream cuts the power lines between each thousand; here it is each hundred.
+- **What a fall tells each building is told once** (`BuildingComp.gather`): a belt worked out how it looks and leads on for each neighbor that changed, some three times. And whether a tile has
+  a plan already is known (`Plans.has`), where upstream looks through all of them for each building that is destroyed. `lune run tools/captures` measures both.
 
 ## Next
 

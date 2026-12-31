@@ -588,6 +588,16 @@ function Idle.settled(build: any)
 	end
 end
 
+-- A conveyor whose items are elsewhere (BeltFlow.luau) has them itself again.
+function Idle.show(build: any)
+	local group = builds()
+	local idle = if group ~= nil then group.idle else nil
+	local place = (build.index__build or -1) + 1
+	if idle ~= nil and place > 0 and idle.flows[place] and group.array.items[place] == build then
+		beltFlow.leave(build)
+	end
+end
+
 -- The one in this place of the group, before it goes elsewhere.
 function Idle.wakeAt(idle: Idle, build: any, place: number)
 	local till = idle.untils[place]
@@ -795,6 +805,10 @@ function Idle.lower(idle: Idle, build: any)
 	end
 	live[place] = nil :: any
 	table.remove(only, among(only, place))
+	if build.flowSlot ~= nil then
+		-- the conveyor behind it may have relied on its going on
+		beltFlow.stood(build)
+	end
 end
 
 -- One has come, in the last place. It is live until somebody says otherwise.

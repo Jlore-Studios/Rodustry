@@ -64,6 +64,8 @@ end
 
 -- build:readSync(read, revision), from bytes, of which `input` is the stream that `read` reads.
 function IdleSync.read(build: any, read: any, revision: number, input: any, bytes: buffer)
+	-- who waits for one that leaves is told, so not within quiet
+	Idle.show(build)
 	if Idle.stands(build) then
 		-- Nobody looks whether it changed: it has no update, and neither has nearly anyone who waits for it.
 		last[build] = nil

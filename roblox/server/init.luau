@@ -15,11 +15,16 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+-- What each step of this start takes, for whoever asks (roblox/shared/Marks).
+local Marks = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitForChild("Marks")) :: any
+Marks.listen()
+Marks.say("the server's first line")
 local rodustry = ReplicatedStorage:WaitForChild("Rodustry")
 local core = rodustry:WaitForChild("core")
 local Api = require(rodustry:WaitForChild("api")) :: any
 local Version = require(core:WaitForChild("core"):WaitForChild("Version")) :: any
 local Vars = require(core:WaitForChild("Vars")) :: any
+local Teams = require(core:WaitForChild("game"):WaitForChild("Teams")) :: any
 local Time = require(core:WaitForChild("arc"):WaitForChild("util"):WaitForChild("Time")) :: any
 local Admins = require("@self/Admins")
 local Campaign = require("@self/Campaign")
@@ -48,6 +53,7 @@ local Entries = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitFor
 local Views = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitForChild("Views")) :: any
 local Voice = require("@self/Voice")
 local Writing = require("@self/Writing")
+Marks.say("the modules")
 
 -- How often what players changed is looked at. Kept says how often it is saved.
 local KEEP_SECONDS = 5
@@ -615,6 +621,7 @@ local function start(given: Options): Server
 			options.rounds = show
 		end
 	end
+	Marks.say("the place's own script, up to start()")
 	-- As the client's launcher does: both ends name the same version, and so do the saves.
 	Version.init(Version.RODUSTRY)
 	-- Players are units of the simulation, not Roblox characters.
@@ -691,11 +698,13 @@ local function start(given: Options): Server
 		front = made
 		-- Whoever is done loading before the world is hears that it is on its way.
 		made.link:making(true)
+		Marks.say("a client finds the server")
 	end
 	-- Before anything that a client can find: if this can't be, the place may start with something else.
 	local pause = if options.backdrop then Pauses.BESIDE else Pauses.SECONDS
 	local make = making(pause)
 	first.world = if campaign ~= nil then campaign:begin(make) else make(first.options, first.name)
+	Marks.say("the content and the first world")
 
 	local views = if options.backdrop then first.world:views() else nil
 	local self: any = nil
@@ -749,6 +758,8 @@ local function start(given: Options): Server
 	})
 	-- With as many units, clients aren't told in each snapshot of one that goes on as it went. math.huge turns it off, while the game runs too.
 	Steady.FROM = 60
+	-- A base of thousands that is lost falls within some seconds, as many buildings in a tick. In one tick it was half a second of nothing for everybody.
+	Teams.FALLS = 100
 	-- With a world the content is there, and from here on nothing changes a class.
 	Api.settleClasses()
 	if early then
@@ -798,6 +809,7 @@ local function start(given: Options): Server
 		game:BindToClose(closing)
 	end
 	runner:start()
+	Marks.say("the world runs, and lets players in")
 	if options.voice ~= nil then
 		local voice = Voice.new(options.voice, function(): { any }
 			return playing:players()
