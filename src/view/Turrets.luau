@@ -89,8 +89,8 @@ end
 -- Logic.updateBuildings: Groups.build:update(), but for the turrets of a client. waits: whether they wait for the next frame.
 -- None does twice in a row.
 --
--- spares: the host has a client do less for all others too. What may wait while it is far (src/view/FarBuildings) waits for the frame that draws,
--- wherever it stands: what an update of theirs does is seen in the next picture, too, and with the time of two frames it does as much. And those
+-- spares: the host has a client do less for all others too. What may wait while it is far (src/view/FarBuildings) waits for the frame that draws
+-- in view too, but for liquids and overdrive projectors: what an update of theirs does is seen in the next picture, too, and with the time of two frames it does as much. And those
 -- that never wait aren't asked for one by one.
 function Turrets.update(waits: boolean?, spares: boolean?)
 	local builds = Groups.build
