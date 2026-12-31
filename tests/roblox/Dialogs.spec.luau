@@ -51,7 +51,8 @@ return keep({ Core, FarUnits, FileSystem, Renderer, Time, UI, Vars }, {
 				shown.frame(frames)
 				return drawn
 			end
-			shown.frame(60)
+			-- The loading screen goes 21 frames sooner than upstream's (Answers), and with that all that the world does by the time.
+			shown.frame(60 - 21)
 			assert.equal(draws(64), 32)
 			for _, name in { "paused", "settings", "database" } do
 				Vars.ui[name]:show()
