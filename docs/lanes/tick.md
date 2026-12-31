@@ -70,33 +70,42 @@ What it costs in looks: a screen that is much higher than it is wide sees some o
 
 ## A save beside the game (`lane/fast-tick-02-save`)
 
-A server saves its campaign every two minutes. Making the save small already went on beside the game, but the world was written in one tick, and in a base of
-15,000 buildings (sector 27 of `tools/bases` after a minute) everyone saw that.
+A server saves its campaign every two minutes. Making the save small already went on beside the game, but the world was written in one tick, and in a large base
+everyone saw that.
 
-Now most of it is written ahead, for some ms after each tick (`src/core/io/SaveAhead.luau`), and the rest in one go. Measured here, interpreted, five saves
-of each, the middle one and the range:
+**A save is of one tick, all of it**: the one in which its writing ends. To the byte it is what `saveCampaign()` gives in that tick. The first version of this
+lane wasn't, and was never in a release. It had 17.5 ms in the longest piece because it left out two things:
 
-| | before | after |
+- What belts, crafters and turrets hold was a second or so older than the rest, by design. An item on its way into the core could be saved twice, and one that an
+  unloader took out of it not at all.
+- What was written in the end could rest on the way, as a processor's program or another sector's file was made small in it. The server went on with the game there,
+  and what came after was of a later tick than what came before. Nobody had seen this one.
+
+Now, in the ticks before (`src/core/io/SaveAhead.luau`, `MapBytes`), only this is written ahead: the ground, what merely stands on it (walls, nodes, batteries: no items, no liquids,
+nothing of their own to say), and the rules of each team and each group of the waves. In the end each of these is held to what it is by then, field by field, and is written again if it is another.
+Nobody has to tell of a change, so none can be forgotten. All else is written in the end, and nothing rests there.
+
+The longest piece, interpreted, on a PC with other work on it, so also in units of a fixed piece of work (`bench/pulse`) that was timed beside each. Two rounds of five saves, the middle one of
+each, least to most in the second:
+
+| | before (main) | after |
 |:--|--:|--:|
-| Ticks that it takes part in | 1 | 76 (67 to 113) |
-| Its longest piece, ms | 274 (260 to 292) | 17.5 (17.5 to 25) |
-| Buildings written in the longest piece | 14,833 | 539 |
+| Sector 27 of `tools/bases`, 14,833 buildings at work and as many walls, ms | 1,389 and 831 | 405 and 376 |
+| the same, units | 153 and 161 (137 to 199) | 77 and 65 (56 to 69) |
+| `works`, 6,000 belts, ms | 271 and 266 | 106 and 115 |
+| the same, units | 45 and 45 (42 to 47) | 18 and 20 (14 to 26) |
 
-- What plain buildings hold is a second or so older than the rest. What the rest of a save speaks of, too, is written in the end, or a crash and a load could
-  double it: cores, storages, pads, whatever makes or holds units and buildings, and a map's own processors.
-- Also written again are those that were placed, configured, turned, turned off, linked or taken meanwhile. `Idle.changed` hears of them.
-- `saveCampaign()`, `captureCampaign()` without `true` and a server's last save are written in one go, as they were.
-- What was looked for afterwards, by a server, its store and the next server (`roblox/ServerCampaignSafe`, `Closed`, `Cut`): what v0.1.8 kept, whatever the game
-  does meanwhile, a close, a crash, an owner who leaves, a launch, a lost or captured sector, two saves at once and an error. It found three things, now fixed. What a
-  unit took out of a crafter or brought to a turret meanwhile was saved twice or not at all (`Idle.handed`). A server so slow that the next save was due before one was
-  through never finished any: now they come one after the other, and the campaign is held meanwhile. And after an error the next save waits as briefly as the failed one did, and is written in one go.
-- How much older what belts hold is, in sector 27 with its 14,833 buildings: 25 to 36 ticks where a server has time left in each, and 103 to 107 where it has none
-  (three saves of each, interpreted). An unloader moves 11 items a second, so 20 of them that begin just then have put 130 on belts that the save doesn't know, or 390.
-  Once the belts give away as much as they get, it is next to nothing.
+- Most of that is from writing buildings in fewer steps (`BuildingComp.writeAllTo`, `BeltFlow`, the buffers of bridges and junctions), the names and the rules, and that helps each save. `core/io/SaveMoment` and `api/Joining` hold
+  them to upstream's way of writing, to the byte.
+- To write ahead takes a tenth to a fifth off the last piece in sector 27, and nothing where all is belts. Of its buildings and tiles some 17,000 are written in the end, and 26,000 walls and nodes aren't.
+- So a large base still stands still once in two minutes, for less than half as long as before. More would need each building to say when it changes, for all that a save has of it.
+- `core/io/SaveMoment` plays a base at work, with fights, units that build and carry, and trade, and compares a save written in pieces with one written in one go in the same tick, to the byte.
+  `api/CampaignMoment` does so for a whole campaign, `roblox/ServerCampaignSafe`, `Closed` and `Cut` for a server, its store and the next server: a close, a crash, an owner who leaves, a launch, a lost or captured
+  sector, two saves at once, an error.
+- A server so slow that the next save was due before one was through never finished any. Now they come one after the other, and the campaign is held meanwhile. After an error the next save waits as briefly as the
+  failed one did, and is written in one go. What the host is told then names what went wrong, not only in which part of the save.
 - Found on the way: a processor's program was deflated for each save and each player who joins, 1.3 ms each. It is kept until it changes. `writeUTF` writes
   a text of plain ASCII in one step, which is every name in a save's or a world's head.
-
-What is left in the longest piece: 6 ms for the head (the sector's info, the tech tree), 8 for the map, of which most is copying 2.5 MB.
 
 ## Next
 

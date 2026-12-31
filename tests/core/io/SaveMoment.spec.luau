@@ -4,7 +4,6 @@
 -- one go. Here the game goes on in every rest that the writing takes, and buildings are hurt, killed, put, replaced, turned off, set anew, filled,
 -- emptied and linked, units come and fight, build, carry and take, belts and crafters work, and each of that at another place of the map in each rest. With the
 -- map as it is kept and without, so that nothing that is kept can be older than the rest either.
-local Api = require("../../../src/api")
 local BuildingComp: any = require("../../../src/core/entities/comp/BuildingComp")
 local BuildPlan: any = require("../../../src/core/entities/units/BuildPlan")
 local ByteArrayOutputStream = require("../../../src/core/java/ByteArrayOutputStream")

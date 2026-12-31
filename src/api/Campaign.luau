@@ -1119,7 +1119,14 @@ local function gatherNow(self: Campaign, run: (self: Campaign) -> any): (later: 
 		end
 	end)
 	if not ok then
-		fail(`the sector can't be saved: {Throwable.of(err :: any):toString()}`)
+		-- With what was at the bottom of it: the save's own errors only say which part they were in.
+		local thrown = Throwable.of(err :: any)
+		local why, cause = thrown:toString(), thrown.cause
+		while cause ~= nil do
+			why ..= `, caused by {cause:toString()}`
+			cause = cause.cause
+		end
+		fail(`the sector can't be saved: {why}`)
 	end
 	-- Upstream keeps the clock every ten seconds.
 	Core.settings:putInt("utimei", Vars.universe.secondsField)

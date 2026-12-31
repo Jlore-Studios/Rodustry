@@ -29,7 +29,7 @@ local Num = require("../../../java/Num")
 local Time = require("../../../arc/util/Time")
 local Vars = require("../../../Vars")
 
-local room = ByteArrayOutputStream.room
+local roomIn = ByteArrayOutputStream.room
 
 local BeltFlow = {}
 
@@ -1302,7 +1302,7 @@ local function writeTo(self: any, out: any): boolean
 		return false
 	end
 	catch(flow, slot, upTo(flow.idle, flow.places[slot]))
-	local at = room(out, 10)
+	local at = roomIn(out, 10)
 	local buf, health = out.buf, self.health
 	buffer.writeu8(buf, at, self.flowClass.version(self))
 	-- as writeFloat, which has one NaN
@@ -1325,7 +1325,7 @@ local function writeTo(self: any, out: any): boolean
 	count(flow, slot, away, -1)
 	local optional = self.optionalEfficiency
 	local len, ys, xs, ids = flow.lens[slot], flow.ys[slot], flow.xs[slot], flow.ids[slot]
-	at = room(out, 6 + 4 * len)
+	at = roomIn(out, 6 + 4 * len)
 	buf = out.buf
 	buffer.writeu16(buf, at, 255 + Num.toInt(f32(Mathf.clamp(optional) * 255)) * 256)
 	-- an int
