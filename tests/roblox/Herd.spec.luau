@@ -148,7 +148,7 @@ return {
 				end
 				picture(rig)
 				local taken = {}
-				for n, unit in rig.units do
+				for _, unit in rig.units do
 					local sprite = spriteOf(rig, unit)
 					assert.truthy(sprite.shown and not taken[sprite])
 					taken[sprite] = true
