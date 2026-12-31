@@ -716,6 +716,7 @@ src/core/arc/assets/loaders/MusicLoader
 src/core/arc/assets/loaders/SoundLoader
 src/core/core/FileTree
 src/core/arc/audio/Filters
+src/core/audio/Hums
 src/core/audio/SoundControl
 src/core/logic/TileLayer
 src/core/logic/LExecutor

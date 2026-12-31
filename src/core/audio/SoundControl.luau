@@ -9,6 +9,7 @@
 -- The translation:
 --   - The ambient thread has no thread. Its passes, 20 a second by Time.nanos, run in updateLoops, before what they found
 --     is read. One over more than SLICE sources goes on in the next frames, and what the pass before found holds until it ends.
+--     With AudioThread.CELL, which a host sets, Hums does a pass: each source by turns, and those farther off a cell at a time.
 --   - loop(sound, volume), loop(sound, pos, volume) and loop(sound, pos, volume, pitch) are one method. The static one, on
 --     a SoundData, is loopData.
 --   - The port ships no sounds (gen/Sounds), and a place may have few. One that is never heard is asked for nothing: neither what
@@ -25,6 +26,7 @@ local EventType = require("../game/EventType")
 local Fi = require("../arc/files/Fi")
 local FileTree = require("../core/FileTree")
 local Filters = require("../arc/audio/Filters")
+local Hums = require("./Hums")
 local Interval = require("../arc/util/Interval")
 local Mathf = require("../arc/math/Mathf")
 local Music = require("../arc/audio/Music")
@@ -105,6 +107,8 @@ local targetNanos = Num.idiv(Time.millisToNanos(1000), targetFps)
 
 -- How many sources a frame asks at most. A sector with a large base has a thousand.
 AudioThread.SLICE = 250
+-- How many units wide the cells are that Hums has them in, or nil for upstream's way, which asks each in every pass.
+AudioThread.CELL = nil :: number?
 
 function AudioThread.new(): any
 	return setmetatable({
@@ -123,7 +127,29 @@ function AudioThread.new(): any
 		localData = Seq.new(),
 		--buffer for output sound data
 		outputData = Seq.new(),
+		hums = nil,
 	}, AudioThread)
+end
+
+-- A pass by Hums.
+function AudioThread.hum(self: any, cell: number)
+	local hums = self.hums
+	if hums == nil then
+		hums = Hums.new(cell)
+		self.hums = hums
+	end
+	for _, source in self.sources do
+		hums:add(source)
+	end
+	self.sources:clear()
+	for _, source in self.inputSources do
+		hums:add(source)
+	end
+	table.clear(self.inputSources)
+	self.outputData:clear()
+	for _, data in hums:pass(plays, SoundData.new) do
+		self.outputData:add(data)
+	end
 end
 
 -- A pass, or as much of it as one frame does.
@@ -206,7 +232,11 @@ function AudioThread.run(self: any)
 	if Vars.state:isMenu() then
 		self.running = false
 	elseif Vars.state:isPlaying() then
-		self:doLoop()
+		if AudioThread.CELL ~= nil then
+			self:hum(AudioThread.CELL)
+		else
+			self:doLoop()
+		end
 	end
 end
 
