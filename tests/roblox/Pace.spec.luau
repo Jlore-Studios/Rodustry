@@ -116,6 +116,44 @@ local tests: { [string]: () -> () } = {
 		assert.equal(#it.said, 300)
 	end,
 
+	["what nobody waits for has smaller slices, and what comes after it whole ones again"] = function()
+		local it = played()
+		local small, whole = pieces(it, 26, 0.0003), pieces(it, 16, 0.0003)
+		it.run = function()
+			it.Breaks.small(small, 0.004)
+			whole()
+		end
+		for _ = 1, 100 do
+			it.step()
+		end
+		-- 7.8 ms in slices of 4, and 4.8 more in whole ones.
+		local longest, few = 0, 0
+		for _, seconds in it.frames do
+			longest = math.max(longest, seconds)
+			few += if seconds > 0.0038 and seconds < 0.0045 then 1 else 0
+		end
+		assert.truthy(longest > 0.0058 and longest < 0.0064, tostring(longest))
+		assert.truthy(few >= 30, `{few} frames of 4 ms`)
+		-- One that fails leaves nothing of it.
+		it.run = function()
+			local ok = pcall(it.Breaks.small, function()
+				error("broken")
+			end, 0.004)
+			assert.equal(ok, false)
+			whole()
+			whole()
+		end
+		local from = #it.frames
+		for _ = 1, 40 do
+			it.step()
+		end
+		few = 0
+		for i = from + 10, #it.frames do
+			few += if it.frames[i] > 0.0058 then 1 else 0
+		end
+		assert.truthy(few >= 15, `{few} whole ones`)
+	end,
+
 	["what is long waits for a slice with room for it"] = function()
 		local it = played()
 		it.run = function()
