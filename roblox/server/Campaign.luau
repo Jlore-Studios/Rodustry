@@ -28,6 +28,8 @@ Campaign.__index = Campaign
 
 -- The seconds from one save to the next, and the least when something has happened that is worth one.
 Campaign.EVERY, Campaign.SOON = 120, 30
+-- After how many seconds one that is still being made isn't waited for any more: Roblox may have stopped its thread.
+Campaign.LONGEST = 600
 -- How often the last save is tried, and the seconds before the next try, twice as many each time. The server has 30
 -- seconds to close.
 Campaign.TRIES, Campaign.WAIT = 4, 1
@@ -77,6 +79,8 @@ export type Campaign = typeof(setmetatable(
 		-- Whether the store has yet to get the newest state, and whether something has happened that is worth a save.
 		unsaved: boolean,
 		due: boolean,
+		-- When the store was last asked for anything.
+		asked: number,
 		-- When it was last saved, or that was tried, and the world and its tick that the newest state is of.
 		saved: number,
 		world: any,
@@ -84,6 +88,9 @@ export type Campaign = typeof(setmetatable(
 		busy: boolean,
 		-- Counts the newest states. One that later still makes is dropped if another came meanwhile.
 		taken: number,
+		-- Which of them later makes now, if any, and whether the last one that it was to make failed.
+		writing: number?,
+		failed: boolean,
 		closed: boolean,
 		done: boolean,
 	},
@@ -120,11 +127,14 @@ function Campaign.new(options: Options, host: Host): Campaign
 		held = false,
 		unsaved = false,
 		due = false,
+		asked = host.clock(),
 		saved = host.clock(),
 		world = nil :: any,
 		tick = 0,
 		busy = false,
 		taken = 0,
+		writing = nil :: number?,
+		failed = false,
 		closed = false,
 		done = false,
 	}, Campaign)
@@ -198,6 +208,8 @@ function Campaign.back(self: Campaign)
 end
 
 function Campaign.begun(self: Campaign, made: any)
+	-- What later had to do with the world before is dropped.
+	self.writing = nil
 	if made == self.made then
 		self.before = nil
 	end
@@ -235,7 +247,7 @@ end
 local function save(self: Campaign, leaving: boolean): boolean
 	local store = self.options.store :: CampaignStore.Interface
 	local state = if self.unsaved then self.made.campaign.state else nil
-	self.busy, self.unsaved = true, false
+	self.busy, self.unsaved, self.asked = true, false, self.host.clock()
 	local ok, ours: any = pcall(function(): any
 		return store:save(state, leaving)
 	end)
@@ -250,29 +262,36 @@ local function save(self: Campaign, leaving: boolean): boolean
 	return ok
 end
 
--- take(), but for what the tick must have, later has it. done runs once it is there, and not if another came first.
+-- take(), but later has it, some ms after each tick: first the writing of the world, which goes on meanwhile, and then the rest. done runs once it is
+-- there, and not if another came first. If it fails, the next one is written all in one tick, as this one might fail the same way each time.
 local function takeLater(self: Campaign, world: any, later: (run: () -> ()) -> (), done: () -> ())
 	self.taken += 1
-	local taken, tick = self.taken, world:status().tick
-	local ok, finish: any = pcall(function(): any
-		return world:captureCampaign()
-	end)
-	if not ok then
-		self.host.notKept(tostring(finish), false)
-		done()
-		return
-	end
+	local taken, due, ahead = self.taken, self.due, not self.failed
+	self.writing = taken
 	later(function()
 		if self.closed or self.taken ~= taken then
+			if self.writing == taken then
+				self.writing = nil
+			end
 			return
 		end
-		local made, state: any = pcall(finish)
+		local tick = 0
+		local made, state: any = pcall(function(): any
+			local finish = world:captureCampaign(ahead)
+			tick = world:status().tick
+			return finish()
+		end)
+		if self.writing == taken then
+			self.writing = nil
+		end
 		if self.closed or self.taken ~= taken then
 			return
 		elseif made then
 			self.made.campaign = { state = state }
-			self.world, self.tick, self.unsaved = world, tick, true
+			self.world, self.tick, self.unsaved, self.failed = world, tick, true, false
 		else
+			-- What was worth it still is.
+			self.failed, self.due = true, self.due or due
 			self.host.notKept(tostring(state), false)
 		end
 		done()
@@ -281,10 +300,6 @@ end
 
 function Campaign.update(self: Campaign, world: any?, later: ((run: () -> ()) -> ())?)
 	local since = self.host.clock() - self.saved
-	if self.closed or self.busy or since < (if self.due then Campaign.SOON else Campaign.EVERY) then
-		return
-	end
-	self.saved = self.host.clock()
 	local function keep()
 		if self.held and not self.busy then
 			self.host.spawn(function()
@@ -292,14 +307,26 @@ function Campaign.update(self: Campaign, world: any?, later: ((run: () -> ()) ->
 			end)
 		end
 	end
+	if self.closed or self.busy or since < (if self.due then Campaign.SOON else Campaign.EVERY) then
+		return
+	elseif self.writing ~= nil and since < Campaign.LONGEST then
+		-- One after the other, or a slow server might never be through with any. The campaign is held meanwhile.
+		if self.host.clock() - self.asked >= Campaign.EVERY then
+			keep()
+		end
+		return
+	end
+	self.saved = self.host.clock()
 	local takes = world ~= nil and (self.due or moved(self, world))
+	if takes and later ~= nil then
+		takeLater(self, world, later, keep)
+		self.due = false
+		return
+	end
 	if world ~= nil then
 		self.due = false
 	end
-	if takes and later ~= nil then
-		takeLater(self, world, later, keep)
-		return
-	elseif takes then
+	if takes then
 		take(self, world)
 	end
 	keep()

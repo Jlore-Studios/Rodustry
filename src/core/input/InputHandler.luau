@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/input/InputHandler.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: names that clash are renamed, a rejected action is an error, and answers about plans are kept (KeptPlans).
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: names that clash are renamed, a rejected action is an error, answers about plans are kept (KeptPlans), and a save that is being written hears whom a unit gave or took items (Idle.handed).
 
 -- A player's input: what they place, configure and command. The remote methods are what a player, a processor or the AI
 -- asks of the game; gen/Call runs them.
@@ -66,6 +66,7 @@ local Geometry = require("../arc/math/geom/Geometry")
 local Fonts = require("../ui/Fonts")
 local GestureDetector: any = require("../arc/input/GestureDetector")
 local Icon = require("../gen/Icon")
+local Idle = require("../entities/Idle")
 local InputProcessor: any = require("../arc/input/InputProcessor")
 local IntSeq = require("../arc/struct/IntSeq")
 local IntSet = require("../arc/struct/IntSet")
@@ -262,6 +263,7 @@ function InputHandler.takeItems(build: any?, item: any, amount: number, to: any?
 	end
 
 	to:addItem(item, removed)
+	Idle.handed(build)
 	for j = 0, Mathf.clampInt(Num.idiv(removed, 3), 1, 8) - 1 do
 		Time.run(j * 3, function()
 			InputHandler.transferItemEffect(item, build.x, build.y, to)
@@ -360,6 +362,7 @@ function InputHandler.transferItemTo(unit: any?, item: any?, amount: number, x: 
 	end
 	if amount > 0 then
 		build:handleStack(item, amount, unit)
+		Idle.handed(build)
 	end
 end
 

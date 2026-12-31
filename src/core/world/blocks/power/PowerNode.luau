@@ -18,6 +18,7 @@ local Color = require("../../../arc/graphics/Color")
 local Core = require("../../../arc/Core")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Drawf = require("../../../graphics/Drawf")
+local Idle = require("../../../entities/Idle")
 local Edges = require("../../Edges")
 local Env = require("../../meta/Env")
 local Intersector = require("../../../arc/math/geom/Intersector")
@@ -92,6 +93,7 @@ function PowerNode.construct(self: PowerNode, name: string)
 		local power = entity.power
 		local other = Vars.world:build(value)
 		local contains = power.links:contains(value)
+		Idle.relinked(entity)
 		local valid = other ~= nil and other.power ~= nil
 
 		if contains then
@@ -99,6 +101,7 @@ function PowerNode.construct(self: PowerNode, name: string)
 			power.links:removeValue(value)
 			if valid then
 				other.power.links:removeValue(entity:pos())
+				Idle.relinked(other)
 			end
 
 			local newgraph = PowerGraph.new()
@@ -121,6 +124,7 @@ function PowerNode.construct(self: PowerNode, name: string)
 
 			if other.team == entity.team then
 				other.power.links:addUnique(entity:pos())
+				Idle.relinked(other)
 			end
 
 			power.graph:addGraph(other.power.graph)

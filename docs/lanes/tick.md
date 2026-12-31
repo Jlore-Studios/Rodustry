@@ -97,6 +97,36 @@ who have none count for no battle: with only them there, all rest.
 
 What it costs in looks: a screen that is much higher than it is wide sees some of the neighbor's ground, where all may stand still.
 
+## A save beside the game (`lane/fast-tick-02-save`)
+
+A server saves its campaign every two minutes. Making the save small already went on beside the game, but the world was written in one tick, and in a base of
+15,000 buildings (sector 27 of `tools/bases` after a minute) everyone saw that.
+
+Now most of it is written ahead, for some ms after each tick (`src/core/io/SaveAhead.luau`), and the rest in one go. Measured here, interpreted, five saves
+of each, the middle one and the range:
+
+| | before | after |
+|:--|--:|--:|
+| Ticks that it takes part in | 1 | 76 (67 to 113) |
+| Its longest piece, ms | 274 (260 to 292) | 17.5 (17.5 to 25) |
+| Buildings written in the longest piece | 14,833 | 539 |
+
+- What plain buildings hold is a second or so older than the rest. What the rest of a save speaks of, too, is written in the end, or a crash and a load could
+  double it: cores, storages, pads, whatever makes or holds units and buildings, and a map's own processors.
+- Also written again are those that were placed, configured, turned, turned off, linked or taken meanwhile. `Idle.changed` hears of them.
+- `saveCampaign()`, `captureCampaign()` without `true` and a server's last save are written in one go, as they were.
+- What was looked for afterwards, by a server, its store and the next server (`roblox/ServerCampaignSafe`, `Closed`, `Cut`): what v0.1.8 kept, whatever the game
+  does meanwhile, a close, a crash, an owner who leaves, a launch, a lost or captured sector, two saves at once and an error. It found three things, now fixed. What a
+  unit took out of a crafter or brought to a turret meanwhile was saved twice or not at all (`Idle.handed`). A server so slow that the next save was due before one was
+  through never finished any: now they come one after the other, and the campaign is held meanwhile. And after an error the next save waits as briefly as the failed one did, and is written in one go.
+- How much older what belts hold is, in sector 27 with its 14,833 buildings: 25 to 36 ticks where a server has time left in each, and 103 to 107 where it has none
+  (three saves of each, interpreted). An unloader moves 11 items a second, so 20 of them that begin just then have put 130 on belts that the save doesn't know, or 390.
+  Once the belts give away as much as they get, it is next to nothing.
+- Found on the way: a processor's program was deflated for each save and each player who joins, 1.3 ms each. It is kept until it changes. `writeUTF` writes
+  a text of plain ASCII in one step, which is every name in a save's or a world's head.
+
+What is left in the longest piece: 6 ms for the head (the sector's info, the tech tree), 8 for the map, of which most is copying 2.5 MB.
+
 ## Next
 
 - Saving a large world while it runs, in slices.

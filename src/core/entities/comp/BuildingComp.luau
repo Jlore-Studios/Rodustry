@@ -1876,6 +1876,7 @@ function BuildingComp.powerGraphRemoved(entity: any)
 		local other = world():tile(power.links:get(i))
 		if other ~= nil and other.build ~= nil and other.build.power ~= nil then
 			other.build.power.links:removeValue(entity:pos())
+			Idle.relinked(other.build)
 		end
 	end
 	power.links:clear()
@@ -2538,6 +2539,7 @@ function BuildingComp.changeTeam(entity: any, next: any, updatePower: boolean?)
 			if other ~= nil and other.team ~= entity.team and other.power ~= nil and other.power.graph == oldGraph then
 				power.links:removeIndex(i)
 				other.power.links:removeValue(entity:pos())
+				Idle.relinked(other)
 
 				PowerGraph.new():reflow(other)
 			else

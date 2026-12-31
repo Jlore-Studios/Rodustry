@@ -9,7 +9,9 @@ local Core = require("../../src/core/arc/Core") :: any
 local FileSystem = require("../../src/core/java/FileSystem") :: any
 local Host = require("../../src/api/Host")
 local hosted = require("./hosted")
+local JsonIO = require("../../src/core/io/JsonIO") :: any
 local keep = require("../keep")
+local SaveIO = require("../../src/core/io/SaveIO") :: any
 local Vars = require("../../src/core/Vars") :: any
 
 local setup, campaign, capture = campaigns.setup, campaigns.campaign, campaigns.capture
@@ -48,7 +50,7 @@ return keep({ Core, Vars, FileSystem }, {
 			it.beat(1)
 			assert.equal(kept(it).state.number, 1)
 			-- So much goes by each time that somebody looks at the clock.
-			it.look = 0.005
+			it.look = 0.002
 			local game = it.server.game
 			local function due()
 				it.place.now += 130
@@ -61,11 +63,29 @@ return keep({ Core, Vars, FileSystem }, {
 			end
 			due()
 			local beats, tick = 0, it.server:status().tick
+			-- It is written in some ticks, too, and what of that can't be cut has ticks of its own: the rules, and all that is written in the end.
+			local captures, rules = SaveIO.capture, JsonIO.write
+			local captured, ruled = {} :: { number }, {} :: { number }
+			SaveIO.capture = function(options: any)
+				assert.truthy(options.ahead ~= nil, "written ahead")
+				table.insert(captured, beats)
+				return captures(options)
+			end
+			JsonIO.write = function(value: any, ...: any)
+				if value == Vars.state.rules then
+					table.insert(ruled, beats)
+				end
+				return rules(value, ...)
+			end
 			while #game.works > 0 do
 				assert.equal(kept(it).state.number, 1)
 				it.beat(1)
 				beats += 1
 			end
+			SaveIO.capture, JsonIO.write = captures, rules
+			assert.truthy(#ruled == 1 and #captured == 1)
+			assert.truthy(ruled[1] > 5, `{ruled[1]}`)
+			assert.equal(captured[1], ruled[1] + 1)
 			assert.truthy(beats > 5, `{beats}`)
 			assert.truthy(it.server:status().tick >= tick + beats, `{tick}`)
 			assert.equal(kept(it).state.number, 2)

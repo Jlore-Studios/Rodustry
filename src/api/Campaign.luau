@@ -1131,14 +1131,15 @@ end
 
 -- The same, by the function that this returns, which can be called whenever its caller likes, also when the world has gone on or is gone: it is the
 -- campaign as it is now. The sector's file is still the one before, until somebody needs it (SaveSlot.settle) or it is saved again.
-function Campaign.capture(self: Campaign): () -> buffer
+-- options: with what was written ahead, if anything was (SaveAhead).
+function Campaign.capture(self: Campaign, options: any?): () -> buffer
 	local raw: buffer?, name: string = nil, ""
 	local write = gather(self, function(): any
 		local slot = self.saves:getCurrent()
 		if slot == nil or not Vars.state:isGame() then
 			return nil
 		end
-		raw, name = slot:capture(), slot.file:name()
+		raw, name = slot:capture(options), slot.file:name()
 		return slot
 	end)
 	return function(): buffer
