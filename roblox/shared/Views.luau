@@ -7,6 +7,9 @@ local Views = {}
 
 -- The attribute of a player that says where their client is to look, by a view's name or as a place of its own.
 Views.LOOK = "RodustryLook"
+-- And the one that says how much of it they see: one of SEEN, and all of it with any other or none.
+Views.SEE = "RodustrySeen"
+Views.SEEN = table.freeze({ all = true, dimmed = true, none = true })
 
 export type View = { name: string, x: number, y: number, width: number, height: number }
 

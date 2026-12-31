@@ -60,6 +60,14 @@ function CameraRig.viewSize(self: CameraRig, pixelsPerUnit: number): (number, nu
 	return size.X / pixelsPerUnit, size.Y / pixelsPerUnit
 end
 
+-- Looks up, where there is nothing: for a world that nobody sees (Stage). What Roblox has no part of in view costs its renderer nothing, and all of it
+-- is back with the next look.
+function CameraRig.away(self: CameraRig)
+	local up = Vector3.new(0, 0, -1)
+	self.camera.CFrame =
+		CFrame.fromMatrix(self.camera.CFrame.Position, Vector3.new(1, 0, 0), up, -up:Cross(Vector3.new(1, 0, 0)))
+end
+
 -- Looks at a world position with viewHeight world units from the screen's top to its bottom.
 function CameraRig.look(self: CameraRig, x: number, y: number, viewHeight: number)
 	local studsX, studsZ = Space.toStuds(x, y)

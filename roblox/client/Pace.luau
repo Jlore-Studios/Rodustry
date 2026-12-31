@@ -25,6 +25,8 @@
 --
 --   pace:hurry()              the player pressed something: the game has all of its budget until the frame that hears it is over
 --   pace.eager                whether it has that now anyway. The host sets it
+--   pace.apartness            how many seconds the game's frames are to be apart at least now, for a world that nobody looks at (Backdrop). 0: none.
+--                             The host sets it
 --   pace.died                 what is to be done after Roblox ended a frame, as it does with one that runs for many seconds ("Script
 --                             timeout"). Whatever catches that has no time left either, so what is to be done after a frame that failed
 --                             is done before the next one, which begins all the same. The host sets it
@@ -96,6 +98,7 @@ export type Pace = typeof(setmetatable(
 		-- Whether a press waits to be heard, or its frame is under way.
 		hurries: "asked" | "heard" | nil,
 		eager: (() -> boolean)?,
+		apartness: (() -> number)?,
 		died: (() -> ())?,
 		-- Whether this one of Roblox's frames gives the game all of its budget for one of the two.
 		full: boolean,
@@ -133,6 +136,7 @@ function Pace.new(run: (seconds: number) -> (), between: (seconds: number, at: n
 		broken = false,
 		hurries = nil :: any,
 		eager = nil :: any,
+		apartness = nil :: any,
 		died = nil :: any,
 		full = false,
 	}, Pace)
@@ -145,6 +149,17 @@ end
 -- What the game has of this one of Roblox's frames, if it is to end in time. BUDGET may have become less than what is given back of it.
 local function has(self: Pace): number
 	return if self.full then Pace.BUDGET else math.max(Pace.BUDGET - self.share.spared, Pace.BUDGET / 8)
+end
+
+-- How far apart the game's frames are to be now, in seconds.
+function Pace.rests(self: Pace): number
+	return if self.apartness ~= nil then self.apartness() else 0
+end
+
+-- Whether the next one waits for that.
+local function waits(self: Pace): boolean
+	-- One of Roblox's that is a hair short of it counts.
+	return self.time - self.began < self:rests() - self.seconds / 4
 end
 
 -- How many seconds the game's frame has in this one of Roblox's.
@@ -167,6 +182,10 @@ local function learn(self: Pace, seconds: number)
 		return
 	end
 	self.excused = false
+	if self:rests() > 0 then
+		-- They are as far apart as they are to be.
+		return
+	end
 	self.apart += (math.min(seconds, Pace.LIMIT * 2) - self.apart) / MEAN
 	if self.apart > Pace.LIMIT and self.slices > 1 then
 		self.apart = Pace.LIMIT / 2
@@ -216,7 +235,7 @@ function Pace.step(self: Pace, seconds: number)
 			-- It began when frames had slices: the rest of it is one.
 			Breaks.resume(thread, math.huge)
 		end
-		if self.thread == nil then
+		if self.thread == nil and not waits(self) then
 			self.thread = coroutine.running()
 			Breaks.whole()
 			self:frame()
@@ -239,7 +258,7 @@ function Pace.slice(self: Pace)
 	local left, whole = has(self), true
 	while left > 0 do
 		if self.thread == nil then
-			if self.time <= self.began then
+			if self.time <= self.began or waits(self) then
 				return
 			end
 			learn(self, self.time - self.began)

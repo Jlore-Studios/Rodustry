@@ -118,6 +118,8 @@ export type WorldView = typeof(setmetatable(
 		foreseen: { tiles: any },
 		-- Whether nothing of the floor waits to be baked, and no sprite for the next frame.
 		settled: boolean,
+		-- Whether nothing of the floor does.
+		floored: boolean,
 		fades: { [any]: number },
 		edges: { [any]: number },
 		whites: Whites.Whites,
@@ -232,6 +234,7 @@ function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ()
 		sources = sources,
 		hidden = false,
 		settled = false,
+		floored = false,
 		fades = {},
 		edges = {},
 		whites = Whites.new(sources),
@@ -369,7 +372,7 @@ function WorldView.show(self: WorldView, list: any, width: number, margin: numbe
 		self.fades[Shaders.shield], self.fades[Shaders.buildBeam] = SHIELD, BUILD_BEAM
 		self.edges[Shaders.shield] = SHIELD_EDGE
 	end
-	self.hidden, self.settled = false, false
+	self.hidden, self.settled, self.floored = false, false, false
 	self.images:next()
 	self.lights.every = if self.slow then 1 else LIGHTS_EVERY
 	local seen = seenBy(list)
@@ -400,9 +403,9 @@ function WorldView.show(self: WorldView, list: any, width: number, margin: numbe
 		self.background:next()
 		return seen
 	end
-	self.settled = not self.floors:finish(left, bottom, right, top, width / seen.width, self.calm)
+	self.floored = not self.floors:finish(left, bottom, right, top, width / seen.width, self.calm)
 		and not self.floors.busy
-		and not self.sprites.pending
+	self.settled = self.floored and not self.sprites.pending
 	if self.settled and WorldView.jumps and not self.calm then
 		foresee(self)
 	end

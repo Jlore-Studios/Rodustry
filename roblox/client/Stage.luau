@@ -112,6 +112,8 @@ export type Stage = typeof(setmetatable(
 			-- How much time each may hold.
 			longest: number?,
 			forget: ((self: any) -> ())?,
+			-- How far apart they are to be.
+			rests: ((self: any) -> number)?,
 		}?,
 		-- What the last of the game's frames cost that Slow heard of.
 		cost: number,
@@ -135,6 +137,9 @@ export type Stage = typeof(setmetatable(
 		-- stands still.
 		behind: number,
 		stands: boolean,
+		-- Whether nothing of the world is seen, and none of it was drawn in the game's last frame for that. The camera looks away then.
+		dark: boolean,
+		away: boolean,
 		-- Whether the camera has to stay where the world was drawn (edged).
 		bound: boolean,
 		-- For as long as a core lands or starts: the map from far up.
@@ -186,6 +191,8 @@ function Stage.new(camera: Camera, parent: Instance): Stage
 		showing = false,
 		behind = 0,
 		stands = false,
+		dark = false,
+		away = false,
 		bound = false,
 		overview = nil :: any,
 	}
@@ -266,6 +273,22 @@ local function stands(self: Stage, renderer: any): boolean
 		and renderer.landTime <= 0
 end
 
+-- Whether nothing of the world is seen, and what is shown of it can stay as it is until something is again. A world that was never drawn is drawn once,
+-- so that it is there then, floor and all.
+local function hides(self: Stage, renderer: any): boolean
+	local view, list, last = self.view, self.list, self.last
+	return Stage.RESTS
+		and self.behind == math.huge
+		and Behind.hides()
+		and last.renderer == renderer
+		and last.world == Vars.world.tiles
+		and view ~= nil
+		and view.floored
+		and list.records == 0
+		and list.numRequests == 0
+		and renderer.landTime <= 0
+end
+
 -- Whether this frame can go without drawing the world: the last one drew it, and the camera, which is where this one has it, sees nothing
 -- that wasn't drawn then.
 local function canRest(self: Stage, renderer: any): boolean
@@ -314,8 +337,9 @@ local function draw(self: Stage, renderer: any)
 	local x, y = camera.position.x, camera.position.y
 	self.ticks += Time.delta
 	self.behind = Behind.waits()
-	if stands(self, renderer) then
-		self.rests = true
+	self.dark = hides(self, renderer)
+	if self.dark or stands(self, renderer) then
+		self.rests, self.stands = true, true
 		self.x, self.y, self.width = x, y, camera.width
 		camera:update()
 		return
@@ -445,8 +469,11 @@ function Stage.between(self: Stage, seconds: number, at: number)
 	Detail.frame(seconds)
 	local pace = self.pace
 	local typical, apart = if pace ~= nil then pace.typical else nil, if pace ~= nil then pace.apart else nil
-	Load.frame(seconds, apart)
-	if typical ~= nil and apart ~= nil and apart > 0 then
+	-- Frames that are far apart because nobody looks say nothing of how late the client is.
+	local rests = if pace ~= nil then pace.rests else nil
+	local looked = rests == nil or rests(pace) == 0
+	Load.frame(seconds, if looked then apart else nil)
+	if typical ~= nil and apart ~= nil and apart > 0 and looked then
 		if pace ~= nil and pace.cost ~= nil and pace.cost ~= self.cost then
 			self.cost = pace.cost
 			Slow.cost(not self.rests, pace.cost)
@@ -462,6 +489,17 @@ function Stage.between(self: Stage, seconds: number, at: number)
 	end
 	local view, glides = self.view, self.glides
 	if view == nil or view.hidden or self.showing or glides.eye.height == 0 then
+		return
+	elseif self.dark and Behind.hides() then
+		if not self.away then
+			self.away = true
+			self.rig:away()
+		end
+		return
+	elseif self.away then
+		-- What was there last, until the picture that comes now.
+		self.away = false
+		self.rig:look(glides.eye.x + self.shakeX, glides.eye.y + self.shakeY, glides.eye.height)
 		return
 	elseif self.stands and self.shown ~= at then
 		-- Behind a dialog it goes on when it is drawn.
@@ -569,7 +607,7 @@ function Stage.game(self: Stage)
 			self.overview = nil
 		end
 		self.rests, self.ticks, self.last.renderer = false, 0, nil
-		self.stands, self.behind = false, 0
+		self.stands, self.dark, self.behind = false, false, 0
 		self.x, self.y = camera.position.x, camera.position.y
 		list.board, list.pictures, list.bursts, list.lasers, list.filed = nil, nil, nil, nil, false
 		renderer:update()
@@ -619,6 +657,7 @@ function Stage.game(self: Stage)
 			self.shown = now
 			view.slow = self.pace ~= nil and self.pace.sliced
 			view.calm = renderer.overview ~= nil
+			self.away = false
 			local seen = view:show(list, Core.graphics:getWidth(), self.last.margin)
 			self.bound = self.pace ~= nil and edged()
 			if seen ~= nil and self.bound then

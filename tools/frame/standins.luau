@@ -103,6 +103,10 @@ standins.Color3 = {
 	fromRGB = function(r: number, g: number, b: number): any
 		return color(r / 255, g / 255, b / 255)
 	end,
+	fromHex = function(hex: string): any
+		local value = tonumber(hex, 16) or 0
+		return color(value // 65536 / 255, value // 256 % 256 / 255, value % 256 / 255)
+	end,
 }
 
 -- Lune finds each enum by its name anew. Roblox's compiler keeps what a name leads to.

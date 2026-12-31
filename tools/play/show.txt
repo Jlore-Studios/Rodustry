@@ -1,0 +1,13 @@
+-- For tools/play, with MODE=show: the four battles behind a menu of the place's own (docs/API.md, "A world behind a menu"), each as it goes
+-- after 15 seconds or more. `FRAME=1 MODE=show WINDOW=1366x768 sh tools/play/run.sh tools/play/show.txt` measures them, and VIEWS=hex one of
+-- them. SEEN=dimmed or none is how much of the world the place says is seen (roblox/client/Backdrop).
+play(60)
+pass(780)
+for name in string.gmatch(env.VIEWS or "campaign,survival,hex,towers", "%l+") do
+	view(name)
+	play(240)
+	seen(env.SEEN or "all")
+	play(30)
+	measure(name, 120)
+	photo(name)
+end

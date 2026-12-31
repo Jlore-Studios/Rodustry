@@ -11,6 +11,8 @@
 --   PHONE=tablet       1180 by 820, an iPad Air's
 --   PHONE=640x360      any other
 --
+-- MODE=show, which the server has too, is a client behind a menu of the place's own (roblox/client/Backdrop). It looks at the view that LOOK
+-- names, or "campaign", and a script has it look elsewhere with view("hex").
 -- STRAIGHT=1 has the client go into the world by itself, as Server.start's `straight`: the script begins as its game has
 -- loaded, before the server has heard of it.
 -- WINDOW=1280x720 is a computer's window of that size, 960 by 600 without it.
@@ -55,6 +57,8 @@
 --   pick(block)               the block to build, by name; none without one
 --   built(), "server" or not  the buildings there are, by the client or by the server
 --   look(x, y, zoom)          the camera over a tile, 1 being the usual zoom; without a tile, back to the player
+--   view(name)                with MODE=show, has the client look at another of the views
+--   seen(how)                 and has the place say how much of it is seen: "all", "dimmed" or "none"
 --   hud(on)                   the interface over the world, or not
 --   texts()                   every text on the screen, a line each
 --   warnings()                what the client has warned of so far, each frame that failed too
@@ -74,6 +78,7 @@
 --   include(path)             another script, as if it stood here
 --   load(path)                a module as the client has it: load("bench/Profiler")
 --   parts(class)              how many objects of a class there are in the world, "Part" or "Texture", used or not
+--   standing()                how many parts of the world Roblox's camera sees now, and how many labels are on those. Without FRAME=1
 --   photo(name)               a picture of now, next to the one of the end: end.png's is end-name.png
 --   write(text)               types into the field that has the keyboard
 --   chat(text)                opens the game's chat, types, and sends
@@ -552,8 +557,14 @@ if spikes.on and Breaks.beside ~= nil then
 end
 
 -- As Server.start's `straight`: the client goes into the world by itself.
-local straight = process.env.STRAIGHT ~= nil and process.env.MENU == nil
+local backdrop = process.env.MODE == "show"
+local straight = (backdrop or process.env.STRAIGHT ~= nil) and process.env.MENU == nil
 player.said = { straight = straight, leaves = false }
+if backdrop then
+	player.said.views = ask("/eval", "return place.said.views")
+	world.script("roblox/client"):SetAttribute("RodustryBackdrop", "14171c")
+	world.services.Players.LocalPlayer:SetAttribute("RodustryLook", process.env.LOOK or "campaign")
+end
 -- What shows the world, and where the camera looks: what the player sees (evenness).
 local stage: any, eye: { number }? = nil, nil
 local Stage, CameraRig = world.load("roblox/client/Stage"), world.load("roblox/client/render/CameraRig")
@@ -1241,6 +1252,34 @@ local function parts(class: string): number
 	return count
 end
 
+-- What Roblox has to draw of the world: the parts that its camera sees, and the labels on those. A camera that looks up sees none.
+local function standing(): (number, number)
+	local eye = player.camera.CFrame
+	if eye == nil or eye.LookVector.Y > 0 then
+		return 0, 0
+	end
+	local halfZ = eye.Y * math.tan(math.rad(player.camera.FieldOfView) / 2)
+	local halfX = halfZ * WIDTH / HEIGHT
+	local count, labels = 0, 0
+	for _, object in folder:GetDescendants() do
+		if not object:IsA("BasePart") or object.CFrame.Y < -5000 or object.CFrame.Y > eye.Y then
+			continue
+		end
+		local frame, size = object.CFrame, object.Size
+		local x = math.abs(frame.RightVector.X) * size.X + math.abs(frame.LookVector.X) * size.Z
+		local z = math.abs(frame.RightVector.Z) * size.X + math.abs(frame.LookVector.Z) * size.Z
+		if math.abs(frame.X - eye.X) - x / 2 >= halfX or math.abs(frame.Z - eye.Z) - z / 2 >= halfZ then
+			continue
+		end
+		count += 1
+		local surface = object:FindFirstChildOfClass("SurfaceGui")
+		for _, label in if surface ~= nil then surface:GetChildren() else {} do
+			labels += if label.Visible then 1 else 0
+		end
+	end
+	return count, labels
+end
+
 for _ = 1, 1000 do
 	if Vars.clientLoaded or player.kicked ~= nil then
 		break
@@ -1788,6 +1827,7 @@ environment = {
 	pick = pick,
 	built = built,
 	parts = parts,
+	standing = standing,
 	longest = longest,
 	stretches = stretches,
 	pace = pace,
@@ -1834,6 +1874,12 @@ environment = {
 	end,
 	module = module,
 	look = look,
+	view = function(name: string)
+		world.services.Players.LocalPlayer:SetAttribute("RodustryLook", name)
+	end,
+	seen = function(how: string)
+		world.services.Players.LocalPlayer:SetAttribute("RodustrySeen", how)
+	end,
 	hud = hud,
 	chat = chat,
 	reads = reads,

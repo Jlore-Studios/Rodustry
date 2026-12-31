@@ -23,6 +23,7 @@ end
 local Arriving = require("@self/Arriving")
 local Assets = require("@self/render/Assets")
 local WorldView = require("@self/render/WorldView")
+local Behind = require("@self/Behind")
 local Breaks = require("@self/Breaks")
 local ChatNames = require("@self/ChatNames")
 local Detail = require("@self/Detail")
@@ -308,6 +309,10 @@ if sheet ~= nil then
 		picture:over()
 	end
 	backdrop = picture
+	Behind.place = function(): string
+		return picture:seen()
+	end
+	Slow.LEAST = Backdrop.PICTURES
 end
 -- In ticks: a track a second after the one of the menu is gone, and 20 seconds between two. At half of upstream's loudness they are as loud as
 -- the menu's track, and a shot is heard over them.
@@ -350,6 +355,18 @@ end
 stage.pace = app.pace
 app.between = function(seconds: number, at: number)
 	stage:between(seconds, at)
+	if backdrop ~= nil then
+		backdrop:between(stage.away)
+	end
+end
+if backdrop ~= nil then
+	app.pace.apartness = function(): number
+		return backdrop:apartness()
+	end
+	-- The picture that comes then has all of the game's time.
+	Players.LocalPlayer:GetAttributeChangedSignal(Backdrop.SEE):Connect(function()
+		app.pace:hurry()
+	end)
 end
 app.pace.eager = function(): boolean
 	return Slow.busy(app.input:held())

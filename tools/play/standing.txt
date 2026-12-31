@@ -1,0 +1,58 @@
+-- For tools/play, with MODE=show and without FRAME=1: how many parts stand without a kind of thing. VIEW=campaign OUT=effects,items,decals,shadow (unfinished).
+local out = env.OUT or ""
+local DrawList = getmetatable(Core.batch)
+local Layer = module("graphics/Layer")
+local function is(n) return string.find(out, n, 1, true) ~= nil end
+play(60)
+pass(780)
+view(env.VIEW)
+play(240)
+local function count(name)
+  local a, b = 0, 0
+  for i = 1, 12 do play(5) local p, l = standing() a += p b += l end
+  print(string.format("STANDING %-24s %.0f parts %.0f labels", name, a/12, b/12))
+end
+count(env.VIEW)
+local own = DrawList.own
+function DrawList.own(self, e)
+  if e ~= nil then
+    if is("effects") and e.effect ~= nil or is("decals") and e.region ~= nil and e.effect == nil and e.mounts == nil or is("bullets") and e.damage ~= nil and e.mounts == nil then return false end
+    if is("units") and e.mounts ~= nil then return false end
+  end
+  return own(self, e)
+end
+local drawAt = DrawList.drawAt
+if is("items") then function DrawList.drawAt() end end
+local draw = DrawList.draw
+if is("shadow") then
+  function DrawList.draw(self, ...)
+    local z = self.zField
+    if z == 49.5 then return end
+    return draw(self, ...)
+  end
+end
+if is("outline") then
+  function DrawList.draw(self, ...)
+    local z = self.zField
+    if z > 49.98 and z < 49.995 then return end
+    return draw(self, ...)
+  end
+end
+if is("status") then
+  function DrawList.draw(self, ...)
+    local z = self.zField
+    if z > 30.19 and z < 30.21 then return end
+    return draw(self, ...)
+  end
+end
+if is("layer:") then
+  local lo, hi = string.match(out, "layer:([%d.]+)%-([%d.]+)")
+  lo, hi = tonumber(lo), tonumber(hi)
+  function DrawList.draw(self, ...)
+    local z = self.zField
+    if z >= lo and z <= hi then return end
+    return draw(self, ...)
+  end
+end
+play(20)
+count(`{env.VIEW} no {out}`)

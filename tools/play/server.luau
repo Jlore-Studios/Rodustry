@@ -5,7 +5,7 @@
 -- ServerStorage's attributes do in the place (roblox/server/Playlist), and ADMINS who may use
 -- the game's admin tools, names with commas between them. MODE=campaign is a campaign (docs/API.md, "The campaign") on the
 -- planets that PLANETS names, or "serpulo", and OWNERS are whose it is. SECTOR=serpulo-27 has it begin there, whatever is
--- researched (tools/bases/landing.luau). MODE=factory is the base of bench/scenarios/factory.luau, with all that it makes, and MODE=crowd the
+-- researched (tools/bases/landing.luau). MODE=show is the world behind a menu (docs/API.md, "A world behind a menu"). MODE=factory is the base of bench/scenarios/factory.luau, with all that it makes, and MODE=crowd the
 -- fight of bench/crowd.luau, as large as its environment says. STATE=file is a campaign to go on with, as keep(file) in
 -- /eval has written it.
 --
@@ -89,6 +89,7 @@ end
 server.load("roblox/server/Files").read = read
 local owners = string.split(process.env.OWNERS or "", ",")
 local campaign = process.env.MODE == "campaign"
+local backdrop = process.env.MODE == "show"
 -- One of the bench's worlds, by MODE.
 local scene: any = if process.env.MODE == "factory"
 	then require("../../bench/scenarios/factory") :: any
@@ -99,7 +100,8 @@ if process.env.SECTOR ~= nil then
 end
 local Server = server.load("roblox/server")
 local started = Server.start({
-	rounds = if campaign
+	backdrop = if backdrop then true else nil,
+	rounds = if campaign or backdrop
 		then nil
 		elseif scene ~= nil then function(): (any, string?)
 			return scene.draw(scene.seed), process.env.MODE
