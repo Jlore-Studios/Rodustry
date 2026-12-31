@@ -7,6 +7,8 @@
 --   look.now()         what differs as it stands, with what is drawn now: the scene isn't acted again
 --   look.anew()        with all that the scene has acted, laid out and drawn once more, which shows what a pane has missed
 --   look.forced(acts)  either of these, after the client has drawn every pane once more too: what is left isn't late
+local roblox = require("@lune/roblox")
+
 local Images = require("./images")
 local gui = require("./gui")
 local items = require("./items")
@@ -178,6 +180,13 @@ function Window.playing(
 							return if uri ~= nil then pixelsOf(uri) else nil
 						end,
 						letter = letter,
+						wide = function(label: any, text: string): number
+							if text == "" then
+								return 0
+							end
+							local service = shown.player.world.services.TextService
+							return service:GetTextSize(text, label.TextSize, label.Font, roblox.Vector2.new(1e5, 1e5)).X
+						end,
 					})
 					local wanted, unknown = listed.items(whole(acts), width, height, {
 						texture = function(texture: any): (paint.Pixels?, number, number, number, number)

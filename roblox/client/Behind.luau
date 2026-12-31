@@ -4,13 +4,14 @@
 -- world's light comes through, or nothing, and what a player looks at is the dialog. So the world stands still there: it is drawn once
 -- when the dialog has faded in, without its weather and its effects (Reach.plain), and then twice a second at most. Nothing glides on
 -- between two of those (Stage.between). A world that is paused and has nobody else in it isn't drawn again at all. Once the dialog
--- begins to go, all is there again in the same frame.
+-- begins to go, all is there again in the same frame. The next picture is drawn when it has gone, some six frames later, or as soon as
+-- something is pressed: those frames are the dialog's.
 --
 -- Under a dialog whose black lets nothing through, as the map of the planets has it, the world isn't drawn at all, and the camera is turned away from
 -- what stands there (Stage.turnAway). The game goes on: its clock, its sounds, its notices.
 --
--- The map over the whole screen (MinimapFragment) lies on black of its own, and has no way in or out. The world waits behind it as behind a dialog, but
--- longer, as nothing of it is seen. The map shows the fog's pictures, so they are drawn by themselves meanwhile (Stage).
+-- The map over the whole screen (MinimapFragment) lies on black of its own, so it hides the world as such a dialog does, and has no way in or out. But
+-- it shows the fog's pictures, so they are drawn by themselves meanwhile (Stage).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local core = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core")
@@ -28,8 +29,8 @@ local Behind = {}
 Behind.WAITS, Behind.OPENS = 30, 15
 -- The same behind a page of the place's own that dims a world behind a menu, or 0: Backdrop sets it. Its weather and its effects stay.
 Behind.dims = 0
--- And behind the map over the whole screen, and for how many the fog isn't.
-Behind.MAPPED, Behind.FOG = 120, 15
+-- For how many ticks the fog's pictures aren't drawn behind the map over the whole screen.
+Behind.FOG = 15
 
 -- Whether nothing in the world moves, and nobody else is there who could change it.
 local function rests(): boolean
@@ -81,10 +82,16 @@ function Behind.cover(): any
 end
 
 -- Whether nothing at all of the world is seen: there is a dialog, whatever lies over it, whose black covers all, and that doesn't go.
+-- Or that map, once its black is on the screen: it is a frame or two after it is asked for.
 function Behind.hides(): boolean
 	local scene = Core.scene
 	if scene == nil then
 		return false
+	end
+	local over = map()
+	local pane = if over ~= nil and scene.panes ~= nil then scene.panes:find(over) else nil
+	if pane ~= nil and pane.view ~= nil and pane.view.backend.seen then
+		return true
 	end
 	local children = scene.root.children
 	for i = children.size, 1, -1 do
@@ -98,11 +105,9 @@ end
 
 -- For how many ticks the world waits now behind a dialog that is there: 0 without one.
 function Behind.waits(): number
-	local over = Behind.cover()
-	return if over == nil and not Behind.hides()
+	return if Behind.cover() == nil and not Behind.hides()
 		then Behind.dims
 		elseif rests() then math.huge
-		elseif over ~= nil and over == map() then Behind.MAPPED
 		else Behind.WAITS
 end
 
@@ -115,6 +120,21 @@ end
 function Behind.opens(): number
 	local dialog = front()
 	return if dialog ~= nil and dialog.actionsField.size > 0 then Behind.OPENS else 0
+end
+
+-- And while one goes.
+function Behind.leaves(): number
+	local scene = Core.scene
+	if scene ~= nil then
+		local children = scene.root.children
+		for i = children.size, 1, -1 do
+			local dialog = children.items[i]
+			if Obj.instanceOf(dialog, Dialog) and covers(dialog) and goes(dialog) and dialog.actionsField.size > 0 then
+				return Behind.OPENS
+			end
+		end
+	end
+	return 0
 end
 
 return Behind

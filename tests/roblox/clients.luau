@@ -200,6 +200,10 @@ function clients.playing(phone: boolean, test: (shown: Shown) -> (), ready: ((pl
 		end
 		clients.scenery(player, function() end)
 		local heard = sounds.use(player.world, player.lengths or { [clients.CLICK] = 0.5 })
+		if (player :: any).first ~= nil then
+			-- What is there before the client is (roblox/first).
+			(player :: any).first(heard)
+		end
 		local links = Links.links
 		local logger, nanos, engine = Log.logger, PerfCounter.nanos, table.clone(Soloud)
 		local version, bytes = table.clone(Version), NetClient.randomBytes
@@ -240,8 +244,18 @@ function clients.playing(phone: boolean, test: (shown: Shown) -> (), ready: ((pl
 				local out = {}
 				for _, object in clients.interface(player) do
 					if object.ClassName == "TextLabel" then
-						local at = object.Position
-						table.insert(out, { x = at.X.Offset, y = at.Y.Offset, text = object.Text })
+						-- A text that is one object has its letters beside each other, without the spaces.
+						local at, wide, count = object.Position, object.Size.X.Offset, utf8.len(object.Text) or 1
+						local n = 0
+						for _, code in utf8.codes(object.Text) do
+							if code ~= 32 or count == 1 then
+								table.insert(
+									out,
+									{ x = at.X.Offset + wide * n / count, y = at.Y.Offset, text = utf8.char(code) }
+								)
+							end
+							n += 1
+						end
 					end
 				end
 				table.sort(out, function(a, b)

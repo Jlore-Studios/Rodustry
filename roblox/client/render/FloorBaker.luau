@@ -8,13 +8,13 @@
 -- A client has 80 MB for all the images and meshes it can edit, and a chunk's image takes 3.5 of them. So a chunk is drawn
 -- into one of a few canvases, and shows that only until Roblox has made content of it that can't be edited, which is free. That
 -- content has a limit of its own, though: a chunk that is far off is made smaller (Floors says how sharp), and shows a small image.
-local AssetService = game:GetService("AssetService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Assets = require("./Assets")
 local Breaks = require("../Breaks")
 local ChunkGrid = require("./ChunkGrid")
 local Editable = require("./Editable")
+local Fixed = require("./Fixed")
 local Sources = require("./Sources")
 local Space = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitForChild("Space")) :: any
 local TopFace = require("./TopFace")
@@ -303,11 +303,9 @@ local function settle(self: FloorBaker, floor: Floor, image: EditableImage)
 	if not isCanvas(image) then
 		self.canvases.small += worth(image)
 	end
-	local ok, result, content = pcall(function(): (any, any)
-		return AssetService:CreateDataModelContentAsync(Content.fromObject(image))
-	end)
-	local made = ok and result == Enum.CreateContentResult.Success
-	if made and floor.image == image and not floor.gone then
+	-- Another chunk may wait for its canvas.
+	local content = Fixed.content(Content.fromObject(image), true)
+	if content ~= nil and floor.image == image and not floor.gone then
 		local before = floor.decal
 		floor.decal = decalOf(floor.part, content)
 		local since = os.clock()
@@ -330,7 +328,7 @@ local function settle(self: FloorBaker, floor: Floor, image: EditableImage)
 		giveBack(self, image)
 	else
 		floor.settling = false
-		if made then
+		if content ~= nil then
 			floor.image = nil
 			giveBack(self, image)
 		end

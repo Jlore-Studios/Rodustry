@@ -5,9 +5,8 @@
 --
 -- A client has 80 MB for all the images it can edit. So one shows its image only until Roblox has made content of it that
 -- can't be edited, which is free, and those that share a room take a part of the 80 together.
-local AssetService = game:GetService("AssetService")
-
 local Assets = require("./Assets")
+local Fixed = require("./Fixed")
 local FloorBaker = require("./FloorBaker")
 local Sources = require("./Sources")
 
@@ -58,11 +57,8 @@ end
 -- Puts content that can't be edited in the place of an image. Takes some frames, in which it can be baked again, or go.
 -- The image is this one's to free, then.
 local function settle(self: Prints, key: any, picture: Picture, image: EditableImage)
-	local ok, result, content = pcall(function(): (any, any)
-		return AssetService:CreateDataModelContentAsync(picture.content)
-	end)
-	local made = ok and result == Enum.CreateContentResult.Success
-	if made and self.pictures[key] == picture then
+	local content = Fixed.content(picture.content)
+	if content ~= nil and self.pictures[key] == picture then
 		local fixed: Picture = { Size = picture.Size, content = content, image = nil, under = picture }
 		self.pictures[key] = fixed
 		for _ = 1, OVERLAP do

@@ -103,7 +103,7 @@ Then:
 - `RodustryFirst` is a LocalScript for the seconds between Roblox's own loading screen and the game's. Who comes from another place of
   your experience sees on what that place showed as it sent them, if it gave the teleport a screen (`TeleportService:SetTeleportGui`), and
   who comes from elsewhere sees a dark one. It goes when the game's loading screen is drawn, or when there is something to tell the player:
-  that the server is starting, or hasn't. Leave the script out if your place has one of its own there: then they see an empty world for
+  that the server is starting, or hasn't. It begins the [music](#music) too. Leave the script out if your place has one of its own there: then they see an empty world for
   a moment, unless yours shows something. A ScreenGui in the PlayerGui with the attribute `RodustryArriving` is taken away the same way.
 - A place that is built from a file has Roblox's old chat, unless the project names the `ChatVersion` as here. In the old one players
   see neither name styles nor titles, and the chat window lies over the game's own texts. A script can't change it.
@@ -559,14 +559,20 @@ The tracks are those that `tools/sounds` put into `RodustrySounds` ([Your projec
 
 | | `music = "always"` | `music = "sometimes"`, or no such option |
 |---|---|---|
-| A world's first track | Within some four seconds, as soon as the menu's has faded out | After three minutes or more, by chance, or some seconds after a wave has begun |
-| The next | 20 seconds after the last one's end | Minutes later, by chance |
+| A world's first track | As soon as it has loaded, which begins on the loading screen. What played before goes on until then and fades out in two seconds | After three minutes or more, by chance, or some seconds after a wave has begun |
+| The next | At once: it loads 30 seconds before the last one's end | Minutes later, by chance |
+| From one world to the server's next | What plays goes on until the next world's own is there | It fades out |
 | How loud | Half as loud as in Mindustry, so that shots and buildings are heard over it | As in Mindustry |
 
 - Which track it is, Mindustry says: calm ones, dark ones while a core is damaged or many enemies are there, and a boss's own 8 to 15 seconds after its wave began. With `"always"` what
-  plays then fades out for the boss's. No track comes twice in a row, unless there is no other.
-- **The loading screen has music** either way, from its first frames: the main menu's track, which goes on in the menu and fades out as a world begins.
-  Before that, while Roblox loads the place or the server starts, there is none: how loud a player wants it is in their files, which the server has.
+  plays then fades out for the boss's, once that has loaded. No track comes twice in a row, unless no other has loaded.
+- **The way in has music** either way: `RodustryFirst` begins the main menu's track before the rest of the place is there, and the loading screen and the menu go on with
+  it. Have the place's project tell the script which asset that is, or it waits for `RodustrySounds`: the attribute `RodustryMusic`, `"1234567"`, or with the
+  seconds that it goes round between, `"1234567 1 68.2"`, as the pack has them. It plays as loud as the player last had the music in this place or in the one they come from
+  (Roblox's teleport setting `RodustryMusic`, from 0 to 1). Who comes from elsewhere hears it at full volume until their files are there, a few seconds later.
+  If those don't arrive, it stays as loud as in the place before, also in the game's settings.
+- **Silence at a track's ends** needn't be played: a line of `RodustrySounds` has the second where the track begins, or `-`, and how long it plays, `music/game1 1234567 0 91`.
+  Six of Mindustry's have some at an end, up to 5.7 seconds of it.
 - **A player's own settings count first**: their music's volume, at 0 of which nothing is even loaded, and Mindustry's setting "Always Play Music", which leaves
   no pauses. The rules `disableMusic`, `musicVolume`, `ambientMusic` and `darkMusic` of a map or a round count too.
 - A track that Roblox doesn't give, because it isn't your place's to play or was moderated, is passed over, and another comes.
@@ -1134,20 +1140,21 @@ Rodustry is free software under the GNU GPL, version 3, and so is what you make 
 Rodustry's own. A place sends its players a copy of the client, `src` and the images, so they have the license's rights to it. Nobody here
 is a lawyer, but this much the license plainly asks:
 
-- **They can read whose work it is, that there is no warranty, and the license itself.** The About screen has all three, and every
-  player gets to it ([How players come and go](#how-players-come-and-go)).
+- **They can read whose work it is, that there is no warranty, and the license itself.** The About screen has all three, and one
+  such place is enough. Every player gets to it ([How players come and go](#how-players-come-and-go)).
 - **They can get the source of exactly what you gave them.** If you use a release of this repository as it is, name that release in `source`.
   If you changed anything, publish yours under the same license, and name that.
-- **Say it on your place's page too**, in the description: what it is derived from, under which license, and where the source is.
+- **On your place's page a sentence is enough**: that it is built on Mindustry by Anuke, unofficially, under the GPL-3.0 and without
+  warranty, and that the credits and the source are in the game's menu. The license doesn't ask for more there.
 - **Roblox allows no address of another site**, in the place or on its page, nor other efforts to send players to one (its Community
-  Standards, "Directing Users Off-Platform"). So name the project and the release instead of linking to them. The License screen
-  leaves out the four addresses in the license's text, and says so.
+  Standards, "Directing Users Off-Platform"). So name the project and the release instead of linking to them. The License screen, which
+  has the GPL and below it Arc's Apache License 2.0, leaves out the addresses in their texts, and says so.
 - **It isn't Mindustry.** The license covers the code and the art, not the name or the logo. Don't call your place by that name or
   show the logo, and say that it is unofficial.
 - Sounds and music aren't in this repository. Of Mindustry's you may use 15 tracks, by Anuke under the GPL-3.0, and one sound, by Iwan
   Gabovitch, in the public domain. `data/sounds/terms.json` names them and says of each other file why not (`LICENSES.md`). Don't upload
   the others: some are another's to sell, and of most nobody has said whose they are. With `tools/sounds`' pack the About screen says whose
-  its music and sounds are. Name them on your place's page too.
+  its music and sounds are.
 
 What only your server runs is not given to anyone. Whether your own scripts there are still one work with Rodustry's is a question of how
 close they are to it: [By messages](#by-messages) is about that.

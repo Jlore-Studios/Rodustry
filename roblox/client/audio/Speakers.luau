@@ -15,6 +15,8 @@
 local ContentProvider = game:GetService("ContentProvider")
 local SoundService = game:GetService("SoundService")
 
+local First = require("./First")
+
 local Speakers = {}
 Speakers.__index = Speakers
 
@@ -117,12 +119,15 @@ local function place(self: Speakers, channel: Channel, pan: number)
 	(point :: Attachment).Position = Vector3.new(side, 0, -math.sqrt(1 - side * side)) * REACH
 end
 
-local function newChannel(name: string): Channel
-	local id, first, to = string.match(name, "^(%S+) (%S+) (%S+)$")
-	local from = tonumber(first) or 0
-	local new = Instance.new("Sound")
-	new.SoundId = if id ~= nil then id else name
-	if id ~= nil then
+-- first: a Sound that plays it already.
+local function newChannel(name: string, first: Sound?): Channel
+	local id, start, to = string.match(name, "^(%S+) (%S+) (%S+)$")
+	local from = tonumber(start) or 0
+	local new = first or Instance.new("Sound")
+	if first == nil then
+		new.SoundId = if id ~= nil then id else name
+	end
+	if first == nil and id ~= nil then
 		local region = NumberRange.new(from, tonumber(to) :: number)
 		new.PlaybackRegionsEnabled = true
 		new.PlaybackRegion, new.LoopRegion = region, region
@@ -155,7 +160,10 @@ function Speakers.start(
 	paused: boolean
 ): Channel
 	local spare = self.spare[name]
-	local channel = (if spare ~= nil then table.remove(spare) else nil) or newChannel(name)
+	local first = if loop then First.take(name) else nil
+	local channel = if first ~= nil
+		then newChannel(name, first)
+		else (if spare ~= nil then table.remove(spare) else nil) or newChannel(name)
 	local sound = channel.sound
 	self:setVolume(channel, volume)
 	self:setPitch(channel, pitch)
@@ -176,9 +184,11 @@ function Speakers.start(
 			channel.point, channel.pan = nil, 0
 		end
 	end
-	-- A Sound tells its time in the whole file.
-	sound.TimePosition = channel.from
-	sound:Play()
+	if first == nil or not first.IsPlaying then
+		-- A Sound tells its time in the whole file.
+		sound.TimePosition = channel.from
+		sound:Play()
+	end
 	if paused then
 		sound:Pause()
 	end
@@ -226,6 +236,32 @@ function Speakers.ready(_self: Speakers, channel: Channel): boolean
 	return channel.sound.IsLoaded
 end
 
+-- Has Roblox load a sound before it is played. Whether it is there, or nil if Roblox won't load it.
+function Speakers.prepare(self: Speakers, name: string): boolean?
+	local spare = self.spare[name] or {}
+	self.spare[name] = spare
+	local channel: Channel? = spare[#spare]
+	if channel == nil then
+		channel = newChannel(name)
+		table.insert(spare, channel :: Channel)
+	end
+	local known = channel :: Channel
+	local sound = known.sound
+	if known.point == nil and sound.Parent == nil then
+		sound.Parent = SoundService
+		task.spawn(function()
+			-- What becomes of it, refused says.
+			pcall(function()
+				ContentProvider:PreloadAsync({ sound })
+			end)
+		end)
+	end
+	if sound.IsLoaded then
+		return true
+	end
+	return if self:refused(known) then nil else false
+end
+
 -- Whether Roblox has said that it won't load it: the asset isn't there, or isn't this place's to play.
 function Speakers.refused(_self: Speakers, channel: Channel): boolean
 	local ok, status = pcall(function(): Enum.AssetFetchStatus
@@ -236,6 +272,11 @@ end
 
 function Speakers.sounding(_self: Speakers, channel: Channel): boolean
 	return channel.sound.IsPlaying
+end
+
+-- As a phone does for a call.
+function Speakers.stopped(_self: Speakers, channel: Channel): boolean
+	return not channel.sound.IsPlaying
 end
 
 function Speakers.stop(self: Speakers, channel: Channel)

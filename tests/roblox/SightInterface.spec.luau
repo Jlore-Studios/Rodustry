@@ -55,6 +55,19 @@ local function check(name: string, look: Window.Look)
 	end
 	assert.truthy(#seen == 0, `{name}: {#seen} patches\n{items.text(seen, 3)}`)
 	assert.truthy(#look.shown > 40 and #look.wanted > 40, `{name}: {#look.shown} shown, {#look.wanted} wanted`)
+	-- And each letter of a label that has several is within a pixel of one of upstream's, by where it is before the painter has it on a whole one.
+	for _, letter in look.shown do
+		local exact = letter.exact
+		if exact ~= nil then
+			local near = math.huge
+			for _, one in look.wanted do
+				if one.pixels == letter.pixels and math.abs(one.y - letter.y) <= 1 then
+					near = math.min(near, math.abs(one.x - exact))
+				end
+			end
+			assert.truthy(near <= 1.01, `{name}: {letter.name} is {near} pixels off`)
+		end
+	end
 end
 
 return keep({ Core, Vars, Time, FileSystem }, {

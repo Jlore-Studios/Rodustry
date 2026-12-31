@@ -16,9 +16,9 @@ local await, finish, land, made, names, pass, track, visit =
 
 local INGAME = tracks.INGAME
 
--- On the way from one of a server's worlds to its next the music fades out, and the menu's doesn't come between.
+-- On the way from one of a server's worlds to its next what played goes on, and makes way for the next world's own.
 local function between(shown: clients.Shown)
-	local name = track(shown)
+	local name, sound = track(shown)
 	assert.truthy(table.find(INGAME, name) ~= nil, tostring(name))
 	local net, active = Vars.net, Vars.net.active
 	net.active = function()
@@ -28,10 +28,9 @@ local function between(shown: clients.Shown)
 		Vars.logic:reset()
 		for _ = 1, 5 * 15 do
 			pass(shown, 1 / 15)
-			local now = track(shown)
-			assert.truthy(now == nil or now == name, now)
+			assert.equal({ track(shown) }, { name, sound } :: any)
+			assert.equal(sound.Volume, 0.5)
 		end
-		assert.equal(track(shown), nil)
 		Vars.control:playSector(Vars.content:sector("groundZero").sector)
 		for _ = 1, 30 do
 			if Vars.state:isGame() then
@@ -44,11 +43,12 @@ local function between(shown: clients.Shown)
 	assert.truthy(ok, tostring(thrown))
 	-- And one who only watches hears the next world's.
 	Vars.player.team = Team.derelict
-	local waited, own, sound = await(shown, 5)
-	assert.truthy(waited < 4, waited)
+	pass(shown, 4)
+	local own, its = track(shown)
+	assert.truthy(own ~= name and table.find(INGAME, own) ~= nil, tostring(own))
 	pass(shown, 5)
-	assert.equal({ track(shown) }, { own, sound } :: any)
-	assert.equal(sound.Volume, 0.5)
+	assert.equal({ track(shown) }, { own, its } :: any)
+	assert.equal(its.Volume, 0.5)
 end
 
 local tests = {
@@ -115,7 +115,7 @@ local tests = {
 		)()
 	end,
 
-	["with music always a world has a track within seconds, the next after a pause, each another, and one Sound at a time; none on the way to a server's next world"] = visit(
+	["with music always a world has a track within seconds, and the next at once, each another, and one Sound at a time; the last goes on to a server's next world"] = visit(
 		function(shown)
 			pass(shown, 3)
 			assert.equal(track(shown), "menu")
@@ -125,10 +125,8 @@ local tests = {
 			assert.equal(name, "menu")
 			assert.truthy(sound.Volume < 1 and sound.Volume > 0, sound.Volume)
 			pass(shown, 1.2)
-			assert.equal(track(shown), nil)
 			local waited, last
-			waited, last, sound = await(shown, 3)
-			assert.truthy(waited < 2, waited)
+			last, sound = track(shown)
 			for _ = 1, 4 do
 				assert.truthy(table.find(INGAME, last) ~= nil, last)
 				assert.equal({ sound.Looped, sound.Volume }, { false, 0.5 } :: { any })
@@ -143,8 +141,8 @@ local tests = {
 				assert.equal(sound.Volume, 0.5)
 				finish(shown)
 				local own
-				waited, own, sound = await(shown, 25)
-				assert.near(waited, 20, 1)
+				waited, own, sound = await(shown, 3)
+				assert.truthy(waited < 0.5, waited)
 				assert.truthy(own ~= last, own)
 				last = own
 			end
@@ -164,7 +162,7 @@ local tests = {
 			-- And another world begins as the first did.
 			land(shown)
 			pass(shown, 1.5)
-			assert.truthy((await(shown, 3)) < 2)
+			assert.truthy(track(shown) ~= "menu")
 			assert.equal(made(shown).menu, 1)
 
 			between(shown)
@@ -181,7 +179,7 @@ local tests = {
 			while table.find({ "game2", "game5" }, name) ~= nil do
 				-- Two are both dark and a boss's.
 				finish(shown)
-				_, name, sound = await(shown, 25)
+				_, name, sound = await(shown, 3)
 			end
 			local StatusEffects = require("../../src/core/content/StatusEffects") :: any
 			local SpawnGroup = require("../../src/core/game/SpawnGroup") :: any

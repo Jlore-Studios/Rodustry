@@ -49,6 +49,14 @@ local Lasers = require(rodustry:WaitForChild("view"):WaitForChild("Lasers")) :: 
 local BasicBulletType = require(
 	rodustry:WaitForChild("core"):WaitForChild("entities"):WaitForChild("bullet"):WaitForChild("BasicBulletType")
 ) :: any
+local Conveyor = require(
+	rodustry
+		:WaitForChild("core")
+		:WaitForChild("world")
+		:WaitForChild("blocks")
+		:WaitForChild("distribution")
+		:WaitForChild("Conveyor")
+) :: any
 local FogRenderer = require(rodustry:WaitForChild("core"):WaitForChild("graphics"):WaitForChild("FogRenderer")) :: any
 local OverlayRenderer =
 	require(rodustry:WaitForChild("core"):WaitForChild("graphics"):WaitForChild("OverlayRenderer")) :: any
@@ -96,6 +104,8 @@ export type Stage = typeof(setmetatable(
 		fogs: (frameBuffer: any) -> boolean,
 		-- BasicBulletType.joined for the view.
 		bolts: (kind: any) -> any,
+		-- Conveyor.rows for the view.
+		rows: (build: any, layer: number) -> (number, number),
 		parent: Instance,
 		-- Pixels to a world unit: upstream's renderer scale.
 		scale: number,
@@ -155,6 +165,8 @@ export type Stage = typeof(setmetatable(
 		stands: boolean,
 		-- For how many ticks the fog's pictures have been as they are behind the map over the whole screen (Behind.fog).
 		fogged: number,
+		-- Whether nobody saw the world since it was drawn last (Behind.hides).
+		hid: boolean,
 		-- Whether the camera is turned away, since nobody sees the world (turnAway).
 		away: boolean,
 		-- Whether this frame would have drawn it but for that.
@@ -187,6 +199,7 @@ function Stage.new(camera: Camera, parent: Instance): Stage
 		images = WorldView.pictures(assets),
 		fogs = nil :: any,
 		bolts = nil :: any,
+		rows = nil :: any,
 		parent = parent,
 		scale = 4,
 		heard = nil :: any,
@@ -216,6 +229,7 @@ function Stage.new(camera: Camera, parent: Instance): Stage
 		behind = 0,
 		stands = false,
 		fogged = 0,
+		hid = false,
 		away = false,
 		skips = false,
 		bound = false,
@@ -236,6 +250,13 @@ function Stage.new(camera: Camera, parent: Instance): Stage
 	self.bolts = function(kind: any): any
 		local view = self.view
 		return if view ~= nil then view.bolts:of(kind) else nil
+	end
+	self.rows = function(build: any, layer: number): (number, number)
+		local view = self.view
+		if view == nil then
+			return 0, 0
+		end
+		return view.rows:of(build, layer)
 	end
 	return setmetatable(self, Stage) :: any
 end
@@ -312,6 +333,8 @@ local function furnish(list: any, view: WorldView.WorldView?)
 	end
 	list.lasers = list.lasers or Lasers.new()
 	list.filed = Stage.FILES
+	-- The rows of items are those of the view on the screen (draw): in a place that is made ready, each item is drawn by itself.
+	Conveyor.rows = nil
 end
 
 -- Whether there is something behind the world that goes with the camera, or slower than the world does, or a core lands or starts,
@@ -470,8 +493,9 @@ local function canRest(self: Stage, renderer: any): boolean
 	local opens = Behind.opens()
 	return Stage.RESTS
 		and not self.stands
+		and not self.hid
 		and self.behind == 0
-		and (not self.rests or self.ticks < math.max(opens, Slow.waits()))
+		and (not self.rests or self.ticks < math.max(opens, Behind.leaves(), Slow.waits()))
 		and view ~= nil
 		and view.settled
 		and last.renderer == renderer
@@ -542,6 +566,7 @@ local function draw(self: Stage, renderer: any)
 	self.behind = Behind.waits()
 	local hides = hidden(self, renderer)
 	self:turnAway(hides)
+	self.hid = self.hid or hides
 	-- What waits for a picture (Turns) has its turn as often as if there was one.
 	self.skips = hides and self.ticks >= self.behind
 	if self.skips then
@@ -561,7 +586,7 @@ local function draw(self: Stage, renderer: any)
 		camera:update()
 		return
 	end
-	self.rests, self.stands = false, self.behind > 0
+	self.rests, self.stands, self.hid = false, self.behind > 0, false
 	-- Of a world that a page of the place's own dims, which has no dialog, all is drawn.
 	Reach.plain = self.stands and Behind.cover() ~= nil
 	-- It may have come unexpected.
@@ -570,7 +595,7 @@ local function draw(self: Stage, renderer: any)
 	-- As far as it will go until the next frame, and as far again. Drawing so much more costs less than drawing it again, up to
 	-- a quarter of the view's height.
 	local far = (math.max(math.abs(x - self.x), math.abs(y - self.y)) + math.max(0, camera.width - self.width) / 2) * 2
-	local waits = Slow.waits()
+	local waits = math.max(Slow.waits(), Behind.leaves())
 	if waits > 0 then
 		-- For as many of the game's frames as the world waits then.
 		far = math.min(far * math.max(1, math.ceil(waits / Time.delta) / 2), camera.height / 4)
@@ -590,6 +615,7 @@ local function draw(self: Stage, renderer: any)
 	furnish(self.list, self.view)
 	FogRenderer.stands = self.fogs
 	BasicBulletType.joined = self.bolts
+	Conveyor.rows = if self.view ~= nil and self.view.rows:asks() then self.rows else nil
 	-- What changes as it is drawn changes by what went by since it was.
 	local ticks = Time.delta
 	Time.delta, camera.margin = self.ticks, last.margin
@@ -791,7 +817,7 @@ function Stage.game(self: Stage)
 		self.skips = false
 		self.x, self.y = camera.position.x, camera.position.y
 		list.board, list.pictures, list.bursts, list.lasers, list.filed = nil, nil, nil, nil, false
-		list.spills, BasicBulletType.joined = nil, nil
+		list.spills, BasicBulletType.joined, Conveyor.rows = nil, nil, nil
 		renderer:update()
 	else
 		function renderer.draw(own: any)
