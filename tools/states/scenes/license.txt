@@ -1,0 +1,15 @@
+-- For lune run tools/states: About's page with the licenses, two long texts, as it opens, with what of it comes after, and as it stands.
+local counter = load("tools/states/counter")
+counter.settle()
+play(300)
+while Core.scene:getDialog() ~= nil do
+	Core.scene:getDialog():hide()
+	play(20)
+end
+local notices = load("roblox/client/Notices")
+counter.begin()
+notices.license()
+play(120)
+counter.ends("the license opens")
+play(20)
+counter.state(play, "the license stands", 60)
