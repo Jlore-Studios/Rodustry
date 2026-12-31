@@ -182,8 +182,8 @@ return {
 			Breaks.loads(true, true)
 		end
 		local most, last = works(0.23, hidden)
-		assert.near(last, 0.12, 0.0015)
-		assert.truthy(most < 0.1215, `{most}`)
+		assert.near(last, 0.1, 0.0015)
+		assert.truthy(most < 0.1015, `{most}`)
 		_, last = works(0.07, hidden)
 		assert.near(last, 0.07, 0.0015)
 		-- Where frames are short they stay so.

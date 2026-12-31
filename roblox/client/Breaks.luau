@@ -46,7 +46,7 @@ Breaks.COVERED = 1 / 30
 Breaks.FILLS = 0.055
 -- The most before there is such a screen. While Roblox itself loads the place its frames are long, a quarter of a second on a busy computer, and what
 -- had 20 ms of each took half a minute for less than 3 s of work. Not more, so that Roblox goes on with what it loads and hears of its server.
-Breaks.HIDDEN = 0.12
+Breaks.HIDDEN = 0.1
 -- Where somebody uses a place's own menu meanwhile: this part of what Roblox took, up to so much.
 Breaks.BEHIND, Breaks.BEHIND_MOST = 0.15, 0.03
 
