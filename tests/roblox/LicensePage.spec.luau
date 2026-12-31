@@ -35,12 +35,15 @@ return keep({ Core, Time, Vars }, {
 				end
 				return letters - before
 			end
-			local opened = came()
-			shown.frame(2)
+			local opened, most = came(), 0
+			for _ = 1, 2 do
+				shown.frame(1)
+				most = math.max(most, came())
+			end
 			-- The first screenful is there, and the bar has its length.
 			assert.truthy(text:getHeight() - children:peek().y >= pane:getHeight(), `{opened} letters aren't enough`)
 			local first, high = children:first(), text:getHeight()
-			local place, most, frames = first.y, came(), 0
+			local place, frames = first.y, 0
 			while frames < 200 do
 				shown.frame(1)
 				local more = came()
