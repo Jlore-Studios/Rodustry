@@ -120,8 +120,13 @@ standins.UDim2 = {
 	end,
 }
 
+-- Two of the same numbers are equal, as Roblox's are: the client asks before it tells a part its color.
+local Shade: any = {}
+function Shade.__eq(a: any, b: any): boolean
+	return a.R == b.R and a.G == b.G and a.B == b.B
+end
 local function color(r: number?, g: number?, b: number?): any
-	return { R = r or 0, G = g or 0, B = b or 0 }
+	return setmetatable({ R = r or 0, G = g or 0, B = b or 0 }, Shade)
 end
 standins.Color3 = {
 	new = color,
