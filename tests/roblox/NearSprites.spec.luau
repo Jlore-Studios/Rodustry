@@ -183,7 +183,9 @@ local tests = {
 			for _, item in belts(region) do
 				local x, y = item.x * 3 - 90 + by, item.y - 132
 				table.insert(items, { x = x, y = y, region = region })
-				if math.abs(x) - 2.5 <= reach and math.abs(y) - 2.5 <= reach then
+				-- However it is turned, some of it could be seen.
+				local half = math.sqrt(50) / 2
+				if math.abs(x) - half <= reach and math.abs(y) - half <= reach then
 					table.insert(want, `{math.round(x * 100)} {math.round(y * 100)}`)
 				end
 			end

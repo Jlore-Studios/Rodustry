@@ -13,7 +13,7 @@ local function setup(): any
 	for n = -20, 20 do
 		self.belts[n] = {}
 	end
-	-- A picture of those in a box so far to either side, without those in `gone`. Returns how many joined and left, and who is on it.
+	-- A picture of those in a box so far to either side and, as in the game, a tile farther, without those in `gone`. Returns how many joined and left, and who is on it.
 	function self.draw(reach: number, gone: { [number]: boolean }?): (number, number)
 		local board = self.board
 		self.clock += 1
@@ -22,7 +22,7 @@ local function setup(): any
 		end
 		for n = -20, 20 do
 			local x = n * 8
-			if math.abs(x) - 4 >= reach or gone ~= nil and gone[n] then
+			if math.abs(x) - 12 >= reach or gone ~= nil and gone[n] then
 				continue
 			end
 			local member = self.belts[n].standing
@@ -71,8 +71,8 @@ return {
 			local _, count = set.draw(40)
 			if count < 41 and left == nil then
 				left = n
-				-- Those within 44 units.
-				assert.equal(count, 11)
+				-- Those within 52 units.
+				assert.equal(count, 13)
 			end
 		end
 		assert.truthy(left ~= nil and left > 60 and left < 180, `after {left} pictures`)
@@ -82,6 +82,6 @@ return {
 		local set = setup()
 		set.boxed = false
 		set.draw(160)
-		assert.equal({ set.draw(40) }, { 30, 11 })
+		assert.equal({ set.draw(40) }, { 28, 13 })
 	end,
 }
