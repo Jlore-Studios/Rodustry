@@ -39,7 +39,9 @@ server when it is whole (the event `whole`). A `look` without a `prepare` goes t
 
 - **A piece in each frame that rests**, for a picture comes every second one: a chunk of the floor, or some squares of blocks, or a chunk's cached blocks, then the list, then 100 sprites at a time (`Ready.COMES`). A piece has slices
   of 4 ms (`Breaks.small`).
-- **Two views stand in one world** (`WorldView.beside`): each has its sprites and its floor's images, 12 chunks each, and they share what is only made once, the canvases among it. The one that was left is what the next place is made with.
+- **Two views stand in one world** (`WorldView.beside`): each has its sprites and its floor's images, 12 chunks each, and they share what is only made once, the canvases among it. The one that was left is let go of, 60 sprites in each
+  frame that rests (`Stage.GOES`), and only then is the next place made. It stood until then at first, for the next place to be made with, and cost 1.5 ms of each frame though nobody saw it: Roblox
+  sorts whatever images stand in the world. All of it in one frame took 50 to 75 ms.
 - **What stands at the next place is live** (`Horizon.beside`), so that its belts have their items, and the server steps both battles.
 - **Nothing beside a view is made ahead** for a camera that never flies (`FloorRenderer.stays`, `WorldView.stays`).
 - **The change** is the camera's turn from the one to the other, under the sheet that comes and goes in 0.11 s each. The two can't fade into each other: Roblox has one camera, and a thousand sprites that each fade cost more than the battle.

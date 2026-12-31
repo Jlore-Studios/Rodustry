@@ -72,6 +72,8 @@ Stage.FILES = true
 -- From which load on (src/view/Load) a client counts as late for its turrets (Turrets.late) though its frames don't hold more time (Longer) yet, or just
 -- now: that comes and goes. math.huge: only while they do. It can change while the game runs.
 Stage.LATE = 0.5
+-- How many sprites of a place that nobody looks at any more go in a frame that rests: some 2 ms.
+Stage.GOES = 60
 -- How many degrees apart the marks around the player are that point at enemies out of view (OverlayRenderer.apart), and those of a client that is as
 -- late. A mark is four wide where it stands, so then none lies on another.
 Stage.MARKS, Stage.MARKS_LATE = 2, 4
@@ -161,9 +163,9 @@ export type Stage = typeof(setmetatable(
 		bound: boolean,
 		-- For as long as a core lands or starts: the map from far up.
 		overview: any,
-		-- The place that is made ready to be seen, and what the one before was shown with (Stage.prepare).
+		-- The place that is made ready to be seen (Stage.prepare), and what places were shown with that nobody looks at any more (leaves).
 		next: Ready.Ready?,
-		spare: Ready.Ready?,
+		old: { { view: WorldView.WorldView, list: any } },
 	},
 	Stage
 ))
@@ -219,7 +221,7 @@ function Stage.new(camera: Camera, parent: Instance): Stage
 		bound = false,
 		overview = nil :: any,
 		next = nil :: Ready.Ready?,
-		spare = nil :: Ready.Ready?,
+		old = {},
 	}
 	self.glides = Glides.new(function(entity: any): any
 		if entity == self.unit then
@@ -346,17 +348,13 @@ function Stage.prepare(self: Stage, spot: Ready.Spot?): boolean
 		then
 			return true
 		end
-		self.next, self.spare, Horizon.beside = nil, next, nil
-	end
-	local spare, last = self.spare, self.last
-	if spare ~= nil and spare.tiles ~= tiles then
-		self:drop()
-		spare = nil
+		self.next, Horizon.beside = nil, nil
+		table.insert(self.old, { view = next.view, list = next.list })
 	end
 	if spot == nil then
 		return false
 	end
-	local much = Space.exceeds(spot.width, spot.height)
+	local last, much = self.last, Space.exceeds(spot.width, spot.height)
 	if
 		self.view == nil
 		or last.world ~= tiles
@@ -366,29 +364,36 @@ function Stage.prepare(self: Stage, spot: Ready.Spot?): boolean
 	then
 		return false
 	end
-	local view, list = nil :: WorldView.WorldView?, nil :: any
-	if spare ~= nil then
-		view, list = spare.view, spare.list
-		if not touch(spot, spare.spot.x, spare.spot.y, 0, 0) then
-			-- Those that stand in chunks stay for a while, where nobody sees them.
-			spare.view.sprites:hide()
-		end
-		self.spare = nil
-	else
-		view, list = (self.view :: WorldView.WorldView):beside(), DrawList.new()
-		list:begin()
-	end
-	self.next = Ready.new(spot, view :: WorldView.WorldView, list, furnish)
+	local list = DrawList.new()
+	list:begin()
+	self.next = Ready.new(spot, (self.view :: WorldView.WorldView):beside(), list, furnish)
 	-- What is there goes on as if it was seen, and the server says what is on its belts.
 	local wide, high = spot.width / 2 + FarBuildings.MARGIN, spot.height / 2 + FarBuildings.MARGIN
 	Horizon.beside = { spot.x - wide, spot.x + wide, spot.y - high, spot.y + high }
 	return true
 end
 
--- Makes a piece of the next place, if there is one. For a frame in which nothing of the world is drawn.
+-- Lets go of some sprites of a place that nobody looks at any more, if there is one. As long as they stand, Roblox sorts them with those that are seen, which
+-- cost 1.5 ms of each frame, and all at once they were one of 50 to 75 ms.
+local function leaves(self: Stage): boolean
+	local old = self.old[1]
+	if old == nil then
+		return false
+	elseif old.view:release(Stage.GOES) then
+		table.remove(self.old, 1)
+		clean(old.list)
+		local isAlone = #self.old == 0 and self.next == nil
+		old.view:leave(old.list, if isAlone then self.view else nil)
+	end
+	return true
+end
+
+-- Makes a piece of the next place, if there is one, once what was left is gone. For a frame in which nothing of the world is drawn.
 function Stage.piece(self: Stage)
 	local next = self.next
-	if next ~= nil and not next.whole and next.tiles == Vars.world.tiles then
+	if leaves(self) then
+		return
+	elseif next ~= nil and not next.whole and next.tiles == Vars.world.tiles then
 		next:piece()
 	end
 end
@@ -399,8 +404,7 @@ function Stage.ready(self: Stage, name: string): boolean
 	return next ~= nil and next.whole and next.spot.name == name and next.tiles == Vars.world.tiles
 end
 
--- Has the next frame show the place that is ready. The camera has to be put there before that. What was on the screen stays as it is, and is what the
--- next place is made with.
+-- Has the next frame show the place that is ready. The camera has to be put there before that. What was on the screen goes piece by piece (Stage.piece).
 function Stage.swap(self: Stage)
 	local next, view, last = self.next, self.view, self.last
 	if next == nil or view == nil then
@@ -414,23 +418,11 @@ function Stage.swap(self: Stage)
 	next.list:begin()
 	Core.batch = next.list
 	local x, y, width = next.spot.x, next.spot.y, next.spot.width
-	local spot = { name = "", x = last.x, y = last.y, width = last.width, height = last.height }
-	next.spot, next.view, next.list = spot, view, list
-	self.spare = next
+	table.insert(self.old, { view = view, list = list })
 	-- It is drawn at once.
 	last.renderer, self.rests, self.stands = nil, false, false
 	-- The camera is there at once, and didn't fly: nothing around the view is drawn for it to go on.
 	self.x, self.y, self.width = x, y, width
-end
-
--- Lets go of what no place is made with any more.
-function Stage.drop(self: Stage)
-	local spare = self.spare
-	if spare ~= nil then
-		self.spare = nil
-		clean(spare.list)
-		spare.view:leave(spare.list, self.view :: WorldView.WorldView)
-	end
 end
 
 -- Whether the world was drawn as a whole for what the camera sees.

@@ -620,11 +620,27 @@ return keep({ Core, Vars, FileSystem.current }, {
 			local PartBackend = player.world.load("roblox/client/render/PartBackend")
 			-- There are few here.
 			player.world.load("roblox/client/Ready").COMES = 8
-			local made, moved, covered = 0, 0, false
-			local create = PartBackend.create
-			PartBackend.create = function(...: any): any
+			player.world.load("roblox/client/Stage").GOES = 8
+			local made, gone, moved, covered = 0, 0, 0, false
+			-- How many sprites each view has.
+			local has: { [any]: number } = {}
+			local create, destroy = PartBackend.create, PartBackend.destroy
+			PartBackend.create = function(self: any, ...: any): any
 				made += 1
-				return create(...)
+				has[self] = (has[self] or 0) + 1
+				return create(self, ...)
+			end
+			PartBackend.destroy = function(self: any, ...: any)
+				gone += 1
+				has[self] = (has[self] or 0) - 1
+				destroy(self, ...)
+			end
+			local function views(): number
+				local count = 0
+				for _, sprites in has do
+					count += if sprites > 0 then 1 else 0
+				end
+				return count
 			end
 			local bulk = player.world.workspace.BulkMoveTo
 			player.world.workspace.BulkMoveTo = function(self: any, parts: { any }, frames: any)
@@ -718,6 +734,16 @@ return keep({ Core, Vars, FileSystem.current }, {
 			)
 			shown.frame(5)
 			assert.equal(said(), { "far false" })
+			-- What was left goes in pieces, until only what is seen has sprites.
+			assert.equal(views(), 2)
+			local most = 0
+			for _ = 1, 200 do
+				gone = 0
+				shown.frame(1)
+				most = math.max(most, gone)
+			end
+			assert.equal(views(), 1)
+			assert.truthy(most > 0 and most <= 16, `{most} sprites go in a frame`)
 			-- One that isn't ready is made in the same pieces, and what is seen stays until then.
 			look("third")
 			local late = frames(300, function(): boolean
@@ -742,7 +768,7 @@ return keep({ Core, Vars, FileSystem.current }, {
 			look("first")
 			frames(16)
 			assert.equal({ camera(), clear() } :: any, { FIRST, 1 } :: any)
-			PartBackend.create = create
+			PartBackend.create, PartBackend.destroy = create, destroy
 		end, "first,34,34,30,16.875;far,104,50,30,16.875;third,34,104,30,16.875")
 	end,
 

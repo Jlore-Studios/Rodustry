@@ -4921,7 +4921,14 @@ function SpriteFrame.release(self: SpriteFrame, most: number): number
 		end
 	end
 	for _, key in self.keptOrder do
-		most = self.kept[key].frame:release(most)
+		local kept = self.kept[key]
+		local standing = kept.standing
+		if standing ~= nil then
+			local made = standing.made
+			standing:release(most)
+			most -= made - standing.made
+		end
+		most = kept.frame:release(most)
 	end
 	return most
 end

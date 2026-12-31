@@ -468,13 +468,22 @@ function WorldView.beside(self: WorldView): WorldView
 	return WorldView.new(self.assets, self.parent, self.pause, self.images, self)
 end
 
--- Lets go of one that is shown no more, since `other` is alone in the world from now on. list: its own, with nothing in it.
-function WorldView.leave(self: WorldView, list: any, other: WorldView)
+-- Destroys at most so many sprites of one that is shown no more. Returns whether none are left, so that leave has only the rest to do.
+function WorldView.release(self: WorldView, most: number): boolean
+	local backend = self.backend
+	backend.over = true
+	return backend:release(self.sprites:release(most)) > 0
+end
+
+-- Lets go of one that is shown no more. list: its own, with nothing in it. other: the one that is alone in the world from now on, if one is.
+function WorldView.leave(self: WorldView, list: any, other: WorldView?)
 	self:hide(list)
 	if self.home ~= nil then
 		self.home:Destroy()
 	end
-	other.floors:keeps(CHUNKS)
+	if other ~= nil then
+		other.floors:keeps(CHUNKS)
+	end
 end
 
 -- comes: how many of its sprites come at most in each frame while nobody sees it, or nil once somebody does.
