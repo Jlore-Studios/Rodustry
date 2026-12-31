@@ -39,7 +39,7 @@ local Asking = require("@self/Asking")
 local Breaks = require("@self/Breaks")
 local Modules = require("@self/Modules")
 if behind then
-	Breaks.LOADING = 0.008
+	Breaks.LOADING, Breaks.COVERED = 0.008, 0
 end
 Breaks.begin()
 Breaks.loads(true)

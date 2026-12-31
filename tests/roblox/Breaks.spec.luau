@@ -5,8 +5,12 @@
 local assert = require("../assert")
 local host = require("./host")
 
-type Rig =
-	{ Breaks: any, work: (seconds: number) -> (), run: (length: number, most: number) -> (number, number, number) }
+type Rig = {
+	Breaks: any,
+	work: (seconds: number) -> (),
+	run: (length: number, most: number) -> (number, number, number),
+	next: () -> (),
+}
 
 -- A player whose clock goes on by work(), and by run(), which has frames so long until nothing is left to do: how many there were, how long
 -- that took, and how much longer the longest frame was for it.
@@ -32,6 +36,14 @@ local function player(): Rig
 		Breaks = world.load("roblox/client/Breaks"),
 		work = function(seconds: number)
 			clock += seconds
+		end,
+		-- Who waits goes on.
+		next = function()
+			local now = waiting
+			waiting = {}
+			for _, thread in now do
+				assert.truthy(coroutine.resume(thread))
+			end
 		end,
 		run = function(length: number, most: number): (number, number, number)
 			local frames, since, longest = 0, clock, 0
@@ -87,6 +99,89 @@ return {
 		assert.truthy(before > 0.004 and before < 0.0065, `{before}`)
 		-- Where somebody plays, that would take a frame from them each time.
 		assert.equal(longest(false, true), playing)
+	end,
+
+	["under a loading screen a frame does as much as fits before the next one"] = function()
+		-- Of a second of work in pieces of 0.5 ms, on a screen with so many pictures a second and a Roblox that takes so long of each: how long it takes,
+		-- how many frames that is, and how many of those are longer than COVERED, or than Roblox has them come anyway.
+		local function loads(rate: number, roblox: number, covered: boolean): (number, number, number)
+			local it = player()
+			if not covered then
+				it.Breaks.COVERED = 0
+			end
+			it.Breaks.begin()
+			it.Breaks.loads(true)
+			local at, frames, late = 0, 0, 0
+			local usual = math.max(1 / 30, math.ceil((0.0185 + roblox) * rate) / rate)
+			local thread = coroutine.create(function()
+				for _ = 1, 2000 do
+					it.work(0.0005)
+					at += 0.0005
+					it.Breaks.rest()
+				end
+			end)
+			local seconds = 0
+			while coroutine.status(thread) ~= "dead" do
+				local before = at
+				if frames == 0 then
+					assert.truthy(coroutine.resume(thread))
+				else
+					it.next()
+				end
+				local worked = at - before
+				local whole = math.ceil((worked + roblox) * rate - 1e-6) / rate
+				it.work(whole - worked)
+				frames += 1
+				seconds += whole
+				late += if whole > usual + 1e-6 then 1 else 0
+			end
+			return seconds, frames, late
+		end
+		-- 18 ms of each 33 before.
+		local before, now, _, late = loads(60, 0.008, false), loads(60, 0.008, true)
+		assert.truthy(before > 1.75 and before < 1.85, `{before}`)
+		assert.truthy(now < 1.65, `{now}`)
+		assert.truthy(late <= 5, `{late} long ones`)
+		-- A window that isn't in front.
+		before = loads(15, 0.008, false)
+		now, _, late = loads(15, 0.008, true)
+		assert.truthy(before > 3.5, `{before}`)
+		assert.truthy(now < 1.7, `{now}`)
+		assert.truthy(late <= 2, `{late} long ones`)
+		-- Where Roblox itself is slow, frames get no longer.
+		before = loads(60, 0.025, false)
+		now, _, late = loads(60, 0.025, true)
+		assert.truthy(now < before, `{now} for {before}`)
+		assert.truthy(late <= 5, `{late} long ones`)
+	end,
+
+	["once the loading screen goes, frames are short again"] = function()
+		local it = player()
+		it.Breaks.begin()
+		it.Breaks.loads(true)
+		local worked = 0
+		local thread = coroutine.create(function()
+			while true do
+				it.work(0.0005)
+				worked += 0.0005
+				it.Breaks.rest()
+			end
+		end)
+		assert.truthy(coroutine.resume(thread))
+		local function frame(): number
+			it.work(1 / 15 - worked)
+			worked = 0
+			it.next()
+			return worked
+		end
+		for _ = 1, 10 do
+			frame()
+		end
+		local covered = frame()
+		assert.truthy(covered > 0.045 and covered <= it.Breaks.FILLS + 0.001, `{covered}`)
+		it.Breaks.opens()
+		local shown = frame()
+		assert.near(shown, it.Breaks.LOADING, 0.001)
 	end,
 
 	["it takes as long at 8 frames a second as at 60, and no frame is a fifth longer for it"] = function()
