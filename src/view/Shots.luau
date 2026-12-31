@@ -30,6 +30,7 @@ local Groups = require("../core/gen/Groups") :: any
 local Puddle = require("../core/entities/Puddle") :: any
 local Rect = require("../core/arc/math/geom/Rect") :: any
 local Sounds = require("../core/gen/Sounds") :: any
+local Threads = require("../core/arc/util/Threads") :: any
 local Time = require("../core/arc/util/Time") :: any
 local Vars = require("../core/Vars") :: any
 
@@ -61,6 +62,7 @@ local hitting = {
 		-- What a hit makes may hit someone after its own update, in the next frame.
 		for i = 1, #updated do
 			local bullet = updated[i]
+			Threads.slice()
 			if bullet:isAdded() then
 				hit(bullet)
 			end
@@ -77,6 +79,8 @@ local function meetings()
 	-- What a hit makes is new, and comes in the next frame.
 	for i = 1, #checked do
 		local bullet = checked[i]
+		-- Between two, no bullet is half anything.
+		Threads.slice()
 		local whom, again = bullet.meets, false
 		if whom ~= nil then
 			bullet.meets, again = nil, true
@@ -120,6 +124,9 @@ function Shots.updateBullets(waits: boolean?)
 			if crowd and CrowdShots.fly(bullet, delta) then
 				return false
 			end
+			-- A host's frame may end here: no bullet has begun.
+			Time.delta = delta
+			Threads.slice()
 			-- Its age goes on with its update.
 			bullet.time -= bullet.owes
 			bullet.planned = nil
@@ -137,6 +144,7 @@ function Shots.updateBullets(waits: boolean?)
 			end
 		end
 		Time.delta = delta
+		Threads.slice()
 		local kind = bullet.type
 		if crowd and bullet.justSpawned then
 			bullet.owes, bullet.meets = 0, nil
@@ -250,6 +258,7 @@ function Shots.updateEffects(waits: boolean?)
 	end
 	local delta, both = Time.delta, Time.delta + lap.delta
 	effects:update(function(effect: any): boolean
+		Threads.slice()
 		local all = delta
 		if effect.waited == effect.id then
 			effect.waited = nil
@@ -282,6 +291,7 @@ function Shots.updateAll(waits: boolean?)
 	local delta, both = Time.delta, Time.delta + lap.delta
 	if waitsNow(lap, waits) then
 		group:update(function(entity: any): boolean
+			Threads.slice()
 			local update = entity.update
 			if update == fire then
 				if Vars.control ~= nil then
@@ -297,6 +307,7 @@ function Shots.updateAll(waits: boolean?)
 	end
 	local crowd = CrowdShots.on and CrowdUnits.much() ~= nil
 	group:update(function(entity: any): boolean
+		Threads.slice()
 		if crowd and entity.update == puddle then
 			-- It dries and spreads in longer steps, and who stands in it is a snapshot's to say (a status), so it
 			-- looks for them only near the player's own unit.

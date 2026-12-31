@@ -309,6 +309,13 @@ for 391 on a client that keeps up, and 157 for 159 on a late one, though half as
 an effect is another picture in each frame, whoever has it. A way within a cell of 128 studs costs next to nothing, and the crossings of cells stayed at 7.6. To match a sheet's
 sprites by the cell that they show saved 4 to 6 in a hundred of the world's, for one more look at each sprite: not worth it.
 
+### Where a client's frame may end
+
+A game's frame waits for the screen's next one only where somebody calls `Threads.slice`. Units, buildings and the list have had it for each of them; a snapshot, the bullets and their
+planning, the effects and the rest of `Groups.all` had it nowhere, so each was one piece, however long: 5 to 10 ms in a fight of 300. Now it stands before each entity, building,
+bullet and effect there, where nothing is half done and `Time.delta` is the frame's. All else is as it was, in the same order.
+
+
 ## Next
 
 The lane's row in LANES.md and the seven fragments of `mindustry/ui/fragments` are ported, and nothing of the lane's is

@@ -55,6 +55,7 @@ local ShortSeq = require("../arc/struct/ShortSeq")
 local Sounds = require("../gen/Sounds")
 local Strings = require("../arc/util/Strings")
 local Team = require("../game/Team")
+local Threads: any = require("../arc/util/Threads")
 local Throwable = require("../java/Throwable")
 local Time = require("../arc/util/Time")
 local Timekeeper = require("../arc/util/Timekeeper")
@@ -668,6 +669,8 @@ function NetClient.entitySnapshot(amount: number, data: buffer)
 		netClient.byteStream:setBytes(data)
 
 		for _ = 1, amount do
+			-- No entity is half read here.
+			Threads.slice()
 			NetClient.readSyncEntity(netClient.dataStream, netClient.dataStreamReads)
 		end
 	end, function(e)
@@ -692,6 +695,7 @@ function NetClient.blockSnapshot(amount: number, data: buffer)
 		local input = netClient.dataStream
 
 		for _ = 1, amount do
+			Threads.slice()
 			local pos = input:readInt()
 			local block = input:readShort()
 			local tile = Vars.world:tile(pos)
