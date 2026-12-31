@@ -842,6 +842,75 @@ return {
 		cleanup()
 	end,
 
+	["what an image doesn't show any more shows another before anything is made"] = function()
+		for _, stiff in { false, true } do
+			local list, sprites, backend = setup()
+			-- A backend may refuse.
+			backend.stiff = stiff
+			local function show(name: string?, count: number, width: number, color: any)
+				frame(list, sprites, function()
+					Draw.color(color)
+					for i = 1, count do
+						Draw.rect(Core.atlas:find(name :: string), i * 8 - 500, 40, width, 10, i)
+					end
+					Draw.color()
+				end)
+			end
+			show("plain", 100, 10, Color.new(1, 0, 0, 0.5))
+			-- Those that were there in the last frame may be needed in the next.
+			show("wide", 10, 30, Color.white)
+			assert.equal(#backend.sprites, 110)
+			assert.equal(#backend.visible(), 10)
+			show("wide", 90, 30, Color.white)
+			assert.equal(#backend.sprites, if stiff then 190 else 110)
+			show("half", 6, 24, Color.white)
+			show("plain", 8, 10, Color.white)
+			show("wide", 98, 30, Color.white)
+			-- An image keeps some of its own.
+			show("plain", 8, 10, Color.white)
+			for _, name in { "wide", "plain", "half" } do
+				local width = if name == "wide" then 30 elseif name == "half" then 24 else 10
+				show(name, 40, width, Color.white)
+				local seen = backend.visible()
+				assert.equal(#seen, 40)
+				table.sort(seen, function(one: any, other: any): boolean
+					return one.x < other.x
+				end)
+				for i, sprite in seen do
+					assert.equal(sprite.look.image, name)
+					assert.equal({ sprite.width, sprite.height, sprite.x, sprite.y }, { width, 10, i * 8 - 500, 40 })
+					assert.equal({ sprite.r, sprite.g, sprite.b, sprite.a }, { 1, 1, 1, 1 })
+					assert.near(sprite.rotation, i, 1e-4)
+				end
+			end
+			cleanup()
+		end
+	end,
+
+	["while parts wait that nobody wants back, an image keeps those it doesn't show"] = function()
+		local list, sprites, backend = setup()
+		local waiting = true
+		function backend.waits(_self: any): boolean
+			return waiting
+		end
+		local function show(name: string, count: number)
+			frame(list, sprites, function()
+				for i = 1, count do
+					Draw.rect(Core.atlas:find(name), i * 8 - 500, 40, 10, 10)
+				end
+			end)
+		end
+		show("plain", 100)
+		show("wide", 0)
+		show("wide", 40)
+		assert.equal(#backend.sprites, 140)
+		waiting = false
+		show("half", 40)
+		assert.equal(#backend.sprites, 140)
+		assert.equal(#backend.visible(), 40)
+		cleanup()
+	end,
+
 	["a sprite of nearly the mix color, as a mech's leg that steps, needs no second one"] = function()
 		local list = drawn.setup()
 		-- A leg's two grays: Pal.darkMetal, which it turns toward, and a darker one. And one that is a little too far from it.

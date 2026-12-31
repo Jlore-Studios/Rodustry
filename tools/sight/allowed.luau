@@ -34,6 +34,8 @@ allowed.reasons = {
 		.. "of which there are four to a unit or fewer (src/view/Bursts)",
 	spills = "a puddle has one of 32 sizes and is one sprite, as sharp as a full one's four pixels to a unit, and where two liquids meet the one with "
 		.. "the higher number is on top (src/view/Spills)",
+	rows = "two or three items on a belt are one sprite from far above, with 16 pixels to an item, each up to a twentieth of a tile from its place "
+		.. "(src/view/Rows)",
 	still = "a sprite nearer than an eighth of a pixel to its place stays where it is (STILL in roblox/client/render/WorldView)",
 	insects = "four insects of a type or more have the legs of one that walks straight on, by how far each has walked "
 		.. "(src/view/Strides, docs/lanes/crowds.md)",
@@ -336,6 +338,33 @@ function allowed.softSpills(things: { any }, soft: { any }, shown: { [any]: numb
 				thing.soft = true
 			end
 		end
+	end
+end
+
+-- Remembers the belts of which some items were one sprite when they were last drawn, from now on.
+function allowed.watchRows(rows: any): { [any]: boolean }
+	local shown: { [any]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+	function rows.of(own: any, build: any, layer: number): (number, number)
+		local first, last = getmetatable(own).of(own, build, layer)
+		shown[build] = if first > 0 then true else nil
+		return first, last
+	end
+	return shown
+end
+
+-- Where those are, for compare. An item reaches over the belt's edge by half of itself.
+function allowed.softRows(soft: { any }, shown: { [any]: boolean }?)
+	if shown == nil or not allowed.is("rows") then
+		return
+	end
+	for build in shown do
+		table.insert(soft, {
+			left = build.x - 7,
+			right = build.x + 7,
+			bottom = build.y - 7,
+			top = build.y + 7,
+			pixel = Vars.itemSize / 16,
+		})
 	end
 end
 

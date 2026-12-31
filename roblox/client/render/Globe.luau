@@ -126,7 +126,7 @@ function Globe.of(step: any, rest: (() -> ())?): Globe
 	local first, much = step.offset, step.count
 	local triangles, triangleTiles = table.create(much, 0), table.create((much + 2) // 3, 0)
 	for n = 0, much - 1 do
-		if rest ~= nil and n % (CORNERS_AT_ONCE * 10) == CORNERS_AT_ONCE * 10 - 1 then
+		if rest ~= nil and n % (CORNERS_AT_ONCE * 5) == CORNERS_AT_ONCE * 5 - 1 then
 			rest()
 		end
 		local corner = if indices ~= nil then readu16(indices, (first + n) * 2) else first + n

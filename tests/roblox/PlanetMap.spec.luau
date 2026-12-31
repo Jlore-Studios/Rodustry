@@ -63,6 +63,87 @@ return keep({ Core, Vars, Time, FileSystem }, {
 		end
 	),
 
+	["the planets come onto the screen a piece a frame, and get no more colors at once than one piece has"] = screens.playing(
+		"window",
+		function(it)
+			local map = count.open(it, WIDTH, HEIGHT)
+			-- The camera goes on as they are made, and the tiles are lit anew. It had colors for all the pieces in one frame then, and ten of them came onto
+			-- the screen in that same frame: Roblox takes in each of them whole.
+			local pieces, most, mostCame = 0, 0, 0
+			for _ = 1, 130 do
+				local told = map.frames("zoomed", 1)
+				map.frames("turned", 1)
+				local shown = 0
+				for _, body in map.scene.bodies do
+					for _, piece in body.pieces do
+						local model = piece.model
+						shown += if model ~= nil and model.Parent ~= nil then 1 else 0
+					end
+				end
+				pieces, mostCame = shown, math.max(mostCame, shown - pieces)
+				most = math.max(most, told.by["EditableMesh:SetColor"] or 0)
+			end
+			assert.truthy(pieces >= 10, `{pieces} pieces`)
+			assert.truthy(mostCame <= 3, `{mostCame} pieces in two frames`)
+			assert.truthy(most <= 300, `{most} colors in a frame`)
+			for _, body in map.scene.bodies do
+				assert.truthy(body.ready and body.shown, "one isn't there")
+				for _, piece in body.pieces do
+					assert.truthy(piece.part.Transparency < 0.5, "one is clear")
+				end
+			end
+		end
+	),
+
+	["the sectors are looked at some a frame, and all of them only if one is another way"] = screens.playing(
+		"window",
+		function(it)
+			count.open(it, WIDTH, HEIGHT)
+			local dialog = Vars.ui.planet
+			dialog.selected, dialog.hoveredField = nil, nil
+			local asked = 0
+			-- Whoever looks at one marks it, most by filling it.
+			local fill = dialog.planets.fill
+			rawset(dialog.planets, "fill", function(...: any)
+				asked += 1
+				fill(...)
+			end)
+			local list = DrawList.new()
+			local before = Core.batch
+			local function frame(): number
+				asked = 0
+				Core.batch = list
+				PlanetRenderer.marks, PlanetDialog.stands = true, 15
+				list:begin()
+				local ok, err = pcall(dialog.planets.render, dialog.planets, dialog.state)
+				list:finish()
+				PlanetRenderer.marks, PlanetDialog.stands = false, 0
+				Core.batch = before
+				assert.truthy(ok, tostring(err))
+				return asked
+			end
+			rawset(dialog, "sectorsHeld", nil)
+			local all = frame()
+			assert.truthy(all >= 200, `{all} in the first`)
+			local most, sum = 0, 0
+			for _ = 1, 14 do
+				local now = frame()
+				most, sum = math.max(most, now), sum + now
+			end
+			-- All 272 were in every fifteenth frame, with 14,000 calls.
+			assert.truthy(most <= all / 5, `{most} of {all} in one frame`)
+			assert.truthy(sum >= all, `{sum} in 14 frames`)
+			local info = SectorPresets.groundZero.sector.info
+			SectorPresets.groundZero.sector.save, info.hasCore = nil, false
+			most = 0
+			for _ = 1, 15 do
+				most = math.max(most, frame())
+			end
+			assert.truthy(most >= all - 3, `{most} once one is lost`)
+			rawset(dialog.planets, "fill", nil)
+		end
+	),
+
 	["what the sectors look like is kept for some frames, and is what it would be"] = screens.playing(
 		"window",
 		function(it)

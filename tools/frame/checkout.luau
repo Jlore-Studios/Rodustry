@@ -9,7 +9,9 @@ return function(folder: string, args: { string }): { [string]: any }
 	local files = table.clone(fs)
 	for _, does in { "readFile", "isFile", "isDir", "readDir", "metadata" } do
 		files[does] = function(path: string): any
-			return fs[does](if fs.isFile(folder .. path) or fs.isDir(folder .. path) then folder .. path else path)
+			-- One with a drive, as Windows has them, is nowhere in the folder, and asking for it there is an error.
+			local own = string.find(path, "^%a:") == nil and (fs.isFile(folder .. path) or fs.isDir(folder .. path))
+			return fs[does](if own then folder .. path else path)
 		end
 	end
 	local shell = { args = args, env = process.env, exit = process.exit, cwd = process.cwd }

@@ -103,7 +103,7 @@ Then:
 - `RodustryFirst` is a LocalScript for the seconds between Roblox's own loading screen and the game's. Who comes from another place of
   your experience sees on what that place showed as it sent them, if it gave the teleport a screen (`TeleportService:SetTeleportGui`), and
   who comes from elsewhere sees a dark one. It goes when the game's loading screen is drawn, or when there is something to tell the player:
-  that the server is starting, or hasn't. Leave the script out if your place has one of its own there: then they see an empty world for
+  that the server is starting, or hasn't. It begins the [music](#music) too. Leave the script out if your place has one of its own there: then they see an empty world for
   a moment, unless yours shows something. A ScreenGui in the PlayerGui with the attribute `RodustryArriving` is taken away the same way.
 - A place that is built from a file has Roblox's old chat, unless the project names the `ChatVersion` as here. In the old one players
   see neither name styles nor titles, and the chat window lies over the game's own texts. A script can't change it.
@@ -348,6 +348,7 @@ map's name) is UTF-8 and has 10,000 bytes at most. A `player` is a `Player`. Any
 | `server:letOut(player, reason)` | Out of the world, with a text that their game shows them. They are still in the place and may enter again, if `mayEnter` lets them. Returns whether they were in. |
 | `server:watch(player, how)` | Has one who is in the world only watch from now on, and `false` has them play again ([Who watches](#who-watches)). Returns `true`, or `false` and why. |
 | `server:look(player, view, seen?)` | Has this `Player` see another view of a backdrop, and says how much of it your menu leaves to be seen ([A world behind a menu](#a-world-behind-a-menu)). Returns `true`, or `false` if they have left the place. |
+| `server:prepare(player, view)` | Has this `Player`'s client make a view ready that they may see next, while it goes on showing what they see ([A world behind a menu](#a-world-behind-a-menu)). Returns what `look` does. |
 | `server:say(player, text)` | Shows this `Player` a text over their game, which stays until they press OK, also into the next round. They stay in the world and play on. Who isn't in the world sees it once they are, while a round changes too ([What a player is told](#what-a-player-is-told)). Returns `true`, or `false` if they have left the place. |
 | `server:tell(player, text)` | Shows this `Player` a line at the top of their screen that goes away by itself after some seconds ([What a player is told](#what-a-player-is-told)). Returns the same. |
 | `server:nextRound(options?, name?)` | Ends the round now. The next is what `rounds` says, or, with `options`, the world that they say: they are what `rounds` returns, and `name` is the map's. Those who are in come along. Returns `true`, or `false` and why, also if it is `rounds` that failed: then the last world is played again. While `rounds` has no answer it is `true`. It yields until the world is there, for seconds. If a world is being made already, it waits for that one first and then ends it: of two calls at once each gets its round, one after the other. |
@@ -378,6 +379,8 @@ Besides the world's there are:
   in a row for one player, and then every five seconds at most.
 - `pressed`: a `player` has pressed an entry of your own in the menu ([Entries of your own](#entries-of-your-own)), the one with the
   `id`. Their client says so.
+- `whole`: the `view` of a backdrop that a `player` looks at, or that you had made ready for them, is there on their screen or ready beside it, all of it
+  ([A world behind a menu](#a-world-behind-a-menu)). Once for each `look` at another view and each `prepare`. Their client says so.
 - `inviteClosed`: a `player` has closed the window for invites ([Invites](#invites)). Their client says so.
 - `frameReport`: how the game has run for a `player` of late, if you asked for it with the option of that name: for each of the `states` that
   their game was in how long its frames took, for how many `seconds`, and roughly what they play on, as `input`, `display`, `screen`, `quality`
@@ -493,6 +496,8 @@ server:look(player, "hex")
 -- And as a page of the menu covers it, and lets it through again:
 server:look(player, "hex", "none")
 server:look(player, "hex", "all")
+-- What they will probably see next, some two seconds ahead:
+server:prepare(player, "towers")
 ```
 
 and in your project the client's script gets an attribute, the color that the players see as long as there is no battle to be seen:
@@ -522,13 +527,20 @@ and in your project the client's script gets an attribute, the color that the pl
   local Server = require(folder)
   ```
 - **`server:look(player, view)`** has a player see another view: one of `world:views()` by its name, or any place of the world as `"x,y,width,height"`, in tiles, whose
-  middle is `x`, `y`. The camera is as near as it can be with all of that on the screen. The color comes over what they saw, and goes once the next is there. It
-  returns whether there is such a view, and that the player is still in the place. They needn't be in the world yet.
+  middle is `x`, `y`. The camera is as near as it can be with all of that on the screen. What they saw stays until the next is there, all of it. Then the
+  one goes and the other comes within a quarter of a second, by way of the color of `RodustryBackdrop`. That color stays for longer only before their first battle, and between two views that
+  overlap or lie within ten tiles of each other. It returns whether there is such a view, and that the player is still in the place. They needn't be in the world yet.
+- **`server:prepare(player, view)`** has their client make a view ready before they look at it. It takes and returns what `look` does, and never waits. The client goes on
+  showing what it shows and makes the next one beside it, a small piece in every other frame, which takes some two seconds. A `look` at a view that is ready then has
+  it there within a quarter of a second. Without a `prepare`, or before it is done, `look` works all the same: the old one stays until the new one is ready, made in the same pieces.
+  One view is ready at a time: another `prepare` takes its place, and a `look` ends it. The server works out both battles meanwhile, so prepare what is likely, not everything in turn.
+  The event `whole` ([What a place hears](#what-a-place-hears)) says when a view is there, after either. A view that touches the one they see can't be made ready
+  beside it, and has no `whole` until they look at it.
 - **`server:look(player, view, seen)`** says how much of it your menu leaves to be seen, too. The less that is, the more of the player's frame is yours:
 
   | `seen` | For | What their client does |
   |---|---|---|
-  | `"all"`, or nothing | An open menu | The battle moves in every frame |
+  | `"all"`, or nothing | An open menu | What goes in the battle moves in every frame. The rest is drawn 15 times a second |
   | `"dimmed"` | A page that lets a part of the light through | It draws the battle four times a second, and it stands still between those |
   | `"none"` | A page that covers the whole screen | It draws nothing, works nothing out, and has nothing of the battle on the screen. The music goes on |
 
@@ -547,14 +559,20 @@ The tracks are those that `tools/sounds` put into `RodustrySounds` ([Your projec
 
 | | `music = "always"` | `music = "sometimes"`, or no such option |
 |---|---|---|
-| A world's first track | Within some four seconds, as soon as the menu's has faded out | After three minutes or more, by chance, or some seconds after a wave has begun |
-| The next | 20 seconds after the last one's end | Minutes later, by chance |
+| A world's first track | As soon as it has loaded, which begins on the loading screen. What played before goes on until then and fades out in two seconds | After three minutes or more, by chance, or some seconds after a wave has begun |
+| The next | At once: it loads 30 seconds before the last one's end | Minutes later, by chance |
+| From one world to the server's next | What plays goes on until the next world's own is there | It fades out |
 | How loud | Half as loud as in Mindustry, so that shots and buildings are heard over it | As in Mindustry |
 
 - Which track it is, Mindustry says: calm ones, dark ones while a core is damaged or many enemies are there, and a boss's own 8 to 15 seconds after its wave began. With `"always"` what
-  plays then fades out for the boss's. No track comes twice in a row, unless there is no other.
-- **The loading screen has music** either way, from its first frames: the main menu's track, which goes on in the menu and fades out as a world begins.
-  Before that, while Roblox loads the place or the server starts, there is none: how loud a player wants it is in their files, which the server has.
+  plays then fades out for the boss's, once that has loaded. No track comes twice in a row, unless no other has loaded.
+- **The way in has music** either way: `RodustryFirst` begins the main menu's track before the rest of the place is there, and the loading screen and the menu go on with
+  it. Have the place's project tell the script which asset that is, or it waits for `RodustrySounds`: the attribute `RodustryMusic`, `"1234567"`, or with the
+  seconds that it goes round between, `"1234567 1 68.2"`, as the pack has them. It plays as loud as the player last had the music in this place or in the one they come from
+  (Roblox's teleport setting `RodustryMusic`, from 0 to 1). Who comes from elsewhere hears it at full volume until their files are there, a few seconds later.
+  If those don't arrive, it stays as loud as in the place before, also in the game's settings.
+- **Silence at a track's ends** needn't be played: a line of `RodustrySounds` has the second where the track begins, or `-`, and how long it plays, `music/game1 1234567 0 91`.
+  Six of Mindustry's have some at an end, up to 5.7 seconds of it.
 - **A player's own settings count first**: their music's volume, at 0 of which nothing is even loaded, and Mindustry's setting "Always Play Music", which leaves
   no pauses. The rules `disableMusic`, `musicVolume`, `ambientMusic` and `darkMusic` of a map or a round count too.
 - A track that Roblox doesn't give, because it isn't your place's to play or was moderated, is passed over, and another comes.
@@ -1090,7 +1108,7 @@ ask("start", {
 
 - **`Ask:Invoke(what, ...)`** returns `true` and the answer, or `false` and why. `what` is `"start"`, or one of the functions that `start`
   returns ([The server](#the-server)): `"status"`, `"players"`, `"save"`, `"campaignStatus"`, `"saveCampaign"`, `"nextRound"`, `"letOut"`,
-  `"watch"`, `"look"`, `"say"`, `"tell"`, `"setAppearance"`, `"setStats"` and `"stop"`. They take, return and wait for what those do. What doesn't wait there answers at once here too.
+  `"watch"`, `"look"`, `"prepare"`, `"say"`, `"tell"`, `"setAppearance"`, `"setStats"` and `"stop"`. They take, return and wait for what those do. What doesn't wait there answers at once here too.
 - **`"start"`** takes the same options, but for the functions among them. In their place: `playlist`, what `Server.playlist` takes; `admins`,
   user ids as `"12, 34"`; `store`, `true` or a data store's name, and left out for none; a campaign's `store`, the id that `Server.campaignStore` takes; `leaves`,
   whether you hear `"left"`, as `onLeave` does; and `questions`, those that you answer. `packs` are the ones in `ServerStorage.RodustryPacks`.
@@ -1122,20 +1140,21 @@ Rodustry is free software under the GNU GPL, version 3, and so is what you make 
 Rodustry's own. A place sends its players a copy of the client, `src` and the images, so they have the license's rights to it. Nobody here
 is a lawyer, but this much the license plainly asks:
 
-- **They can read whose work it is, that there is no warranty, and the license itself.** The About screen has all three, and every
-  player gets to it ([How players come and go](#how-players-come-and-go)).
+- **They can read whose work it is, that there is no warranty, and the license itself.** The About screen has all three, and one
+  such place is enough. Every player gets to it ([How players come and go](#how-players-come-and-go)).
 - **They can get the source of exactly what you gave them.** If you use a release of this repository as it is, name that release in `source`.
   If you changed anything, publish yours under the same license, and name that.
-- **Say it on your place's page too**, in the description: what it is derived from, under which license, and where the source is.
+- **On your place's page a sentence is enough**: that it is built on Mindustry by Anuke, unofficially, under the GPL-3.0 and without
+  warranty, and that the credits and the source are in the game's menu. The license doesn't ask for more there.
 - **Roblox allows no address of another site**, in the place or on its page, nor other efforts to send players to one (its Community
-  Standards, "Directing Users Off-Platform"). So name the project and the release instead of linking to them. The License screen
-  leaves out the four addresses in the license's text, and says so.
+  Standards, "Directing Users Off-Platform"). So name the project and the release instead of linking to them. The License screen, which
+  has the GPL and below it Arc's Apache License 2.0, leaves out the addresses in their texts, and says so.
 - **It isn't Mindustry.** The license covers the code and the art, not the name or the logo. Don't call your place by that name or
   show the logo, and say that it is unofficial.
 - Sounds and music aren't in this repository. Of Mindustry's you may use 15 tracks, by Anuke under the GPL-3.0, and one sound, by Iwan
   Gabovitch, in the public domain. `data/sounds/terms.json` names them and says of each other file why not (`LICENSES.md`). Don't upload
   the others: some are another's to sell, and of most nobody has said whose they are. With `tools/sounds`' pack the About screen says whose
-  its music and sounds are. Name them on your place's page too.
+  its music and sounds are.
 
 What only your server runs is not given to anyone. Whether your own scripts there are still one work with Rodustry's is a question of how
 close they are to it: [By messages](#by-messages) is about that.
@@ -1143,7 +1162,7 @@ close they are to it: [By messages](#by-messages) is about that.
 ### Which names are yours to use
 
 - `Server`, what `require(RodustryServer)` returns: `start`, `playlist`, `dataStore`, `campaignStore`, `packsIn`, `admins`, and `MENU` and `PAUSED`, the lists of the
-  menus' entries, and `Ahead.load` of its child `Ahead` ([A world behind a menu](#a-world-behind-a-menu)). Of what `start` returns, the fourteen functions of [The server](#the-server).
+  menus' entries, and `Ahead.load` of its child `Ahead` ([A world behind a menu](#a-world-behind-a-menu)). Of what `start` returns, the fifteen functions of [The server](#the-server).
 - `ReplicatedStorage.Rodustry.api`, on the server: this module ([The module](#the-module)), for `readPack`, `readMap` and the like. The
   server's world is its one world, and is `Server`'s to change: `createWorld` of your own would fail while it is there.
 

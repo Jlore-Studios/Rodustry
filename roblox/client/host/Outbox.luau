@@ -25,6 +25,7 @@ local Point2 = require(arc:WaitForChild("math"):WaitForChild("geom"):WaitForChil
 local TypeIO = require(core:WaitForChild("io"):WaitForChild("TypeIO")) :: any
 local Vars = require(core:WaitForChild("Vars")) :: any
 local Watching = require(rodustry:WaitForChild("view"):WaitForChild("Watching")) :: any
+local Views = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitForChild("Views")) :: any
 
 local Outbox = {}
 Outbox.__index = Outbox
@@ -347,7 +348,7 @@ function Outbox.put(self: Outbox, packet: any)
 	if name == nil or QUIET[name] then
 		return
 	end
-	if name == OwnerCampaign.CALL or name == Watching.CALL or name == Asks.INTENT then
+	if name == OwnerCampaign.CALL or name == Watching.CALL or name == Asks.INTENT or name == Views.WHOLE then
 		-- An intent already: upstream has no such call.
 		self.send(packet.intent)
 		return

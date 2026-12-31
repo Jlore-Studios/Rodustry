@@ -268,8 +268,23 @@ end
 --#endregion
 --#region texts
 
--- How a marker's text is shown: what of it was asked for, its lines, its size in the font's own, and how far it is from its place.
-type Sign = { key: string, text: string, size: number, width: number, height: number, x: number, y: number, at: number }
+-- A text broken into lines of one length and size.
+type Broken = { text: string, width: number, height: number }
+-- How a marker's text is shown: what of it was asked for, between which boxes, its lines, its size in the font's own, and how far it is from its place.
+-- broken: what was tried for it, by the line and the size. The boxes only say which of those it is, so nothing is broken anew for a box that comes or
+-- goes, as what the pointer is over has one for a few frames.
+type Sign = {
+	key: string,
+	layout: string,
+	broken: { [string]: Broken },
+	text: string,
+	size: number,
+	width: number,
+	height: number,
+	x: number,
+	y: number,
+	at: number,
+}
 local signs: { [any]: Sign } = setmetatable({} :: any, { __mode = "k" })
 
 -- The tech tree has a button of its own at a computer. On a phone it is in the menu, which upstream's texts don't say, but a
@@ -358,8 +373,8 @@ function Signs.draw(
 
 	local sign = signs[marker]
 	-- In steps, so that a zoom doesn't break the lines anew in each of its frames.
-	local key = `{math.floor(math.log(unit * fontSize) * 12)} {math.floor(wide)} {math.floor(tall)} {layoutKey} {text}`
-	if sign == nil or sign.key ~= key then
+	local key = `{math.floor(math.log(unit * fontSize) * 12)} {math.floor(wide)} {math.floor(tall)} {text}`
+	if sign == nil or sign.key ~= key or sign.layout ~= layoutKey then
 		local all = said(marker, text)
 		local data = font:getData()
 		local before = data.scaleX
@@ -368,6 +383,8 @@ function Signs.draw(
 		data:setScale(1)
 		local new: Sign = {
 			key = key,
+			layout = layoutKey,
+			broken = if sign ~= nil and sign.key == key then sign.broken else {},
 			text = all,
 			size = fontSize,
 			width = 0,
@@ -379,12 +396,18 @@ function Signs.draw(
 		-- Breaks it, and says whether there is room for it anywhere.
 		local function try(part: number, size: number): boolean
 			local each = unit * size
-			local most = math.min(wide, math.max(wide * part, data.lineHeight * LEAST_LINE * each)) / each
-			new.size = size
-			new.text = Signs.wrap(all, most, function(piece: string): number
-				return (measure(font, piece))
-			end)
-			new.width, new.height = measure(font, new.text)
+			local tried = `{part} {size}`
+			local broken = new.broken[tried]
+			if broken == nil then
+				local most = math.min(wide, math.max(wide * part, data.lineHeight * LEAST_LINE * each)) / each
+				local lines = Signs.wrap(all, most, function(piece: string): number
+					return (measure(font, piece))
+				end)
+				local wideAs, highAs = measure(font, lines)
+				broken = { text = lines, width = wideAs, height = highAs }
+				new.broken[tried] = broken
+			end
+			new.size, new.text, new.width, new.height = size, broken.text, broken.width, broken.height
 			local width, height = new.width * each + 2 * pixels, new.height * each + 3 * pixels
 			return (size <= 1 or height <= tall * TALL)
 				and Signs.place(screen.left, screen.bottom, width, height, screen, boxes) ~= nil

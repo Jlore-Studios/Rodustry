@@ -12,6 +12,7 @@ src/core/java/JavaString
 src/core/arc/util/serialization/Base64Coder
 roblox/shared/GameFiles
 roblox/client/Files
+roblox/client/audio/First
 roblox/shared/Frames
 roblox/shared/Plain
 roblox/shared/KeptFiles
@@ -92,6 +93,7 @@ roblox/client/render/Scene
 roblox/client/render/Background
 roblox/client/render/Backend
 roblox/client/render/BoardParts
+roblox/client/render/Fixed
 roblox/client/render/Cells
 roblox/client/render/Discs
 roblox/client/render/ChunkGrid

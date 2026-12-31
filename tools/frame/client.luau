@@ -18,6 +18,7 @@ local process = require("@lune/process") :: any
 local checkout = require("./checkout")
 local clock = require("./clock")
 local loader = require("../../bench/loader")
+local meshes = require("./meshes")
 local Profiler = require("../../bench/Profiler")
 local roundings = require("../rounding/count")
 local side = require("./side")
@@ -66,6 +67,7 @@ local client = side(
 	end,
 	standins.tell
 )
+meshes(client, true)
 local meter = client.meter
 budget = if process.env.BUDGET ~= nil then client.load("tools/frame/budget") else nil
 if budget ~= nil then

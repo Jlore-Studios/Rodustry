@@ -8,6 +8,7 @@
 --                    while something loads
 --   Breaks.rest(true)   the same before something long that has no place to rest: once a quarter of that time is over, while something loads
 --   Breaks.loads(is) whether something loads: the game itself, or a world. Nobody plays then, and what is on the screen still moves
+--   Breaks.isLoading()   whether it does
 --   Breaks.beside(f) work the game doesn't wait for: runs beside its frames, SHARE seconds of it in each of Roblox's, or as
 --                    many as it is given besides f, or PART of a frame's time, whichever is more: where frames are long there are few of
 --                    them, and it would go on for as many times longer
@@ -18,6 +19,7 @@
 --                    what the code around it still holds. Does so if the slice it runs in is over (Pace)
 --   Breaks.slice("show")   the same before something long, up to the next slice(): it also waits if what is left of the slice is
 --                    less than that took of late, by its name
+--   Breaks.small(run, seconds)   runs what nobody waits for, with slices of so many seconds at most
 --
 -- What the game shows stays as it is meanwhile, and HostApplication begins no other frame. The core's own long work calls
 -- Threads.rest, which HostApplication makes this one. Threads.beside is the other.
@@ -57,6 +59,10 @@ end
 
 function Breaks.loads(is: boolean)
 	loading = is
+end
+
+function Breaks.isLoading(): boolean
+	return loading
 end
 
 -- The game's frame that waits at a slice's end, and when the one that runs now is over.
@@ -102,6 +108,21 @@ function Breaks.slice(name: string?)
 	end
 end
 
+-- How long a slice may be now, if that is less than the frame gives.
+local longest = math.huge
+
+function Breaks.small(run: () -> (), seconds: number)
+	local before = till
+	longest = seconds
+	till = math.min(till, os.clock() + seconds)
+	local ok, fault = xpcall(run :: () -> any, debug.traceback)
+	longest = math.huge
+	till = math.max(till, before)
+	if not ok then
+		error(fault, 0)
+	end
+end
+
 -- Whether a frame waits at a slice's end. If not, it waits for something of Roblox's.
 function Breaks.waits(thread: thread): boolean
 	return thread == waiting
@@ -109,13 +130,13 @@ end
 
 -- The next frame has no slices.
 function Breaks.whole()
-	frame, waiting, till, long = nil, nil, math.huge, nil
+	frame, waiting, till, long, longest = nil, nil, math.huge, nil, math.huge
 end
 
 -- Has a frame go on until a time (os.clock).
 function Breaks.resume(thread: thread, ends: number)
-	frame, waiting, till = thread, nil, ends
 	start = os.clock()
+	frame, waiting, till = thread, nil, math.min(ends, start + longest)
 	local ok, fault = coroutine.resume(thread)
 	till = math.huge
 	if not ok then

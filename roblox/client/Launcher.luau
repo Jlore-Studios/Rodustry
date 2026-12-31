@@ -21,12 +21,13 @@
 --     a map is its own only where the code says it.
 --   - There is no code in a mod (Mods), no OpenGL to describe and no limit on frames but Roblox's.
 --   - There are no links: Roblox opens no web page, and its rules let a game send players to few. So the main menu has no
---     button to upstream's Discord server, and the About dialog has its credits only.
+--     button to upstream's Discord server, and the About dialog is the place's own (Notices.about).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Backdrop = require("./Backdrop")
 local Band = require("./Band")
 local Breaks = require("./Breaks")
+local First = require("./audio/First")
 local Fitting = require("./Fitting")
 local Foot = require("./Foot")
 local HostNet = require("./host/HostNet")
@@ -143,6 +144,13 @@ function Launcher.new(
 	self.backdrop = backdrop
 	-- Behind a menu of the place's own there is no loading screen.
 	self.opening = if backdrop == nil then Opening.new() else nil
+	if self.opening ~= nil then
+		First.into(Core.settings)
+		-- By then there are the modules (setup).
+		self.opening.heard = function(): boolean
+			return Vars.control.sound:beginAhead()
+		end
+	end
 	self.finished, self.written = false, false
 	-- Whether all of the content is there: its init() makes the last of it.
 	self.content = false
@@ -467,6 +475,7 @@ local function start(self: Launcher)
 	MapObjectives.drawText = Signs.draw
 	if self.backdrop ~= nil then
 		self.backdrop:quiet(Vars.control.sound)
+		self.backdrop:plain(Vars.content:blocks())
 	end
 	self.place:prepare()
 	self.later:install(function(pictured: () -> ())
@@ -484,6 +493,8 @@ local function start(self: Launcher)
 	if self.opening ~= nil then
 		self.opening:into(Vars.control.sound)
 		self.opening = nil
+	else
+		First.over()
 	end
 	Log.info("Total time to load: @ms", { Time.timeSinceMillis(self.beginTime) })
 	Vars.clientLoaded = true
@@ -526,6 +537,7 @@ local function unseen(self: Launcher, backdrop: Backdrop.Backdrop)
 	Vars.control.sound:update()
 	Time.update()
 	backdrop:clean()
+	backdrop:goesOn()
 	self.provider:update()
 	self.place:update()
 	Vars.netClient:update()
@@ -578,6 +590,9 @@ function Launcher.update(self: Launcher)
 		Vars.asyncCore:begin()
 		ApplicationCore.update(self)
 		Vars.asyncCore:end_()
+		if self.backdrop == nil then
+			First.remember(Core.settings:getInt("musicvol") / 100)
+		end
 		if self.comes > 0 then
 			self.appears -= 1
 			if self.appears <= 0 or not Vars.player:dead() then

@@ -91,6 +91,9 @@ type ScreenSprite = {
 	top: number,
 	wide: number,
 	tall: number,
+	-- And its color.
+	color: Color3?,
+	alpha: number?,
 }
 
 export type ScreenBackend = typeof(setmetatable(
@@ -396,6 +399,8 @@ function ScreenBackend.create(self: ScreenBackend, look: Backend.Look): ScreenSp
 		top = NOWHERE,
 		wide = NOWHERE,
 		tall = NOWHERE,
+		color = nil,
+		alpha = nil,
 	}
 	if look.scene ~= nil then
 		sprite.object = look.scene
@@ -546,25 +551,46 @@ function ScreenBackend.setColor(
 	elseif run ~= nil then
 		run.from, run.clear, run.told = color, clear, false
 		change(self, sprite)
+		return
 	elseif letter ~= nil then
 		Letters.color(letter, sprite.look, color, alpha)
-	elseif image ~= nil and sprite.asset ~= nil then
-		image.ImageColor3 = color
-		image.ImageTransparency = clear
-		if sprite.shade ~= nil then
+		return
+	end
+	-- Of what fades or flashes only one of the two is another.
+	local other, clearer = color ~= sprite.color, alpha ~= sprite.alpha
+	sprite.color, sprite.alpha = color, alpha
+	if image ~= nil and sprite.asset ~= nil then
+		if other then
+			image.ImageColor3 = color
+		end
+		if clearer then
+			image.ImageTransparency = clear
+		end
+		local shade = sprite.shade
+		if shade ~= nil then
 			local around = sprite.look.font.parameter.shadowColor
-			sprite.shade.ImageColor3 = Letters.tinted(around, color)
-			sprite.shade.ImageTransparency = 1 - alpha * around.a
+			if other then
+				shade.ImageColor3 = Letters.tinted(around, color)
+			end
+			if clearer then
+				shade.ImageTransparency = 1 - alpha * around.a
+			end
 		end
 		for _, side in ipairs(sprite.rim or NONE) do
-			side.ImageColor3 = Letters.tinted(sprite.look.font.parameter.borderColor, color)
-			side.ImageTransparency = clear
+			if other then
+				side.ImageColor3 = Letters.tinted(sprite.look.font.parameter.borderColor, color)
+			end
+			if clearer then
+				side.ImageTransparency = clear
+			end
 		end
 	elseif sprite.look.kind ~= "triangle" then
-		if sprite.look.kind == "rect" then
+		if other and sprite.look.kind == "rect" then
 			sprite.object.BackgroundColor3 = color
 		end
-		sprite.object.BackgroundTransparency = clear
+		if clearer then
+			sprite.object.BackgroundTransparency = clear
+		end
 	end
 end
 

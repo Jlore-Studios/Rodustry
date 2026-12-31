@@ -5,10 +5,12 @@
 
 local Arrivals = require("../../src/view/Arrivals") :: any
 local CrowdUnits = require("../../src/view/CrowdUnits")
+local Horizon = require("../../src/view/Horizon") :: any
 local assert = require("../assert")
 local Base64Coder = require("../../src/core/arc/util/serialization/Base64Coder")
 local BlockRenderer = require("../../src/core/graphics/BlockRenderer") :: any
 local FloorRenderer = require("../../src/core/graphics/FloorRenderer") :: any
+local Load = require("../../src/view/Load") :: any
 local LoadRenderer = require("../../src/core/graphics/LoadRenderer") :: any
 local Logic = require("../../src/core/core/Logic") :: any
 local Control = require("../../src/core/core/Control") :: any
@@ -71,7 +73,7 @@ function clients.scenery(player: players.Player, moved: (count: number) -> ()): 
 			part.CFrame = frames[i]
 		end
 	end
-	for _, name in { "PartBackend", "FloorBaker" } do
+	for _, name in { "PartBackend", "FloorBaker", "WorldView" } do
 		local module = world.load(`roblox/client/render/{name}`)
 		local new = module.new
 		module.new = function(assets: any, _parent: any, ...: any): any
@@ -198,11 +200,15 @@ function clients.playing(phone: boolean, test: (shown: Shown) -> (), ready: ((pl
 		end
 		clients.scenery(player, function() end)
 		local heard = sounds.use(player.world, player.lengths or { [clients.CLICK] = 0.5 })
+		if (player :: any).first ~= nil then
+			-- What is there before the client is (roblox/first).
+			(player :: any).first(heard)
+		end
 		local links = Links.links
 		local logger, nanos, engine = Log.logger, PerfCounter.nanos, table.clone(Soloud)
 		local version, bytes = table.clone(Version), NetClient.randomBytes
 		local desktop, mobile = Control.DesktopInput, Control.MobileInput
-		local content = Vars.content
+		local content, earshot = Vars.content, Horizon.EARSHOT
 		local scale, product = Draw.sclField, Scl.getProduct()
 		local shown: any = { player = player, logged = {}, heard = heard }
 		Log.logger = function(_level: any, text: string)
@@ -301,7 +307,7 @@ function clients.playing(phone: boolean, test: (shown: Shown) -> (), ready: ((pl
 		Threads.setRest(nil)
 		Threads.setSlice(nil)
 		Threads.setBeside(nil)
-		FloorRenderer.jumps = false
+		FloorRenderer.jumps, FloorRenderer.stays = false, false
 		BlockRenderer.joins, BlockRenderer.later, OverlayRenderer.apart = false, false, nil
 		Teams.LOOKS, Teams.COUNT, UnitSteps.RANKS = 0, 10, 0
 		SettingsMenuDialog.once, MenuFragment.black, ResearchDialog.rests = false, nil, false
@@ -314,6 +320,13 @@ function clients.playing(phone: boolean, test: (shown: Shown) -> (), ready: ((pl
 		NetClient.hears = nil
 		SoundControl.always = nil
 		Arrivals.MOST, CrowdUnits.FROM = nil, nil
+		-- A backdrop's.
+		Load.least, Horizon.EARSHOT = 0, earshot
+		if Vars.content ~= nil then
+			for _, block in Vars.content:blocks() do
+				block.drawTeamOverlay = true
+			end
+		end
 		NetClient.randomBytes, Links.links, UI.printed = bytes, links, nil
 		Control.DesktopInput, Control.MobileInput = desktop, mobile
 		-- what a sprite's pixel is in the world, which the atlas tells the game as it loads

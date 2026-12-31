@@ -174,6 +174,8 @@ export type Images = {
 	-- What to do with what is drawn into a buffer: "draw" it (with draw and finish), "screen", show it, or "skip" it.
 	-- projection is the one that was set before it, as Mat.val holds it.
 	begin: (self: any, buffer: any, clear: any?, projection: { number }?) -> "draw" | "screen" | "skip",
+	-- Whether it is as large as the screen, for which it says "screen".
+	isScreen: (self: any, buffer: any) -> boolean,
 	-- A command between them, of any kind.
 	draw: (self: any, list: any, index: number) -> (),
 	finish: (self: any, buffer: any) -> (),
@@ -521,12 +523,20 @@ export type SpriteFrame = typeof(setmetatable(
 		pending: boolean,
 		-- Whether nothing was shown yet, or all of it was destroyed.
 		first: boolean,
+		-- The host's, for what nobody sees yet (Stage.prepare). paced: in each frame at most `comes` sprites come, those that are hidden and come back
+		-- too, as if the camera had jumped just now. again: the list was shown before, and only what is pending comes. What it draws into
+		-- images of their own, which others may have drawn into since, isn't drawn again.
+		paced: boolean,
+		again: boolean,
 		-- The layer of the kept lists that came one after another last, and their level.
 		runLayer: any,
 		-- The first layer over the ground (Options), until a frame's list begins.
 		ground: number?,
 		runLevel: number,
 		frame: number,
+		-- The pools that can lend a sprite, and the frame in which they were looked for (lent).
+		lenders: { Pool },
+		lentAt: number,
 		-- What becomes of draws now, and before each buffer that hasn't ended.
 		mode: Mode,
 		modes: { Mode },
@@ -695,11 +705,15 @@ function SpriteFrame.new(backend: Backend.Backend, options: Options?): SpriteFra
 		left = math.huge,
 		jumped = false,
 		pending = false,
+		paced = false,
+		again = false,
 		first = true,
 		runLayer = nil :: any,
 		ground = nil :: number?,
 		runLevel = 0,
 		frame = 0,
+		lenders = {},
+		lentAt = -1,
 		mode = "screen" :: Mode,
 		modes = {},
 		fade = 1,
@@ -1098,23 +1112,6 @@ local function slotOf(sprite: Backend.Sprite, look: Backend.Look): Slot
 	}
 end
 
-local function newSlot(self: SpriteFrame, pool: Pool): Slot
-	self.made += 1
-	return slotOf(self.backend:create(pool.look), pool.look)
-end
-
--- A slot of another image's (follow) shows the pool's, or is a new one if that can't be.
-local function relook(self: SpriteFrame, pool: Pool, slot: Slot): Slot
-	local backend, look = self.backend, pool.look
-	if (backend.setLook :: any)(backend, slot.sprite, look) then
-		slot.look = look
-		return slot
-	end
-	self.made -= 1
-	(backend.spare or backend.destroy)(backend, slot.sprite)
-	return newSlot(self, pool)
-end
-
 local function colorSlot(self: SpriteFrame, slot: Slot, color: number, alpha: number)
 	slot.color, slot.alpha = color, alpha
 	self.backend:setColor(
@@ -1152,6 +1149,79 @@ local function unfile(slot: Slot)
 	slot.square, slot.places, slot.beside = nil, nil, nil
 end
 
+-- How many that show nothing a pool keeps for itself, and how many more it has for others to take one (lent).
+local OWN, OVER = 8, 8
+
+-- Whether what a pool has can be another's: an image that is told no part of it.
+local function lends(pool: Pool): boolean
+	local look = pool.look
+	return look.kind == "image"
+		and pool.turns == nil
+		and not (look.cells or look.repeats or look.cuts or look.runs)
+		and look.scene == nil
+end
+
+-- One that lies hidden in another image's pool, where there are more than that will need soon: to show another image costs less than to make a part.
+-- Those of the backend that wait go first, as nobody will want them back.
+-- When the items on belts become rows (src/view/Rows), hundreds of one look's go as hundreds of others come, and later the other way round.
+local function lent(self: SpriteFrame, pool: Pool): Slot?
+	local backend = self.backend
+	if backend.setLook == nil or not lends(pool) or backend.waits ~= nil and (backend.waits :: any)(backend) then
+		return nil
+	end
+	local lenders = self.lenders
+	if self.lentAt ~= self.frame then
+		self.lentAt = self.frame
+		table.clear(lenders)
+		for _, other in self.order do
+			if #other.slots - math.max(other.used, other.last) >= OWN + OVER and lends(other) then
+				table.insert(lenders, other)
+			end
+		end
+	end
+	while #lenders > 0 do
+		local lender = lenders[#lenders]
+		local slots = lender.slots
+		local slot = slots[#slots]
+		if
+			lender == pool
+			or #slots - math.max(lender.used, lender.last) <= OWN
+			or slot.shown
+			or slot.isCut
+			or not (backend.setLook :: any)(backend, slot.sprite, pool.look)
+		then
+			lenders[#lenders] = nil
+			continue
+		end
+		slots[#slots] = nil
+		unfile(slot)
+		slot.look = pool.look
+		return slot
+	end
+	return nil
+end
+
+local function newSlot(self: SpriteFrame, pool: Pool): Slot
+	local other = lent(self, pool)
+	if other ~= nil then
+		return other
+	end
+	self.made += 1
+	return slotOf(self.backend:create(pool.look), pool.look)
+end
+
+-- A slot of another image's (follow) shows the pool's, or is a new one if that can't be.
+local function relook(self: SpriteFrame, pool: Pool, slot: Slot): Slot
+	local backend, look = self.backend, pool.look
+	if (backend.setLook :: any)(backend, slot.sprite, look) then
+		slot.look = look
+		return slot
+	end
+	self.made -= 1
+	(backend.spare or backend.destroy)(backend, slot.sprite)
+	return newSlot(self, pool)
+end
+
 -- Files a slot under the cell of the world that it is in now. Most stay in theirs from one picture to the next.
 local function fileAt(slot: Slot, places: { [number]: Slot })
 	local key = (slot.x + NEAR_SHIFT) // NEAR_CELL * NEAR_ACROSS + (slot.y + NEAR_SHIFT) // NEAR_CELL
@@ -1173,6 +1243,12 @@ local function giveBack(self: SpriteFrame, pool: Pool, slot: Slot)
 		slot.shown = false
 		table.insert(self.leaving, slot.sprite)
 	end
+end
+
+-- Whether one more may come in this frame, which counts it.
+local function mayCome(self: SpriteFrame): boolean
+	self.left -= 1
+	return self.left >= 0
 end
 
 -- One that a pool can spare for a picture.
@@ -1497,6 +1573,9 @@ local function show(
 		self.left -= 1
 		slot = newSlot(self, pool)
 		pool.slots[used] = slot
+	elseif self.paced and not slot.shown and not mayCome(self) then
+		pool.used, self.pending = used - 1, true
+		return
 	elseif pool.turns ~= nil and slot.look ~= pool.look then
 		slot = relook(self, pool, slot)
 		pool.slots[used] = slot
@@ -2574,9 +2653,11 @@ local function target(self: SpriteFrame, list: any, i: number, pixels: number): 
 	if name == "bufferBegin" then
 		table.insert(self.modes, self.mode)
 		local images, background = self.options.images, self.options.background
-		if self.mode == "screen" and background ~= nil and background:begin(source.buffer) then
+		-- What was drawn into it is there.
+		local had = self.again and images ~= nil and not images:isScreen(source.buffer)
+		if not had and self.mode == "screen" and background ~= nil and background:begin(source.buffer) then
 			self.mode = "background"
-		elseif self.mode == "skip" or images == nil then
+		elseif had or self.mode == "skip" or images == nil then
 			self.mode = "skip"
 		else
 			self.mode = images:begin(source.buffer, source.clear, self.projection)
@@ -2679,14 +2760,21 @@ function SpriteFrame.show(
 )
 	self.frame += 1
 	self.beside = beside or 0
+	if self.again then
+		-- What its owners are.
+		self.entities, list.entities = list.entities, self.entities
+		self.entityX, list.entityX = list.entityX, self.entityX
+		self.entityY, list.entityY = list.entityY, self.entityY
+	end
 	-- The first frame of a world makes all of it: nobody plays yet, and nothing of it is left to do while they do.
 	self.ahead = if self.first then math.huge else self.options.ahead or 0
 	local box, comes = self.box, self.comes
-	if comes == nil or self.first then
+	if (comes == nil or self.first) and not self.paced then
 		self.jumped = false
 	elseif
+		self.paced
 		-- To where less than half of what is seen was seen before.
-		math.abs(left + right - box[1] - box[3]) > right - left
+		or math.abs(left + right - box[1] - box[3]) > right - left
 		or math.abs(bottom + top - box[2] - box[4]) > top - bottom
 	then
 		self.jumped = true
@@ -5184,7 +5272,14 @@ function SpriteFrame.release(self: SpriteFrame, most: number): number
 		end
 	end
 	for _, key in self.keptOrder do
-		most = self.kept[key].frame:release(most)
+		local kept = self.kept[key]
+		local standing = kept.standing
+		if standing ~= nil then
+			local made = standing.made
+			standing:release(most)
+			most -= made - standing.made
+		end
+		most = kept.frame:release(most)
 	end
 	return most
 end

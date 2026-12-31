@@ -20,6 +20,7 @@ local SpriteFrame = require("./render/SpriteFrame")
 local Detail = require("./Detail")
 local Ease = require("./Ease")
 local Longer = require("./Longer")
+local Ready = require("./Ready")
 local Slow = require("./Slow")
 local Turns = require("./Turns")
 local WorldView = require("./render/WorldView")
@@ -37,7 +38,9 @@ local ArcCamera = require(graphics:WaitForChild("Camera")) :: any
 local Core = require(arc:WaitForChild("Core")) :: any
 local Draw = require(graphics:WaitForChild("g2d"):WaitForChild("Draw")) :: any
 local Overview = require(rodustry:WaitForChild("view"):WaitForChild("Overview")) :: any
+local FarBuildings = require(rodustry:WaitForChild("view"):WaitForChild("FarBuildings")) :: any
 local FarUnits = require(rodustry:WaitForChild("view"):WaitForChild("FarUnits")) :: any
+local Horizon = require(rodustry:WaitForChild("view"):WaitForChild("Horizon")) :: any
 local Glides = require(rodustry:WaitForChild("view"):WaitForChild("Glides")) :: any
 local Board = require(rodustry:WaitForChild("view"):WaitForChild("Board")) :: any
 local Turrets = require(rodustry:WaitForChild("view"):WaitForChild("Turrets")) :: any
@@ -45,6 +48,14 @@ local Pictures = require(rodustry:WaitForChild("view"):WaitForChild("Pictures"))
 local Lasers = require(rodustry:WaitForChild("view"):WaitForChild("Lasers")) :: any
 local BasicBulletType = require(
 	rodustry:WaitForChild("core"):WaitForChild("entities"):WaitForChild("bullet"):WaitForChild("BasicBulletType")
+) :: any
+local Conveyor = require(
+	rodustry
+		:WaitForChild("core")
+		:WaitForChild("world")
+		:WaitForChild("blocks")
+		:WaitForChild("distribution")
+		:WaitForChild("Conveyor")
 ) :: any
 local FogRenderer = require(rodustry:WaitForChild("core"):WaitForChild("graphics"):WaitForChild("FogRenderer")) :: any
 local OverlayRenderer =
@@ -69,6 +80,8 @@ Stage.FILES = true
 -- From which load on (src/view/Load) a client counts as late for its turrets (Turrets.late) though its frames don't hold more time (Longer) yet, or just
 -- now: that comes and goes. math.huge: only while they do. It can change while the game runs.
 Stage.LATE = 0.5
+-- How many sprites of a place that nobody looks at any more go in a frame that rests: some 2 ms.
+Stage.GOES = 60
 -- How many degrees apart the marks around the player are that point at enemies out of view (OverlayRenderer.apart), and those of a client that is as
 -- late. A mark is four wide where it stands, so then none lies on another.
 Stage.MARKS, Stage.MARKS_LATE = 2, 4
@@ -91,6 +104,8 @@ export type Stage = typeof(setmetatable(
 		fogs: (frameBuffer: any) -> boolean,
 		-- BasicBulletType.joined for the view.
 		bolts: (kind: any) -> any,
+		-- Conveyor.rows for the view.
+		rows: (build: any, layer: number) -> (number, number),
 		parent: Instance,
 		-- Pixels to a world unit: upstream's renderer scale.
 		scale: number,
@@ -150,6 +165,8 @@ export type Stage = typeof(setmetatable(
 		stands: boolean,
 		-- For how many ticks the fog's pictures have been as they are behind the map over the whole screen (Behind.fog).
 		fogged: number,
+		-- Whether nobody saw the world since it was drawn last (Behind.hides).
+		hid: boolean,
 		-- Whether the camera is turned away, since nobody sees the world (turnAway).
 		away: boolean,
 		-- Whether this frame would have drawn it but for that.
@@ -158,6 +175,9 @@ export type Stage = typeof(setmetatable(
 		bound: boolean,
 		-- For as long as a core lands or starts: the map from far up.
 		overview: any,
+		-- The place that is made ready to be seen (Stage.prepare), and what places were shown with that nobody looks at any more (leaves).
+		next: Ready.Ready?,
+		old: { { view: WorldView.WorldView, list: any } },
 	},
 	Stage
 ))
@@ -179,6 +199,7 @@ function Stage.new(camera: Camera, parent: Instance): Stage
 		images = WorldView.pictures(assets),
 		fogs = nil :: any,
 		bolts = nil :: any,
+		rows = nil :: any,
 		parent = parent,
 		scale = 4,
 		heard = nil :: any,
@@ -208,10 +229,13 @@ function Stage.new(camera: Camera, parent: Instance): Stage
 		behind = 0,
 		stands = false,
 		fogged = 0,
+		hid = false,
 		away = false,
 		skips = false,
 		bound = false,
 		overview = nil :: any,
+		next = nil :: Ready.Ready?,
+		old = {},
 	}
 	self.glides = Glides.new(function(entity: any): any
 		if entity == self.unit then
@@ -226,6 +250,13 @@ function Stage.new(camera: Camera, parent: Instance): Stage
 	self.bolts = function(kind: any): any
 		local view = self.view
 		return if view ~= nil then view.bolts:of(kind) else nil
+	end
+	self.rows = function(build: any, layer: number): (number, number)
+		local view = self.view
+		if view == nil then
+			return 0, 0
+		end
+		return view.rows:of(build, layer)
 	end
 	return setmetatable(self, Stage) :: any
 end
@@ -284,10 +315,26 @@ function Stage.turnAway(self: Stage, away: boolean)
 	end
 end
 
--- Whether the world was drawn as a whole for what the camera sees.
-function Stage.whole(self: Stage): boolean
-	local view, last = self.view, self.last
-	return view ~= nil and view.settled and last.renderer ~= nil and last.world == Vars.world.tiles
+-- Gives a list all that the world is drawn into it with. view: what shows it, once there is one.
+local function furnish(list: any, view: WorldView.WorldView?)
+	if list.board == nil then
+		-- Not the one from before a menu, which has missed what happened.
+		list.board = Board.new()
+	end
+	local pictures = list.pictures or Pictures.new()
+	list.pictures = pictures
+	pictures.strides, pictures.bodies, pictures.wholes, list.bursts, list.spills = nil, nil, nil, nil, nil
+	if view ~= nil then
+		view.strides:begin()
+		view.bodies:begin()
+		view.wholes:begin()
+		pictures.strides, pictures.bodies, pictures.wholes = view.strides, view.bodies, view.wholes
+		list.bursts, list.spills = view.bursts, view.spills
+	end
+	list.lasers = list.lasers or Lasers.new()
+	list.filed = Stage.FILES
+	-- The rows of items are those of the view on the screen (draw): in a place that is made ready, each item is drawn by itself.
+	Conveyor.rows = nil
 end
 
 -- Whether there is something behind the world that goes with the camera, or slower than the world does, or a core lands or starts,
@@ -298,6 +345,113 @@ local function edged(): boolean
 		or rules.planetBackground ~= nil
 		or rules.customBackgroundCallback ~= nil
 		or Vars.renderer.landTime > 0
+end
+
+-- How far apart two places have to be to stand side by side, in world units: what is drawn in one reaches out of it.
+local APART = 80
+
+local function touch(a: Ready.Spot, x: number, y: number, width: number, height: number): boolean
+	return math.abs(a.x - x) < (a.width + width) / 2 + APART and math.abs(a.y - y) < (a.height + height) / 2 + APART
+end
+
+-- Has another place of the world made ready, one piece in each of the game's frames that doesn't draw (Ready), or none any more. Another one than
+-- before takes its place. Returns false if it can't be: where it is too near to what is on the screen, its sprites would be seen there.
+function Stage.prepare(self: Stage, spot: Ready.Spot?): boolean
+	local next, tiles = self.next, Vars.world.tiles
+	if next ~= nil then
+		local old = next.spot
+		if
+			spot ~= nil
+			and next.tiles == tiles
+			and old.name == spot.name
+			and old.x == spot.x
+			and old.y == spot.y
+			and old.width == spot.width
+			and old.height == spot.height
+		then
+			return true
+		end
+		self.next, Horizon.beside = nil, nil
+		table.insert(self.old, { view = next.view, list = next.list })
+	end
+	if spot == nil then
+		return false
+	end
+	local last, much = self.last, Space.exceeds(spot.width, spot.height)
+	if
+		self.view == nil
+		or last.world ~= tiles
+		or much > 1
+		or edged()
+		or touch(spot, last.x, last.y, last.width, last.height)
+	then
+		return false
+	end
+	local list = DrawList.new()
+	list:begin()
+	self.next = Ready.new(spot, (self.view :: WorldView.WorldView):beside(), list, furnish)
+	-- What is there goes on as if it was seen, and the server says what is on its belts.
+	local wide, high = spot.width / 2 + FarBuildings.MARGIN, spot.height / 2 + FarBuildings.MARGIN
+	Horizon.beside = { spot.x - wide, spot.x + wide, spot.y - high, spot.y + high }
+	return true
+end
+
+-- Lets go of some sprites of a place that nobody looks at any more, if there is one. As long as they stand, Roblox sorts them with those that are seen, which
+-- cost 1.5 ms of each frame, and all at once they were one of 50 to 75 ms.
+local function leaves(self: Stage): boolean
+	local old = self.old[1]
+	if old == nil then
+		return false
+	elseif old.view:release(Stage.GOES) then
+		table.remove(self.old, 1)
+		clean(old.list)
+		local isAlone = #self.old == 0 and self.next == nil
+		old.view:leave(old.list, if isAlone then self.view else nil)
+	end
+	return true
+end
+
+-- Makes a piece of the next place, if there is one, once what was left is gone. For a frame in which nothing of the world is drawn.
+function Stage.piece(self: Stage)
+	local next = self.next
+	if leaves(self) then
+		return
+	elseif next ~= nil and not next.whole and next.tiles == Vars.world.tiles then
+		next:piece()
+	end
+end
+
+-- Whether a place is there, all of it, for the camera to turn to.
+function Stage.ready(self: Stage, name: string): boolean
+	local next = self.next
+	return next ~= nil and next.whole and next.spot.name == name and next.tiles == Vars.world.tiles
+end
+
+-- Has the next frame show the place that is ready. The camera has to be put there before that. What was on the screen goes piece by piece (Stage.piece).
+function Stage.swap(self: Stage)
+	local next, view, last = self.next, self.view, self.last
+	if next == nil or view == nil then
+		return
+	end
+	local list = self.list
+	self.view, self.list, self.next = next.view, next.list, nil
+	Horizon.beside = nil
+	next.view:makes(nil)
+	next.view.backend.seen, view.backend.seen = not self.away, false
+	next.list:begin()
+	Core.batch = next.list
+	local x, y, width = next.spot.x, next.spot.y, next.spot.width
+	table.insert(self.old, { view = view, list = list })
+	-- It is drawn at once.
+	last.renderer, self.rests, self.stands = nil, false, false
+	-- The camera is there at once, and didn't fly: nothing around the view is drawn for it to go on.
+	self.x, self.y, self.width = x, y, width
+end
+
+-- Whether the world was drawn as a whole for what the camera sees.
+function Stage.whole(self: Stage): boolean
+	local view, last = self.view, self.last
+	return view ~= nil and view.settled and last.renderer ~= nil and last.world == Vars.world.tiles
 end
 
 -- Whether a dialog is over the world that lets nothing through, and nothing was drawn into the list that has to go somewhere.
@@ -339,8 +493,9 @@ local function canRest(self: Stage, renderer: any): boolean
 	local opens = Behind.opens()
 	return Stage.RESTS
 		and not self.stands
+		and not self.hid
 		and self.behind == 0
-		and (not self.rests or self.ticks < math.max(opens, Slow.waits()))
+		and (not self.rests or self.ticks < math.max(opens, Behind.leaves(), Slow.waits()))
 		and view ~= nil
 		and view.settled
 		and last.renderer == renderer
@@ -411,6 +566,7 @@ local function draw(self: Stage, renderer: any)
 	self.behind = Behind.waits()
 	local hides = hidden(self, renderer)
 	self:turnAway(hides)
+	self.hid = self.hid or hides
 	-- What waits for a picture (Turns) has its turn as often as if there was one.
 	self.skips = hides and self.ticks >= self.behind
 	if self.skips then
@@ -430,7 +586,7 @@ local function draw(self: Stage, renderer: any)
 		camera:update()
 		return
 	end
-	self.rests, self.stands = false, self.behind > 0
+	self.rests, self.stands, self.hid = false, self.behind > 0, false
 	-- Of a world that a page of the place's own dims, which has no dialog, all is drawn.
 	Reach.plain = self.stands and Behind.cover() ~= nil
 	-- It may have come unexpected.
@@ -439,7 +595,7 @@ local function draw(self: Stage, renderer: any)
 	-- As far as it will go until the next frame, and as far again. Drawing so much more costs less than drawing it again, up to
 	-- a quarter of the view's height.
 	local far = (math.max(math.abs(x - self.x), math.abs(y - self.y)) + math.max(0, camera.width - self.width) / 2) * 2
-	local waits = Slow.waits()
+	local waits = math.max(Slow.waits(), Behind.leaves())
 	if waits > 0 then
 		-- For as many of the game's frames as the world waits then.
 		far = math.min(far * math.max(1, math.ceil(waits / Time.delta) / 2), camera.height / 4)
@@ -456,32 +612,10 @@ local function draw(self: Stage, renderer: any)
 	last.renderer, last.world = renderer, Vars.world.tiles
 	last.x, last.y, last.width, last.height = x, y, camera.width, camera.height
 	self.x, self.y, self.width = x, y, camera.width
-	if self.list.board == nil then
-		-- Not the one from before a menu, which has missed what happened.
-		self.list.board = Board.new()
-	end
-	self.list.pictures = self.list.pictures or Pictures.new()
-	local strides = if self.view ~= nil then self.view.strides else nil
-	if strides ~= nil then
-		strides:begin()
-	end
-	self.list.pictures.strides = strides
-	local bodies = if self.view ~= nil then self.view.bodies else nil
-	if bodies ~= nil then
-		bodies:begin()
-	end
-	self.list.pictures.bodies = bodies
-	local wholes = if self.view ~= nil then self.view.wholes else nil
-	if wholes ~= nil then
-		wholes:begin()
-	end
-	self.list.pictures.wholes = wholes
-	self.list.bursts = if self.view ~= nil then self.view.bursts else nil
-	self.list.spills = if self.view ~= nil then self.view.spills else nil
+	furnish(self.list, self.view)
 	FogRenderer.stands = self.fogs
 	BasicBulletType.joined = self.bolts
-	self.list.lasers = self.list.lasers or Lasers.new()
-	self.list.filed = Stage.FILES
+	Conveyor.rows = if self.view ~= nil and self.view.rows:asks() then self.rows else nil
 	-- What changes as it is drawn changes by what went by since it was.
 	local ticks = Time.delta
 	Time.delta, camera.margin = self.ticks, last.margin
@@ -683,7 +817,7 @@ function Stage.game(self: Stage)
 		self.skips = false
 		self.x, self.y = camera.position.x, camera.position.y
 		list.board, list.pictures, list.bursts, list.lasers, list.filed = nil, nil, nil, nil, false
-		list.spills, BasicBulletType.joined = nil, nil
+		list.spills, BasicBulletType.joined, Conveyor.rows = nil, nil, nil
 		renderer:update()
 	else
 		function renderer.draw(own: any)
@@ -743,6 +877,9 @@ function Stage.game(self: Stage)
 		list:begin()
 	end
 	self.showing = false
+	if self.rests then
+		self:piece()
+	end
 	if self.pace == nil then
 		self:between(Core.graphics:getDeltaTime(), self.since)
 	end

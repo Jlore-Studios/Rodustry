@@ -41,6 +41,9 @@ export type Letter = {
 	text: TextLabel,
 	shadow: TextLabel?,
 	border: UIStroke?,
+	-- What color last told it.
+	color: Color3?,
+	alpha: number?,
 }
 
 -- The image a character is, for one of upstream's icons.
@@ -69,7 +72,7 @@ end
 
 function Letters.new(look: Backend.Look): Letter
 	local text = newText(look)
-	local letter: Letter = { object = text, text = text, shadow = nil, border = nil }
+	local letter: Letter = { object = text, text = text, shadow = nil, border = nil, color = nil, alpha = nil }
 	local parameter = look.font.parameter
 	if parameter.borderWidth > 0 then
 		local border = Instance.new("UIStroke")
@@ -136,16 +139,28 @@ function Letters.tinted(around: any, color: Color3): Color3
 	return Color3.new(around.r * color.R, around.g * color.G, around.b * color.B)
 end
 
+-- Only what is another is told: a text that fades keeps its color, and one that flashes is as clear as before.
 function Letters.color(letter: Letter, look: Backend.Look, color: Color3, alpha: number)
-	letter.text.TextColor3 = color
-	letter.text.TextTransparency = 1 - alpha
-	if letter.border ~= nil then
-		letter.border.Color = Letters.tinted(look.font.parameter.borderColor, color)
-		letter.border.Transparency = 1 - alpha
+	local text, border, shadow, parameter = letter.text, letter.border, letter.shadow, look.font.parameter
+	if color ~= letter.color then
+		letter.color = color
+		text.TextColor3 = color
+		if border ~= nil then
+			border.Color = Letters.tinted(parameter.borderColor, color)
+		end
+		if shadow ~= nil then
+			shadow.TextColor3 = Letters.tinted(parameter.shadowColor, color)
+		end
 	end
-	if letter.shadow ~= nil then
-		letter.shadow.TextColor3 = Letters.tinted(look.font.parameter.shadowColor, color)
-		letter.shadow.TextTransparency = 1 - alpha * look.font.parameter.shadowColor.a
+	if alpha ~= letter.alpha then
+		letter.alpha = alpha
+		text.TextTransparency = 1 - alpha
+		if border ~= nil then
+			border.Transparency = 1 - alpha
+		end
+		if shadow ~= nil then
+			shadow.TextTransparency = 1 - alpha * parameter.shadowColor.a
+		end
 	end
 end
 
