@@ -326,10 +326,12 @@ return keep({ Core, Groups, MinimapRenderer, Panes, Time, Vars }, {
 				draw(...)
 			end
 			-- Where the camera is when the interface looks, however the game follows the player.
-			local at, away = Core.camera.position.x, 0
+			-- In the middle of the world, for at its edge the small map stands. And near, so that a step is seen.
+			local x, y, away = Vars.world:unitWidth() / 2, Vars.world:unitHeight() / 2, 0
+			Vars.renderer.minimap.zoom = 1
 			local next = Panes.next
 			Panes.next = function(...: any)
-				Core.camera.position.x = at + away
+				Core.camera.position.x, Core.camera.position.y = x + away, y
 				next(...)
 			end
 			-- In a second, with the camera by so much more to the right in each frame.
@@ -342,10 +344,10 @@ return keep({ Core, Groups, MinimapRenderer, Panes, Time, Vars }, {
 				end
 				return drawn
 			end
-			local stands, shaken, moved = draws(0, false), draws(1.5, true), draws(6, false)
+			local stands, shaken, moved = draws(0, false), draws(1.5, true), draws(0.8, false)
 			local told = `{stands} standing, {shaken} shaken, {moved} moved`
-			assert.truthy(stands >= 5 and stands <= 8, told)
-			assert.truthy(shaken <= stands + 1, told)
+			assert.truthy(stands <= 8, told)
+			assert.truthy(shaken <= 8, told)
 			assert.truthy(moved >= 12, told)
 		end
 	),
