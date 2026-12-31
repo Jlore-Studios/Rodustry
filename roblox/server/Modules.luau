@@ -594,6 +594,7 @@ src/core/type/SectorPreset
 src/core/content/TechTree
 src/core/io/SaveVersion
 src/api/Packs
+src/net/UnitDelta
 src/net/EntityDeltas
 src/net/PacketCodec
 src/api/Plain
@@ -788,6 +789,7 @@ roblox/server/Pauses
 roblox/server/Rounds
 roblox/server/Playlist
 roblox/shared/FixedStep
+roblox/server/Beats
 roblox/server/Runner
 roblox/server/Stats
 roblox/shared/Views
