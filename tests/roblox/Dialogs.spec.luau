@@ -250,6 +250,17 @@ return keep({ Core, FarUnits, FileSystem, Renderer, Time, UI, Vars }, {
 
 			local paused, settings = Vars.ui.paused, Vars.ui.settings
 			local alone = pictures.of(shown.player)
+			-- How often its title is on the screen. The button in the corner has the same name.
+			local function titles(): number
+				local count = 0
+				for _, object in clients.interface(shown.player) do
+					if object.ClassName == "TextLabel" and object.Text == "Menu" and object.Position.X.Offset > 200 then
+						count += 1
+					end
+				end
+				return count
+			end
+			assert.equal(titles(), 1)
 			settings:show()
 			shown.frame(4)
 			local own = pane(paused).view
@@ -258,13 +269,7 @@ return keep({ Core, FarUnits, FileSystem, Renderer, Time, UI, Vars }, {
 			assert.equal(own.backend.seen, false)
 			assert.equal(pane(settings).view.backend.seen, true)
 			-- Only its black is there.
-			local through = 0
-			for _, object in clients.interface(shown.player) do
-				if object.ClassName == "TextLabel" and object.Text == "Menu" then
-					through += 1
-				end
-			end
-			assert.equal(through, 0)
+			assert.equal(titles(), 0)
 			settings:hide()
 			shown.frame(1)
 			assert.equal(pane(paused).view, own)

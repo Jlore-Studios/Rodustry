@@ -894,7 +894,8 @@ local tests = {
 			-- At a space, if there is one.
 			assert.equal(say("ab AV cdefg"), { "ab 0 12", "A 18 6", "V 24 6", "cdefg 36 30" })
 			-- A mark stands on the letter before it.
-			assert.equal(say("ae\u{301}bc"), { "ae 0 12", "\u{301} 12 6", "bc 18 12" })
+			local mark = utf8.char(0x301)
+			assert.equal(say(`ae{mark}bc`), { "ae 0 12", `{mark} 12 6`, "bc 18 12" })
 		end)
 		-- What has a border is wider than its letters are.
 		written({ borderWidth = 1, borderColor = Color.black }, function(say)
