@@ -8,6 +8,7 @@
 --                    while something loads
 --   Breaks.rest(true)   the same before something long that has no place to rest: once a quarter of that time is over, while something loads
 --   Breaks.loads(is) whether something loads: the game itself, or a world. Nobody plays then, and what is on the screen still moves
+--   Breaks.isLoading()   whether it does
 --   Breaks.beside(f) work the game doesn't wait for: runs beside its frames, SHARE seconds of it in each of Roblox's, or as
 --                    many as it is given besides f, or PART of a frame's time, whichever is more: where frames are long there are few of
 --                    them, and it would go on for as many times longer
@@ -58,6 +59,10 @@ end
 
 function Breaks.loads(is: boolean)
 	loading = is
+end
+
+function Breaks.isLoading(): boolean
+	return loading
 end
 
 -- The game's frame that waits at a slice's end, and when the one that runs now is over.
