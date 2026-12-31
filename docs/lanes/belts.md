@@ -37,7 +37,7 @@ its own touched. The sums, their order and their rounding are `ConveyorBuild.upd
   ordinary conveyor, as upstream has it at that moment. It is back 16 ticks later, after an update of its own. One that rested goes on resting.
 - **What is asked all the time is answered from the lists**: `acceptItem`, `handleItem`, what a save or a late join writes, and whoever waits for room (`watched`).
 - **It isn't there** with consumers, slowed down or turned off, with a speed that isn't a 32-bit float, or if it has an `acceptItem` or `handleItem` of its own. A boost is fine.
-- **On a client too**, since 31 December. It is drawn (`ConveyorBuild.drawHeld`) and heard from the lists, and has its answers to what the renderer asks of each building in each frame itself
+- **On a client too, if `BeltFlow.CLIENTS` is true**, which it isn't for now (`bases.md` has why). It is drawn (`ConveyorBuild.drawHeld`) and heard from the lists, and has its answers to what the renderer asks of each building in each frame itself
   (`ASKED`), as its class would need a function for each. One that the client lets stand (`Idle.live`) holds what it held. What the server sends of one has it `leave` first (`Idle.show`).
 - `Idle.check` has them all leave, so `bench check` and `tools/bases --check` hold ordinary conveyors to their updates, as before.
 - The net under a forgotten wake (`tidy`) looks whether it is still what it was as it came, and has it leave if not.

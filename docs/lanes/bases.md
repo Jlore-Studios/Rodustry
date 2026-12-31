@@ -245,6 +245,10 @@ These are frames in which it has work, on a PC that did other things meanwhile. 
 `drawBlocks` takes as long as before. **How to clock such a thing here:** by turns within one process, 40 frames each, the middle of 200. Two processes one after the other said that drawing had become a fifth dearer, twice, and it
 was only what else the PC did.
 
+**Off for now** (`BeltFlow.CLIENTS`), and what follows here is as it was before: random worlds of belts, drawn in every second tick, with the lists and without. With all in view they are alike. With a view that
+moves along, so that what it leaves stands still, five of eight are alike, two part for less than half a second, and one ends with an item more and belts that stay otherwise for its last 284 ticks. The cause
+isn't known yet. That test has no server that tells what a belt holds as it comes into view (`src/view/Asks`).
+
 ## Buildings that rest
 
 `src/core/entities/Idle.luau`, whose head says how it works. `Groups.build` passes over a building whose next update would change nothing, until

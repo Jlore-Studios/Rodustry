@@ -342,7 +342,7 @@ local tests: { [string]: () -> () } = {
 		local headless, asked = Vars.headless, 0
 		local ok, err = pcall(function()
 			-- each comes there anew within this time
-			Vars.headless = false
+			Vars.headless, BeltFlow.CLIENTS = false, true
 			for _, build in belts() do
 				local _ = build.len
 			end
@@ -427,7 +427,7 @@ local tests: { [string]: () -> () } = {
 		world:close()
 	end,
 
-	["one who plays in a server's game has them there too"] = function()
+	["one who plays in a server's game has them there too, if clients are to"] = function()
 		local world = open()
 		local client = Vars.net.client
 		Vars.net.client = function(): boolean
@@ -436,6 +436,12 @@ local tests: { [string]: () -> () } = {
 		local ok, err = pcall(function()
 			for _, build in belts() do
 				build:handleStack(Vars.content:item("sand"), 2, nil)
+			end
+			world:step(3)
+			assert.equal(within(), 0, "a client's stay out of them")
+			BeltFlow.CLIENTS = true
+			for _, build in belts() do
+				build:handleStack(Vars.content:item("sand"), 1, nil)
 			end
 			world:step(3)
 			assert.truthy(within() > 20, `{within()}`)
@@ -709,4 +715,4 @@ for name, test in table.clone(tests) do
 		assert.truthy(ok, err)
 	end
 end
-return keep({ Idle, Vars, Conveyor.ConveyorBuild, Time }, tests)
+return keep({ BeltFlow, Idle, Vars, Conveyor.ConveyorBuild, Time }, tests)

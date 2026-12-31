@@ -33,6 +33,10 @@ local roomIn = ByteArrayOutputStream.room
 
 local BeltFlow = {}
 
+-- Whether a client's conveyors come here as well, or only a server's. Off until it is known why in one of eight worlds whose view moves along, one
+-- held an item more than those that never were here (docs/lanes/bases.md).
+BeltFlow.CLIENTS = false
+
 -- What all of one block's speed and one time scale, `speed` in all, do in a tick of `delta`: how far they go, as a number and for each of the
 -- three, and how far to the side.
 type Pace = {
@@ -1180,6 +1184,7 @@ function BeltFlow.enter(build: any, still: boolean): boolean
 	if
 		build.timeScale < 1
 		or build.len == 0
+		or not (BeltFlow.CLIENTS or (Vars.headless and not Vars.net:client()))
 		or idle.pass < build.flowAway
 		or Idle.check ~= nil
 		or not build.enabled
