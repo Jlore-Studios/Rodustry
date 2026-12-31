@@ -195,6 +195,9 @@ export type Server = typeof(setmetatable(
 		sees: { any }?,
 		-- The view that they saw last: a client has that one ready.
 		saw: { [Player]: string },
+		-- Where each may look next (prepare), and what the place asked for them, as asksOf has it.
+		nexts: { [Player]: any },
+		asks: { [Player]: any },
 	},
 	Running
 ))
@@ -375,20 +378,40 @@ local function show(_round: number): (Made, string?)
 	return { mode = "show" }, nil
 end
 
--- Keeps where a player looks, or nil once they don't, for the world to know which parts of it are seen. Until the first of them looks somewhere
--- nothing is known.
-local function looksAt(self: any, player: Player, view: any)
-	if self.looks[player] == view then
+-- Keeps where a player looks, or nil once they don't, and where they may look next, for the world to know which parts of it are seen. Until the first of
+-- them looks somewhere nothing is known.
+local function looksAt(self: any, player: Player, view: any, next: any)
+	if self.looks[player] == view and self.nexts[player] == next then
 		return
 	end
-	self.looks[player] = view
+	self.looks[player], self.nexts[player] = view, next
 	local sees = {}
-	for _, one in self.looks do
-		if table.find(sees, one) == nil then
-			table.insert(sees, one)
+	for _, all in { self.looks, self.nexts } do
+		for _, one in all do
+			if table.find(sees, one) == nil then
+				table.insert(sees, one)
+			end
 		end
 	end
 	self.sees = sees
+end
+
+-- A player's client has all of a view there. The place hears it once for each that it asked for, in each world.
+local function whole(self: any, player: Player, view: string, next: boolean)
+	local asks, game_ = self.asks[player], self.game
+	if asks == nil or view ~= if next then asks.next else asks.look then
+		return
+	elseif asks.round ~= game_.round then
+		asks.round, asks.toldLook, asks.toldNext = game_.round, false, false
+	end
+	if if next then asks.toldNext else asks.toldLook then
+		return
+	elseif next then
+		asks.toldNext = true
+	else
+		asks.toldLook = true
+	end
+	game_:tell({ type = "whole", tick = game_.world:status().tick, player = tostring(player.UserId), view = view })
 end
 
 -- Lets whoever may enter a backdrop in to look, whatever else the place says of them.
@@ -693,6 +716,13 @@ local function start(given: Options): Server
 				return if self ~= nil then self.sees else nil
 			end
 			else nil,
+		onWhole = if options.backdrop
+			then function(player: Player, view: string, next: boolean)
+				if self ~= nil then
+					whole(self, player, view, next)
+				end
+			end
+			else nil,
 		entries = Entries.ids(options.paused),
 		deltas = true,
 		isAdmin = options.isAdmin,
@@ -745,6 +775,8 @@ local function start(given: Options): Server
 		closing = false,
 		views = views,
 		looks = {},
+		nexts = {},
+		asks = {},
 		sees = nil :: { any }?,
 		saw = {},
 	}, Running)
@@ -752,8 +784,8 @@ local function start(given: Options): Server
 		self.connections,
 		Players.PlayerRemoving:Connect(function(player: Player)
 			playing:remove(player)
-			looksAt(self, player, nil)
-			self.saw[player] = nil
+			looksAt(self, player, nil, nil)
+			self.saw[player], self.asks[player] = nil, nil
 		end)
 	)
 	running = self
@@ -930,31 +962,68 @@ function Running.letOut(self: Server, player: Player, reason: string): boolean
 	return self.game:letOut(player, reason)
 end
 
+-- The place of a view that a player is to see, or nil if there is none or they are gone.
+local function placeOf(self: any, what: string, player: Player, view: string): any
+	checkPlayer(what, player)
+	if type(view) ~= "string" then
+		error(`Rodustry: {what} takes the view as a text`, 3)
+	elseif self.views == nil then
+		error(`Rodustry: {what} is for a server with the option backdrop`, 3)
+	end
+	return if player.Parent ~= nil then Views.find(self.views, view) else nil
+end
+
+-- What the place asked for a player, as they call it, and what of that they were told is whole.
+local function asksOf(self: any, player: Player): any
+	local asks = self.asks[player]
+	if asks == nil then
+		asks = { look = nil, next = nil, toldLook = false, toldNext = false, round = self.game.round }
+		self.asks[player] = asks
+	end
+	return asks
+end
+
 -- Has the client of a player look at another part of a world behind a menu (docs/API.md, "A world behind a menu"): a view of
 -- `world:views()` by its name, or a place of its own, "x,y,width,height" in tiles. Returns whether there is such a view. A client loads the
 -- game once it is told for the first time, so they needn't be in the world. This never yields.
 -- seen: how much of it they see, "all", "dimmed" or "none". Nobody looks at a battle of which they see none, but for one that they haven't seen yet: their
 -- client makes that one ready.
 function Running.look(self: Server, player: Player, view: string, seen: string?): boolean
-	checkPlayer("look", player)
-	if type(view) ~= "string" then
-		error("Rodustry: look takes the view as a text", 2)
-	elseif seen ~= nil and table.find(Views.HOW, seen) == nil then
+	local place = placeOf(self, "look", player, view)
+	if seen ~= nil and table.find(Views.HOW, seen) == nil then
 		error('Rodustry: look takes how much is seen as "all", "dimmed" or "none"', 2)
-	elseif self.views == nil then
-		error("Rodustry: look is for a server with the option backdrop", 2)
-	end
-	local place = if player.Parent ~= nil then Views.find(self.views, view) else nil
-	if place == nil then
+	elseif place == nil then
 		return false
 	end
 	local none = seen == "none"
-	looksAt(self, player, if none and self.saw[player] == view then nil else place)
+	looksAt(self, player, if none and self.saw[player] == view then nil else place, nil)
+	local asks = asksOf(self, player)
+	if asks.look ~= view then
+		asks.look, asks.toldLook = view, false
+	end
+	asks.next, asks.toldNext = nil, false
 	if not none then
 		self.saw[player] = view
 	end
+	player:SetAttribute(Views.NEXT, nil)
 	player:SetAttribute(Views.SEEN, seen)
 	player:SetAttribute(Views.LOOK, view)
+	return true
+end
+
+-- Has the client of a player make another view ready, for a look that may come, while it goes on showing what it shows. It takes, checks and returns what look
+-- does, and never yields. The next one takes this one's place, and a look ends it. The battle of that view goes on meanwhile, as the one that is seen.
+function Running.prepare(self: Server, player: Player, view: string): boolean
+	local place = placeOf(self, "prepare", player, view)
+	if place == nil then
+		return false
+	end
+	looksAt(self, player, self.looks[player], place)
+	local asks = asksOf(self, player)
+	if asks.next ~= view then
+		asks.next, asks.toldNext = view, false
+	end
+	player:SetAttribute(Views.NEXT, view)
 	return true
 end
 
