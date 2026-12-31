@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/graphics/MinimapRenderer.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: update() draws its pixels into the texture at once, not one by one, a host can have the picture made a few rows a frame, and for panes the units come in their group's order.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: update() draws its pixels into the texture at once, not one by one, a host can have the picture made a few rows a frame, and for panes the units come as dots (view/Dots) in their group's order, on the big map too.
 
 -- The map in the corner, and the big one: a picture of the world, a pixel a tile, and what is drawn over it.
 --
@@ -471,14 +471,14 @@ function MinimapRenderer.drawEntities(
 	end
 
 	-- The port's: a host may take them all in one step of its list (src/view/Dots). The first has the color of what came before it.
-	local dots = if not fullView
-			and specks == nil
+	local dots = if specks == nil
 			and batch.dots ~= nil
 			and batch.colorPacked == Color.whiteFloatBits
 			and trans.val[1] == trans.val[5]
 		then batch:dots()
 		else nil
 	if dots ~= nil then
+		dots.whole = fullView
 		local viewer, width = Vars.player.team, size
 		local team: any, color = nil, 0
 		for _, unit in units do
@@ -494,7 +494,9 @@ function MinimapRenderer.drawEntities(
 			local height = f32(f32(width * region.height) / region.width)
 			dots:add(unit, region, unit.x, unit.y, width, height, f32(unit.rotation - 90), color)
 		end
-		self.crowded = units.size >= many
+		if not fullView then
+			self.crowded = units.size >= many
+		end
 		units:clear()
 		Draw.reset()
 		batch:call(dots)

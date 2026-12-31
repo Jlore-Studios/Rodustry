@@ -33,8 +33,11 @@ local THICKNESS = 0.001
 local OFFSET = 1
 -- Texture coordinates that span less than this, in images, span this: a Texture's images can't be without end.
 local NARROWEST = 1 / 1024
--- Where hidden parts wait: far below, out of the camera's sight. Moving one is cheaper than taking it out of the world.
-local AWAY = CFrame.new(0, -10000, 0)
+-- Where hidden parts wait: far below, and so far aside (Space.ASIDE) that they aren't in the camera's view either. Straight below they would be, wherever
+-- it is, behind the floor and all else. Moving one is cheaper than taking it out of the world.
+local AWAY = CFrame.new(Space.ASIDE, -10000, 0)
+-- Half a turn around X, in its place.
+local OVER = CFrame.new(0, 0, 0, 1, 0, 0, 0, -1, 0, 0, 0, -1)
 local STUDS, LEVEL_HEIGHT = Space.STUDS_PER_UNIT, Space.LEVEL_HEIGHT
 -- The smallest side Roblox lets a part have, in studs.
 local SMALLEST = 0.001
@@ -86,6 +89,8 @@ export type PartBackend = typeof(setmetatable(
 		-- How many parts were made since the last frame.
 		fresh: number,
 		groups: Groups.Groups,
+		-- Whether the camera is where it sees what stands (Stage.turnAway).
+		seen: boolean,
 	},
 	PartBackend
 ))
@@ -174,6 +179,7 @@ function PartBackend.new(assets: Assets.Assets, parent: Instance): PartBackend
 		waiting = 0,
 		ready = 0,
 		fresh = 0,
+		seen = true,
 	}, PartBackend)
 	self.groups = Groups.new(assets, {
 		part = function(): BasePart
@@ -422,7 +428,7 @@ local function send(self: PartBackend, count: number)
 	workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
 end
 
--- For BoardParts, which keeps what `move` makes anew each time: where a sprite that isn't a triangle goes, and sending parts there.
+-- For BoardParts, which keeps what `move` makes anew each time: where a sprite that isn't a triangle goes, how it lies there unseen, and sending parts there.
 PartBackend.AWAY = AWAY
 function PartBackend.frameOf(
 	_self: PartBackend,
@@ -435,6 +441,11 @@ function PartBackend.frameOf(
 	local angle = math.rad(rotation) + sprite.turn
 	local c, s = math.cos(angle), math.sin(angle)
 	return CFrame.new(x * STUDS, level * LEVEL_HEIGHT, -y * STUDS, c, 0, s, 0, 1, 0, -s, 0, c)
+end
+
+-- The same, turned over, so that its picture looks down and nobody sees it: for one that comes back soon. What isn't seen from one side alone goes away.
+function PartBackend.backOf(_self: PartBackend, sprite: PartSprite, frame: CFrame): CFrame
+	return if sprite.form == DECAL or sprite.form == TEXTURE then frame * OVER else AWAY
 end
 
 function PartBackend.send(_self: PartBackend, parts: { BasePart }, frames: { CFrame })

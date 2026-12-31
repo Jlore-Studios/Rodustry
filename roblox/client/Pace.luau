@@ -41,8 +41,12 @@ Pace.LIMIT = 0.065
 -- What the game's clock can pass in one: Vars.maxDeltaClient ticks. What one is late over that is the next one's, so that nothing runs
 -- slower for it, up to as much again. After more, or if every frame is whole, it gets all of it at once, and its clock loses the rest.
 Pace.LONGEST = 4 / 60
+-- How much time each of the game's frames holds at least where nobody follows what moves (pace.least): three of its ticks.
+Pace.SELDOM = 3 / 60
 -- Of how many of the game's frames the average is.
 local MEAN = 5
+-- Times that are as near as this are the same: they are sums of the frames' lengths.
+local SAME = 1e-6
 -- How many of Roblox's frames one of the game's may take at the start, and at most: a screen can have 240 a second.
 local FIRST, MOST = 3, 12
 -- After how many seconds more are tried, the first time and at most: each time that it fails, twice as many. A try costs little: the
@@ -59,6 +63,8 @@ export type Pace = typeof(setmetatable(
 		-- The frame that is under way, and how much of the real time has gone by, and went by since it began.
 		thread: thread?,
 		longest: number,
+		-- How much time has to go by before the next one begins, for a host whose world hardly shows. 0: as soon as there is any.
+		least: number,
 		time: number,
 		owed: number,
 		-- How long this one of Roblox's is.
@@ -109,6 +115,7 @@ function Pace.new(run: (seconds: number) -> (), between: (seconds: number, at: n
 		between = between,
 		thread = nil :: thread?,
 		longest = Pace.LONGEST,
+		least = 0,
 		time = 0,
 		owed = 0,
 		seconds = 0,
@@ -216,7 +223,7 @@ function Pace.step(self: Pace, seconds: number)
 			-- It began when frames had slices: the rest of it is one.
 			Breaks.resume(thread, math.huge)
 		end
-		if self.thread == nil then
+		if self.thread == nil and self.owed >= self.least - SAME then
 			self.thread = coroutine.running()
 			Breaks.whole()
 			self:frame()
@@ -239,7 +246,7 @@ function Pace.slice(self: Pace)
 	local left, whole = has(self), true
 	while left > 0 do
 		if self.thread == nil then
-			if self.time <= self.began then
+			if self.time <= self.began or self.time - self.began < self.least - SAME then
 				return
 			end
 			learn(self, self.time - self.began)

@@ -95,8 +95,12 @@ function counter.shown(frame: any, _list: any)
 	shows[frame] = { sprites = sprites, world = frame.options.lights ~= nil }
 end
 
--- Whether a layer of the interface (ScreenBackend.layer) is switched on, and those that it lies in. What is off keeps its sprites, and stands nowhere.
+-- Whether a layer of the interface (ScreenBackend.layer) is switched on, and those that it lies in. What is off keeps its sprites, and stands nowhere,
+-- and so does the world while the camera is turned away (Stage.turnAway).
 local function lit(backend: any): boolean
+	if backend.whole == nil and backend.seen == false then
+		return false
+	end
 	while backend.whole ~= nil do
 		if not backend.seen then
 			return false

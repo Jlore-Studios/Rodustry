@@ -1,0 +1,37 @@
+-- For lune run tools/states: a launch in a campaign, as its owner sees it: what to take along, over the map of the planets, and a core that starts and one that
+-- lands, whose clouds and flames are drawn in every frame.
+local counter = load("tools/states/counter")
+counter.settle()
+play(300)
+while Core.scene:getDialog() ~= nil do
+	Core.scene:getDialog():hide()
+	play(20)
+end
+local ui, SectorPresets = Vars.ui, module("content/SectorPresets")
+local wide, high = Core.graphics:getWidth(), Core.graphics:getHeight()
+local from, to = Vars.state.rules.sector, SectorPresets.frozenForest.sector
+local core = Vars.player:bestCore()
+ui.planet:show()
+play(90)
+counter.begin()
+ui.planet.loadouts:showCoreBlock(core.block, from, to, function() end)
+assert(Core.scene:getDialog() == ui.planet.loadouts, "the loadout is there")
+play(60)
+counter.ends("the loadout opens")
+play(20)
+counter.state(play, "the loadout stands", 60)
+counter.state(play, "the pointer over the loadout", 60, function(i)
+	local turn = i / 60 * 4 * math.pi
+	move(math.floor(wide / 2 + wide * 0.2 * math.sin(turn)), math.floor(high / 2 + high * 0.1 * math.sin(turn * 2)))
+end)
+ui.planet.loadouts:hide()
+ui.planet:hide()
+play(60)
+local ticks = core:launchDuration()
+Vars.renderer:showLaunch(core)
+counter.state(play, "a core starts", ticks - 1)
+play(30)
+Vars.renderer:showLanding(core)
+counter.state(play, "a core lands", ticks - 1)
+play(30)
+for _, line in warnings() do print("WARNING " .. line) end

@@ -411,6 +411,10 @@ function FloorBaker.place(self: FloorBaker, chunk: ChunkGrid.Chunk, level: numbe
 	if floor ~= nil and floor.level ~= level then
 		floor.level = level
 		local x, z = Space.toStuds(ChunkGrid.center(chunk))
+		if level * Space.LEVEL_HEIGHT < -Space.HIGHEST then
+			-- One that waits, out of the camera's view.
+			x += Space.ASIDE
+		end
 		floor.part.CFrame = CFrame.new(x, level * Space.LEVEL_HEIGHT, z) * TopFace.IMAGE
 	end
 end
