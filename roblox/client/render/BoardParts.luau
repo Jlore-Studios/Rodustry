@@ -13,7 +13,8 @@
 --
 -- A client that is late (`late`) shows every other picture of a group, and turns it in one of HOLDS frames that draw the world. So half as many parts
 -- move, and those of the other pictures don't lie among the ones that do: they go, SOON in a frame. Once it isn't late any more they are made
--- again, as few at a time, and only when all are there does the group show all of its pictures.
+-- again, as few at a time, and only when all are there does the group show all of its pictures. That begins once it wasn't late for STAYS frames
+-- in a row, so that one at the border doesn't go back and forth. No picture steps back as it changes: one that goes is seen until its group turns.
 local Backend = require("./Backend")
 local BoardLines = require("./BoardLines")
 
@@ -93,6 +94,9 @@ export type BoardParts = typeof(setmetatable(
 		-- Whether this client is late, which the host says, and the pieces of the pictures that it doesn't show then, which still have to go.
 		late: boolean,
 		going: { Piece },
+		-- The turn in which it was late last, and whether it counts as late in this one.
+		was: number,
+		slow: boolean,
 		-- How many ops of pictures that aren't shown this frame still does.
 		soon: number,
 		-- How many parts were made for it so far.
@@ -107,7 +111,9 @@ local KEEP = 600
 local SOON, READY = 40, 1 / 8
 -- In one of how many frames that draw the world a late client's groups turn.
 local HOLDS = 2
-BoardParts.HOLDS = HOLDS
+-- After how many of them without being late it has all pictures again.
+local STAYS = 300
+BoardParts.HOLDS, BoardParts.STAYS = HOLDS, STAYS
 
 function BoardParts.new(backend: any, resolve: Resolve, lines: BoardLines.BoardLines?): BoardParts
 	return setmetatable({
@@ -126,6 +132,8 @@ function BoardParts.new(backend: any, resolve: Resolve, lines: BoardLines.BoardL
 		comeTo = {},
 		late = false,
 		going = {},
+		was = -math.huge,
+		slow = false,
 		soon = SOON,
 		made = 0,
 	}, BoardParts)
@@ -354,8 +362,8 @@ local function halve(self: BoardParts, shown: Shown, group: any): boolean
 	local count = #group.regions
 	if not shown.halved then
 		-- With two there would be nothing left that turns.
-		shown.halved = self.late and count > 2 and count % 2 == 0
-	elseif not self.late then
+		shown.halved = self.slow and count > 2 and count % 2 == 0
+	elseif not self.slow then
 		local whole = true
 		for n = 2, count, 2 do
 			local picture = shown.pictures[n]
@@ -421,6 +429,10 @@ function BoardParts.see(
 	pixels: number?
 )
 	local backend, lines = self.backend, self.lines
+	if self.late then
+		self.was = self.turn
+	end
+	self.slow = self.turn - self.was < STAYS
 	for _, its in step.groups do
 		local group = its
 		if lines ~= nil and left ~= nil then
@@ -446,12 +458,9 @@ function BoardParts.see(
 		end
 		flush(self)
 		local frame, halved = group.frame, halve(self, shown, group)
-		if halved then
-			frame = if shown.frame >= 0
-					and shown.frame % 2 == 0
-					and self.turn - shown.turned < HOLDS
-				then shown.frame
-				else frame - frame % 2
+		if halved and frame ~= shown.frame then
+			local held = shown.frame >= 0 and shown.frame % 2 == 0 and self.turn - shown.turned < HOLDS
+			frame = if held then shown.frame else frame - frame % 2
 		end
 		if shown.frame ~= frame and #group.members > 0 then
 			local before = shown.pictures[shown.frame + 1]
@@ -471,7 +480,7 @@ function BoardParts.see(
 			backend:send(picture.parts, picture.frames)
 			shown.frame, shown.turned = frame, self.turn
 		end
-		if halved and self.late then
+		if halved and self.slow then
 			drop(self, shown, #group.regions)
 		end
 		-- The one that comes next first.

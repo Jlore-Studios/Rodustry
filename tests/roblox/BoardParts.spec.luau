@@ -18,13 +18,20 @@ local roblox: any = require("@lune/roblox")
 local SpriteFrame = require("../../roblox/client/render/SpriteFrame")
 local TextureRegion = require("../../src/core/arc/graphics/g2d/TextureRegion")
 
-type Rig = { list: any, sprites: any, folder: any, boards: any, calls: number, moved: number }
+type Rig = { list: any, sprites: any, folder: any, boards: any, stays: number, calls: number, moved: number }
 
 local function setup(board: boolean): Rig
 	local list = drawn.setup()
 	local world = host.new()
-	local rig: Rig =
-		{ list = list, sprites = nil, folder = roblox.Instance.new("Folder"), boards = nil, calls = 0, moved = 0 }
+	local rig: Rig = {
+		list = list,
+		sprites = nil,
+		folder = roblox.Instance.new("Folder"),
+		boards = nil,
+		stays = 0,
+		calls = 0,
+		moved = 0,
+	}
 	world.workspace.BulkMoveTo = function(_self: any, parts: { any }, frames: { any })
 		assert.equal(#parts, #frames)
 		rig.calls += 1
@@ -52,7 +59,7 @@ local function setup(board: boolean): Rig
 	if board then
 		local BoardParts = world.load("roblox/client/render/BoardParts")
 		options.boards = function(resolve: any): any
-			rig.boards = BoardParts.new(backend, resolve)
+			rig.boards, rig.stays = BoardParts.new(backend, resolve), BoardParts.STAYS
 			return rig.boards
 		end
 		list.board = Board.new()
@@ -383,12 +390,77 @@ local tests: { [string]: () -> () } = {
 		assert.equal(lying(), 62)
 
 		rig.boards.late = false
+		run(rig.stays - 1)
+		assert.equal(lying(), 62, "it holds a while")
 		run(1)
 		local first = lying()
 		assert.truthy(first < 180, `they come back a few in a frame, not all at once: {first}`)
 		run(12)
 		assert.equal(lying(), 180)
 		assert.equal(run(12), 12 * 120)
+	end,
+
+	["a client at the border of being late keeps its belts as they are, and none steps back"] = function()
+		local rig = setup(true)
+		local belts = beltsOf()
+		local owners: { any } = {}
+		for i = 1, 40 do
+			owners[i] = {}
+		end
+		local clock = -1
+		local pictures: { [string]: number } = {}
+		-- A frame in which all belts turn: the picture that they show, which is one for all.
+		local function frame(): string
+			clock += 1
+			frameOf(rig, function()
+				Draw.z(29.8)
+				for i, owner in owners do
+					Draw.stand(owner, belts[1], 1, clock % 4, i % 20 * 8 - 80, i // 20 * 8 - 80, 8, 8, 0)
+				end
+			end)
+			show(rig)
+			local lines, what = seen(rig), nil
+			assert.equal(#lines, #owners, "each belt is seen once")
+			for _, line in lines do
+				local its = string.match(line, "^(.-) at ")
+				assert.truthy(what == nil or its == what, "all show the same")
+				what = its
+			end
+			return what :: string
+		end
+		for n = 0, 7 do
+			pictures[frame()] = n % 4
+		end
+		local last = 3
+		local function step()
+			local now = pictures[frame()]
+			assert.truthy((now - last) % 4 < 3, `from picture {last} to {now} at {clock}`)
+			last = now
+		end
+		local function parts(): { [any]: boolean }
+			local all = {}
+			for _, part in rig.folder:FindFirstChild("Sprites"):GetChildren() do
+				all[part] = part.CFrame.Y > -1000
+			end
+			return all
+		end
+		-- Late in every other frame, and from each of the four pictures.
+		for from = 1, 4 do
+			for n = 1, 40 do
+				rig.boards.late = n % 2 == 1
+				step()
+			end
+			local before = parts()
+			for n = 1, 60 do
+				rig.boards.late = n % 7 == 0
+				step()
+			end
+			assert.equal(parts(), before, "none is made, and none goes or comes")
+			rig.boards.late = false
+			for _ = 1, rig.stays + 20 + from do
+				step()
+			end
+		end
 	end,
 
 	["what stands is seen in its place while a client is late now and then"] = function()
@@ -410,8 +482,10 @@ local tests: { [string]: () -> () } = {
 			for turn = 1, 160 do
 				if rand:randomInt(12) == 0 and turn < 120 then
 					boarded.boards.late = not boarded.boards.late
+					-- As if it had been so for long.
+					boarded.boards.was = -math.huge
 				elseif turn == 120 then
-					boarded.boards.late = false
+					boarded.boards.late, boarded.boards.was = false, -math.huge
 					since = turn
 				end
 				for _ = 1, if turn < 120 then rand:randomInt(4) else 0 do
