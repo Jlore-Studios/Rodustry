@@ -292,6 +292,7 @@ to leave.
 | `music` | When a world has music, if your place has any: `"always"`, one track after another from its beginning, or `"sometimes"`, as in Mindustry, after minutes and by chance ([Music](#music)). `"sometimes"`, if nil. |
 | `launchData(player, friend)` | What a friend brings along who comes by an invite of this player's, a text of 200 letters at most, or nil for nothing ([Invites](#invites)). |
 | `straight`, `menu`, `paused`, `onLeave(player)` | The way into the world and out of it ([How players come and go](#how-players-come-and-go)). |
+| `early` | `true`: the players' games load while the first world is made ([A server that is found early](#a-server-that-is-found-early)). Not with `backdrop`. |
 | `backdrop` | `true` for a world that is only there to be looked at, behind a menu of your place's own ([A world behind a menu](#a-world-behind-a-menu)). It needs no `rounds`. |
 | `onEvent(event)` | Hears everything that happens ([What a place hears](#what-a-place-hears)). |
 | `bannedBlocks` | Blocks that this server has in no world, a list by name, `{ "canvas", "large-canvas" }`: whatever a round's rules, its map, a save or a campaign say, nobody can build one, menus and the tech tree don't show it, a schematic is read without it, and what stands of it is taken down as a world begins. Not for cores. A sandbox may have all; a place that wants no pictures that its players draw bans those two and `"logic-display"`, `"large-logic-display"` and `"tile-logic-display"`. None, if nil. |
@@ -965,6 +966,16 @@ you see what an update did.
 **For a developer** the same numbers stand in a line at the bottom of the screen, those of the state that is on it, since the last report:
 for everyone with `shows`, or for one player while their attribute `RodustryFrames` is `true` (`player:SetAttribute("RodustryFrames", true)`, from your
 server or in Studio's Properties). Both need the option `frameReport`.
+
+#### A server that is found early
+
+A player's game waits for `Server.start` to be over before it loads anything: until then there is no server to ask. With `early` the server can be found
+as soon as its options are seen to be right, and answers what a game asks as it loads (its files, the player's own, what the place says of the way in).
+The game loads while the first world is made, and its player is in that world two updates after it is there.
+
+If that world can't be, `start` is an error as ever, and you call it again with something else. The players who came by then wait for that one, behind the
+loading screen, which has a button for whoever won't. They have read the first start's options by then: give the next one the same `store`, `schematics`, `packs`,
+`straight`, `menu`, `paused`, `nameStyles` and `skins`. What the world is made of, and all functions, are the newer start's.
 
 ### A campaign's server
 
