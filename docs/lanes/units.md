@@ -307,7 +307,7 @@ Properties set in a frame of Studio's fight on a late client, without the parts 
 **Tried, and left out:** to have each part stay with the unit or bullet that had it (match by owner, then by nearest). In a crowd of 300 it set more properties, not fewer: 427 a frame
 for 391 on a client that keeps up, and 157 for 159 on a late one, though half as many parts went far. The next sprite in the list is mostly of the same look anyway, and
 an effect is another picture in each frame, whoever has it. A way within a cell of 128 studs costs next to nothing, and the crossings of cells stayed at 7.6. To match a sheet's
-sprites by the cell that they show saved 4 to 6 in a hundred of the world's, for one more look at each sprite: not worth it.
+sprites by the cell that they show saved 4 to 6 in a hundred of the world's, for one more look at each sprite: not worth it, as long as there are no more parts than show (below).
 
 ## A fight over a factory
 
@@ -321,6 +321,15 @@ routers that the view had left behind.
 
 Hidden parts in the cells, 300 units over the factory, counted headless: 3,193 to 2,016 on a late client, 3,388 to 1,033 on one that keeps up. What is shown and what is told is the
 same. To compare in a running place: `WorldView.BELTS = math.huge` and `WorldView.LIES = 300`.
+
+## A next step is another part
+
+A decal that is told another part of its image (`UVOffset`, `UVScale`) costs Roblox 6 to 23 us in Studio, the more the more parts show that image, and a part that moves some 4. Effects and
+units go through the cells of their sheets, so a client that keeps up told some 180 decals a frame.
+
+- **A sheet's sprite takes a part that shows its cell already** (`SpriteFrame`'s ofCell, `WorldView.CELLS`), and its pool may have up to twice as many parts as show, and 64 more, so that one is there.
+- **So does a crowd's unit** (`Herd.SWAPS`): the sprites change places, the level stays with the unit.
+- **A late client makes no such parts** and lets go of hidden ones after 10 drawn pictures: it draws the world in one frame of eight, so there a part that lies in a cell costs more than it saves.
 
 ## Next
 
