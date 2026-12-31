@@ -52,6 +52,34 @@ return {
 		for n = 1, 1500 do
 			put(n)
 		end
+		local told = 0
+		local function codeOf(id: number): number
+			return id % 3
+		end
+		local got: { number } = {}
+		local asks = {
+			code = function(item: any): number
+				told += 1
+				return codeOf(item.id)
+			end,
+			make = function(node: any, whole: boolean): { number }
+				local ids = {}
+				node:each(whole, function(item: any)
+					told += 1
+					if codeOf(item.id) ~= 0 then
+						table.insert(ids, item.id)
+					end
+				end)
+				return ids
+			end,
+			out = function(item: any, code: number)
+				assert.equal(code, codeOf(item.id))
+				table.insert(got, item.id)
+			end,
+			part = function(ids: { number })
+				table.move(ids, 1, #ids, #got + 1, got)
+			end,
+		}
 		for round = 1, 300 do
 			if round % 100 == 0 then
 				-- All are taken out, and all but a few put in again, one by one or at once.
@@ -69,12 +97,12 @@ return {
 						error("a tree that was cleared has something")
 					end)
 					still:insert(items[1])
-					local found = 0
+					local left = 0
 					still:intersect(-100, -100, 900, 900, function(item: any)
 						assert.truthy(rawequal(item, items[1]))
-						found += 1
+						left += 1
 					end)
-					assert.equal(found, still.totalObjects)
+					assert.equal(left, still.totalObjects)
 				end
 				still:fill(list)
 				plain:fill(list)
@@ -88,7 +116,8 @@ return {
 			put(n)
 			local x, y = rand:randomInt(90) * 8 - 40, rand:randomInt(70) * 8 - 40
 			local w, h = rand:randomInt(60) * 8, rand:randomInt(60) * 8
-			local got, want = {}, {}
+			table.clear(got)
+			local want = {}
 			still:intersect(x, y, w, h, function(item: any)
 				table.insert(got, item.id)
 			end)
@@ -96,6 +125,16 @@ return {
 				table.insert(want, item.id)
 			end)
 			assert.equal(table.concat(got, " "), table.concat(want, " "), `round {round}`)
+			-- With what is kept of each until it comes or goes, and those left out that are nothing.
+			local some = {}
+			for _, id in want do
+				if codeOf(id) ~= 0 then
+					table.insert(some, id)
+				end
+			end
+			table.clear(got)
+			still:gather(Rect.new(x, y, w, h), asks)
+			assert.equal(table.concat(got, " "), table.concat(some, " "), `round {round}, of what is kept`)
 			local list, plainList = Seq.new(false), Seq.new(false)
 			still:intersect(Rect.new(x, y, w, h), list)
 			plain:intersect(Rect.new(x, y, w, h), plainList)
@@ -113,5 +152,14 @@ return {
 		end)
 		assert.equal(count, still.totalObjects)
 		assert.truthy(asked < count / 4, `{asked} of {count}`)
+
+		-- A view that moves while nothing comes or goes: each is asked what it is once for its node, and once for all that the node has.
+		told, asked = 0, 0
+		table.clear(got)
+		for x = 0, 300, 4 do
+			still:gather(Rect.new(x, 40, 320, 300), asks)
+		end
+		assert.truthy(#got > 20000, `{#got} in sight`)
+		assert.truthy(told <= count * 2 and asked <= count, `{told} and {asked} times for {count}`)
 	end,
 }
