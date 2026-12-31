@@ -30,13 +30,15 @@ what follows from it, brought the interpreted tick from 16 to 5 ms. So the conve
 ## 1: conveyors that work have their items in lists
 
 `src/core/world/blocks/distribution/BeltFlow.luau`, whose header says how it works. A conveyor is a table of some hundred fields with five more under it, and what an update costs is mostly
-to fetch and to call those. On a server, one that only carries has its items in lists by slot, and its updates are done on those (`step`), with no table of
+to fetch and to call those. One that only carries has its items in lists by slot, and its updates are done on those (`step`), with no table of
 its own touched. The sums, their order and their rounding are `ConveyorBuild.updateTile`'s.
 
 - **Whoever looks at it needn't know.** Its fields are gone meanwhile, and its class is one that has it `leave` as soon as somebody reads or writes one: then it is an
   ordinary conveyor, as upstream has it at that moment. It is back 16 ticks later, after an update of its own. One that rested goes on resting.
 - **What is asked all the time is answered from the lists**: `acceptItem`, `handleItem`, what a save or a late join writes, and whoever waits for room (`watched`).
-- **It isn't there** with consumers, slowed down or turned off, with a speed that isn't a 32-bit float, or on a client. A boost is fine.
+- **It isn't there** with consumers, slowed down or turned off, with a speed that isn't a 32-bit float, or if it has an `acceptItem` or `handleItem` of its own. A boost is fine.
+- **On a client too**, since 31 December. It is drawn (`ConveyorBuild.drawHeld`) and heard from the lists, and has its answers to what the renderer asks of each building in each frame itself
+  (`ASKED`), as its class would need a function for each. One that the client lets stand (`Idle.live`) holds what it held. What the server sends of one has it `leave` first (`Idle.show`).
 - `Idle.check` has them all leave, so `bench check` and `tools/bases --check` hold ordinary conveyors to their updates, as before.
 - The net under a forgotten wake (`tidy`) looks whether it is still what it was as it came, and has it leave if not.
 - `run` is a short step for those whose items touch, which are more than half of the steps.
@@ -59,7 +61,7 @@ The replays of Java's own worlds (`BridgesReplay`, `MixedReplay`, `StorageReplay
 ### Traps
 
 - What is put away of a building must not be named with `Field` at the end. That is the port's name for a field of Java's, and the replays look for it first.
-- Specs that play a client in a headless process set `Vars.net.client`: `enter` asks that as well as `Vars.headless`.
+- What draws one gets its items as vectors, straight from the lists. Copied into three tables for each picture they took 2.4 µs a belt, more than its updates had.
 - Nothing that is set when the module loads may be a field of `Idle`: `tests/keep.luau` puts those back as they were before. The step is a field of the group's rests.
 
 - A conveyor's `ids`, `xs` and `ys` behind its last item stay as they were, as upstream's arrays do. Somebody reads `ids[1]` of an empty one.
