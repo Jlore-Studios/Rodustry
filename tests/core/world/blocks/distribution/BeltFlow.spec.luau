@@ -288,10 +288,18 @@ local tests: { [string]: () -> () } = {
 		local there = 0
 		local ok, err = pcall(function()
 			for rests, seen in told do
-				ConveyorBuild.drawHeld = function(self: any, held: any, heat: number)
+				ConveyorBuild.drawHeld = function(
+					self: any,
+					heat: number,
+					len: number,
+					xs: vector,
+					ys: vector,
+					...: any
+				)
+					local items: { any }, x, y = { ... }, { xs.x, xs.y, xs.z }, { ys.x, ys.y, ys.z }
 					local out = { `{self.tile.x},{self.tile.y} heat {bits(heat)} scale {self.timeScale}` }
-					for i = 1, held.len do
-						table.insert(out, `{held.ids[i].name} {bits(held.ys[i])} {bits(held.xs[i])}`)
+					for i = 1, len do
+						table.insert(out, `{items[i].name} {bits(y[i])} {bits(x[i])}`)
 					end
 					table.insert(seen, table.concat(out, " "))
 				end
@@ -382,8 +390,8 @@ local tests: { [string]: () -> () } = {
 		local function holds(build: any): string
 			local held = {}
 			local drawHeld = Conveyor.ConveyorBuild.drawHeld
-			Conveyor.ConveyorBuild.drawHeld = function(_: any, has: any, heat: number)
-				held = { bits(heat), has.len, table.unpack(has.ys, 1, has.len) }
+			Conveyor.ConveyorBuild.drawHeld = function(_: any, heat: number, len: number, _xs: vector, ys: vector)
+				held = { bits(heat), len, table.unpack({ ys.x, ys.y, ys.z }, 1, len) }
 			end
 			build:draw()
 			Conveyor.ConveyorBuild.drawHeld = drawHeld

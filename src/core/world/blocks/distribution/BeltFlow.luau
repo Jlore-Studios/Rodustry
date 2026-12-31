@@ -94,6 +94,9 @@ export type Flow = {
 	-- The slot of one that is in the middle of its step, whose heat isn't yet what this pass makes of it, or 0.
 	busy: number,
 	bySpeed: { [number]: { [number]: Pace } },
+	-- The items by their ids, and the pass in which they were looked up.
+	kinds: { any },
+	kindsAt: number,
 	-- Slots of those that are gone.
 	spare: { number },
 	idle: any,
@@ -1111,6 +1114,8 @@ local function newFlow(idle: Idle.Idle): Flow
 		counted = {},
 		busy = 0,
 		bySpeed = {},
+		kinds = {},
+		kindsAt = -1,
 		spare = {},
 		idle = idle,
 	}
@@ -1338,28 +1343,13 @@ local function write(self: any, out: any)
 	end
 end
 
--- What it holds now, for whoever draws it, until the next one is asked for.
-export type Held = { len: number, ids: { any }, xs: { number }, ys: { number } }
-local held: Held = { len = 0, ids = {}, xs = {}, ys = {} }
-local function look(flow: Flow, slot: number)
-	local to = upTo(flow.idle, flow.places[slot])
-	catch(flow, slot, to)
-	if flow.builds[slot].timeScale ~= 1 then
-		age(flow, slot, to)
+-- The items by their ids, looked up once in a pass.
+local function kindsOf(flow: Flow): { any }
+	local pass = flow.idle.pass
+	if flow.kindsAt ~= pass then
+		flow.kinds, flow.kindsAt = Vars.content:items().items, pass
 	end
-	local len = flow.lens[slot]
-	held.len = len
-	if len > 0 then
-		local all, y, x, id = Vars.content:items().items, flow.ys[slot], flow.xs[slot], flow.ids[slot]
-		local ids, xs, ys = held.ids, held.xs, held.ys
-		ids[1], xs[1], ys[1] = all[id.x + 1], x.x, y.x
-		if len > 1 then
-			ids[2], xs[2], ys[2] = all[id.y + 1], x.y, y.y
-			if len > 2 then
-				ids[3], xs[3], ys[3] = all[id.z + 1], x.z, y.z
-			end
-		end
-	end
+	return flow.kinds
 end
 
 -- BuildingComp.writeAllTo of one that is here and has nothing but what most have: what writeBase and write above write, at once.
@@ -1435,8 +1425,24 @@ function BeltFlow.join(class: any, sideOf: (any, any) -> number, only: ((source:
 	end
 	function own.draw(self: any)
 		local flow: Flow, slot = self.flow, self.flowSlot
-		look(flow, slot)
-		class.drawHeld(self, held, heatTo(flow, slot, flow.since[slot]))
+		local to = upTo(flow.idle, flow.places[slot])
+		if flow.since[slot] < to then
+			catch(flow, slot, to)
+		end
+		if self.timeScale ~= 1 then
+			age(flow, slot, to)
+		end
+		local kinds, id = kindsOf(flow), flow.ids[slot]
+		class.drawHeld(
+			self,
+			if flow.heated[slot] < 0 then 0 else heatTo(flow, slot, flow.since[slot]),
+			flow.lens[slot],
+			flow.xs[slot],
+			flow.ys[slot],
+			kinds[id.x + 1],
+			kinds[id.y + 1],
+			kinds[id.z + 1]
+		)
 	end
 	function own.shouldAmbientSound(self: any): boolean
 		local flow: Flow, slot = self.flow, self.flowSlot

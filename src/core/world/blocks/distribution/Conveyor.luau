@@ -52,8 +52,17 @@ export type Conveyor = any
 Conveyor.itemSpace = f32(0.4)
 Conveyor.capacity = 3
 -- The port's: a host may draw several of a belt's items as one, on a layer that rises as theirs do (src/view/Rows). It answers with the first and the
--- last of those it drew, or 0, 0, and the others are drawn one by one. `held` has the items (BeltFlow.Held).
-Conveyor.rows = nil :: ((build: any, layer: number, held: any) -> (number, number))?
+-- last of those it drew, or 0, 0, and the others are drawn one by one. What it holds is as in ConveyorBuild.drawHeld.
+Conveyor.rows = nil :: ((
+	build: any,
+	layer: number,
+	len: number,
+	xs: vector,
+	ys: vector,
+	one: any,
+	two: any,
+	three: any
+) -> (number, number))?
 
 local itemSpace = Conveyor.itemSpace
 local capacity = Conveyor.capacity
@@ -307,11 +316,29 @@ end
 
 function ConveyorBuild.draw(self: any)
 	settle(self)
-	self:drawHeld(self, self.clogHeat)
+	local ids, xs, ys = self.ids, self.xs, self.ys
+	self:drawHeld(
+		self.clogHeat,
+		self.len,
+		vector.create(xs[1], xs[2], xs[3]),
+		vector.create(ys[1], ys[2], ys[3]),
+		ids[1],
+		ids[2],
+		ids[3]
+	)
 end
 
--- The same of one that holds these items and has this clogHeat: its own, or what BeltFlow has of it.
-function ConveyorBuild.drawHeld(self: any, held: any, clogHeat: number)
+-- The same of one that has this clogHeat and holds so many items, `one` the first, with their xs and ys: its own, or what BeltFlow has of it.
+function ConveyorBuild.drawHeld(
+	self: any,
+	clogHeat: number,
+	len: number,
+	xs: vector,
+	ys: vector,
+	one: any,
+	two: any,
+	three: any
+)
 	local block, x, y, rotation = self.block, self.x, self.y, self.rotation
 	local runs = self.enabled and clogHeat <= 0.5 and not Vars.state.rules.editor
 	local frame = if runs
@@ -350,7 +377,6 @@ function ConveyorBuild.drawHeld(self: any, held: any, clogHeat: number)
 		rotation * 90
 	)
 
-	local len = held.len
 	if len == 0 then
 		-- What is drawn next is on this layer, unless it sets another.
 		Draw.z(ITEM_LAYER)
@@ -361,26 +387,32 @@ function ConveyorBuild.drawHeld(self: any, held: any, clogHeat: number)
 	local wwidth, wheight, scaling = Vars.world:unitWidth(), Vars.world:unitHeight(), f32(0.01)
 	local way = ways[rotation] or wayOf(rotation)
 	local along, back, sideways = way.along, way.back, way.sideways
-	local ids, xs, ys, itemSize = held.ids, held.xs, held.ys, Vars.itemSize
+	local itemSize = Vars.itemSize
 	local middle, whole = vector.create(x, y, 0), vector.create(wwidth, wheight, 1)
 	local first, last = 0, 0
 	local rows = Conveyor.rows
 	if rows ~= nil and len > 1 then
-		first, last = rows(self, layer, held)
+		first, last = rows(self, layer, len, xs, ys, one, two, three)
 	end
 
 	for i = 1, len do
 		if i >= first and i <= last then
 			continue
 		end
+		local item, across, on = one, xs.x, ys.x
+		if i == 2 then
+			item, across, on = two, xs.y, ys.y
+		elseif i == 3 then
+			item, across, on = three, xs.z, ys.z
+		end
 		-- A vector's sums are Java's of floats, each part rounded.
-		local place = (middle + along * ys[i]) + (back + sideways * (f32(xs[i] * tilesize) / 2))
+		local place = (middle + along * on) + (back + sideways * (f32(across * tilesize) / 2))
 		local part = place / whole
 
 		--keep draw position deterministic.
 		Draw.rectAt(
 			f32(layer + f32(f32(part.x + part.y) * scaling)),
-			ids[i].fullIcon,
+			item.fullIcon,
 			place.x,
 			place.y,
 			itemSize,
