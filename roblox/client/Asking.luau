@@ -76,9 +76,9 @@ function Asking.begin(): Asking
 		local made = Files.new()
 		made.ahead(first())
 		hasFiles(made)
-		local kept = table.pack(Kept.get())
-		First.told(kept[1])
-		hasKept(table.unpack(kept, 1, kept.n))
+		local got: any = table.pack(Kept.get())
+		First.told(got[1])
+		hasKept(table.unpack(got, 1, got.n))
 	end)
 	return { files = files, kept = kept }
 end
