@@ -3,7 +3,7 @@
 Where the port stands on 2026-12-31 (UTC). Every session reads this first. The coordinator keeps it current; a lane writes in
 `docs/lanes/` ([docs/LANES.md](docs/LANES.md)).
 
-**Part 1 is complete** by docs/PLAN.md's list, and released. The latest release is `v0.1.9`, on @@COMMIT@@ (2026-12-31): a
+**Part 1 is complete** by docs/PLAN.md's list, and released. The latest release is `v0.1.9`, on `97f5a21b7` (2026-12-31): a
 player's first minutes, and speed in every state of the game. What shows that
 Part 1 is complete:
 
@@ -39,6 +39,7 @@ Part 1 is complete:
   - A server's save is written beside its game, of one tick, for the game's own and for a host's (#853, `writeSave` and `writeCampaign`).
   - A client's belts are worked out and drawn from lists as a server's are, a base that falls turns derelict a hundred buildings a tick, the licenses come some paragraphs a frame,
     a mark on the small map is one object, and a start can say where its seconds go (#877, attribute `RodustryMarks`).
+  - A belt that rests relies on none that stands still outside the view: before, items were lost or doubled in a client's picture there (#880, `BeltSeen.spec`).
   - What Roblox charges for, measured in an empty place: a decal whose Transparency, Texture or ZIndex changes 7 to 11 µs, one whose UVOffset does 7 to 23, a part that is
     moved 1; 3,000 hidden parts that lie in a cell in sight 1.1 ms a frame, far away nothing. An object that moves in a ScreenGui has all of it laid out anew.
   - Measure with the graphics card awake: under Studio's small load a laptop's may stay at a tenth of its clock, and each picture waits for it. And with an empty log: warnings
