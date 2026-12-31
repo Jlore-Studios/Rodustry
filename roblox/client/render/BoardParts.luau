@@ -10,6 +10,9 @@
 --
 -- A member that comes is there at once in the picture that is shown. Its parts for the others, which nobody sees yet, are made in the frames after,
 -- SOON of them in each, and at the latest when the group turns to that picture: as the camera zooms out, hundreds come in a frame.
+--
+-- Who is out of sight as its group turns isn't moved: it keeps the picture that it shows (Piece.other), and has the right one in the frame in which
+-- some of it comes into sight. A Board keeps many that are only out of sight, for a while.
 local Backend = require("./Backend")
 local BoardLines = require("./BoardLines")
 
@@ -29,6 +32,8 @@ type Piece = {
 	lies: boolean,
 	-- Where it is in the picture that has it, or had it last.
 	place: any,
+	-- Of a piece in the picture that is shown: the one of another picture that still lies up in its stead, as it is out of sight.
+	other: Piece?,
 }
 
 -- A picture of a group: by member's place, its piece, its part, where that goes, and how it lies there while another picture shows.
@@ -51,6 +56,8 @@ type Shown = {
 	frame: number,
 	pictures: { [number]: Picture },
 	seen: number,
+	-- Whether some show an older picture, out of sight.
+	behind: boolean,
 }
 
 -- What a region looks like on the screen: the backend's look, its middle, its size, its turn and whether it is mirrored.
@@ -83,6 +90,11 @@ export type BoardParts = typeof(setmetatable(
 		come: { Piece },
 		comeParts: { any },
 		comeTo: { any },
+		-- What turns, down and up.
+		downs: { any },
+		downsTo: { any },
+		ups: { any },
+		upsTo: { any },
 		-- How many ops of pictures that aren't shown this frame still does.
 		soon: number,
 		-- How many parts were made for it so far.
@@ -111,6 +123,10 @@ function BoardParts.new(backend: any, resolve: Resolve, lines: BoardLines.BoardL
 		come = {},
 		comeParts = {},
 		comeTo = {},
+		downs = {},
+		downsTo = {},
+		ups = {},
+		upsTo = {},
 		soon = SOON,
 		made = 0,
 	}, BoardParts)
@@ -155,11 +171,22 @@ local function take(self: BoardParts, look: Backend.Look): Piece
 		comes = false,
 		lies = false,
 		place = nil,
+		other = nil,
 	}
 end
 
 -- Nobody has it any more. It lies down if it was there.
 local function release(self: BoardParts, piece: Piece)
+	local other = piece.other
+	if other ~= nil then
+		-- That one lies down now, and its picture hears of it later.
+		piece.other = nil
+		if other.lies then
+			other.lies = false
+			table.insert(self.gone, other.sprite.part)
+			table.insert(self.goneTo, self.backend:backOf(other.sprite, other.place))
+		end
+	end
 	if piece.comes then
 		-- It came and leaves in the same turn.
 		local n = table.find(self.come, piece) :: number
@@ -255,7 +282,7 @@ local function forget(self: BoardParts, shown: Shown)
 		end
 	end
 	table.clear(shown.pictures)
-	shown.frame = -1
+	shown.frame, shown.behind = -1, false
 end
 
 -- Has a picture hear of one of the group's ops. sent: the caller sends all of it to its place now.
@@ -296,9 +323,126 @@ local function catchUp(self: BoardParts, shown: Shown, group: any, n: number, pi
 	return cost
 end
 
+-- Whether some of a member may be seen.
+local function within(member: any, left: number, bottom: number, right: number, top: number): boolean
+	local x, y, turn = member.x, member.y, member.rotation % 180
+	local wide, high = math.abs(member.width) / 2, math.abs(member.height) / 2
+	if turn == 90 then
+		wide, high = high, wide
+	elseif turn ~= 0 then
+		wide += high
+		high = wide
+	end
+	return x + wide > left and x - wide < right and y + high > bottom and y - high < top
+end
+
+-- Whether that goes for all of a group.
+local function allWithin(group: any, left: number, bottom: number, right: number, top: number): boolean
+	for _, member in group.members do
+		if not within(member, left, bottom, right, top) then
+			return false
+		end
+	end
+	return true
+end
+
+-- Sends what turns: what goes down, and after it what comes up.
+local function turned(self: BoardParts)
+	local downs, ups = self.downs, self.ups
+	if #downs > 0 then
+		self.backend:send(downs, self.downsTo)
+		table.clear(downs)
+		table.clear(self.downsTo)
+	end
+	if #ups > 0 then
+		self.backend:send(ups, self.upsTo)
+		table.clear(ups)
+		table.clear(self.upsTo)
+	end
+end
+
+-- Has a piece lie down that is up (turned).
+local function down(self: BoardParts, piece: Piece, back: any)
+	table.insert(self.downs, piece.sprite.part)
+	table.insert(self.downsTo, back or self.backend:backOf(piece.sprite, piece.place))
+end
+
+-- Has those that show an older picture show the right one, if they are in the box.
+local function wake(
+	self: BoardParts,
+	shown: Shown,
+	group: any,
+	left: number?,
+	bottom: number?,
+	right: number?,
+	top: number?
+)
+	local members, picture = group.members, shown.pictures[shown.frame + 1]
+	shown.behind = false
+	for i, piece in picture.pieces do
+		local other = piece.other
+		if other == nil then
+			continue
+		elseif left == nil or within(members[i], left, bottom :: number, right :: number, top :: number) then
+			piece.other = nil
+			down(self, other)
+			table.insert(self.ups, picture.parts[i])
+			table.insert(self.upsTo, picture.frames[i])
+		else
+			shown.behind = true
+		end
+	end
+	turned(self)
+end
+
+-- Turns a group to a picture that has heard of all, but for those that are out of the box: they stay as they are.
+local function turnSeen(
+	self: BoardParts,
+	shown: Shown,
+	group: any,
+	before: Picture,
+	picture: Picture,
+	left: number,
+	bottom: number,
+	right: number,
+	top: number
+)
+	local known = before.boxes == self.backend.boxes
+	shown.behind = false
+	for i, member in group.members do
+		local old, new = before.pieces[i], picture.pieces[i]
+		-- Who is up now.
+		local other = old.other
+		local up = other or old
+		old.other = nil
+		if up == new then
+			continue
+		elseif within(member, left, bottom, right, top) then
+			down(self, up, if known and other == nil then before.backs[i] else nil)
+			table.insert(self.ups, picture.parts[i])
+			table.insert(self.upsTo, picture.frames[i])
+		else
+			new.other, shown.behind = up, true
+		end
+	end
+	turned(self)
+end
+
 -- The group is on another level, as there is one more under it now: all keep their parts. What isn't shown gets there when it is.
 local function lift(self: BoardParts, shown: Shown, level: number)
 	local backend = self.backend
+	if shown.behind then
+		-- All come up below.
+		shown.behind = false
+		for _, piece in shown.pictures[shown.frame + 1].pieces do
+			local other = piece.other
+			if other ~= nil then
+				piece.other = nil
+				down(self, other)
+			end
+		end
+		turned(self)
+	end
 	for n, picture in shown.pictures do
 		for _, list in { picture.frames, picture.backs } do
 			for i, frame in list do
@@ -367,7 +511,7 @@ function BoardParts.see(
 		end
 		local shown = self.shown[group]
 		if shown == nil then
-			shown = { total = -1, level = level, frame = -1, pictures = {}, seen = 0 }
+			shown = { total = -1, level = level, frame = -1, pictures = {}, seen = 0, behind = false }
 			self.shown[group] = shown
 			table.insert(self.order, group)
 		end
@@ -386,21 +530,39 @@ function BoardParts.see(
 		flush(self)
 		if shown.frame ~= group.frame and #group.members > 0 then
 			local before = shown.pictures[shown.frame + 1]
-			local picture = pictureOf(self, shown, group, group.frame + 1)
-			catchUp(self, shown, group, group.frame + 1, picture)
-			-- One that left may be another's now.
-			flush(self)
-			if before ~= nil then
-				if before.boxes ~= backend.boxes then
-					before.boxes = backend.boxes
-					for i, piece in before.pieces do
-						before.backs[i] = backend:backOf(piece.sprite, before.frames[i])
-					end
+			if
+				before ~= nil
+				and left ~= nil
+				and (shown.behind or not allWithin(group, left, bottom :: number, right :: number, top :: number))
+			then
+				local new = shown.pictures[group.frame + 1] == nil
+				local picture = pictureOf(self, shown, group, group.frame + 1)
+				catchUp(self, shown, group, group.frame + 1, picture, math.huge)
+				flush(self)
+				if new then
+					-- Not all of them come up.
+					backend:send(picture.parts, picture.backs)
 				end
-				backend:send(before.parts, before.backs)
+				turnSeen(self, shown, group, before, picture, left, bottom :: number, right :: number, top :: number)
+			else
+				local picture = pictureOf(self, shown, group, group.frame + 1)
+				catchUp(self, shown, group, group.frame + 1, picture)
+				-- One that left may be another's now.
+				flush(self)
+				if before ~= nil then
+					if before.boxes ~= backend.boxes then
+						before.boxes = backend.boxes
+						for i, piece in before.pieces do
+							before.backs[i] = backend:backOf(piece.sprite, before.frames[i])
+						end
+					end
+					backend:send(before.parts, before.backs)
+				end
+				backend:send(picture.parts, picture.frames)
 			end
-			backend:send(picture.parts, picture.frames)
 			shown.frame = group.frame
+		elseif shown.behind then
+			wake(self, shown, group, left, bottom, right, top)
 		end
 		-- The one that comes next first.
 		for ahead = 1, #group.regions - 1 do

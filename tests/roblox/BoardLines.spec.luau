@@ -30,6 +30,7 @@ local function setup(lined: boolean): any
 		made = {},
 		box = { -100, -100, 100, 100 },
 		pixels = 4,
+		level = 5,
 	}
 	local backend: any = { AWAY = AWAY }
 	function backend.create(_self: any, look: any): any
@@ -129,7 +130,7 @@ local function setup(lined: boolean): any
 		board:sweep()
 		self.told, self.moved = 0, 0
 		if not self.skips then
-			self.parts:see(board.step, 5, box[1], box[2], box[3], box[4], self.pixels)
+			self.parts:see(board.step, self.level, box[1], box[2], box[3], box[4], self.pixels)
 			self.parts:finish()
 		end
 		board:next()
@@ -157,7 +158,8 @@ local function setup(lined: boolean): any
 			local cos, sin = math.cos(math.rad(at.rotation)), math.sin(math.rad(at.rotation))
 			for n = 0, tiles - 1 do
 				local along = (n - (tiles - 1) / 2) * 8
-				local x, y = math.round(at.x + cos * along), math.round(at.y + sin * along)
+				-- 0 and not -0
+				local x, y = math.round(at.x + cos * along) + 0, math.round(at.y + sin * along) + 0
 				if x + 4 > box[1] and x - 4 < box[3] and y + 4 > box[2] and y - 4 < box[4] then
 					local name, what = `{x} {y}`, `{red} {at.rotation} {mirrored} {at.level}`
 					assert.truthy(out[name] == nil or out[name] == what, `{name}: {out[name]} and {what}`)
@@ -310,6 +312,116 @@ return {
 				set.frame(belts, 0)
 			end
 			assert.equal({ count(set), height() }, { 1, zoom[2] }, `{zoom[1]} pixels to a unit`)
+		end
+	end,
+
+	["who is out of sight isn't moved as all turn, and shows the right picture once it is in sight"] = function()
+		for _, lined in { true, false } do
+			local set, belts = setup(lined), {}
+			for y = 1, 12 do
+				table.move(row(16, belt(1), y * 2), 1, 16, #belts + 1, belts)
+			end
+			-- All stay, as after a zoom.
+			local function look(top: number, clock: number)
+				set.box = { -200, 0, 200, top }
+				set.board.box = { -200, 0, 200, 400 }
+				set.frame(belts, clock)
+			end
+			for n = 1, 60 do
+				look(400, n // 10)
+			end
+			local each = if lined then 1 else 16
+			look(400, 100)
+			look(400, 101)
+			assert.equal(set.moved, 12 * each * 2, "all turn")
+			-- The lowest three are in sight.
+			for clock = 102, 130 do
+				look(56, clock)
+				assert.equal(set.moved, 3 * each * 2, `picture {clock}`)
+				look(56, clock)
+				assert.equal(set.moved, 0, "nothing turns")
+			end
+			look(88, 130)
+			assert.equal(set.moved, 2 * each * 2, "two more come into sight")
+			look(400, 130)
+			assert.equal(set.moved, 7 * each * 2, "and the others")
+		end
+	end,
+
+	["each belt in sight shows its picture, whatever comes, goes and turns as the camera zooms and flies"] = function()
+		for seed = 1, 6 do
+			local rand = Rand.new(seed)
+			local kinds = { belt(1), belt(5) }
+			local set = setup(seed % 2 == 0)
+			local world: { any }, taken = {}, {}
+			local function put(x: number, y: number, turn: number, regions: { any }, flipped: boolean)
+				if taken[`{x} {y}`] == nil then
+					taken[`{x} {y}`] = true
+					table.insert(world, { x = x, y = y, turn = turn, regions = regions, flipped = flipped })
+				end
+			end
+			for _ = 1, 25 do
+				local x, y, turn = rand:randomInt(50) - 25, rand:randomInt(50) - 25, rand:randomInt(3)
+				local kind, flipped = kinds[1 + rand:randomInt(1)], rand:randomInt(4) == 0
+				for n = 0, rand:randomInt(20) do
+					put(
+						if turn % 2 == 0 then x + n else x,
+						if turn % 2 == 0 then y else y + n,
+						turn * 90,
+						kind,
+						flipped
+					)
+				end
+			end
+			local x, looked = 0, 0
+			for round = 1, 700 do
+				-- Out and in, and now and then to the side.
+				local half = 100 + 70 * math.sin(round / 5)
+				if round % 200 > 150 then
+					x += 5
+				elseif round % 200 == 0 then
+					x = 0
+				end
+				if rand:chance(0.3) then
+					local n = 1 + rand:randomInt(#world - 1)
+					local one = world[n]
+					if rand:chance(0.5) then
+						one.turn = rand:randomInt(3) * 90
+					else
+						taken[`{one.x} {one.y}`] = nil
+						table.remove(world, n)
+						put(rand:randomInt(50) - 25, rand:randomInt(50) - 25, 0, kinds[1], false)
+					end
+				end
+				if rand:chance(0.03) then
+					set.level = 4 + rand:randomInt(3)
+				end
+				local box = { x - half, -half, x + half, half }
+				set.box, set.board.box = box, box
+				set.pixels = if round // 150 % 2 == 0 then 4 else 1
+				local clock, drawn, want = round // 3, {}, {}
+				for _, one in world do
+					local left, bottom = one.x * 8 - 4, one.y * 8 - 4
+					-- What is drawn reaches a tile farther than what is seen.
+					if left - 8 < box[3] and left + 16 > box[1] and bottom - 8 < box[4] and bottom + 16 > box[2] then
+						table.insert(drawn, one)
+					end
+					if left < box[3] and left + 8 > box[1] and bottom < box[4] and bottom + 8 > box[2] then
+						local red = one.regions[clock % 4 + 1].red
+						want[`{one.x * 8} {one.y * 8}`] = `{red} {one.turn} {one.flipped} {set.level}`
+						looked += 1
+					end
+				end
+				set.skips = round % 137 < 3
+				set.frame(drawn, clock)
+				if not set.skips then
+					assert.equal((set.seen()), want, `seed {seed}, frame {round}`)
+				end
+			end
+			assert.truthy(looked > 30000, `{looked} belts looked at`)
+			set.parts:finish()
+			set.parts:destroy()
+			assert.equal(next(set.sprites), nil)
 		end
 	end,
 
