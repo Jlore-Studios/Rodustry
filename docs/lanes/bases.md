@@ -222,6 +222,15 @@ What is left on the screen, the largest first:
 with the block, but for its team and what its power is linked to, so the trees of blocks and of their lights keep the answers in their nodes until something in them comes or goes. The lists and their order are the same. The trees of floors' lights keep nothing: a tile is still in them once its floor is
 another one, and its light then reaches elsewhere.
 
+| 4,543 buildings, a frame | before | now |
+|---|---|---|
+| wheel: how often a block is asked what it is, and in the worst frame | 2,708 and 4,406 | 73 and 118 |
+| flying 4 units a frame: the same | 6,947 and 8,496 | 66 and 122 |
+| wheel: `processBlocks`, nine rounds each in three runs by turns | 2.6 to 4.6 ms | 1.1 to 2.1 ms |
+| flying: the same, three rounds each | 6.5 to 9.5 ms | 2.0 to 3.6 ms |
+
+These are frames in which it has work, on a PC that did other things meanwhile. The price: the first look at a place makes the answers, so the worst frame of a flight has 7 % more calls (`tools/states`, `flying over a base of 3,000`, 110,644 to 118,071; on average 19,525 and 19,236).
+
 ## Buildings that rest
 
 `src/core/entities/Idle.luau`, whose head says how it works. `Groups.build` passes over a building whose next update would change nothing, until
