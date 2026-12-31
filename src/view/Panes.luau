@@ -258,8 +258,8 @@ function PaneList.dots(self: any): Dots.Dots?
 end
 
 -- The places under attack on a map, to be added and then called, or nil to have each drawn. reach and stroke: how far their sides are from the middle, and
--- how thick. count: how many there will be. whole: the map is the one over the whole screen, where each can be told from the next.
-function PaneList.marks(self: any, reach: number, stroke: number, count: number, whole: boolean): Marks.Marks?
+-- how thick. whole: the map is the one over the whole screen, where each can be told from the next.
+function PaneList.marks(self: any, reach: number, stroke: number, whole: boolean): Marks.Marks?
 	local scale = self:getTransform().val[1]
 	if not Panes.MARKS or scale <= 0 then
 		return nil
@@ -269,7 +269,7 @@ function PaneList.marks(self: any, reach: number, stroke: number, count: number,
 		marks = Marks.new()
 		self.marked = marks
 	end
-	marks:begin(reach, stroke, if whole then nil else Marks.sideFor(count) / scale)
+	marks:begin(reach, stroke, if whole then nil else Marks.SIDE / scale)
 	return marks
 end
 

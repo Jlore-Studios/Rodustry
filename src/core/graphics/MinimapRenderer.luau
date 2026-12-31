@@ -627,7 +627,7 @@ function MinimapRenderer.drawEntities(
 	Lines.stroke(Scl.scl(f32(f32(f32(1 - fin) * 4) + 0.5)))
 	-- The port's: a host may take them all in one step of its list (src/view/Marks), and then on the small map a color goes in steps.
 	local marks = if indicators.size > 0 and batch.marks ~= nil
-		then batch:marks(rad, Lines.getStroke(), indicators.size, fullView)
+		then batch:marks(rad, Lines.getStroke(), fullView)
 		else nil
 
 	for i = 0, indicators.size - 1 do
