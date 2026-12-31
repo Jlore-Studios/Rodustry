@@ -6,6 +6,7 @@ local BulletType: any = require("../../src/core/entities/bullet/BulletType")
 local ChildComp: any = require("../../src/core/entities/comp/ChildComp")
 local Blocks: any = require("../../src/core/content/Blocks")
 local Core: any = require("../../src/core/arc/Core")
+local CrowdShots: any = require("../../src/view/CrowdShots")
 local CrowdUnits = require("../../src/view/CrowdUnits")
 local EntityGroup: any = require("../../src/core/entities/EntityGroup")
 local Fire: any = require("../../src/core/entities/Fire")
@@ -19,6 +20,7 @@ local Puddle: any = require("../../src/core/entities/Puddle")
 local Puddles: any = require("../../src/core/entities/Puddles")
 local Shots = require("../../src/view/Shots")
 local Team: any = require("../../src/core/game/Team")
+local Threads: any = require("../../src/core/arc/util/Threads")
 local Time: any = require("../../src/core/arc/util/Time")
 local Vars: any = require("../../src/core/Vars")
 local assert = require("../assert")
@@ -244,6 +246,26 @@ local function crowded(waits: boolean)
 	end
 end
 
+-- Runs a frame's update as a host does that ends its own frame wherever it may, and calls between there. How often that was.
+local function cutUp(update: (waits: boolean) -> (), waits: boolean, between: () -> ()): number
+	local delta, count = Time.delta, 0
+	Threads.setSlice(coroutine.yield :: any)
+	local thread = coroutine.create(update :: (boolean) -> ())
+	repeat
+		local ok, why = coroutine.resume(thread, waits)
+		if not ok then
+			Threads.setSlice(nil)
+			error(why, 0)
+		end
+		count += 1
+		between()
+		-- As long as it was, for whoever has the time between.
+		assert.equal(Time.delta, delta)
+	until coroutine.status(thread) == "dead"
+	Threads.setSlice(nil)
+	return count - 1
+end
+
 -- The effects of a list of lifetimes, updated for some frames by run: how old each was after every second frame, and -1 once it was gone.
 local function ages(run: (waits: boolean) -> (), frames: number): { { number } }
 	local out = {}
@@ -382,6 +404,46 @@ return {
 		end)
 		assert.truthy(n > 500 and others <= n // 40, `{others} of {n} met others`)
 		assert.truthy(updates < each * 0.6, `{updates} updates, and {each} without a crowd`)
+	end,
+
+	["a host's frame may end between any two bullets, in a crowd or not, and all of them fly, hit and end the same"] = function()
+		local Bullet: any = require("../../src/core/entities/Bullet")
+		local update, plan = Bullet.update, CrowdShots.plan
+		for _, run in { crowded, Shots.updateBullets } do
+			local whole = flights({ update = run }, 120)
+			-- What was done since a frame could last end, the most of it, and how often one did.
+			local since, most, waits, all = 0, 0, 0, 0
+			local function one()
+				since += 1
+				all += 1
+				most = math.max(most, since)
+			end
+			local ok, cut = pcall(function(): any
+				function Bullet.update(self: any)
+					one()
+					update(self)
+				end
+				function CrowdShots.plan(...: any): boolean
+					one()
+					return plan(...)
+				end
+				return flights({
+					update = function(wait: boolean)
+						waits += cutUp(run, wait, function()
+							since = 0
+						end)
+					end,
+				}, 120)
+			end)
+			Threads.setSlice(nil)
+			Bullet.update, CrowdShots.plan = update, plan
+			if not ok then
+				error(cut, 0)
+			end
+			assert.equal(cut, whole)
+			assert.truthy(all > 5000 and waits >= all, `{waits} for {all}`)
+			assert.equal(most, 1)
+		end
 	end,
 
 	["one whose way comes from small steps has all its frames"] = function()
@@ -578,6 +640,17 @@ return {
 			Groups.effect:update()
 		end, 60)
 		local got = ages(Shots.updateEffects, 60)
+		local cuts, most = 0, 0
+		assert.equal(
+			ages(function(waits: boolean)
+				local size = Groups.effect:size()
+				cuts += cutUp(Shots.updateEffects, waits, function() end)
+				most += if waits then 0 else size
+			end, 60),
+			got
+		)
+		-- One before each, in every frame that has them age.
+		assert.truthy(most > 100 and cuts == most, `{cuts} for {most}`)
 		assert.equal(got, want)
 		local gone = 0
 		for _, age in got[#got] do
@@ -681,6 +754,12 @@ return {
 		assert.near(heard, loud, 6)
 		assert.truthy(heard > 180, `{heard}`)
 		assert.equal(others, 40)
+		local cuts = 0
+		local again = run(function(waits: boolean)
+			cuts += cutUp(Shots.updateAll, waits, function() end)
+		end)
+		assert.equal(again, want)
+		assert.truthy(cuts >= 40 * 13, `{cuts}`)
 	end,
 
 	["in a crowd a puddle has an update every PUDDLE ticks, for all of them, and dries as ever"] = function()
