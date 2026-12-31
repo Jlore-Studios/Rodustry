@@ -1,7 +1,6 @@
 --!strict
 -- Rodustry: derived from Arc arc-core/src/arc/graphics/g2d/ScissorStack.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the scissor is a step for the host,
--- and one may ask whether there is any.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the scissor is a step for the host, and one may ask for any.
 
 -- A stack of Rects to be used for clipping. When a new rectangle is pushed onto the stack, it will be merged with the
 -- current top of stack. The minimum area of overlap is then set as the real top of the stack.

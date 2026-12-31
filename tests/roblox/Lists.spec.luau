@@ -153,7 +153,8 @@ return keep({ Core, FileSystem, Panes, Time, Vars }, {
 				local dialog = list.open()
 				it.shown.frame(40)
 				local pane = listOf(dialog)
-				point(it, SIZE.width / 2, SIZE.height / 2)
+				-- Beside what has a tooltip.
+			point(it, 530, SIZE.height / 2)
 				it.shown.frame(5)
 				check(`{list.name}, at rest`, looks.now())
 				for _, way in { -1, 1 } do
@@ -281,7 +282,9 @@ return keep({ Core, FileSystem, Panes, Time, Vars }, {
 						slid += tells(function()
 							it.shown.frame(1)
 						end).slid
-						if (y - from) // 11 % 6 == 5 then
+						-- What is turned isn't cut by the edge, as nothing that is turned is.
+						local at = if turns then turned:localToAscendantCoordinates(outer, Vec2.new(0, 0)).y else 60
+						if (y - from) // 11 % 6 == 5 and at > 50 and at < 300 then
 							check(`{name}, at {y}`, looks.now())
 						end
 					end

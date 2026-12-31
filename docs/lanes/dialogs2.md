@@ -118,8 +118,45 @@ fell from 526 to 353. What came before that file wasn't counted.
 
 `SpriteFrame.LINES = false` draws each letter again, for a comparison.
 
+## 5. A list that is scrolled is one frame that moves
+
+`ScrollPane` hands what is in it to the pane's list as one step (`batch:slide`, with the window that it is seen through), drawn as if it weren't scrolled.
+`ScreenSlide` shows that in a frame that moves, within one that clips (`ScreenBackend.look`). Where the elements are, for the pointer and the finger, stays
+upstream's: `ScrollPane` puts them back after the drawing. So the scrolling, the fling, what is pressed and the scrollbars are as they were.
+
+- **What comes into view** is drawn 32 pixels at a time, 16 ahead of the edge (`Slide`'s `grown`), and what went out at the other edge leaves in the same step,
+  so the new rows are shown with the old ones' objects.
+- **What stays** is told nothing. Two things had it told all the same as rows came and went. The third image of a kind became the second: now each sprite
+  is the one that was in its place (`near`). And a row that touches the next one by a cell raised it, and with it all below: now a sprite is at least on as
+  high a level as it is far down the list (`Levels.deep`).
+- **What a frame can't clip**: Roblox clips nothing that is turned. A list with something turned, or anything else than sprites, texts and cuts, in what is
+  drawn of it, is drawn as before (`Slide`'s `clips`), and so is one within a list that is itself drawn so.
+- **The chat** isn't one of these. It has no such pane, and goes by whole lines, once for each notch of the wheel.
+
+Counts of `tools/states lists`, a new scene of lists that are longer than what is seen of them: each is scrolled down for a second and up again, by the wheel,
+at 1366x768. `LISTS=0` has each sprite told, as before. Before and after, a frame:
+
+| | made | moved | resized, recolored and re-imaged | laid out | calls |
+|---|---|---|---|---|---|
+| The settings, graphics | 5.2, 2.1 | 122, 31.5 | 120, 94 | 681, 649 | 10,641, 10,311 |
+| The controls | 4.1, 1.3 | 96.4, 5.8 | 36, 7 | 273, 263 | 8,957, 9,067 |
+| The database | 1.6, 1.3 | 111, 7.9 | 60, 26 | 303, 313 | 15,871, 16,201 |
+| The custom rules | 2.8, 1.0 | 62.2, 9.2 | 42, 20 | 234, 212 | 13,077, 12,975 |
+| 40 schematics | 6.6, 1.5 | 264, 16.5 | 226, 21 | 589, 514 | 16,783, 16,409 |
+| The block menu | 4.3, 0 | 262, 15.5 | 215, 13 | 613, 531 | 16,306, 16,204 |
+
+`Panes.LISTS = false` draws them as before, for a comparison.
+
+## 6. The tests that counted 33 frames for 32
+
+`the world is drawn twice a second behind a dialog` and `the world isn't drawn behind the map` count the frames in which the world is drawn, every
+second one. When the client has made something that the world shows, as a sheet of the floor, it is drawn in two or three frames in a row. How soon that is
+done went by `os.clock`: the client gives such work a share of each frame. On a machine with much else to do it came later, and into the frames that were
+counted. A clock four times as fast had it nine times in 900 frames, and one ten times slower once. The client's clock in these tests goes by the test's
+frames now (`tests/roblox/ingame.luau`). The numbers they expect are as they were.
+
 ## Left
 
-- A list that is scrolled tells each of its sprites its place, 60 to 110 a frame. One frame that moves, as the research has, would do.
+- A list that is scrolled is still drawn in each frame, though only its place is new. Knowing that nothing in it changed would save that.
 - The first opening: what isn't at the top could come some frames later.
 - A text's shadow is still an object of its own.

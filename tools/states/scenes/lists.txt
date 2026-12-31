@@ -1,5 +1,5 @@
 -- For lune run tools/states: lists longer than what is seen of them, each scrolled for a second by the mouse's wheel, a second down and then up again,
--- as fast as a player turns it, and once by a drag of the pointer with what it glides on after. LISTS=0 has each sprite moved by itself, as before.
+-- as fast as a player turns it. LISTS=0 has each sprite moved by itself, as before.
 local counter = load("tools/states/counter")
 counter.settle()
 if env.LISTS == "0" then

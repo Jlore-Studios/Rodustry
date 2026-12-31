@@ -422,10 +422,11 @@ local function trim(layer: Layer?, seconds: number, most: number): number
 	if layer.calm < CALMS or most <= 0 then
 		return most
 	end
-	most = layer.sprites:trim(most, LEAVES)
+	local leaves = LEAVES // (1 + #layer.slides)
+	most = layer.sprites:trim(most, leaves)
 	for _, slide in layer.slides do
 		if most > 0 then
-			most = slide.own:trim(most, LEAVES)
+			most = slide.own:trim(most, leaves)
 		end
 	end
 	layer.trimmed = most > 0
@@ -573,9 +574,8 @@ local function newLayer(backend: ScreenBackend.ScreenBackend, options: SpriteFra
 			layer.dots = dots
 			dots:show(step)
 		elseif step ~= nil and step.name == "slide" then
-			local slide = ScreenSlide.of(layer.slides, step)
-			if slide == nil then
-				slide = ScreenSlide.new(backend, layer.sprites, options)
+			local slide = ScreenSlide.of(layer.slides, step) or ScreenSlide.new(backend, layer.sprites, options)
+			if table.find(layer.slides, slide) == nil then
 				table.insert(layer.slides, slide)
 			end
 			slide:show(step)

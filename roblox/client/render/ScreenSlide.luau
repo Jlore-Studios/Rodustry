@@ -17,6 +17,8 @@ ScreenSlide.__index = ScreenSlide
 
 -- How far a sprite of a list may be from where it was and still be the same one, in pixels (SpriteFrame's near): it is right there.
 local NEAR = 1
+-- What a pane that isn't moved has, whose list says nothing of it.
+local PLAIN = { 1, 0, 0, 0, 1, 0, 0, 0, 1 }
 
 export type ScreenSlide = typeof(setmetatable(
 	{} :: {
@@ -77,7 +79,7 @@ function ScreenSlide.show(self: ScreenSlide, step: any)
 	backend:lift(sprites.levels:over(nil, slide))
 	backend:stack(true, backend.order)
 	backend:look(step.window)
-	local m = sprites.transform
+	local m = sprites.transform or PLAIN
 	local scaleX, scaleY = m[1], m[5]
 	backend:slide(math.round(step.x * scaleX), math.round(step.y * scaleY))
 	local whites = sprites.options.whites
