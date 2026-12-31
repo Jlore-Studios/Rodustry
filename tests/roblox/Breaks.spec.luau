@@ -155,6 +155,62 @@ return {
 		assert.truthy(late <= 5, `{late} long ones`)
 	end,
 
+	["before there is any screen a frame has as much as Roblox took of the last one"] = function()
+		-- How much each of 12 frames does, of which Roblox takes so long for itself: the most, and the last.
+		local function works(roblox: number, prepare: (Breaks: any) -> ()): (number, number)
+			local it = player()
+			prepare(it.Breaks)
+			it.Breaks.begin()
+			local worked, longest = 0, 0
+			local thread = coroutine.create(function()
+				while true do
+					it.work(0.001)
+					worked += 0.001
+					it.Breaks.rest()
+				end
+			end)
+			assert.truthy(coroutine.resume(thread))
+			for _ = 1, 12 do
+				it.work(roblox)
+				worked = 0
+				it.next()
+				longest = math.max(longest, worked)
+			end
+			return longest, worked
+		end
+		local function hidden(Breaks: any)
+			Breaks.loads(true, true)
+		end
+		local most, last = works(0.23, hidden)
+		assert.near(last, 0.12, 0.0015)
+		assert.truthy(most < 0.1215, `{most}`)
+		_, last = works(0.07, hidden)
+		assert.near(last, 0.07, 0.0015)
+		-- Where frames are short they stay so.
+		most = works(0.008, hidden)
+		assert.truthy(most < 0.036, `{most}`)
+		-- The loading screen moves.
+		most = works(0.23, function(Breaks: any)
+			Breaks.loads(true)
+		end)
+		assert.truthy(most < 0.056, `{most}`)
+		-- Behind a place's own menu, which somebody uses.
+		local function behind(Breaks: any)
+			Breaks.LOADING, Breaks.COVERED = 0.008, 0
+			Breaks.loads(true)
+		end
+		most = works(0.008, behind)
+		assert.near(most, 0.008, 0.0015)
+		_, last = works(0.23, behind)
+		assert.near(last, 0.03, 0.0015)
+		-- To compare.
+		most = works(0.23, function(Breaks: any)
+			Breaks.asBefore()
+			Breaks.loads(true, true)
+		end)
+		assert.near(most, 0.018, 0.0015)
+	end,
+
 	["once the loading screen goes, frames are short again"] = function()
 		local it = player()
 		it.Breaks.begin()

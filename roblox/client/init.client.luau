@@ -41,8 +41,13 @@ local Modules = require("@self/Modules")
 if behind then
 	Breaks.LOADING, Breaks.COVERED = 0.008, 0
 end
+if ReplicatedStorage:GetAttribute("RodustryRests") == "before" then
+	-- To compare: each frame of the start has as much of it as before Breaks.COVERED.
+	Breaks.asBefore()
+end
 Breaks.begin()
-Breaks.loads(true)
+-- Until the loading screen has its first picture (Launcher) there is nothing that moves.
+Breaks.loads(true, not behind)
 local asking = Asking.begin()
 Marks.say("asked for the kept files and the texts")
 Ahead.load(Modules, Breaks.rest)
