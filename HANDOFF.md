@@ -1,10 +1,10 @@
 # Handoff
 
-Where the port stands on 2026-12-30 (UTC). Every session reads this first. The coordinator keeps it current; a lane writes in
+Where the port stands on 2026-12-31 (UTC). Every session reads this first. The coordinator keeps it current; a lane writes in
 `docs/lanes/` ([docs/LANES.md](docs/LANES.md)).
 
-**Part 1 is complete** by docs/PLAN.md's list, and released. The latest release is `v0.1.8`, on 33c714ebb (2026-12-30): v0.1.7
-with one mend, a unit that walks into view no longer ends the picture. What shows that
+**Part 1 is complete** by docs/PLAN.md's list, and released. The latest release is `v0.1.9`, on @@COMMIT@@ (2026-12-31): a
+player's first minutes, and speed in every state of the game. What shows that
 Part 1 is complete:
 
 - No file is `todo` or `partial`: 1,105 tested, 34 ported (upstream's own tests, and interfaces and small classes), 39
@@ -30,7 +30,22 @@ Part 1 is complete:
   60 ticks a second.
 - M17: the bench (`bench/README.md`), native code where it helps, and its check in CI.
 
-- **The first minutes of a player** (2026-12-30, on `main`, for the next release), after somebody played v0.1.8 and said what was wrong:
+- **Speed in every state** (2026-12-30 and 31, in v0.1.9), by trains of pull requests of which each was measured in Studio by turns against `main`; what brought nothing
+  there was left out, however good its counts were. The numbers are in `docs/lanes/` (states, dialogs2, bases, belts, units, crowds, music, start):
+  - Trains 1 to 6 (#795, #811, #817, #829, #832, #844): puddles, walls and belts as few parts, layers for dialogs, a map of the planets that is a picture, crowds on a client,
+    battles behind a menu that are made ahead and come with their floor (their images are asked for one after another, #847), texts made ready.
+  - A dialog shows in the frame that opens it, and a press goes first in a fight (#851). A list that is scrolled is one frame that moves, what hums is asked by turns, and
+    sets that were large once are let go (#854). What is in sight is asked once (#858). The small map's marks of places under attack are told of what changed alone (#868).
+  - A server's save is written beside its game, of one tick, for the game's own and for a host's (#853, `writeSave` and `writeCampaign`).
+  - @@TRAIN12@@
+  - What Roblox charges for, measured in an empty place: a decal whose Transparency, Texture or ZIndex changes 7 to 11 µs, one whose UVOffset does 7 to 23, a part that is
+    moved 1; 3,000 hidden parts that lie in a cell in sight 1.1 ms a frame, far away nothing. An object that moves in a ScreenGui has all of it laid out anew.
+  - Measure with the graphics card awake: under Studio's small load a laptop's may stay at a tenth of its clock, and each picture waits for it. And with an empty log: warnings
+    of a tool's own cost Studio 5 to 9 ms a frame.
+  - Tried, and left out for no gain in Studio: #837, #845, #859, #862, #869. Their branches stay.
+- **Music in every minute** (#839): `music = "always"` has no pause, the opening's track goes from the first frames, and the next one is loaded 30 s ahead.
+- **Who keeps losing a sector** is offered an easier one, and Frozen Forest is lost as in Mindustry (#786). The music's specs are lighter (#787).
+- **The first minutes of a player** (2026-12-30, in v0.1.9), after somebody played v0.1.8 and said what was wrong:
   - The map of the planets has no slow frame of its own any more (#770): 13 to 16 frames a second were 60 at rest in Studio. Moving a part in a
     ViewportFrame has Roblox sort all of its still parts anew, 25 to 35 ms; a part in a Model of its own with a Humanoid moves for nothing.
   - The menu in a world leads to the map of the planets and to research, fits low windows, and can hold entries of a place's own (#771,
