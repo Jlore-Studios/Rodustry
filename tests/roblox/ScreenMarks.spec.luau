@@ -3,8 +3,10 @@
 -- The places under attack on a map as one step of its list (src/view/Marks, roblox/client/render/ScreenMarks) beside the same drawn side by side, as
 -- upstream does: two screens with the same map on them. What is on the screen has to be the same after each change, and Roblox is told of what changed alone.
 local assert = require("../assert")
+local clients = require("./clients")
 local guis = require("./guis")
 local host = require("./host")
+local ingame = require("./ingame")
 local keep = require("../keep")
 local roblox: any = require("@lune/roblox")
 local scenes = require("../scenes") :: any
@@ -28,6 +30,8 @@ local WIDE, TALL = 400, 300
 -- The map's place on the screen, from the bottom left, and the world in tiles.
 local LEFT, BOTTOM, SIDE, TILES = 200, 100, 140, 32
 
+-- Off, this spec fails: each side is drawn by itself then.
+local MARKS = Panes.MARKS
 -- How many pixels a mark on the small map may be off. So near its edge one of the two may be off the map.
 local OFF = 1
 
@@ -110,7 +114,7 @@ local function side(assets: any, map: any, step: boolean, whole: { is: boolean }
 		screen = screen,
 		frame = function(): number
 			Core.scene = scene
-			Panes.MARKS = step
+			Panes.MARKS = step and MARKS
 			screen.panes:next(1 / 30, 2)
 			screen.panes:hurry(picture, 0)
 			screen:frame(function()
@@ -239,7 +243,7 @@ local function pass(play: Play, ticks: number, stands: boolean?)
 	play.attacks:update()
 end
 
-return keep({ Core, Groups, Panes, Time, Vars }, {
+return keep({ Core, Groups, MinimapRenderer, Panes, Time, Vars }, {
 	["the marks of places under attack are where they are with each of their sides drawn, on the map to the pixel"] = playing(
 		function(play)
 			local rand = Rand.new(7)
@@ -312,4 +316,30 @@ return keep({ Core, Groups, Panes, Time, Vars }, {
 		local made = play.step.told.made
 		assert.truthy(made >= 4 * 4 and made <= 36 * 4, `{made} sides`)
 	end),
+
+	["a fight that shakes the camera has the small map drawn no more often than one that stands"] = ingame(
+		function(shown: clients.Shown)
+			local drawn = 0
+			local draw = MinimapRenderer.drawEntities
+			MinimapRenderer.drawEntities = function(...: any)
+				drawn += 1
+				draw(...)
+			end
+			-- In a second, with the camera by so much more to the right in each frame.
+			local function draws(by: number, shakes: boolean): number
+				shown.frame(180)
+				drawn = 0
+				for i = 1, 60 do
+					Core.camera.position.x += if shakes and i % 2 == 0 then -by else by
+					shown.frame(1)
+				end
+				return drawn
+			end
+			local stands, shaken, moved = draws(0, false), draws(1.5, true), draws(6, false)
+			local told = `{stands} standing, {shaken} shaken, {moved} moved`
+			assert.truthy(stands >= 5 and stands <= 8, told)
+			assert.truthy(shaken <= stands + 1, told)
+			assert.truthy(moved >= 12, told)
+		end
+	),
 })
