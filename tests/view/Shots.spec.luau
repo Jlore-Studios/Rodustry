@@ -386,21 +386,35 @@ return {
 	end,
 
 	["where a crowd's units are is noted once in HOLD ticks for all bullets"] = function()
-		local hold, counts = CrowdShots.HOLD, {}
+		local hold = CrowdShots.HOLD
+		-- Two that shoot all the time.
+		local function count(ticks: number): number
+			CrowdShots.HOLD = ticks
+			local before = CrowdShots.fills
+			client(function()
+				local kind = Vars.content:unit("dagger").weapons:first().bullet
+				for frame = 1, 120 do
+					Time.delta = 1
+					Groups.updatePooling()
+					for i = 0, 1 do
+						kind:create(nil, Team.sharded, 420, 260 + i * 40, frame * 7)
+					end
+					Groups.bullet:updatePhysics()
+					Groups.unit:updatePhysics()
+					crowded(frame % 2 == 0)
+				end
+			end)
+			return CrowdShots.fills - before
+		end
 		local ok, why = pcall(function()
-			for _, ticks in { 0, hold } do
-				CrowdShots.HOLD = ticks
-				local before = CrowdShots.fills
-				flights({ update = crowded }, 60)
-				table.insert(counts, CrowdShots.fills - before)
-			end
+			local each, some = count(0), count(hold)
+			assert.truthy(each >= 110, `{each} without`)
+			assert.truthy(some * 3 <= each, `{some} for {each}`)
 		end)
 		CrowdShots.HOLD = hold
 		if not ok then
 			error(why, 0)
 		end
-		assert.truthy(counts[1] >= 30, `{counts[1]} without`)
-		assert.truthy(counts[2] * 2.5 <= counts[1], `{counts[2]} for {counts[1]}`)
 	end,
 
 	["one whose way comes from small steps has all its frames"] = function()

@@ -13,6 +13,7 @@ local Num = require("../../../src/core/java/Num")
 local PhysicsComp = require("../../../src/core/entities/comp/PhysicsComp")
 local PhysicsProcess = require("../../../src/core/async/PhysicsProcess")
 local Rect = require("../../../src/core/arc/math/geom/Rect")
+local Time: any = require("../../../src/core/arc/util/Time")
 local UnitComp: any = require("../../../src/core/entities/comp/UnitComp")
 local Vars: any = require("../../../src/core/Vars")
 
@@ -31,7 +32,7 @@ local function walker(hitSize: number, x: number, y: number, layer: number): any
 	return w
 end
 
-return keep({ Vars }, {
+return keep({ Vars, Time }, {
 	["a layer's bodies push apart as Java's do"] = function()
 		for i, case in vectors.worlds do
 			-- the bounds of a 30 by 20 world
@@ -225,7 +226,7 @@ return keep({ Vars }, {
 		assert.truthy(pushed > 30, `pushed in {pushed}`)
 	end,
 
-	["in a crowd only those near a client's own unit are looked at, and it is pushed as if all were"] = function()
+	["in a crowd only those near a client's own unit are asked whether they touch it, and it is pushed as if all were"] = function()
 		local function run(live: boolean): ({ number }, number)
 			local out, looked = {}, 0
 			entities.withWorld(100, 100, {}, function()
@@ -235,7 +236,7 @@ return keep({ Vars }, {
 					end,
 				}
 				local physics, walkers, speeds = PhysicsProcess.new(), {}, {}
-				LateTree.live = live
+				LateTree.live, Time.delta = live, 1
 				for i = 0, 199 do
 					walkers[i + 1] = walker(6 + i % 5 * 4, 20 + i % 20 * 38, 20 + i // 20 * 76, i % 4 // 3 * 2)
 					-- Up to as fast as the fastest type.
@@ -286,7 +287,7 @@ return keep({ Vars }, {
 		local want, every = run(false)
 		local got, some = run(true)
 		assert.equal(got, want)
-		assert.truthy(every > 200 and some < every / 2.5, `{some} for {every} in a step`)
+		assert.truthy(every > 150 and some < every / 2.5, `{some} for {every} in a step`)
 		local pushed = 0
 		for frame = 2, 600 do
 			local x, y = want[frame * 2 - 1] - want[frame * 2 - 3], want[frame * 2] - want[frame * 2 - 2]

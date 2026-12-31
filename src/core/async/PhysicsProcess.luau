@@ -1,7 +1,7 @@
 --!strict
 --!native
 -- Rodustry: derived from Mindustry core/src/mindustry/async/PhysicsProcess.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: end() is end_(); each layer's world updates in begin(), without threads, from a fixed seed; a client keeps up only the bodies that its own unit can meet, and in a crowd looks only at those near it.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: end() is end_(); each layer's world updates in begin(), without threads, from a fixed seed; a client keeps up only the bodies that its own unit can meet, and in a crowd asks only those near it whether they do.
 
 -- Pushes units that overlap apart. Every unit has a circle in the world of its collision layer; layers never interact.
 --
@@ -14,8 +14,8 @@
 --   - PhysicsBody's `local`, a Luau keyword, is local_.
 --   - On a client begin() does nothing while no unit is near enough to its own to push it, which is nearly always (untouched).
 --     If one is, only the bodies of its own unit's layer go where their units are.
---   - With a crowd in a client's view (LateTree.live) it is looked at every NEAR ticks who could reach its own unit in that time, and only they are
---     looked at in between.
+--   - With a crowd in a client's view (LateTree.live) it is noted every NEAR ticks who could reach its own unit in that time, and only they are asked in
+--     between whether they are near enough. If one is, all goes on as ever: whose body moves first says how that unit is pushed, to the bit.
 --   - A layer's bodies are in a grid that is kept from tick to tick, and not in a quad tree that is made in each. It answers as that
 --     tree would (BodyGrid), but only with those that a body can push.
 --   - PhysicRef, PhysicsWorld and PhysicsBody are Java's nested classes, as fields of this module.
@@ -270,7 +270,7 @@ type Fields = {
 	near: { PhysicRef }?,
 	since: number,
 	of: number,
-	-- How many units were looked at in all, for a spec.
+	-- How many units were asked where they are to find out whether one is near, for a spec.
 	looked: number,
 }
 
@@ -456,15 +456,9 @@ function PhysicsProcess.begin(self: PhysicsProcess)
 	end
 	-- A client's own is the only body that anything moves, and only those of its layer are asked who is near it. The others stay where they were noted.
 	local place = if isLocal then 0 else ownPlace(self)
-	local count, near = refs.size, self.near
-	if near ~= nil and place > 0 and near[1] == items[place] then
-		-- Nobody else can be next to it.
-		items, count, place = near, #near, 1
-	end
 	local ownLayer = if place > 0 then items[place].entity:collisionLayer() else -1
-	self.looked += count
 	-- move entities
-	for i = 1, count do
+	for i = 1, refs.size do
 		local ref = items[i]
 		-- move by delta
 		local body, entity = ref.body, ref.entity
@@ -513,9 +507,6 @@ function PhysicsProcess.begin(self: PhysicsProcess)
 		end
 	end
 
-	if changed then
-		self.near = nil
-	end
 	local i = if changed then 0 else refs.size
 	while i < refs.size do
 		local ref = refs.items[i + 1]
