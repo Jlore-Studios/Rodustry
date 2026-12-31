@@ -326,6 +326,11 @@ worked out, the list is done in one piece, with each sprite moved once, to where
 
 `tests/roblox/LaidDown.spec.luau` has the same fight shown both ways.
 
+**Left out:** Studio, four fights of 300 units over 1,469 buildings, by turns: 31.6 frames a second without it, 31.0 with it, and 98 of 100 frames under 60.2 and 61.6 ms.
+It takes no work away, it only moves it, and there the slices already end in time (`Pace`). The headless number that spoke for it was the longest piece
+without a place to wait (16 ms at the median), which isn't a frame's time, and no headless run with it against one without it was ever finished. What is left is the 13 to 14 ms that
+the game itself takes in each frame: only less work brings that down.
+
 ## Next
 
 The lane's row in LANES.md and the seven fragments of `mindustry/ui/fragments` are ported, and nothing of the lane's is
