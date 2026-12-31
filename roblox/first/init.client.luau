@@ -8,7 +8,7 @@
 -- it by its attribute. A place without this script has Roblox's loading screen and then an empty world for a moment.
 --
 -- And it begins the music, the main menu's track, which the client goes on with (roblox/client/audio/First). Which asset that is, the script's
--- attribute RodustryMusic says ("112700292585494", or with the seconds that it goes round between, "112700292585494 1 68"), or the module
+-- attribute RodustryMusic says ("1234567", or with the seconds that it goes round between, "1234567 1 68"), or the module
 -- RodustrySounds, which is there a little later. It is as loud as the player had it in the place they
 -- come from. Who comes from elsewhere hears it at once, and as loud as they want it when their files are there.
 local Players = game:GetService("Players")

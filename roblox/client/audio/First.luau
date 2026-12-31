@@ -51,7 +51,10 @@ end
 function First.remember(volume: number)
 	if volume ~= remembered then
 		remembered = volume
-		TeleportService:SetTeleportSetting(First.SETTING, volume)
+		-- The player's files come by this way too, and are more than the music.
+		pcall(function()
+			TeleportService:SetTeleportSetting(First.SETTING, volume)
+		end)
 	end
 end
 

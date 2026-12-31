@@ -54,6 +54,9 @@ local function setup(files: { [string]: buffer }?): Set
 		ready = function(_: any, channel: any): boolean
 			return loading[channel.name] ~= true
 		end,
+		stopped = function(): boolean
+			return false
+		end,
 		stop = function(_: any, channel: any)
 			table.insert(lines, `stop {channel.name}`)
 			table.remove(channels, table.find(channels, channel))
