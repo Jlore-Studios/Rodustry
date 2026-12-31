@@ -903,6 +903,8 @@ roblox/client/render/ScreenBackend
 src/view/Dots
 src/view/Specks
 roblox/client/render/ScreenDots
+src/view/Marks
+roblox/client/render/ScreenMarks
 roblox/client/render/Sheets
 src/core/entities/abilities/ArmorPlateAbility
 src/core/entities/units/Needs
