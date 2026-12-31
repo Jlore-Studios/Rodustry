@@ -21,7 +21,7 @@
 --     a map is its own only where the code says it.
 --   - There is no code in a mod (Mods), no OpenGL to describe and no limit on frames but Roblox's.
 --   - There are no links: Roblox opens no web page, and its rules let a game send players to few. So the main menu has no
---     button to upstream's Discord server, and the About dialog has its credits only.
+--     button to upstream's Discord server, and the About dialog is the place's own (Notices.about).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Backdrop = require("./Backdrop")

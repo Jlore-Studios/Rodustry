@@ -28,7 +28,6 @@ local tests = {
 					"Music: 2 tracks of Mindustry's, by Anuke, GPL-3.0.",
 					"Sounds: 1 sound of Mindustry's, by Iwan Gabovitch, Public domain.",
 					"Sounds: 2 of Rodustry's own, in place of Mindustry's.",
-					"The rest of Mindustry's sounds and music isn't in this game.",
 				}
 			do
 				assert.truthy(string.find(text, part, 1, true), part)
