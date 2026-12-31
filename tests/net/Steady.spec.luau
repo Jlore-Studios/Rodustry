@@ -7,6 +7,7 @@ local CommandAI: any = require("../../src/core/ai/types/CommandAI")
 local Camera: any = require("../../src/core/arc/graphics/Camera")
 local Core: any = require("../../src/core/arc/Core")
 local CrowdUnits: any = require("../../src/view/CrowdUnits")
+local LateTree: any = require("../../src/core/entities/LateTree")
 local EntityIO: any = require("../../src/core/entities/EntityIO")
 local FarUnits: any = require("../../src/view/FarUnits")
 local Groups: any = require("../../src/core/gen/Groups")
@@ -264,7 +265,7 @@ local function bytes(ticks: { Tick }): number
 	return all
 end
 
-local MODULES = { Vars, EntityIO, Steady, Time, Core, CrowdUnits, FarUnits, NetClient, UnitSteps }
+local MODULES = { LateTree, Vars, EntityIO, Steady, Time, Core, CrowdUnits, FarUnits, NetClient, UnitSteps }
 
 -- A unit alone, for what makes it go at once.
 local function alone(kind: string, run: (unit: any, passes: () -> boolean, tick: (x: number?) -> ()) -> ())

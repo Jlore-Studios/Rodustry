@@ -638,8 +638,8 @@ local function start(given: Options): Server
 		spawn = task.spawn,
 	}):serve()
 
-	local runner = Runner.new(function(ticks: number)
-		playing:tick(ticks)
+	local runner = Runner.new(function(ticks: number): number
+		return playing:tick(ticks)
 	end, function(problem: string)
 		local tick = if playing.world:isClosed() then 0 else playing.world:status().tick
 		playing:tell({ type = "failed", tick = tick, problem = problem })
@@ -723,13 +723,15 @@ local function there(self: Server): boolean
 end
 
 -- How the world stands (docs/API.md, "A world"), and besides: `number`, the round's, from 1, `map`, its map's name, and
--- `left`, the ticks until the next round once this one is over. Nil once the server has stopped.
+-- `left`, the ticks until the next round once this one is over, and `length`, how many ticks each update has now (Beats). Nil once the server
+-- has stopped.
 function Running.status(self: Server): any
 	if not there(self) then
 		return nil
 	end
 	local status = table.clone(self.game.world:status())
 	status.number, status.map, status.left = self.game.round, self.game:mapName(), self.game.left
+	status.length = self.runner.beats.length
 	if status.round ~= nil then
 		-- As the events have it (Game).
 		local round = table.clone(status.round)

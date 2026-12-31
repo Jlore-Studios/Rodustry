@@ -430,6 +430,9 @@ export type SpriteFrame = typeof(setmetatable(
 		waitPools: { Pool },
 		waitNumbers: { number },
 		entityCount: number,
+		-- One in how many units glides in a frame (glide), and which were on turn in the last.
+		turns: number,
+		turn: number,
 		entities: { any },
 		entityX: { number },
 		entityY: { number },
@@ -621,6 +624,8 @@ function SpriteFrame.new(backend: Backend.Backend, options: Options?): SpriteFra
 		ownedSlots = {},
 		ownedBy = {},
 		entityCount = 0,
+		turns = 1,
+		turn = 0,
 		entities = {},
 		entityX = {},
 		entityY = {},
@@ -2821,8 +2826,9 @@ end
 
 -- For a frame that draws nothing: each sprite of the last one's that an entity owns goes as far as the entity went since it
 -- drew it. It keeps its level, its turn and its look. xs and ys: where the entities are to be shown, by their numbers in the
--- list, if that isn't where they are (Glides).
-function SpriteFrame.glide(self: SpriteFrame, xs: { number }?, ys: { number }?)
+-- list, if that isn't where they are (Glides). With `turns`, in a crowd, a unit goes in one of so many frames, as far as it went in all of them, and what
+-- else there is, as a bullet, in each. keeps: the player's own, which goes in each too.
+function SpriteFrame.glide(self: SpriteFrame, xs: { number }?, ys: { number }?, keeps: any)
 	local entities, fromX, fromY, still = self.entities, self.entityX, self.entityY, self.still
 	local ways, ups = self.wentX, self.wentY
 	local went = false
@@ -2831,8 +2837,18 @@ function SpriteFrame.glide(self: SpriteFrame, xs: { number }?, ys: { number }?)
 	local herdStill = if herd ~= nil then herd.still else 0
 	local moved, placements = self.moved, self.placements
 	local moves, at = 0, 0
+	local turns = self.turns
+	local turn = (self.turn + 1) % turns
+	self.turn = turn
 	for n = 1, self.entityCount do
 		local x, y
+		if turns > 1 and n % turns ~= turn then
+			local entity = entities[n]
+			if entity.mounts ~= nil and entity ~= keeps then
+				ways[n], ups[n] = 0, 0
+				continue
+			end
+		end
 		if xs ~= nil and ys ~= nil then
 			x, y = xs[n], ys[n]
 		else
@@ -2866,7 +2882,7 @@ function SpriteFrame.glide(self: SpriteFrame, xs: { number }?, ys: { number }?)
 			ways[n], ups[n] = 0, 0
 		end
 	end
-	if herd ~= nil and herd.casts > 0 then
+	if herd ~= nil and herd.casts > 0 and turn == 0 then
 		local before = moves
 		moves = herd:glide(entities, xs, ys, moved, placements, moves)
 		at, went = moves * 4, went or moves > before
