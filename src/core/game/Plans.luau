@@ -4,7 +4,7 @@
 
 -- The queue of what a team has to build again (TeamData.plans): Arc's Queue, which also knows at which tiles its plans are. Upstream goes through all of them for
 -- each building that is destroyed, to find the one that was at its tile before ("painful O(n)"), and mostly there is none: of a base of 6,700 that is blown
--- up at once that took nine tenths of the time. A plan doesn't move while it is in here.
+-- up at once that took most of the time. A plan doesn't move while it is in here.
 local Queue = require("../arc/struct/Queue")
 
 local Plans = setmetatable({}, Queue) :: any

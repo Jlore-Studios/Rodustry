@@ -665,6 +665,9 @@ function BuildingComp.isDiscovered(entity: any, viewer: any): boolean
 	end
 end
 
+-- What addPlan requires, kept: a base that falls comes there for each building, and under Lune each call of require reads the disk.
+local BlockPlan: any, ConstructBlock: any = nil, nil
+
 function BuildingComp.addPlan(entity: any, checkPrevious: boolean, ignoreConditions: boolean?)
 	local block, team, tile = entity.block, entity.team, entity.tile
 	if
@@ -680,7 +683,8 @@ function BuildingComp.addPlan(entity: any, checkPrevious: boolean, ignoreConditi
 	local overrideConfig: any = nil
 	local toAdd = block
 
-	if blockClass("../../world/blocks/ConstructBlock").instanceOf(block) then
+	ConstructBlock = ConstructBlock or blockClass("../../world/blocks/ConstructBlock")
+	if ConstructBlock.instanceOf(block) then
 		-- update block to reflect the fact that something was being constructed
 		if entity.current ~= nil and entity.current:synthetic() and entity.wasConstructing then
 			toAdd = entity.current
@@ -705,7 +709,7 @@ function BuildingComp.addPlan(entity: any, checkPrevious: boolean, ignoreConditi
 		end
 	end
 
-	local BlockPlan = (require :: any)("../../game/Teams").BlockPlan
+	BlockPlan = BlockPlan or (require :: any)("../../game/Teams").BlockPlan
 	local config = overrideConfig
 	if config == nil then
 		config = entity:config()

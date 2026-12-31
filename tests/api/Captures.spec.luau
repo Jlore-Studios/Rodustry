@@ -80,8 +80,15 @@ return {
 				build.next ~= nil,
 			}
 		end
-		local belts = 0
+		local belts, blends = 0, 0
+		local conveyor = Vars.content:block("conveyor")
+		local buildBlending = conveyor.buildBlending
+		conveyor.buildBlending = function(...): ...any
+			blends += 1
+			return buildBlending(...)
+		end
 		fall()
+		conveyor.buildBlending = nil
 		for _, build in table.clone(Groups.build.array.items) do
 			if build.team == Team.derelict and build.blendbits ~= nil then
 				belts += 1
@@ -91,6 +98,7 @@ return {
 			end
 		end
 		assert.truthy(belts > 500, `{belts} belts`)
+		assert.equal(blends, belts, "how often one was worked out")
 		world:close()
 	end,
 
