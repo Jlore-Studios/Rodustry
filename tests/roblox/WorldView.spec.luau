@@ -1299,6 +1299,78 @@ local tests = {
 		end)
 	end,
 
+	["a picture is worked out in slices only if it doesn't fit into one and nobody waits for it"] = function()
+		with(false, nil, function(shown)
+			local camera: any = { ViewportSize = roblox.Vector2.new(WIDTH, HEIGHT) }
+			local atlas, seen = Core.atlas, Core.camera
+			local stage = shown.host.load("roblox/client/Stage").new(camera, roblox.Instance.new("Folder"))
+			Core.atlas, Core.camera = atlas, seen
+			local Breaks = shown.host.load("roblox/client/Breaks")
+			local View = shown.host.load("roblox/client/render/WorldView")
+			local pace: any = { clock = 0, time = 0, seconds = 1 / 60, sliced = true }
+			stage.pace = pace
+			local renderer, delta, show, later = Vars.renderer, Time.delta, View.show, View.LATER
+			-- Whether the world was shown in the game's last frame, and in slices.
+			local slices: boolean? = nil
+			View.show = function(self: any, list: any, width: number, margin: number?, how: any): any
+				slices = how ~= nil
+				return show(self, list, width, margin, how)
+			end
+			-- One of the game's frames that shows the world, in slices of so many seconds.
+			local function frame(seconds: number): boolean?
+				slices = nil
+				for _ = 1, 4 do
+					pace.time += 1 / 60
+					pace.clock = pace.time
+					-- It is drawn, whatever was there before.
+					stage.last.renderer = nil
+					local thread = coroutine.create(function()
+						stage:game()
+					end)
+					repeat
+						Breaks.resume(thread, os.clock() + seconds)
+					until coroutine.status(thread) == "dead"
+					if slices ~= nil then
+						return slices
+					end
+				end
+				return nil
+			end
+			local ok, why = pcall(function()
+				Time.delta = 1
+				renderer.update = function()
+					busyworld.look(240, 200, 4)
+					renderer:draw()
+				end
+				frame(100)
+				-- It takes some time, and a slice may have less or more than that.
+				stage.took = 5
+				assert.equal(frame(1), true)
+				stage.took = 5
+				assert.equal(frame(100), false)
+				-- What the player pressed comes at once, and so does everything as somebody compares.
+				stage.took = 5
+				pace.hurries = "heard"
+				assert.equal(frame(1), false)
+				stage.took, pace.hurries = 5, nil
+				View.LATER = false
+				assert.equal(frame(1), false)
+				View.LATER = true
+				stage.took = 5
+				assert.equal(frame(1), true)
+				-- It learns what one takes, without what it waits.
+				for _ = 1, 40 do
+					frame(1)
+				end
+				assert.truthy(stage.took > 0 and stage.took < 1, tostring(stage.took))
+			end)
+			View.show, View.LATER, renderer.update, Time.delta = show, later, nil, delta
+			if not ok then
+				error(why, 0)
+			end
+		end)
+	end,
+
 	["a core that lands is seen at the zoom that it was drawn for, until it is drawn for the next"] = function()
 		with(false, nil, function(shown)
 			local camera: any = { ViewportSize = roblox.Vector2.new(WIDTH, HEIGHT) }
