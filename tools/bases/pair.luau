@@ -2,7 +2,7 @@
 -- Rodustry: original file (GPL-3.0).
 -- What a change saves a server with a large base: this checkout and another one, in one process, tick by tick in turn.
 --
---   lune run tools/bases/pair build/before [--length 4] [--settle 70] [--pairs 40] [--swap 1] [--client 1] [--fight 100] [--x 520 --y 54] [--from build/late.campaign]
+--   lune run tools/bases/pair build/before [--length 4] [--settle 70] [--pairs 40] [--swap 1] [--client 1] [--fight 100] [--factory 14] [--x 520 --y 54] [--from build/late.campaign]
 --
 -- `build/before` is another checkout, inside of this one: `git archive <commit> src tests tools bench data | tar x -C build/before`,
 -- with a link to upstream/. Both land in sector 27 (tools/bases), take the same ticks, and have to have the same hash after them. After
@@ -18,6 +18,9 @@
 --
 -- With `--fight 100` so many units fight in it (scene.luau) from the end of `settle` on, and the first second of that isn't timed. Turrets
 -- that were placed together look for a target in the same update, so look at the long ones too, which are printed.
+--
+-- With `--factory 14` both land in Ground Zero, with a player's base of so many rows (factory.luau).
+local factory = require("./factory")
 local fs = require("@lune/fs")
 local process = require("@lune/process")
 local loader = require("../../bench/loader")
@@ -28,7 +31,7 @@ local stats = require("../../bench/stats")
 local folder: string? = nil
 local from: string? = nil
 local options: { [string]: number } =
-	{ length = 4, settle = 70, pairs = 40, swap = 0, client = 0, fight = 0, x = 0, y = 0 }
+	{ length = 4, settle = 70, pairs = 40, swap = 0, client = 0, fight = 0, factory = 0, x = 0, y = 0 }
 do
 	local i = 1
 	while i <= #process.args do
@@ -69,7 +72,10 @@ local function land(name: string, at: string, play: (Side) -> ())
 	end
 	local host = own("tests/hostcampaign")
 	host.closing(function()
-		local world = start(own, host, "serpulo-27", from)
+		local world = start(own, host, if options.factory > 0 then "groundZero" else "serpulo-27", from)
+		if options.factory > 0 then
+			factory(own, options.factory)
+		end
 		local Groups = own("src/core/gen/Groups")
 		-- How many rest, by kind.
 		local function resting(): { [string]: number }
@@ -83,6 +89,7 @@ local function land(name: string, at: string, play: (Side) -> ())
 		end
 		local Core, Time, Vars = own("src/core/arc/Core"), own("src/core/arc/util/Time"), own("src/core/Vars")
 		local Turrets = own("src/view/Turrets")
+		Turrets.others = true
 		-- one from before they took turns has none
 		local graphs = if fs.isFile(`{at}src/view/PowerGraphs.luau`) then own("src/view/PowerGraphs") else nil
 		local camera, net, drawn = Core.camera, Vars.net, false

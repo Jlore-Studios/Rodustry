@@ -9,7 +9,7 @@
 -- Always updated: a turret that a player controls, one with an updateTile of its own (a beam, which must follow it), and one
 -- that reloads so fast that a long frame would swallow shots. A turret fires once in an update at most and keeps the rest of
 -- its reload, so it fires as often as before while an update is shorter than a reload. So are all turrets of a server or of a
--- world of one's own. Buildings that aren't turrets are src/view/FarBuildings' to say, and so are turrets that reach nothing in view.
+-- world of one's own. Buildings that aren't turrets are src/view/FarBuildings' to say (`others`), and so are turrets that reach nothing in view.
 -- Which buildings are updated at all is src/view/Horizon's.
 --
 -- A turret looks through all enemies in its range for a better target every 20 ticks, 30 or 40, though it has a good one. In a crowd that is most of
@@ -36,6 +36,9 @@ Turrets.LEAST_RELOAD = 18
 
 -- After how many ticks a late client's turret looks for a better target than the one that it has.
 Turrets.LOOK = 60
+-- Whether all else that may wait while it is far (src/view/FarBuildings) waits for the frame that draws as well, wherever it stands. The host
+-- says so. What an update of theirs does is seen in the next picture, too, and with the time of two frames it does as much.
+Turrets.others = false
 -- Whether the client is late. The host sets it.
 Turrets.late = false
 -- For a comparison in one running game: true has them look as seldom as on a late client, false as often as ever. nil: as `late` says.
@@ -140,7 +143,7 @@ function Turrets.update(waits: boolean?)
 			waiting[block] = may
 		end
 		if not may then
-			local has, pause, after = FarBuildings.turn(build, roused, owed)
+			local has, pause, after = FarBuildings.turn(build, roused, owed, rests and Turrets.others)
 			if always[block] == nil then
 				always[block] = FarBuildings.never(block) and not Turret.instanceOf(block)
 			end

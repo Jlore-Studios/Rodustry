@@ -39,7 +39,8 @@ FarBuildings.BOOST = 12
 -- How far outside the view a building is still near, in world units: near ones are live (src/view/Horizon.luau).
 FarBuildings.MARGIN = 80
 -- None waits that is nearer than SEEN to the view, or than the view's edge goes in two frames, if that is more: then the camera may have
--- moved again before the frame is drawn. The bounds are laid so far outside of that, and laid anew when it reaches them.
+-- moved again before the frame is drawn. What passes liquids on waits only beyond MARGIN: its level swings with each long update, and evens out
+-- before it is seen. The bounds are laid so far outside of that, and laid anew when it reaches them.
 FarBuildings.SEEN = 16
 FarBuildings.ROOM = 24
 -- What an update can give a conduit, of the 10 that the smallest holds.
@@ -223,15 +224,15 @@ local wasLeft, wasRight, wasBottom, wasTop = 0, 0, 0, 0
 local outLeft, outRight, outBottom, outTop = math.huge, -math.huge, math.huge, -math.huge
 
 -- How far outside of an edge is near that went so far outward in a frame.
-local function around(outward: number): number
+local function nearby(outward: number): number
 	return math.clamp(2 * outward, FarBuildings.SEEN, FarBuildings.MARGIN)
 end
 
 -- Whether the bounds had to be laid anew, so that all that wait have to be asked again.
 local function laid(): boolean
 	local l, r, b, t = view.x, view.x + view.width, view.y, view.y + view.height
-	local nearLeft, nearRight = l - around(wasLeft - l), r + around(r - wasRight)
-	local nearBottom, nearTop = b - around(wasBottom - b), t + around(t - wasTop)
+	local nearLeft, nearRight = l - nearby(wasLeft - l), r + nearby(r - wasRight)
+	local nearBottom, nearTop = b - nearby(wasBottom - b), t + nearby(t - wasTop)
 	wasLeft, wasRight, wasBottom, wasTop = l, r, b, t
 	local room = FarBuildings.ROOM
 	if
@@ -281,9 +282,9 @@ end
 FarBuildings.far = far
 
 -- The same by the bounds of what may wait.
-local function outside(build: any, around_: number): boolean
+local function outside(build: any, around: number): boolean
 	local x, y = build.x, build.y
-	return x + around_ < outLeft or x - around_ > outRight or y + around_ < outBottom or y - around_ > outTop
+	return x + around < outLeft or x - around > outRight or y + around < outBottom or y - around > outTop
 end
 
 -- The view with its MARGIN: left, right, bottom and top.
@@ -322,11 +323,13 @@ local function afterFlow(build: any, pause: number): number
 end
 
 -- Whether a building has its update in this frame, with Time.delta what it is due: this frame, and what it is owed besides. And for how
--- many ticks from now on it has none, if it waits (EntityGroup's Filter).
+-- many ticks from now on it has none, if it waits (EntityGroup's Filter). undrawn: the world isn't drawn in this frame, and is in the next. Then
+-- one in view waits for that, if its kind may for as long as both take.
 function FarBuildings.turn(
 	build: any,
 	roused: boolean?,
-	owed: number?
+	owed: number?,
+	undrawn: boolean?
 ): (boolean, number?, ((build: any, pause: number) -> number)?)
 	local block = build.block
 	local span = spans[block]
@@ -335,7 +338,12 @@ function FarBuildings.turn(
 		span = spans[block]
 	end
 	local pause: number? = nil
-	if span > passed and outside(build, block.clipSize / 2) then
+	local least = passed
+	local out = span > passed and (if passing[block] then far else outside)(build, block.clipSize / 2)
+	if not out then
+		least = if undrawn and not roused then 2 * passed else math.huge
+	end
+	if span > least then
 		local pace = paces[block]
 		if pace ~= nil then
 			-- as it is when it begins to wait
@@ -346,7 +354,11 @@ function FarBuildings.turn(
 			end
 			span = holds
 		end
-		if span > passed then
+		if not out then
+			if span > least then
+				return false
+			end
+		elseif span > passed then
 			local has
 			has, pause = takes(build, span)
 			if not has and not roused then

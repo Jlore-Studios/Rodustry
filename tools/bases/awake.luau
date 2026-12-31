@@ -8,10 +8,11 @@
 -- core and over the most crowded place, both as wide as a small window shows, and there again as wide as a large one does with the view
 -- drawn out. It prints how many of them have an update in a frame and what those take, by distance in tiles from the view's edge, how many
 -- stand there, and how many of those are live (src/view/Horizon.luau). And how many are walked past in a frame, and how many are asked whether they
--- have an update. With --factory it has so many rows of full belts, routers and turrets on either side of the core as well, as a player's own base, and only the view at the core. With --fight so many
--- units fight at the most crowded place, the only view then, as pair has it.
+-- have an update. With --factory a player's base of so many rows stands at the core (factory.luau), and with --fight so many units fight (scene.luau).
+-- Then that is the only view.
 -- It hears nothing of a server. The counts are the same in every run, the times are not.
 local process = require("@lune/process")
+local factory = require("./factory")
 local landing = require("./landing")
 local loader = require("../../bench/loader")
 local scene = require("./scene")
@@ -54,36 +55,7 @@ host.closing(function()
 	local Turrets, PowerGraphs = load("src/view/Turrets"), load("src/view/PowerGraphs")
 	local builds = Groups.build
 	if number("factory") > 0 then
-		local Blocks = load("src/core/content/Blocks")
-		local team = Vars.state.rules.defaultTeam
-		local at, half, rowsOf = team:core(), 2 * number("factory") + 1, number("factory")
-		local copper = Vars.content:item("copper")
-		local function put(x: number, y: number, block: any, config: any?)
-			local tile = Vars.world:tile(at:tileX() + x, at:tileY() + y)
-			if tile == nil or (math.abs(x) <= 3 and math.abs(y) <= 3) then
-				return
-			end
-			tile:setNet(block, team, 0)
-			if config ~= nil and tile.build ~= nil then
-				tile.build:configureAny(config)
-			end
-		end
-		for row = -rowsOf, rowsOf, 2 do
-			put(-half - 1, row, Blocks.itemSource, copper)
-			put(half + 1, row, Blocks.itemVoid)
-			for x = -half, half do
-				put(x, row, if row % 4 == 0 then Blocks.titaniumConveyor else Blocks.conveyor)
-				if x % 6 == 0 then
-					put(x, row + 1, Blocks.router)
-				elseif x % 2 == 0 then
-					put(x, row + 1, Blocks.titaniumWall)
-				end
-			end
-		end
-		for x = -half + 1, half - 1, 4 do
-			put(x, rowsOf + 4, Blocks.duo)
-			put(x, -rowsOf - 3, Blocks.hail)
-		end
+		factory(load, number("factory"))
 	end
 	world:step(70 * length, length)
 
@@ -100,6 +72,7 @@ host.closing(function()
 		return true
 	end
 	Idle.wakeAll()
+	Turrets.others = true
 
 	local drawn = false
 	local graphs = 0
