@@ -63,6 +63,8 @@ export type World = {
 	contents: { [any]: any },
 	-- What else is in ReplicatedStorage, by name.
 	replicated: { [string]: any },
+	-- What Roblox keeps for the player from one place to the next (TeleportService).
+	kept: { [string]: any },
 	-- What game has besides its services.
 	game: { [string]: any },
 	-- Instances that Lune lacks a part of (a TextBox has no events there): what makes the test's own, by class.
@@ -117,11 +119,20 @@ function host.new(): World
 			or host.attributed({ Name = entry, Parent = node(string.match(entry, "^(.*)/") or "") })
 		return world.scripts[entry]
 	end
-	world.replicated = {}
+	world.replicated, world.kept = {}, {}
 	local objects = 0
 	world.services = {
 		ContentProvider = { PreloadAsync = function(_self: any, _objects: { any }) end },
 		SoundService = roblox.Instance.new("SoundService"),
+		-- What a client keeps from one place to the next is in world.kept.
+		TeleportService = {
+			GetTeleportSetting = function(_self: any, name: string): any
+				return world.kept[name]
+			end,
+			SetTeleportSetting = function(_self: any, name: string, value: any)
+				world.kept[name] = value
+			end,
+		},
 		Lighting = roblox.Instance.new("Lighting"),
 		GuiService = host.preferring(nil, {}),
 		ReplicatedStorage = {
@@ -234,6 +245,12 @@ function host.new(): World
 			new = function(class: string): any
 				local maker = world.makers[class]
 				return if maker ~= nil then maker() else roblox.Instance.new(class)
+			end,
+		}
+		-- Lune has none.
+		environment.TweenInfo = {
+			new = function(seconds: number, style: any): any
+				return { Time = seconds, EasingStyle = style }
 			end,
 		}
 		local source = fs.readFile(`{path}.luau`)

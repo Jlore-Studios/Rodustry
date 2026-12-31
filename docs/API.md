@@ -103,7 +103,7 @@ Then:
 - `RodustryFirst` is a LocalScript for the seconds between Roblox's own loading screen and the game's. Who comes from another place of
   your experience sees on what that place showed as it sent them, if it gave the teleport a screen (`TeleportService:SetTeleportGui`), and
   who comes from elsewhere sees a dark one. It goes when the game's loading screen is drawn, or when there is something to tell the player:
-  that the server is starting, or hasn't. Leave the script out if your place has one of its own there: then they see an empty world for
+  that the server is starting, or hasn't. It begins the [music](#music) too. Leave the script out if your place has one of its own there: then they see an empty world for
   a moment, unless yours shows something. A ScreenGui in the PlayerGui with the attribute `RodustryArriving` is taken away the same way.
 - A place that is built from a file has Roblox's old chat, unless the project names the `ChatVersion` as here. In the old one players
   see neither name styles nor titles, and the chat window lies over the game's own texts. A script can't change it.
@@ -559,14 +559,20 @@ The tracks are those that `tools/sounds` put into `RodustrySounds` ([Your projec
 
 | | `music = "always"` | `music = "sometimes"`, or no such option |
 |---|---|---|
-| A world's first track | Within some four seconds, as soon as the menu's has faded out | After three minutes or more, by chance, or some seconds after a wave has begun |
-| The next | 20 seconds after the last one's end | Minutes later, by chance |
+| A world's first track | As soon as it has loaded, which begins on the loading screen. What played before goes on until then and fades out in two seconds | After three minutes or more, by chance, or some seconds after a wave has begun |
+| The next | At once: it loads 30 seconds before the last one's end | Minutes later, by chance |
+| From one world to the server's next | What plays goes on until the next world's own is there | It fades out |
 | How loud | Half as loud as in Mindustry, so that shots and buildings are heard over it | As in Mindustry |
 
 - Which track it is, Mindustry says: calm ones, dark ones while a core is damaged or many enemies are there, and a boss's own 8 to 15 seconds after its wave began. With `"always"` what
-  plays then fades out for the boss's. No track comes twice in a row, unless there is no other.
-- **The loading screen has music** either way, from its first frames: the main menu's track, which goes on in the menu and fades out as a world begins.
-  Before that, while Roblox loads the place or the server starts, there is none: how loud a player wants it is in their files, which the server has.
+  plays then fades out for the boss's, once that has loaded. No track comes twice in a row, unless no other has loaded.
+- **The way in has music** either way: `RodustryFirst` begins the main menu's track before the rest of the place is there, and the loading screen and the menu go on with
+  it. Have the place's project tell the script which asset that is, or it waits for `RodustrySounds`: the attribute `RodustryMusic`, `"1234567"`, or with the
+  seconds that it goes round between, `"1234567 1 68.2"`, as the pack has them. It plays as loud as the player last had the music in this place or in the one they come from
+  (Roblox's teleport setting `RodustryMusic`, from 0 to 1). Who comes from elsewhere hears it at full volume until their files are there, a few seconds later.
+  If those don't arrive, it stays as loud as in the place before, also in the game's settings.
+- **Silence at a track's ends** needn't be played: a line of `RodustrySounds` has the second where the track begins, or `-`, and how long it plays, `music/game1 1234567 0 91`.
+  Six of Mindustry's have some at an end, up to 5.7 seconds of it.
 - **A player's own settings count first**: their music's volume, at 0 of which nothing is even loaded, and Mindustry's setting "Always Play Music", which leaves
   no pauses. The rules `disableMusic`, `musicVolume`, `ambientMusic` and `darkMusic` of a map or a round count too.
 - A track that Roblox doesn't give, because it isn't your place's to play or was moderated, is passed over, and another comes.

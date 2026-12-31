@@ -54,6 +54,9 @@ local function setup(files: { [string]: buffer }?): Set
 		ready = function(_: any, channel: any): boolean
 			return loading[channel.name] ~= true
 		end,
+		stopped = function(): boolean
+			return false
+		end,
 		stop = function(_: any, channel: any)
 			table.insert(lines, `stop {channel.name}`)
 			table.remove(channels, table.find(channels, channel))
@@ -302,6 +305,64 @@ local tests = {
 		end
 		assert.equal(high:countPlaying(), SoundEngine.MOST_VOICES - 1)
 		assert.truthy(music:isPlaying())
+	end,
+
+	["music that the host has stopped is over after half a second, and a pause or a breath isn't that"] = function()
+		local set = setup({ ["/m"] = SoundEngine.reference("m", 100) })
+		local music = Music.create({
+			path = function()
+				return "/m"
+			end,
+		} :: any)
+		local stopped = false
+		set.engine.speakers.stopped = function(): boolean
+			return stopped
+		end
+		music:setLooping(true)
+		music:play()
+		set.engine:update(10)
+		stopped = true
+		set.engine:update(0.3)
+		stopped = false
+		set.engine:update(0.1)
+		stopped = true
+		set.engine:update(0.3)
+		assert.truthy(music:isPlaying())
+		music:pause(true)
+		set.engine:update(5)
+		music:play()
+		assert.equal(set.playing(), "m")
+		set.engine:update(0.3)
+		assert.truthy(not music:isPlaying())
+		assert.equal(set.playing(), "")
+	end,
+
+	["music is on its way before it plays, and one that the host is refused isn't asked for again for a minute"] = function()
+		local set = setup({ ["/m"] = SoundEngine.reference("m", 100) })
+		local music = Music.create({
+			path = function()
+				return "/m"
+			end,
+		} :: any)
+		local asked, here: any = 0, false
+		set.engine.speakers.prepare = function(_: any, name: string): boolean?
+			assert.equal(name, "m")
+			asked += 1
+			return here
+		end
+		assert.equal(set.engine:prepare(music.handle), "comes")
+		here = true
+		assert.equal(set.engine:prepare(music.handle), "here")
+		here = nil
+		assert.equal(set.engine:prepare(music.handle), "never")
+		here = true
+		set.engine:update(59)
+		assert.equal(set.engine:prepare(music.handle), "never")
+		assert.equal(asked, 3)
+		set.engine:update(2)
+		assert.equal(set.engine:prepare(music.handle), "here")
+		assert.equal(set.playing(), "")
+		assert.equal(set.engine:prepare(-1), "never")
 	end,
 
 	["music pauses, goes on where it was, and moves"] = function()

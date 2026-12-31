@@ -83,6 +83,27 @@ local tests = {
 		end, kept, "always")()
 	end,
 
+	["who had it off in the place before hears none when their files don't arrive, and it stays off"] = function()
+		local world: any = nil
+		visit(
+			function(shown)
+				pass(shown, 5)
+				land(shown)
+				pass(shown, 10, 0.5)
+				assert.equal(made(shown), {})
+				assert.equal(Core.settings:getInt("musicvol"), 0)
+				assert.equal(world.kept.RodustryMusic, 0)
+			end,
+			nil,
+			"always",
+			nil,
+			function(its)
+				world = its
+				world.kept.RodustryMusic = 0
+			end
+		)()
+	end,
+
 	["with music always a track that Roblox refuses is passed over, and a late one is heard whole"] = visit(
 		function(shown)
 			-- All but one of those of a world in peace, and all of those of trouble.
@@ -96,15 +117,18 @@ local tests = {
 			end
 			pass(shown, 3)
 			land(shown)
-			pass(shown, 5)
+			-- The menu's stays until it is there.
+			pass(shown, 12)
 			local name, sound = track(shown)
-			assert.equal({ name, sound.IsLoaded, sound.TimePosition } :: any, { "game6", false, 0 } :: any)
+			assert.equal({ name, sound.Volume } :: any, { "menu", 1 } :: any)
 			table.clear(shown.heard.loading)
-			pass(shown, 2)
-			assert.near(sound.TimePosition, 2, 0.1)
+			pass(shown, 2.2)
+			name, sound = track(shown)
+			assert.equal(name, "game6")
+			assert.truthy(sound.TimePosition < 0.5, sound.TimePosition)
 			finish(shown)
 			-- There is no other, so it comes again.
-			assert.near((await(shown, 25)), 20, 1)
+			assert.truthy((await(shown, 3)) < 0.5)
 			assert.equal(track(shown), "game6")
 		end,
 		nil,
@@ -117,24 +141,17 @@ local tests = {
 		end
 		pass(shown, 3)
 		land(shown)
-		pass(shown, 2.2)
-		local seen: { [string]: boolean } = {}
-		for _ = 1, 150 do
+		-- Each other one that is asked for has its 20 seconds, and the menu's goes on meanwhile.
+		local asked, waited = 0, 0
+		while track(shown) == "menu" and waited < 150 do
 			pass(shown, 1)
-			local now, its = track(shown)
-			if now ~= nil then
-				seen[now] = true
-				if its.TimePosition > 0 then
-					break
-				end
-			end
+			waited += 1
 		end
 		assert.equal(track(shown), "game6")
-		local count = 0
-		for _ in seen do
-			count += 1
+		for _ in made(shown) do
+			asked += 1
 		end
-		assert.truthy(count > 1, count)
+		assert.near(waited, 20 * (asked - 2) + 2, 3)
 	end, nil, "always"),
 }
 

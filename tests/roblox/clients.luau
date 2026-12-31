@@ -200,6 +200,10 @@ function clients.playing(phone: boolean, test: (shown: Shown) -> (), ready: ((pl
 		end
 		clients.scenery(player, function() end)
 		local heard = sounds.use(player.world, player.lengths or { [clients.CLICK] = 0.5 })
+		if (player :: any).first ~= nil then
+			-- What is there before the client is (roblox/first).
+			(player :: any).first(heard)
+		end
 		local links = Links.links
 		local logger, nanos, engine = Log.logger, PerfCounter.nanos, table.clone(Soloud)
 		local version, bytes = table.clone(Version), NetClient.randomBytes
