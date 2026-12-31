@@ -138,14 +138,14 @@ upstream's: `ScrollPane` puts them back after the drawing. So the scrolling, the
 Counts of `tools/states lists`, a new scene of lists that are longer than what is seen of them: each is scrolled down for a second and up again, by the wheel,
 at 1366x768. `LISTS=0` has each sprite told, as before. Before and after, a frame:
 
-| | made | moved | resized, recolored and re-imaged | laid out | calls |
-|---|---|---|---|---|---|
-| The settings, graphics | 5.2, 2.1 | 122, 31.5 | 120, 94 | 681, 649 | 10,641, 10,311 |
-| The controls | 4.1, 1.3 | 96.4, 5.8 | 36, 7 | 273, 263 | 8,957, 9,067 |
-| The database | 1.6, 1.3 | 111, 7.9 | 60, 26 | 303, 313 | 15,871, 16,201 |
-| The custom rules | 2.8, 1.0 | 62.2, 9.2 | 42, 20 | 234, 212 | 13,077, 12,975 |
-| 40 schematics | 6.6, 1.5 | 264, 16.5 | 226, 21 | 589, 514 | 16,783, 16,409 |
-| The block menu | 4.3, 0 | 262, 15.5 | 215, 13 | 613, 531 | 16,306, 16,204 |
+| | made | moved | resized, recolored and re-imaged | laid out | calls | calls, most |
+|---|---|---|---|---|---|---|
+| The settings, graphics | 5.2, 2.1 | 122, 31.5 | 92, 66 | 681, 649 | 10,613, 10,284 | 15,420, 15,313 |
+| The controls | 4.1, 1.3 | 96.4, 5.8 | 35, 6 | 273, 263 | 8,968, 8,822 | 11,801, 11,937 |
+| The database | 1.6, 1.3 | 111, 7.9 | 54, 20 | 303, 313 | 15,879, 16,182 | 19,703, 20,225 |
+| The custom rules | 2.8, 1.0 | 62.2, 9.2 | 36, 15 | 234, 212 | 13,085, 12,984 | 17,720, 17,742 |
+| 40 schematics | 6.6, 1.5 | 264, 16.5 | 220, 17 | 589, 514 | 16,792, 16,013 | 26,486, 27,349 |
+| The block menu | 4.3, 0 | 262, 15.5 | 209, 10 | 613, 531 | 16,315, 15,556 | 20,845, 23,851 |
 
 `Panes.LISTS = false` draws them as before, for a comparison.
 
