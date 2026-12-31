@@ -188,7 +188,7 @@ return {
 		assert.near(last, 0.07, 0.0015)
 		-- Where frames are short they stay so.
 		most = works(0.008, hidden)
-		assert.truthy(most < 0.036, `{most}`)
+		assert.truthy(most < 0.031, `{most}`)
 		-- The loading screen moves.
 		most = works(0.23, function(Breaks: any)
 			Breaks.loads(true)

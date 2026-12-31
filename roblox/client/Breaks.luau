@@ -96,7 +96,7 @@ function Breaks.asBefore()
 end
 
 -- How much a frame does before it rests while something loads.
-local function most(): number
+local function holds(): number
 	if hidden then
 		return math.max(if covered then room else Breaks.LOADING, math.min(shorter, Breaks.HIDDEN))
 	elseif covered then
@@ -118,7 +118,7 @@ local function learns(worked: number, waited: number)
 	if whole > math.max(Breaks.COVERED, usual) * 1.15 then
 		top = math.min(top, worked)
 		room = math.max(Breaks.LOADING, top * 0.85)
-	else
+	elseif whole <= math.max(Breaks.COVERED, usual) * 1.05 then
 		-- What was too much once needn't be for ever.
 		top *= 1.005
 		room = math.max(Breaks.LOADING, math.min(room * 1.25, top * 0.85, Breaks.FILLS))
@@ -251,7 +251,7 @@ function Breaks.rest(alone: boolean?)
 		end
 		return
 	end
-	local ends = if loading then most() else Breaks.LONGEST
+	local ends = if loading then holds() else Breaks.LONGEST
 	if loading and alone == true then
 		ends /= 4
 	end
