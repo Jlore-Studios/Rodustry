@@ -94,16 +94,37 @@ return keep({ Core, Vars, FileSystem }, {
 			assert.truthy(beats > 5, `{beats}`)
 			assert.truthy(it.server:status().tick >= tick + beats, `{tick}`)
 			assert.equal(kept(it).state.number, 2)
-			-- Something newer is there before the next one is through, as when its sector is left.
+			-- Something newer is there before the next one is through, as when its sector is left: the world was taken for that one before.
 			due()
 			capture()
-			it.look = 0
 			local campaignNow = it.server.campaign
+			local writing = campaignNow.writing
+			while not writing.taken do
+				it.beat(1)
+			end
+			assert.equal(writing.done, false)
+			it.beat(1)
+			it.look = 0
 			campaignNow:take(game.world)
-			local newest = campaignNow.made.campaign.state
-			pass(it, 5)
-			assert.equal(#game.works, 0)
+			local newest, taken = campaignNow.made.campaign.state, campaignNow.tick
+			it.beat(5)
+			assert.equal({ #game.works, writing.done }, { 0, true } :: any)
 			assert.equal(rawequal(campaignNow.made.campaign.state, newest), true)
+			assert.equal(campaignNow.tick, taken)
+			-- If the world is yet to be taken for it, it is the newer one.
+			pass(it, 5)
+			it.look = 0.002
+			due()
+			writing = campaignNow.writing
+			assert.equal(writing.taken, false)
+			campaignNow:take(game.world)
+			newest, taken = campaignNow.made.campaign.state, campaignNow.tick
+			while #game.works > 0 do
+				it.beat(1)
+			end
+			it.look = 0
+			assert.equal(rawequal(campaignNow.made.campaign.state, newest), false)
+			assert.truthy(campaignNow.tick > taken, `{campaignNow.tick} after {taken}`)
 		end
 	),
 
