@@ -2,18 +2,22 @@
 -- Rodustry: original file (GPL-3.0).
 -- What is awake on a client in a sector with a large base, by kind and by how far it is from the view (docs/lanes/horizon.md):
 --
---   lune run tools/bases/awake [--sector serpulo-27] [--frames 120] [--length 1] [--rows 24]
+--   lune run tools/bases/awake [--sector serpulo-27] [--frames 120] [--length 1] [--rows 24] [--factory 14] [--fight 100]
 --
 -- One world, whose buildings and power graphs are updated as a client's are, interpreted, from three views one after another: at the
 -- core and over the most crowded place, both as wide as a small window shows, and there again as wide as a large one does with the view
 -- drawn out. It prints how many of them have an update in a frame and what those take, by distance in tiles from the view's edge, how many
--- stand there, and how many of those are live (src/view/Horizon.luau).
+-- stand there, and how many of those are live (src/view/Horizon.luau). And how many are walked past in a frame, and how many are asked whether they
+-- have an update. With --factory it has so many rows of full belts, routers and turrets on either side of the core as well, as a player's own base, and only the view at the core. With --fight so many
+-- units fight at the most crowded place, the only view then, as pair has it.
 -- It hears nothing of a server. The counts are the same in every run, the times are not.
 local process = require("@lune/process")
 local landing = require("./landing")
 local loader = require("../../bench/loader")
+local scene = require("./scene")
 
-local options: { [string]: string } = { sector = "serpulo-27", frames = "120", length = "1", rows = "24" }
+local options: { [string]: string } =
+	{ sector = "serpulo-27", frames = "120", length = "1", rows = "24", factory = "0", fight = "0" }
 do
 	local i = 1
 	while i <= #process.args do
@@ -46,9 +50,47 @@ host.closing(function()
 	load("src/api").settleClasses()
 	local Groups, Vars, Core = load("src/core/gen/Groups"), load("src/core/Vars"), load("src/core/arc/Core")
 	local Time, Idle = load("src/core/arc/util/Time"), load("src/core/entities/Idle")
+	local Threads = load("src/core/arc/util/Threads")
 	local Turrets, PowerGraphs = load("src/view/Turrets"), load("src/view/PowerGraphs")
 	local builds = Groups.build
+	if number("factory") > 0 then
+		local Blocks = load("src/core/content/Blocks")
+		local team = Vars.state.rules.defaultTeam
+		local at, half, rowsOf = team:core(), 2 * number("factory") + 1, number("factory")
+		local copper = Vars.content:item("copper")
+		local function put(x: number, y: number, block: any, config: any?)
+			local tile = Vars.world:tile(at:tileX() + x, at:tileY() + y)
+			if tile == nil or (math.abs(x) <= 3 and math.abs(y) <= 3) then
+				return
+			end
+			tile:setNet(block, team, 0)
+			if config ~= nil and tile.build ~= nil then
+				tile.build:configureAny(config)
+			end
+		end
+		for row = -rowsOf, rowsOf, 2 do
+			put(-half - 1, row, Blocks.itemSource, copper)
+			put(half + 1, row, Blocks.itemVoid)
+			for x = -half, half do
+				put(x, row, if row % 4 == 0 then Blocks.titaniumConveyor else Blocks.conveyor)
+				if x % 6 == 0 then
+					put(x, row + 1, Blocks.router)
+				elseif x % 2 == 0 then
+					put(x, row + 1, Blocks.titaniumWall)
+				end
+			end
+		end
+		for x = -half + 1, half - 1, 4 do
+			put(x, rowsOf + 4, Blocks.duo)
+			put(x, -rowsOf - 3, Blocks.hail)
+		end
+	end
 	world:step(70 * length, length)
+
+	if number("fight") > 0 then
+		scene(load, number("fight"))
+		world:step(60, length)
+	end
 
 	local camera, net = Core.camera, Vars.net
 	local core = Vars.state.rules.defaultTeam:core()
@@ -159,9 +201,16 @@ host.closing(function()
 			end
 		end
 		graphs = 0
+		local asked, walked = 0, 0
+		-- Turrets' filter calls it once for each that it is asked for
+		Threads.setSlice(function()
+			asked += 1
+		end)
 		for _ = 1, frames do
 			frame()
+			walked += #(builds.idle.only or builds.array.items)
 		end
+		Threads.setSlice(nil)
 		for class, update in wrapped do
 			class.update = update or nil
 		end
@@ -213,6 +262,7 @@ host.closing(function()
 				whole / frames - updates - power
 			)
 		)
+		print(string.format("  a frame walks past %.0f and asks for %.1f", walked / frames, asked / frames))
 
 		local idle = builds.idle
 		if idle.only ~= nil then
@@ -249,7 +299,19 @@ host.closing(function()
 	end
 
 	print(`{options.sector}, {builds:size()} buildings that are updated, {length} ticks a frame`)
-	look("at the core", coreX, coreY, 60, 34)
+	local fights = number("fight") > 0
+	look(
+		if fights then "the fight" else "at the core",
+		if fights then 4160 else coreX,
+		if fights then 432 else coreY,
+		60,
+		34
+	)
+	if fights or number("factory") > 0 then
+		Core.camera, net.client = camera, nil
+		world:close()
+		return
+	end
 	local x, y = crowded(60, 34)
 	look("the most crowded place", x, y, 60, 34)
 	x, y = crowded(160, 90)

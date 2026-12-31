@@ -64,6 +64,9 @@ end
 -- Whether the turrets of a block may wait, by block.
 local waiting: { [any]: boolean } = {}
 local rested = false
+-- Whether those of a block have every update, by block: neither a turret nor of a kind that waits while it is far. Groups.build goes on to
+-- the next one without asking for each of them, which was most of what the belts of a factory took here.
+local always: { [any]: boolean } = {}
 
 local function mayWait(build: any): boolean
 	local block = build.block
@@ -106,14 +109,23 @@ function Turrets.update(waits: boolean?)
 	local rests = waits == true and not rested and delta * 2 <= Turrets.LEAST_RELOAD
 	rested = rests
 	local count, part = LongFrames.parts(delta)
-	local moved = FarBuildings.begin(delta, part)
+	local moved, asks = FarBuildings.begin(delta, part)
 	Horizon.begin(moved)
-	if moved then
+	if asks then
 		Idle.release()
 	end
 	Time.delta = part
-	for _ = 2, count do
-		builds:update(carries)
+	local idle = builds.idle
+	if count > 1 then
+		if idle ~= nil then
+			idle.always = nil
+		end
+		for _ = 2, count do
+			builds:update(carries)
+		end
+	end
+	if idle ~= nil then
+		idle.always = always
 	end
 	builds:update(function(build: any, roused: boolean?, owed: number?): (boolean, number?, any)
 		-- No building is half updated here.
@@ -128,7 +140,11 @@ function Turrets.update(waits: boolean?)
 			waiting[block] = may
 		end
 		if not may then
-			return FarBuildings.turn(build, roused, owed)
+			local has, pause, after = FarBuildings.turn(build, roused, owed)
+			if always[block] == nil then
+				always[block] = FarBuildings.never(block) and not Turret.instanceOf(block)
+			end
+			return has, pause, after
 		end
 		local pause: number? = nil
 		if not build:controlled() then
