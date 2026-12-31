@@ -478,6 +478,9 @@ local function draw(self: Stage, renderer: any)
 		-- Not the one from before a menu, which has missed what happened.
 		self.list.board = Board.new()
 	end
+	-- All of this is drawn. What stands outside of it needn't leave at once.
+	local wide, high = camera.width / 2 + last.margin, camera.height / 2 + last.margin
+	self.list.board.box = { x - wide, y - high, x + wide, y + high }
 	self.list.pictures = self.list.pictures or Pictures.new()
 	local strides = if self.view ~= nil then self.view.strides else nil
 	if strides ~= nil then

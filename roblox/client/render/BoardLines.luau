@@ -29,6 +29,8 @@ local STILL, MAKES, MOVING = 20, 4, 1
 local OVERLAP = 10
 -- By how many halves an image may be less sharp than the sprite.
 local HALVES = 2
+-- For how many frames in a row a less sharp image has to do before the lines get it: as a camera zooms out and in again, all would be made anew each time.
+local BLUNT = 30
 -- How many units belts may be off a line.
 local FINE = 64
 
@@ -102,8 +104,9 @@ type Known = {
 	fresh: { any },
 	-- The lines that have something under them.
 	covers: { Line },
-	-- By how many halves its images are less sharp now.
+	-- By how many halves its images are less sharp now, and for how many frames less sharp ones would have done.
 	halves: number,
+	blunt: number,
 	seen: number,
 }
 
@@ -567,6 +570,8 @@ local function begin(self: BoardLines, group: any): Known
 		fresh = {},
 		covers = {},
 		halves = 0,
+		-- At first there is nothing to make anew.
+		blunt = BLUNT,
 		seen = self.frame,
 	}
 	return own
@@ -622,8 +627,16 @@ function BoardLines.see(
 			halves += 1
 		end
 	end
+	if halves <= own.halves then
+		own.blunt = 0
+	else
+		own.blunt += 1
+		if own.blunt <= BLUNT then
+			halves = own.halves
+		end
+	end
 	if halves ~= own.halves then
-		own.halves = halves
+		own.halves, own.blunt = halves, 0
 		for _, cells in own.cells do
 			for _, cell in cells do
 				if not cell.queued and next(cell.lines) ~= nil then

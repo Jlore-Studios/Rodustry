@@ -11,9 +11,13 @@
 -- what changed since the last frame, in order: a Member joins at the end, or the one at a place (from 1) leaves, whose place the
 -- last one takes. `total` counts them for all time, so a renderer that missed some knows it, and begins again from `members`.
 --
--- What isn't drawn in a frame has left at its end (sweep).
+-- What isn't drawn in a frame has left at its end (sweep). But one that is out of sight (board.box, all of which is drawn) stays for KEEP turns more, and turns
+-- with the others: nobody sees it, and as a camera zooms in and out again hundreds would leave and join, for which a renderer makes their lines anew.
 local Board = {}
 Board.__index = Board
+
+-- For how many turns one stays that is out of sight.
+local KEEP = 120
 
 export type Member = {
 	board: any,
@@ -46,6 +50,8 @@ export type Board = typeof(setmetatable(
 		stepped: number,
 		drawn: number,
 		z: number,
+		-- What is seen in this turn, and a little more: left, bottom, right, top. Without it, nobody stays who isn't drawn. Whoever draws sets it.
+		box: { number }?,
 		step: { name: string, groups: { Group } },
 		-- By their pictures, then by their kind.
 		known: { [any]: { [number]: Group } },
@@ -123,14 +129,29 @@ function Board.join(
 	return true
 end
 
--- Ends a turn: who hasn't been drawn in it leaves.
+-- Ends a turn: who hasn't been drawn in it leaves, unless they are only out of sight.
 function Board.sweep(self: Board)
-	local turn, groups = self.turn, self.step.groups
+	local turn, groups, box = self.turn, self.step.groups, self.box
+	local left, bottom, right, top = -math.huge, -math.huge, math.huge, math.huge
+	if box ~= nil then
+		left, bottom, right, top = box[1], box[2], box[3], box[4]
+	end
 	for _, group in groups do
 		local members = group.members
 		for place = #members, 1, -1 do
-			if members[place].turn ~= turn then
-				leave(members[place])
+			local member = members[place]
+			if member.turn ~= turn then
+				-- However it is turned, it is within this.
+				local reach = (math.abs(member.width) + math.abs(member.height)) / 2
+				if
+					turn - member.turn > KEEP
+					or member.x + reach > left
+						and member.x - reach < right
+						and member.y + reach > bottom
+						and member.y - reach < top
+				then
+					leave(member)
+				end
 			end
 		end
 	end
