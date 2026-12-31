@@ -55,8 +55,8 @@ local STANDS = 1 / 30
 local SETTLES = 1
 -- How long the small map stands, in seconds, while the camera does and while it moves.
 local MAP_STANDS, MAP_MOVES = 1 / 7, 1 / 15
--- How far the camera may be from where it was for the small map to stand, in world units: about a pixel of it. A fight shakes it in each
--- frame. It stands once the camera was within that for as long as MAP_SETTLES.
+-- How far the camera may be from where it was for the small map to stand, in world units: about a pixel of it. In a fight the player's
+-- unit is pushed about, and the camera with it. It stands once the camera was within that for as long as MAP_SETTLES.
 local MAP_SHAKES = 4
 -- How long the map of the planets rests between two frames, in seconds, while the player leaves it as it is: a planet turns by less than a
 -- pixel in that time. And while another dialog lies over it.

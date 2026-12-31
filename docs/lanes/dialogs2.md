@@ -172,9 +172,14 @@ place, size, color and `ZIndex`. And all of them grow and get thinner together, 
 - On the small map a mark is on whole pixels, and those of each width have a frame of their own: as they grow, one frame goes off and the next one comes on. An
   edge may be a pixel off. Its color goes from orange to scarlet in four steps.
 - The map over the whole screen has each to the pixel as before, and in its own color.
-- A fight shakes the camera in each frame, for which the small map was drawn 15 times a second as if the player moved. It takes four units of the world, about a pixel, for that.
+- The player's unit is pushed about in a fight, and the camera with it. For that the small map was drawn as often as when the player moves, 15 times a second. It
+  takes four units of the world, about a pixel of it, for that now.
 
-SCENE
+Counts a frame, before and after, over 120 frames (told: how many properties of the interface's objects are set):
+
+| | told | color, place, size, order of plain frames | objects that show | laid out | calls | calls, most |
+|---|---|---|---|---|---|---|
+| 300 units fight over a base | 209, 107 | 107, 11 | 507, 157 | 140, 98.3 | 45,972, 44,408 | 88,589, 82,180 |
 
 What is left are the fading tip, the blinking bar of the unit's health, the warnings' colors, and the small map's units, all of which change.
 

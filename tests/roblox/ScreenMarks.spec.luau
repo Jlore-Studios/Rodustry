@@ -317,7 +317,7 @@ return keep({ Core, Groups, MinimapRenderer, Panes, Time, Vars }, {
 		assert.truthy(made >= 4 * 4 and made <= 36 * 4, `{made} sides`)
 	end),
 
-	["a fight that shakes the camera has the small map drawn no more often than one that stands"] = ingame(
+	["a camera that is pushed about by a pixel of the small map has it drawn no more often than one that stands"] = ingame(
 		function(shown: clients.Shown)
 			local drawn = 0
 			local draw = MinimapRenderer.drawEntities
