@@ -180,4 +180,19 @@ stood still since it was last live: a belt with items on it still, in line with 
    | the longest one in the 30 frames after it: mean, longest | 10.7, 17.1 | 8.6, 18.1 |
    | the client at its core: mean, 95 in 100 | 11.2, 16.6; 11.2, 18.6; 11.4, 18.1 | 11.2, 17.1; 10.7, 14.9; 11.4, 18.5 (0.999, 0.958, 1.009) |
    | in flight over the base | 19.2, 42.6; 19.6, 41.3; 20.0, 41.8 | 19.6, 41.0; 19.3, 39.0; 20.5, 42.2 (1.040, 1.000, 0.996) |
+7. `lane/fast-idle-01-turrets`: what a client's pass over its buildings needn't do. In a quiet base its turrets have about one update a frame altogether: those without a target rest, those out of reach of the view
+   have one every 8 ticks or none, those with a target one in the frame that draws. What the profile has under Turrets and EntityGroup there is mostly the asking, once a frame for each building that is awake, belts included.
+   - **Not asked**: a block whose buildings never wait (belts, routers, cores) is known by its block (`Idle.always`), and `Groups.build` goes on to its update. Every 8th in a row is asked all the same, so that a long
+     frame has places where it may wait. What has an update is the same. The host says so (`Turns.spares`).
+   - **Tried, and not done**: that crafters, drills, generators, unloaders and the like in view have their update in the frame that draws, as turrets with a target have it. It took a tenth of the updates in the
+     most crowded place, and with it and the above a fight of 300 over 1,469 buildings in Studio had 30.1 to 30.8 frames a second either way (1.85 to 1.7 ms of the buildings' pass): within the noise, for something that
+     is seen. The same for liquids' routers, bridges, tanks and pumps: a router was 0.04 of its tank off as the view came to it at 11 units a tick (0.006 before), with jumps of as much where the view's edge crosses a
+     line of pipes. Overdrive projectors: a boost would end before the next. A margin of 16 to 40 units in place of 80: next to nothing.
 
+   A frame of `tools/bases/awake`, at 1 tick a frame, before and now:
+
+   | | awake or not | asked for | updates |
+   |---|---|---|---|
+   | the base at its core | 491 | 64.9, 29.5 | 64.7, 64.7 |
+   | its most crowded place | 1,342 | 132.0, 89.2 | 131.9, 131.9 |
+   | drawn out over that | 2,885 | 267.4, 215.8 | 267.3, 267.3 |

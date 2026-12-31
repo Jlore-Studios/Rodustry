@@ -263,6 +263,11 @@ function FarBuildings.beyond(turret: any): boolean
 	return far(turret, math.max(turret:range(), turret.block.clipSize / 2))
 end
 
+-- Whether no building of a block ever waits, once one was asked for.
+function FarBuildings.never(block: any): boolean
+	return spans[block] == 0
+end
+
 -- What the one that has its update now held before it.
 local level = 0
 -- One that gave less than a hundredth of what it can hold waits for QUIET. If more comes meanwhile it gives more, and the next

@@ -140,6 +140,9 @@ end
 type After = (item: any, pause: number) -> number
 type Filter = (item: any, roused: boolean?, owed: number?) -> (boolean, number?, After?)
 
+-- After so many buildings whose blocks are Idle's `always` the filter is asked all the same: a frame may wait there for the next one of the screen.
+local RUN = 8
+
 -- update() of a group in which some rest: the same loop, but for those.
 local function updateAwake(self: EntityGroup, idle: Idle.Idle, filter: Filter?)
 	local state = vars().state
@@ -151,6 +154,7 @@ local function updateAwake(self: EntityGroup, idle: Idle.Idle, filter: Filter?)
 	local check, draws, pours = Idle.check, idle.draws, idle.pours
 	-- only a filter has anyone wait
 	local holds, froms = if filter ~= nil then idle.holds else nil, idle.froms
+	local always, run = if filter ~= nil then idle.always else nil, 0
 	-- a client goes over those that are live, and turn is where it is among them
 	local only, live, turn = idle.only, idle.live, 0
 	-- by the time that passes, not by updates: the slower the ticks come, the sooner a base has to come to rest
@@ -250,7 +254,11 @@ local function updateAwake(self: EntityGroup, idle: Idle.Idle, filter: Filter?)
 			roused = true
 		end
 		idle.at = place
-		if filter ~= nil then
+		if always ~= nil and always[item.block] and run < RUN and froms[place] < 0 then
+			run += 1
+			passes = 1
+		elseif filter ~= nil then
+			run = 0
 			local from = froms[place]
 			local has
 			has, pause, after = filter(item, roused, if from < 0 then 0 else clock - delta - from)
