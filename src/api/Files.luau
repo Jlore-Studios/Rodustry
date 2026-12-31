@@ -16,6 +16,7 @@ local SaveOptions = require("../core/io/SaveOptions")
 local Threads = require("../core/arc/util/Threads")
 local Throwable = require("../core/java/Throwable")
 local Vars: any = require("../core/Vars")
+local Zlib = require("../core/java/Zlib")
 
 local Files = {}
 
@@ -230,6 +231,17 @@ function Files.save(): buffer
 	options.embedAssets = true
 	SaveIO.write(FastDeflaterOutputStream.new(bytes), options)
 	return bytes:toByteArray()
+end
+
+-- save() in two halves: this writes the world, and what it returns makes that small, which needs nothing of the game.
+-- given: with what was written ahead, if anything was (SaveAhead).
+function Files.capture(given: any?): () -> buffer
+	local options = if given == nil then SaveOptions.new() else given
+	options.embedAssets = true
+	local raw = SaveIO.capture(options)
+	return function(): buffer
+		return Zlib.deflate(raw)
+	end
 end
 
 function Files.info(data: any): Info

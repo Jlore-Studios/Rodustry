@@ -512,12 +512,13 @@ function SaveSlot.save(self: SaveSlot)
 end
 
 -- Not upstream's: takes the world as it is now, so that the slot is what save() makes it, and returns it for the file, which stays as it was. Whoever
--- calls it hands what it returns to store(), deflated, or settle() does.
-function SaveSlot.capture(self: SaveSlot): buffer
+-- calls it hands what it returns to store(), deflated, or settle() does. options: with what was written ahead, if anything was (SaveAhead).
+function SaveSlot.capture(self: SaveSlot, options: any?): buffer
 	local prev = self.outer.totalPlaytime
 
-	local raw = SaveIO.capture()
-	self.meta = SaveIO.getMeta(DataInputStream.new(ByteArrayInputStream.new(raw)))
+	local raw = SaveIO.capture(options)
+	-- written just now, so its rules can be read
+	self.meta = SaveIO.getMeta(DataInputStream.new(ByteArrayInputStream.new(raw)), true)
 	if Vars.state:isGame() then
 		self.outer.current = self
 	end

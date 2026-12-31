@@ -11,8 +11,10 @@ local FileSystem = require("../../src/core/java/FileSystem") :: any
 local host = require("./host")
 local hosted = require("./hosted")
 local keep = require("../keep")
+local keptcampaigns = require("./keptcampaigns")
 local messaging = require("./messaging")
 local Rodustry = require("../../src/api") :: any
+local SaveIO = require("../../src/core/io/SaveIO") :: any
 local Vars = require("../../src/core/Vars") :: any
 
 type Hosted = hosted.Hosted
@@ -125,6 +127,14 @@ return keep({ Core, Vars, FileSystem.current }, {
 			-- A save, and a round that goes on with it.
 			local save = self.ask("save")
 			assert.equal(type(save), "buffer")
+			-- And one that takes some ticks.
+			local written: any = nil
+			assert.truthy(coroutine.resume(coroutine.create(function()
+				written = { self.ask("writeSave"), self.ask("writeCampaign") }
+			end)))
+			assert.equal(written, nil)
+			it.beat(5)
+			assert.equal({ #written, type(written[1]) }, { 1, "buffer" } :: any)
 			assert.equal({ self.ask("nextRound", { save = save }, "Again") }, { true } :: any)
 			it.beat(1)
 			ana.link:send({ type = "connectConfirm" })
@@ -378,6 +388,13 @@ return keep({ Core, Vars, FileSystem.current }, {
 		assert.equal({ status.planets, status.sector.preset }, { { "serpulo" }, "groundZero" } :: any)
 		local state = self.ask("saveCampaign")
 		assert.equal(type(state), "buffer")
+		local written: any = nil
+		assert.truthy(coroutine.resume(coroutine.create(function()
+			written = self.ask("writeCampaign")
+		end)))
+		assert.equal(written, nil)
+		it.beat(5)
+		assert.equal(type(written), "buffer")
 		assert.equal(
 			{ self.ask("nextRound", { campaign = { state = state }, planets = { "serpulo" }, seed = 7 }) },
 			{ true } :: any
@@ -388,4 +405,83 @@ return keep({ Core, Vars, FileSystem.current }, {
 		-- In the store of the name that the place gave.
 		assert.truthy(it.data.campaign_ana ~= nil)
 	end),
+
+	["a save beside the game is an answer that comes many ticks later, and none if a launch comes between"] = campaigns.setup(
+		function(it)
+			local self = begin(it)
+			local ana = it.place.machine("who").player.UserId + 1
+			function self.answers.isOwner(userId: number): boolean
+				return userId == ana
+			end
+			self.ask("start", { campaign = { planets = { "serpulo" }, seed = 3 }, questions = { "isOwner" } })
+			local machine = self.enter("ana")
+			it.beat(2)
+			-- So that it takes long enough for things to come between.
+			it.look = keptcampaigns.LOOK
+			local function asks(): { any }
+				local answers: { any } = { false, false }
+				for i, what in { "writeCampaign", "writeSave" } do
+					assert.truthy(coroutine.resume(coroutine.create(function()
+						answers[i] = table.pack(self.try(what))
+					end)))
+				end
+				return answers
+			end
+			local function wait(answers: { any }): number
+				for tick = 0, 5000 do
+					if answers[1] and answers[2] then
+						return tick
+					end
+					it.beat(1)
+				end
+				error("no answer")
+			end
+			local answers = asks()
+			local ticks = wait(answers)
+			assert.truthy(ticks >= 12, `{ticks} ticks`)
+			for _, answer in answers do
+				assert.equal({ answer[1], type(answer[2]) }, { true, "buffer" } :: any)
+			end
+
+			-- The owner goes to the next sector.
+			campaigns.capture()
+			answers = asks()
+			it.beat(5)
+			assert.equal(answers, { false, false })
+			local landed = false
+			assert.truthy(coroutine.resume(coroutine.create(function()
+				machine.link:send(campaigns.LAUNCH)
+				landed = true
+			end)))
+			wait(answers)
+			-- They have their answer before the next sector is there, which needs no more looks at the clock than that.
+			it.look = 0
+			for _ = 1, 5000 do
+				if landed then
+					break
+				end
+				it.beat(1)
+			end
+			assert.truthy(landed, "the launch takes for ever")
+			assert.equal(self.ask("campaignStatus").sector.preset, "frozenForest")
+			for _, answer in answers do
+				assert.equal({ answer[1], answer[2] }, { true })
+			end
+
+			-- What can't be written is said, too.
+			local capture = SaveIO.capture
+			SaveIO.capture = function(): any
+				error("no room", 0)
+			end
+			answers = asks()
+			wait(answers)
+			SaveIO.capture = capture
+			for _, answer in answers do
+				assert.equal(answer[1], false)
+				assert.truthy(string.find(answer[2], "the world can't be written: ", 1, true), answer[2])
+				assert.truthy(string.find(answer[2], "no room", 1, true), answer[2])
+			end
+			self.ask("stop")
+		end
+	),
 })

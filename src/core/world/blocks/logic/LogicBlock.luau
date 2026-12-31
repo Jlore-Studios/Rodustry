@@ -1,7 +1,7 @@
 --!strict
 --!native
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/logic/LogicBlock.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: the overloads that take a type of their own have its name, links are looked at when one may have changed.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: the overloads that take a type of their own have its name, links are looked at when one may have changed, and the deflated program is kept for the next save.
 
 -- A logic processor: its building holds program text and named links to
 -- nearby buildings and runs instructionsPerTick of them a tick within
@@ -412,6 +412,8 @@ function LogicBuild.construct(self: any, block: any)
 
 	-- Block of code to run after load.
 	self.loadBlock = nil
+	-- What packed() made last, or false.
+	self.packed = false
 
 	self.executor.privileged = block.privileged
 	self.executor.build = self
@@ -986,11 +988,27 @@ function LogicBuild.version(_self: any): number
 	return 5
 end
 
+-- Not upstream's: compress(code, links) as it was made last, if neither has changed since. It takes a millisecond or two for a map's program, and
+-- each save and each player who joins has it written.
+local function packed(self: any): buffer
+	local names = {}
+	for _, link in self.links do
+		table.insert(names, `{link.name} {link.x} {link.y}`)
+	end
+	local links = table.concat(names, ",")
+	local kept = self.packed
+	if not kept or kept.code ~= self.code or kept.links ~= links then
+		kept = { code = self.code, links = links, bytes = LogicBlock.compress(self.code, self.links) }
+		self.packed = kept
+	end
+	return kept.bytes
+end
+
 function LogicBuild.write(self: any, write: any)
 	Building.write(self, write)
 
 	local block, executor = self.block, self.executor
-	local compressed = LogicBlock.compress(self.code, self.links)
+	local compressed = packed(self)
 	write:i(buffer.len(compressed))
 	write:b(compressed)
 
