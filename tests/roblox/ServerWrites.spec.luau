@@ -310,7 +310,7 @@ return keep({ Core, Vars, FileSystem }, {
 
 	["who waits as the place closes still gets it, and the store has the last word"] = function()
 		for _, begins in { true, false } do
-			local one: any, taken: { Count }, data: any = nil, {}, nil
+			local one: any, taken: { Count }, data: any, last: any = nil, {}, nil, nil
 			setup(function(it: any)
 				begun(it)
 				taken = watched(it, function()
@@ -321,16 +321,15 @@ return keep({ Core, Vars, FileSystem }, {
 					end
 					assert.equal(one.done, false)
 					mark(it)
+					last = counted(it)
 					keptcampaigns.closes(it)
 					goOn(it, { one })
 				end)
 				data = table.clone(it.data)
 			end)()
-			local found = given(whole(one))
-			assert.equal(#taken, 2)
-			-- The one of the close is taken in one go, so it is there first.
-			same(found, taken[2], "who waited")
-			same(given(newest(data)), taken[1], "the store")
+			assert.equal(#taken, 1)
+			same(given(whole(one)), taken[1], "who waited")
+			same(given(newest(data)), last, "the store")
 		end
 	end,
 
