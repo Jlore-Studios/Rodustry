@@ -126,6 +126,12 @@ So a quarter to a third is unseen, but **no way to leave it out gains 3 in 100 o
 
 The first count said 14 of 58 units were hidden. It had missed their bodies, which are kept pictures (`Groups`) and carry their owner elsewhere than single sprites do.
 
+## Fixed images come two at a time
+
+A sheet's image is made, then turned into content that can't be edited (`CreateDataModelContentAsync`), and that is work of Roblox's background threads. As a battle behind the menu came for the first time, 15 to 24 sheets began in one frame.
+They took every thread for 130 to 340 ms, and the frame waited for them (`WaitOnRenderNodeQueryFence` 97 of 161 ms in Studio's MicroProfiler, `AsyncTask` in five threads at once). `Fixed` lets two be made at once, for sheets, floors and
+prints together. Six floor chunks of 960 by 960 took 114 ms all at once, and take 226 now; each shows the image it was drawn into until then.
+
 ## Next
 
 Nothing that this lane has found is left to do. Fewer sprites come from the lanes that draw them: effects (sparks, crowds), legs and turrets (retained).

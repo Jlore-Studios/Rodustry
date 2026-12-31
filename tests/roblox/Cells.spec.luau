@@ -58,6 +58,55 @@ return {
 		assert.equal(ready, 1)
 	end,
 
+	["many sheets at once are made two at a time, also if some fail, and one that waits has no image yet"] = function()
+		local Cells, service, world = setup()
+		local waiting: { thread } = {}
+		local function rest()
+			table.insert(waiting, coroutine.running())
+			coroutine.yield()
+		end
+		world.task.wait = rest
+		local making, most, images, begun = 0, 0, 0, 0
+		service.slow = function()
+			making += 1
+			begun += 1
+			local own = begun
+			most, images = math.max(most, making), math.max(images, service.count())
+			-- Two frames.
+			rest()
+			rest()
+			making -= 1
+			if own == 3 then
+				error("not this one")
+			end
+		end
+		local ready = 0
+		for _ = 1, 9 do
+			Cells.make(4, 2, red(), function()
+				ready += 1
+			end)
+		end
+		assert.equal({ making, service.count() }, { 2, 2 })
+		local frames = 0
+		while #waiting > 0 do
+			frames += 1
+			local due = waiting
+			waiting = {}
+			for _, thread in due do
+				assert.truthy(coroutine.resume(thread))
+			end
+		end
+		assert.equal({ most, images, begun, service.count() }, { 2, 2, 9, 0 })
+		assert.equal(ready, 8)
+		assert.truthy(frames <= 16, `{frames} frames`)
+		-- And the next one goes at once.
+		service.slow = nil
+		Cells.make(4, 2, red(), function()
+			ready = 0
+		end)
+		assert.equal(ready, 0)
+	end,
+
 	["a part shows the cell that it is told"] = function()
 		local _, _, world = setup()
 		local backend = world.load("roblox/client/render/PartBackend").new(Assets.new(), roblox.Instance.new("Folder"))

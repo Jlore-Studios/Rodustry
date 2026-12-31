@@ -93,6 +93,7 @@ roblox/client/render/Scene
 roblox/client/render/Background
 roblox/client/render/Backend
 roblox/client/render/BoardParts
+roblox/client/render/Fixed
 roblox/client/render/Cells
 roblox/client/render/Discs
 roblox/client/render/ChunkGrid
