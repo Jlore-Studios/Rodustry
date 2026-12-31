@@ -28,6 +28,7 @@ end
 local FOLDER = process.env.FOLDER or ""
 local given: { [string]: any } = if FOLDER == "" then {} else checkout(FOLDER, process.args)
 given["@lune/net"], given["../../tools/states/counter"] = heard, counter
+given["../../tools/frame/standins"] = standins
 local client = side("none", FOLDER, given, function(file: string, module: any)
 	profiler:watch(file, module)
 end, standins.tell, true)
