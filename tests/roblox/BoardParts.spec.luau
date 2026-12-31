@@ -18,12 +18,20 @@ local roblox: any = require("@lune/roblox")
 local SpriteFrame = require("../../roblox/client/render/SpriteFrame")
 local TextureRegion = require("../../src/core/arc/graphics/g2d/TextureRegion")
 
-type Rig = { list: any, sprites: any, folder: any, calls: number, moved: number }
+type Rig = { list: any, sprites: any, folder: any, boards: any, stays: number, calls: number, moved: number }
 
 local function setup(board: boolean): Rig
 	local list = drawn.setup()
 	local world = host.new()
-	local rig: Rig = { list = list, sprites = nil, folder = roblox.Instance.new("Folder"), calls = 0, moved = 0 }
+	local rig: Rig = {
+		list = list,
+		sprites = nil,
+		folder = roblox.Instance.new("Folder"),
+		boards = nil,
+		stays = 0,
+		calls = 0,
+		moved = 0,
+	}
 	world.workspace.BulkMoveTo = function(_self: any, parts: { any }, frames: { any })
 		assert.equal(#parts, #frames)
 		rig.calls += 1
@@ -51,7 +59,8 @@ local function setup(board: boolean): Rig
 	if board then
 		local BoardParts = world.load("roblox/client/render/BoardParts")
 		options.boards = function(resolve: any): any
-			return BoardParts.new(backend, resolve)
+			rig.boards, rig.stays = BoardParts.new(backend, resolve), BoardParts.STAYS
+			return rig.boards
 		end
 		list.board = Board.new()
 	end
@@ -310,6 +319,220 @@ local tests: { [string]: () -> () } = {
 		table.clear(owners)
 		frame(21)
 		assert.equal({ down, away }, { 160, 0 })
+	end,
+
+	["a late client's belts turn in every second frame, between two of their pictures, and the parts of the others go"] = function()
+		local rig = setup(true)
+		local belts = beltsOf()
+		local owners: { any } = {}
+		for i = 1, 60 do
+			owners[i] = {}
+		end
+		local clock = 0
+		local shown: { [string]: number } = {}
+		-- So many frames in which all belts turn: how many parts move, not counting those that go for good.
+		local function run(frames: number): number
+			local moved = 0
+			for _ = 1, frames do
+				clock += 1
+				rig.calls, rig.moved = 0, 0
+				frameOf(rig, function()
+					Draw.z(29.8)
+					for i, owner in owners do
+						Draw.stand(owner, belts[1], 1, clock % 4, i % 20 * 8 - 80, i // 20 * 8 - 80, 8, 8, 0)
+					end
+				end)
+				show(rig)
+				moved += rig.moved
+				local lines = seen(rig)
+				assert.equal(#lines, #owners, "each belt is seen once")
+				table.clear(shown)
+				for _, line in lines do
+					local what = string.match(line, "^(.-) at ") :: string
+					shown[what] = (shown[what] or 0) + 1
+				end
+			end
+			return moved
+		end
+		local function lying(): number
+			local count = 0
+			for _, part in rig.folder:FindFirstChild("Sprites"):GetChildren() do
+				count += if part.CFrame.Y > -1000 and not up(part) then 1 else 0
+			end
+			return count
+		end
+		run(8)
+		assert.equal(lying(), 180)
+		assert.equal(run(12), 12 * 120)
+
+		rig.boards.late = true
+		run(8)
+		assert.equal(lying(), 60, "one other picture lies there, not three")
+		assert.truthy(run(12) <= 6 * 120, "half as many move")
+		-- Clocks that go on by an odd number show both.
+		local kinds: { [string]: boolean } = {}
+		for turn = 1, 6 do
+			clock += turn % 2
+			run(1)
+			for what in shown do
+				kinds[what] = true
+			end
+		end
+		local count = 0
+		for _ in kinds do
+			count += 1
+		end
+		assert.equal(count, 2)
+
+		-- One goes and another comes in its place. That has a new part in the picture that shows, the other picture takes what the first had there, and
+		-- so one part is over.
+		owners[5] = {}
+		run(4)
+		assert.equal(lying(), 61)
+
+		rig.boards.late = false
+		run(rig.stays - 1)
+		assert.equal(lying(), 61, "it holds a while")
+		run(1)
+		local first = lying()
+		assert.truthy(first < 180, `they come back a few in a frame, not all at once: {first}`)
+		run(12)
+		assert.equal(lying(), 180)
+		assert.equal(run(12), 12 * 120)
+	end,
+
+	["a client at the border of being late keeps its belts as they are, and none steps back"] = function()
+		local rig = setup(true)
+		local belts = beltsOf()
+		local owners: { any } = {}
+		for i = 1, 40 do
+			owners[i] = {}
+		end
+		local clock = -1
+		local pictures: { [string]: number } = {}
+		-- A frame in which all belts turn: the picture that they show, which is one for all.
+		local function frame(): string
+			clock += 1
+			frameOf(rig, function()
+				Draw.z(29.8)
+				for i, owner in owners do
+					Draw.stand(owner, belts[1], 1, clock % 4, i % 20 * 8 - 80, i // 20 * 8 - 80, 8, 8, 0)
+				end
+			end)
+			show(rig)
+			local lines, what = seen(rig), nil
+			assert.equal(#lines, #owners, "each belt is seen once")
+			for _, line in lines do
+				local its = string.match(line, "^(.-) at ")
+				assert.truthy(what == nil or its == what, "all show the same")
+				what = its
+			end
+			return what :: string
+		end
+		for n = 0, 7 do
+			pictures[frame()] = n % 4
+		end
+		local last = 3
+		local function step()
+			local now = pictures[frame()]
+			assert.truthy((now - last) % 4 < 3, `from picture {last} to {now} at {clock}`)
+			last = now
+		end
+		-- How many parts are in the world, and how many were ever made for the belts.
+		local function parts(): { number }
+			local there = 0
+			for _, part in rig.folder:FindFirstChild("Sprites"):GetChildren() do
+				there += if part.CFrame.Y > -1000 then 1 else 0
+			end
+			return { there, rig.boards.made }
+		end
+		-- Late in every other frame, and from each of the four pictures.
+		for from = 1, 4 do
+			for n = 1, 40 do
+				rig.boards.late = n % 2 == 1
+				step()
+			end
+			local before = parts()
+			assert.equal(before[1], 80)
+			for n = 1, 60 do
+				rig.boards.late = n % 7 == 0
+				step()
+				assert.equal(parts(), before, "none is made, and none goes or comes")
+			end
+			rig.boards.late = false
+			for _ = 1, rig.stays + 20 + from do
+				step()
+			end
+		end
+	end,
+
+	["what stands is seen in its place while a client is late now and then"] = function()
+		local function places(rig: Rig): { string }
+			local out = {}
+			for _, line in seen(rig) do
+				local where = string.gsub(line, "^.- at (%S+ %S+) to .- size", "%1")
+				table.insert(out, where)
+			end
+			table.sort(out)
+			return out
+		end
+		for seed = 1, 3 do
+			local rand = Rand.new(seed)
+			local boarded, plain = setup(true), setup(false)
+			local belts = beltsOf()
+			local owners: { Owner }, others: { Owner } = {}, {}
+			local since = 0
+			for turn = 1, 160 do
+				if rand:randomInt(12) == 0 and turn < 120 then
+					boarded.boards.late = not boarded.boards.late
+					-- As if it had been so for long.
+					boarded.boards.was = -math.huge
+				elseif turn == 120 then
+					boarded.boards.late, boarded.boards.was = false, -math.huge
+					since = turn
+				end
+				for _ = 1, if turn < 120 then rand:randomInt(4) else 0 do
+					local what, at = rand:randomInt(4), rand:randomInt(math.max(#owners - 1, 0)) + 1
+					if what <= 2 or #owners == 0 then
+						local owner = {
+							x = turn % 20 - 10,
+							y = rand:randomInt(20) - 10,
+							rotation = rand:randomInt(3),
+							belt = 1 + rand:randomInt(1),
+							kind = rand:randomInt(2),
+							flipped = rand:randomInt(3) == 0,
+							standing = nil,
+						}
+						table.insert(owners, owner)
+						table.insert(others, table.clone(owner))
+					elseif what == 3 then
+						table.remove(owners, at)
+						table.remove(others, at)
+					else
+						owners[at].kind = rand:randomInt(2)
+						others[at].kind = owners[at].kind
+					end
+				end
+				frameOf(boarded, function()
+					scene(owners, belts, turn, 1)
+				end)
+				frameOf(plain, function()
+					scene(others, belts, turn, 1)
+				end)
+				if turn < 120 and rand:randomInt(9) == 0 then
+					-- nobody shows this one
+					continue
+				end
+				show(boarded)
+				show(plain)
+				assert.equal(places(boarded), places(plain), `seed {seed}, turn {turn}`)
+				if since > 0 and turn > since + 30 then
+					assert.equal((seen(boarded)), (seen(plain)), `as before, seed {seed}, turn {turn}`)
+				end
+			end
+			boarded.sprites:destroy()
+			assert.equal(#boarded.folder:FindFirstChild("Sprites"):GetChildren(), 0, "nothing stays")
+		end
 	end,
 
 	["those that come have a part for the picture that is shown, and for the others later"] = function()

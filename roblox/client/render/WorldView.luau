@@ -54,6 +54,7 @@ local Vars = require(core:WaitForChild("Vars")) :: any
 local BlockGroup = require(core:WaitForChild("world"):WaitForChild("meta"):WaitForChild("BlockGroup")) :: any
 local Bolts = require(rodustry:WaitForChild("view"):WaitForChild("Bolts")) :: any
 local CrowdUnits = require(rodustry:WaitForChild("view"):WaitForChild("CrowdUnits")) :: any
+local Load = require(rodustry:WaitForChild("view"):WaitForChild("Load")) :: any
 local Bursts = require(rodustry:WaitForChild("view"):WaitForChild("Bursts")) :: any
 local Bodies = require(rodustry:WaitForChild("view"):WaitForChild("Bodies")) :: any
 local Rows = require(rodustry:WaitForChild("view"):WaitForChild("Rows")) :: any
@@ -82,6 +83,9 @@ WorldView.bursts = nil :: number?
 -- Whether a sprite takes a part that has its size already, before one that must be told a new one (SpriteFrame's ofSize): read in every
 -- frame. False as to compare.
 WorldView.SIZES = true
+-- Whether a sprite of a sheet takes a part that shows its cell already, and a sheet's pool has some more for that (SpriteFrame's ofCell): read in
+-- every frame. False as to compare. A late client's pools have no more: there a hidden part costs more than it saves.
+WorldView.CELLS = true
 
 -- Whether the sheets of the types that come are painted before they are seen (src/view/Coming), with WorldView.jumps: read in every frame.
 WorldView.EARLY = true
@@ -92,6 +96,15 @@ WorldView.PLATES = false
 
 -- Whether belts that lie in a line are one part (BoardLines). A host sets it before there is a view.
 WorldView.LINES = false
+-- From which load on (src/view/Load) belts show every other of their pictures and turn less often (BoardParts.late): read in every frame.
+-- math.huge: never, as to compare.
+WorldView.BELTS = 0.5
+
+-- For how many frames that draw the world a hidden image waits in its cell of Roblox's (PartBackend.lies): read in every frame. In Studio one costs some 0.4 us
+-- in each frame there, and some 14 to go away and to come back. A late client draws the world a few times a second.
+WorldView.LIES = 40
+-- One in so many of that on a late client, which draws the world so much more seldom.
+local LATE = 4
 
 -- A tile's sprites start half a tile before it, so cells that do too are fewer to a sprite (Levels.new).
 local HALF_TILE = 4
@@ -153,6 +166,8 @@ export type WorldView = typeof(setmetatable(
 		plates: Plates.Plates?,
 		newPlates: () -> Plates.Plates,
 		sprites: SpriteFrame.SpriteFrame,
+		-- What shows the belts, which SpriteFrame makes.
+		boards: BoardParts.BoardParts?,
 		hidden: boolean,
 		-- The tiles of the world whose images were asked for ahead, or are being (Foresight).
 		foreseen: { tiles: any },
@@ -359,7 +374,8 @@ function WorldView.new(
 			local lines = if WorldView.LINES
 				then BoardLines.new({ read = Cells.reader(sources) :: any, make = Cells.make })
 				else nil
-			return BoardParts.new(self.backend, resolve, lines)
+			self.boards = BoardParts.new(self.backend, resolve, lines)
+			return self.boards
 		end,
 		background = self.background :: any,
 		fades = self.fades,
@@ -534,6 +550,9 @@ function WorldView.show(self: WorldView, list: any, width: number, margin: numbe
 	-- What was in use at once is kept for the next time, as a zoom back needs it.
 	local backend = self.backend
 	backend.stock = math.max(backend.stock, math.min(backend:used(), STOCK))
+	-- What a late client's parts cost is that they lie there, and one that keeps up tells more of them something new.
+	local late = Load.level >= WorldView.BELTS
+	backend.lies = if late then WorldView.LIES // LATE else WorldView.LIES
 	self.images:next()
 	self.lights.every = if self.slow then 1 else LIGHTS_EVERY
 	local seen = seenBy(list)
@@ -543,7 +562,10 @@ function WorldView.show(self: WorldView, list: any, width: number, margin: numbe
 	local left, bottom = seen.x - seen.width / 2, seen.y - seen.height / 2
 	local right, top = left + seen.width, bottom + seen.height
 	self.sprites.comes, self.sprites.bursts = self.making or WorldView.comes, WorldView.bursts
-	self.sprites.sized = WorldView.SIZES
+	self.sprites.sized, self.sprites.celled, self.sprites.adds = WorldView.SIZES, WorldView.CELLS, not late
+	if self.boards ~= nil then
+		self.boards.late = late
+	end
 	self.sprites.parted = Core.camera.detail ~= nil
 	backend:watch(left, bottom, right, top)
 	self.rows:next(width / seen.width, left, bottom, right, top)

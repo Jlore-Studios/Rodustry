@@ -307,7 +307,32 @@ Properties set in a frame of Studio's fight on a late client, without the parts 
 **Tried, and left out:** to have each part stay with the unit or bullet that had it (match by owner, then by nearest). In a crowd of 300 it set more properties, not fewer: 427 a frame
 for 391 on a client that keeps up, and 157 for 159 on a late one, though half as many parts went far. The next sprite in the list is mostly of the same look anyway, and
 an effect is another picture in each frame, whoever has it. A way within a cell of 128 studs costs next to nothing, and the crossings of cells stayed at 7.6. To match a sheet's
-sprites by the cell that they show saved 4 to 6 in a hundred of the world's, for one more look at each sprite: not worth it.
+sprites by the cell that they show saved 4 to 6 in a hundred of the world's, for one more look at each sprite: not worth it, as long as there are no more parts than show (below).
+
+## A fight over a factory
+
+What a frame costs Roblox goes by the parts that move and by those that lie in the cells of 128 studs that a moved part wakes, the hidden ones too: in Studio some 0.4 us each in every
+frame. Over a factory of 5,977 buildings those cells held four times the hidden parts that they do in the open. Half were the belts' other pictures, a third walls and
+routers that the view had left behind.
+
+- **A late client's belts have two pictures and not four, and a group of them turns in every second drawn picture** (`BoardParts.late`, from a load of `WorldView.BELTS` on). A client that
+  is late now and then keeps the two: it goes back to four after 300 drawn pictures without a late one, a few parts a frame, and shows a picture only once all of its parts are there.
+- **A hidden image waits in its cell for 40 pictures and not 300** before it goes far away (`WorldView.LIES`), where it costs nothing.
+
+Hidden parts in the cells, 300 units over the factory, counted headless: 3,193 to 943 on a late client, whose hidden images wait for 10 pictures only, and 3,388 to 1,033 on one that keeps
+up (1,987 with the parts of the next section). What is shown is the same. In Studio the first half of this was worth some 0.35 ms a frame, no more than its captures differ by themselves. To compare in a running place: `WorldView.BELTS = math.huge` and `WorldView.LIES = 300`.
+
+## A next step is another part
+
+A decal that is told another part of its image (`UVOffset`, `UVScale`) costs Roblox 6 to 23 us in Studio, the more the more parts show that image, and a part that moves some 4. Effects and
+units go through the cells of their sheets, so a client that keeps up told some 180 decals a frame.
+
+- **A sheet's sprite takes a part that shows its cell already** (`SpriteFrame`'s ofCell, `WorldView.CELLS`), and its pool may have up to twice as many parts as show, and 64 more, so that one is there.
+- **So does a crowd's unit** (`Herd.SWAPS`): the sprites change places, the level stays with the unit.
+- **A late client makes no such parts** and lets go of hidden ones after 10 drawn pictures: it draws the world in one frame of eight, so there a part that lies in a cell costs more than it saves.
+
+Decals told something dear in a frame of 300 units over the factory on a client that keeps up: 182 to 100 in the first seconds, while the pools fill, and 70 later. In the open, told another
+`UVOffset`: 187 to 90, and 75 later.
 
 ## Next
 

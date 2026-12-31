@@ -10,7 +10,7 @@
 --
 -- Moving a part costs by whether it gets into another cell of Roblox's, not by how far it goes, and one in the camera's view costs in each
 -- frame, also if it shows nothing. So an image that is hidden waits in its cell, turned over so that its picture looks down, at the nearest place that the
--- camera doesn't see. If nobody has shown it for LIES frames, it goes away, no more than LEAVE in a frame. What has one color or a gui
+-- camera doesn't see. If nobody has shown it for `lies` frames, it goes away, no more than LEAVE in a frame. What has one color or a gui
 -- is seen from both sides, and goes away at once.
 --
 --   backend:watch(left, bottom, right, top)   what the camera sees from now on, in the world's units. Without it they turn over where they are
@@ -52,7 +52,7 @@ local STUDS, LEVEL_HEIGHT = Space.STUDS_PER_UNIT, Space.LEVEL_HEIGHT
 -- How many studs a cell of Roblox's is wide, as Studio's measurements have it, and how far from what the camera sees an image waits: no belt's
 -- line reaches back into it, and the camera can move by as much before they are put elsewhere.
 local CELL, BESIDE = 128, 8
--- For how many frames an image waits in its cell, and how many go away from there in a frame.
+-- For how many frames an image waits in its cell if a host says nothing else (`lies`), and how many go away from there in a frame.
 local LIES, LEAVE = 300, 40
 -- The smallest side Roblox lets a part have, in studs.
 local SMALLEST = 0.001
@@ -129,6 +129,8 @@ export type PartBackend = typeof(setmetatable(
 		groups: Groups.Groups,
 		-- Whether the camera is where it sees what stands (Stage.turnAway).
 		seen: boolean,
+		-- For how many frames a hidden image waits in its cell.
+		lies: number,
 	},
 	PartBackend
 ))
@@ -239,6 +241,7 @@ function PartBackend.new(assets: Assets.Assets, parent: Instance): PartBackend
 		frame = 0,
 		fresh = 0,
 		seen = true,
+		lies = LIES,
 	}, PartBackend)
 	self.groups = Groups.new(assets, {
 		part = function(): BasePart
@@ -569,14 +572,18 @@ end
 local function leave(self: PartBackend)
 	self.frame += 1
 	local lying, since, left = self.lying, self.since, 0
-	while self.first <= self.last and self.frame - since[self.first] >= LIES and left < LEAVE do
+	while self.first <= self.last and self.frame - since[self.first] >= self.lies and left < LEAVE do
 		local sprite = lying[self.first]
 		lying[self.first], since[self.first] = nil, nil
 		self.first += 1
+		if sprite.hid == nil then
+			-- It is gone by now.
+			continue
+		end
 		-- Whoever shows one doesn't say so.
 		if sprite.part.CFrame.UpVector.Y > 0 then
 			sprite.hid = nil
-		elseif self.frame - (sprite.hid :: number) < LIES then
+		elseif self.frame - (sprite.hid :: number) < self.lies then
 			-- It was shown meanwhile, and hidden again.
 			lie(self, sprite)
 		else
@@ -686,6 +693,8 @@ function PartBackend.destroy(self: PartBackend, sprite: PartSprite)
 		-- It isn't the part's own.
 		scene.Parent = nil
 	end
+	-- It may still be among those that lie in their cells.
+	sprite.hid = nil
 	sprite.part:Destroy()
 end
 

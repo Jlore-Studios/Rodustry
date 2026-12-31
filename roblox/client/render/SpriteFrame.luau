@@ -69,9 +69,11 @@ type Slot = {
 	part: { number }?,
 	-- The same, as the region of a sheet's cell that a file had (showFile), if it is known.
 	cell: any?,
-	-- Its place in its pool, and the next one of its size, both as sizesOf last wrote them down.
+	-- Its place in its pool, and the next one of its size, or of its cell, both as sizesOf or cellsOf last wrote them down.
 	at: number?,
 	same: Slot?,
+	-- Of a sheet: the frame that hid it.
+	hid: number?,
 	-- The cell of the world it is filed under in its pool's places, those, and the next one there.
 	square: number?,
 	places: { [number]: Slot }?,
@@ -336,6 +338,8 @@ type Pool = {
 	slots: { Slot },
 	used: number,
 	last: number,
+	-- How many the frame before showed: `last` grows as slots change places (swap).
+	was: number,
 	idle: number,
 	-- Its key, if it is of an image made as the game runs.
 	object: string?,
@@ -346,7 +350,7 @@ type Pool = {
 	turn: number,
 	-- Whether it is among those of its font's page whose text another may take (linePool).
 	waits: boolean?,
-	-- Of a sheet: the first slot of each size (sizesOf), and whether this frame has written them down.
+	-- Of a sheet: the first slot of each size (sizesOf) or of each cell (cellsOf), and whether this frame has written them down.
 	sizes: { [number]: Slot }?,
 	sorted: boolean,
 	-- The first slot in each cell of the world, once one was looked for by its place (nearest): of those that show, and maybe of some that don't.
@@ -434,6 +438,11 @@ export type SpriteFrame = typeof(setmetatable(
 		-- Whether a sprite looks for one that has its size already (ofSize), and those that wait for what the others leave
 		-- (settle): their pools, and WAIT numbers of each.
 		sized: boolean,
+		-- Whether a sprite of a sheet looks for one that shows its cell already (ofCell), whether there may be more parts for that, and how many more this
+		-- frame may make.
+		celled: boolean,
+		adds: boolean,
+		spares: number,
 		-- near: Options', but not while those that waited are shown.
 		near: number?,
 		waits: number,
@@ -684,6 +693,9 @@ function SpriteFrame.new(backend: Backend.Backend, options: Options?): SpriteFra
 		printed = (setmetatable({}, { __mode = "k" }) :: any) :: { [any]: { [number]: Printed } },
 		rects = nil :: Pool?,
 		sized = false,
+		celled = false,
+		adds = true,
+		spares = 0,
 		near = given.near,
 		waits = 0,
 		waitPools = {},
@@ -761,6 +773,7 @@ local function poolOf(
 			slots = {},
 			used = 0,
 			last = 0,
+			was = 0,
 			idle = 0,
 			object = nil,
 			out = 0,
@@ -1366,6 +1379,122 @@ local function ofSize(pool: Pool, used: number, width: number, height: number, s
 	return false
 end
 
+-- How many of a sheet's cells there are to a side at most, for a key of a cell's corner: as many as an image has pixels, four times.
+local CORNERS = 4096
+-- A sheet's pool has up to so many parts for each that shows, and so many more, and a frame makes so many of them.
+local EACH, MORE, MADE = 2, 64, 12
+
+-- Whether a pool is a sheet's. A nine patch has parts of its image too, but few, and in most frames the same.
+local function isSheet(look: Backend.Look): boolean
+	return look.cells == true and look.slice == nil
+end
+
+-- Whether a slot's size is as good as another.
+local function fits(slot: Slot, width: number, height: number): boolean
+	local dw, dh = math.abs(slot.width - width), math.abs(slot.height - height)
+	return not (dw > TINY and dw > math.abs(width) * NEARLY or dh > TINY and dh > math.abs(height) * NEARLY)
+end
+
+local function cellKey(u: number, v: number): number
+	return (u * CORNERS + 0.5) // 1 * 0x10000 + (v * CORNERS + 0.5) // 1
+end
+
+-- The slots of a sheet from `used` on by the cell that they show, those that the last frame showed first.
+local function cellsOf(pool: Pool, used: number): { [number]: Slot }
+	local slots, cells = pool.slots, pool.sizes or {}
+	if not pool.sorted then
+		pool.sizes, pool.sorted = cells, true
+		table.clear(cells)
+		for n = #slots, used, -1 do
+			local slot = slots[n]
+			local part = slot.part
+			slot.at = n
+			if part ~= nil and not slot.isCut then
+				local key = cellKey(part[1], part[2])
+				slot.same = cells[key]
+				cells[key] = slot
+			end
+		end
+	end
+	return cells
+end
+
+-- Has the slot at `used` be one that shows a cell already, if there is one about as large. To Roblox a decal that is told of another part of its image costs as much
+-- as six parts that move, and more the more others show that image. A sheet's cells come round again: what one effect or one step of a
+-- unit shows no longer, another shows next.
+local function ofCell(
+	pool: Pool,
+	used: number,
+	u: number,
+	v: number,
+	u2: number,
+	v2: number,
+	width: number,
+	height: number
+): boolean
+	local slots, cells, key = pool.slots, cellsOf(pool, used), cellKey(u, v)
+	local before: Slot?, slot = nil, cells[key]
+	while slot ~= nil do
+		local following, at, part = slot.same, slot.at :: number, slot.part
+		local there = at >= used and slots[at] == slot
+		if
+			there
+			and part ~= nil
+			and part[1] == u
+			and part[2] == v
+			and part[3] == u2
+			and part[4] == v2
+			and fits(slot, width, height)
+		then
+			if before == nil then
+				cells[key] = following :: any
+			else
+				before.same = following
+			end
+			if at ~= used then
+				swap(pool, used, at)
+			end
+			return true
+		end
+		if there then
+			before = slot
+		elseif before == nil then
+			cells[key] = following :: any
+		else
+			before.same = following
+		end
+		slot = following :: any
+	end
+	return false
+end
+
+-- For what found no slot with its cell, once all others have theirs: has the slot at `used` be a new one if the pool may have more, or else a hidden one, of a few
+-- that which is nearest its size, and of those that which was hidden first.
+local function anyCell(self: SpriteFrame, pool: Pool, used: number, width: number, height: number)
+	local slots = pool.slots
+	local count = #slots
+	if self.spares > 0 and self.left > 0 and count >= used and count < math.max(pool.was, used) * EACH + MORE then
+		self.spares -= 1
+		self.left -= 1
+		slots[count + 1] = newSlot(self, pool)
+		swap(pool, used, count + 1)
+		return
+	end
+	local best, least = nil :: number?, math.huge
+	for n = count, math.max(used, count - LOOKS), -1 do
+		local slot = slots[n]
+		if not slot.shown then
+			local off = (math.abs(slot.width - width) + math.abs(slot.height - height)) * MUCH + (slot.hid or 0)
+			if off < least then
+				best, least = n, off
+			end
+		end
+	end
+	if best ~= nil and best ~= used then
+		swap(pool, used, best)
+	end
+end
+
 -- The first time: all that the last frame showed and nobody has yet, and from then on each that is shown.
 local function placesOf(pool: Pool): { [number]: Slot }
 	local places = {}
@@ -1594,6 +1723,25 @@ local function show(
 				slot = pool.slots[used]
 			elseif not self.cuts then
 				-- One that comes later may be the one that was there.
+				pool.used = used - 1
+				putOff(self, pool, x, y, level, rotation, width, height, flipX, flipY, color, alpha)
+				return
+			end
+		end
+	elseif self.celled and isSheet(pool.look) then
+		local part, told = self.part, slot.part
+		if
+			told == nil
+			or told[1] ~= part[1]
+			or told[2] ~= part[2]
+			or told[3] ~= part[3]
+			or told[4] ~= part[4]
+			or not fits(slot, width, height)
+		then
+			if ofCell(pool, used, part[1], part[2], part[3], part[4], width, height) then
+				slot = pool.slots[used]
+			elseif not self.cuts then
+				-- One that comes later may show the cell that this one has.
 				pool.used = used - 1
 				putOff(self, pool, x, y, level, rotation, width, height, flipX, flipY, color, alpha)
 				return
@@ -1898,14 +2046,18 @@ end
 -- Shows those that wait, each with the one that is nearest its size of those that the others left, and with near the nearest of a few that are.
 local function settle(self: SpriteFrame)
 	local numbers, cut = self.waitNumbers, self.cut
-	local sized, near = self.sized, self.near
-	self.sized, self.near, self.cuts = false, nil, false
+	local sized, near, celled = self.sized, self.near, self.celled
+	self.sized, self.near, self.celled, self.cuts = false, nil, false, false
 	cut[1], cut[2], cut[3], cut[4] = 0, 0, 0, 0
 	for n = 1, self.waits do
 		local pool, at = self.waitPools[n], (n - 1) * WAIT
 		local slots, used = pool.slots, pool.used + 1
 		local width, height = numbers[at + 5], numbers[at + 6]
-		if near == nil or not byIndex(pool.look) or not ofSize(pool, used, width, height, self.still) then
+		if celled and isSheet(pool.look) then
+			if slots[used] ~= nil then
+				anyCell(self, pool, used, width, height)
+			end
+		elseif near == nil or not byIndex(pool.look) or not ofSize(pool, used, width, height, self.still) then
 			local best, least = used, math.huge
 			for i = used, math.min(#slots, used + LOOKS) do
 				local slot = slots[i]
@@ -1943,7 +2095,7 @@ local function settle(self: SpriteFrame)
 		)
 	end
 	table.clear(self.waitPools)
-	self.waits, self.sized, self.near, self.owner = 0, sized, near, 0
+	self.waits, self.sized, self.near, self.celled, self.owner = 0, sized, near, celled, 0
 end
 
 -- Whether a texture repeats, and is asked for with anything but all of it.
@@ -2167,7 +2319,7 @@ local function hideFrom(self: SpriteFrame, pool: Pool, from: number, to: number)
 	for n = from, to do
 		local slot = pool.slots[n]
 		if slot.shown then
-			slot.shown = false
+			slot.shown, slot.hid = false, self.frame
 			if hideAll == nil then
 				backend:hide(slot.sprite)
 			else
@@ -3683,6 +3835,8 @@ local function showFile(self: SpriteFrame, file: any, left: number, bottom: numb
 	local colors, owners = file.colors, file.owners
 	local levels, backend, still, stillTurn = self.levels, self.backend, self.still, self.stillTurn
 	local put = levels.put
+	-- All of a file's are a sheet's.
+	local celled = self.celled and not self.cuts
 	local moved, placements, ownedSlots, ownedBy = self.moved, self.placements, self.ownedSlots, self.ownedBy
 	local moves, owned = self.moves, self.ownedCount
 	for n = 1, file.runs do
@@ -3721,6 +3875,21 @@ local function showFile(self: SpriteFrame, file: any, left: number, bottom: numb
 				show(self, pool, x, y, level, turn, width, height, false, false, color, alpha)
 				moves, owned, used = self.moves, self.ownedCount, pool.used
 				continue
+			end
+			if celled and (slot.cell ~= region or not fits(slot, width, height)) then
+				local u, v, u2, v2 = region.u, region.v, region.u2, region.v2
+				if ofCell(pool, used, u, v, u2, v2, width, height) then
+					slot = slots[used]
+					slot.cell = region
+				else
+					-- As in show().
+					local part = self.part
+					part[1], part[2], part[3], part[4] = u, v, u2, v2
+					self.owner = owners[i]
+					putOff(self, pool, x, y, level, turn, width, height, false, false, color, alpha)
+					used -= 1
+					continue
+				end
 			end
 			local owner = owners[i]
 			if owner ~= 0 then
@@ -3780,7 +3949,7 @@ local function showHerd(
 	local herd: any = self.herd or Herd.new(self.backend)
 	self.herd = herd
 	if herd.shown ~= self.frame then
-		herd:begin(self.frame, pixels)
+		herd:begin(self.frame, pixels, self.adds)
 	end
 	local waits
 	self.left, waits = herd:show(
@@ -4216,7 +4385,7 @@ function SpriteFrame.draw(
 	self.moves = 0
 	self.owner, self.ownedCount = 0, 0
 	for _, pool in self.order do
-		pool.last = pool.used
+		pool.last, pool.was = pool.used, pool.used
 		pool.used = 0
 		pool.sorted = false
 		if pool.places ~= nil then
@@ -4227,6 +4396,7 @@ function SpriteFrame.draw(
 		end
 	end
 	self.waits, self.near = 0, self.options.near
+	self.spares = if self.adds then MADE else 0
 	self.pieces, self.runCount = 0, 0
 	self.ground = self.options.ground
 	run(self, list, left - beside, bottom - beside, right + beside, top + beside, pixels)
@@ -4250,7 +4420,18 @@ function SpriteFrame.draw(
 				pool.idle = 0
 				-- They may be among them.
 				hideFound(backend)
+				-- A sheet's wait for those who show their cells next. The others go.
+				local since = if self.celled and isSheet(pool.look) then self.frame - self.keep else math.huge
 				for n = #pool.slots, pool.used + 1, -1 do
+					local slot = pool.slots[n]
+					if (slot.hid or 0) > since then
+						continue
+					end
+					if n ~= #pool.slots then
+						-- The last one takes its place.
+						pool.slots[n], pool.slots[#pool.slots] = pool.slots[#pool.slots], slot
+						n = #pool.slots
+					end
 					unfile(pool.slots[n])
 					spare(backend, pool.slots[n].sprite)
 					pool.slots[n] = nil
