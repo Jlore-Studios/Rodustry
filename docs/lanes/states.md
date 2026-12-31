@@ -138,7 +138,7 @@ scene at a time, on a computer with little memory.
 milliseconds there is the part above, and `tools/frame`.
 
 The scenes are `world` (loading, the menu, joining, a small world, that world behind a menu, flying, zooming, building, night, rain, fog), `planets` (and research), `dialogs`, `opened` (the planets' map over a busy base),
-`base`, `factory` (3,000 buildings that work), `sectors`, `watching`, `show` (a battle behind a place's own menu, whose client only shows it: `MODE=show`, and
+`base`, `factory` (3,000 buildings that work), `busy` (300 units fight over them, and no dialog is open), `sectors`, `watching`, `show` (a battle behind a place's own menu, whose client only shows it: `MODE=show`, and
 `seen("hex", "dimmed")` in a script is the server's `look`), `crowd100`, `crowd300` and `crowd600`.
 
 Each number is a frame's, on average over the state. `loading`, `joining` and `from one sector to the next` happen once, however many frames they are spread over, so theirs are

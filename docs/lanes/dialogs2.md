@@ -118,6 +118,29 @@ fell from 526 to 353. What came before that file wasn't counted.
 
 `SpriteFrame.LINES = false` draws each letter again, for a comparison.
 
+## 7. The marks of places under attack
+
+No dialog here: the interface in a fight of 300 units over a base of 3,000 buildings (scene `busy`). Roblox was told of 209 properties of it a frame, 107 of them
+colors, places, sizes and orders of plain frames.
+
+They were the squares that the small map has around each place under attack, some 40 with four sides each. All sides lay in one pile of levels and the pool gave
+them out in the order they were drawn, so one that ended gave its sprites to the next one, that one to the one after it, and each took another
+place, size, color and `ZIndex`. And all of them grow and get thinner together, twice a second.
+
+- The marks are one step of the map's list (`src/view/Marks`), and `ScreenMarks` keeps a mark's four sides by its place. All sides are on one level, for which of
+  two orange lines is over the other nobody sees. So nothing changes its order as others come and go.
+- Two in the same two pixels of the small map are one mark.
+- On the small map a mark is on whole pixels, and those of each width have a frame of their own: as they grow, one frame goes off and the next one comes on. An
+  edge may be a pixel off. Its color goes from orange to scarlet in four steps.
+- The map over the whole screen has each to the pixel as before, and in its own color.
+- A fight shakes the camera in each frame, for which the small map was drawn 15 times a second as if the player moved. It takes four units of the world, about a pixel, for that.
+
+SCENE
+
+What is left are the fading tip, the blinking bar of the unit's health, the warnings' colors, and the small map's units, all of which change.
+
+`Panes.MARKS = false` draws each side again, for a comparison.
+
 ## Left
 
 - A list that is scrolled tells each of its sprites its place, 60 to 110 a frame. One frame that moves, as the research has, would do.
