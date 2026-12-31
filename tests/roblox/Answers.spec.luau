@@ -80,8 +80,12 @@ return keep({ Core, FileSystem, Renderer, Time, UI, Vars }, {
 				assert.truthy(opened <= DONE, `{name} takes {opened} frames to open`)
 				shown.frame(10)
 				before = look(shown)
+				-- As a button does it, in the frame that hears the press. One that goes though nobody pressed anything leaves its first frame to what
+				-- comes back behind it (Panes).
+				shown.player.uis.InputBegan:fire(players.event("Keyboard", "LeftAlt"), false)
 				dialog:hide()
 				shown.frame(SEEN)
+				shown.player.uis.InputEnded:fire(players.event("Keyboard", "LeftAlt"), false)
 				assert.truthy(dialog.color.a < 0.9, `{name} doesn't begin to go`)
 				assert.truthy(differs(before, look(shown)), `{name} looks as before`)
 				local closed = SEEN + frames(shown, function(): boolean
