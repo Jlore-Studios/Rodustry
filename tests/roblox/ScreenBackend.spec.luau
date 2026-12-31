@@ -180,7 +180,7 @@ local function inPane(lines: boolean, want: { string })
 end
 
 -- Has a label say one text after another, and gives its sprites from the left, "text left width". The letters of a font of 10 pixels are 6 wide here, and V
--- is closer to an A before it, and as much further from a T after it. objects: how many labels there are.
+-- is closer to an A before it, and as much further from a T after it. wide: Roblox has each this much as wide. objects: how many labels there are.
 local function written(options: any, run: (say: (text: string) -> { string }, objects: () -> number) -> ())
 	scenes.hosted(function()
 		local _, made = setup()
@@ -191,7 +191,7 @@ local function written(options: any, run: (say: (text: string) -> { string }, ob
 				local all = plainly.GetTextSize(self, text, size, of, frame)
 				local _, closer = string.gsub(text, "AV", "")
 				local _, further = string.gsub(text, "VT", "")
-				return roblox.Vector2.new(all.X + (further - closer) * size * 0.45, all.Y)
+				return roblox.Vector2.new(all.X * (options.wide or 1) + (further - closer) * size * 0.45, all.Y)
 			end,
 		}
 		world.load("roblox/client/render/SpriteFrame").LINES = options.off ~= true
@@ -903,6 +903,12 @@ local tests = {
 		-- What has a border is wider than its letters are.
 		written({ borderWidth = 1, borderColor = Color.black }, function(say)
 			assert.equal(#say("abc"), 3)
+		end)
+		-- The game rounds how wide each letter is, here from 5.6 pixels to 6 (an i is half as wide). A word that is off by that alone isn't cut in two.
+		written({ wide = 5.6 / 6 }, function(say)
+			assert.equal(say("following"), { "following 0 51" })
+			assert.equal(say("the following"), { "the 0 18", "following 24 51" })
+			assert.equal(say("follAVing"), { "follA 0 30", "Ving 30 21" })
 		end)
 		written({ off = true }, function(say)
 			assert.equal(say("ab c"), { "a 0 6", "b 6 6", "c 18 6" })

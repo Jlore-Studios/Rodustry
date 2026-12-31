@@ -105,7 +105,7 @@ export type Stage = typeof(setmetatable(
 		-- BasicBulletType.joined for the view.
 		bolts: (kind: any) -> any,
 		-- Conveyor.rows for the view.
-		rows: (build: any, layer: number) -> (number, number),
+		rows: (build: any, layer: number, ...any) -> (number, number),
 		parent: Instance,
 		-- Pixels to a world unit: upstream's renderer scale.
 		scale: number,
@@ -251,12 +251,21 @@ function Stage.new(camera: Camera, parent: Instance): Stage
 		local view = self.view
 		return if view ~= nil then view.bolts:of(kind) else nil
 	end
-	self.rows = function(build: any, layer: number): (number, number)
+	self.rows = function(
+		build: any,
+		layer: number,
+		len: number,
+		xs: vector,
+		ys: vector,
+		one: any,
+		two: any,
+		three: any
+	): (number, number)
 		local view = self.view
 		if view == nil then
 			return 0, 0
 		end
-		return view.rows:of(build, layer)
+		return view.rows:of(build, layer, len, xs, ys, one, two, three)
 	end
 	return setmetatable(self, Stage) :: any
 end

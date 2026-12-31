@@ -1,7 +1,7 @@
 --!strict
 --!native
 -- Rodustry: derived from Mindustry core/src/mindustry/world/Tile.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: the differences listed below, and setTeams lets a host rest (Threads.rest).
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: the differences listed below, and setTeams lets a host rest (Threads.rest) and tells each building once (BuildingComp.gather).
 
 -- A tile in the world grid.
 --
@@ -1217,14 +1217,8 @@ function Tile.setTile(tile: any, block: any, team: any, rotation: number)
 	tile:setBlock(block, team, rotation)
 end
 
-function Tile.setTeams(positions: { number }, team: any)
-	if positions == nil then
-		return
-	end
-
-	staleGraphs:clear()
-	tileSet:clear()
-
+-- The first pass of setTeams.
+local function changeTeams(positions: { number }, team: any)
 	for _, pos in positions do
 		local build = world():build(pos)
 		if build ~= nil then
@@ -1245,6 +1239,21 @@ function Tile.setTeams(positions: { number }, team: any)
 			Threads.rest()
 		end
 	end
+end
+
+function Tile.setTeams(positions: { number }, team: any)
+	if positions == nil then
+		return
+	end
+
+	staleGraphs:clear()
+	tileSet:clear()
+
+	-- Upstream has each building hear of each neighbor that changes. Here one that only needs to know how they are in the end hears once.
+	local BuildingComp = (require :: any)("../entities/comp/BuildingComp")
+	BuildingComp.gather(function()
+		changeTeams(positions, team)
+	end)
 
 	for _, external in tileSet.items do
 		Tile.reflowPower(team, external)

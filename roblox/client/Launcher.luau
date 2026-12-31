@@ -44,6 +44,7 @@ local Stage = require("./Stage")
 local Textures = require("./Textures")
 local WayOut = require("./WayOut")
 
+local Marks = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitForChild("Marks")) :: any
 local Api = require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("api")) :: any
 local core = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core")
 local arc, coreCore = core:WaitForChild("arc"), core:WaitForChild("core")
@@ -106,6 +107,8 @@ local CLEARS = 0.15
 -- After how many frames with their unit in a world that has come it is on the screen: its first pictures are the longest there are. And how many
 -- frames that is waited for at most: who watches has none.
 local SHOWN, APPEARS = 60, 180
+-- What a step of the start takes at least to have a line of its own (Marks).
+local STEP = 0.015
 -- The ticks after which a game that has begun has settled.
 local CALM = 600
 
@@ -164,6 +167,8 @@ function Launcher.new(
 	-- For how many frames yet a world that came counts as one that loads (Breaks.loads).
 	self.comes, self.appears = 0, 0
 	self.beginTime = 0
+	-- Whether what this does counts for the start (Marks), and whether the player's unit was seen.
+	self.marked, self.alive = true, false
 	return self
 end
 
@@ -318,6 +323,8 @@ end
 
 function Launcher.init(self: Launcher)
 	self:setup()
+	Marks.say("the assets are asked for")
+	Marks.away("frames")
 end
 
 function Launcher.setup(self: Launcher)
@@ -497,6 +504,7 @@ local function start(self: Launcher)
 		Breaks.loads(true)
 	end)
 	Events.on(EventType.WorldLoadEvent, function()
+		Marks.say("the world is made")
 		self.comes, self.appears = SHOWN, APPEARS
 	end)
 	Events.fire(EventType.ClientLoadEvent.new())
@@ -523,7 +531,9 @@ local function start(self: Launcher)
 			after(frames - 1, run)
 		end)
 	end
+	Marks.say("the game comes up")
 	after(4, function()
+		Marks.say("four frames of it")
 		resize()
 		Breaks.loads(false)
 		-- Marks the start as done.
@@ -566,7 +576,19 @@ local function answers(self: Launcher)
 	end
 end
 
+-- What Core.assets loads next.
+local function next_(): string
+	local assets = Core.assets
+	if assets.tasks.size > 0 then
+		return assets.tasks:peek().assetDesc.fileName
+	end
+	return if assets.loadQueue.size > 0 then assets.loadQueue:first().fileName else "the last asset"
+end
+
 function Launcher.update(self: Launcher)
+	if self.marked then
+		Marks.back()
+	end
 	PerfCounter.update:begin()
 
 	if not self.finished then
@@ -576,6 +598,7 @@ function Launcher.update(self: Launcher)
 		self.written = written
 		local began = os.clock()
 		if self.backdrop == nil then
+			Marks.away("pictures")
 			self.screen:frame(function()
 				-- What the glow's clear color does upstream.
 				Draw.color(Color.black)
@@ -583,6 +606,7 @@ function Launcher.update(self: Launcher)
 				Draw.color()
 				self.loader:draw()
 			end, true)
+			Marks.back()
 			Breaks.rest(true)
 		end
 		if self.opening ~= nil then
@@ -593,13 +617,16 @@ function Launcher.update(self: Launcher)
 		local most = math.max(1 / LOADING_FPS, (before - began) * LOADS)
 		local asks, player = false, Vars.player
 		repeat
+			local name = next_()
 			local done = Core.assets:update()
+			Marks.say(name, STEP)
 			-- A place that goes straight into its world asks for it before the longest part of all, and what a frame sends is on its way once it
 			-- is over. A player who was made in this frame isn't known yet.
 			asks = self.content and not self.asked and self.place.said.straight
 			if asks and player ~= nil then
 				self.asked = true
 				self.place:ahead()
+				Marks.say("asked for the world")
 			end
 			if done and not asks then
 				start(self)
@@ -620,6 +647,10 @@ function Launcher.update(self: Launcher)
 		if self.backdrop == nil then
 			First.remember(Core.settings:getInt("musicvol") / 100)
 		end
+		if self.marked and not self.alive and not Vars.player:dead() then
+			self.alive = true
+			Marks.say("the player's unit is there")
+		end
 		if self.comes > 0 then
 			self.appears -= 1
 			if self.appears <= 0 or not Vars.player:dead() then
@@ -627,6 +658,10 @@ function Launcher.update(self: Launcher)
 			end
 			if self.comes == 0 then
 				Breaks.loads(false)
+				if self.marked then
+					self.marked = false
+					Marks.say("a second of play")
+				end
 			end
 		end
 	end
@@ -643,6 +678,9 @@ function Launcher.update(self: Launcher)
 
 	for _, counter in PerfCounter.all do
 		counter:checkUpdate()
+	end
+	if self.marked then
+		Marks.away("frames")
 	end
 end
 

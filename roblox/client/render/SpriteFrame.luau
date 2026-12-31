@@ -4474,6 +4474,8 @@ SpriteFrame.LINES = true
 -- How far from where the game has it the middle of each letter may be then, in pixels. The game rounds how wide each is, and Roblox moves some closer to
 -- the one before.
 local OFF = 1
+-- By how much of a pixel of the font the game has a letter wider or narrower than it is, at most.
+local ROUNDS = 1 / 2
 -- How far a letter's box may be from the one before, in the list's units: they are rounded up, and the next one's place isn't.
 local BESIDE = 2
 -- The most letters of one text, and how many texts are remembered: a clock never ends.
@@ -4541,6 +4543,33 @@ local function linePool(self: SpriteFrame, page: any, line: Line, text: string):
 	end
 	line.pool = pool
 	return pool :: Pool
+end
+
+-- Whether a single word is too wide or too narrow by no more than the game's rounding, and evenly so. It is one sprite all the same: in two halves, each where the
+-- game has it, it looks like two words where the text is small.
+local function even(
+	line: Line,
+	starts: { number },
+	ends: { number },
+	from: number,
+	to: number,
+	scale: number,
+	across: number,
+	width: number
+): boolean
+	local middles, count = line.middles, to - from + 1
+	if math.abs(width - line.em * scale) > ROUNDS * across * count then
+		return false
+	end
+	local first, last = (starts[from] + ends[from]) / 2, (starts[to] + ends[to]) / 2
+	local stretch = (last - first) / (middles[count] - middles[1])
+	for n = 2, count - 1 do
+		local wanted = (starts[from + n - 1] + ends[from + n - 1]) / 2
+		if math.abs(first + (middles[n] - middles[1]) * stretch - wanted) * across > OFF then
+			return false
+		end
+	end
+	return true
 end
 
 -- Shows the letters of a text (written) from one to another, by their numbers: as one sprite if the host sets each where the game does, or as two halves, each
@@ -4614,6 +4643,9 @@ local function lay(
 				break
 			end
 		end
+		local space = table.find(codes, SPACE, from)
+		line.fits = line.fits
+			or (space == nil or space > to) and even(line, starts, ends, from, to, scale, across, width)
 	end
 	if not line.fits then
 		-- At the space that is nearest the middle, if there is one.

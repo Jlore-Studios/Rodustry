@@ -16,8 +16,8 @@ local bits = buffer.create(4)
 local Marks = {}
 Marks.__index = Marks
 
--- Two in the same square, of so many pixels, can't be told apart: a side is one pixel, and the whole of it five.
-Marks.SIDE = 2
+-- Two in the same square, of so many pixels, can't be told apart: the whole of a mark is two to five. A large fight has 400 within a third of the map.
+Marks.SIDE = 3
 
 -- A key is a square's row and its column. A mark is at a building, in the world.
 local COLUMNS = 65536

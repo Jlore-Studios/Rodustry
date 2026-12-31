@@ -224,6 +224,28 @@ else
 end
 ```
 
+## Where the seconds go: fast 01
+
+`roblox/shared/Marks` writes down what each step of a start took, on the client and on the server: the script's own work, and what it waited for (frames that it gave away, the server's answer, Roblox), with
+one clock for both. It says nothing until somebody sets the attribute `RodustryMarks` to true on ReplicatedStorage, before the start or at any time after it; then each side prints all of its lines.
+`MARKS=1` has them in `tools/arrive/run.sh`, and `RATE=60` counts the time as a screen has it that shows so many pictures a second.
+
+A start of groundZero in Studio, a server and a client on one PC with some 45 % to do (one of fifteen, 2026-12-31), seconds:
+
+| the client's step | in all | our own work | given to Roblox |
+|---|---|---|---|
+| the modules | 13.32 | 1.63 | 11.69 in 82 frames |
+| the list of images, the texts, the settings, the atlas | 0.31 | 0.28 | 0.03 |
+| the loading screen, up to where the world is asked for | 1.46 | 0.97 | 0.49 |
+| the rest of the interface, the game comes up | 0.49 | 0.42 | 0.07 |
+| the world | 0.36 | 0.29 | 0.07 |
+| until the player's unit is there | 0.37 | 0.30 | 0.06 |
+
+- **It is the modules, and of them the waiting.** While Roblox itself starts each of its frames takes 85 to 245 ms, and the client did 18 ms of work in each. Over the starts as they are that was 10.6 to 29 s for 1.6 to 2.8 s of work.
+  Begun once Roblox was done loading, the same modules took 2.1 s.
+- **What takes nothing**: `game.Loaded`, finding the server and the kept files, 0.00 to 0.01 s each. In Studio, that is, where the place needn't come over a network.
+- Not known: whether the app has the same long frames at its start.
+
 ## Next
 
 - `ResearchDialog`'s tree, 25 ms at the start and once more for a campaign's owner, could wait until somebody opens it. Another lane works on that file.

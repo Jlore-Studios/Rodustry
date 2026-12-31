@@ -281,6 +281,170 @@ local tests: { [string]: () -> () } = {
 		world:close()
 	end,
 
+	["a client draws and hears them where they are, as with every update"] = function()
+		local told: { [boolean]: { string } } = { [false] = {}, [true] = {} }
+		local ConveyorBuild = Conveyor.ConveyorBuild
+		local drawHeld = ConveyorBuild.drawHeld
+		local there = 0
+		local ok, err = pcall(function()
+			for rests, seen in told do
+				ConveyorBuild.drawHeld = function(
+					self: any,
+					heat: number,
+					len: number,
+					xs: vector,
+					ys: vector,
+					...: any
+				)
+					local items: { any }, x, y = { ... }, { xs.x, xs.y, xs.z }, { ys.x, ys.y, ys.z }
+					local out = { `{self.tile.x},{self.tile.y} heat {bits(heat)} scale {self.timeScale}` }
+					for i = 1, len do
+						table.insert(out, `{items[i].name} {bits(y[i])} {bits(x[i])}`)
+					end
+					table.insert(seen, table.concat(out, " "))
+				end
+				Idle.on = rests
+				local rand = Rand.new(3)
+				local world = open()
+				for tick = 1, 260 do
+					-- frames of any length, as a client's
+					Time.setDeltaProvider(function(): number
+						return if tick % 9 == 0 then 1.7 else 1
+					end)
+					world:step(if tick < 200 then 3 else 1)
+					if tick % 11 == 0 then
+						-- It is full to the end, and then goes on.
+						Vars.world:build(34, 5).enabled = tick % 22 == 0
+						belts()[rand:randomInt(40) + 1]:applyBoost(1.5, 13)
+					end
+					local before = within()
+					for _, build in belts() do
+						build:draw()
+						table.insert(seen, `heard {build:shouldAmbientSound()}`)
+					end
+					assert.equal(within(), before, "none leaves for it")
+					there += before
+				end
+				world:close()
+			end
+		end)
+		ConveyorBuild.drawHeld, Idle.on = drawHeld, true
+		assert.truthy(ok, err)
+		assert.truthy(there > 5000, `{there} drawn while they were there`)
+		for i, was in told[false] do
+			assert.equal(told[true][i], was)
+		end
+	end,
+
+	["what is asked of each in every frame a client's have themselves while they are there, and not after"] = function()
+		local world = open()
+		world:step(WARM - 100)
+		local headless, asked = Vars.headless, 0
+		local ok, err = pcall(function()
+			-- each comes there anew within this time
+			Vars.headless = false
+			for _, build in belts() do
+				local _ = build.len
+			end
+			world:step(100)
+			Vars.headless = headless
+			local here: any = nil
+			for _, build in belts() do
+				here = if BeltFlow.within(build) then build else here
+			end
+			assert.truthy(here, "one is there")
+			local meta = getmetatable(here)
+			local index = meta.__index
+			meta.__index = function(self: any, key: any): any
+				asked += 1
+				return index(self, key)
+			end
+			local flags, hurt, fog = here.visibleFlagsHi, here:damaged(), here:inFogTo(here.team)
+			local draw = here.draw
+			meta.__index = index
+			assert.truthy(flags == 0 and not hurt and not fog and draw ~= nil, "what they answer")
+			assert.equal(asked, 0, "questions that its class was asked")
+			-- it leaves
+			local _ = here.len
+			assert.truthy(not BeltFlow.within(here), "it left")
+			for _, key in { "draw", "inFogTo", "damaged", "visibleFlagsHi" } do
+				assert.equal(rawget(here, key), nil, key)
+			end
+		end)
+		Vars.headless = headless
+		world:close()
+		assert.truthy(ok, err)
+	end,
+
+	["those that a client lets stand hold what they held, however long, and go on after that"] = function()
+		local world = open()
+		world:step(WARM)
+		local idle = Groups.build.idle
+		Idle.limit(idle, true)
+		local all, out = belts(), {}
+		for _, build in Groups.build do
+			Idle.raise(idle, build)
+		end
+		world:step(60)
+		assert.truthy(within() > #all * 0.5, `{within()} of {#all}`)
+		local function holds(build: any): string
+			local held = {}
+			local drawHeld = Conveyor.ConveyorBuild.drawHeld
+			Conveyor.ConveyorBuild.drawHeld = function(_: any, heat: number, len: number, _xs: vector, ys: vector)
+				held = { bits(heat), len, table.unpack({ ys.x, ys.y, ys.z }, 1, len) }
+			end
+			build:draw()
+			Conveyor.ConveyorBuild.drawHeld = drawHeld
+			return table.concat(held :: any, " ")
+		end
+		local stood = 0
+		for _, build in all do
+			if build.tile.x > 15 then
+				stood += if BeltFlow.within(build) then 1 else 0
+				Idle.lower(idle, build)
+				out[build] = holds(build)
+			end
+		end
+		assert.truthy(stood > 30, `{stood} of those that stand are there`)
+		-- longer than Idle remembers what a tick was
+		world:step(Idle.KEPT + 100)
+		for build, held in out do
+			if build.tile.x > 17 then
+				-- the first two may have been given something
+				assert.equal(holds(build), held, `{build.tile.x},{build.tile.y}`)
+			end
+		end
+		for build in out do
+			Idle.raise(idle, build)
+		end
+		world:step(5)
+		local moved, more = 0, 0
+		for build, held in out do
+			moved += if holds(build) ~= held then 1 else 0
+			more += build.len
+		end
+		assert.truthy(moved > 30 and more > 60, `{moved} go on, with {more} items`)
+		world:close()
+	end,
+
+	["one who plays in a server's game has them there too"] = function()
+		local world = open()
+		local client = Vars.net.client
+		Vars.net.client = function(): boolean
+			return true
+		end
+		local ok, err = pcall(function()
+			for _, build in belts() do
+				build:handleStack(Vars.content:item("sand"), 2, nil)
+			end
+			world:step(3)
+			assert.truthy(within() > 20, `{within()}`)
+		end)
+		Vars.net.client = client
+		world:close()
+		assert.truthy(ok, err)
+	end,
+
 	["one that somebody changed without a word is put right in time"] = function()
 		local world = open()
 		world:step(WARM)

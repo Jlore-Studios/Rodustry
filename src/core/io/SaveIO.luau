@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/io/SaveIO.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: overloads by a file or a stream are one function; exceptions are Throwables; capture is the port's own.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: overloads by a file or a stream are one function; exceptions are Throwables; capture is the port's own; what is still to fall is written as fallen (Teams.asFallen).
 
 -- Reads and writes save files: the header, the version, and what that version does with the rest.
 --
@@ -233,7 +233,9 @@ function SaveIO.write(to: any, options: SaveOptions.SaveOptions?)
 				stream:write(byte)
 			end
 			stream:writeInt(ver.version)
-			ver:write(stream, with)
+			Vars.state.teams:asFallen(function()
+				ver:write(stream, with)
+			end)
 		end)
 	end)
 	if not ok then
