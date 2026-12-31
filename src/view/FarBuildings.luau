@@ -168,7 +168,8 @@ end
 -- How long a building of a block may wait, in ticks, or 0, by block.
 local spans: { [any]: number } = {}
 local paces: { [any]: Pace? } = {}
--- Those that wait only while they are far. The next boost of an overdrive projector would come after the last one is over.
+-- Those that wait only while they are far. The next boost of an overdrive projector would come after the last one is over. And levels of
+-- liquids that are passed on every other frame aren't those that are passed on in each: it shows where the view's edge crosses a line of pipes.
 local onlyFar: { [any]: boolean } = {}
 -- Those that pass liquids on.
 local passing: { [any]: boolean } = {}
@@ -204,7 +205,7 @@ local function learn(build: any)
 	end
 	times[block] = least
 	passing[block] = kind ~= nil and kind.passes == true and block.hasLiquids
-	onlyFar[block] = kind ~= nil and kind.far == true
+	onlyFar[block] = passing[block] or (kind ~= nil and kind.far == true)
 	spans[block], paces[block] = span, if kind ~= nil then kind.pace else nil
 end
 

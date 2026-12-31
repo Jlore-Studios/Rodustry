@@ -38,6 +38,16 @@ local ROUND: { [string]: { [string]: number } } = {
 }
 local LIQUIDS = { ["liquid-router"] = true, ["liquid-tank"] = true, ["bridge-conduit"] = true, ["rotary-pump"] = true }
 
+-- What waits for the frame that draws while it is in view, and what doesn't, besides LIQUIDS.
+local WAITS = {
+	["silicon-smelter"] = true,
+	["mechanical-drill"] = true,
+	["combustion-generator"] = true,
+	mender = true,
+	["water-extractor"] = true,
+}
+local STEADY = { ["titanium-conveyor"] = true, ["overdrive-projector"] = true, ["core-shard"] = true }
+
 -- Plays on a client with a base around the tile 43, 25, and belts that run along y = 50.
 local function based(play: (view: any) -> ())
 	local blocks: { any } = { { block = "core-shard", x = 40, y = 40, team = "sharded" } }
@@ -316,17 +326,18 @@ return keep({ Core, Vars, Time, Idle, Horizon }, {
 		Idle.on = false
 		for _, delta in { 1, 2, 4 } do
 			local want, got = stands(false, delta), stands(true, delta)
-			local fewer = 0
 			for name, all in want do
 				local seen, which = got[name], `{name} at {delta}`
 				assert.near(seen.ticks, all.ticks, 1e-3, which)
 				same(name, seen.fields, all.fields, which)
 				assert.near(seen.held, all.held, math.max(2, all.held * 0.03), which)
-				fewer += if seen.updates < all.updates * 0.64 then 1 else 0
+				-- (200 of 801 ticks have them all)
+				if WAITS[name] then
+					assert.truthy(seen.updates < all.updates * 0.64, `{which}: {seen.updates} updates of {all.updates}`)
+				elseif LIQUIDS[name] or STEADY[name] then
+					assert.equal(seen.updates, all.updates, which)
+				end
 			end
-			-- what passes liquids on doesn't wait for longer than 8 ticks
-			assert.truthy(fewer >= if delta < 4 then 9 else 4, `{fewer} kinds have fewer at {delta}`)
-			assert.equal(got["titanium-conveyor"].updates, want["titanium-conveyor"].updates)
 			assert.equal(want["silicon-smelter"].updates, AWAY + 601)
 		end
 	end,
