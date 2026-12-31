@@ -6,6 +6,7 @@ local BulletType: any = require("../../src/core/entities/bullet/BulletType")
 local ChildComp: any = require("../../src/core/entities/comp/ChildComp")
 local Blocks: any = require("../../src/core/content/Blocks")
 local Core: any = require("../../src/core/arc/Core")
+local CrowdShots = require("../../src/view/CrowdShots")
 local CrowdUnits = require("../../src/view/CrowdUnits")
 local EntityGroup: any = require("../../src/core/entities/EntityGroup")
 local Fire: any = require("../../src/core/entities/Fire")
@@ -382,6 +383,24 @@ return {
 		end)
 		assert.truthy(n > 500 and others <= n // 40, `{others} of {n} met others`)
 		assert.truthy(updates < each * 0.6, `{updates} updates, and {each} without a crowd`)
+	end,
+
+	["where a crowd's units are is noted once in HOLD ticks for all bullets"] = function()
+		local hold, counts = CrowdShots.HOLD, {}
+		local ok, why = pcall(function()
+			for _, ticks in { 0, hold } do
+				CrowdShots.HOLD = ticks
+				local before = CrowdShots.fills
+				flights({ update = crowded }, 60)
+				table.insert(counts, CrowdShots.fills - before)
+			end
+		end)
+		CrowdShots.HOLD = hold
+		if not ok then
+			error(why, 0)
+		end
+		assert.truthy(counts[1] >= 30, `{counts[1]} without`)
+		assert.truthy(counts[2] * 2.5 <= counts[1], `{counts[2]} for {counts[1]}`)
 	end,
 
 	["one whose way comes from small steps has all its frames"] = function()

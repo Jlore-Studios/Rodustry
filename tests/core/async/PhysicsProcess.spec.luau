@@ -8,6 +8,7 @@ local assert = require("../../assert")
 local keep = require("../../keep")
 local entities = require("../../entities")
 local EntityProcess = require("../../../src/core/entities/EntityProcess")
+local LateTree: any = require("../../../src/core/entities/LateTree")
 local Num = require("../../../src/core/java/Num")
 local PhysicsComp = require("../../../src/core/entities/comp/PhysicsComp")
 local PhysicsProcess = require("../../../src/core/async/PhysicsProcess")
@@ -218,6 +219,78 @@ return keep({ Vars }, {
 		local pushed = 0
 		for frame = 2, 600 do
 			if math.abs(want[frame * 2 - 1] - want[frame * 2 - 3] - 0.7) > 0.01 then
+				pushed += 1
+			end
+		end
+		assert.truthy(pushed > 30, `pushed in {pushed}`)
+	end,
+
+	["in a crowd only those near a client's own unit are looked at, and it is pushed as if all were"] = function()
+		local function run(live: boolean): ({ number }, number)
+			local out, looked = {}, 0
+			entities.withWorld(100, 100, {}, function()
+				Vars.net = {
+					client = function(): boolean
+						return true
+					end,
+				}
+				local physics, walkers, speeds = PhysicsProcess.new(), {}, {}
+				LateTree.live = live
+				for i = 0, 199 do
+					walkers[i + 1] = walker(6 + i % 5 * 4, 20 + i % 20 * 38, 20 + i // 20 * 76, i % 4 // 3 * 2)
+					-- Up to as fast as the fastest type.
+					speeds[i + 1] = { (i * 7 % 9 - 4) * 0.9, (i * 5 % 9 - 4) * 0.9 }
+					physics:add(walkers[i + 1])
+				end
+				local own = walkers[90]
+				function own.isLocal(): boolean
+					return true
+				end
+				for frame = 1, 600 do
+					own.x = Num.f32(own.x + math.cos(frame / 60) * 3)
+					own.y = Num.f32(own.y + math.sin(frame / 60) * 3)
+					own.layer = if frame > 200 and frame < 260 then 2 else 0
+					for i, w in walkers do
+						local speed = speeds[i]
+						if w == own then
+							continue
+						end
+						if w.x + speed[1] < 10 or w.x + speed[1] > 790 then
+							speed[1] = -speed[1]
+						end
+						if w.y + speed[2] < 10 or w.y + speed[2] > 790 then
+							speed[2] = -speed[2]
+						end
+						w.x, w.y = Num.f32(w.x + speed[1]), Num.f32(w.y + speed[2])
+						if (frame + i) % 97 == 0 then
+							w.layer = if w.layer == 0 then 2 else 0
+						end
+					end
+					if frame % 100 == 50 then
+						-- One goes and one comes.
+						walkers[frame // 100 + 1].added = false
+						local w = walker(8, own.x + 90, own.y, 0)
+						table.insert(walkers, w)
+						table.insert(speeds, { -2, 0 })
+						physics:add(w)
+					end
+					physics:begin()
+					table.insert(out, own.x)
+					table.insert(out, own.y)
+				end
+				looked = physics.looked
+			end)
+			LateTree.live = false
+			return out, looked / 600
+		end
+		local want, every = run(false)
+		local got, some = run(true)
+		assert.equal(got, want)
+		assert.truthy(every > 200 and some < every / 2.5, `{some} for {every} in a step`)
+		local pushed = 0
+		for frame = 2, 600 do
+			local x, y = want[frame * 2 - 1] - want[frame * 2 - 3], want[frame * 2] - want[frame * 2 - 2]
+			if math.abs(x * x + y * y - 9) > 0.05 then
 				pushed += 1
 			end
 		end
