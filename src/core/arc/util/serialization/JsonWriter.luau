@@ -1,7 +1,7 @@
 --!strict
 --!native
 -- Rodustry: derived from Arc arc-core/src/arc/util/serialization/JsonWriter.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: the writer can be a sink function.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: the writer can be a sink function, and raw writes a value that is JSON already.
 --
 -- valueLong writes a long, hi and lo; valueFloat writes a float; valueDouble a double; valueChar writes a code. value
 -- takes a whole number for an int, and any other for a double.
@@ -305,6 +305,13 @@ function JsonWriter.value(self: JsonWriter, value: any): JsonWriter
 	end
 	requireCommaOrName(self)
 	self.sink(OutputType.quoteValue(self.outputType, value))
+	return self
+end
+
+-- Not Java's: a value whose JSON is there already.
+function JsonWriter.raw(self: JsonWriter, text: string): JsonWriter
+	requireCommaOrName(self)
+	self.sink(text)
 	return self
 end
 

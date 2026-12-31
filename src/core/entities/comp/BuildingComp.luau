@@ -1,7 +1,7 @@
 --!strict
 --!native
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/comp/BuildingComp.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: the renames listed below; repeatProximity is added.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: the renames listed below; repeatProximity, writeAllTo and writers are added.
 
 -- A building's data and behavior (docs/ENTITY_COMPONENTS.md): the mixin every Building assembles. It holds the comp's
 -- fields as a fields table of defaults and its methods as functions taking the entity first. A method calls the
@@ -533,14 +533,29 @@ function BuildingComp.writeAll(entity: any, write: any)
 	entity:write(write)
 end
 
+-- By class: writes one of its buildings as writeAllTo does, or returns false. For those whose fields are elsewhere (BeltFlow.luau).
+BuildingComp.writers = {} :: { [any]: (entity: any, out: any) -> boolean }
+local writers = BuildingComp.writers
+
+-- The last health that was written, and its bytes: thousands of walls have the same. 0 may be -0.
+local lastHealth, healthBytes = 0, 0
+
 -- Not upstream's: writes a building's version and then writeAll, where `write` writes to a ByteArrayOutputStream: `out`. The same bytes, but
 -- what every building has of writeBase goes straight into the stream's buffer. A map has tens of thousands of them, most of them walls.
 function BuildingComp.writeAllTo(entity: any, write: any, out: any)
 	if (entity.index__build or -1) >= 0 then
 		Idle.settled(entity)
 	end
-	local lastDisabler = entity.lastDisabler
-	if entity.writeBase ~= BuildingComp.writeBase or lastDisabler ~= nil or rules().fog then
+	if rules().fog then
+		write:b(entity:version())
+		entity:writeAll(write)
+		return
+	end
+	local writer = writers[getmetatable(entity) :: any]
+	if writer ~= nil and writer(entity, out) then
+		return
+	end
+	if entity.writeBase ~= BuildingComp.writeBase or entity.lastDisabler ~= nil then
 		write:b(entity:version())
 		entity:writeAll(write)
 		return
@@ -549,13 +564,19 @@ function BuildingComp.writeAllTo(entity: any, write: any, out: any)
 	local version = entity.version
 	local at = room(out, 10)
 	local buf, health = out.buf, entity.health
+	if health ~= lastHealth or health == 0 then
+		buffer.writef32(headBytes, 0, health)
+		healthBytes = if health == health then bit32.byteswap(buffer.readu32(headBytes, 0)) else NAN_BYTES
+		lastHealth = health
+	end
 	buffer.writeu8(buf, at, if version == BuildingComp.version then 0 else version(entity))
-	buffer.writef32(buf, at + 1, health)
-	buffer.writeu32(buf, at + 1, if health == health then bit32.byteswap(buffer.readu32(buf, at + 1)) else NAN_BYTES)
-	buffer.writeu8(buf, at + 5, bit32.bor(entity.rotation, 0x80))
-	buffer.writeu8(buf, at + 6, entity.team.id)
-	buffer.writeu8(buf, at + 7, 3)
-	buffer.writeu8(buf, at + 8, if entity.enabled then 1 else 0)
+	buffer.writeu32(buf, at + 1, healthBytes)
+	-- Its rotation with 0x80, its team, the version of this, and whether it is enabled.
+	buffer.writeu32(
+		buf,
+		at + 5,
+		entity.rotation % 128 + 128 + entity.team.id * 256 + (if entity.enabled then 16973824 else 196608)
+	)
 	-- moduleBitmask()
 	buffer.writeu8(
 		buf,
@@ -579,19 +600,19 @@ function BuildingComp.writeAllTo(entity: any, write: any, out: any)
 		write:f(timeScale)
 		write:f(entity.timeScaleDuration)
 	end
-	at = room(out, 2)
-	buf = out.buf
 	local efficiency, optional = entity.efficiency, entity.optionalEfficiency
+	at = room(out, 2)
 	-- 0 and 1 are what nearly all have.
-	buffer.writeu8(
-		buf,
+	buffer.writeu16(
+		out.buf,
 		at,
-		if efficiency == 0 then 0 elseif efficiency == 1 then 255 else Num.toInt(f32(Mathf.clamp(efficiency) * 255))
-	)
-	buffer.writeu8(
-		buf,
-		at + 1,
-		if optional == 0 then 0 elseif optional == 1 then 255 else Num.toInt(f32(Mathf.clamp(optional) * 255))
+		(if efficiency == 0 then 0 elseif efficiency == 1 then 255 else Num.toInt(f32(Mathf.clamp(efficiency) * 255)))
+			+ (
+				if optional == 0
+					then 0
+					elseif optional == 1 then 65280
+					else Num.toInt(f32(Mathf.clamp(optional) * 255)) * 256
+			)
 	)
 	if entity.write ~= BuildingComp.write then
 		entity:write(write)

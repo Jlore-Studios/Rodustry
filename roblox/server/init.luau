@@ -19,6 +19,7 @@ local rodustry = ReplicatedStorage:WaitForChild("Rodustry")
 local core = rodustry:WaitForChild("core")
 local Api = require(rodustry:WaitForChild("api")) :: any
 local Version = require(core:WaitForChild("core"):WaitForChild("Version")) :: any
+local Vars = require(core:WaitForChild("Vars")) :: any
 local Time = require(core:WaitForChild("arc"):WaitForChild("util"):WaitForChild("Time")) :: any
 local Admins = require("@self/Admins")
 local Campaign = require("@self/Campaign")
@@ -46,6 +47,7 @@ local Texts = require("@self/Texts")
 local Entries = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitForChild("Entries")) :: any
 local Views = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitForChild("Views")) :: any
 local Voice = require("@self/Voice")
+local Writing = require("@self/Writing")
 
 -- How often what players changed is looked at. Kept says how often it is saved.
 local KEEP_SECONDS = 5
@@ -190,6 +192,8 @@ export type Server = typeof(setmetatable(
 		-- Where each player looks at it, and the same as a list, or nil while that is nobody.
 		looks: { [Player]: any },
 		sees: { any }?,
+		-- What was written last for who asked, by the world's function for it.
+		writings: { [string]: Writing.Writing },
 		-- The view that they saw last: a client has that one ready.
 		saw: { [Player]: string },
 		-- Where each may look next (prepare), and what the place asked for them, as asksOf has it.
@@ -687,6 +691,7 @@ local function start(given: Options): Server
 		nexts = {},
 		asks = {},
 		sees = nil :: { any }?,
+		writings = {},
 		saw = {},
 	}, Running)
 	table.insert(
@@ -752,6 +757,18 @@ end
 local function there(self: Server): boolean
 	self.game:settle()
 	return not self.stopped and not self.game.world:isClosed()
+end
+
+-- The world that is played, or nil: it failed, or the server has stopped. Not while one is made.
+local function worldOf(self: Server): any
+	local playing = self.game
+	return if self.stopped
+			or playing.closed
+			or playing.broken
+			or self.runner.failure ~= nil
+			or playing.world:isClosed()
+		then nil
+		else playing.world
 end
 
 -- How the world stands (docs/API.md, "A world"), and besides: `number`, the round's, from 1, `map`, its map's name, and
@@ -820,6 +837,74 @@ function Running.saveCampaign(self: Server): buffer?
 		return campaign.made.campaign.state
 	end
 	return nil
+end
+
+-- Waits for what is written of this world, and gives it. Nil if there is another world before that, a campaign's next sector too, or none. Errors if
+-- it can't be written.
+local function written(self: Server, writing: Writing.Writing): buffer?
+	local state = Vars.state
+	local function same(): boolean
+		-- Each world has a state of its own.
+		return worldOf(self) == writing.world and rawequal(Vars.state, state)
+	end
+	writing.waiting += 1
+	while same() and not writing:isOver() do
+		task.wait()
+	end
+	writing.waiting -= 1
+	if not same() then
+		return nil
+	elseif writing.problem ~= nil then
+		error(`Rodustry: the world can't be written: {writing.problem}`, 0)
+	end
+	return writing.state
+end
+
+-- What one of the two below waits for, if the server's campaign doesn't see to it: what is under way, or else a new one.
+local function writes(self: Server, what: "capture" | "captureCampaign", world: any): Writing.Writing
+	local last: any = self.writings[what]
+	if last ~= nil and last:isOpen(world) then
+		return last
+	end
+	-- After one that failed all in one tick, as this one might fail the same way.
+	local ahead = last == nil or last.problem == nil
+	local writing = Writing.new(world, os.clock())
+	self.writings[what] = writing
+	self.game:later(function()
+		writing:run(function(): () -> buffer
+			return world[what](world, ahead)
+		end)
+	end)
+	return writing
+end
+
+-- save() for one who can wait: the world is written beside the game, some ms after each tick, and this yields until it is. What it gives is never older
+-- than the call, and who asks before the world is taken gets the same. Nil when save() would be, and if the world ends meanwhile or is another.
+function Running.writeSave(self: Server): buffer?
+	self.game:settle()
+	local world = worldOf(self)
+	if world == nil or world:status().round ~= nil then
+		return nil
+	end
+	return written(self, writes(self, "capture", world))
+end
+
+-- saveCampaign() for one who can wait, the same way. It shares the work with the server's own saves.
+function Running.writeCampaign(self: Server): buffer?
+	self.game:settle()
+	local world, campaign = worldOf(self), self.campaign
+	if world == nil or not self.game.campaign then
+		return nil
+	elseif campaign == nil then
+		-- One that nextRound brought.
+		return written(self, writes(self, "captureCampaign", world))
+	end
+	return written(
+		self,
+		campaign:write(world, function(run: () -> ())
+			self.game:later(run)
+		end)
+	)
 end
 
 -- Has a player, a unit or a building ({ player = Player }, { unit = id }, { building = { x, y } }) shown with a skin and a name
