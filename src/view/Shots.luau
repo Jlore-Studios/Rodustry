@@ -88,7 +88,7 @@ local function meetings()
 			CrowdShots.plan(bullet, group, own, again)
 		end
 	end
-	CrowdShots.finish()
+	CrowdShots.finish(true)
 	table.clear(checked)
 end
 
@@ -102,6 +102,7 @@ function Shots.updateBullets(waits: boolean?)
 		return
 	end
 	if bullets.array.size == 0 then
+		CrowdShots.finish()
 		return
 	end
 	local SPAN, MARGIN = Shots.SPAN, Shots.MARGIN
@@ -114,6 +115,8 @@ function Shots.updateBullets(waits: boolean?)
 	if crowd then
 		CrowdShots.begin(delta)
 		table.clear(checked)
+	else
+		CrowdShots.finish()
 	end
 	bullets:update(function(bullet: any): boolean
 		if bullet.planned == bullet.id then
