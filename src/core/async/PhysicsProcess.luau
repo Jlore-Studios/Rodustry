@@ -1,7 +1,7 @@
 --!strict
 --!native
 -- Rodustry: derived from Mindustry core/src/mindustry/async/PhysicsProcess.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: end() is end_(); each layer's world updates in begin(), without threads, from a fixed seed; a client keeps up only the bodies that its own unit can meet, and in a crowd asks only those near it whether they do.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: end() is end_(); each layer's world updates in begin(), without threads, from a fixed seed; a client keeps up only the bodies that its own unit can meet.
 
 -- Pushes units that overlap apart. Every unit has a circle in the world of its collision layer; layers never interact.
 --
@@ -14,21 +14,17 @@
 --   - PhysicsBody's `local`, a Luau keyword, is local_.
 --   - On a client begin() does nothing while no unit is near enough to its own to push it, which is nearly always (untouched).
 --     If one is, only the bodies of its own unit's layer go where their units are.
---   - With a crowd in a client's view (LateTree.live) it is noted every NEAR ticks who could reach its own unit in that time, and only they are asked in
---     between whether they are near enough. If one is, all goes on as ever: whose body moves first says how that unit is pushed, to the bit.
 --   - A layer's bodies are in a grid that is kept from tick to tick, and not in a quad tree that is made in each. It answers as that
 --     tree would (BodyGrid), but only with those that a body can push.
 --   - PhysicRef, PhysicsWorld and PhysicsBody are Java's nested classes, as fields of this module.
 local AsyncProcess = require("./AsyncProcess")
 local BodyGrid = require("./BodyGrid")
 local HitboxComp = require("../entities/comp/HitboxComp")
-local LateTree = require("../entities/LateTree") :: any
 local Mathf = require("../arc/math/Mathf")
 local PerfCounter = require("../core/PerfCounter")
 local Rand = require("../arc/math/Rand")
 local Rect = require("../arc/math/geom/Rect")
 local Seq = require("../arc/struct/Seq")
-local Time = require("../arc/util/Time") :: any
 local Vec2 = require("../arc/math/geom/Vec2")
 
 -- Num.f32, which the compiler inlines only from its own module.
@@ -266,12 +262,6 @@ type Fields = {
 	idled: number,
 	-- And where the ref of its own unit was last.
 	own: number,
-	-- In a crowd: that ref and those of the units near it, or nil, for how long they have been that, and of how many refs.
-	near: { PhysicRef }?,
-	since: number,
-	of: number,
-	-- How many units were asked where they are to find out whether one is near, for a spec.
-	looked: number,
 }
 
 export type PhysicsProcess = typeof(setmetatable({} :: Fields, PhysicsProcess))
@@ -288,10 +278,6 @@ function PhysicsProcess.new(): PhysicsProcess
 			largest = 0,
 			idled = 0,
 			own = 0,
-			near = nil,
-			since = 0,
-			of = 0,
-			looked = 0,
 		} :: Fields,
 		PhysicsProcess
 	)
@@ -323,34 +309,6 @@ function PhysicsProcess.add(self: PhysicsProcess, unit: any)
 	self.pendingAdds:add(ref)
 end
 
--- For how many ticks it is known who is near a client's own unit in a crowd, and how fast two units come together at most, in world units a tick: no
--- type flies at half of that. One that is put next to it pushes it so much later.
-local NEAR, MEET = 4, 9
-
--- The refs of the units that may reach the one at `place` before they are looked for anew, itself first.
-local function nearby(self: PhysicsProcess, place: number): { PhysicRef }
-	local items, size = self.refs.items, self.refs.size
-	local own = items[place]
-	local near = self.near
-	self.since += Time.delta
-	if near ~= nil and near[1] == own and self.of == size and self.since < NEAR then
-		return near
-	end
-	local found = { own }
-	local x, y, reach = own.entity.x, own.entity.y, own.body.radius + self.largest + 1 + (NEAR + Time.delta) * MEET
-	for i = 1, size do
-		local ref = items[i]
-		local entity = ref.entity
-		local dx = entity.x - x
-		if dx < reach and dx > -reach and math.abs(entity.y - y) < reach and i ~= place then
-			table.insert(found, ref)
-		end
-	end
-	self.looked += size
-	self.near, self.since, self.of = found, 0, size
-	return found
-end
-
 -- How many times a client's begin() may do nothing in a row: then it lets go of the units that are gone.
 local IDLE = 60
 
@@ -378,12 +336,10 @@ end
 -- Whether begin() would change nothing on a client: only a body of its own moves there, and only if another one of its layer overlaps it.
 local function untouched(self: PhysicsProcess): boolean
 	if self.idled >= IDLE then
-		self.near = nil
 		return false
 	end
 	local place = ownPlace(self)
 	if place == 0 then
-		self.near = nil
 		return true
 	end
 	local items = self.refs.items
@@ -396,15 +352,7 @@ local function untouched(self: PhysicsProcess): boolean
 	local layer = own:collisionLayer()
 	-- a little more than two bodies that touch are apart
 	local x, y, reach = own.x, own.y, body.radius + self.largest + 1
-	local count = self.refs.size
-	if LateTree.live then
-		items, place = nearby(self, place), 1
-		count = #items
-	else
-		self.near = nil
-	end
-	self.looked += count
-	for k = 1, count do
+	for k = 1, self.refs.size do
 		local other = items[k].entity
 		local dx = other.x - x
 		if
@@ -557,7 +505,7 @@ end
 function PhysicsProcess.reset(self: PhysicsProcess)
 	if self.physics ~= nil then
 		self.refs:clear()
-		self.physics, self.near = nil, nil
+		self.physics = nil
 	end
 end
 
