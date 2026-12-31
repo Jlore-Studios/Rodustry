@@ -21,6 +21,7 @@ type Rig = {
 	units: { any },
 	frame: number,
 	left: number,
+	adds: boolean?,
 }
 
 local function setup(): Rig
@@ -66,7 +67,7 @@ local function picture(rig: Rig, shadows: boolean?): boolean
 		under.regions[n], under.xs[n], under.ys[n], under.turns[n] = rig.regions[8], unit.x - 12, unit.y - 13, unit.turn
 		under.colors[n], under.owners[n] = DrawList.PLAIN, n
 	end
-	rig.herd:begin(rig.frame, PIXELS)
+	rig.herd:begin(rig.frame, PIXELS, rig.adds)
 	for i, one in (if shadows then { under, file } else { file }) :: { any } do
 		if one.count > 0 then
 			local left, wait = rig.herd:show(one, list, i * 100, -200, -200, 200, 200, rig.left)
@@ -158,6 +159,18 @@ return {
 				assert.equal(#rig.backend.visible(), 40)
 			end
 			told[swaps] = rig.backend.calls.part - before
+			if swaps then
+				-- A late client has none to spare.
+				local late = setup()
+				late.adds, late.units = false, rig.units
+				for turn = 1, 60 do
+					for n, unit in rig.units do
+						unit.cell = (turn // 3 + n) % 7 + 1
+					end
+					picture(late)
+				end
+				assert.equal(late.herd:count(), 40)
+			end
 			-- Two for each, and some.
 			assert.truthy(rig.herd:count() <= if swaps then 40 * 2 + 32 else 40, tostring(rig.herd:count()))
 			-- And they go with the units.

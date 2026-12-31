@@ -94,6 +94,25 @@ return {
 		assert.truthy(many <= 2 * 40 + 64, `{many} parts`)
 	end,
 
+	["a late client's pools have no more parts than they show"] = function()
+		local list, sprites, backend, regions = setup(true)
+		sprites.adds = false
+		for turn = 1, 60 do
+			frame(list, sprites, function()
+				for i = 1, 40 do
+					Draw.rect(regions[(turn // 3 + i) % STEPS + 1], i * 20 - 400, 0, 16, 16)
+				end
+			end)
+			if turn == 4 then
+				backend.calls.part = 0
+			end
+		end
+		assert.equal(#backend.sprites, 40)
+		-- What one shows no longer another takes all the same.
+		assert.equal(backend.calls.part, 0)
+		cleanup()
+	end,
+
 	["the picture is the same, whoever shows it"] = function()
 		local rand = Rand.new(5)
 		local things: { any } = {}

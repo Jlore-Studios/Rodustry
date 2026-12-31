@@ -120,9 +120,10 @@ function Herd.new(backend: Backend.Backend): Herd
 end
 
 -- Before each picture that has some. frame: its number. pixels: how many of the screen's go to one of the list's units.
-function Herd.begin(self: Herd, frame: number, pixels: number)
+-- adds: whether there may be more sprites than units, for their next steps (exchange). Without that there are none, and each unit's own is told.
+function Herd.begin(self: Herd, frame: number, pixels: number, adds: boolean?)
 	self.shown = frame
-	self.moves, self.casts, self.makes = 0, 0, MADE
+	self.moves, self.casts, self.makes = 0, 0, if adds == false then 0 else MADE
 	self.still = Herd.STILL / pixels
 	table.clear(self.sole)
 end

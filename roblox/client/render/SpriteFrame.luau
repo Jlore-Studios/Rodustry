@@ -438,8 +438,10 @@ export type SpriteFrame = typeof(setmetatable(
 		-- Whether a sprite looks for one that has its size already (ofSize), and those that wait for what the others leave
 		-- (settle): their pools, and WAIT numbers of each.
 		sized: boolean,
-		-- Whether a sprite of a sheet looks for one that shows its cell already (ofCell), and how many more parts this frame may make for that.
+		-- Whether a sprite of a sheet looks for one that shows its cell already (ofCell), whether there may be more parts for that, and how many more this
+		-- frame may make.
 		celled: boolean,
+		adds: boolean,
 		spares: number,
 		-- near: Options', but not while those that waited are shown.
 		near: number?,
@@ -692,6 +694,7 @@ function SpriteFrame.new(backend: Backend.Backend, options: Options?): SpriteFra
 		rects = nil :: Pool?,
 		sized = false,
 		celled = false,
+		adds = true,
 		spares = 0,
 		near = given.near,
 		waits = 0,
@@ -3946,7 +3949,7 @@ local function showHerd(
 	local herd: any = self.herd or Herd.new(self.backend)
 	self.herd = herd
 	if herd.shown ~= self.frame then
-		herd:begin(self.frame, pixels)
+		herd:begin(self.frame, pixels, self.adds)
 	end
 	local waits
 	self.left, waits = herd:show(
@@ -4393,7 +4396,7 @@ function SpriteFrame.draw(
 		end
 	end
 	self.waits, self.near = 0, self.options.near
-	self.spares = MADE
+	self.spares = if self.adds then MADE else 0
 	self.pieces, self.runCount = 0, 0
 	self.ground = self.options.ground
 	run(self, list, left - beside, bottom - beside, right + beside, top + beside, pixels)
