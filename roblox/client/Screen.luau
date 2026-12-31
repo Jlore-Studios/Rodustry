@@ -90,7 +90,7 @@ type Layer = {
 	sprites: SpriteFrame.SpriteFrame,
 	dots: ScreenDots.ScreenDots?,
 	marks: ScreenMarks.ScreenMarks?,
-	slide: ScreenSlide.ScreenSlide?,
+	slides: { ScreenSlide.ScreenSlide },
 	-- What it was shown for last, how long ago that was, in seconds, and whether what it doesn't show is gone since.
 	element: any,
 	calm: number,
@@ -444,7 +444,13 @@ local function trim(layer: Layer?, seconds: number, most: number): number
 	if layer.marks ~= nil then
 		most = layer.marks:release(most)
 	end
-	most = layer.sprites:trim(most, LEAVES)
+	local leaves = LEAVES // (1 + #layer.slides)
+	most = layer.sprites:trim(most, leaves)
+	for _, slide in layer.slides do
+		if most > 0 then
+			most = slide.own:trim(most, leaves)
+		end
+	end
 	layer.trimmed = most > 0
 	return most
 end
@@ -460,16 +466,16 @@ local function clear(self: any, seconds: number)
 		if layer.marks ~= nil then
 			most = layer.marks:release(most)
 		end
-		if layer.slide ~= nil then
-			most = layer.slide.own:release(most)
+		for _, slide in layer.slides do
+			most = slide.own:release(most)
 		end
 		most = layer.sprites:release(most)
 		if most <= 0 then
 			break
 		end
 		layer.sprites:destroy()
-		if layer.slide ~= nil then
-			layer.slide.own:destroy()
+		for _, slide in layer.slides do
+			slide.own:destroy()
 		end
 		layer.backend:destroyLayer()
 		table.remove(over, 1)
@@ -582,7 +588,7 @@ local function newLayer(backend: ScreenBackend.ScreenBackend, options: SpriteFra
 		sprites = SpriteFrame.new(backend :: any, options),
 		dots = nil,
 		marks = nil,
-		slide = nil,
+		slides = {},
 		element = nil :: any,
 		calm = 0,
 		trimmed = false,
@@ -598,8 +604,10 @@ local function newLayer(backend: ScreenBackend.ScreenBackend, options: SpriteFra
 			layer.marks = marks
 			marks:show(step)
 		elseif step ~= nil and step.name == "slide" then
-			local slide = layer.slide or ScreenSlide.new(backend, layer.sprites, options)
-			layer.slide = slide
+			local slide = ScreenSlide.of(layer.slides, step) or ScreenSlide.new(backend, layer.sprites, options)
+			if table.find(layer.slides, slide) == nil then
+				table.insert(layer.slides, slide)
+			end
 			slide:show(step)
 		end
 	end
@@ -681,8 +689,8 @@ local function stack(self: any)
 			if layer.marks ~= nil then
 				layer.marks:begin()
 			end
-			if layer.slide ~= nil then
-				layer.slide:begin()
+			for _, slide in layer.slides do
+				slide:begin()
 			end
 			layer.sprites:show(list, 0, 0, self.width, self.height)
 			-- The step may have been its first.
@@ -692,8 +700,8 @@ local function stack(self: any)
 			if layer.marks ~= nil then
 				layer.marks:finish()
 			end
-			if layer.slide ~= nil then
-				layer.slide:finish()
+			for _, slide in layer.slides do
+				slide:finish()
 			end
 		end
 	end

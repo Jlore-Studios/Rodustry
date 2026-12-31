@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/graphics/BlockRenderer.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a chunk of cached blocks is a draw list of its own.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a chunk of cached blocks is a draw list of its own, and the set of tiles whose darkness changed isn't gone through while it is empty and lets go of a large table.
 
 -- Draws the world's blocks, with their shadows, the darkness in walls, and their lights.
 --
@@ -70,6 +70,8 @@ local AHEAD = 16
 local SQUARES = 8
 -- How far from the edge of the area that can be played a tile is dark for it at most (World.edgeDarkness), and one more.
 local EDGE = 3
+-- For how many tiles whose darkness changed their set keeps its room: a wall in a map changes 81, and a fill thousands.
+local DARK = 200
 
 local BlockRenderer = {}
 BlockRenderer.__index = BlockRenderer
@@ -768,7 +770,7 @@ end
 
 function BlockRenderer.updateDarkness(self: BlockRenderer)
 	local world, rules, dark = Vars().world, Vars().state.rules, self.dark
-	self.darkEvents:clear()
+	self.darkEvents:clear(DARK)
 	if Spread.on() and self.darkTiles == world.tiles then
 		sweep(self)
 		return
@@ -940,16 +942,19 @@ end
 
 function BlockRenderer.checkChanges(self: BlockRenderer)
 	local world = Vars().world
-	self.darkEvents:each(function(pos: number)
-		local tile = world:tile(pos)
-		if tile ~= nil and tile:block().fillsTile then
-			local darkness = world:getWallDarkness(tile)
-			-- Most have none, and a tile that isn't told so has no room for it (Tile's header).
-			if tile.data ~= darkness then
-				tile.data = darkness
+	-- The port's: mostly there are none, and to find that out each would go through a table as large as the most there ever were.
+	if not self.darkEvents:isEmpty() then
+		self.darkEvents:each(function(pos: number)
+			local tile = world:tile(pos)
+			if tile ~= nil and tile:block().fillsTile then
+				local darkness = world:getWallDarkness(tile)
+				-- Most have none, and a tile that isn't told so has no room for it (Tile's header).
+				if tile.data ~= darkness then
+					tile.data = darkness
+				end
 			end
-		end
-	end)
+		end)
+	end
 	-- Not upstream's, and nothing without FloorRenderer.dynamic.
 	self.floor:cacheAhead(self.sweep ~= nil)
 end
@@ -986,7 +991,7 @@ function BlockRenderer.drawDarkness(self: BlockRenderer)
 		Draw.flush()
 		Draw.color()
 		dark:end_()
-		self.darkEvents:clear()
+		self.darkEvents:clear(DARK)
 
 		Draw.proj(Core.camera)
 	end

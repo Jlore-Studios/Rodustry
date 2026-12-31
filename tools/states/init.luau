@@ -26,6 +26,7 @@ local SCENES: { Scene } = {
 	{ name = "world", script = "world", env = { MODE = "campaign", OWNERS = "Ana", MENU = "1" } },
 	{ name = "planets", script = "dialogs", env = { MODE = "campaign", OWNERS = "Ana", ONLY = "planet,research" } },
 	{ name = "dialogs", script = "dialogs", env = { MODE = "campaign", OWNERS = "Ana" } },
+	{ name = "lists", script = "lists", env = { MODE = "campaign", OWNERS = "Ana", LISTS = process.env.LISTS or "1" } },
 	{ name = "opened", script = "opened", env = { MODE = "campaign", OWNERS = "Ana" } },
 	{ name = "base", script = "base", env = { MODE = "towerDefense" } },
 	{ name = "factory", script = "factory", env = { MODE = "factory" } },

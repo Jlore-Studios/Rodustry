@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/graphics/MinimapRenderer.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: update() draws its pixels into the texture at once, not one by one, a host can have the picture made a few rows a frame, and for panes the units come as dots (view/Dots) in their group's order, on the big map too, and the places under attack as marks (view/Marks), whose color goes in steps.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: update() draws its pixels into the texture at once, not one by one, a host can have the picture made a few rows a frame, and for panes the units come as dots (view/Dots) in their group's order, on the big map too, and the places under attack as marks (view/Marks), whose color goes in steps on the small one, and the set of changed tiles isn't gone through while it is empty and lets go of a large table.
 
 -- The map in the corner, and the big one: a picture of the world, a pixel a tile, and what is drawn over it.
 --
@@ -58,6 +58,8 @@ local SHADES = 4
 -- How many tiles a frame makes with `later` for each tick that it is long, in whole rows, for how many ticks at most, and after how many
 -- rows the picture is shown again: that copies all of it.
 local TILES, LONG, SHOWS = 600, 8, 64
+-- For how many changed tiles the set of them keeps its room. A base that falls changes thousands at once, and the next frames a few.
+local KEPT = 200
 
 local MinimapRenderer = {}
 MinimapRenderer.__index = MinimapRenderer
@@ -323,23 +325,27 @@ function MinimapRenderer.update(self: MinimapRenderer, tile: any?)
 	if self.updateCounter >= updateInterval then
 		self.updateCounter = math.fmod(self.updateCounter, updateInterval)
 
-		local pixmap, changed = self.pixmap, false
-		self.updates:each(function(pos: number)
-			local at = Vars.world:tile(pos)
-			if at == nil then
-				return
+		local updates = self.updates
+		-- The port's: mostly there are none, and to find that out each would go through a table as large as the most there ever were.
+		if updates.size > 0 then
+			local pixmap, changed = self.pixmap, false
+			updates:each(function(pos: number)
+				local at = Vars.world:tile(pos)
+				if at == nil then
+					return
+				end
+
+				pixmap:set(at.x, pixmap.height - 1 - at.y, colorFor(at))
+				changed = true
+			end)
+
+			-- Upstream draws each pixel into the texture by itself, which here would copy its image each time.
+			if changed then
+				self.texture:draw(pixmap)
 			end
 
-			pixmap:set(at.x, pixmap.height - 1 - at.y, colorFor(at))
-			changed = true
-		end)
-
-		-- Upstream draws each pixel into the texture by itself, which here would copy its image each time.
-		if changed then
-			self.texture:draw(pixmap)
+			updates:clear(KEPT)
 		end
-
-		self.updates:clear()
 		self.emptied += 1
 	end
 end
@@ -370,7 +376,7 @@ function MinimapRenderer.getZoom(self: MinimapRenderer): number
 end
 
 function MinimapRenderer.reset(self: MinimapRenderer)
-	self.updates:clear()
+	self.updates:clear(KEPT)
 	self.emptied += 1
 	self.made = nil
 	if self.pixmap ~= nil then

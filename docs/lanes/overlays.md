@@ -91,6 +91,19 @@ The fight's map is far smaller than sector 27's 600 by 600 tiles, which wasn't t
 `MinimapRenderer.update` is 0.14 ms of a frame of 6.0. Copying three times a second would save less than 0.1.) If somebody reports a stutter as things are built on a large map, look here first: keep one image in the texture and write only the rows that changed, in
 `Texture`, `MinimapRenderer` and `Images`.
 
+## Sets that stay large once they were (2026-12-31)
+
+Arc's `clear()` keeps a set's table, and to go through a set is to go through its table. So one large change is paid for in every frame after it, although the set is empty. It was found in Studio: 14 ms a
+second in `IntSet.findNextIndex`, and 4,096 slots with nothing in them after fights over 1,469 buildings. The whole client, interpreted, on this PC:
+
+| | Slots | A walk, ms | Now |
+|---|---|---|---|
+| `MinimapRenderer.updates`, after 3,000 conveyors came at once (every second frame) | 4,096 | 0.52 | 256 slots, no walk while it is empty |
+| `BlockRenderer.darkEvents`, in the Tower Defense fight (every second frame there) | 1,024 | 0.14 | the same |
+
+A world that is loaded fills neither: both have 64 slots in sector 27 right after a landing. All that a client's frame goes through was listed there, in the factory and in the fight (`IntSet`, `IntMap`,
+`ObjectSet`, `ObjectMap` and their kin): no other set was larger than 64 slots and mostly empty. `tests/core/graphics/MinimapUpdates.spec` and `Spread.spec` count the walks, and hold the pictures to ones that are drawn anew.
+
 ## Where the lane stands
 
 Done on 2026-12-24, with two pull requests of the three it could bring: #562 (plans) and #570 (lasers). Nothing else that was measured reaches 3 in 100 of its scene.
