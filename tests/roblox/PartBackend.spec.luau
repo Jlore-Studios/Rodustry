@@ -784,6 +784,32 @@ return {
 		assert.equal(gone(), 99, "but for the one that is shown")
 	end,
 
+	["a host says for how long a hidden image waits in its cell"] = function()
+		local backend, _, assets = setup()
+		assets:add({ ray = { image = "rbxassetid://9", width = 32, height = 32 } })
+		local all = {}
+		for i = 1, 60 do
+			all[i] = backend:create(look("image", "ray"))
+			backend:move({ all[i] }, { i * 8, 0, 3, 0 }, 1)
+		end
+		local function gone(frames: number): number
+			for _ = 1, frames do
+				backend:finish()
+			end
+			local count = 0
+			for _, one in all do
+				count += if one.part.CFrame.Y < -5000 then 1 else 0
+			end
+			return count
+		end
+		backend:hideAll(all, 60)
+		assert.equal(gone(40), 0)
+		-- Those that lie there already hear of it too.
+		backend.lies = 41
+		assert.equal(gone(1), 40)
+		assert.equal(gone(1), 60)
+	end,
+
 	["the camera looks down with north up and sees the view's height"] = function()
 		local world = host.new()
 		local camera: any = { ViewportSize = roblox.Vector2.new(800, 600) }

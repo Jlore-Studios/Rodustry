@@ -97,6 +97,10 @@ WorldView.LINES = false
 -- math.huge: never, as to compare.
 WorldView.BELTS = 0.5
 
+-- For how many frames that draw the world a hidden image waits in its cell of Roblox's (PartBackend.lies): read in every frame. In Studio one costs some 0.4 us
+-- in each frame there, and some 14 to go away and to come back. A late client draws the world a few times a second.
+WorldView.LIES = 40
+
 -- A tile's sprites start half a tile before it, so cells that do too are fewer to a sprite (Levels.new).
 local HALF_TILE = 4
 -- How many chunks keep their images when some are off the screen. One takes 3.5 MB of the graphics memory, and one with
@@ -541,6 +545,7 @@ function WorldView.show(self: WorldView, list: any, width: number, margin: numbe
 	-- What was in use at once is kept for the next time, as a zoom back needs it.
 	local backend = self.backend
 	backend.stock = math.max(backend.stock, math.min(backend:used(), STOCK))
+	backend.lies = WorldView.LIES
 	self.images:next()
 	self.lights.every = if self.slow then 1 else LIGHTS_EVERY
 	local seen = seenBy(list)
