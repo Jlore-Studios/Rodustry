@@ -9,7 +9,6 @@ local Core = require("../../src/core/arc/Core") :: any
 local CustomRulesDialog = require("../../src/core/ui/dialogs/CustomRulesDialog") :: any
 local FileSystem = require("../../src/core/java/FileSystem") :: any
 local Group = require("../../src/core/arc/scene/Group") :: any
-local Icon = require("../../src/core/gen/Icon") :: any
 local items = require("../../tools/sight/items")
 local keep = require("../keep")
 local Obj = require("../../src/core/java/Obj")
@@ -46,14 +45,21 @@ local function listOf(root: any): any
 	return best or error("nothing in it can be scrolled")
 end
 
-local function check(name: string, look: Window.Look)
-	local seen = {}
+-- How many pixels aren't as upstream's: those of patches that are more than a few.
+local function off(look: Window.Look): (number, string)
+	local seen, pixels = {}, 0
 	for _, patch in look.patches do
 		if patch.pixels * patch.worst > FEW then
 			table.insert(seen, patch)
+			pixels += patch.pixels
 		end
 	end
-	assert.truthy(#seen == 0, `{name}: {#seen} patches\n{items.text(seen, 3)}`)
+	return pixels, items.text(seen, 3)
+end
+
+local function check(name: string, look: Window.Look)
+	local pixels, says = off(look)
+	assert.truthy(pixels == 0, `{name}: {pixels} pixels\n{says}`)
 end
 
 type Told = { moved: number, most: number, made: number, frames: number, slid: number }
@@ -114,9 +120,11 @@ local function point(it: any, x: number, y: number)
 end
 
 local rules: any
-local LISTS: { { name: string, open: () -> any } } = {
+-- beside: where the pointer has no tooltip.
+local LISTS: { { name: string, beside: number, open: () -> any } } = {
 	{
 		name = "the custom rules",
+		beside = 70,
 		open = function(): any
 			rules = CustomRulesDialog.new()
 			rules:showRules(Rules.new(), function(): any
@@ -127,6 +135,7 @@ local LISTS: { { name: string, open: () -> any } } = {
 	},
 	{
 		name = "the database",
+		beside = 530,
 		open = function(): any
 			Vars.ui.database:show()
 			return Vars.ui.database
@@ -134,6 +143,7 @@ local LISTS: { { name: string, open: () -> any } } = {
 	},
 	{
 		name = "the settings",
+		beside = 530,
 		open = function(): any
 			local settings = Vars.ui.settings
 			settings:show()
@@ -144,35 +154,60 @@ local LISTS: { { name: string, open: () -> any } } = {
 }
 
 return keep({ Core, FileSystem, Panes, Time, Vars }, {
-	["a list that is scrolled is one frame that moves, and looks as upstream's"] = Window.playing(
+	["a list that is scrolled is one frame that moves, and looks as with each sprite moved by itself"] = Window.playing(
 		SIZE,
 		function(it, looks)
 			smallgame.play(it)
 			local tells = listens(it)
-			for _, list in LISTS do
-				local dialog = list.open()
-				it.shown.frame(40)
-				local pane = listOf(dialog)
-				-- Beside what has a tooltip.
-			point(it, 530, SIZE.height / 2)
-				it.shown.frame(5)
-				check(`{list.name}, at rest`, looks.now())
-				for _, way in { -1, 1 } do
-					local before = pane:getVisualScrollY()
-					local told = tells(function()
-						wheel(it, way)
-					end)
-					local went = math.abs(pane:getVisualScrollY() - before)
-					assert.truthy(went > 60, `{list.name} went {went}`)
-					check(`{list.name}, as it goes {way}`, looks.now())
-					local each = told.moved / told.frames
-					local says = `{list.name}: {each} sprites a frame are told where they are, {told.most} at most`
-					assert.truthy(told.slid > FRAMES * 3 / 4, `{list.name} slid in {told.slid} frames of {FRAMES}`)
-					-- Without a frame that moves it is 35, 105 and 138, and 43, 131 and 247 at most. What is left is the rows that come into view.
-					assert.truthy(each <= 20 and told.most <= 70, says)
+			-- Without a frame that moves, by what was looked at and by list.
+			local offBefore: { [string]: number }, told: { [string]: Told } = {}, {}
+			for _, moves in { false, true } do
+				Panes.LISTS = moves
+				local function looked(name: string)
+					local pixels, says = off(looks.now())
+					if moves then
+						assert.truthy(
+							pixels <= offBefore[name],
+							`{name}: {pixels} pixels for {offBefore[name]}\n{says}`
+						)
+					else
+						offBefore[name] = pixels
+					end
 				end
-				dialog:hide()
-				it.shown.frame(40)
+				for _, list in LISTS do
+					local dialog = list.open()
+					it.shown.frame(40)
+					local pane = listOf(dialog)
+					pane:setScrollYForce(0)
+					-- Beside what has a tooltip.
+					point(it, list.beside, SIZE.height / 2)
+					it.shown.frame(5)
+					check(`{list.name}, at rest`, looks.now())
+					for _, way in { -1, 1 } do
+						local name = `{list.name}, as it goes {if way < 0 then "down" else "up"}`
+						local from = pane:getVisualScrollY()
+						local now = tells(function()
+							wheel(it, way)
+						end)
+						local went = math.abs(pane:getVisualScrollY() - from)
+						assert.truthy(went > 60, `{name} it went {went}`)
+						looked(name)
+						if not moves then
+							assert.equal(now.slid, 0)
+							told[name] = now
+							continue
+						end
+						assert.truthy(now.slid > FRAMES * 3 / 4, `{name} it slid in {now.slid} frames of {FRAMES}`)
+						-- What is left is the rows that come into view.
+						local before = told[name]
+						local says = `{name}: {now.moved / FRAMES} sprites a frame are told their place, {now.most} at most, `
+							.. `for {before.moved / FRAMES} and {before.most}`
+						assert.truthy(now.moved / FRAMES <= 20 and now.moved * 4 < before.moved, says)
+						assert.truthy(now.most <= 60 and now.most < before.most, says)
+					end
+					dialog:hide()
+					it.shown.frame(40)
+				end
 			end
 		end,
 		{ real = false }
@@ -259,7 +294,7 @@ return keep({ Core, FileSystem, Panes, Time, Vars }, {
 									:get()
 								rows:row()
 							elseif i == 8 and turns then
-								turned = rows:image(Icon.warning):size(40):get()
+								turned = rows:image(Core.atlas:find("router")):size(40):get()
 								turned:setOrigin(Align.center)
 								turned.rotation = 30
 								rows:row()
@@ -282,7 +317,7 @@ return keep({ Core, FileSystem, Panes, Time, Vars }, {
 						slid += tells(function()
 							it.shown.frame(1)
 						end).slid
-						-- What is turned isn't cut by the edge, as nothing that is turned is.
+						-- Roblox doesn't cut what is turned at the edge.
 						local at = if turns then turned:localToAscendantCoordinates(outer, Vec2.new(0, 0)).y else 60
 						if (y - from) // 11 % 6 == 5 and at > 50 and at < 300 then
 							check(`{name}, at {y}`, looks.now())
