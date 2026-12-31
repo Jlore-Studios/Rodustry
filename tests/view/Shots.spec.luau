@@ -245,6 +245,25 @@ local function crowded(waits: boolean)
 	end
 end
 
+-- Two shoot all the time in a crowd. How often it was noted where the units are.
+local function streams(): number
+	local before = CrowdShots.fills
+	client(function()
+		local kind = Vars.content:unit("dagger").weapons:first().bullet
+		for frame = 1, 120 do
+			Time.delta = 1
+			Groups.updatePooling()
+			for i = 0, 1 do
+				kind:create(nil, Team.sharded, 420, 260 + i * 40, frame * 7)
+			end
+			Groups.bullet:updatePhysics()
+			Groups.unit:updatePhysics()
+			crowded(frame % 2 == 0)
+		end
+	end)
+	return CrowdShots.fills - before
+end
+
 -- The effects of a list of lifetimes, updated for some frames by run: how old each was after every second frame, and -1 once it was gone.
 local function ages(run: (waits: boolean) -> (), frames: number): { { number } }
 	local out = {}
@@ -387,31 +406,36 @@ return {
 
 	["where a crowd's units are is noted once in HOLD ticks for all bullets"] = function()
 		local hold = CrowdShots.HOLD
-		-- Two that shoot all the time.
-		local function count(ticks: number): number
-			CrowdShots.HOLD = ticks
-			local before = CrowdShots.fills
-			client(function()
-				local kind = Vars.content:unit("dagger").weapons:first().bullet
-				for frame = 1, 120 do
-					Time.delta = 1
-					Groups.updatePooling()
-					for i = 0, 1 do
-						kind:create(nil, Team.sharded, 420, 260 + i * 40, frame * 7)
-					end
-					Groups.bullet:updatePhysics()
-					Groups.unit:updatePhysics()
-					crowded(frame % 2 == 0)
-				end
-			end)
-			return CrowdShots.fills - before
-		end
 		local ok, why = pcall(function()
-			local each, some = count(0), count(hold)
+			CrowdShots.HOLD = 0
+			local each = streams()
+			CrowdShots.HOLD = hold
+			local some = streams()
 			assert.truthy(each >= 110, `{each} without`)
 			assert.truthy(some * 3 <= each, `{some} for {each}`)
 		end)
 		CrowdShots.HOLD = hold
+		if not ok then
+			error(why, 0)
+		end
+	end,
+
+	["a crowd's bullet that is due asks for buildings at the end of its way, which was free before that"] = function()
+		local Bullet: any = require("../../src/core/entities/Bullet")
+		local ray, tiles = Bullet.tileRaycast, 0
+		local ok, why = pcall(function()
+			function Bullet.tileRaycast(self: any, x1: number, y1: number, x2: number, y2: number)
+				tiles += math.max(math.abs(x2 - x1), math.abs(y2 - y1)) + 1
+				ray(self, x1, y1, x2, y2)
+			end
+			CrowdShots.ENDS = false
+			streams()
+			local each = tiles
+			CrowdShots.ENDS, tiles = true, 0
+			streams()
+			assert.truthy(each > 200 and tiles * 1.5 < each, `{tiles} tiles for {each}`)
+		end)
+		Bullet.tileRaycast, CrowdShots.ENDS = ray, true
 		if not ok then
 			error(why, 0)
 		end
