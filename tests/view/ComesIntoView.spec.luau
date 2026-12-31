@@ -63,6 +63,9 @@ local function based(play: (view: any) -> ())
 	place("liquid-tank", 38, 30)
 	place("duo", 55, 30)
 	place("hail", 57, 30)
+	-- so that neither is ever full
+	place("item-void", 28, 20)
+	place("item-void", 34, 22)
 	place("item-source", 20, 50)
 	for x = 21, 60 do
 		place("titanium-conveyor", x, 50)
