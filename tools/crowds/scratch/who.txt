@@ -1,0 +1,24 @@
+include("tools/crowds/battle.txt")
+local QuadTree, Units, Group = load("src/core/arc/math/geom/QuadTree"), load("src/core/entities/Units"), load("src/core/entities/EntityGroup")
+local n = {}
+local function wrap(t, k, label)
+	local f = t[k]
+	t[k] = function(...)
+		local a, b, c = debug.info(2, "sln")
+		local d, e, g = debug.info(3, "sln")
+		local h, i, j = debug.info(4, "sln")
+		local key = `{label} < {string.match(tostring(a), "[^/]*$")}:{b} < {string.match(tostring(d), "[^/]*$")}:{e} < {string.match(tostring(h), "[^/]*$")}:{i}`
+		n[key] = (n[key] or 0) + 1
+		return f(...)
+	end
+end
+wrap(QuadTree, "intersect", "intersect")
+wrap(Group, "tree", "group tree")
+wrap(load("src/core/entities/LateTree"), "fill", "late fill")
+wrap(load("src/core/entities/UnitSquares"), "begin", "squares")
+wrap(load("src/core/game/Teams").TeamData or {}, "tree", "team tree")
+play(100)
+local keys = {}
+for k in n do table.insert(keys, k) end
+table.sort(keys, function(a, b) return n[a] > n[b] end)
+for i = 1, math.min(25, #keys) do print("WHO", n[keys[i]] / 100, keys[i]) end

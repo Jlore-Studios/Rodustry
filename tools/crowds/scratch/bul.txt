@@ -1,0 +1,7 @@
+include("tools/crowds/battle.txt")
+local S = load("src/view/CrowdShots")
+local f = S.plan
+local n, y = {}, 0
+S.plan = function(b, g, o, a) local ok = f(b, g, o, a) local k = `{ok} {b.type.speed}/{b.type.lifetime} again {a} {getmetatable(b.type) == load("src/core/entities/bullet/LiquidBulletType")} due {if ok then (b.due - 0 > 0 and "") else ""}` n[k] = (n[k] or 0) + 1 return ok end
+play(100)
+for k, v in n do print("PLAN", v / 100, k) end

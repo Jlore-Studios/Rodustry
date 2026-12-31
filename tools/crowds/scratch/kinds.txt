@@ -1,0 +1,7 @@
+local US = load("src/view/UnitSteps")
+for _, n in { "flare", "horizon", "zenith", "dagger", "mace", "fortress", "nova", "atrax", "poly","mono","crawler","quasar","pulsar" } do
+	local k = Vars.content:unit(n)
+	local w = {}
+	for i = 1, k.weapons.size do local x = k.weapons.items[i] table.insert(w, `{x.name}:r{x.reload} rot{x.rotate} alt{x.alternate} act{x.activeSound and x.activeSound.name} home{x.bullet.homingPower} trail{x.bullet.trailLength}/{x.bullet.trailChance} accel{x.bullet.accel} drag{x.bullet.drag} spd{x.bullet.speed} life{x.bullet.lifetime} pB{x.bullet.pierceBuilding} {x.bullet.pierce}`) end
+	print("KIND", n, "trail", k.trailLength, "loop", k.loopSound and k.loopSound.name, k.loopSoundVolume, "move", k.moveSound and k.moveSound.name, k.moveSoundVolume, #w, table.concat(w, " | "))
+end

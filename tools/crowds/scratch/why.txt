@@ -1,0 +1,34 @@
+include("tools/crowds/battle.txt")
+local C = load("src/view/CrowdUnits")
+local count = {}
+local function add(k, n) count[k] = (count[k] or 0) + (n or 1) end
+local own = C.go
+local US = load("src/view/UnitSteps")
+local f = US.step
+local inGo = false
+US.step = function(u, k, r) add(if inGo then "step in go" else "step else") return f(u, k, r) end
+local b = C.begin
+C.begin = function(u, k, c, w) local ok = b(u, k, c, w) add(`begin {ok}`) if not ok then add(`  no: {u.type.name} kindrough {k.rough} legs {k.legs} sheeted {u.sheeted}`) end return ok end
+C.go = function(u, r, clock, delta, seen, steps, leaves)
+	local due, shoots = clock >= r.due, u.isShooting ~= r.shoots
+	add("go")
+	if r.till == -math.huge then add("go heard") elseif clock >= r.till then add("go till") end
+	if due and steps then add("due " .. u.type.name) end
+	if due and not steps then add("due, no turn") end
+	if shoots then add("shoots changed") end local o = Vars.player.unit if o and u.isShooting and math.abs(u.aimX-o.x)<24 and math.abs(u.aimY-o.y)<24 then add("aims at own") end if o and math.abs(u.x-o.aimX)<24 and math.abs(u.y-o.aimY)<24 then add("own aims at") end
+	inGo = true
+	local x = own(u, r, clock, delta, seen, steps, leaves)
+	inGo = false
+	if x then
+		local o = Vars.player.unit
+		add(`step: {if not u.isShooting then "calm" elseif o and math.abs(u.aimX-o.x)<24 and math.abs(u.aimY-o.y)<24 then "at own" elseif o and math.abs(u.x-o.aimX)<24 and math.abs(u.y-o.aimY)<24 then "own aims" else "others"} {u.type.name} {if u.statuses.size > 0 then "status" else ""}`)
+		local d = r.due - clock
+		add(`  next due {if d < 0.5 then "<.5" elseif d < 1.7 then "<1.7" elseif d < 3.4 then "<3.4" elseif d < 6 then "<6" else "more"}`)
+	end
+	return x
+end
+play(100)
+local names = {}
+for k in count do table.insert(names, k) end
+table.sort(names)
+for _, k in names do print("WHY", k, count[k] / 100) end

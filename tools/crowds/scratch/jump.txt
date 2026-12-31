@@ -1,0 +1,35 @@
+include("tools/crowds/battle.txt")
+local PB = load("roblox/client/render/PartBackend")
+local own = PB.move
+local last = setmetatable({}, { __mode = "k" })
+local n, far, total, calls = {}, {}, 0, 0
+local HIST = { 1, 4, 8, 16, 32, 64, 1e9 }
+local hist = {}
+PB.move = function(self, sprites, places, count, ...)
+	calls += 1
+	for i = 1, count do
+		local s = sprites[i]
+		local x, y = places[i * 4 - 3], places[i * 4 - 2]
+		local was = last[s]
+		if was then
+			local d = math.sqrt((x - was[1]) ^ 2 + (y - was[2]) ^ 2)
+			total += 1
+			for k, most in HIST do if d <= most then hist[k] = (hist[k] or 0) + 1 break end end
+			if d > 24 then
+				local look = s.look or {}
+				local key = tostring(look.name or (look.object and "an image") or s.form)
+				far[key] = (far[key] or 0) + 1
+			end
+			was[1], was[2] = x, y
+		else
+			last[s] = { x, y }
+		end
+	end
+	return own(self, sprites, places, count, ...)
+end
+play(150)
+print("JUMP", total / 150, "moves a frame", calls / 150)
+for k, most in HIST do print("JUMP within", most, (hist[k] or 0) / 150) end
+for k, c in far do print("JUMP far", k, c / 150) end
+local s for k in last do s = k break end
+local t = {} for k, v in s do table.insert(t, `{k}={tostring(v)}`) end print("JUMP keys", table.concat(t, " "))

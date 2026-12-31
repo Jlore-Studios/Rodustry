@@ -1,0 +1,49 @@
+include("tools/crowds/battle.txt")
+local PB, SF = load("roblox/client/render/PartBackend"), load("roblox/client/render/SpriteFrame")
+local shown = {}
+local before, places = {}, setmetatable({}, { __mode = "k" })
+local sums = {}
+local function add(k, n) sums[k] = (sums[k] or 0) + (n or 1) end
+local pics = 0
+local show = SF.show
+SF.show = function(self, list, ...)
+	local was = places places = setmetatable(table.clone(places), { __mode = "k" }) local a, b, c = show(self, list, ...) local new = places places = was
+	if self.herd == nil then return a, b, c end
+	pics += 1
+	local now = {}
+	local function has(entity, slot)
+		local set = now[entity]
+		if set == nil then set = {} now[entity] = set end
+		set[slot.sprite] = true
+		local was, old = places[slot.sprite], before[entity]
+		if was ~= nil then
+			local d = math.sqrt((slot.x - was[1]) ^ 2 + (slot.y - was[2]) ^ 2)
+			local kind = if entity.mounts then "unit" elseif entity.vel and entity.type then "bullet" elseif entity.effect then "effect" else "other"
+			if d > 24 then
+				if old == nil then add("far, new " .. kind)
+				elseif old[slot.sprite] then add("far, its own " .. kind)
+				else
+	local look = slot.sprite.look or {}
+	local same = 0
+	for sprite in old do if sprite.look == slot.sprite.look then same += 1 end end
+	add("far, SWAPPED " .. kind)
+	add(`  who {kind} {if entity.effect then entity.effect.id elseif entity.type then entity.type.name or "" else ""} {look.image or look.kind} {if look.cells then "cells" else ""} before {same}`) end
+			end
+		end
+	end
+	for n = 1, self.ownedCount do has(self.entities[self.ownedBy[n]], self.ownedSlots[n]) end
+	for owner, slot in self.herd.sole do has(self.entities[owner], slot) end
+	for _, set in now do add("owned", 0) for sprite in set do add("owned") end end
+	before = now places = new
+	return a, b, c
+end
+local own = PB.move
+PB.move = function(self, sprites, p, count, ...)
+	for i = 1, count do
+		places[sprites[i]] = { p[i * 4 - 3], p[i * 4 - 2] }
+	end
+	return own(self, sprites, p, count, ...)
+end
+play(200)
+for k, c in sums do if c / pics > 0.7 then print("SWAP", c / pics, k) end end
+print("SWAP pictures", pics)
