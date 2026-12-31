@@ -303,7 +303,8 @@ local function settle(self: FloorBaker, floor: Floor, image: EditableImage)
 	if not isCanvas(image) then
 		self.canvases.small += worth(image)
 	end
-	local content = Fixed.content(Content.fromObject(image))
+	-- Another chunk may wait for its canvas.
+	local content = Fixed.content(Content.fromObject(image), true)
 	if content ~= nil and floor.image == image and not floor.gone then
 		local before = floor.decal
 		floor.decal = decalOf(floor.part, content)
