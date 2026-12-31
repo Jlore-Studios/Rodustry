@@ -280,6 +280,45 @@ local tests: { [string]: () -> () } = {
 		assert.near(pressLong, pressShort, 0.01)
 	end,
 
+	["in a long frame a press shows in half of the time if the interface goes first in it, as Launcher has it"] = function()
+		-- In frames of the screen, on average, with so much of the game's own in each of its frames and 3 ms of the interface.
+		local function shows(own: number, first: boolean): number
+			local it = played()
+			local shown = false
+			it.run = function()
+				local heard = it.pace.hurries == "heard"
+				if not (first and heard) then
+					pieces(it, own / 0.0005, 0.0005)()
+				end
+				pieces(it, 6, 0.0005)()
+				shown = shown or heard
+				if first and heard then
+					pieces(it, own / 0.0005, 0.0005)()
+				end
+			end
+			for _ = 1, 100 do
+				it.step()
+			end
+			local total = 0
+			for i = 1, 100 do
+				it.pace:hurry()
+				shown = false
+				repeat
+					it.step()
+					total += 1
+				until shown
+				for _ = 1, 7 + i % 5 do
+					it.step()
+				end
+			end
+			return total / 100
+		end
+		for _, own in { 0.010, 0.020, 0.030 } do
+			local last, first = shows(own, false), shows(own, true)
+			assert.truthy(first < last * 0.55, `{own}: {first} for {last}`)
+		end
+	end,
+
 	["a frame that is late has the next one make up for it, and a long halt is one long frame"] = function()
 		local it = played()
 		it.run = pieces(it, 60, 0.0003)

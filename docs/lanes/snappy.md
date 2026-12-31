@@ -28,8 +28,19 @@ In frames of 1/60 s after the one that heard it.
   without the switch all of it is.
 - **The loading screen** (`LoadingFragment.fades`): upstream's 0.5 s are over a world in which the player already is and which already runs. The demo's
   client has 0.15 (`Launcher`'s `CLEARS`).
-- In a crowded fight one of the game's frames takes up to three of Roblox's (`Pace`), and a press waits for the one that is under way. So a button there looks pressed after up to
-  six. A press already gives it all of its budget (`Pace.hurry`). What is left: the interface is acted and drawn after the game in the frame that hears a press, and could come first.
+
+In a crowded fight one of the game's frames takes several of Roblox's (`Pace`), and a press waits for the one that is under way and for its own. `Pace` with a clock of the test's,
+3 ms of interface in each of the game's frames, 300 presses: Roblox's frames until a press shows, the mean and the most.
+
+| The game's own part of its frame | Before | Now |
+|---|---|---|
+| 4 ms | 2.2 (3) | 1.5 (2) |
+| 10 ms | 3.5 (5) | 1.7 (3) |
+| 20 ms | 5.5 (8) | 2.4 (5) |
+| 30 ms | 4.4 (7) | 1.9 (4) |
+
+- **The interface goes first in the frame that hears a press** (`Launcher`'s `answers`): it was the fourth of the game's parts, after its rules, the controls and the world. It has one turn in the frame as before, and the
+  others go in their order. Only for a finger or a button of the mouse, down or up: a key is as often the game's own. `Answers.spec` holds the order, `Pace.spec` what it saves.
 
 ## Fixed waits
 
