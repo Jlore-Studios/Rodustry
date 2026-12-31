@@ -1,0 +1,100 @@
+-- For lune run tools/states: lists longer than what is seen of them, each scrolled for a second by the mouse's wheel, a second down and then up again,
+-- as fast as a player turns it. LISTS=0 has each sprite moved by itself, as before.
+local counter = load("tools/states/counter")
+counter.settle()
+if env.LISTS == "0" then
+	load("src/view/Panes").LISTS = false
+end
+for _, all in Vars.content:getContentMap() do
+	for _, one in all do
+		if one.unlock ~= nil then
+			one:unlock()
+		end
+	end
+end
+play(300)
+while Core.scene:getDialog() ~= nil do
+	Core.scene:getDialog():hide()
+	play(20)
+end
+local ui = Vars.ui
+local ScrollPane, Obj, Group = module("arc/scene/ui/ScrollPane"), load("src/core/java/Obj"), module("arc/scene/Group")
+local wide, high = Core.graphics:getWidth(), Core.graphics:getHeight()
+local function paneOf(root)
+	local best, most = nil, 0
+	local function look(element)
+		if Obj.instanceOf(element, ScrollPane) and element:isScrollY() and element:getMaxY() > most then
+			best, most = element, element:getMaxY()
+		end
+		if Obj.instanceOf(element, Group) then
+			for _, child in element:getChildren() do
+				look(child)
+			end
+		end
+	end
+	look(root)
+	return best or error("nothing in it can be scrolled")
+end
+local function wheel(turns)
+	player.uis.InputChanged:fire(events("MouseWheel", nil, 0, 0, turns), false)
+end
+local function scrolls(title, pane)
+	local at = pane:localToStageCoordinates(module("arc/math/geom/Vec2").new(pane:getWidth() / 2, pane:getHeight() / 2))
+	move(math.floor(at.x), math.floor(high - at.y))
+	play(40)
+	local from = pane:getVisualScrollY()
+	counter.state(play, `{title} scrolled`, 120, function(i)
+		if i % 5 == 1 then
+			wheel(if i <= 60 then -1 else 1)
+		end
+		if i == 61 then
+			print(`{title}: {pane:getVisualScrollY() - from} of {pane:getMaxY()}`)
+		end
+	end)
+	play(40)
+end
+local function dialog(title, shown, open)
+	open()
+	play(60)
+	scrolls(title, paneOf(shown()))
+	while Core.scene:getDialog() ~= nil do
+		Core.scene:getDialog():hide()
+		play(20)
+	end
+end
+dialog("the graphics settings", function() return ui.settings end, function()
+	ui.settings:show()
+	ui.settings.menu:getChildren():get(1):fireClick()
+end)
+dialog("the controls", function() return ui.controls end, function() ui.controls:show() end)
+dialog("a long database", function() return ui.database end, function() ui.database:show() end)
+dialog("the rules", function() return kept.rules end, function()
+	local Rules = module("game/Rules")
+	kept.rules = module("ui/dialogs/CustomRulesDialog").new()
+	kept.rules:showRules(Rules.new(), function() return Rules.new() end)
+end)
+local Schematic, StringMap, Seq = module("game/Schematic"), module("arc/struct/StringMap"), module("arc/struct/Seq")
+for i = 1, 40 do
+	local tags = StringMap.new()
+	tags:put("name", `Plan {i}`)
+	local tiles = Seq.new()
+	for x = 0, 2 do
+		tiles:add(Schematic.Stile.new(Vars.content:block("conveyor"), x, 0, nil, 0))
+	end
+	Vars.schematics:add(Schematic.new(tiles, tags, 3, 1))
+end
+dialog("many schematics", function() return ui.schematics end, function() ui.schematics:show() end)
+local blocks = ui.hudfrag.blockfrag
+-- The first sector's server has little of it unlocked.
+rawset(blocks, "unlocked", function(_, block) return block.placeablePlayer end)
+local most, best = 0, nil
+for _, category in module("type/Category").all do
+	local count = blocks:getUnlockedByCategory(category).size
+	if count > most then
+		most, best = count, category
+	end
+end
+blocks.currentCategory = best
+blocks:rebuild()
+play(60)
+scrolls("the block menu", blocks.blockPane)

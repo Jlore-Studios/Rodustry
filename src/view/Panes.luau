@@ -64,6 +64,8 @@ Panes.KEEPS = true
 Panes.DOTS = true
 -- Whether what a player drags about as a whole is one, which the host moves (Slide).
 Panes.SLIDES = true
+-- The same for a list that is scrolled.
+Panes.LISTS = true
 -- From how many units on it on the small map has one dot for those that lie on each other (Specks), or nil: never. It has one for each again
 -- under three quarters of that, and while the panes aren't `eased`.
 Panes.SPECKS = nil :: number?
@@ -231,6 +233,10 @@ end
 function PaneList.call(self: any, what: any)
 	if what.name ~= "dots" and what.name ~= "scissor" and what.name ~= "slide" then
 		self.restless = true
+	elseif self.boxX ~= nil and what.name == "scissor" and what.x ~= nil then
+		-- In one that slides: a host counts from the box that it shows.
+		what.x -= self.boxX
+		what.y -= self.boxY
 	end
 	DrawList.call(self, what)
 end
@@ -267,15 +273,16 @@ local slides: { [any]: Slide.Slide } = setmetatable({}, { __mode = "k" }) :: any
 local newList: () -> any
 local same: (a: any, b: any) -> boolean
 
--- What a player drags about as a whole (Slide), as one step. There is one in a list.
+-- What a player drags about or scrolls as a whole (Slide), as one step. There is none within another.
 function PaneList.slide(
 	self: any,
 	owner: any,
 	x: number,
 	y: number,
-	run: (left: number, bottom: number, right: number, top: number) -> ()
+	run: (left: number, bottom: number, right: number, top: number) -> (),
+	window: Slide.Window?
 ): boolean
-	if not Panes.SLIDES or self.slid then
+	if not Panes.SLIDES or self.boxX ~= nil or (window ~= nil and not Panes.LISTS) then
 		return false
 	end
 	local slide: any = slides[owner]
@@ -288,14 +295,18 @@ function PaneList.slide(
 		end)
 		slides[owner] = slide
 	end
-	local step = slide:draw(self, x, y, run)
+	local step = slide:draw(self, x, y, run, window)
 	if step == nil then
 		return false
 	end
-	self.slid = true
 	self.restless = self.restless or slide.list.restless
 	self:call(step)
 	return true
+end
+
+-- What moves so, if it was drawn: for the tests.
+function Panes.slideOf(owner: any): Slide.Slide?
+	return slides[owner]
 end
 
 function PaneList.draw(self: any, ...: any)
@@ -321,7 +332,6 @@ end
 
 function PaneList.begin(self: any)
 	DrawList.begin(self)
-	self.slid = false
 	if self.units ~= nil then
 		self.units:begin()
 	end

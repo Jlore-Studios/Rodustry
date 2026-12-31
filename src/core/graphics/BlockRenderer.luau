@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/graphics/BlockRenderer.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a chunk of cached blocks is a draw list of its own.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a chunk of cached blocks is a draw list of its own, and the set of tiles whose darkness changed isn't gone through while it is empty and lets go of a large table.
 
 -- Draws the world's blocks, with their shadows, the darkness in walls, and their lights.
 --
@@ -18,6 +18,9 @@
 --   - blockDrawCountDebug, which counts the SpriteBatch's draws, is left out.
 --   - With BlockRenderer.later, the trees get what is near the camera, and the rest as it comes near (Waiting). What reaches further than FAR
 --     is in them at once, wherever it is, so that a query finds what upstream's does.
+--   - What processBlocks asks of a block in sight changes only with the block, but for its team and its power's links. So the trees of blocks and of
+--     their lights keep the answers (TileTree.gather), and as the camera moves only those are asked that weren't in sight yet. A building is in a tree
+--     once, so procLights isn't needed.
 --   - Where a host spreads work over frames (Spread), updateDarkness leaves the darkness as it is, and drawDarkness then draws it anew from
 --     the old area's edge outward (Sweep). A world just loaded has all of it at once, and what is there at the end is the same.
 --   - removeFloorIndex and its kin, invalidateTile and recordIndex take a tile. processShadows' arguments are optional.
@@ -70,6 +73,8 @@ local AHEAD = 16
 local SQUARES = 8
 -- How far from the edge of the area that can be played a tile is dark for it at most (World.edgeDarkness), and one more.
 local EDGE = 3
+-- For how many tiles whose darkness changed their set keeps its room: a wall in a map changes 81, and a fill thousands.
+local DARK = 200
 
 local BlockRenderer = {}
 BlockRenderer.__index = BlockRenderer
@@ -264,7 +269,7 @@ function BlockRenderer.new(): BlockRenderer
 	self.darkEvents = IntSet.new()
 	-- Where recacheWall was last asked for, in which tiles, and how often the minimap had been emptied then.
 	self.wallX, self.wallY, self.wallTiles, self.wallEmptied = math.huge, math.huge, nil, nil
-	self.procLinks, self.procLights = IntSet.new(), IntSet.new()
+	self.procLinks = IntSet.new()
 
 	self.blockTree = BlockQuadtree.new(Rect.new(0, 0, 1, 1))
 	self.blockCachedTree = BlockQuadtree.new(Rect.new(0, 0, 1, 1))
@@ -768,7 +773,7 @@ end
 
 function BlockRenderer.updateDarkness(self: BlockRenderer)
 	local world, rules, dark = Vars().world, Vars().state.rules, self.dark
-	self.darkEvents:clear()
+	self.darkEvents:clear(DARK)
 	if Spread.on() and self.darkTiles == world.tiles then
 		sweep(self)
 		return
@@ -940,16 +945,19 @@ end
 
 function BlockRenderer.checkChanges(self: BlockRenderer)
 	local world = Vars().world
-	self.darkEvents:each(function(pos: number)
-		local tile = world:tile(pos)
-		if tile ~= nil and tile:block().fillsTile then
-			local darkness = world:getWallDarkness(tile)
-			-- Most have none, and a tile that isn't told so has no room for it (Tile's header).
-			if tile.data ~= darkness then
-				tile.data = darkness
+	-- The port's: mostly there are none, and to find that out each would go through a table as large as the most there ever were.
+	if not self.darkEvents:isEmpty() then
+		self.darkEvents:each(function(pos: number)
+			local tile = world:tile(pos)
+			if tile ~= nil and tile:block().fillsTile then
+				local darkness = world:getWallDarkness(tile)
+				-- Most have none, and a tile that isn't told so has no room for it (Tile's header).
+				if tile.data ~= darkness then
+					tile.data = darkness
+				end
 			end
-		end
-	end)
+		end)
+	end
 	-- Not upstream's, and nothing without FloorRenderer.dynamic.
 	self.floor:cacheAhead(self.sweep ~= nil)
 end
@@ -986,7 +994,7 @@ function BlockRenderer.drawDarkness(self: BlockRenderer)
 		Draw.flush()
 		Draw.color()
 		dark:end_()
-		self.darkEvents:clear()
+		self.darkEvents:clear(DARK)
 
 		Draw.proj(Core.camera)
 	end
@@ -1112,6 +1120,74 @@ function BlockRenderer.cacheAhead(self: BlockRenderer): boolean
 	return true
 end
 
+-- What processBlocks finds a block to be, of the sum of which the tree keeps a number: cached, one with consumers, one that isn't drawn, or one that is,
+-- and that has to be asked for what it is linked to.
+local CACHED, CONSUMES, EXTRA, DRAWN, ASKED = 1, 2, 4, 8, 16
+
+local function codeOf(tile: any): number
+	local build, block = tile.build, tile:block()
+	local code = (if block.drawCached then CACHED else 0) + (if block.hasConsumers then CONSUMES else 0)
+	if not block.drawDynamic then
+		return code + EXTRA
+	end
+	local powered = block.hasPower or build ~= nil and build.power ~= nil or PowerNode.instanceOf(block)
+	return code + DRAWN + (if powered then ASKED else 0)
+end
+
+-- And of a node of the tree: the chunks of those that are cached, the tiles of the others by what they are, and which of those that are drawn, by
+-- place, have to be asked.
+type Part = { chunks: { number }, consumers: { any }, extras: { any }, drawn: { any }, asked: { number } }
+
+local function partOf(node: any, whole: boolean): Part
+	local part: Part = { chunks = {}, consumers = {}, extras = {}, drawn = {}, asked = {} }
+	local chunks = {}
+	node:each(whole, function(tile: any)
+		local code = codeOf(tile)
+		if bit32.btest(code, CACHED) then
+			local coords = Point2.pack(idiv(tile.x, chunkSize), idiv(tile.y, chunkSize))
+			if not chunks[coords] then
+				chunks[coords] = true
+				table.insert(part.chunks, coords)
+			end
+		end
+		if bit32.btest(code, CONSUMES) then
+			table.insert(part.consumers, tile)
+		end
+		if bit32.btest(code, EXTRA) then
+			table.insert(part.extras, tile)
+		else
+			table.insert(part.drawn, tile)
+			if bit32.btest(code, ASKED) then
+				table.insert(part.asked, #part.drawn)
+			end
+		end
+	end)
+	return part
+end
+
+-- The same for the tree of their lights: whether it shines, and all that do.
+local function shines(tile: any): number
+	return if tile:block().emitLight then 1 else 0
+end
+
+local function lightsOf(node: any, whole: boolean): { any }
+	local list = {}
+	node:each(whole, function(tile: any)
+		if tile:block().emitLight then
+			table.insert(list, tile)
+		end
+	end)
+	return list
+end
+
+-- Puts a list's items from one to another at the end of a Seq.
+local function append(seq: any, list: { any }, from: number, to: number)
+	if to >= from then
+		table.move(list, from, to, seq.size + 1, seq.items)
+		seq.size += to - from + 1
+	end
+end
+
 -- Process all blocks to draw.
 function BlockRenderer.processBlocks(self: BlockRenderer)
 	local camera, state = Core.camera, Vars().state
@@ -1154,7 +1230,7 @@ function BlockRenderer.processBlocks(self: BlockRenderer)
 
 	local chunksToDraw, chunksToDrawSet = self.chunksToDraw, self.chunksToDrawSet
 	local tileview, lightview = self.tileview, self.lightview
-	local procLinks, procLights = self.procLinks, self.procLights
+	local procLinks = self.procLinks
 	chunksToDraw:clear()
 	chunksToDrawSet:clear()
 	self.lastTeam = pteam
@@ -1163,7 +1239,6 @@ function BlockRenderer.processBlocks(self: BlockRenderer)
 	self.tileWithConsumerView:clear()
 	lightview:clear()
 	procLinks:clear()
-	procLights:clear()
 	self.dirtyChunks:clear()
 
 	local bounds = camera:bounds(Tmp.r3):grow(tilesize * 2)
@@ -1176,40 +1251,27 @@ function BlockRenderer.processBlocks(self: BlockRenderer)
 	local function light(tile: any)
 		lightview:add(tile)
 	end
+	-- A tile can still be there once its floor is another one, whose light reaches elsewhere: of these nothing is kept.
 	self.floorTree:intersect(bounds, light)
 	self.overlayTree:intersect(bounds, light)
 
-	self.blockLightTree:intersect(bounds, function(tile: any)
-		if tile:block().emitLight and (tile.build == nil or procLights:add(tile.build:pos())) then
-			lightview:add(tile)
-		end
-	end)
+	self.blockLightTree:gather(bounds, {
+		code = shines,
+		make = lightsOf,
+		out = light,
+		part = function(list: { any })
+			append(lightview, list, 1, #list)
+		end,
+	})
 
 	if PowerNode == nil then
 		PowerNode = (require :: any)("../world/blocks/power/PowerNode")
 	end
 
-	self.blockTree:intersect(bounds, function(tile: any)
-		local build, block = tile.build, tile:block()
-
-		if block.drawCached then
-			local coords = Point2.pack(idiv(tile.x, chunkSize), idiv(tile.y, chunkSize))
-			if chunksToDrawSet:add(coords) then
-				chunksToDraw:add(coords)
-			end
-		end
-
-		if build ~= nil and block.hasConsumers and build.team == pteam then
-			self.tileWithConsumerView:add(build)
-		end
-
-		if not block.drawDynamic then
-			if build ~= nil then
-				self.tileExtraCachedView:add(build)
-			end
-			return
-		end
-
+	local consumers, extras = self.tileWithConsumerView, self.tileExtraCachedView
+	-- One that is linked to others, or can be.
+	local function ask(tile: any)
+		local build = tile.build
 		if build == nil or procLinks:add(build.id) then
 			tileview:add(tile)
 		end
@@ -1222,7 +1284,64 @@ function BlockRenderer.processBlocks(self: BlockRenderer)
 				end
 			end
 		end
-	end)
+	end
+
+	self.blockTree:gather(bounds, {
+		code = codeOf,
+		make = partOf,
+		out = function(tile: any, code: number)
+			if bit32.btest(code, CACHED) then
+				local coords = Point2.pack(idiv(tile.x, chunkSize), idiv(tile.y, chunkSize))
+				if chunksToDrawSet:add(coords) then
+					chunksToDraw:add(coords)
+				end
+			end
+
+			if bit32.btest(code, CONSUMES) then
+				local build = tile.build
+				if build ~= nil and build.team == pteam then
+					consumers:add(build)
+				end
+			end
+
+			if bit32.btest(code, EXTRA) then
+				local build = tile.build
+				if build ~= nil then
+					extras:add(build)
+				end
+			elseif bit32.btest(code, ASKED) then
+				ask(tile)
+			else
+				tileview:add(tile)
+			end
+		end,
+		part = function(part: Part)
+			for _, coords in part.chunks do
+				if chunksToDrawSet:add(coords) then
+					chunksToDraw:add(coords)
+				end
+			end
+			for _, tile in part.consumers do
+				local build = tile.build
+				if build ~= nil and build.team == pteam then
+					consumers:add(build)
+				end
+			end
+			for _, tile in part.extras do
+				local build = tile.build
+				if build ~= nil then
+					extras:add(build)
+				end
+			end
+			local drawn, last = part.drawn, 0
+			for _, at in part.asked do
+				append(tileview, drawn, last + 1, at - 1)
+				ask(drawn[at])
+				last = at
+			end
+			append(tileview, drawn, last + 1, #drawn)
+		end,
+	})
 
 	for _, indices in self.queuedCacheIndices do
 		table.clear(indices)

@@ -31,6 +31,15 @@ See [LANES.md](../LANES.md). Music that is there while somebody plays for ten mi
      track plays again, but each plays twice: so the spec also wants another track after each, and after one that is refused or never comes.
    - `First.into`: if the player's file didn't arrive, the music is as loud as in the place before, for `Opening` and the game too, whose own setting would be 100.
 
+4. `lane/music-04-loops`: what hums costs less in a large base. `src/core/audio/Hums.luau`, whose header says how, does the passes of `SoundControl`'s ambient thread on a
+   client (`AudioThread.CELL`, which its entry script sets; without that all is upstream's).
+   - `AudioThread` asked 250 sources in every frame, belts among them, and a pass over a base with 3,262 of them took 13 frames. Now each says what it does by turns, and those
+     beyond 20 tiles are heard a cell of eight tiles at a time. A base with less than some 60 near and 60 farther off is asked in every pass, as before.
+   - The factory of `tools/factories`, the whole client, interpreted, both by turns in one process: `updateLoops` takes 0.33 ms a frame for 1.14 with the player still, and
+     0.40 for 1.19 with a camera that moves. 0.1 to 0.15 of either is what each sound that plays takes in a frame, which is as it was.
+   - Held to a whole pass at the same moment and glided as `updateLoops` does: drills and belts within 0.004 on average. Mixers and kilns, which start and stop every
+     second, within 0.04, and the old way was as late with them, by its 13 frames. `Hums.spec` has a flight across a factory within half a decibel.
+
 ## What plays, state by state (music = "always")
 
 | State | Before | Now |
@@ -114,6 +123,8 @@ end
 
 ## Found, so nobody has to look again
 
+- `IntSet.findNextIndex` isn't the sounds'. A set's table never gets smaller, and `each` goes through all of it: one that had 40,000 keys once has 65,536 slots, and takes 8 ms
+  here while it is empty. `MinimapRenderer.updates` is gone through like that in every second frame.
 - Some tracks have silence in them, under -45 dB: `game2` 5.7 seconds at its end, `game1` 3.5, `menu` 1 at its beginning and 1.9 at its end (so 3 each time that it goes round), `game3`,
   `game4` and `boss2` 1.5. The pack's lines can leave it out (docs/API.md, "Music").
 

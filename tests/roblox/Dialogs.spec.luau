@@ -71,7 +71,8 @@ return keep({ Core, FarUnits, FileSystem, Renderer, Time, UI, Vars }, {
 				Vars.ui[name]:hide()
 				-- Nothing of the world waits once it goes.
 				assert.equal(draws(1), 1, `{name} goes`)
-				shown.frame(30)
+				-- Every 300 frames the floor is looked through again, for which the world is drawn in four in a row. The first time is in these.
+				shown.frame(36)
 				assert.equal(draws(64), 32, `after {name}`)
 			end
 			-- What waits for the world to be drawn, as a unit's legs, waits for one frame at most.
@@ -96,7 +97,7 @@ return keep({ Core, FarUnits, FileSystem, Renderer, Time, UI, Vars }, {
 			assert.equal(draws(60), 0)
 			dark:hide()
 			assert.equal(draws(1), 1, "dark goes")
-			-- Every ten seconds the floor is looked through again, for which the world is drawn in four frames in a row. That is over by then.
+			-- The floor isn't looked through again in what follows.
 			shown.frame(110 + 21)
 			assert.equal(draws(64), 32)
 		end

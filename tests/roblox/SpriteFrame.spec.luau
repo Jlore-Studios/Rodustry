@@ -243,6 +243,31 @@ return {
 		assert.equal(levels:place(-500, 500, 0, 0, 0), 2)
 	end,
 
+	["in a list that is scrolled a row keeps its levels, whichever rows are there with it"] = function()
+		local levels = Levels.new(32)
+		levels.deep = 600
+		-- A row's button, and two things on it. Each touches a cell that the next row does.
+		local function rows(from: number, to: number): { [number]: string }
+			levels:within(0, 0, 400, 600)
+			levels:clear()
+			local out = {}
+			for i = from, to do
+				local y = 600 - 53 * i
+				local button = levels:place(200, y, 300, 50, 0)
+				local text, mark = levels:place(150, y, 100, 23, 0), levels:place(180, y, 30, 30, 0)
+				assert.truthy(button < text and text < mark, "in the order that they are drawn")
+				out[i] = `{button} {text} {mark}`
+			end
+			return out
+		end
+		local all = rows(1, 30)
+		for _, some in { { 5, 15 }, { 6, 16 }, { 2, 12 }, { 20, 30 } } do
+			for i, had in rows(some[1], some[2]) do
+				assert.equal(had, all[i], `row {i} of {some[1]} to {some[2]}`)
+			end
+		end
+	end,
+
 	["what lies on the ground piles up in a few levels, in order, and the rest is over all of it"] = function()
 		local levels = Levels.new(8, 4, true)
 		levels:clear()
