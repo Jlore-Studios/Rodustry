@@ -157,6 +157,34 @@ done went by `os.clock`: the client gives such work a share of each frame. On a 
 counted. A clock four times as fast had it nine times in 900 frames, and one ten times slower once. The client's clock in these tests goes by the test's
 frames now (`tests/roblox/ingame.luau`). The numbers they expect are as they were.
 
+## 7. The marks of places under attack
+
+No dialog here: the interface in a fight of 300 units over a base of 3,000 buildings (scene `busy`). Roblox was told of 209 properties of it a frame, 107 of them
+colors, places, sizes and orders of plain frames.
+
+They were the squares that the small map has around each place under attack, some 40 with four sides each. All sides lay in one pile of levels and the pool gave
+them out in the order they were drawn, so one that ended gave its sprites to the next one, that one to the one after it, and each took another
+place, size, color and `ZIndex`. And all of them grow and get thinner together, twice a second.
+
+- The marks are one step of the map's list (`src/view/Marks`), and `ScreenMarks` keeps a mark's four sides by its place. All sides are on one level, for which of
+  two orange lines is over the other nobody sees. So nothing changes its order as others come and go.
+- Two in the same two pixels of the small map are one mark.
+- On the small map a mark is on whole pixels, and those of each width have a frame of their own: as they grow, one frame goes off and the next one comes on. An
+  edge may be a pixel off. Its color goes from orange to scarlet in four steps.
+- The map over the whole screen has each to the pixel as before, and in its own color.
+- The player's unit is pushed about in a fight, and the camera with it. For that the small map was drawn as often as when the player moves, 15 times a second. It
+  takes four units of the world, about a pixel of it, for that now.
+
+Counts a frame, before and after, over 120 frames (told: how many properties of the interface's objects are set):
+
+| | told | color, place, size, order of plain frames | objects that show | laid out | calls | calls, most |
+|---|---|---|---|---|---|---|
+| 300 units fight over a base | 209, 107 | 107, 11 | 507, 157 | 140, 98.3 | 45,972, 44,408 | 88,589, 82,180 |
+
+What is left are the fading tip, the blinking bar of the unit's health, the warnings' colors, and the small map's units, all of which change.
+
+`Panes.MARKS = false` draws each side again, for a comparison.
+
 ## Left
 
 - A list that is scrolled is still drawn in each frame, though only its place is new. Knowing that nothing in it changed would save that.
