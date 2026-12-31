@@ -14,6 +14,7 @@ local Breaks = require("./Breaks")
 local Pictures = require("./Pictures")
 
 local GameFiles = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitForChild("GameFiles")) :: any
+local Marks = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitForChild("Marks")) :: any
 
 local Files = {}
 
@@ -56,7 +57,9 @@ function Files.new(): Files
 		local one = asks[path] or begin(path)
 		while not one.done do
 			table.insert(one.waiting, coroutine.running())
+			Marks.away("server")
 			coroutine.yield()
+			Marks.back()
 		end
 		if asks[path] ~= one then
 			-- Somebody else who waited for it had it first, and has put it where the others look.

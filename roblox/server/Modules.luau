@@ -2,6 +2,7 @@
 -- Rodustry: original file (GPL-3.0).
 -- Which modules a server loads until its game is up, in order: tools/arrive/modules.luau writes this, and Ahead reads it.
 return [[
+roblox/shared/Marks
 src/core/java/ClassData
 src/core/java/Class
 src/core/java/JavaEnum
@@ -543,6 +544,9 @@ src/core/graphics/g3d/MultiMesh
 src/core/graphics/g3d/NoiseMesh
 src/core/graphics/g3d/SunMesh
 src/core/content/Planets
+src/core/io/MapBytes
+src/core/io/SaveOptions
+src/core/io/SaveAhead
 src/core/io/SaveMeta
 src/core/arc/scene/ui/ButtonGroup
 src/core/gen/Musics
@@ -612,11 +616,9 @@ src/core/logic/LVar
 src/core/logic/LogicIds
 src/core/logic/GlobalVars
 src/core/net/Host
-src/core/io/MapBytes
 src/core/maps/Map
 src/core/arc/util/io/CounterInputStream
 src/core/arc/util/io/FastDeflaterOutputStream
-src/core/io/SaveOptions
 src/core/io/SaveReadState
 src/core/io/versions/ShortChunkSaveVersion
 src/core/io/versions/LegacyRegionSaveVersion
@@ -752,12 +754,14 @@ src/api
 roblox/server/Admins
 roblox/server/Store
 roblox/server/CampaignStore
+roblox/server/Writing
 roblox/server/Campaign
 roblox/shared/GameFiles
 roblox/shared/RateLimit
 roblox/server/Files
 src/api/FrameReport
 roblox/server/FrameReport
+roblox/shared/Views
 roblox/shared/Plain
 src/core/logic/LogicFx
 src/core/logic/RadarSort
@@ -793,6 +797,5 @@ roblox/shared/FixedStep
 roblox/server/Beats
 roblox/server/Runner
 roblox/server/Stats
-roblox/shared/Views
 roblox/server/Voice
 ]]

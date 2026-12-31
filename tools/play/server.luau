@@ -124,6 +124,11 @@ local started = Server.start({
 		return table.find(admins, player.DisplayName) ~= nil
 	end,
 })
+if process.env.MARKS ~= nil then
+	for _, line in server.load("roblox/shared/Marks").lines() do
+		print(line)
+	end
+end
 local game_ = started.game
 if scene ~= nil then
 	scene.fill(scene.seed)

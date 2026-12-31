@@ -10,6 +10,10 @@
 -- What Roblox does itself, decoding images above all, is not in it.
 --
 -- EACH=5 has each module and each function that took so many ms, in the order that they began, and where one of Roblox's frames ended.
+-- MARKS=1 has the steps that the client itself says (roblox/shared/Marks), and those of its server.
+--
+-- RATE=60 counts the time on the screen as a screen has it that shows so many pictures a second: each frame lasts a whole number of them. RATE=15 is
+-- about what Roblox gives a window that isn't in front. Without it a frame lasts as long as it takes.
 -- SPEED=0.5 is a computer half as fast as this one: a frame's work goes by the clock (Launcher), so it has more frames then.
 local fs = require("@lune/fs") :: any
 local luau = require("@lune/luau") :: any
@@ -30,6 +34,7 @@ local SPEED = tonumber(process.env.SPEED) or 1
 local ROWS = tonumber(process.env.ROWS) or 30
 -- What Roblox itself takes of a frame, and what one lasts at least, in seconds.
 local ROBLOX, SCREEN = 0.008, 1 / 60
+local RATE = tonumber(process.env.RATE)
 
 -- What the steps are made of, in the order that they are printed.
 local STAGES = {
@@ -220,7 +225,9 @@ local function finish()
 	local sum, screen, longest = 0, 0, table.clone(one.frames)
 	for _, took in one.frames do
 		sum += took
-		screen += math.max(SCREEN, took + ROBLOX)
+		screen += if RATE ~= nil
+			then math.ceil((took + ROBLOX) * RATE - 1e-6) / RATE
+			else math.max(SCREEN, took + ROBLOX)
 	end
 	total += sum
 	shown += screen
@@ -307,6 +314,7 @@ function meter.frame()
 	since = at
 end
 
+local marks: any = nil
 local clients = client.load("tests/roblox/clients")
 local entry = clients.entry
 function clients.entry(player: any): (any, any)
@@ -372,6 +380,7 @@ function clients.entry(player: any): (any, any)
 		end
 	end
 	local Vars, up = player.world.load("src/core/Vars"), false
+	marks = player.world.load("roblox/shared/Marks")
 	return {
 		fire = function(seconds: number)
 			without += clock() - stood
@@ -394,3 +403,8 @@ function clients.entry(player: any): (any, any)
 		hidden
 end
 client.start()
+if process.env.MARKS ~= nil and marks ~= nil then
+	for _, line in marks.lines() do
+		print(line)
+	end
+end

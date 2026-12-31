@@ -7,6 +7,10 @@
 --   rest()        where it can wait: does so for one of Roblox's frames, if it has gone on for so many seconds
 --   rest(true)    the same before something long that has no place to rest: once a quarter of that time is over
 --   Pauses.new(seconds, waits)     waits() is called before it does
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Marks = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitForChild("Marks")) :: any
+
 local Pauses = {}
 
 -- While others may play in a world of this server.
@@ -24,7 +28,9 @@ function Pauses.new(seconds: number, waits: (() -> ())?): (long: boolean?) -> ()
 			if waits ~= nil then
 				waits()
 			end
+			Marks.away("frames")
 			task.wait()
+			Marks.back()
 			since = os.clock()
 		end
 	end

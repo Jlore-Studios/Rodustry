@@ -10,6 +10,18 @@ local RunService = game:GetService("RunService")
 local StarterGui = game:GetService("StarterGui")
 local TextChatService = game:GetService("TextChatService")
 
+-- What each step of this start takes, for whoever asks (roblox/shared/Marks).
+local Marks = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitForChild("Marks")) :: any
+Marks.listen()
+for _, gui in Players.LocalPlayer:WaitForChild("PlayerGui"):GetChildren() do
+	-- When the script that comes before all of the place began (roblox/first).
+	local began = gui:GetAttribute("RodustryBegan")
+	if type(began) == "number" then
+		Marks.since(began, "the first script, before the place is there")
+	end
+end
+Marks.say("the client's first line")
+
 -- Behind a menu of the place's own, what else is on the screen is the place's to say, and nothing is loaded before the place says
 -- where to look. The rest of what this needs takes seconds.
 local Backdrop = require("@self/Backdrop")
@@ -32,12 +44,15 @@ end
 Breaks.begin()
 Breaks.loads(true)
 local asking = Asking.begin()
+Marks.say("asked for the kept files and the texts")
 Ahead.load(Modules, Breaks.rest)
+Marks.say("the modules")
 -- Launcher asks for the Java class of some tables, and the first such question would look through all of them at once.
 local Class = require(
 	ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core"):WaitForChild("java"):WaitForChild("Class")
 ) :: any
 Class.scan(Breaks.rest)
+Marks.say("the classes' names")
 
 local Arriving = require("@self/Arriving")
 local Assets = require("@self/render/Assets")
@@ -160,12 +175,16 @@ local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
 local stage = Stage.new(camera, workspace)
 -- The sprites' images, if tools/upload has put them on Roblox. Whether they are there is only known once all is.
 if not game:IsLoaded() then
+	Marks.away("roblox")
 	game.Loaded:Wait()
+	Marks.back()
 end
+Marks.say("all of the place has come")
 local images = ReplicatedStorage:FindFirstChild("RodustryImages")
 if images ~= nil then
 	stage.assets:add(Assets.parse(require(images) :: any, Breaks.rest))
 end
+Marks.say("the list of images")
 
 -- Nothing is asked of the server before: Roblox would warn of a wait without an end after five seconds, and a world can
 -- take longer.
@@ -174,6 +193,7 @@ if behind then
 else
 	Waiting.forServer(playerGui)
 end
+Marks.say("the server is found")
 local packs = Packs.new(stage.assets)
 local function getPacks()
 	task.spawn(function()
@@ -187,6 +207,7 @@ local heard = ReplicatedStorage:FindFirstChild("RodustrySounds")
 local sounds = SoundPack.new(if heard ~= nil then SoundPack.parse(require(heard) :: any) else nil)
 Notices.heard = sounds:credits()
 local kept, saving, keepsNone, most, listed = asking.kept()
+Marks.say("the kept files are here")
 local own = HostFiles.new(kept, sounds:files(files.resource, files.has))
 Breaks.rest()
 local app = HostApplication.new(playerGui, stage.assets, own)
@@ -223,10 +244,12 @@ if most ~= nil then
 	Schematics.room = room
 end
 Breaks.rest()
+Marks.say("the host, and the list of sounds")
 local screen = Screen.new(stage.assets, playerGui, stage.images)
 TextSize.follow(playerGui, workspace)
 Breaks.rest()
 Interface.prepare(stage.assets:get(OwnName.SPRITE))
+Marks.say("the texts, the settings and the atlas")
 local backdrop: Backdrop.Backdrop? = nil
 BlockRenderer.joins, BlockRenderer.later = true, true
 -- An indicator is four degrees wide where it stands. Stage has fewer while the client is late.
@@ -401,6 +424,7 @@ if not behind then
 	ChatNames.show(TextChatService, styles)
 	WatchPad.listen()
 end
+Marks.say("the rest of the entry script")
 app:addListener(
 	Launcher.new(stage, screen, provider, Place.new(link:said(), provider), Later.new(files, own), backdrop)
 )
