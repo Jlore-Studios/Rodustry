@@ -4,7 +4,7 @@
 --
 --   First.told(files)           what the server has kept of the player's files is here: it is as loud as they say, or gone
 --   First.level(volume)         how far it has faded in, from 0 to 1, for a player who has the music that loud. 0 if there is none
---   First.take(id)              the Sound, if it plays that asset: it is the caller's from here on, and goes on as it is
+--   First.take(name)            the Sound, if it plays what Speakers calls that: it is the caller's from here on, and goes on as it is
 --   First.over()                without it
 --   First.remember(volume)      each frame: the next place of this experience that they come to begins as loud
 local SoundService = game:GetService("SoundService")
@@ -12,8 +12,8 @@ local TeleportService = game:GetService("TeleportService")
 
 local First = {}
 
--- The Sound's name in SoundService, its attribute for how loud it is to be, and the one that ends its fade (roblox/first).
-First.NAME, First.VOLUME, First.TAKEN = "RodustryMusic", "Volume", "Taken"
+-- The Sound's name in SoundService, its attributes for how loud it is to be and for what it plays, and the one that ends its fade (roblox/first).
+First.NAME, First.VOLUME, First.PLAYS, First.TAKEN = "RodustryMusic", "Volume", "Plays", "Taken"
 -- Roblox's teleport setting for how loud they have the music, from 0 to 1.
 First.SETTING = "RodustryMusic"
 First.SETTINGS = "settings.bin"
@@ -82,9 +82,9 @@ function First.level(volume: number): number
 	return if sound ~= nil and volume > 0 then math.clamp(sound.Volume / volume, 0, 1) else 0
 end
 
-function First.take(id: string): Sound?
+function First.take(name: string): Sound?
 	local sound = First.find()
-	if sound == nil or sound.SoundId ~= id then
+	if sound == nil or sound:GetAttribute(First.PLAYS) ~= name then
 		return nil
 	end
 	sound:SetAttribute(First.TAKEN, true)

@@ -124,8 +124,10 @@ local function newChannel(name: string, first: Sound?): Channel
 	local id, start, to = string.match(name, "^(%S+) (%S+) (%S+)$")
 	local from = tonumber(start) or 0
 	local new = first or Instance.new("Sound")
-	new.SoundId = if id ~= nil then id else name
-	if id ~= nil then
+	if first == nil then
+		new.SoundId = if id ~= nil then id else name
+	end
+	if first == nil and id ~= nil then
 		local region = NumberRange.new(from, tonumber(to) :: number)
 		new.PlaybackRegionsEnabled = true
 		new.PlaybackRegion, new.LoopRegion = region, region

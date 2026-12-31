@@ -8,7 +8,8 @@
 -- it by its attribute. A place without this script has Roblox's loading screen and then an empty world for a moment.
 --
 -- And it begins the music, the main menu's track, which the client goes on with (roblox/client/audio/First). Which asset that is, the script's
--- attribute RodustryMusic says, or the module RodustrySounds, which is there a little later. It is as loud as the player had it in the place they
+-- attribute RodustryMusic says ("112700292585494", or with the seconds that it goes round between, "112700292585494 1 68"), or the module
+-- RodustrySounds, which is there a little later. It is as loud as the player had it in the place they
 -- come from. Who comes from elsewhere hears it at once, and as loud as they want it when their files are there.
 local Players = game:GetService("Players")
 local ReplicatedFirst = game:GetService("ReplicatedFirst")
@@ -21,7 +22,7 @@ local ATTRIBUTE = "RodustryArriving"
 -- If the client can't: after how many seconds nothing is to hide what else there is to see.
 local PATIENCE = 90
 -- The attribute, the Sound and the teleport setting are called this. The others are the Sound's attributes.
-local MUSIC, VOLUME, TAKEN = "RodustryMusic", "Volume", "Taken"
+local MUSIC, VOLUME, TAKEN, PLAYS = "RodustryMusic", "Volume", "Taken", "Plays"
 -- Seconds that it takes to fade in, as audio/Opening has it.
 local FADES = 2
 
@@ -52,23 +53,30 @@ task.delay(PATIENCE, function()
 	gui:Destroy()
 end)
 
--- Which asset it is, or nil if the place has none.
-local function track(): string?
+-- Which asset it is, and from which of its seconds to which, or nil if the place has none.
+local function track(): (string?, number?, number?)
 	local said: any = script:GetAttribute(MUSIC)
 	while said == nil do
 		local pack = ReplicatedStorage:FindFirstChild("RodustrySounds")
 		if pack ~= nil then
-			return string.match(require(pack) :: any, "music/menu (%d+) ")
+			-- As audio/SoundPack reads it.
+			local id, first, length = string.match(require(pack) :: any, "music/menu (%d+) (%S+) (%S+)")
+			local from, seconds = tonumber(first), tonumber(length)
+			if from ~= nil and seconds ~= nil then
+				return id, from, from + seconds
+			end
+			return id
 		elseif game:IsLoaded() then
 			return nil
 		end
 		task.wait()
 	end
-	return said
+	local id, from, to = string.match(said, "^(%d+) ?(%S*) ?(%S*)$")
+	return id, tonumber(from), tonumber(to)
 end
 
 task.spawn(function()
-	local id = track()
+	local id, from, to = track()
 	local known, volume: any = pcall(function(): any
 		return TeleportService:GetTeleportSetting(MUSIC)
 	end)
@@ -82,6 +90,16 @@ task.spawn(function()
 	sound.Name = MUSIC
 	sound.SoundId = `rbxassetid://{id}`
 	sound.Looped = true
+	-- What Speakers calls it.
+	local plays = sound.SoundId
+	if from ~= nil and to ~= nil then
+		plays = `{plays} {from} {to}`
+		local region = NumberRange.new(from, to)
+		sound.PlaybackRegionsEnabled = true
+		sound.PlaybackRegion, sound.LoopRegion = region, region
+		sound.TimePosition = from
+	end
+	sound:SetAttribute(PLAYS, plays)
 	sound.Volume = 0
 	sound:SetAttribute(VOLUME, volume)
 	local fade: Tween? = nil

@@ -12,6 +12,7 @@ src/core/java/JavaString
 src/core/arc/util/serialization/Base64Coder
 roblox/shared/GameFiles
 roblox/client/Files
+roblox/client/audio/First
 roblox/shared/Frames
 roblox/shared/Plain
 roblox/shared/KeptFiles
