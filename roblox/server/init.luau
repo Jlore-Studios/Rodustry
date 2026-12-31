@@ -429,7 +429,7 @@ local function serve(options: Options, views: any): Front
 	}
 	local gone: { [Player]: boolean } = self.gone
 	-- Has the place hear an event of the world, or of a player before there is one: then without a tick.
-	local function tell(event: any)
+	function self.tell(_self: any, event: any)
 		local current: Game.Game? = self.current
 		if current ~= nil then
 			event.tick = if current.world:isClosed() then nil else current.world:status().tick
@@ -440,7 +440,7 @@ local function serve(options: Options, views: any): Front
 		-- Before the remotes, which a client waits for: it looks for this one once.
 		FrameReport.new(options.frameReport, {
 			tell = function(player: Player, report: any)
-				tell({
+				self:tell({
 					type = "frameReport",
 					player = tostring(player.UserId),
 					input = report.input,
@@ -527,7 +527,7 @@ local function serve(options: Options, views: any): Front
 			end
 			else nil,
 		closed = function(player: Player)
-			tell({ type = "inviteClosed", player = tostring(player.UserId) })
+			self:tell({ type = "inviteClosed", player = tostring(player.UserId) })
 		end,
 		clock = os.clock,
 		wait = task.wait,
@@ -551,7 +551,7 @@ local function serve(options: Options, views: any): Front
 			link:event(player, "mostSchematics", most)
 		end,
 		full = function(player: Player, count: number, most: number)
-			tell({ type = "schematicsFull", player = tostring(player.UserId), count = count, most = most })
+			self:tell({ type = "schematicsFull", player = tostring(player.UserId), count = count, most = most })
 		end,
 		schematics = if options.schematics == nil
 			then nil
@@ -723,7 +723,8 @@ local function start(given: Options): Server
 	served.current = playing
 	for _, sent in served.waiting do
 		if not served.gone[sent.player] then
-			playing:take(sent.player, sent.intent)
+			-- Each as the event it came with: what goes wrong with one is no fault of this start.
+			task.spawn(playing.take, playing, sent.player, sent.intent)
 		end
 	end
 	table.clear(served.waiting)

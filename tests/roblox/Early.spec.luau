@@ -64,7 +64,10 @@ end
 local function slow(body: (it: hosted.Hosted) -> ()): () -> ()
 	return function()
 		setup(function(it)
-			it.start(options()):stop()
+			local server = it.start(options())
+			it.enter("before")
+			it.beat(2)
+			server:stop()
 		end)
 		setup(function(it)
 			it.look = 0.03
@@ -102,6 +105,18 @@ return keep({ Core, Vars }, {
 		assert.equal({ (over()), next(it.place.functions) } :: { any }, { false } :: { any })
 		finish(it, over)
 		assert.truthy(it.place.functions.RodustryKept ~= nil)
+	end),
+
+	["what makes no sense in what they send meanwhile is no fault of the start"] = slow(function(it)
+		local over = starting(it, options())
+		local bad = it.place.machine("bad")
+		it.place.remotes.Intents.OnServerEvent:fire(bad.player, buffer.fromstring("no intent"))
+		it.enter("ana")
+		local _, problem = finish(it, over)
+		assert.equal(problem, nil)
+		it.look = 0
+		it.beat(2)
+		assert.equal(names(it.server), { "ana" })
 	end),
 
 	["who leaves meanwhile isn't in the world, and their files are let go"] = slow(function(it)

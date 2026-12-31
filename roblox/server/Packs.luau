@@ -330,7 +330,8 @@ export type Packs = typeof(setmetatable(
 		planets: (player: Player) -> { string }?,
 		clock: () -> number,
 		world: (() -> World?)?,
-		filter: ContentFilter.ContentFilter,
+		-- Made for the first who asks what a planet has: the content is loaded by then.
+		filter: ContentFilter.ContentFilter?,
 		asks: any,
 	},
 	Packs
@@ -358,7 +359,7 @@ function Packs.read(folder: Instance?): { Pack }
 	return packs
 end
 
--- The content has to be loaded: make the first world before.
+-- The content has to be loaded by the time that `planets` returns: with the first world.
 function Packs.new(
 	packs: { Pack },
 	planets: (player: Player) -> { string }?,
@@ -370,9 +371,15 @@ function Packs.new(
 		planets = planets,
 		clock = clock,
 		world = world,
-		filter = ContentFilter.new(),
+		filter = nil :: ContentFilter.ContentFilter?,
 		asks = RateLimit.new(Packs.ASKS, Packs.ASKS_PER_SECOND),
 	}, Packs)
+end
+
+local function allows(self: Packs, name: string, planets: { string }?): boolean
+	local filter = self.filter or ContentFilter.new()
+	self.filter = filter
+	return filter:allows(name, planets)
 end
 
 local function isFor(pack: Pack, planets: { string }?): boolean
@@ -461,7 +468,7 @@ local function give(self: Packs, player: Player, pack: Pack, planets: { string }
 	folder.Name = pack.name
 	local count = 0
 	for _, instance in instances do
-		if self.filter:allows(instance.Name, planets) then
+		if allows(self, instance.Name, planets) then
 			instance:Clone().Parent = folder
 			count += 1
 		end
@@ -482,7 +489,7 @@ function Packs.get(self: Packs, player: Player, name: string): Sent?
 		if pack.name == name and isFor(pack, planets) then
 			local sprites: { [string]: Asset } = {}
 			for sprite, asset in pack.sprites or {} :: { [string]: Asset } do
-				if not isOwn(sprite) and self.filter:allows(sprite, planets) then
+				if not isOwn(sprite) and allows(self, sprite, planets) then
 					sprites[sprite] = asset
 				end
 			end
