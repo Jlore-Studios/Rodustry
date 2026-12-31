@@ -10,8 +10,8 @@ local Core = require("../../src/core/arc/Core") :: any
 local Time = require("../../src/core/arc/util/Time") :: any
 local Vars = require("../../src/core/Vars") :: any
 
--- How many letters come in a frame, all of a paragraph with its first: the longest of those has 1,300.
-local FRAME = 700 + 1300
+-- How many letters come in a frame, and with the last of them the rest of its paragraph.
+local FRAME = 700
 
 return keep({ Core, Time, Vars }, {
 	["the licenses open with what is seen of them, and no frame has more than some paragraphs of the rest"] = ingame(
@@ -23,12 +23,14 @@ return keep({ Core, Time, Vars }, {
 			local pane = dialog.cont:getChildren():first()
 			local text = pane.widget
 			local children = text:getChildren()
-			local counted, letters = 0, 0
+			local counted, letters, longest = 0, 0, 0
 			-- How many more letters there are than when it was asked last.
 			local function came(): number
 				local before = letters
 				while counted < children.size do
-					letters += #tostring(children:get(counted):getText())
+					local long = #tostring(children:get(counted):getText())
+					letters += long
+					longest = math.max(longest, long)
 					counted += 1
 				end
 				return letters - before
@@ -55,9 +57,9 @@ return keep({ Core, Time, Vars }, {
 			shown.frame(30)
 			local whole = text:getHeight()
 			local told =
-				`{opened} letters as it opens, {most} in a frame, {frames} frames, {letters} letters, {high} of {whole} high`
+				`{opened} letters as it opens, {most} in a frame, {longest} in the longest paragraph, {frames} frames, {letters} letters, {high} of {whole} high`
 			assert.truthy(opened * 4 < letters, told)
-			assert.truthy(most <= FRAME, told)
+			assert.truthy(most < FRAME + longest, told)
 			assert.truthy(frames > 20 and frames < 120, told)
 			assert.truthy(math.abs(high / whole - 1) < 0.15, told)
 			-- No room is left below it.
@@ -71,7 +73,13 @@ return keep({ Core, Time, Vars }, {
 			shown.frame(5)
 			short:hide()
 			local some = short.cont:getChildren():first().widget:getChildren()
-			shown.frame(2)
+			-- It fades away first.
+			for _ = 1, 40 do
+				if short:isShown() then
+					shown.frame(1)
+				end
+			end
+			assert.equal(short:isShown(), false)
 			local count = some.size
 			shown.frame(60)
 			assert.equal(some.size, count)
