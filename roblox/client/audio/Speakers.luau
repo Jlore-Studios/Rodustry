@@ -274,6 +274,11 @@ function Speakers.sounding(_self: Speakers, channel: Channel): boolean
 	return channel.sound.IsPlaying
 end
 
+-- As a phone does for a call.
+function Speakers.stopped(_self: Speakers, channel: Channel): boolean
+	return not channel.sound.IsPlaying
+end
+
 function Speakers.stop(self: Speakers, channel: Channel)
 	local sound, point = channel.sound, channel.point
 	sound:Stop()

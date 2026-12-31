@@ -14,9 +14,7 @@
 local Players = game:GetService("Players")
 local ReplicatedFirst = game:GetService("ReplicatedFirst")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local SoundService = game:GetService("SoundService")
 local TeleportService = game:GetService("TeleportService")
-local TweenService = game:GetService("TweenService")
 
 local ATTRIBUTE = "RodustryArriving"
 -- If the client can't: after how many seconds nothing is to hide what else there is to see.
@@ -86,6 +84,7 @@ task.spawn(function()
 	if id == nil or volume <= 0 then
 		return
 	end
+	local SoundService, TweenService = game:GetService("SoundService"), game:GetService("TweenService")
 	local sound = Instance.new("Sound")
 	sound.Name = MUSIC
 	sound.SoundId = `rbxassetid://{id}`

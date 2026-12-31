@@ -36,7 +36,7 @@ local LATE = 3
 local WAIT, LONG_WAIT = 3, 60
 -- After how many seconds a sound that the host was refused is asked for again.
 local AGAIN = 60
--- For how many seconds the speakers may not be at a protected voice that has begun.
+-- For how many seconds the host may have stopped a protected voice that has begun.
 local HUSHED = 0.5
 
 -- A filter as the speakers get it. wet, from 0 to 1, is how much of it is heard.
@@ -70,6 +70,8 @@ export type Speakers = {
 	prepare: ((self: any, sound: string) -> boolean?)?,
 	-- Whether a channel that plays once is still heard.
 	sounding: (self: any, channel: Channel) -> boolean,
+	-- Whether the host has stopped a channel that is to play. Speakers whose host doesn't have no such function.
+	stopped: ((self: any, channel: Channel) -> boolean)?,
 	-- The channel is free from here on.
 	stop: (self: any, channel: Channel) -> (),
 	setBusVolume: (self: any, bus: number, volume: number) -> (),
@@ -391,8 +393,9 @@ function SoundEngine.update(self: SoundEngine, seconds: number)
 				continue
 			end
 		end
-		if voice.protected then
-			voice.hushed = if self.speakers:sounding(voice.channel) then 0 else voice.hushed + seconds
+		local stopped = self.speakers.stopped
+		if voice.protected and stopped ~= nil then
+			voice.hushed = if stopped(self.speakers, voice.channel) then voice.hushed + seconds else 0
 		end
 		local length = voice.source.length
 		voice.position += seconds * voice.pitch

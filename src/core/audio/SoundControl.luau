@@ -544,7 +544,10 @@ end
 -- The track for a menu, or another if the host never gets that one.
 function SoundControl.stands(self: SoundControl, music: any?): any?
 	local always = SoundControl.always
-	if always == nil or music == nil or music == self.current or always.prepare(music) ~= "never" then
+	-- For a player who has it off none is even loaded.
+	if always == nil or music == nil or music == self.current or not self:shouldPlay() then
+		return music
+	elseif always.prepare(music) ~= "never" then
 		return music
 	end
 	for _, other in { Musics.menu, Musics.launch } do
