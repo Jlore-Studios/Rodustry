@@ -301,7 +301,7 @@ Properties set in a frame of Studio's fight on a late client, without the parts 
 
 | | 100 units | 300 units |
 |---|---|---|
-| All | 179.9 to 129.0 | 194.0 to 144.5 |
+| The 22 properties told most, together | 179.9 to 129.0 | 194.0 to 144.5 |
 | Of texts | 63.6 to 32.1 | 64.3 to 32.1 |
 
 **Tried, and left out:** to have each part stay with the unit or bullet that had it (match by owner, then by nearest). In a crowd of 300 it set more properties, not fewer: 427 a frame
