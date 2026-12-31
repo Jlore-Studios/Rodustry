@@ -92,31 +92,84 @@ end
 
 return {
 	["a sprite is never further from its unit than it may be, however long it walks"] = function()
-		local rig, rand = setup(), Rand.new(3)
-		for _ = 1, 60 do
-			table.insert(rig.units, unitAt(rand:range(150), rand:range(150)))
-		end
-		local far, askew, shade = Herd.STILL / PIXELS, Herd.STILL_TURN, 0
-		for _ = 1, 400 do
-			for _, unit in rig.units do
-				unit.x += rand:range(0.3)
-				unit.y += 0.05
-				unit.turn += rand:range(1)
-				unit.cell = rand:random(1, 7) // 1
+		for _, swaps in { false, true } do
+			Herd.SWAPS = swaps
+			local rig, rand = setup(), Rand.new(3)
+			for _ = 1, 60 do
+				table.insert(rig.units, unitAt(rand:range(150), rand:range(150)))
 			end
-			picture(rig, true)
-			for _, unit in rig.units do
-				local sprite, cast = spriteOf(rig, unit), spriteOf(rig, unit, true)
-				assert.truthy(math.abs(sprite.x - unit.x) <= far + 1e-9 and math.abs(sprite.y - unit.y) <= far + 1e-9)
-				assert.truthy(turned(sprite.rotation, unit.turn) <= askew + 1e-9)
-				assert.equal(sprite.u, rig.regions[unit.cell].u)
-				shade = math.max(shade, math.abs(cast.x + 12 - unit.x), math.abs(cast.y + 13 - unit.y))
-				assert.truthy(turned(cast.rotation, unit.turn) <= askew * 3 + 1e-9)
+			local had: { [any]: any }, exchanged = {}, 0
+			local far, askew, shade = Herd.STILL / PIXELS, Herd.STILL_TURN, 0
+			for _ = 1, 400 do
+				for _, unit in rig.units do
+					unit.x += rand:range(0.3)
+					unit.y += 0.05
+					unit.turn += rand:range(1)
+					unit.cell = rand:random(1, 7) // 1
+				end
+				picture(rig, true)
+				for _, unit in rig.units do
+					local sprite, cast = spriteOf(rig, unit), spriteOf(rig, unit, true)
+					exchanged += if had[unit] ~= nil and had[unit] ~= sprite then 1 else 0
+					had[unit] = sprite
+					assert.truthy(
+						math.abs(sprite.x - unit.x) <= far + 1e-9 and math.abs(sprite.y - unit.y) <= far + 1e-9
+					)
+					assert.truthy(turned(sprite.rotation, unit.turn) <= askew + 1e-9)
+					assert.equal(sprite.u, rig.regions[unit.cell].u)
+					shade = math.max(shade, math.abs(cast.x + 12 - unit.x), math.abs(cast.y + 13 - unit.y))
+					assert.truthy(turned(cast.rotation, unit.turn) <= askew * 3 + 1e-9)
+				end
 			end
+			assert.truthy(shade <= far * 3 + 1e-9 and shade > far)
+			-- What walks half a unit in ten pictures isn't told in each, but for one that takes another sprite.
+			assert.truthy(rig.backend.calls.moved - exchanged < 400 * 120 / 4, tostring(rig.backend.calls.moved))
+			assert.equal(exchanged > 0, swaps)
 		end
-		assert.truthy(shade <= far * 3 + 1e-9 and shade > far)
-		-- What walks half a unit in ten pictures isn't told in each.
-		assert.truthy(rig.backend.calls.moved < 400 * 120 / 4, tostring(rig.backend.calls.moved))
+	end,
+
+	["a unit's next step is a sprite that shows it already, on the unit's own level"] = function()
+		local told: { [boolean]: number } = {}
+		for _, swaps in { false, true } do
+			Herd.SWAPS = swaps
+			local rig = setup()
+			for n = 1, 40 do
+				table.insert(rig.units, unitAt(n * 8 - 160, 0))
+			end
+			local levels: { [any]: number } = {}
+			local before = 0
+			for turn = 1, 200 do
+				if turn == 161 then
+					before = rig.backend.calls.part
+				end
+				for n, unit in rig.units do
+					unit.cell = (turn // 3 + n) % 7 + 1
+				end
+				picture(rig)
+				local taken = {}
+				for n, unit in rig.units do
+					local sprite = spriteOf(rig, unit)
+					assert.truthy(sprite.shown and not taken[sprite])
+					taken[sprite] = true
+					assert.equal(sprite.u, rig.regions[unit.cell].u)
+					levels[unit] = levels[unit] or sprite.level
+					assert.equal(sprite.level, levels[unit])
+				end
+				assert.equal(#rig.backend.visible(), 40)
+			end
+			told[swaps] = rig.backend.calls.part - before
+			-- Two for each, and some.
+			assert.truthy(rig.herd:count() <= if swaps then 40 * 2 + 32 else 40, tostring(rig.herd:count()))
+			-- And they go with the units.
+			rig.units = {}
+			for _ = 1, 1210 do
+				picture(rig)
+			end
+			assert.equal({ rig.herd:count(), #rig.herd.order }, { 0, 0 })
+		end
+		Herd.SWAPS = true
+		assert.truthy(told[false] > 400, tostring(told[false]))
+		assert.equal(told[true], 0)
 	end,
 
 	["a turn over 0 degrees is a small one"] = function()

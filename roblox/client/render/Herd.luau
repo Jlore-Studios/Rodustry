@@ -25,6 +25,11 @@ local HALF, LARGE = 24, 28
 Herd.TALL = HALF * 2
 -- For how many frames one that no unit has is kept.
 local KEEP = 600
+-- Whether a unit whose cell is another takes a sprite that shows it already, and a pen has some more for that: read in each picture. False as to
+-- compare. To tell a decal of another part of its image costs Roblox as much as some six parts that move, and more the more show that image.
+Herd.SWAPS = true
+-- A pen has up to so many sprites for each unit, and so many more, and a picture makes so many of them.
+local EACH, MORE, MADE = 2, 32, 8
 
 export type Slot = {
 	sprite: Backend.Sprite,
@@ -46,8 +51,21 @@ export type Slot = {
 	offY: number,
 }
 
--- The sprites of a sheet: those that a unit has, by it and in no order, and the others, which are hidden.
-type Pen = { look: Backend.Look, of: { [any]: Slot }, all: { Slot }, free: { Slot }, seen: number, idle: number }
+-- A sprite that no unit has, as it was told last. It lies hidden, or is to be once the picture is done, if nobody has taken it by then.
+type Spare = { sprite: Backend.Sprite, region: any, color: number, width: number, height: number, taken: boolean }
+
+-- The sprites of a sheet: those that a unit has, by it and in no order, and the others, which are hidden. Then the spares by their cell, and how
+-- many they are.
+type Pen = {
+	look: Backend.Look,
+	of: { [any]: Slot },
+	all: { Slot },
+	free: { Slot },
+	seen: number,
+	idle: number,
+	spares: { [any]: { Spare } },
+	spare: number,
+}
 
 export type Herd = typeof(setmetatable(
 	{} :: {
@@ -70,6 +88,9 @@ export type Herd = typeof(setmetatable(
 		castBy: { number },
 		casts: number,
 		castStill: number,
+		-- What the units left for another sprite (exchange), and how many this picture may make for that.
+		left: { Spare },
+		makes: number,
 		-- STILL in the list's units.
 		still: number,
 	},
@@ -92,6 +113,8 @@ function Herd.new(backend: Backend.Backend): Herd
 		castBy = {},
 		casts = 0,
 		castStill = 0,
+		left = {},
+		makes = 0,
 		still = 0,
 	}, Herd)
 end
@@ -99,7 +122,7 @@ end
 -- Before each picture that has some. frame: its number. pixels: how many of the screen's go to one of the list's units.
 function Herd.begin(self: Herd, frame: number, pixels: number)
 	self.shown = frame
-	self.moves, self.casts = 0, 0
+	self.moves, self.casts, self.makes = 0, 0, MADE
 	self.still = Herd.STILL / pixels
 	table.clear(self.sole)
 end
@@ -115,11 +138,51 @@ local function penOf(self: Herd, texture: any, shades: boolean): Pen
 			free = {},
 			seen = 0,
 			idle = 0,
+			spares = {} :: any,
+			spare = 0,
 		}
 		pens[texture.object] = pen
 		table.insert(self.order, pen)
 	end
 	return pen
+end
+
+-- Has a slot take a spare that shows a cell already, and leaves its own sprite for the next one that wants what that shows. Its number stays, and so its
+-- level. Returns whether it did, and how many sprites may still be made.
+local function exchange(self: Herd, pen: Pen, slot: Slot, region: any, may: number): (boolean, number)
+	local waiting = pen.spares[region]
+	local spare = if waiting ~= nil then table.remove(waiting) else nil
+	if spare == nil and (self.makes <= 0 or may <= 0 or pen.spare + #pen.free >= #pen.all * (EACH - 1) + MORE) then
+		return false, may
+	end
+	-- What it has now is what another may want in this very picture.
+	local own: Spare = {
+		sprite = slot.sprite,
+		region = slot.region,
+		color = slot.color,
+		width = slot.width,
+		height = slot.height,
+		taken = false,
+	}
+	table.insert(self.left, own)
+	local others = pen.spares[own.region]
+	if others == nil then
+		others = {}
+		pen.spares[own.region] = others
+	end
+	table.insert(others, own)
+	pen.spare += 1
+	if spare == nil then
+		self.makes -= 1
+		slot.sprite, slot.region = self.backend:create(pen.look), nil
+		slot.color, slot.width, slot.height = -1, -1, -1
+		return true, may - 1
+	end
+	spare.taken = true
+	pen.spare -= 1
+	slot.sprite, slot.region = spare.sprite, spare.region
+	slot.color, slot.width, slot.height = spare.color, spare.width, spare.height
+	return true, may
 end
 
 -- Shows a file (DrawList.File) of units, whose numbers are a list's, on the levels from `base`: those whose middle is in the box or so near it that
@@ -145,7 +208,7 @@ function Herd.show(
 	local moved, placements, moves, sole = self.moved, self.placements, self.moves, self.sole
 	local regions, xs, ys, turns = file.regions, file.xs, file.ys, file.turns
 	local colors, owners = file.colors, file.owners
-	local entities, waits = list.entities, false
+	local entities, waits, swaps = list.entities, false, Herd.SWAPS
 	for n = 1, file.runs do
 		local from, to = file.starts[n], if n < file.runs then file.starts[n + 1] - 1 else file.count
 		local width, height, reach = file.widths[n], file.heights[n], file.reaches[n]
@@ -192,6 +255,10 @@ function Herd.show(
 				of[unit] = slot
 				table.insert(pen.all, slot)
 			end
+			local region = regions[i]
+			if swaps and not fresh and slot.region ~= region then
+				fresh, may = exchange(self, pen, slot, region, may)
+			end
 			seen += 1
 			slot.seen = frame
 			if shades then
@@ -205,7 +272,7 @@ function Herd.show(
 				slot.width, slot.height = width, height
 				backend:setSize(slot.sprite, width, height)
 			end
-			local color, region = colors[i], regions[i]
+			local color = colors[i]
 			if slot.color ~= color then
 				slot.color = color
 				backend:setColor(
@@ -244,9 +311,42 @@ function Herd.show(
 	return may, waits
 end
 
+local function hide(backend: Backend.Backend, sprites: { Backend.Sprite })
+	local hideAll = backend.hideAll
+	if #sprites == 0 then
+		return
+	elseif hideAll ~= nil then
+		hideAll(backend, sprites, #sprites)
+	else
+		for _, sprite in sprites do
+			backend:hide(sprite)
+		end
+	end
+end
+
+local function destroySpares(self: Herd, pen: Pen)
+	for _, waiting in pen.spares do
+		for _, spare in waiting do
+			self.backend:destroy(spare.sprite)
+		end
+	end
+	table.clear(pen.spares)
+	pen.spare = 0
+end
+
 -- After each picture: what no unit in it has goes, and what moved is sent there.
 function Herd.finish(self: Herd, frame: number)
 	local backend = self.backend
+	if #self.left > 0 then
+		local gone: { Backend.Sprite } = {}
+		for _, spare in self.left do
+			if not spare.taken then
+				table.insert(gone, spare.sprite)
+			end
+		end
+		table.clear(self.left)
+		hide(backend, gone)
+	end
 	if self.shown ~= frame then
 		self.moves, self.casts = 0, 0
 		table.clear(self.sole)
@@ -273,30 +373,27 @@ function Herd.finish(self: Herd, frame: number)
 					table.insert(gone, slot.sprite)
 				end
 			end
-			local hideAll = backend.hideAll
-			if hideAll ~= nil then
-				hideAll(backend, gone, #gone)
-			else
-				for _, sprite in gone do
-					backend:hide(sprite)
-				end
-			end
+			hide(backend, gone)
 		end
 		pen.seen = 0
-		pen.idle = if #free > 0 then pen.idle + 1 else 0
+		-- The spares go with the last unit, or once they are more than its units want.
+		pen.idle = if #free > 0 or pen.spare > #all * (EACH - 1) + MORE or #all == 0 then pen.idle + 1 else 0
 		if pen.idle > KEEP then
 			pen.idle = 0
 			for _, slot in free do
 				backend:destroy(slot.sprite)
 			end
 			table.clear(free)
+			if pen.spare > #all * (EACH - 1) + MORE or #all == 0 then
+				destroySpares(self, pen)
+			end
 			-- It may have one of them, and what is in it was sent.
 			table.clear(self.moved)
 		end
 	end
 	for n = #self.order, 1, -1 do
 		local pen = self.order[n]
-		if #pen.all == 0 and #pen.free == 0 then
+		if #pen.all == 0 and #pen.free == 0 and pen.spare == 0 then
 			table.remove(self.order, n)
 			local object = pen.look.object
 			if self.pens[object] == pen then
@@ -345,13 +442,14 @@ end
 function Herd.count(self: Herd): number
 	local count = 0
 	for _, pen in self.order do
-		count += #pen.all + #pen.free
+		count += #pen.all + #pen.free + pen.spare
 	end
 	return count
 end
 
 function Herd.destroy(self: Herd)
 	for _, pen in self.order do
+		destroySpares(self, pen)
 		for _, slot in pen.all do
 			self.backend:destroy(slot.sprite)
 		end
