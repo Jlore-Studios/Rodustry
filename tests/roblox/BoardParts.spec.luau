@@ -438,13 +438,13 @@ local tests: { [string]: () -> () } = {
 			assert.truthy((now - last) % 4 < 3, `from picture {last} to {now} at {clock}`)
 			last = now
 		end
-		-- How many parts are in the world, and how many were ever made.
+		-- How many parts are in the world, and how many were ever made for the belts.
 		local function parts(): { number }
 			local there = 0
 			for _, part in rig.folder:FindFirstChild("Sprites"):GetChildren() do
 				there += if part.CFrame.Y > -1000 then 1 else 0
 			end
-			return { there, rig.sprites.backend.fresh }
+			return { there, rig.boards.made }
 		end
 		-- Late in every other frame, and from each of the four pictures.
 		for from = 1, 4 do
