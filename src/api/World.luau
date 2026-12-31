@@ -1444,6 +1444,15 @@ function World.save(self: World): buffer
 	return Files.save()
 end
 
+-- save() in two halves, as captureCampaign() is saveCampaign(): the world is written now, or with `ahead` over some ticks, and the function that this
+-- returns gives the file. It is the same to the byte as save() is in the tick in which this returns, but for what captureCampaign says is older.
+function World.capture(self: World, ahead: boolean?): () -> buffer
+	open(self)
+	local options = if ahead then SaveAhead.write() else nil
+	open(self)
+	return Files.capture(options)
+end
+
 -- A hash of the game's whole state: the ground, every building and entity as a save writes them, the wave, the rules'
 -- timers and the random state. Two worlds with the same one are the same game, and stay so if they are stepped alike.
 function World.hash(self: World): string

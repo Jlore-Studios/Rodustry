@@ -125,6 +125,14 @@ return keep({ Core, Vars, FileSystem.current }, {
 			-- A save, and a round that goes on with it.
 			local save = self.ask("save")
 			assert.equal(type(save), "buffer")
+			-- And one that takes some ticks.
+			local written: any = nil
+			assert.truthy(coroutine.resume(coroutine.create(function()
+				written = { self.ask("writeSave"), self.ask("writeCampaign") }
+			end)))
+			assert.equal(written, nil)
+			it.beat(5)
+			assert.equal({ #written, type(written[1]) }, { 1, "buffer" } :: any)
 			assert.equal({ self.ask("nextRound", { save = save }, "Again") }, { true } :: any)
 			it.beat(1)
 			ana.link:send({ type = "connectConfirm" })
@@ -378,6 +386,13 @@ return keep({ Core, Vars, FileSystem.current }, {
 		assert.equal({ status.planets, status.sector.preset }, { { "serpulo" }, "groundZero" } :: any)
 		local state = self.ask("saveCampaign")
 		assert.equal(type(state), "buffer")
+		local written: any = nil
+		assert.truthy(coroutine.resume(coroutine.create(function()
+			written = self.ask("writeCampaign")
+		end)))
+		assert.equal(written, nil)
+		it.beat(5)
+		assert.equal(type(written), "buffer")
 		assert.equal(
 			{ self.ask("nextRound", { campaign = { state = state }, planets = { "serpulo" }, seed = 7 }) },
 			{ true } :: any
