@@ -1,27 +1,23 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- Runs a simulation on Heartbeat at upstream's 60 ticks a second. A server that is late takes the ticks that are due as one
--- longer step, as upstream's does, and goes back to a tick at a time once it keeps up. A step that errors stops the runner
--- and says why: going on from a half-done one would hide the fault and spoil the world.
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
+-- longer step, as upstream's does, one that can't keep up has even steps of two ticks or more (Beats), and it goes back to a tick at a
+-- time once it keeps up. A step that errors stops the runner and says why: going on from a half-done one would hide the fault and spoil the
+-- world.
 local RunService = game:GetService("RunService")
 
-local FixedStep = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitForChild("FixedStep")) :: any
+local Beats = require("./Beats")
 
 local Runner = {}
 Runner.__index = Runner
 
-Runner.TICKS_PER_SECOND = 60
--- The most ticks one Heartbeat runs, which is the longest step there is (docs/API.md). Time past them is dropped.
-Runner.LONGEST = 4
--- A Heartbeat is late when this many ticks have passed since the last one. Those of a server that keeps up are never quite
--- a tick apart, so now and then none is due and then two: these run one by one, and the game is as if on time.
-Runner.LATE = 1.25
-
 export type Runner = typeof(setmetatable(
 	{} :: {
+		beats: Beats.Beats,
+		-- Its steps, to see how many were dropped.
 		step: any,
-		tick: (ticks: number) -> (),
+		clock: () -> number,
+		tick: (ticks: number) -> number?,
 		connection: RBXScriptConnection?,
 		-- Why it stopped, when a tick errored, and who hears of that.
 		failure: string?,
@@ -30,10 +26,18 @@ export type Runner = typeof(setmetatable(
 	Runner
 ))
 
--- A runner that calls tick for every step, with how many ticks it is, and failed if one errors. It isn't started.
-function Runner.new(tick: (ticks: number) -> (), failed: ((problem: string) -> ())?): Runner
+-- A runner that calls tick for every step, with how many ticks it is, and failed if one errors. It isn't started. tick may return how many
+-- seconds of it could as well have waited, which don't make a server slow. clock is os.clock, if nil.
+function Runner.new(
+	tick: (ticks: number) -> number?,
+	failed: ((problem: string) -> ())?,
+	clock: (() -> number)?
+): Runner
+	local beats = Beats.new()
 	return setmetatable({
-		step = FixedStep.new(Runner.TICKS_PER_SECOND, Runner.LONGEST),
+		beats = beats,
+		step = beats.step,
+		clock = clock or os.clock,
 		tick = tick,
 		connection = nil :: RBXScriptConnection?,
 		failure = nil :: string?,
@@ -47,13 +51,14 @@ function Runner.start(self: Runner)
 	end
 	self.failure = nil
 	self.connection = RunService.Heartbeat:Connect(function(seconds: number)
-		local due = self.step:advance(seconds)
-		local length = if seconds * Runner.TICKS_PER_SECOND >= Runner.LATE then due else 1
-		for _ = 1, due, math.max(length, 1) do
+		local beats, clock = self.beats, self.clock
+		local count, length = beats:advance(seconds)
+		for _ = 1, count do
 			if self.connection == nil then
 				-- The tick before this one had it stopped.
 				return
 			end
+			local began = clock()
 			local ok, err = xpcall(self.tick :: (ticks: number) -> any, debug.traceback, length)
 			if not ok then
 				self.failure = tostring(err)
@@ -64,6 +69,7 @@ function Runner.start(self: Runner)
 				end
 				return
 			end
+			beats:took(clock() - began - (if type(err) == "number" then err else 0))
 		end
 	end)
 end

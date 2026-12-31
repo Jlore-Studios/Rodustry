@@ -42,6 +42,7 @@ Class.scan(Breaks.rest)
 local Arriving = require("@self/Arriving")
 local Assets = require("@self/render/Assets")
 local WorldView = require("@self/render/WorldView")
+local Behind = require("@self/Behind")
 local ChatNames = require("@self/ChatNames")
 local Detail = require("@self/Detail")
 local Ease = require("@self/Ease")
@@ -57,6 +58,7 @@ local Later = require("@self/Later")
 local Launcher = require("@self/Launcher")
 local Link = require("@self/Link")
 local Notices = require("@self/Notices")
+local Pace = require("@self/Pace")
 local Packs = require("@self/Packs")
 local Place = require("@self/Place")
 local Printed = require("@self/Printed")
@@ -288,7 +290,7 @@ Sparing.reset()
 Load.on = true
 Weather.share = Sparing.weather
 Effect.spares = function(effect: any, x: number, y: number): boolean
-	return Detail.spares(effect) or Sparing.spares(effect, x, y)
+	return Detail.spares(effect) or Sparing.spares(effect, x, y) or (backdrop ~= nil and backdrop.resting)
 end
 Ease.reset()
 Logic.updateUnits, Logic.updateBuildings, Logic.updateTeamStats =
@@ -296,7 +298,7 @@ Logic.updateUnits, Logic.updateBuildings, Logic.updateTeamStats =
 Logic.updateBullets, Logic.updateEffects, Logic.updateAll = Turns.updateBullets, Turns.updateEffects, Turns.updateAll
 Logic.updateGraphs = PowerGraphs.update
 NetClient.hears = FarUnits.catch
-CrowdUnits.FROM = 40
+CrowdUnits.FROM, CrowdUnits.GAP = 40, 20
 DesktopInput.updateMovement = LongFrames.moves(DesktopInput.updateMovement)
 MobileInput.updateMovement = LongFrames.moves(MobileInput.updateMovement)
 Horizon.ask = function(places: { number })
@@ -343,6 +345,14 @@ if sheet ~= nil then
 	app.over = function()
 		picture:over()
 	end
+	picture.dims = function(ticks: number)
+		Behind.dims = ticks
+		app.pace.least = if ticks > 0 then Pace.SELDOM else 0
+	end
+	-- What the place says is so in the next frame.
+	Players.LocalPlayer:GetAttributeChangedSignal(Backdrop.SEEN):Connect(function()
+		app.pace.least = 0
+	end)
 	backdrop = picture
 end
 -- In ticks: a track a second after the one of the menu is gone, and 20 seconds between two. At half of upstream's loudness they are as loud as

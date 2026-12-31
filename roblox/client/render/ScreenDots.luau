@@ -13,6 +13,8 @@
 -- Of a crowd there is a dot for each square with units in it (src/view/Specks). It keeps its label for as long as somebody is there, and all of them go
 -- with the map as one frame that is moved: so Roblox hears of those squares alone that somebody came to.
 --
+-- The units of the map over the whole screen (Dots.whole) go with it in the same way as a player drags it, each at its own place on it.
+--
 --   dots:begin()          before a pane is shown
 --   sprites.onStep        hands it the step
 --   dots:finish()         after: takes them off the screen if there was none
@@ -283,11 +285,19 @@ function ScreenDots.show(self: ScreenDots, dots: any)
 	elseif self.scale ~= 0 then
 		giveAll(self)
 		self.scale = 0
-		backend:slide(0, 0)
 	end
 	local scaleX, scaleY, moveX, moveY = m[1], m[5], m[7], m[8]
-	local clip = sprites.clip
+	local clip = if sprites.scissored then sprites.clip else sprites.box
 	local left, bottom, right, top = clip[1], clip[2], clip[3], clip[4]
+	local whole = dots.whole
+	if whole then
+		local slidX, slidY = math.round(moveX), math.round(moveY)
+		backend:slide(slidX, slidY)
+		moveX, moveY = moveX - slidX, moveY - slidY
+		left, right, bottom, top = left - slidX, right - slidX, bottom - slidY, top - slidY
+	else
+		backend:slide(0, 0)
+	end
 	local data, units, regions = dots.data, dots.units, dots.regions
 	local moved, placements = self.moved, self.placements
 	local count, moves, level = 0, 0, 0
@@ -304,7 +314,14 @@ function ScreenDots.show(self: ScreenDots, dots: any)
 			continue
 		elseif rotation > 1e-6 and rotation < 360 - 1e-6 then
 			-- What is turned isn't cut (SpriteFrame's clipped).
-			if x < left or x > right or y < bottom or y > top then
+			local beyond = if whole then math.max(width, height) else 0
+			if x < left - beyond or x > right + beyond or y < bottom - beyond or y > top + beyond then
+				continue
+			end
+		elseif whole then
+			-- The screen's edge cuts it.
+			rotation = 0
+			if x < left - width / 2 or x > right + width / 2 or y < bottom - height / 2 or y > top + height / 2 then
 				continue
 			end
 		else

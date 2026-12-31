@@ -25,6 +25,10 @@ Space.NARROWEST = 1
 Space.WIDEST = 120
 Space.LARGEST = 2040
 
+-- How far aside of the world, in studs, what waits below it is out of the view of a camera that looks down: as wide as its view may be, 10,000 studs
+-- farther down it sees 20,000 to each side.
+Space.ASIDE = 100000
+
 -- How many times as much of the world as can be seen a view has, in world units. 1 or less: all of it can be.
 function Space.exceeds(viewWidth: number, viewHeight: number): number
 	local tall = 2 * Space.HIGHEST * math.tan(math.rad(Space.WIDEST) / 2)

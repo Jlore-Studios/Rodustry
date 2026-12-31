@@ -1,0 +1,22 @@
+-- For tools/play: the fight that tools/states has in Studio (Scenes.fight: UNITS units around the core of the first sector, a third of them the core's, of
+-- whom none dies), seen from the core. `FRAME=1 FPS=36 UNITS=300 MODE=campaign OWNERS=Ana WINDOW=911x416 sh tools/play/run.sh tools/crowds/battle.txt`
+-- measures it. LATE=1 has all that a late client does more roughly at its most. STANDS=1 says whose the sprites are, BY=function where the time goes.
+local Load, Wholes = load("src/view/Load"), load("src/view/Wholes")
+if env.LATE == "1" then
+	Load.forced, Wholes.always, Wholes.STEP = 1, true, 1
+	load("src/core/graphics/OverlayRenderer").apart = 4
+end
+pass(60)
+server(`kept.units = {env.UNITS or "300"}`)
+print("the server's units: " .. server((string.gsub(load("tools/states/beside").scene("fight"), "return kept", "kept.scenes.UNITS = kept.units return kept"))))
+play(tonumber(env.DRAWN or "400"))
+local camera = Core.camera
+local seen, shoot = 0, 0
+for _, unit in Groups.unit do
+	if math.abs(unit.x - camera.position.x) < camera.width / 2 and math.abs(unit.y - camera.position.y) < camera.height / 2 then
+		seen += 1
+		shoot += if unit.isShooting then 1 else 0
+	end
+end
+print(`BATTLE {Groups.unit:size()} units, {seen} in view, {shoot} of them shoot, {Groups.bullet:size()} bullets, {Groups.effect:size()} effects, the load at {Load.level}`)
+measure("the battle", tonumber(env.FRAMES or "120"))

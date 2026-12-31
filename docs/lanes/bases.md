@@ -152,9 +152,54 @@ is 1,269 from 2,254, and `BoardParts.see` takes 0.37 ms a frame of our script, f
 The worst frame is the first zoom out, in which a factory's belts come. Each had a part for all four pictures at once. The third slice makes those that nobody sees yet in the frames after (`SOON` in `BoardParts`).
 The next zooms find their parts waiting, and only move them.
 
+**`lane/fast-bases-04-near`** (`SpriteFrame`'s option `near`, which `WorldView` sets to a tile): a sprite of an image is the part that was nearest to its place in the last picture. Items are drawn by layer, and that goes by where they are, so with
+each step of one the others change places in the list, and by the list each took another's part. Roblox puts a part that goes far into its clusters anew: in Studio 1,500 small moves cost the renderer 1.3 ms, and as many of 60 studs 7 to 13.
+What finds nothing near waits until all others have theirs, and then takes what is left, so one that comes is the part of one that went. Each pool keeps its slots by the tile they are in, and most stay in it from picture to picture.
+`tools/bases/hops.txt` counts it, parts a picture, of 100 pictures:
+
+| | less than half a stud | further | of those that move |
+|---|---|---|---|
+| `MODE=factory`, zoom 0.5, 1920 by 1080 | 814, now 1,245 | 939, now 11 | 54 in 100, now 1 |
+| the same with `FLIES=1` | 703, now 1,204 | 1,107, now 16 | 61, now 1 |
+| sector 27 | 189, now 221 | 87, now 11 | 32, now 5 |
+| `tools/play/fight.txt` | 262, now 268 | 21, now 14 | 7, now 5 |
+| `tools/play/throng.txt`, 400 units | 1,652, now 1,665 | 179, now 128 | 10, now 7 |
+
+The parts of the board (belts) aren't in it. In script a frame over the factory takes 0.978 of the time (one run), and one of the throng 1.006 in the middle of four runs from 0.984 to 1.052, where the same code without the option had 0.947 to 1.059.
+
+What goes far in a fight are the cells of sheets (units, effects), which this leaves as they are. By place they were found too, 19 instead of 179, but
+keeping some 1,500 of them by tile took 1.07 of the frame (one run). Looking further down the list when one is somebody else's found fewer, 82 stayed, and took 1.11 in two runs, as the looks of different units take turns in a file. For the lane `units`: one that goes by whose cell it is
+would need neither.
+
+**`lane/fast-bases-05-turned`** (`PartBackend.backOf`): a picture of the belts that isn't shown lies in its place with its picture down, where it went 10,000 studs away and came back. All belts turn to their next picture several times a second. By `tools/bases/hops.txt`,
+belts' parts a picture that go away or come from there: 720, now 25, and while flying 837, now 110. 709 turn over instead. What is let go of still goes away. A part of one color, a wedge and one with a gui are seen from other
+sides too, so they go away as before.
+
+**`lane/fast-bases-06-spares`** (`PartBackend.fill`, `WorldView.ready`): the parts that a zoom out takes are made before a world is shown, by the most buildings that one screen shows at the farthest zoom, 5 for one that moves items and 3 for others, up to 10,000. None goes
+until the world does. By `tools/bases/makes.txt`, which zooms out as far as a player can and back, three times:
+
+| | factory | now | sector 27 | now |
+|---|---|---|---|---|
+| parts made in the first zoom out, and after it | 5,643, 2,051 | 11, 40 | 3,187, 177 | 366, 81 |
+| parts that come from where they wait in the worst frame | 3,789 | 1,444 | 1,140 | 1,140 |
+
+Three things of the belts are in that too. Those that come side by side in one frame are a line at once, if its image is loaded and as sharp as the screen needs. A line takes a part that a belt by itself left. And one more layer under the belts
+lifts their parts: before, all were let go of, and taken anew in each of the four pictures. What is still made in a sector are the plain shapes of lights and lasers.
+
+**`lane/fast-bases-07-lying`** (`PartBackend.watch`, `backOf`, `rest`): what a move costs goes by whether the part gets into another cell of Roblox's, some 128 studs wide, and one that is in the camera's view costs some 3 us in each frame, whether it shows something or not. So an image that is hidden
+goes to the nearest place in its cell that the camera doesn't see, with its picture down, and after 300 frames away, 40 a frame. The belts' pictures that aren't shown lie there too, not in view as in 05. By `tools/bases/cells.txt`, a picture:
+
+| | parts moved | to another cell | in view with nothing to show |
+|---|---|---|---|
+| factory, 1920 by 1080, as far out as it goes | 2,661 | 57.5, now 1.1 | 1,617, now 0 |
+| `tools/play/throng.txt`, 400 units | 1,832 | 38.8, now 6.2 | 0 |
+| `tools/play/fight.txt` | 299 | 17.0, now 1.9 | 0 |
+
+What still goes away are rectangles, wedges and what has a gui: they are seen from below too.
+
 What is left on the screen, the largest first:
 
-1. Items on belts: some 2,900 of a factory's sprites. Most of them move.
+1. Items on belts: some 2,500 of the 4,550 parts in a factory's view. Two in three of them move in a picture, a little way each.
 2. Power lines: 3 sprites each, two of them the ends, which hardly show from far above.
 3. Buildings that are drawn anew in each frame though they look the same: the bases of drills, crafters and turrets, bridges' ends. About 480 on layer 30 in sector 27
    and 280 in the factory, and 350 of turrets at rest. An image of those needs the renderer to know that they are still.

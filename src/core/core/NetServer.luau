@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/core/NetServer.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: what a thread wrote to a stream is written at once; no Steam.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: what a thread wrote to a stream is written at once; no Steam; entitySnapshotSize.
 
 -- What a server does with its players: who may join and on what team, chat commands, votes to kick, admins' requests,
 -- and the snapshots that keep clients in step.
@@ -10,6 +10,8 @@
 -- written here at once, and a connection gets a stream's bytes as a buffer. A collection that Java reuses once it is
 -- sent, having written it out, is copied for the packet. A long in a packet is { hi, lo }. There is no Steam. Upstream's
 -- init only lets the mods that are Java programs add chat commands, and there are none here.
+--
+-- A host that sends entity snapshots in packets of its own can set entitySnapshotSize, after how many bytes one ends: maxSnapshotSize unless it does.
 local Administration = require("../net/Administration")
 local BlockFlag = require("../world/meta/BlockFlag")
 local ByteArrayOutputStream = require("../java/ByteArrayOutputStream")
@@ -190,6 +192,7 @@ function NetServer.new(): NetServer
 		writeBuffer = ReusableByteOutStream.new(127),
 		-- Stream for writing player sync data to.
 		syncStream = ReusableByteOutStream.new(),
+		entitySnapshotSize = maxSnapshotSize,
 		-- Packet handlers for custom types of messages.
 		customPacketHandlers = ObjectMap.new(),
 		-- Packet handlers for custom types of messages - binary version.
@@ -1371,7 +1374,7 @@ local function writeEntities(self: NetServer, entities: any, send: (number, buff
 	local syncStream = self.syncStream
 	syncStream:reset()
 
-	local sent = 0
+	local sent, most = 0, self.entitySnapshotSize
 
 	for _, entity in entities do
 		if hidden ~= nil and hidden(entity) then
@@ -1382,7 +1385,7 @@ local function writeEntities(self: NetServer, entities: any, send: (number, buff
 
 		sent += 1
 
-		if syncStream:size() > maxSnapshotSize then
+		if syncStream:size() > most then
 			send(sent, syncStream:toByteArray())
 			sent = 0
 			syncStream:reset()

@@ -27,22 +27,37 @@ local function tell(name: string, count: number)
 end
 standins.tell = tell
 
--- A CFrame that is nowhere: what is made of it costs as much, and nobody looks.
-local Frame: any = {}
+-- A CFrame that is nowhere: what is made of it costs as much, and nobody looks. over: it is turned over, so a picture on it looks down.
+local Frame: any = { UpVector = { X = 0, Y = 1, Z = 0 } }
 Frame.__index = Frame
+local DOWN = { X = 0, Y = -1, Z = 0 }
 local function frame(x: number, y: number, z: number): any
 	return setmetatable({ X = x, Y = y, Z = z }, Frame)
 end
-function Frame.__mul(a: any, _b: any): any
-	return frame(a.X, a.Y, a.Z)
+function Frame.__mul(a: any, b: any): any
+	local new = frame(a.X, a.Y, a.Z)
+	if b.over and not a.over then
+		new.over, new.UpVector = true, DOWN
+	end
+	return new
+end
+-- And a Vector3 further on.
+function Frame.__add(a: any, b: any): any
+	local new = frame(a.X + b.X, a.Y + b.Y, a.Z + b.Z)
+	new.over, new.UpVector = a.over, a.UpVector
+	return new
 end
 function Frame.Inverse(self: any): any
 	return self
 end
 standins.CFrame = {
-	new = function(x: any, y: number?, z: number?): any
+	new = function(x: any, y: number?, z: number?, ...: number): any
 		if type(x) == "number" then
-			return frame(x, y or 0, z or 0)
+			local new = frame(x, y or 0, z or 0)
+			if select(5, ...) == -1 then
+				new.over, new.UpVector = true, DOWN
+			end
+			return new
 		elseif x ~= nil then
 			return frame(x.X, x.Y, x.Z)
 		end
@@ -112,6 +127,10 @@ standins.Color3 = {
 	new = color,
 	fromRGB = function(r: number, g: number, b: number): any
 		return color(r / 255, g / 255, b / 255)
+	end,
+	fromHex = function(hex: string): any
+		local value = tonumber(hex, 16) :: number
+		return color((value // 65536) / 255, (value // 256 % 256) / 255, (value % 256) / 255)
 	end,
 }
 
@@ -358,7 +377,7 @@ end
 export type Living = { place: string, class: string, count: number, away: number }
 
 -- The objects that are in the game, by the folder or the gui they are in and their class: how many, and how many of them are
--- hidden: a part that waits far below the world, what is on it, and what isn't Visible.
+-- hidden: a part that waits far below the world or lies with its picture down, what is on it, and what isn't Visible.
 function standins.census(): { Living }
 	local found: { [string]: Living } = {}
 	local list: { Living } = {}
@@ -368,7 +387,9 @@ function standins.census(): { Living }
 			local properties = at[PROPERTIES]
 			gone = gone or properties.destroyed == true
 			local where = properties.CFrame
-			away = away or not properties.Visible or (type(where) == "table" and where.Y < -5000)
+			away = away
+				or not properties.Visible
+				or (type(where) == "table" and (where.Y < -5000 or where.over == true))
 			top = at
 			at = properties.Parent
 		end

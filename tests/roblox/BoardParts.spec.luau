@@ -63,11 +63,16 @@ local function round(value: number): number
 	return math.round(value * 1000) / 1000 + 0
 end
 
+-- Whether a part is seen from above: one that waits is far below, or lies in its place with its picture down.
+local function up(part: any): boolean
+	return part.CFrame.Y > -1000 and part.CFrame.UpVector.Y > 0
+end
+
 -- The parts that are seen, each as what it shows and where, and how high the lowest and the highest of an image is.
 local function seen(rig: Rig): ({ string }, { [string]: { number } })
 	local out: { string }, heights: { [string]: { number } } = {}, {}
 	for _, part in rig.folder:FindFirstChild("Sprites"):GetChildren() do
-		if part.CFrame.Y > -1000 then
+		if up(part) then
 			local decal, gui = part:FindFirstChildOfClass("Decal"), part:FindFirstChildOfClass("SurfaceGui")
 			-- What is on it, and where the picture's right side points, which is another way for each (TopFace).
 			local at, size = part.CFrame, part.Size
@@ -258,6 +263,55 @@ local tests: { [string]: () -> () } = {
 		assert.equal(rig.list.count, 1, "one step for all")
 	end,
 
+	["a picture that isn't shown lies in its place with its picture down, and so does what nobody has any more"] = function()
+		local rig = setup(true)
+		local belts = beltsOf()
+		local owners: { any } = {}
+		for i = 1, 40 do
+			owners[i] = {}
+		end
+		local far, down, away = 0, 0, 0
+		local before: { [any]: any } = {}
+		local function frame(clock: number)
+			frameOf(rig, function()
+				Draw.z(29.8)
+				for i, owner in owners do
+					Draw.stand(owner, belts[1], 1, clock % 4, (owner.at or i) * 8 - 160, 0, 8, 8, i % 4 * 90)
+				end
+			end)
+			show(rig)
+			assert.equal(#(seen(rig)), #owners)
+			far, down, away = 0, 0, 0
+			for _, part in rig.folder:FindFirstChild("Sprites"):GetChildren() do
+				local at, was = part.CFrame, before[part]
+				if was ~= nil and (at.Position - was.Position).Magnitude > 1e-3 then
+					far += 1
+				end
+				down += if at.Y > -1000 and not up(part) then 1 else 0
+				away += if at.Y < -1000 then 1 else 0
+				before[part] = at
+			end
+		end
+		for clock = 0, 7 do
+			frame(clock)
+		end
+		assert.equal({ down, away }, { 120, 0 })
+		-- All belts turn, and nothing goes anywhere.
+		for clock = 8, 12 do
+			frame(clock)
+			assert.equal(far, 0)
+		end
+		-- One goes, and another comes elsewhere. A picture hears of it at the latest when it is shown.
+		owners[7], owners[40].at = table.remove(owners), 60
+		for clock = 13, 20 do
+			frame(clock)
+		end
+		assert.equal({ down, away }, { 39 * 3 + 4, 0 })
+		table.clear(owners)
+		frame(21)
+		assert.equal({ down, away }, { 160, 0 })
+	end,
+
 	["those that come have a part for the picture that is shown, and for the others later"] = function()
 		local rig = setup(true)
 		local belts = beltsOf()
@@ -296,6 +350,55 @@ local tests: { [string]: () -> () } = {
 		assert.equal(parts(), 201 * 4)
 	end,
 
+	["one more layer under them lifts the parts, and none is another's"] = function()
+		local rig = setup(true)
+		local belts = beltsOf()
+		local owners: { any } = {}
+		for i = 1, 30 do
+			owners[i] = {}
+		end
+		local function frame(clock: number, layers: number): { [any]: any }
+			frameOf(rig, function()
+				for n = 1, layers do
+					Draw.z(10 + n)
+					Draw.rect(Core.atlas:find("half"), 0, 0, 5, 5)
+				end
+				Draw.z(29.8)
+				for i, owner in owners do
+					Draw.stand(owner, belts[1], 1, clock % 4, i * 8 - 120, 0, 8, 8, 0)
+				end
+			end)
+			show(rig)
+			local at = {}
+			for _, part in rig.folder:FindFirstChild("Sprites"):GetChildren() do
+				if up(part) and part.Size.X * 20 > 6 then
+					at[part] = part.CFrame
+				end
+			end
+			return at
+		end
+		for clock = 0, 8 do
+			frame(clock, 1)
+		end
+		local before, after = frame(8, 1), frame(8, 4)
+		local count = 0
+		for part, at in after do
+			local was = before[part]
+			assert.truthy(was ~= nil, "it is another part")
+			assert.equal({ at.X, at.Z }, { was.X, was.Z })
+			assert.truthy(at.Y > was.Y)
+			count += 1
+		end
+		assert.equal(count, 30)
+		-- The next picture is as high.
+		local high = (select(2, next(after)) :: any).Y
+		for _, at in frame(9, 4) do
+			assert.near(at.Y, high, 1e-6)
+			count += 1
+		end
+		assert.equal(count, 60)
+	end,
+
 	["one that is drawn twice in a frame stands where it was drawn last"] = function()
 		local rig = setup(true)
 		local belts = beltsOf()
@@ -315,7 +418,7 @@ local tests: { [string]: () -> () } = {
 			show(rig)
 			assert.equal(#(seen(rig)), 6, `turn {turn}`)
 			for _, part in rig.folder:FindFirstChild("Sprites"):GetChildren() do
-				if part.CFrame.Y > -1000 then
+				if up(part) then
 					assert.near(-part.CFrame.Z * 20, 24 + turn % 3, 1e-3, `turn {turn}`)
 				end
 			end
@@ -341,7 +444,7 @@ local tests: { [string]: () -> () } = {
 				local under, over = nil :: number?, nil :: number?
 				for _, part in rig.folder:FindFirstChild("Sprites"):GetChildren() do
 					local at = part.CFrame
-					if at.Y > -1000 and math.abs(at.X * 20 - 8) < 1 then
+					if up(part) and math.abs(at.X * 20 - 8) < 1 then
 						-- The belt is 8 wide, what was there before it 5.
 						if part.Size.X * 20 > 6 then
 							over = at.Y

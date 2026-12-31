@@ -141,6 +141,17 @@ local function newBackend(): any
 	function to.frameOf(_self: any, _sprite: any, x: number, y: number, level: number, rotation: number): any
 		return { x, y, level, rotation }
 	end
+	function to.lifted(self: any, place: any, levels: number): any
+		return if place == self.AWAY then place else { place[1], place[2], place[3] + levels, place[4] }
+	end
+	-- None waits here.
+	function to.spare(self: any, sprite: any)
+		self:destroy(sprite)
+	end
+	-- Turned over nobody sees it, as if it was away.
+	function to.backOf(self: any): any
+		return self.AWAY
+	end
 	function to.send(_self: any, parts: { any }, places: { any })
 		for i, sprite in parts do
 			local at = places[i]
