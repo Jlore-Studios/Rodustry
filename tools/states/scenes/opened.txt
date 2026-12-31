@@ -1,0 +1,23 @@
+-- For lune run tools/states: the map of the planets over the busy base that tools/states/Scenes puts there. The second from the call that opens it, and
+-- the 40 frames from the one that closes it.
+local counter = load("tools/states/counter")
+counter.settle()
+server(load("tools/states/beside").scene("base"))
+play(400)
+while Core.scene:getDialog() ~= nil do
+	Core.scene:getDialog():hide()
+	play(20)
+end
+play(100)
+counter.state(play, "a base before the planets", 40)
+local planet = Vars.ui.planet
+counter.begin()
+planet:show()
+play(60)
+assert(Core.scene:getDialog() == planet, "no map")
+counter.ends("planets open over a base")
+play(120)
+counter.begin()
+planet:hide()
+play(40)
+counter.ends("planets close over a base")

@@ -153,6 +153,8 @@ export type Stage = typeof(setmetatable(
 		stands: boolean,
 		-- For how many ticks the fog's pictures have been as they are behind the map over the whole screen (Behind.fog).
 		fogged: number,
+		-- Whether nobody saw the world since it was drawn last (Behind.hides).
+		hid: boolean,
 		-- Whether the camera is turned away, since nobody sees the world (turnAway).
 		away: boolean,
 		-- Whether this frame would have drawn it but for that.
@@ -214,6 +216,7 @@ function Stage.new(camera: Camera, parent: Instance): Stage
 		behind = 0,
 		stands = false,
 		fogged = 0,
+		hid = false,
 		away = false,
 		skips = false,
 		bound = false,
@@ -478,8 +481,9 @@ local function canRest(self: Stage, renderer: any): boolean
 	local opens = Behind.opens()
 	return Stage.RESTS
 		and not self.stands
+		and not self.hid
 		and self.behind == 0
-		and (not self.rests or self.ticks < math.max(opens, Slow.waits()))
+		and (not self.rests or self.ticks < math.max(opens, Behind.leaves(), Slow.waits()))
 		and view ~= nil
 		and view.settled
 		and last.renderer == renderer
@@ -550,6 +554,7 @@ local function draw(self: Stage, renderer: any)
 	self.behind = Behind.waits()
 	local hides = hidden(self, renderer)
 	self:turnAway(hides)
+	self.hid = self.hid or hides
 	-- What waits for a picture (Turns) has its turn as often as if there was one.
 	self.skips = hides and self.ticks >= self.behind
 	if self.skips then
@@ -569,7 +574,7 @@ local function draw(self: Stage, renderer: any)
 		camera:update()
 		return
 	end
-	self.rests, self.stands = false, self.behind > 0
+	self.rests, self.stands, self.hid = false, self.behind > 0, false
 	-- Of a world that a page of the place's own dims, which has no dialog, all is drawn.
 	Reach.plain = self.stands and Behind.cover() ~= nil
 	-- It may have come unexpected.
@@ -578,7 +583,7 @@ local function draw(self: Stage, renderer: any)
 	-- As far as it will go until the next frame, and as far again. Drawing so much more costs less than drawing it again, up to
 	-- a quarter of the view's height.
 	local far = (math.max(math.abs(x - self.x), math.abs(y - self.y)) + math.max(0, camera.width - self.width) / 2) * 2
-	local waits = Slow.waits()
+	local waits = math.max(Slow.waits(), Behind.leaves())
 	if waits > 0 then
 		-- For as many of the game's frames as the world waits then.
 		far = math.min(far * math.max(1, math.ceil(waits / Time.delta) / 2), camera.height / 4)
