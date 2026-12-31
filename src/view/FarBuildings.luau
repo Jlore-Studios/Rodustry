@@ -45,7 +45,7 @@ local LITTLE = 0.01
 
 -- How long a building may wait at the pace that it has now, if its kind may for `span`.
 type Pace = (build: any, span: number) -> number
-type Kind = { span: number, pace: Pace?, passes: boolean? }
+type Kind = { span: number, pace: Pace?, passes: boolean?, far: boolean? }
 
 -- By block, the time in which one that isn't boosted needs its next items, or has made its next, or as much liquid as LIQUID.
 local times: { [any]: number } = {}
@@ -155,7 +155,7 @@ local function kinds(): { [any]: Kind }
 		[of("production/GenericCrafter", "GenericCrafterBuild")] = { span = WORK, pace = crafts },
 		[of("production/Drill", "DrillBuild")] = { span = WORK, pace = drills },
 		[of("defense/MendProjector", "MendBuild")] = { span = WORK },
-		[of("defense/OverdriveProjector", "OverdriveBuild")] = { span = BOOST },
+		[of("defense/OverdriveProjector", "OverdriveBuild")] = { span = BOOST, far = true },
 		[of("power/ConsumeGenerator", "ConsumeGeneratorBuild")] = { span = WORK, pace = works },
 		[of("power/ImpactReactor", "ImpactReactorBuild")] = { span = WORK, pace = works },
 		[of("units/UnitFactory", "UnitFactoryBuild")] = { span = WORK },
@@ -168,6 +168,8 @@ end
 -- How long a building of a block may wait, in ticks, or 0, by block.
 local spans: { [any]: number } = {}
 local paces: { [any]: Pace? } = {}
+-- Those that wait only while they are far. The next boost of an overdrive projector would come after the last one is over.
+local onlyFar: { [any]: boolean } = {}
 -- Those that pass liquids on.
 local passing: { [any]: boolean } = {}
 local function learn(build: any)
@@ -202,6 +204,7 @@ local function learn(build: any)
 	end
 	times[block] = least
 	passing[block] = kind ~= nil and kind.passes == true and block.hasLiquids
+	onlyFar[block] = kind ~= nil and kind.far == true
 	spans[block], paces[block] = span, if kind ~= nil then kind.pace else nil
 end
 
@@ -296,7 +299,7 @@ function FarBuildings.turn(
 	end
 	local pause: number? = nil
 	local distant = span > passed and far(build, block.clipSize / 2)
-	if distant or (undrawn and not roused and span > 2 * passed) then
+	if distant or (undrawn and not roused and span > 2 * passed and not onlyFar[block]) then
 		local pace = paces[block]
 		if pace ~= nil then
 			-- as it is when it begins to wait

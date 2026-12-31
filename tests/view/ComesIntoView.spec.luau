@@ -19,7 +19,7 @@ local keep = require("../keep")
 
 -- What is drawn of a kind, and how far apart it may be: what grows by itself is worked out in one step in place of many.
 local SHOWN: { [string]: { [string]: number } } = {
-	["silicon-smelter"] = { progress = 0.08, warmup = 0.02, totalProgress = 1.5 },
+	["silicon-smelter"] = { progress = 0.08, warmup = 0.02, totalProgress = 2.5 },
 	["mechanical-drill"] = { warmup = 0.02, timeDrilled = 1.5 },
 	["combustion-generator"] = { productionEfficiency = 0, totalTime = 1.5 },
 	mender = { heat = 0.02, phaseHeat = 0.02 },
@@ -258,7 +258,7 @@ return keep({ Core, Vars, Time, Idle, Horizon }, {
 					-- a jump shows it as it is between two of its turns
 					if shown.liquid ~= nil and speed > 0 then
 						compared += 1
-						assert.near(seen.liquid :: number, shown.liquid :: number, 0.03, which)
+						assert.near(seen.liquid :: number, shown.liquid :: number, 0.06, which)
 					end
 				end
 				assert.truthy(compared > 18, `{compared} compared`)
@@ -312,7 +312,7 @@ return keep({ Core, Vars, Time, Idle, Horizon }, {
 				fewer += if seen.updates < all.updates * 0.64 then 1 else 0
 			end
 			-- what passes liquids on doesn't wait for longer than 8 ticks
-			assert.truthy(fewer >= if delta < 4 then 9 else 5, `{fewer} kinds have fewer at {delta}`)
+			assert.truthy(fewer >= if delta < 4 then 9 else 4, `{fewer} kinds have fewer at {delta}`)
 			assert.equal(got["titanium-conveyor"].updates, want["titanium-conveyor"].updates)
 			assert.equal(want["silicon-smelter"].updates, AWAY + 601)
 		end

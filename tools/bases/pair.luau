@@ -106,6 +106,13 @@ local function land(name: string, at: string, play: (Side) -> ())
 				net.client = function(): boolean
 					return true
 				end
+				-- as roblox/client/Breaks has it, whose frames are cut in slices
+				local till = math.huge
+				own("src/core/arc/util/Threads").setSlice(function()
+					if os.clock() >= till then
+						coroutine.yield()
+					end
+				end)
 				-- the world has just come, and nobody rests yet
 				own("src/core/entities/Idle").wakeAll()
 			end
