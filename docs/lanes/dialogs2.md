@@ -201,6 +201,13 @@ down to 0.6, if the host asks for it (`Scene.wholeWords`). Two words still go on
 
 ## Left
 
-- A list that is scrolled is still drawn in each frame, though only its place is new. Knowing that nothing in it changed would save that.
-- The first opening: what isn't at the top could come some frames later.
+- **The screen in a fight.** With the marks mended some 22 properties of the small map's layer change a frame, for 440 (Studio, 300 units over 1,469 buildings). In the open
+  about 8 of the whole interface change, and `UI Task Run` takes as long there as in calm, so it doesn't come from what is told. Whether it is Studio's own is open.
+  Which guis are laid out how often, by pane, hasn't been counted there: `tools/play/laid.txt` counts them all together.
+- **The first opening** of a dialog makes all its letters: 2,848 things are told in the settings' largest frame, 4,743 in the database's, 10,241 in a block's page. What isn't
+  at the top could come some frames later, as in the licenses (`Notices.license`): the rest from frame to frame (`Core.app:post`), and the room for it from the start.
+- A page that comes bit by bit is empty where a player pulls the scroll bar to its end at once. The licenses take 0.7 seconds.
+- **The most in a frame** went up a little as lists are scrolled: 26,486 to 27,349 calls for 40 schematics, 20,845 to 23,851 for the block menu, when new rows are drawn.
 - A text's shadow is still an object of its own.
+- The scenes `lists`, `busy` and `license` aren't in `tools/states/kept.json` yet, so nothing compares them.
+- Even words and the smaller word on a button weren't looked at with Roblox's real letters at 735 by 413.
