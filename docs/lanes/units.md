@@ -309,6 +309,20 @@ for 391 on a client that keeps up, and 157 for 159 on a late one, though half as
 an effect is another picture in each frame, whoever has it. A way within a cell of 128 studs costs next to nothing, and the crossings of cells stayed at 7.6. To match a sheet's
 sprites by the cell that they show saved 4 to 6 in a hundred of the world's, for one more look at each sprite: not worth it.
 
+### Where a client's frame may end
+
+A game's frame waits for the screen's next one only where somebody calls `Threads.slice`. Units, buildings and the list have had it for each of them; a snapshot, the bullets and their
+planning, the effects and the rest of `Groups.all` had it nowhere, so each was one piece, however long: 5 to 10 ms in a fight of 300. Now it stands before each entity, building,
+bullet and effect there, where nothing is half done and `Time.delta` is the frame's. All else is as it was, in the same order.
+
+
+### Left out: a picture worked out in slices
+
+Showing a picture of 300 units was the longest piece without a place to wait (16 ms at the median, headless), so it was worked out in slices, the last picture gliding on meanwhile, and laid
+down at once (#869, `lane/fast-units-12-later`). Studio, four fights of 300 units over 1,469 buildings, by turns: 31.6 frames a second without it, 31.0 with it, 98 of 100 frames
+under 60.2 and 61.6 ms. It takes no work away, it only moves it, and there the slices already end in time (`Pace`). The longest piece isn't a frame's time, and no headless run with it against
+one without it was ever finished. What is left is the 13 to 14 ms that the game itself takes in each frame: only less work brings that down.
+
 ## Next
 
 The lane's row in LANES.md and the seven fragments of `mindustry/ui/fragments` are ported, and nothing of the lane's is
