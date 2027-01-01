@@ -3,9 +3,9 @@
 Where the port stands on 2026-12-31 (UTC). Every session reads this first. The coordinator keeps it current; a lane writes in
 `docs/lanes/` ([docs/LANES.md](docs/LANES.md)).
 
-**Part 1 is complete** by docs/PLAN.md's list, and released. The latest release is `v0.1.9`, on `97f5a21b7` (2026-12-31): a
-player's first minutes, and speed in every state of the game. What shows that
-Part 1 is complete:
+**Part 1 is complete** by docs/PLAN.md's list, and released. The latest release is `v0.1.10` (2027-01-01 UTC), a small one after
+`v0.1.9` (`97f5a21b7`, a player's first minutes, and speed in every state of the game). **The work on speed ended with it**, by the owner's word:
+what is left is under "Open problems". What shows that Part 1 is complete:
 
 - No file is `todo` or `partial`: 1,105 tested, 34 ported (upstream's own tests, and interfaces and small classes), 39
   replaced and 86 skipped, each with its reason (`port/status.json`).
@@ -30,6 +30,9 @@ Part 1 is complete:
   60 ticks a second.
 - M17: the bench (`bench/README.md`), native code where it helps, and its check in CI.
 
+- **Where a client's frame may end** (in v0.1.10): within a snapshot and between two bullets, effects, fires or puddles (#867), and longer pieces
+  while Roblox itself starts (#874, off with the attribute `RodustryRests` = "before"). Neither has a proven gain of frames or of a start's seconds.
+  One piece of 403 ms in #867's own count, with a busy PC, was never explained.
 - **Speed in every state** (2026-12-30 and 31, in v0.1.9), by trains of pull requests of which each was measured in Studio by turns against `main`; what brought nothing
   there was left out, however good its counts were. The numbers are in `docs/lanes/` (states, dialogs2, bases, belts, units, crowds, music, start):
   - Trains 1 to 6 (#795, #811, #817, #829, #832, #844): puddles, walls and belts as few parts, layers for dialogs, a map of the planets that is a picture, crowds on a client,
@@ -263,5 +266,9 @@ Part 1 is complete:
   7.3, our scripts 9.2, Roblox's other work 4.6. So 14 ms are there without a line of ours on that laptop, and 60 frames a second can't be
   had there. Also: a moved part wakes its cell of 128 studs with every part in it, hidden or not; a decal told another image, offset or
   transparency costs 7 to 23 microseconds; and `debug.profileend` once more than begun writes a warning each time, 3 to 7 ms a frame.
+- Measured once more with the PC quiet, v0.1.9, server in its own process, over 1,469 buildings: 300 units 47 to 51 frames a second, 200 51 to 53, 100
+  55 to 58, 50 58 to 60; our scripts 7.4 to 7.8 ms a frame at 300. The largest single costs there are moved parts and the start of sounds.
+- **Zooming far out over a very large base** (5,977 buildings): all slow frames are "show the world", one piece of 14 to 50 ms without a place to
+  rest, and Roblox takes 20 to 60 ms more after it. Once the parts were made, a flight there has 56 to 60 frames a second. Not begun.
 - Numbers from Studio say little while the laptop's graphics card sleeps, or with the PC over about 55 % busy. The client's work in
   milliseconds says more than its frames.
