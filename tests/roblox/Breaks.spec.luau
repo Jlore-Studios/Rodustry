@@ -5,8 +5,12 @@
 local assert = require("../assert")
 local host = require("./host")
 
-type Rig =
-	{ Breaks: any, work: (seconds: number) -> (), run: (length: number, most: number) -> (number, number, number) }
+type Rig = {
+	Breaks: any,
+	work: (seconds: number) -> (),
+	run: (length: number, most: number) -> (number, number, number),
+	next: () -> (),
+}
 
 -- A player whose clock goes on by work(), and by run(), which has frames so long until nothing is left to do: how many there were, how long
 -- that took, and how much longer the longest frame was for it.
@@ -32,6 +36,14 @@ local function player(): Rig
 		Breaks = world.load("roblox/client/Breaks"),
 		work = function(seconds: number)
 			clock += seconds
+		end,
+		-- Who waits goes on.
+		next = function()
+			local now = waiting
+			waiting = {}
+			for _, thread in now do
+				assert.truthy(coroutine.resume(thread))
+			end
 		end,
 		run = function(length: number, most: number): (number, number, number)
 			local frames, since, longest = 0, clock, 0
@@ -87,6 +99,60 @@ return {
 		assert.truthy(before > 0.004 and before < 0.0065, `{before}`)
 		-- Where somebody plays, that would take a frame from them each time.
 		assert.equal(longest(false, true), playing)
+	end,
+
+	["before there is any screen a frame has as much as Roblox took of the last one"] = function()
+		-- How much each of 12 frames does, of which Roblox takes so long for itself: the most, and the last.
+		local function works(roblox: number | () -> number, prepare: (Breaks: any) -> ()): (number, number)
+			local it = player()
+			prepare(it.Breaks)
+			it.Breaks.begin()
+			local worked, longest = 0, 0
+			local thread = coroutine.create(function()
+				while true do
+					it.work(0.001)
+					worked += 0.001
+					it.Breaks.rest()
+				end
+			end)
+			assert.truthy(coroutine.resume(thread))
+			for _ = 1, 12 do
+				it.work(if type(roblox) == "function" then roblox() else roblox)
+				worked = 0
+				it.next()
+				longest = math.max(longest, worked)
+			end
+			return longest, worked
+		end
+		local function hidden(Breaks: any)
+			Breaks.loads(true, true)
+		end
+		local most, last = works(0.23, hidden)
+		assert.near(last, 0.1, 0.0015)
+		assert.truthy(most < 0.1015, `{most}`)
+		_, last = works(0.07, hidden)
+		assert.near(last, 0.07, 0.0015)
+		-- A long one and a short one by turns.
+		local turn = 0
+		_, last = works(function(): number
+			turn += 1
+			return if turn % 2 == 0 then 0.23 else 0.003
+		end, hidden)
+		assert.near(last, 0.1, 0.0015)
+		-- Where frames are short they stay so.
+		most = works(0.008, hidden)
+		assert.near(most, 0.018, 0.0015)
+		-- The loading screen moves, and so does a place's own menu.
+		most = works(0.23, function(Breaks: any)
+			Breaks.loads(true)
+		end)
+		assert.near(most, 0.018, 0.0015)
+		-- To compare.
+		most = works(0.23, function(Breaks: any)
+			Breaks.HIDDEN = 0
+			Breaks.loads(true, true)
+		end)
+		assert.near(most, 0.018, 0.0015)
 	end,
 
 	["it takes as long at 8 frames a second as at 60, and no frame is a fifth longer for it"] = function()
