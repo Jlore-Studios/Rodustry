@@ -246,8 +246,33 @@ A start of groundZero in Studio, a server and a client on one PC with some 45 % 
 - **What takes nothing**: `game.Loaded`, finding the server and the kept files, 0.00 to 0.01 s each. In Studio, that is, where the place needn't come over a network.
 - Not known: whether the app has the same long frames at its start.
 
+## Larger pieces before the loading screen: fast 02
+
+Until the loading screen has its first picture nothing of the game's moves. There a piece between two rests is as long as Roblox itself had of the frame before, or of the one before that if it was longer, at least
+18 ms (`Breaks.LOADING`) and at most 100 (`Breaks.HIDDEN`). Where Roblox's frames are short that is 18 ms, as it was. From the first picture on, and behind a place's own menu, nothing is different.
+The attribute `RodustryRests` = "before" on ReplicatedStorage, set before the start, is without it.
+
+Starts of groundZero in Studio on a busy PC, by turns (2026-12-31), the modules and from the first line to the player's unit, seconds:
+
+| | the modules | to the unit |
+|---|---|---|
+| before | 18.2, 26.4, 17.6 | 21.0, 31.6, 23.4 |
+| a piece as long as the SHORTER of Roblox's last two waits | 20.1, 12.5, 15.7 | 25.7, 17.3, 18.7 |
+| each piece 100 ms, whatever Roblox does | 6.2 | 12.4 |
+| begun when Roblox was done: 18 ms before, and with longer pieces behind the loading screen too | 1.9, 2.5 | 4.5, 5.8 |
+
+- **The longer and not the shorter**: Roblox's frames come long and short by turns, and by the shorter one most pieces stayed small.
+- **Tried, and not done**: pieces that grow behind the loading screen for as long as a frame stays within 1/30 s. By `tools/arrive` they'd save a third at 60 frames a second. In Studio 31 frames of 141 were over 35 ms in place of 7 of 132, and nothing was won.
+- With one piece for all of the modules they took 2 s, but frames of 0.7 to 1.7 s came after it, and the unit was there after 13.1 and 17.6 s. Roblox has work of its own to do on that thread.
+
 ## Next
 
+- What the loading screen needs first. Of the client's 1,341 modules about 575 are under what makes it (the host, `Interface`, `Screen`, `LoadRenderer`), counted from their requires. The others could come behind it, so that it is there
+  sooner. `Screen` alone has 528, for the most part by `Turns` and `Behind`.
+- The dialogs, the research tree and the settings after the first picture of the world, in pieces under 4 ms, and at once when somebody presses for one.
+- `ContentData.finish` and the atlas as tables that a tool makes, only if Studio shows that reading them is faster.
+- Where a place comes over a network `game.Loaded` may take long, and the entry script waits for it only to learn whether there are images. An attribute on ReplicatedStorage could say so with the first instances.
+- Behind a place's own menu a piece could follow Roblox's frames too, as a small part of them: 8 ms of each of 200 is a long wait for its battle. The menu has to answer as it does.
 - `ResearchDialog`'s tree, 25 ms at the start and once more for a campaign's owner, could wait until somebody opens it. Another lane works on that file.
 - `SettingsMenuDialog`, 25 ms: its pages could wait, its defaults can't.
 - The modules: in this container their own code takes 0.2 s and compiling them, which Studio does and a published place's client doesn't, 0.7 s. The blocks' classes are an eighth of that, and the content needs all of them.
